@@ -127,18 +127,32 @@ callback. In `take(empty(second))`, the nullable result needs the
 controller even when its offset is zero. The immediate supplier may own
 neither that controller nor the one in the next call on `inner`. Relay
 each through the supplier chain until the controller is declared in
-the executing function. Only a new declaration can give a local scope
-its own backing.
+the executing function.
+
+An explicit `here` can require backing even if there are no scalar locals.
+In the module reader, checking a default group needs a table in the
+full callback's own scope while the finished diagnostic bundle belongs
+to the caller's P. Using P for both would retain scratch with the result.
+[Scoped.cod](../examples/projects/writers/Scoped.cod) isolates that
+distinction with `take(null in here)` in a full callback and through two
+grouping callbacks. Select the nearest full scope, or the defining
+callable when there is no inner scope. Record the need for backing
+during placement selection and relay it through grouping callbacks as
+for a received slot. A new full callback starts its own scope. A loan
+prepared there cannot satisfy a result promised in P.
+[CoD v0.9.0 owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#owner-qualified-construction)
 
 [Emission](../Seed/Emit.lean) uses the invocation frame for a full callback.
-A nested block with scalar slots gets an independent controller.
+A nested full block with scalar slots or an explicit placement in its
+own scope gets an independent controller.
 Restore its installations before releasing that controller on fallthrough,
 departure or failure. A caught departure unwinds only to its handler.
 The callable's own installations remain live for its deferred work.
 
-Counting declarations during selection avoids a separate walk and any
-assumption about how a slot will be used. On the fixed 81-file reader
-comparison this required three extra controllers and used four existing
+Recording that need during selection avoids a separate walk and any
+assumption about how a slot will be used. In the earlier [slot
+comparison](https://github.com/e-wrks/cod/pull/643) on the fixed 81-file reader
+this required three extra controllers and used four existing
 callback frames. Giving every full body a new controller required 78.
 Both had the same allocation counts and peaks. The seed still rejects
 a `var` declaration directly inside an explicit full scope. Capturing

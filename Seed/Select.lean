@@ -94,7 +94,7 @@ private structure Context where
   -- Only controllers declared in this function are directly addressable.
   -- A new observer starts with none, even when it shares a lexical owner.
   localScopes : List Nat := []
-  hasSlots : Bool := false
+  needsBacking : Bool := false
   supplier : Option Link := none
   observers : Array HereBody := #[]
   captures : Array (Token × SlotKind) := #[]
@@ -151,15 +151,15 @@ private def nested (work : Build α) : Build (α × Array Step) := do
 -- A full body, including a callback, has its own declarations.
 private def scopedSteps (destination : Destination) (storage : Nat → ScopeStorage)
     (work : Build Unit) : Build (ScopeStorage × Array Step) := do
-  let enclosing := (← get).hasSlots
+  let enclosing := (← get).needsBacking
   let owner ← nextId
   let block ← nested do
     modify fun s =>
       { s with scopeId := some owner, localScopes := owner :: s.localScopes
-               destination, hasSlots := false }
+               destination, needsBacking := false }
     work
-    return if (← get).hasSlots then storage owner else .empty
-  modify fun s => { s with hasSlots := enclosing }
+    return if (← get).needsBacking then storage owner else .empty
+  modify fun s => { s with needsBacking := enclosing }
   return block
 
 private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
@@ -168,7 +168,7 @@ private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
 
 private def bindSlot (env : Env) (n : Token) (kind : ValueType) (id : Nat) : Build Env := do
   let some owner := (← get).scopeId | bind env n (.slot kind (.localVal id .here))
-  modify fun s => { s with hasSlots := true }
+  modify fun s => { s with needsBacking := true }
   bind env n (.slot kind (.scoped id owner (.scope owner)))
 
 private def bindVal (env : Env) (n : Token) (v : Value) : Build Env := do
@@ -718,9 +718,11 @@ private def placementOwner (actual : Token) : Build Owner := do
     unless (← get).ownerParameters.any (·.1.text == actual.text) do
       throw (actual.error "undeclared owner")
     return .parameter actual.text
-  if (← get).inObserver || (← get).scopeId.isSome then
-    throw (actual.error "seed needs a callable scope for here placement")
-  return .frame
+  -- A written here can be the only use of the full scope's controller.
+  -- Grouping callbacks share that owner through their supplier.
+  let some id := (← get).scopeId | return .frame
+  modify fun s => { s with needsBacking := true }
+  return .scope id
 
 private def allocator (site : Token) (binder : String) : Build Backing := do
   let some source := (← get).allocators.lookup binder
@@ -2701,11 +2703,11 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
   let localReturn := if full then some result else none
-  -- A received case payload in a grouping callback belongs to the
-  -- enclosing full scope even if that scope declares no other slots.
-  let inherited := !full && ctx.scopeId.isSome && state.hasSlots
+  -- A grouped payload or explicit here placement can be the enclosing
+  -- full scope's only reason to provide a controller.
+  let inherited := !full && ctx.scopeId.isSome && state.needsBacking
   modify fun s =>
-    { s with next := state.next, hasSlots := s.hasSlots || inherited
+    { s with next := state.next, needsBacking := s.needsBacking || inherited
              observers := state.observers.push ⟨localReturn, inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
