@@ -1170,7 +1170,7 @@ The [callables entry](grammar/heads/callables/__modu__.cod) supplies
 the shared declaration, receiver and method probes. Their definitions
 moved from Parser to [Callables.cod](grammar/heads/callables/Callables.cod).
 That file selects the heads entry for name runs, symbolic suffixes and
-callable symbols. Its `receiver_suffix` and `flat_inputs` stay private.
+callable symbols. Its `receiver_suffix` and `past_inputs` stay private.
 On a successful `flat_indices` probe, scratch still holds the follower
 if there was no bracket. After `.mark()`, `empty_method` leaves the
 following token for the result arrow decision.
@@ -1179,12 +1179,24 @@ Alias precedence remains local to `selector`. For example, a singleton
 `one as val` can finish before a [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#binding-access-and-placement).
 The separate
 [`declaration_after_as` check](../examples/projects/README.md#keep-the-routine-after-an-unfinished-alias)
-recognizes the exact result arrow after a routine name or an empty
-or flat list of `name:type` pairs, including a final comma. For example,
+recognizes the exact result arrow after an ordinary routine name or
+the matching close of its input list. For example,
 `as proc f(x:T) -> T` leaves a declaration and withholds the request.
 In `as proc f(x:T):void`, the alias can end at `proc` before a call.
 Only `func` can also introduce a grouped constructor with `of { (`.
-Marked and applied formals still exceed this probe.
+`proc @name`, `effect @name` and `effect proc @name` use the same
+lookahead for a method arrow. The symbol and installation readers
+still decide the meaning of those heads. Explicit receiver aliases
+remain limited to empty named methods on the supported receiver forms.
+
+`past_inputs` scans significant tokens on scratch. It matches nested
+parentheses, brackets and braces in order, stopping on a lexical
+failure, a mismatched close or a separator outside a braced body.
+Quoted tokens stay whole. Only the committed rule interprets an
+apostrophe or checks the parameters. The probe holds the current
+opening locally and reuses one link per additional open level in
+its own lexical owner. This limits storage to simultaneous nesting.
+It does not bound recursion in the subsequent grammar.
 See CoD v0.8.8 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module).
 
 The same check shares the module statement's bracket probe.

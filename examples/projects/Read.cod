@@ -1896,13 +1896,14 @@ proc routine_after_alias() -> void {
     messages.append("RoutineAfterAs.cod:14:1: error\n  proc (T).mark() -> void {}\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
     messages.append("RoutineAfterAs.cod:16:1: error\n  func keep(x:T) -> T { return x }\n  unexpected \"func\"\n  expected label \"alias of the same name form\"\n")
     messages.append("RoutineAfterAs.cod:18:1: error\n  proc hold(y:T,) -> T { return y }\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
-    messages.append("RoutineAfterAs.cod:19:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("RoutineAfterAs.cod:20:1: error\n  proc nested(here pick(x:T) -> T, value:T {{ return keep(f()); }}) -> T { return value }\n  unexpected \"proc\"\n  expected label \"alias of the same name form\"\n")
+    messages.append("RoutineAfterAs.cod:21:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "RoutineAfterAs.cod", "installed", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    retained_declarations(tree.root, "private data T s:UInt64\ndefault var @count\n", 9)
-    compiler_routines(tree.root, 7, 0, 7, "\nexport symbol @count:UInt64;\nf -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nT(n:UInt64) n:UInt64\nof{(x:UInt64) x:UInt64\n=>{\ns<-x\n}\n}\n(T).mark -> void\n{\n}\nkeep x:T -> T\n{\nreturn x\n}\nhold y:T -> T\n{\nreturn y\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
-    check_request(tree.root, 572:ByteLength, 9, "using ./ReadResult.cod Missing as func\n")
+    retained_declarations(tree.root, "private data T s:UInt64\ndefault var @count\n", 10)
+    compiler_routines(tree.root, 8, 0, 8, "\nexport symbol @count:UInt64;\nf -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nT(n:UInt64) n:UInt64\nof{(x:UInt64) x:UInt64\n=>{\ns<-x\n}\n}\n(T).mark -> void\n{\n}\nkeep x:T -> T\n{\nreturn x\n}\nhold y:T -> T\n{\nreturn y\n}\nnested here pick(x:T)->T value:T{{return keep(f());}} -> T\n{\nreturn value\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    check_request(tree.root, 690:ByteLength, 10, "using ./ReadResult.cod Missing as func\n")
 }
 
 proc symbol_gaps() -> void {
