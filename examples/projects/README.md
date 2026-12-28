@@ -5269,6 +5269,14 @@ it can still start a separate indexed write.
 
 Compare the following sites in [Placements.cod](types/Placements.cod).
 
+* In the `if` test, `visit(items)` takes both `where [Item]` and
+  `(item) => { observe(item) }`. In the `while` test, `ready()` takes
+  `where [N]` immediately before the closing parenthesis. The source
+  of the `for` loop invokes `pick` with `where [g]`, then calls its
+  result with `(two) where [n2, s2]`. Each test requires one expression.
+  An independent indexed statement cannot begin there. These are
+  syntax checks on the [invocations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
+  The reader does not check the result types.
 * In `build() where [N] { val total:UInt64 <- count } := inspect()`,
   the brace cannot continue an indexed destination. The call ends at
   `]` and a separate statement receives `count`. Without `:=` the
