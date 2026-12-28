@@ -2107,6 +2107,15 @@ twice under 20. Both `perform` calls observe 10, the intervening
 `behave` observes 20, and `current()` still gives 20. The following
 client checks all three spellings in retained syntax.
 
+[ReplayBits.cod](writers/ReplayBits.cod) captures a counter at 10
+and a reference to its total. Change the original total to 40, then
+install a second counter at 20 and a different target at 80. Both
+`perform` calls give 11 from fresh copies of the saved fields. Their
+reference edits reach the original, now 41 then 42. The current
+`behave` changes the second counter to 21 and its reference target
+to 81. On exit the original flag and tag retain their post-capture
+values and both paths to its total give 42.
+
 [Quote.cod](writers/Quote.cod) binds three values and returns the
 fourth call. The first binding calls `@quote()` directly. The second
 uses `perform` and the third uses `behave`. The return uses `behave`

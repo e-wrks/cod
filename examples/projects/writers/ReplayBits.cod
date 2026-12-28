@@ -1,0 +1,60 @@
+"""Replay a saved counter beside a reference to its original field."""
+default {}
+
+using "cod/operators" { (==), (+) }
+
+data Counter { changed:bool, tag:UInt8, total:UInt64 }
+func Counter(tag:UInt8, total:UInt64) of {
+    (code:UInt8, start:UInt64) => {
+        changed <- false
+        tag <- code
+        total <- start
+    }
+}
+
+cap State {
+    val @count:Counter,
+    ref @pinned:UInt64 in O ∀[const owner O],
+}
+
+symbol @bump:proc() -> UInt64;
+proc @bump() -> UInt64 {
+    if (State::@count.changed) {
+        assert State::@count.tag == 7:UInt8
+        assert State::@count.total == 10
+    } else {
+        assert State::@count.tag == 9:UInt8
+        assert State::@count.total == 20
+    }
+    State::@count.changed <- !State::@count.changed
+    State::@count.tag <- 11
+    State::@count.total <- State::@count.total + 1
+    State::@pinned <- State::@pinned + 1
+    return State::@count.total
+}
+
+export proc replay_bits() -> void {
+    effect init State::@count { changed <- true; tag <- 7; total <- 10 }
+    effect State::@pinned = State::@count.total;
+    effect proc @bump;
+    var prior -> State::@count.total
+    prior <- 40
+    State::@count.changed <- false
+    State::@count.tag <- 8
+    {{
+        val other <- 80:UInt64
+        effect init State::@count(9, 20)
+        effect State::@pinned = other;
+        assert (perform @bump()) == 11
+        assert prior == 41
+        assert (perform @bump()) == 11
+        assert prior == 42 && other == 80
+        assert !State::@count.changed && State::@count.total == 20
+        assert State::@count.tag == 9:UInt8
+        assert (behave @bump()) == 21
+        assert State::@count.changed && other == 81
+        assert State::@count.tag == 11:UInt8 && State::@count.total == 21
+    }};
+    assert !State::@count.changed && State::@count.tag == 8:UInt8
+    assert State::@count.total == 42 && State::@pinned == 42
+}

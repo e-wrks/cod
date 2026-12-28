@@ -969,6 +969,7 @@ structure ActionDispatch where
   receivers : List ReceiverCall
 
 inductive CapturedSlot where
+  | bits (shape : RecordShape)
   | scalar (kind : Element)
   | reference (kind : LentSlot)
   | exit
