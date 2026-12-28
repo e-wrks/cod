@@ -18,6 +18,20 @@ The [repeatable check](../positions/check.sh) moves only the terminal start
 from 4 to 3. The second digit of the starts changes, giving 134447. The
 endpoints still occur in the same order.
 
+## Distinguish two identical registrations
+
+The two registrations of `[4,6)` have identical contents. Swapping
+their positions leaves every digit above unchanged. [Review](Review.cod)
+keeps both snapshots and uses [original](Snapshots.cod) on a separate
+visit after restoration. The third finding must be the newer snapshot
+and the fourth the older one. Reversing the saved references trips the
+first assertion. Giving the visit argument an independent owner in
+`original` fails at `is` before C generation.
+
+The [production reader](../projects/README.md#recognize-a-saved-diagnosis)
+groups the two comparisons. The [seed](../../design/LeanSeed.md#identify-a-registered-diagnosis)
+executes them under the common owner P.
+
 ## How the observer reads the result
 
 [DiagnosticBundles.cod](../../bundled/pcl/DiagnosticBundles.cod) imports

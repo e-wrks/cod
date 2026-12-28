@@ -55,6 +55,30 @@ Follow the [indexed argument](Construction.md#borrowing-a-row) through a later a
 
 The concrete data structures remain open. Preparing these operations need not add another whole-program traversal.
 
+### Identify a registered diagnosis
+
+After restoring its session, the [bundle visitor](../examples/bundles/README.md#distinguish-two-identical-registrations)
+can still distinguish two diagnoses with identical contents. The argument
+and both saved references name records in P. CoD v0.10.0
+[Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#reference-identity)
+requires proof of one actual owner before comparing targets. An unrelated
+owner can have the same numeric offset. A writable and a readonly path to
+one target still compare equal, independently of allocation authority.
+
+Prepare the two stored references once, in order. For example, the
+right operand can replace the left field and grow its region. The first
+selection keeps its relative offset. Require the same concrete, nonempty
+plain record type. A record and its first embedded field could start
+at the same byte, but the same record type cannot nest inline inside
+itself. In this subset the selected offsets distinguish the targets.
+Comparing them needs neither the backing address nor a payload read.
+
+The seed accepts required record references here. Nullable operands,
+mixed types, independent scalar places, applied records and comparisons
+of owner names remain outside this cut. An owner test can establish a
+new branch fact in the language. The seed requires sharing to be known
+already and rejects an unproved comparison at the operator.
+
 ### Preserve scalar field access
 
 The [quota reader](../examples/rules/Fields.cod) initializes

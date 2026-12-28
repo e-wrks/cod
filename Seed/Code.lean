@@ -899,6 +899,7 @@ inductive Step where
   | setPointer (target : StoredRef) (source : Option StoredRef)
   | readEdge (id : Nat) (base : Loan) (offset : Measure)
   | writeEdge (base : Loan) (offset : Measure) (source : Option StoredRef)
+  | sameRecord (id : Nat) (left right : Operand)
   | present (id : Nat) (ref : StoredRef)
   | load (id : Nat) (place : Place)
   | store (place : Place) (value : Value)

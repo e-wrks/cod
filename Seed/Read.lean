@@ -644,7 +644,8 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     if ← accept ":" then
       lhs := .cast (← name) lhs
       continue
-    if t.text == "and" || t.text == "or" then
+    let identity := t.text == "is"
+    if identity || t.text == "and" || t.text == "or" then
       let cursor ← get
       -- A direct case arm can be followed by another label without a separator.
       if cursor.tokens[cursor.next + 1]?.any (fun next => nameSuffix next || next.text == "->") then break
@@ -652,6 +653,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     let logical := conjunction || t.text == "||" || t.text == "or"
     let family := if t.text == "!=" then "==" else t.text
     let some op := if logical then some (Infix.mk t none (if conjunction then 1100 else 1000) false)
+                   else if identity then some (Infix.mk t none 1200 false)
                    else ops.lookup family | break
     if op.rank < minRank then break
     -- Reducing a tighter operator here leaves the caller's operator
@@ -661,11 +663,20 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       throw (t.error "opposite associativity at equal precedence needs parentheses")
     prior := some (op.rank, op.right)
     discard pop
+    -- In a qualified operand like not::@reject, not is the cap name.
+    let mut negate := t.text == "!="
+    if identity && (← peek).text == "not" then
+      let cursor ← get
+      unless cursor.tokens[cursor.next + 1]?.any nameSuffix do
+        discard pop
+        negate := true
     let rhs ← expression ops (if op.right then op.rank else op.rank + 1) prior inList
-    lhs := if logical then .logical t conjunction lhs rhs else match op.family with
-      | some builtin => .binary t builtin lhs rhs
-      | none => .call t [lhs, rhs]
-    if t.text == "!=" then lhs := .negate t lhs
+    lhs := if identity then .identity t lhs rhs
+           else if logical then .logical t conjunction lhs rhs
+           else match op.family with
+             | some builtin => .binary t builtin lhs rhs
+             | none => .call t [lhs, rhs]
+    if negate then lhs := .negate t lhs
   return lhs
 
 private partial def recordFields (ops : Vocabulary) : Parser (List (Token × Initializer)) :=
