@@ -1230,7 +1230,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./../../../TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/publication/Publication.cod:7:8: error\n  using \\\"./../../../Families.cod\\\" operator_call\n")
     failures.append("  unexpected \"./../../../Families.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/heads/publication/Publication.cod:9:8: error\n  using \\\"./../__modu__.cod\\\" { followed_by_name, named_head, parameter_mark, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head }\n")
+    failures.append("compiler/grammar/heads/publication/Publication.cod:9:8: error\n  using \\\"./../__modu__.cod\\\" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head }\n")
     failures.append("  unexpected \"./../__modu__.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/publication/Publication.cod:10:8: error\n  using \\\"./../callables\\\" { const_method, accessor_head, symbol_method_head, declaration_after_as }\n")
     failures.append("  unexpected \"./../callables\"\n  expected label \"usable module\"\n")

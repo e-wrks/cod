@@ -410,7 +410,9 @@ accept a following `(` as well as `[`. A symbolic type needs `[`.
 An [explicit receiver](../examples/projects/README.md#two-operators-return-one-mapped-receiver)
 can start with that spelling after the opening parenthesis or `const`.
 The module and alias probes continue at the opening bracket.
-A call such as `(+)(x)` supplies no such bracket. Only local symbolic
+The same bracket keeps a following explicit receiver separate from
+a standalone `export func` or `export proc`. A call such as `(+)(x)`
+supplies no such bracket. Only local symbolic
 products participate in the receiver check.
 For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
