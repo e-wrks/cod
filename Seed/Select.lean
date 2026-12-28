@@ -946,7 +946,8 @@ private def scalarArgument (view : View X) (env : Env) (read : Expr → ValueTyp
   let id ← fresh fun i => .embedded i place.base place.offset
   return .managed id place.base.owner slot
 
-private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
+private def prepareCall (view : View X) (env : Env)
+    (transfer : Expr → ValueType → Build Value) (lend : Expr → LentSlot → Build Slot)
     (borrow : Expr → Layout → Build Loan) (stored : Expr → Build (Option StoredRef))
     (callee : Token) (sig : Signature) (args : List Actual)
     (prepare : List Token → List Command → HereContract → List (String × Owner) → Build Argument)
@@ -1025,10 +1026,10 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
         let action ← actionSource view env e shape
         owners ← bindOwner owners role action.owner e
         pure (.action action)
-      | .bits k => do pure (Argument.bits (← read e k))
+      | .bits k => do pure (Argument.bits (← transfer e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
       | .scalarSlot binder slot => do
-        let target ← scalarArgument view env read e slot
+        let target ← lend e slot
         owners ← bindOwner owners binder target.owner e
         pure (.slot slot target)
       | .borrow layout binder writable => do
@@ -1540,7 +1541,8 @@ private partial def reference (view : View X) (env : Env)
 private partial def invoke (view : View X) (env : Env) (callee : Token) (sig : Signature)
     (args : List Actual) (clause : Option CallClause := none) :
     Build (Signature × Nat × List (String × Owner)) :=
-  prepareCall view env (fun e k => value view env e (some k)) (reference view env) (storedSource view env)
+  let lend := scalarArgument view env (fun e k => value view env e (some k))
+  prepareCall view env (transferValue view env) lend (reference view env) (storedSource view env)
     callee sig args (prepareObserver view env callee) clause
 
 -- The destination is already selected. Convert its source once, without
@@ -1949,7 +1951,7 @@ private partial def runConstructor (view : View X) (env : Env) (ty : Token) (des
     if (prepared.lookup slot).isSome then throw ((label.getD ty).error "duplicate constructor argument")
     let some (.bits kind) := ctor.signature.params[slot]?
       | throw (ty.error "extra constructor argument")
-    let v ← value view env arg (some kind)
+    let v ← transferValue view env arg kind
     prepared := (slot, Argument.bits v) :: prepared
   let ordered ← ctor.labels.zipIdx.mapM fun (name, i) => do
     let some arg := prepared.lookup i | throw (ty.error s!"missing constructor argument '{name}'")

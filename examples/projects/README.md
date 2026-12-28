@@ -2048,6 +2048,9 @@ publishes 20. The separate product first receives 99 from the changed
 byte source. A single call to `mark` sets its flag and supplies 17
 for the [field write](../../design/LeanSeed.md#transfer-into-a-selected-destination).
 Both edits survive either departure.
+A nested installation also takes the byte as a [constructor argument](../../design/LeanSeed.md#prepare-a-selected-value-input).
+The procedure call there records 17 only on the inner note. On leaving
+that scope the outer note still has its initial 99 and clear flag.
 See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
 and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 
