@@ -27,7 +27,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, CaseArm, CatchClause, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -2075,6 +2075,22 @@ proc guard_expression(draft:Draft in N, source:const SourceBytes in I, run:Parse
     return gap
 }
 
+# Only an adjacent minus belongs to an integer pattern. This position
+# has no prefix operator or expression to group.
+proc integer_head(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
+    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (spells(source, token, "-")) {
+        val sign <- take(source, run, token)
+        if (token.first != sign.past) {
+            reject(source, run, issue, token, Label:Expectation, "integer digits adjacent to minus")
+        }
+    }
+    if (token.kind != (Digits:TokenKind)) {
+        reject(source, run, issue, token, Label:Expectation, "integer literal pattern")
+    }
+    return take(source, run, token)
+}
+
 proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -2095,7 +2111,19 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         raw = qualifier
         advance(source, run, token)
     }
-    val head <- name(source, run, issue, token)
+    val head_start <- token.first
+    val numeric <- token.kind == (Digits:TokenKind) || token.kind == (Decimal:TokenKind) || spells(source, token, "-")
+    val head <- if (numeric) { integer_head(source, run, issue, token) } else { name(source, run, issue, token) }
+    ptr integer:const IntegerPattern in N = null
+    if (numeric) {
+        ptr annotation:const IntegerAnnotation in N = null
+        if (spells(source, token, ":")) {
+            val colon <- take(source, run, token)
+            val label <- type_name(source, run, issue, token)
+            annotation = make IntegerAnnotation in N { colon <- colon; type_name <- label }
+        }
+        integer = make IntegerPattern in N { digits <- head; annotation = annotation }
+    }
     val receiving <- pointer || (maybe_ref && identifier(source, token))
     ptr binding:const ByteSpan in N = null
     ptr ty:const TypeUse in N = null
@@ -2111,7 +2139,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         }
     }
     ptr fields:Receipt in N = null
-    if (!wildcard && !receiving && spells(source, token, "{")) {
+    if (!wildcard && !receiving && !numeric && spells(source, token, "{")) {
         val start <- take(source, run, token)
         const ref received = receipt(ArmPayload:ReceiptSite, start.first, source, run, issue, token) where [N -> N]
         fields = received
@@ -2161,7 +2189,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     }
     const ref arm = make CaseArm in N {
         parentheses = parentheses
-        raw = raw; head <- make ByteSpan { first <- head.first; past <- head.past }
+        raw = raw; head <- make ByteSpan { first <- head_start; past <- head.past }; integer = integer
         binding = binding; target = ty
         arrow <- make ByteSpan { first <- first; past <- past }
         receipt = fields; guard = guard; body = body; value = value; next = null

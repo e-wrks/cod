@@ -2323,6 +2323,24 @@ explains why a checker needs this distinction. This example covers
 reading and grouping. It leaves handler installation, selection and
 execution to later work.
 
+## Match the installed level
+
+[Preparation](prepare.sh) keeps the `@level` declaration and ordinary
+`current()` read from [Replay.cod](writers/Replay.cod). In the prepared
+`ReplayLevel.cod`, `at_start()` returns a case with `10 -> true`.
+The statement in `next_level()` tests `(10:UInt64) | at_start()` before
+updating the same slot. [Read.cod](Read.cod) visits both after the
+parse session ends. The executable client still calls the original
+`replay()`. The Lean seed's native case readers do not yet implement
+integer patterns.
+
+Under CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+and [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#numeric-inference-and-text-literals),
+a minus must touch the first digit. The [visitor](../syntax/Infix.cod)
+checks the digits within the head, a written type annotation before
+the guard or closing parenthesis, and the absence of a receiver or
+field receipt.
+
 ## Keep a missing function input at the comma
 
 [InputGap](types/InputGap.cod) writes `func @score(,) -> UInt64`.
