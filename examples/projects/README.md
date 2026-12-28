@@ -4352,6 +4352,22 @@ in `X as proc f() -> T` establishes a new declaration. After a singleton
 for the whole token `->`. It skips trivia without moving the session.
 A longer operator such as `->>` does not meet this test.
 
+In [EmptyActual.cod](types/EmptyActual.cod), `func as proc` completes
+the request for [the marked routine](types/BracketMark.cod). The next
+statement calls `visit(x)` on the grouped expression `([][i])`. The
+following `proc([])` calls the selected name with one empty array.
+The observer checks the request, both trees and the later initializer
+finding. It makes no claim about applicability or element types.
+
+At either decision a bracket declaration can start with `func ([])(`.
+The opening after the name distinguishes it from a call taking an
+empty array. The result arrow preserves a missing parameter-list
+diagnostic. An exact `<-` or `=` after `[]` starts a writer spelling
+even on an incomplete declaration. A publication `export ([])` needs
+no parameter list. In `export([],)` the comma rules out that mark.
+See CoD v0.8.8 [Type literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-literals)
+and [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 After `X as proc`, the parenthesized call `(T).mark()` can follow
 the completed alias. The exact arrow in `proc (T).mark() -> void`
 instead starts a receiver declaration at `proc`. The same decision

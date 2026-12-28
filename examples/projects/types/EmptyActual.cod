@@ -1,0 +1,4 @@
+using "./BracketMark.cod" func as proc
+([][i]).visit(x)
+proc([])
+val end <- ;

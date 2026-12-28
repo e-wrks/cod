@@ -4051,14 +4051,21 @@ func accessor_head(source:const SourceBytes in I, token:const Lexeme in L)
     return next.kind == (SymbolName:TokenKind)
 }
 
-# Inside the opening parenthesis, [] distinguishes the family from
-# an argument. Leave its exact spelling and close to family_name.
-func bracket_prefix(source:const SourceBytes in I, token:const Lexeme in L)
+# An empty array can be the first actual. The writer marker or
+# a parameter opening selects a declaration. Preserve a standalone
+# publication and the missing parameter list before a result arrow.
+func bracket_family(source:const SourceBytes in I, token:const Lexeme in L, mark:bool)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "[")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    return spells(source, next, "]")
+    if (!spells(source, next, "]")) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "<-") || spells(source, next, "=")) return true
+    if (!spells(source, next, ")")) return false
+    if (mark) return true
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(") || spells(source, next, "->")
 }
 
 # A tentative method or constructor can still be a call.
@@ -4113,7 +4120,7 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     scan(source, token.past, source.size, next)
     if (spells(source, next, "(")) {
         scan(source, next.past, source.size, next)
-        if (bracket_prefix(source, next)) return true
+        if (bracket_family(source, next, mark)) return true
         if (mark || !identifier(source, next)) return false
         scan(source, next.past, source.size, next)
         if (!flat_indices(source, next) || !spells(source, next, ")")) return false
@@ -5999,7 +6006,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, next, "(")) return false
     if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
         scan(source, next.past, source.size, next)
-        if (bracket_prefix(source, next)) return false
+        if (bracket_family(source, next, spells(source, token, "export"))) return false
         # A symbolic name is enclosed on its own. Leave e.g. proc(-1) a call.
         if (next.kind == (Symbolic:TokenKind)) {
             scan(source, next.past, source.size, next)

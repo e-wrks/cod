@@ -1023,7 +1023,10 @@ Alias precedence remains local to `selector`. For example, a singleton
 recognizes an exact result arrow after an ordinary routine name or its
 empty list. For a grouped constructor it looks for `of { (` after an
 empty or flat `name:type` list on `func`. It leaves `one as func`
-available before a call, including one with annotated arguments. See
+available before a call, including one with annotated arguments.
+It shares the module statement's bracket probe. `func([])` can call
+a contextual name with one empty array, while `func ([])(` opens
+a bracket declaration and `export ([])` alone marks a family. See
 [CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
 
 ## Change a spelling or a grant
