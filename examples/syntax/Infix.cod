@@ -677,21 +677,30 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         null -> { more <- false };
                         ref item:const Argument in N -> {
                             assert past <= item.value.first
-                            show(out, text, item.value)
-                            case item.marker of {
-                                null -> { assert false };
-                                ref arrow:const ByteSpan in N -> {
-                                    assert item.value.past <= arrow.first
-                                    append_written(out, text, arrow.first, arrow.past)
-                                    past <- arrow.past
+                            if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                                assert item.value.first == item.value.past && item.value.past < settings.past
+                                assert byte_at(text, item.value.first) == 44
+                                case item.marker of { null -> {}; _ -> { assert false } }
+                                case item.label of { null -> {}; _ -> { assert false } }
+                                out.append("?")
+                                past <- item.value.past + 1:ByteLength
+                            } else {
+                                show(out, text, item.value)
+                                case item.marker of {
+                                    null -> { assert false };
+                                    ref arrow:const ByteSpan in N -> {
+                                        assert item.value.past <= arrow.first
+                                        append_written(out, text, arrow.first, arrow.past)
+                                        past <- arrow.past
+                                    }
                                 }
-                            }
-                            case item.label of {
-                                null -> { assert false };
-                                ref label:const ByteSpan in N -> {
-                                    assert past <= label.first && label.past < settings.past
-                                    append_written(out, text, label.first, label.past)
-                                    past <- label.past
+                                case item.label of {
+                                    null -> { assert false };
+                                    ref label:const ByteSpan in N -> {
+                                        assert past <= label.first && label.past < settings.past
+                                        append_written(out, text, label.first, label.past)
+                                        past <- label.past
+                                    }
                                 }
                             }
                             entries = item.next

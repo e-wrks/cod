@@ -1484,6 +1484,7 @@ export proc missing_operands() -> void {
     own region clauses:SyntaxTree <- new_tree(32)
     own region labels:SyntaxTree <- new_tree(64)
     own region constructed:SyntaxTree <- new_tree(32)
+    own region options:SyntaxTree <- new_tree(64)
     own region thrown:SyntaxTree <- new_tree(64)
     own region guarded:SyntaxTree <- new_tree(32)
     try {
@@ -1506,6 +1507,8 @@ export proc missing_operands() -> void {
             "Labels.cod:2:19: error\n      return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)\n  unexpected \",\"\n  expected label \"identifier\"\nLabels.cod:2:47: error\n      return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)\n  unexpected \")\"\n  expected label \"identifier\"\nLabels.cod:2:55: error\n      return f(x -> , make UUID(3 -> high, 7 -> ), z -> ,)\n  unexpected \",\"\n  expected label \"identifier\"\nLabels.cod:4:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", labels.root)
         observe("types", "Construct.cod", "installed", false,
             "Construct.cod:1:49: error\n  func build() -> T { return make UUID(3 -> high, , 7 -> low,) }\n  unexpected \",\"\n  expected label \"expression\"\nConstruct.cod:2:43: error\n  func swap() -> T { return make UUID(7 and -> low, f(-> n) -> high) }\n  unexpected \"->\"\n  expected label \"operand\"\nConstruct.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", constructed.root)
+        observe("types", "RegionGaps.cod", "installed", false,
+            "RegionGaps.cod:2:41: error\n      own region tmp:State <- make region(,width -> ptr_bits,,) { count <- 0 }\n  unexpected \",\"\n  expected label \"expression\"\nRegionGaps.cod:2:60: error\n      own region tmp:State <- make region(,width -> ptr_bits,,) { count <- 0 }\n  unexpected \",\"\n  expected label \"expression\"\nRegionGaps.cod:3:30: error\n      val other <- make region(,n,)\n  unexpected \",\"\n  expected label \"expression\"\nRegionGaps.cod:4:16: error\n      val end <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", options.root)
         observe("types", "Thrown.cod", "installed", false,
             "Thrown.cod:2:31: error\n  proc fail() -> void { throw E(,f(x),i + ,size,) }\n  unexpected \",\"\n  expected label \"expression\"\nThrown.cod:2:41: error\n  proc fail() -> void { throw E(,f(x),i + ,size,) }\n  unexpected \",\"\n  expected label \"operand\"\nThrown.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", thrown.root)
         observe("types", "Guarded.cod", "installed", false,
@@ -1533,6 +1536,8 @@ export proc missing_operands() -> void {
         "test -> T\n{\nreturn f(x->?,make UUID(3->high,7->?),z->?)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(constructed.root, 3, 0, 3,
         "build -> T\n{\nreturn make UUID(3->high,?,7->low)\n}\nswap -> T\n{\nreturn make UUID((7and<operand>)->low,f(->n)->high)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    compiler_routines(options.root, 1, 0, 1,
+        "read -> void\n{\nown region tmp:State make region(?,width->ptr_bits,?){count<-0}\nval other make region(?,n)\nval end ?\n}\n")
     compiler_routines(thrown.root, 2, 0, 2,
         "fail -> void\n{\nthrow E(?,f(x),(i+<operand>),size)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(guarded.root, 2, 0, 2,

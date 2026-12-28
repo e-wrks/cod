@@ -138,7 +138,10 @@ production owns both delimiters, its draft and any missing node.
   For call gaps, edit `call_argument`. It tries `forward_name` before reading an expression.
   `SuppliedItem` preserves the delivery arrow after an incomplete operand.
   Only calls defer the finding. An ordinary constructor reports it before
-  reading the label. A first input on `make region`, an option and a
+  reading the label. At a comma, `constructor_value` reports a whole
+  [missing argument](../examples/projects/README.md#keep-the-missing-argument-in-its-slot).
+  Construction appends the gap without a label or a change of list role.
+  The first written input on `make region`, an option and a
   positional exception input keep the stricter `CallItem` boundary.
   An initial `->` in `make` remains unsupported.
   In a call, if reading the label fails before the item joins the list,
@@ -1236,8 +1239,10 @@ block. The reader currently accepts one such braced arm for an ordinary
 `func` with the name of a local unparameterized product. Multiple arms,
 value patterns, expression arms and explicit-result groups remain open.
 On the caller side, [parenthesized construction](../examples/syntax/README.md#keep-construction-arguments-in-caller-order)
-retains supplied labels in source order. A labeled first argument on a
-type named `region` still takes the region option path.
+retains supplied labels in source order. A labeled first written argument
+on a type named `region` still takes the region option path and requires
+a root block. If the list has no written values, a following root block
+distinguishes explicit options from positional construction.
 
 Only an ordinary named function or
 procedure immediately followed by `->` can recover a

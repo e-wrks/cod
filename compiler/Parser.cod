@@ -1663,7 +1663,7 @@ enum ConstructorSite:UInt8 { OrdinaryInput, RegionInput, ExceptionInput }
 proc constructor_value(site:ConstructorSite, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (site != (RegionInput:ConstructorSite) && spells(source, token, ",")) {
+    if (spells(source, token, ",")) {
         const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
         return gap
     }
@@ -1709,7 +1709,11 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
                 # A leading gap cannot decide between region options and ordinary inputs.
                 val site <- if (region_head && !ordinary) { RegionInput:ConstructorSite } else { OrdinaryInput:ConstructorSite }
                 const ref value = constructor_value(site, draft, source, run, issue, token)
-                # Only a label on the first value starts a region option list.
+                if (value.kind == (MissingArgument:ExpressionKind)) {
+                    args.append_value(value)
+                    return
+                }
+                # Only a label on the first written value starts a region option list.
                 if (option_list || (site == (RegionInput:ConstructorSite) && spells(source, token, "->"))) {
                     option_list <- true
                     val arrow <- delivery_arrow(source, run, issue, token)

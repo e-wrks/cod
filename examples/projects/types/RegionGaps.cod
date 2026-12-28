@@ -1,0 +1,5 @@
+proc read() -> void {
+    own region tmp:State <- make region(,width -> ptr_bits,,) { count <- 0 }
+    val other <- make region(,n,)
+    val end <- ;
+}
