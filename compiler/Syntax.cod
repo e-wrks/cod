@@ -430,7 +430,8 @@ export data Knowhow {
 
 # A transfer policy names a product, possibly declared later. Keep the
 # written fields for checking against its stored slots after collection.
-export data TransferField { name:ByteSpan, ptr next:TransferField }
+export enum TransferFieldKind:UInt8 { FieldName, MissingField, RejectedPath }
+export data TransferField { kind:TransferFieldKind, spelling:ByteSpan, ptr next:TransferField }
 export data TransferPolicy {
     # An inserted closing brace has zero width at the next item.
     keyword:ByteSpan, product:ByteSpan, opening:ByteSpan, closing:ByteSpan,

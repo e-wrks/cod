@@ -14,7 +14,7 @@ using "compiler/grammar" { with_progress, reported_here, dependency_failed }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole, note_source }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TransferPolicy, TransferField, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TransferPolicy, TransferFieldKind, TransferField, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position, ParseOutcome, ExpectedItem, Expectation, CustomMessage, UnexpectedKind }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -960,10 +960,15 @@ func transfer_fields(out:StringBuilder in D, source:const SourceBytes in N, poli
         case field of {
             null -> { reading <- false };
             ref item:const TransferField in N -> {
-                assert past <= item.name.first && item.name.past <= policy.closing.first
-                if (item.name.first == item.name.past) { out.append("?") }
-                else { append(out, source, item.name.first, item.name.past) }
-                past <- item.name.past
+                assert past <= item.spelling.first && item.spelling.past <= policy.closing.first
+                if (item.kind == (MissingField:TransferFieldKind)) {
+                    assert item.spelling.first == item.spelling.past
+                    out.append("?")
+                } else {
+                    if (item.kind == (RejectedPath:TransferFieldKind)) { out.append("!") }
+                    append(out, source, item.spelling.first, item.spelling.past)
+                }
+                past <- item.spelling.past
                 field = item.next
                 case field of { null -> {}; _ -> { out.append(",") } }
             }

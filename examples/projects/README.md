@@ -2884,8 +2884,15 @@ selection name under CoD v0.10.0 [Source, Transfer declarations](https://github.
 The [prepared edit](prepare.sh) replaces the first closing brace with
 a trailing comma and removes the initializer of `y`. The reader leaves
 `region Package` at 6:1 for its declaration and reports the missing
-initializer at 15:16 too. A qualified path or a semicolon between
-fields still stops this reader before the later declaration.
+initializer at 15:16 too.
+
+In a [second edit](Read.cod), `transfer Entry { next.tree, tree, Entry::tree }`
+contains only one field name. The other entries remain rejected paths
+with diagnostics at the first `.` and `::`. The visitor prefixes their
+complete spellings with `!` and checks the later policy and the damaged
+initializer in `assemble`. Only a written comma or closing brace ends
+this recovery. An incomplete path or a semicolon between fields can
+still stop the read.
 
 The [statement visitor](Results.cod) reads the body of `assemble`.
 Each `region x = pkg <- source` retains the keyword, name and binding

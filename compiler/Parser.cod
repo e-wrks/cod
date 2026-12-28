@@ -28,7 +28,7 @@ using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
-using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
+using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -2531,6 +2531,43 @@ proc fixity(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P
 
 data TransferFields { ptr first:TransferField, ptr last:TransferField }
 
+# A policy can name only a stored field. Leave the first separator
+# current unless the whole rejected path ends at a written list boundary.
+func transfer_path(view r:Reader[I,P,L], field:ByteSpan) -> val ByteSpan
+    ∀[const owner I, owner P, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    val past <- r.token.past
+    val more <- true
+    while (more) {
+        scan(r.source, past, r.source.size, next)
+        if (!identifier(r.source, next)) return field
+        past <- next.past
+        scan(r.source, past, r.source.size, next)
+        more <- spells(r.source, next, ".") || spells(r.source, next, "::")
+        if (more) { past <- next.past }
+    }
+    if (!spells(r.source, next, ",") && !spells(r.source, next, "}")) return field
+    r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Token:Expectation, "}")
+    r.run.register_diagnostic(r.issue)
+    r.run.move_cursor(next.first)
+    look(r.source, r.run, r.token)
+    return make ByteSpan { first <- field.first; past <- past }
+}
+
+proc transfer_field(view r:Reader[I,P,L]) -> ref TransferField in N
+    ∀[const owner I, owner P, const owner L, owner N] {
+    val field <- if (r.at(",") || r.at("}")) { r.missing("transfer field") } else { r.name() }
+    val kind <- FieldName:TransferFieldKind
+    if (field.first == field.past) { kind <- MissingField:TransferFieldKind }
+    else {
+        if (r.at(".") || r.at("::")) {
+            val path <- transfer_path(r, field)
+            if (path.past != field.past) { kind <- RejectedPath:TransferFieldKind; field <- path }
+        }
+    }
+    return make TransferField in N { kind <- kind; spelling <- field; next = null }
+}
+
 proc transfer_policy(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val keyword <- r.take()
@@ -2542,8 +2579,7 @@ proc transfer_policy(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
     val close <- r.through_close("}", () => {{
         return following_item(r.source, r.token, ItemStart:SelectionBoundary)
     }}) {{
-        val field <- if (r.at(",") || r.at("}")) { r.missing("transfer field") } else { r.name() }
-        const ref item = make TransferField in N { name <- field; next = null }
+        const ref item = transfer_field(r) where [N -> N]
         case list.last of {
             null -> { list.first = item };
             ref previous:TransferField in N -> { previous.next = item }
