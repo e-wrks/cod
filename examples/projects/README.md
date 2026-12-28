@@ -4447,6 +4447,12 @@ The observer checks the inner type head, both closing brackets and
 the explicit receiver's `const` and owner `O`. The application reader
 keeps the inner end separate from the receiver's end after `O`.
 The extension check still uses the selected spelling of `Parcel`.
+The free function `same` returns its input by readonly reference.
+Both uses have the same nested application and owner. Each retains
+its own head and closing brackets. The result also keeps its `ref`.
+A nested argument can carry an element mode, as in `Parcel[ptr Box[T]]`.
+The reader leaves the permitted modes of the actual family to checking.
+See CoD v0.8.8 [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#values-and-member-types).
 This exercise checks syntax and the receiver grant. It does not
 resolve member uses in the bodies. See CoD v0.8.8 [Short and explicit
 instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers).
@@ -5366,11 +5372,10 @@ with an optional trailing comma, and [positional and labeled arguments](../synta
 on a simple type. Optional owner placement precedes a braced initializer or
 follows a parenthesized one. Standalone expressions cover calls and explicit
 discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
-[Formals and receivers](#distinguish-view-types-and-owners) can contain
-nested applications. At [3bd04c3](../../compiler/Inventory.md#remaining-caller-limits-at-this-cut)
-a direct result still stopped at the nested opening bracket.
-Iteration covers one
-named variable, a source expression and a braced body. The optional
+[Formals, receivers and direct results](#distinguish-view-types-and-owners)
+can contain nested applications. Action inputs and catch types still
+use the flat list. Iteration covers one named variable, a source
+expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
 supported on routines, [named types, sum constructors and fields](#locate-a-type-doclet),
 enum members, [caps and their direct members](#keep-the-current-parse-session-private),

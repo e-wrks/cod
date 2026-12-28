@@ -420,8 +420,12 @@ products participate in the receiver check.
 For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
 the same site decision selects both the probe and the committed
-application reader. Formals, case arms and both receiver sites use
-the nested form. A catch type keeps the plain, flat reading.
+application reader. Formals, case arms, both receiver sites and
+[direct routine results](../examples/projects/types/ReceiverApplications.cod)
+use the nested form. In a result the leading mode and the `const`
+probe must both recognize that same application. A following `in O`
+distinguishes a forbidden family such as `forall[Box[T]]` from
+routine binders. Catch types still use the flat reading.
 At a borrowed symbol or direct cap borrow, `borrow_target_follows`
 also recognizes `in` followed by a symbol after a target named `in`,
 `throws`, `throwing` or `from`. It leaves a single `in @arena` after
@@ -445,7 +449,8 @@ owner name is missing. In a direct borrow,
 `const throws in,` has a real target and a missing owner. This also
 applies to `throwing` and `from`. In `const in in,` the last word can
 still name the owner. A formal with a missing owner ends at the
-insertion. Delayed contract checks remain in Parser.
+insertion. Parser supplies the enclosing binders to the
+[delayed name checks](grammar/signatures/names/Names.cod).
 The plain target constructor returns a writable node so a
 leading `func` symbol can attach its signature and update the end.
 

@@ -213,7 +213,7 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
                 draft.result_mode = mode
             }
         }
-        if (pointer || (mode_word && target_follows(FlatTypes:NameRun, source, token))) {
+        if (pointer || (mode_word && target_follows(NestedTypes:NameRun, source, token))) {
             const ref mode = make ByteSpan in N { first <- token.first; past <- token.past }
             draft.result_mode = mode
             advance(source, run, token)

@@ -1911,8 +1911,8 @@ proc default_cursor() -> void {
 }
 
 proc cursor_roles() -> void {
-    installed_client("types", "ReceiverApplications.cod", 2, 0, 2,
-        "const (Parcel[Box[UInt64]]).read -> UInt64\n{\nreturn self.item.value\n}\n(const Parcel[Box[UInt64]] in O).peek -> UInt64 const owner O\n{\nreturn self.item.value\n}\n")
+    installed_client("types", "ReceiverApplications.cod", 3, 0, 3,
+        "const (Parcel[Box[UInt64]]).read -> UInt64\n{\nreturn self.item.value\n}\n(const Parcel[Box[UInt64]] in O).peek -> UInt64 const owner O\n{\nreturn self.item.value\n}\nsame x:const Parcel[Box[UInt64]] in O -> ref const Parcel[Box[UInt64]] in O const owner O\n{\nreturn x\n}\n")
     installed_client("types", "CursorRoles.cod", 2, 0, 2,
         "(Forward[String,val]).first -> void const owner val\n{\n}\n(Back[val,String]).second -> void const owner val\n{\n}\n")
     own region broken:SyntaxTree <- new_tree(32)
