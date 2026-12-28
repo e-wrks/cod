@@ -131,52 +131,21 @@ proc conflicts(sources:Sources in D) -> void ∀[owner D] {
         88:ByteOffset, 92:ByteOffset, "")
 }
 
-func warnings(unit:const Unit in N) -> void ∀[const owner N] {
-    case unit.selections of {
-        null -> { assert false };
-        ref relative:const Request in N -> {
-            case relative.shadow of { null -> {}; _ -> { assert false } }
-            case relative.next of {
-                null -> { assert false };
-                ref logical:const Request in N -> {
-                    assert logical.path.first == 37:ByteOffset && logical.path.past == 50:ByteOffset
-                    case logical.shadow of {
-                        null -> { assert false };
-                        ref path:const SourceBytes in N -> { assert path.size == 26:ByteOffset }
-                    }
-                    case logical.next of { null -> {}; _ -> { assert false } }
-                }
-            }
-        }
-    }
-}
-
-func check_shadow(doc:const Document in N) -> void ∀[const owner N] {
-    case doc.revision of {
-        null -> { assert false };
-        ref rev:const Revision in N -> {
-            assert parsed_cleanly(rev)
-            warnings(rev.syntax)
-        }
-    }
-}
-
-proc failed_shadow(operators:const String in S) -> void ∀[const owner S] {
+# A project read at the reserved spelling has no catalog privileges.
+# Neither a successful nor a failed read settles the logical request.
+proc reserved_catalog(operators:const String in S, damaged:bool) -> void ∀[const owner S] {
     const ref sources = make Sources { first = null }
     catalog(sources, operators)
-    rejected(sources, "cod/operators/__modu__.cod", "infix left 1500 (+)\ninfix left 7 (⊕)\nexport func (⊕)(x:T,y:T)->T {return x}", 17:ByteOffset, 18:ByteOffset, "")
-    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 0:ByteOffset, 0:ByteOffset, "Dependency failed through cod/operators/__modu__.cod")
-    rejected(sources, "Hidden.cod", "using \"cod/operators\" (⊕)", 0:ByteOffset, 0:ByteOffset, "Dependency failed through cod/operators/__modu__.cod")
-}
-
-proc shadow(operators:const String in S) -> void ∀[const owner S] {
-    const ref sources = make Sources { first = null }
-    catalog(sources, operators)
-    supply(sources, "cod/operators/__modu__.cod",
-        "infix left 70 (⊕)\nexport func (⊕)(a:T,b:T)->T { return b }\ninfix left 80 (⊙)\nexport func (⊙)(a:T,b:T)->T { return a }")
-    own region tree:SyntaxTree <- new_tree(64)
-    load(sources, "Shadow.cod", "using \"./cod/operators\" (⊕)\nusing \"cod/operators\" { (⊕), (⊙) }", tree.root)
-    check_shadow(tree.root)
+    if (damaged) {
+        rejected(sources, "cod/operators/__modu__.cod", "infix left 1500 (+)\ninfix left 7 (⊕)\nexport func (⊕)(x:T,y:T)->T {return x}", 17:ByteOffset, 18:ByteOffset, "")
+    } else {
+        supply(sources, "cod/operators/__modu__.cod",
+            "infix left 70 (⊕)\nexport func (⊕)(a:T,b:T)->T { return b }")
+    }
+    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 7:ByteOffset, 20:ByteOffset,
+        "project/cod/operators/__modu__.cod conflicts with builtin cod/operators/__modu__.cod")
+    rejected(sources, "Hidden.cod", "using \"cod/operators/__modu__.cod\" (⊕)", 7:ByteOffset, 33:ByteOffset,
+        "project/cod/operators/__modu__.cod conflicts with builtin cod/operators/__modu__.cod")
 }
 
 proc compare(operators:const String in S, reverse:bool)
@@ -336,7 +305,7 @@ export proc verify(operators:const String in S)
     operation_aliases()
     public_operation()
     publication(operators)
-    failed_shadow(operators)
-    shadow(operators)
+    reserved_catalog(operators, true)
+    reserved_catalog(operators, false)
     return { loose -> loose, tight -> tight }
 }

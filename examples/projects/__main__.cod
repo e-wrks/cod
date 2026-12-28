@@ -1,7 +1,7 @@
 using "bytes" ByteOffset
 using "./Reading.cod" check_reader
 using "./writers/Replay.cod" proc @initial_level
-using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, cycle_report, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
+using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, cycle_report, split_provider, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, missing_guard, missing_history, declarations_and_routines, installed_output, installed_client }
 using "string/Builder.cod" StringBuilder
 using "./types/Logic.cod" verdict
 using "examples/sources/Expected.cod" syntax_types
@@ -19,23 +19,24 @@ check_reader(64)
 in_roots("fallback", "Direct.cod", "libraries", true, "")
 in_roots("fallback", "Conflict.cod", "libraries", false,
     "Conflict.cod:2:28: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  conflicting type StringBuilder from project/bundled/string/Builder.cod StringBuilder and bundled/string/Builder.cod StringBuilder\n")
-in_roots("local", "First.cod", "libraries", true,
-    "First.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
-in_roots("local", "Reverse.cod", "libraries", true,
-    "Reverse.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
-in_roots("failed", "Direct.cod", "libraries", false,
-    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nDirect.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  Dependency failed through string/Builder.cod\nDirect.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
-in_roots("failed", "Marked.cod", "libraries", false,
-    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nMarked.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder as Builder\n  Dependency failed through string/Builder.cod\nMarked.cod:3:8: error\n  export StringBuilder\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\nMarked.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
-in_roots("failed", "Short.cod", "libraries", false,
-    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nShort.cod:1:1: error\n  using \\\"string/Builder.cod\\\" { C { @s as @slot }, H { op as mapped }, E { A } }\n  Dependency failed through string/Builder.cod\nShort.cod:4:8: error\n  export A\n  unexpected \"A\"\n  expected label \"bound export name\"\nShort.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
-in_roots("local", "Hidden.cod", "libraries", true,
-    "Hidden.cod: warning: project/string/Hidden.cod shadows bundled/string/Hidden.cod\n")
+split_provider("Use.cod:1:8: error\n  using \\\"pcl/Parsing.cod\\\" Parsing as Local\n  conflicting providers of pcl/Parsing.cod: project/pcl/Parsing.cod and bundled/pcl/Parsing.cod\nUse.cod:3:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("local", "First.cod", "libraries", false,
+    "First.cod:1:8: error\n  using \\\"string/Builder.cod\\\" Local\n  conflicting providers of string/Builder.cod: project/string/Builder.cod and bundled/string/Builder.cod\n")
+in_roots("local", "Reverse.cod", "libraries", false,
+    "Reverse.cod:2:8: error\n  using \\\"string/Builder.cod\\\" Local\n  conflicting providers of string/Builder.cod: project/string/Builder.cod and bundled/string/Builder.cod\n")
+in_roots("failed", "Direct.cod", "installed", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nDirect.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  Dependency failed through string/Builder.cod\n")
+in_roots("failed", "Marked.cod", "installed", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nMarked.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder as Builder\n  Dependency failed through string/Builder.cod\nMarked.cod:3:8: error\n  export StringBuilder\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\n")
+in_roots("failed", "Short.cod", "installed", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nShort.cod:1:1: error\n  using \\\"string/Builder.cod\\\" { C { @s as @slot }, H { op as mapped }, E { A } }\n  Dependency failed through string/Builder.cod\nShort.cod:4:8: error\n  export A\n  unexpected \"A\"\n  expected label \"bound export name\"\n")
+in_roots("local", "Hidden.cod", "libraries", false,
+    "Hidden.cod:1:8: error\n  using \\\"string/Hidden.cod\\\" Visible\n  conflicting providers of string/Hidden.cod: project/string/Hidden.cod and bundled/string/Hidden.cod\n")
 const ref hidden = make StringBuilder()
 hidden.append("bundled/string/Hidden.cod:1:25: error\n  export data Hidden { n: }\n  unexpected \"}\"\n  expected label \"field type\"\n")
 hidden.append("bundled/string/Inspect.cod:1:1: error\n  export import \\\"./Hidden.cod\\\" Hidden\n  Dependency failed through bundled/string/Hidden.cod\n")
 hidden.append("Inspect.cod:1:1: error\n  using \\\"string/Hidden.cod\\\" Visible\n  Dependency failed through bundled/string/Inspect.cod -> bundled/string/Hidden.cod\n")
-hidden.append("Inspect.cod: warning: project/string/Hidden.cod shadows bundled/string/Hidden.cod\n")
+hidden.append("Inspect.cod:1:8: error\n  using \\\"string/Hidden.cod\\\" Visible\n  conflicting providers of string/Hidden.cod: project/string/Hidden.cod and bundled/string/Hidden.cod\n")
 const ref inspected = make String(hidden)
 in_roots("local", "Inspect.cod", "libraries", false, inspected)
 check_io()
@@ -46,8 +47,8 @@ reports("examples/projects/graph", "Private.cod", false,
 cycle_report("Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:1: error\n  using \\\"Again.cod\\\" (+)\n  Dependency failed through Again.cod\n")
 reports("examples/projects/graph", "Relative.cod", false,
     "Relative.cod:2:8: error\n  using \\\"./cod/operators\\\" (+)\n  unexpected \"./cod/operators\"\n  expected label \"module path\"\n")
-reports("shadow-tree", "Standard.cod", true,
-    "Standard.cod: warning: project/cod/operators/__modu__.cod shadows bundled/cod/operators/__modu__.cod\n")
+reports("reserved", "Standard.cod", false,
+    "Standard.cod:1:8: error\n  using \\\"cod/operators\\\" { (⊗), (⊙) }\n  project/cod/operators/__modu__.cod conflicts with builtin cod/operators/__modu__.cod\n")
 
 reports("types", "Use.cod", true, "")
 storage("Brand.cod", "brand Cursor:UInt64\nprivate data Pair type E left:E right:E\nprivate brand Ends:Pair[UInt64]\nprivate brand Bounds:Pair[Pair[UInt64]]\n")
@@ -207,7 +208,7 @@ declarations_and_routines("Dense.cod", "private data Dense item:UInt64\n",
 routines("Accessor.cod", "export const (ByteSpan).@empty -> bool\n{\nreturn (self.first==self.past)\n}\nempty -> bool\n{\nreturn false\n}\n")
 routines("NamePosition.cod", "locate_name source:const SourceBytes in S lines:const SourceLines in S routine:const Routine in S start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n{\ncall locate_span(source,lines,routine.name.first,routine.name.past,start,finish)\n}\n")
 reports("types", "compiler/BadSyntax.cod", false,
-    "compiler/BadSyntax.cod:6:38: error\n  using \\\"pcl\\\" { ByteSpan, SourceBytes, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")
+    "compiler/BadSyntax.cod:6:25: error\n  using \\\"pcl\\\" { ByteSpan, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")
 
 routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S\n{\nval past utf8_size(text)\nreturn ((0:UInt64<past)&&(utf8_byte(text,(past-1))==10))\n}\n")
 routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read()\nreturn saved\n}\n")
@@ -220,7 +221,7 @@ declarations_and_routines("NestedRegions.cod",
     "private region Module number:UInt64\nprivate data Entry region tree:const Module ptr next:Entry\nprivate region Package ptr first:Entry ptr last:Entry\nprivate data Edition region package:const Package\nprivate region Archive ptr current:Edition\nprivate region Preview const region tree:const Module region:UInt64\nprivate sum Snapshot | Ready region tree:const Module | Pending\nprivate data Stored owner O region tree:const Module in O\ntransfer Entry{tree,next}\ntransfer Edition{package}\n",
     "assemble region archive:Archive region pkg:Package region source:const Module -> void\n{\nregion x = (pkg<-source)\nregion y = (pkg<-source)\nref last make Entry in pkg{tree=x;next=null}\nref first make Entry in pkg{tree=x;next=last}\npkg.first=first\npkg.last=last\nregion saved = (archive<-pkg)\narchive.current=make Edition in archive{package=saved}\nassert (y.number==x.number)\n}\nstore region pkg:Package region source:const Module -> void\n{\nregion child:const Module in pkg = (pkg<-source)\nref entry make Entry in pkg{tree=child;next=null}\nentry.tree=(pkg<-source)\nregion alias = entry.tree\npkg.last=make Entry in pkg{tree=(pkg<-source);next=null}\nassert (alias.number==child.number)\n}\n")
 rejected_transfer_paths()
-in_roots("types", "UnclosedPolicy.cod", "bundled", false,
+in_roots("clients", "UnclosedPolicy.cod", "bundled", false,
     "UnclosedPolicy.cod:6:1: error\n  region Package { ptr first:Entry, ptr last:Entry }\n  unexpected \"region\"\n  expected \"}\"\nUnclosedPolicy.cod:15:16: error\n      region y = ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 declarations_and_routines("StockRoots.cod", "private region StockRoots available:UInt64\n",
     "root_count region s:const StockRoots -> UInt64\n{\ntail s.available\n}\nanswer -> UInt64\n{\ntail 42;\n}\nexplicit region s:const StockRoots -> UInt64\n{\nreturn s.available\n}\n")
@@ -282,28 +283,28 @@ input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle retu
 input.append("}\nreturn at\n}\n")
 const ref rune_input = make String(input)
 routines("pcl/RuneInput.cod", rune_input)
-in_roots("types", "Queue.cod", "bundled", true, "")
-in_roots("types", "Keyed.cod", "bundled", true, "")
-in_roots("types", "Zip.cod", "bundled", true, "")
+in_roots("clients", "Queue.cod", "bundled", true, "")
+in_roots("clients", "Keyed.cod", "bundled", true, "")
+in_roots("clients", "Zip.cod", "bundled", true, "")
 backing_source()
 vector_edits()
 installed_client("vector", "Client.cod", 1, 0, 1,
     "replace table:vector[E,I] in O value:const E in S id:I -> const E in O (val) E I owner O const owner S\n{\ncall ([]<-)(table,value,id)\nreturn ([])(table,id)\n}\n")
 in_roots("vector", "Private.cod", "bundled", false,
     "Private.cod:1:28: error\n  using \\\"containers/vector\\\" (+)\n  unexpected \"+\"\n  expected label \"published operator\"\n")
-in_roots("types", "PathProbe.cod", "bundled", true, "")
-in_roots("types", "PathClient.cod", "bundled", true, "")
-in_roots("types", "PathViews.cod", "bundled", true, "")
+in_roots("clients", "PathProbe.cod", "bundled", true, "")
+in_roots("clients", "PathClient.cod", "bundled", true, "")
+in_roots("clients", "PathViews.cod", "bundled", true, "")
 in_roots("adapter", "diagnostics/Damaged.cod", "bundled", false,
     "diagnostics/Damaged.cod:1:96: error\n  import \\\"./../PathComponents.cod\\\" { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };\n  expected a public enum member of InvalidPathComponentReason from PathComponents.cod InvalidPathComponentReason\ndiagnostics/Damaged.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("adapter", "diagnostics/Parent.cod", "bundled", false,
     "diagnostics/Parent.cod:1:96: error\n  import \\\"./../PathComponents.cod\\\" { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };\n  expected a public enum member of InvalidPathComponentReason from PathComponents.cod InvalidPathComponentReason\ndiagnostics/Parent.cod:7:39: error\n  data InvalidPathComponentException <: DiagnosticRenderabl;\n  unexpected \"DiagnosticRenderabl\"\n  expected label \"plain abstract parent\"\ndiagnostics/Parent.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("adapter", "diagnostics/Repaired.cod", "bundled", false,
     "diagnostics/Repaired.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
-in_roots("types", "PathGraph.cod", "bundled", true, "")
+in_roots("clients", "PathGraph.cod", "bundled", true, "")
 installed_client("types", "Report.cod", 1, 0, 1,
     "export cap Reports\nusing @report\nexport symbol @report:here UInt64 Signal -> ⊥\n;\n")
-in_roots("types", "ReportAt.cod", "bundled", true, "")
+in_roots("clients", "ReportAt.cod", "bundled", true, "")
 installed_client("types", "Level.cod", 1, 0, 1,
     "export cap Progress\nusing @level\n\nexport symbol @level:Signal;\ncurrent -> Signal\n{\nreturn Progress::@level\n}\n")
 installed_client("types", "ReadLevel.cod", 1, 0, 1,
@@ -324,7 +325,7 @@ routines("Initialize.cod",
     "func init val var out:String in D input:const String in S -> void owner D const owner S\n{\nout=make String(input) in D\nreturn\n}\n")
 root_policy()
 in_roots("writers", "Traversal.cod", "bundled", true, "")
-in_roots("types", "JoinPaths.cod", "bundled", true, "")
+in_roots("clients", "JoinPaths.cod", "bundled", true, "")
 const ref join = make StringBuilder()
 join.append("separator\ninvalid_path_length\nneeds_separator\npath_prefix_size\nparent_path_past\nmeasure_path_join\n")
 join.append("write_path_prefix output:PathBytes in O base:const PathBytes in B first:UInt64 past:UInt64 -> UInt64 owner O const owner B\n")
@@ -400,7 +401,7 @@ slots.append("if (table.length>=(previous.size/2:UInt64))\n{\ncall grow_index(ta
 slots.append("lookup_index\nwritable_index\nupdate_index\nindex_length\nfirst_entry\nfirst_readonly_entry\n")
 slots.append("next_entry\nnext_readonly_entry\nunlink\nremove_index\n")
 const ref lookups = make String(slots)
-in_roots("types", "ExtentClient.cod", "bundled", true, "")
+in_roots("clients", "ExtentClient.cod", "bundled", true, "")
 const ref extents = make StringBuilder()
 extents.append("prepare_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ref ExtentClass in O owner O\n{\n")
 extents.append("ptr current:ExtentClass in O manager.classes\nfor index (0:UInt64..manager.class_count)\n{\ncase current\nnull ->\n{\n}\nref candidate:ExtentClass in O ->\n{\n")
@@ -423,10 +424,10 @@ const ref extent_text = make String(extents)
 index_sources(extent_text,
     "data TreeNode type K type V const ref key:const K value:V ptr left:TreeNode[K,V] ptr right:TreeNode[K,V] ptr parent:TreeNode[K,V] height:UInt64 right_child:bool\ndata TreeIndex type K type V ptr root:TreeNode[K,V] length:UInt64\nprivate enum KeyOrder:UInt8 BeforeKey SameKey AfterKey\n", changes,
     "data Entry type K type V const ref key:const K value:V hash:UInt64 linked:bool ptr previous:Entry[K,V] ptr next:Entry[K,V]\ndata HashIndex type K type V ptr buckets:VectorCells[ptr Entry[K,V],UInt64] ptr first:Entry[K,V] ptr last:Entry[K,V] length:UInt64\n", lookups)
-in_roots("types", "BackingClient.cod", "bundled", true, "")
+in_roots("clients", "BackingClient.cod", "bundled", true, "")
 maybe_family()
-in_roots("types", "ChooseMaybe.cod", "bundled", true, "")
-in_roots("types", "MissingMaybe.cod", "bundled", false,
+in_roots("clients", "ChooseMaybe.cod", "bundled", true, "")
+in_roots("clients", "MissingMaybe.cod", "bundled", false,
     "MissingMaybe.cod:1:31: error\n  using \\\"./Option.cod\\\" Option { Other }\n  expected a public constructor of Option from bundled/containers/maybe/__modu__.cod Maybe\n")
 exit_symbols()
 in_roots("writers", "EarlyExit.cod", "bundled", true, "")
@@ -827,8 +828,8 @@ operation_contracts(
 installed_client("types", "Compose.cod", 2, 0, 2,
     "left -> T\n{\nreturn ((a<|>b)>>=k)\n}\nright -> T\n{\nreturn (a>>=(b<|>k))\n}\n")
 installed_client("types", "SequenceUse.cod", 1, 0, 1, "chain -> T\n{\nreturn ((p⊗(q<|>r))⊗k)\n}\n")
-in_roots("types", "SequenceAgain.cod", "bundled", true, "")
-in_roots("types", "SequenceHead.cod", "bundled", false,
+in_roots("clients", "SequenceAgain.cod", "bundled", true, "")
+in_roots("clients", "SequenceHead.cod", "bundled", false,
     "SequenceHead.cod:1:24: error\n  using \\\"./Sequence.cod\\\" Monad\n  unexpected \"Monad\"\n  expected label \"published name\"\n")
 installed_client("types", "DefaultOperators.cod", 2, 0, 2,
     "left -> T\n{\nreturn ((a<|>b)>>=k)\n}\nright -> T\n{\nreturn (a⊞(b<|>k))\n}\n")
@@ -860,7 +861,7 @@ equality_source()
 ordering_source()
 rune_order()
 enum_sources()
-in_roots("types", "WrongMember.cod", "bundled", false,
+in_roots("clients", "WrongMember.cod", "bundled", false,
     "WrongMember.cod:1:15: error\n  default { A { LF } }\n  expected a public enum member of A from WrongMember.cod A\n")
 text_literals()
 entry_sources()

@@ -1,6 +1,6 @@
 # Discover declarations on disk
 
-[Project reader](../../compiler/__modu__.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-a-module) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
+[Project reader](../../compiler/__modu__.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#resolution-and-conflicts) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
 
 Run the [observer](Read.cod) from the repository root on a POSIX host.
 
@@ -38,13 +38,23 @@ earlier graphs, and `libraries` with the real [Builder](../../bundled/string/Bui
 for the two-root checks. Only bundled `cod/operators/__modu__.cod` has
 the catalog role. It is read on demand.
 
-The following two-root examples record the [v0.10.0 lookup](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-a-module)
-still implemented here. [CoD v0.11.0](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#package-replacement)
-requires unique providers after whole-package replacement. The shadow
-cases and relative selections across new package boundaries still need
-migration.
+The [two-root reader](../../compiler/Discovery.cod) checks committed
+requests under [CoD v0.11.0 Modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#resolution-and-conflicts).
+It has no declared replacement. If the project and installation both
+offer a logical path, the request fails at that path. In the prepared
+`split/Use.cod`, selecting `pcl/Parsing.cod` reports both origins at
+1:8. The subsequent `pcl` entry can still select its installed sibling
+by relative path. [split_provider](Read.cod) checks the first request
+still has no target and the independent initializer still fails at 3:14.
+Keep the [older two-definition result](../../design/Packages.md#migrate-the-current-readers)
+as v0.10.0 migration evidence.
 
-A logical request tries the project first. Only absence permits fallback.
+This check covers requested paths. The reader does not yet enumerate
+all providers, activate replacements or identify boundaries between
+ordinary packages within one root. The `types` fixtures include a small
+local pcl. The `clients` root holds the top-level examples selecting
+the full distribution without also offering that local library.
+
 In the prepared `failed/Marked.cod`, the project Builder exists and fails.
 Its explicit selection could supply `Builder`, so the mark on that local
 name adds no diagnostic. The mark on the original `StringBuilder` still
@@ -68,16 +78,22 @@ selects `./../Reuse.cod` and the [path diagnostics](../../bundled/os/path/diagno
 select `./../PathComponents.cod`. These paths now reach their actual
 dependencies. The [deque client](#read-the-installed-deque-arms)
 uses the complete installed entry.
-The prepared `writers/Facade.cod` reaches the installed builder via
-`./../string/Builder.cod` while the project has its own `string/Builder.cod`.
+In the two-root examples `string/Facade.cod` reaches its installed
+sibling via `./Builder.cod`. The logical `string/Builder.cod` conflicts
+in either order. A completed read establishes presence. Otherwise a
+[regular-file presence check](../files/README.md#delivery-and-cleanup)
+can establish a conflict without reading either body. A relative
+request after a probe still needs the actual bytes. In `Hidden.cod`
+the reader reports the conflict alone. In `Inspect.cod` a separate
+relative request exposes the damaged installed sibling.
 
-When a project file wins a logical lookup, a [regular-file presence check](../files/README.md#delivery-and-cleanup)
-can establish a shadow without reading or parsing the hidden file.
-A checked failure propagates. If a bundled sibling later needs those
-bytes, its relative request loads the file once. In reverse order the
-completed entry also establishes presence. The tests check both orders,
-a damaged project file blocking fallback and a hidden syntax error that
-appears only on direct selection.
+Only project absence allows a logical request to proceed directly to
+the distribution. A unique project hit needs a full read after the
+probe. If it disappears, the request fails without retrying the
+distribution. A checked failure propagates in either root. For a
+reserved builtin, a project offer conflicts even if the distribution
+lacks that file. A relative request from an installed file cannot
+cross between ordinary and builtin packages.
 
 Diagnostics prefix installed paths with `bundled/`. A project path that
 itself starts with `bundled/` or `project/` gains a leading `project/`.
@@ -105,8 +121,10 @@ observations to the actual texts when all reads have finished.
 | `Cycle` | The ancestor that was still reading. In [Again.cod](graph/Again.cod) the target is the original [Loop.cod](graph/Loop.cod), even though Loop has since failed. |
 | `MissingFile` | No target for a missing or invalid path. |
 | `PresenceOnly` | No target when a specialist supplier confirmed presence but never delivered a read. |
+| `ConflictingProviders` | No target for competing paths or a builtin takeover. |
+| `BuiltinBoundary` | No target for a relative request across that boundary. |
 
-A shadow probe adds no request or text. Catalog resources such as
+A presence probe adds no request or text. Catalog resources such as
 `std:exceptions` have no file request. A route confers no permissions.
 The entry still owns the only retained syntax tree in this client.
 
@@ -133,8 +151,8 @@ gives 10. Its original tree still gives 14.
   Each dependent reports one failure at its own file top.
 * An active cycle gives a located limitation at the back edge. Relative
   lookup cannot reuse the catalog even after a logical lookup of the same
-  file. A grouped selection of two project operators shadowing the catalog
-  gives one advisory identifying both files.
+  file. A grouped selection from a path competing with the catalog
+  gives one error identifying both origins.
 * A directory in the project slot raises a checked I/O error. A single-brace
   supplier passes it through three intervening calls with local handlers.
   All three deferred appends run before the supplier's caller catches it.
@@ -3722,8 +3740,7 @@ The [integrated comparison](../../compiler/Inventory.md#cost-on-fixed-inputs) me
 On [3bd04c3](../../compiler/Inventory.md#what-survives-an-edit),
 [Project.cod](../../compiler/Project.cod) reached 81 files, including 49
 compiler files. Reading [Read.cod](Read.cod) as a project also
-exercises the namespace entry. The clean read expects no findings or shadow
-warnings. It obtains `render_diagnostic` from the installed
+exercises the namespace entry. The clean read expects no findings. It obtains `render_diagnostic` from the installed
 [pcl entry](../../bundled/pcl/__modu__.cod). Removing just that
 publication in a disposable copy leaves the definition in its child
 but fails the selection at `compiler/Project.cod:9:79`.
@@ -4289,10 +4306,18 @@ and [Same-type equality](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/lib
 [CrossOrder.cod](types/CrossOrder.cod) selects the defaults of the
 [installed vocabulary](../../bundled/ordering/Vocabulary.cod) and
 repeats explicit selections through both ordering children. The
-[retained entry](Read.cod) uses a separate project root with copies of
-Vocabulary and its relative sibling Scalar. The installed Eq dependency
-also asks for Scalar by logical name. The observer checks that one
-shadow warning. The installed client has no project copy or warning.
+[retained entry](Read.cod) uses a separate project root with a copy of
+Vocabulary. Both this entry and the installed Eq dependency select
+`ordering/Scalar.cod` by logical name. Scalar belongs to the builtin
+package, so the ordinary ordering library cannot reach it by a
+relative request or replace it with a project copy.
+
+A current diagnostic limit shows up if a project adds
+`ordering/Scalar.cod` containing `export data Ordering { value:UInt64 }`.
+With `using "ordering" Ordering`, both vocabulary files report the
+builtin conflict at 4:8. Missing export, default and knowhow names
+can still cascade from those refusals. A separate `val later <- ;`
+on the next line still reports its own missing initializer at 2:14.
 
 The two parameters of a binary head declaration must be distinct.
 The reader retains repeated uses in applications and keeps the outer
@@ -4337,9 +4362,9 @@ name or a second mapping remains outside this recovery path.
 [RuneComparison.cod](types/RuneComparison.cod) selects the installed
 [ordering entry](../../bundled/ordering/__modu__.cod) and repeats
 Comparable and cmp through the two original paths. The entry and its
-relative children read without a project shadow. For the retained
+relative children use the same builtin Scalar. For the retained
 [RuneOrder](../../bundled/ordering/RuneOrder.cod) tree the observer
-uses the separate project root above and checks the same Scalar warning.
+uses the separate project root above and checks a clean read.
 
 The leading doclet precedes the defaults group. The second doclet
 belongs only to the following cmp operation, before its publication
@@ -4436,7 +4461,7 @@ The entry re-exports the operator families from its relative sibling
 the same child through the logical path `monad/Operations.cod`.
 In a fresh read with the repository root and `bundled` as the two roots,
 34 files opened once each, including both byte files and one Operations file. The project
-needs no local monad entry and emits no shadow advisory.
+needs no local monad entry.
 
 See CoD v0.8.5 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-declarations-and-binders)
 and [Cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#cap-qualified-local-actions).
@@ -5745,7 +5770,7 @@ result while both are live.
 
 | Outcome | What the caller can use |
 | --- | --- |
-| `true` | A complete entry and usable dependencies. Checking can begin. A project file shadowing an installed file can still produce a warning. |
+| `true` | A complete entry and usable dependencies. Checking can begin. |
 | `false` | Stop before checking. A damaged source may retain a complete or partial tree. A missing entry produces a message and leaves the document without a revision. |
 | `IOException` | The read departed through the checked handler. A directory at the dependency path stops the read even when a bundled fallback exists. |
 
@@ -5871,8 +5896,7 @@ and a catch binding each remain one item without a separator.
 This is synchronous discovery under one project root and one bundled root. Supply a normalized entry filename and a fresh document.
 The package and original path distinguish absent, present, active and
 completed files for that request only. A failed file has no available entries. Errors are rendered
-per file in dependency completion order, then shadow advisories for that
-file. Discovery keeps copied publications for this read. They retire before
+per file in dependency completion order. Discovery keeps copied publications for this read. They retire before
 `read_project` returns. The caller owns the entry document and the builder
 containing the rendered messages. The ordinary type path covers named declarations and transparent synonyms
 ending in a local or explicitly selected nominal head. Alias cycles and

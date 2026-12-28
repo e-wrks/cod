@@ -1,7 +1,7 @@
 """Compare values of one type or pairs of independently authored types."""
 default { Ordering {..}, Comparable, cmp, CrossComparable, cross_cmp, CrossEq, cross_eq }
 
-using "./Scalar.cod" { Ordering {..}, Comparable, cmp };
+using "ordering/Scalar.cod" { Ordering {..}, Comparable, cmp };
 using "cod/operators/Vocabulary.cod" Eq;
 using "cod/operators" (==);
 export Ordering;

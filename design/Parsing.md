@@ -332,7 +332,7 @@ Read the original bytes through the [bundled file API](Native.md#reading-compile
 
 **File-backed acceptance.** Read a real file containing `a界!\r\n界🚀!` through the compiler's bundled API path. The CR and LF occupy bytes 5 and 6. The second line starts at 7 and the final `!` at byte 14 is at (2, 8). Check the original span as well as the coordinates. A reader that drops the CR can report the same coordinates for a different byte offset. Check that a read failure releases acquired resources and reports the input failure.
 
-**Current coverage.** [Files.cod](../compiler/Files.cod) reads editable regular files through the [shared POSIX path](../examples/files/README.md). [SourcePosition.cod](../compiler/SourcePosition.cod) indexes the acquired bytes in CoD. The [file-backed caller](../examples/sources/README.md) checks both CRLF spans above, retained trees across an edit and a separate outline of the compiler's syntax declarations. The [array caller](../examples/revisions/README.md) still accepts borrowed input. The [project caller](../examples/projects/README.md) discovers explicit operators, types, free families and reference symbols under a project root and a bundled root during formation. The [compiler project](../examples/projects/README.md#read-the-project-driver) reads the compiler sources through the installed [pcl entry](../bundled/pcl/__modu__.cod). The [parser edit](../examples/projects/README.md#read-the-compilers-parser) keeps three revisions live through discovery and grouping. Smaller projects still exercise ordinary shadowing and re-exports. General project lookup and delivery through `cod` and `cfe` remain open.
+**Current coverage.** [Files.cod](../compiler/Files.cod) reads editable regular files through the [shared POSIX path](../examples/files/README.md). [SourcePosition.cod](../compiler/SourcePosition.cod) indexes the acquired bytes in CoD. The [file-backed caller](../examples/sources/README.md) checks both CRLF spans above, retained trees across an edit and a separate outline of the compiler's syntax declarations. The [array caller](../examples/revisions/README.md) still accepts borrowed input. The [project caller](../examples/projects/README.md) discovers explicit operators, types, free families and reference symbols under a project root and a bundled root at committed requests. The [compiler project](../examples/projects/README.md#read-the-project-driver) reads the compiler sources through the installed [pcl entry](../bundled/pcl/__modu__.cod). The [parser edit](../examples/projects/README.md#read-the-compilers-parser) keeps three revisions live through discovery and grouping. Smaller projects exercise competing providers and re-exports. General project lookup and delivery through `cod` and `cfe` remain open.
 
 **Byte roles.** The compiler and pcl share the [v0.8.8 byte operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Bytes.md).
 The [reader inventory](../compiler/Inventory.md#trace-a-byte-position)
@@ -384,7 +384,7 @@ sets `reported_here` before the second request.
 committed request, after routing. The [coordinator](../compiler/Revision.cod)
 supplies an operation for each, keeping grammar state out of the resolver.
 
-* A final path failure is local. So is the edge back to a reading ancestor
+* A final path failure or a provider conflict is local. So is the edge back to a reading ancestor
   in this synchronous traversal. In-progress status alone would not prove
   a cycle under concurrent acquisition. Presence without a supplied read
   also gives the specialist caller a local failure.
@@ -392,7 +392,7 @@ supplies an operation for each, keeping grammar state out of the resolver.
   Keep `reported_here` unchanged. A completed clean read with an empty
   table can still fail later when the client requests a particular name.
 
-A project miss followed by bundled success, a shadow probe and a resource
+A project miss followed by bundled success, a presence probe alone and a resource
 request do not decide either failure. The two flags accumulate independently
 for the current installation. Grouping and the default checks finish before the
 only propagation report enters this run. Until then all registrations

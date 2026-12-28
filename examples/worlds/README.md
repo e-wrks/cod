@@ -42,11 +42,11 @@ receives an ordinary pcl table with no lookup path.
 - Two origins under one unused spelling conflict even with identical ranks.
   Check both original filenames, both family names and the entire conflicting
   span. Different local names work. A use of `甲⊗+乙` reports the whole `⊗+`.
-- Relative lookup cannot fall back. A logical request after a relative
-  request still records the project shadow of the bundled path, once for
-  the group. A failed project source blocks fallback and publishes no entries.
-  Each dependent reports the project path at [0,0), even when the bundled
-  catalog offers the requested operator.
+- [reserved_catalog](Score.cod) submits ordinary project text at the
+  catalog spelling. A later request for either `cod/operators` or
+  `cod/operators/__modu__.cod` must report the builtin conflict at the
+  written path. This holds after a clean or a failed project read.
+  Only the supplied catalog has intrinsic operator authority.
 
 ## Reject a complete selection during formation
 

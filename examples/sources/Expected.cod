@@ -67,7 +67,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data SelectedMember name:ByteSpan kind:MemberSelection ptr alias:const MemberAlias ptr next:SelectedMember\n")
     expected.append("enum SelectionKind:UInt8 Ordinary OperatorName Variable Procedure SymbolFrom AllEntries\n")
     expected.append("data Selection kind:SelectionKind original:ByteSpan local:ByteSpan ptr members:SelectedMember ptr next:Selection\n")
-    expected.append("data Request path:ByteSpan extend:bool published:bool ptr first:Selection ptr last:Selection ptr next:Request ptr shadow:const SourceBytes\n")
+    expected.append("data Request path:ByteSpan extend:bool published:bool ptr first:Selection ptr last:Selection ptr next:Request\n")
     expected.append("enum TypeForm:UInt8 Abstract Brand Synonym Conformance Product LexicalRecord RegionSchema Handle Sum Enumeration NamedArray\n")
     expected.append("enum FieldMode:UInt8 Plain Value Required Nullable BorrowedRegion StoredAction MissingMember\n")
     expected.append("data EnumCode equals:ByteSpan value:ByteSpan alias:bool\n")
