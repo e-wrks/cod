@@ -1719,11 +1719,15 @@ routine whose name could start another declaration.
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
 selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)
 observes all 14 routines and selects the indexed families both directly
-and through the full `containers` entry. The direct project path
-`bundled/containers/__modu__.cod` still encounters a project identity
-for [interfaces](../bundled/containers/interfaces/__modu__.cod#L13)
-and reports an imported-product requirement on `String`. The
-[earlier survey](#installed-source-survey-at-ccf9842) describes the
+and through the full `containers` entry. Reading the same entry
+as project text at `bundled/containers/__modu__.cod` keeps `./Zip.cod`
+in that project and selects [interfaces](../bundled/containers/interfaces/__modu__.cod)
+by logical name. The [keyed client](../examples/projects/types/Keyed.cod)
+selects the same dictionary directly and through the aggregate. It reaches
+one storage definition through the aggregate and the four keyed collections.
+These reads check the distributed paths, with full package resolution
+[still open](../design/Packages.md#resolve-the-dictionary-before-reading-its-implementation).
+The [earlier survey](#installed-source-survey-at-ccf9842) describes the
 reader and files at that revision.
 
 All three [quoted guards](../examples/projects/README.md#keep-the-quoted-bounds-guards)

@@ -76,7 +76,7 @@ segments remain unsupported. See CoD v0.8.6
 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-a-module).
 
 The installed [deque](../../bundled/containers/deque/__modu__.cod)
-selects `./../Reuse.cod` and the [path diagnostics](../../bundled/os/path/diagnostics/__modu__.cod)
+selects `containers/Reuse.cod` and the [path diagnostics](../../bundled/os/path/diagnostics/__modu__.cod)
 select `./../PathComponents.cod`. These paths now reach their actual
 dependencies. The [deque client](#read-the-installed-deque-arms)
 uses the complete installed entry.
@@ -1210,8 +1210,9 @@ Access and assignment checking remain open. See CoD v0.8.6 [Binding, access and 
 
 [ExtentClient.cod](types/ExtentClient.cod) selects the public Entry and
 HashIndex products and four routines from
-[HashIndex.cod](../../bundled/containers/HashIndex.cod). Its relative
-requests resolve inside the installed tree. The client, two indexes,
+[HashIndex.cod](../../bundled/containers/HashIndex.cod). It selects
+`containers/interfaces` by dependency and reaches `./Backing.cod` and
+`./Reuse.cod` within storage. The client, two indexes,
 Reuse, Backing, the interfaces entry, cod/lang, the catalog, its
 Vocabulary and ordering/Scalar make ten distinct sources.
 
@@ -1233,7 +1234,7 @@ See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrk
 
 [Keyed.cod](types/Keyed.cod) selects `tree_map` and `KeyedStore`
 from the [installed entry](../../bundled/containers/tree_map/__modu__.cod).
-The original relative requests reach Store and TreeIndex. In a separate
+Two logical requests reach Store and TreeIndex. In a separate
 source read, `index_sources` keeps the private `TableStore` region
 and its published synonym `KeyedStore` in the Store tree. The entry
 re-exports only the latter spelling.
@@ -1271,9 +1272,14 @@ and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#t
 [tree set](../../bundled/containers/tree_set/__modu__.cod),
 [dictionary](../../bundled/containers/dict/__modu__.cod) and
 [hash set](../../bundled/containers/hash_set/__modu__.cod).
-All four paths re-export `KeyedStore` from the same
-[Store.cod](../../bundled/containers/Store.cod). The client uses
-the original package paths, with no copies of the libraries.
+The [aggregate](../../bundled/containers/__modu__.cod) publishes
+`dict` from the dictionary package and selects `KeyedStore` directly.
+All five routes to [Store.cod](../../bundled/containers/Store.cod)
+must agree. CoD v0.11.0 [Bundled package identities](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#bundled-package-identities)
+places the shared storage sources outside the aggregate and each
+collection. The logical selections keep independently requested storage
+reachable even when the dictionary provider changes. The reader here
+checks the distributed paths without activating a replacement.
 The collection entries export their product and the store alias.
 They leave the index helpers and infix vocabulary private.
 
@@ -1294,7 +1300,7 @@ and [Selecting key operations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/sp
 
 [Zip.cod](types/Zip.cod) selects the published `zip` family from
 [the installed source](../../bundled/containers/Zip.cod). The
-project follows its original relative request for `./interfaces`.
+project follows its dependency on `containers/interfaces`.
 A separate source read keeps all four overloads for inspection,
 with two through five inputs.
 
@@ -1324,8 +1330,8 @@ and [Iterables and zipped traversal](https://github.com/e-wrks/cod-lang/blob/v0.
 
 [Queue.cod](types/Queue.cod) selects `QueueStore` and `deque` from the
 installed [deque module](../../bundled/containers/deque/__modu__.cod).
-The dependency graph follows both relative requests to Reuse and
-Backing in the installed package. A separate read in `index_sources`
+The deque selects `containers/Reuse.cod` by dependency. Reuse reaches
+`./Backing.cod` within the same storage package. A separate read in `index_sources`
 retains the module syntax alongside the two index sources.
 
 `deque_source` checks the private region `DequeStore`, its public

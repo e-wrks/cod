@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" { (+), (-) };
 using "cod/lang" Reuse;
-using "./../Reuse.cod" {
+using "containers/Reuse.cod" {
     SizeClassReuse, ExtentClass, FreeExtent, select_class, reserve_release, classify_release, publish_release, withdraw_extent,
 };
 

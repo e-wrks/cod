@@ -1,4 +1,4 @@
-using "./interfaces" Iterable;
+using "containers/interfaces" Iterable;
 export func zip(a:const Ta in Oa, b:const Tb in Ob) yields { first:A, second:B }
     ∀[Ta <: Iterable[A], Tb <: Iterable[B], A, B, const owner Oa, const owner Ob] {
     view ca := a.iter();
