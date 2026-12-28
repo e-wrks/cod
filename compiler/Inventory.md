@@ -1214,7 +1214,8 @@ operator values and an explicit call to `(<-)` remain open.
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
-On an ordinary named `func` or `proc` or a free bracket overload with `->`, the first written
+On an ordinary named `func` or `proc`, a free bracket overload or an
+[indexing method](../examples/projects/README.md#locate-an-indexing-method) with `->`, the first written
 [routine binder](../examples/projects/README.md#read-the-vector-routine-binders)
 can carry `(val)`, `(ref)`, `(ptr)` or the pair of `val` and `ref`
 in either order. The mode words and parentheses belong to that binder.
@@ -1231,7 +1232,9 @@ The [free bracket families](../examples/projects/README.md#select-the-free-brack
 declared, selected, published and called without a fixity. In operand
 position `([])` alone groups an empty literal, and `([i])(m)` calls a
 group. In `([])(m,i)` the call head is the bracket operator. Internal trivia,
-renaming, indexed methods and resolution of indexed uses remain open.
+renaming and resolution of indexed uses remain open. A receiver method
+keeps the whole parenthesized name as for `(())`. Its receiver is checked
+separately. It supplies no bare operator.
 The [three append heads](../examples/projects/README.md#distinguish-the-append-inputs)
 distinguish explicit `val item:E`, unmarked `item:E in O` and `ptr item:E in O`.
 The formal marker also works on a published routine named `func` or `proc`.

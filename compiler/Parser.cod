@@ -5560,6 +5560,13 @@ func symbol_owners(form:SymbolForm, target:const TypeUse in N)
     case target.owner_name of { null -> { return false }; _ -> { return true } }
 }
 
+# Inside the parentheses of a method operator, the only other spelling
+# beside a bracket family is the call operator itself.
+proc method_spelling(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (r.at("[")) return call_spelling(r.source, r.run, r.issue, r.token)
+    return empty_parentheses(r.source, r.run, r.issue, r.token)
+}
+
 proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, initial:bool)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
@@ -5760,10 +5767,19 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
     val operator_name <- r.at("(")
     val method <- false
     case receiver_type of { null -> {}; _ -> { method <- true } }
-    val spelling_site <- if (method) { MethodName:NameSite } else { FreeFamily:NameSite }
     val accessor <- dotted && !procedure && r.token.kind == (SymbolName:TokenKind)
-    val label <- if (family || accessor || symbol_method) { r.symbol_name() }
-        else { family_name(spelling_site, r.source, r.run, r.issue, r.token) }
+    val method_operator <- method && operator_name
+    val opening <- r.token.first
+    if (method_operator) { r.advance() }
+    val label <- if (method_operator) { method_spelling(r) } else {
+        if (family || accessor || symbol_method) { r.symbol_name() }
+        else { family_name(FreeFamily:NameSite, r.source, r.run, r.issue, r.token) }
+    }
+    # Classify the inner spelling before retaining the whole method name.
+    val indexed <- operator_name && indexed_family(r.source, label.first, label.past)
+    if (method_operator) {
+        label <- make ByteSpan { first <- opening; past <- r.expect(")").past }
+    }
     if (typed) {
         val site <- r.take()
         const ref colon = make ByteSpan in N { first <- site.first; past <- site.past }
@@ -5890,7 +5906,6 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
             const ref required = contract_set(r, site) where [N -> N]
             incoming = required
         }
-        val indexed <- operator_name && !method && indexed_family(r.source, label.first, label.past)
         val clause <- if ((named_routine || indexed) && !accessor && marker_kind == (ResultArrow:ResultMarker)) {
             ModeRoutineClause:BinderSite
         } else { RoutineClause:BinderSite }

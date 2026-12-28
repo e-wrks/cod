@@ -1,0 +1,4 @@
+data Dense { item:UInt64 }
+
+const func Dense.([])(index:UInt64) -> UInt64 { return self.item }
+func read(table:const Dense in O, index:UInt64) -> UInt64 ∀[const owner O] { return table[index] }

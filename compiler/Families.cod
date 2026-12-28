@@ -74,8 +74,8 @@ export proc operator_span(source:const SourceBytes in I, run:ParseSession in P, 
     return take(source, run, token)
 }
 
-# Read the operand between the parentheses. Only an explicit family
-# call or a free family name can use a bracket spelling.
+# Read the operand between the parentheses. Bracket spellings apply
+# to indexed methods as well as free families and explicit calls.
 export proc call_spelling(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     # The inner span is also the family key. Permit trivia around
@@ -99,25 +99,17 @@ export proc call_spelling(source:const SourceBytes in I, run:ParseSession in P, 
     return operator_span(source, run, issue, token)
 }
 
-export enum NameSite:UInt8 { OrdinaryName, MethodName, FreeFamily }
+export enum NameSite:UInt8 { OrdinaryName, FreeFamily }
 
 export proc family_name(site:NameSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     if (!spells(source, token, "(")) return name(source, run, issue, token)
-    val first <- token.first
     advance(source, run, token)
     # Transfer has a selectable free family but no user-defined fixity.
     if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) {
         val transfer <- take(source, run, token)
         expect(")", source, run, issue, token)
         return transfer
-    }
-    if (site == (MethodName:NameSite)) {
-        expect("(", source, run, issue, token)
-        expect(")", source, run, issue, token)
-        val past <- token.past
-        expect(")", source, run, issue, token)
-        return make ByteSpan { first <- first; past <- past }
     }
     val spelling <- if (site == (FreeFamily:NameSite)) { call_spelling(source, run, issue, token) }
         else { operator_span(source, run, issue, token) }
