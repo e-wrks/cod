@@ -45,7 +45,7 @@ export func leaf(kind:ExpressionKind, first:ByteOffset, past:ByteOffset) -> ref 
 # use below. A pending infix also retains its completed left operand.
 data Step {
     kind:ExpressionKind, first:ByteOffset, past:ByteOffset, ptr next:Step,
-    ptr operand:const Expression, ptr suffix:const Arguments,
+    ptr operand:const Expression, ptr suffix:const Arguments, ptr negation:const ByteSpan,
     row:UInt64, ptr left:const Expression, ptr below:Step,
 }
 
@@ -69,7 +69,7 @@ func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOf
     -> ref Step in N ∀[owner N] {
     const ref step = make Step in N {
         kind <- kind; first <- first; past <- past; next = null
-        operand = null; suffix = null; row <- 0; left = null; below = null
+        operand = null; suffix = null; negation = null; row <- 0; left = null; below = null
     }
     case chain.last of {
         null -> { chain.first = step };
@@ -80,9 +80,11 @@ func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOf
     return step
 }
 
-export func append_operator(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
+export func append_operator(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset,
+    ptr negation:const ByteSpan in N)
     -> void ∀[owner N] {
     const ref step = append(chain, kind, first, past)
+    step.negation = negation
 }
 
 # The atom belongs to the last prefix, or directly to the infix
@@ -113,7 +115,7 @@ export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:ByteOffs
 func reduce(chain:Chain in N, step:Step in N, left:const Expression in N, right:const Expression in N)
     -> void ∀[owner N] {
     const ref op = make Operation in N {
-        first <- step.first; past <- step.past; left = left; right = right
+        first <- step.first; past <- operator_end(step); negation = step.negation; left = left; right = right
     }
     const ref node = make Expression in N {
         kind <- Binary:ExpressionKind; first <- left.first; past <- right.past
@@ -262,6 +264,15 @@ func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:co
         table.rows[step.row].associativity == (Rightward:Associativity)
 }
 
+# Rank lookup takes just the first word. The operation and any
+# grouping conflict use the entire written operator.
+func operator_end(step:const Step in N) -> ByteOffset ∀[const owner N] {
+    case step.negation of {
+        null -> { return step.past };
+        ref word:const ByteSpan in N -> { return word.past }
+    }
+}
+
 func operator_row(here blocked(first:ByteOffset, past:ByteOffset) -> bool, first:ByteOffset, past:ByteOffset, table:const InfixTable in G,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> UInt64 ∀[const owner G, const owner I, owner P] {
@@ -322,7 +333,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                     step.row <- operator_row(blocked, step.first, step.past, table, source, run, issue)
                     if (step.row == table.count) { grouping <- false }
                     if (grouping && !push(chain, step, table, ranks.prefix)) {
-                        issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
+                        issue.expected_failure(source, step.first, byte_distance(step.first, operator_end(step)), Label:Expectation,
                             "explicit parentheses")
                         run.register_diagnostic(issue)
                         grouping <- false

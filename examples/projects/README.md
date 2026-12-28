@@ -5379,6 +5379,22 @@ executes this caller. Production grouping leaves evaluation to later
 stages. See CoD v0.8.6 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#symbolic-tokens-and-operations)
 and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
 
+## Recognize a saved diagnosis
+
+[Snapshots.cod](../bundles/Snapshots.cod) asks whether a visitor received
+the saved diagnosis and whether a separate registration is distinct.
+The project client reads this file with no comparison family selected.
+The retained return groups as `(saved is current) and (saved is not copy)`.
+Both comparisons associate left at 1200. The second operation spans
+`is` through `not`, including intervening comments if present, and retains
+the second word's own range. The right operand starts after it.
+In `saved is not::@reject`, the qualified name instead begins at `not`.
+
+This establishes syntax. A checker must distinguish reference identity,
+which needs proof of a shared owner, from a comparison of the owners
+themselves. See CoD v0.10.0 [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#reference-identity)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#standard-operator-vocabulary).
+
 ## Keep the rest of a routine after an incomplete expression
 
 The [project client](Read.cod) reads a [two-site edit](prepare.sh)

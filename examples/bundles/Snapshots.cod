@@ -1,0 +1,9 @@
+"""Identify the saved diagnosis when a second registration has the same contents."""
+default {}
+
+using "pcl" Diagnostic
+
+export func original(saved:const Diagnostic in P, current:const Diagnostic in P,
+    copy:const Diagnostic in P) -> bool ∀[const owner P] {
+    return saved is current and saved is not copy
+}

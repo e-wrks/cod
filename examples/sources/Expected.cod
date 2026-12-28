@@ -15,7 +15,7 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("data ClauseActual actual:ByteSpan ptr binding:const ClauseLabel ptr next:ClauseActual\n")
     expected.append("data ClauseLabel arrow:ByteSpan label:ByteSpan\n")
     expected.append("data Alternatives then_span:ByteSpan else_span:ByteSpan const ref yes:const Expression const ref no:const Expression\n")
-    expected.append("data Operation first:ByteOffset past:ByteOffset const ref left:const Expression const ref right:const Expression\n")
+    expected.append("data Operation first:ByteOffset past:ByteOffset ptr negation:const ByteSpan const ref left:const Expression const ref right:const Expression\n")
     expected.append("data RegionOptions first:ByteOffset past:ByteOffset ptr entries:const Argument\n")
     expected.append("data Argument ptr mode:const ByteSpan const ref value:const Expression ptr label:const ByteSpan ptr marker:const ByteSpan ptr ellipsis:const ByteSpan ptr next:Argument\n")
     expected.append("data Receiver first:ByteOffset past:ByteOffset ptr qualifier:const ByteSpan ptr mode:const ByteSpan name:ByteSpan ptr type_name:const ByteSpan ptr marker:const ByteSpan ptr label:const ByteSpan ptr next:Receiver\n")

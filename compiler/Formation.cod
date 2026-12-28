@@ -6292,6 +6292,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
         fixed(scope, "and", "1100", Leftward:Associativity)
         fixed(scope, "&&", "1100", Leftward:Associativity)
         fixed(scope, "!=", "1200", Leftward:Associativity)
+        fixed(scope, "is", "1200", Leftward:Associativity)
         fixed(scope, "..", "1400", Nonassociative:Associativity)
         fixed(scope, "..=", "1400", Nonassociative:Associativity)
     }

@@ -362,7 +362,7 @@ func typed_catch(source:const SourceBytes in I, next:Lexeme in L)
     # A single continuation suffices. Leave the actual expression,
     # operator selection and any findings to the call reader.
     if (spells(source, next, ",") || spells(source, next, "(") || spells(source, next, "[") ||
-        spells(source, next, "and") || spells(source, next, "or")) return false
+        spells(source, next, "and") || spells(source, next, "or") || spells(source, next, "is")) return false
     if (next.kind == (Dot:TokenKind)) return spells(source, next, "...")
     if (next.kind == (Symbolic:TokenKind)) return transfer_marker(source, next)
     if (!spells(source, next, ")")) return true

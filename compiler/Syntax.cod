@@ -58,8 +58,10 @@ export data Alternatives {
     const ref yes:const Expression, const ref no:const Expression,
 }
 
+# The whole operator includes the second word of is not and any
+# intervening trivia. Keep the negation token independently located.
 export data Operation {
-    first:ByteOffset, past:ByteOffset,
+    first:ByteOffset, past:ByteOffset, ptr negation:const ByteSpan,
     const ref left:const Expression, const ref right:const Expression,
 }
 
