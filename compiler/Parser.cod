@@ -15,7 +15,7 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
-using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span }
+using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark }
 using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -2699,12 +2699,6 @@ data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 enum SelectionLevel:UInt8 { BeforeList, OuterSelectors, SingleMembers, NestedMembers }
 
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
-
-func default_mark(first:ByteOffset, past:ByteOffset) -> ptr const ByteSpan in N ∀[owner N] {
-    if (first == past) return null in N
-    const ref mark = make ByteSpan in N { first <- first; past <- past }
-    return mark
-}
 
 # Only claim a contextual default before a supported publication head.
 func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token:const Lexeme in L)

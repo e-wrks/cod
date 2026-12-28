@@ -3141,7 +3141,8 @@ and through both the reader and head probes. The report contains the
 three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection, including the
-[leading doclet reader](../../compiler/grammar/reader/Reader.cod) and `reject_span`.
+[leading doclet reader](../../compiler/grammar/reader/Reader.cod),
+`reject_span` and `default_mark`.
 Each publication mark lacks a
 binding. The grammar entry cannot forward the names. The heads entry
 also loses its selection. All its publication marks lack a binding.
