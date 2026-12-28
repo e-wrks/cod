@@ -18,17 +18,17 @@ in_roots("local", "First.cod", "libraries", true,
 in_roots("local", "Reverse.cod", "libraries", true,
     "Reverse.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("failed", "Direct.cod", "libraries", false,
-    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nDirect.cod:1:8: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nDirect.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nDirect.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  Dependency failed through string/Builder.cod\nDirect.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("failed", "Marked.cod", "libraries", false,
-    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nMarked.cod:1:8: error\n  using \\\"string/Builder.cod\\\" StringBuilder as Builder\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nMarked.cod:3:8: error\n  export StringBuilder\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\nMarked.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nMarked.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder as Builder\n  Dependency failed through string/Builder.cod\nMarked.cod:3:8: error\n  export StringBuilder\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\nMarked.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("failed", "Short.cod", "libraries", false,
-    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nShort.cod:1:8: error\n  using \\\"string/Builder.cod\\\" { C { @s as @slot }, H { op as mapped }, E { A } }\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nShort.cod:4:8: error\n  export A\n  unexpected \"A\"\n  expected label \"bound export name\"\nShort.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nShort.cod:1:1: error\n  using \\\"string/Builder.cod\\\" { C { @s as @slot }, H { op as mapped }, E { A } }\n  Dependency failed through string/Builder.cod\nShort.cod:4:8: error\n  export A\n  unexpected \"A\"\n  expected label \"bound export name\"\nShort.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("local", "Hidden.cod", "libraries", true,
     "Hidden.cod: warning: project/string/Hidden.cod shadows bundled/string/Hidden.cod\n")
 const ref hidden = make StringBuilder()
 hidden.append("bundled/string/Hidden.cod:1:25: error\n  export data Hidden { n: }\n  unexpected \"}\"\n  expected label \"field type\"\n")
-hidden.append("bundled/string/Inspect.cod:1:16: error\n  export import \\\"./Hidden.cod\\\" Hidden\n  unexpected \"./Hidden.cod\"\n  expected label \"usable module\"\n")
-hidden.append("Inspect.cod:2:8: error\n  using \\\"string/Inspect.cod\\\" Hidden\n  unexpected \"string/Inspect.cod\"\n  expected label \"usable module\"\n")
+hidden.append("bundled/string/Inspect.cod:1:1: error\n  export import \\\"./Hidden.cod\\\" Hidden\n  Dependency failed through bundled/string/Hidden.cod\n")
+hidden.append("Inspect.cod:1:1: error\n  using \\\"string/Hidden.cod\\\" Visible\n  Dependency failed through bundled/string/Inspect.cod -> bundled/string/Hidden.cod\n")
 hidden.append("Inspect.cod: warning: project/string/Hidden.cod shadows bundled/string/Hidden.cod\n")
 const ref inspected = make String(hidden)
 in_roots("local", "Inspect.cod", "libraries", false, inspected)
@@ -37,10 +37,9 @@ check_io()
 const ref out = make StringBuilder()
 out.append("low/Math.cod:5:14: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
 out.append("low/Math.cod:5:25: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
-out.append("low/__modu__.cod:1:16: error\n  export import \\\"./Math.cod\\\" { (⊗) as (⊙) }\n  unexpected \"./Math.cod\"\n  expected label \"usable module\"\n")
+out.append("low/__modu__.cod:1:1: error\n  export import \\\"./Math.cod\\\" { (⊗) as (⊙) }\n  Dependency failed through low/Math.cod\n")
 out.append("low/__modu__.cod:5:14: error\n      return a ⊙ b + c\n  unexpected \"⊙\"\n  expected label \"visible infix operator\"\n")
-out.append("Main.cod:1:8: error\n  using \\\"low\\\" (⊙) as (⊗)\n  unexpected \"low\"\n  expected label \"usable module\"\n")
-out.append("Main.cod:2:8: error\n  using \\\"low/Math.cod\\\" (⊗)\n  unexpected \"low/Math.cod\"\n  expected label \"usable module\"\n")
+out.append("Main.cod:1:1: error\n  using \\\"low\\\" (⊙) as (⊗)\n  Dependency failed through low/__modu__.cod\n")
 out.append("Main.cod:6:14: error\n      return a ⊗ b + c\n  unexpected \"⊗\"\n  expected label \"visible infix operator\"\n")
 const ref expected = make String(out)
 reports("broken", "Main.cod", false, expected)
@@ -48,7 +47,7 @@ reports("examples/projects/graph", "__main__.cod", true, "")
 reports("examples/projects/graph", "Private.cod", false,
     "Private.cod:2:39: error\n  using \\\"./grammar/signatures/Leaf.cod\\\" identify\n  unexpected \"identify\"\n  expected label \"published name\"\n")
 reports("examples/projects/graph", "Loop.cod", false,
-    "Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:8: error\n  using \\\"Again.cod\\\" (+)\n  unexpected \"Again.cod\"\n  expected label \"usable module\"\n")
+    "Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:1: error\n  using \\\"Again.cod\\\" (+)\n  Dependency failed through Again.cod\n")
 reports("examples/projects/graph", "Relative.cod", false,
     "Relative.cod:2:8: error\n  using \\\"./cod/operators\\\" (+)\n  unexpected \"./cod/operators\"\n  expected label \"module path\"\n")
 reports("shadow-tree", "Standard.cod", true,
@@ -250,8 +249,7 @@ routines("pcl/RuneDecode.cod", rune)
 
 const ref unclosed = make StringBuilder()
 unclosed.append("CursorAlias.cod:3:1: error\n  \n  unexpected end of input\n  expected \"}\"\n")
-unclosed.append("SelectCursor.cod:1:8: error\n  using \\\"./CursorAlias.cod\\\" Scan\n  unexpected \"./CursorAlias.cod\"\n  expected label \"usable module\"\n")
-unclosed.append("SelectCursor.cod:2:9: error\n  import \\\"./CursorAlias.cod\\\";\n  unexpected \"./CursorAlias.cod\"\n  expected label \"usable module\"\n")
+unclosed.append("SelectCursor.cod:1:1: error\n  using \\\"./CursorAlias.cod\\\" Scan\n  Dependency failed through CursorAlias.cod\n")
 const ref incomplete = make String(unclosed)
 reports("open-default", "SelectCursor.cod", false, incomplete)
 reports("types", "SelectCursor.cod", true, "")

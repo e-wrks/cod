@@ -394,9 +394,10 @@ supplies an operation for each, keeping grammar state out of the resolver.
 
 A project miss followed by bundled success, a shadow probe and a resource
 request do not decide either failure. The two flags accumulate independently
-for the current installation. The final count in formation still mixes
-local causes and propagation. Separate them before using progress to stop.
-Existing publication and completion rules still apply.
+for the current installation. Grouping and the default checks finish before the
+only propagation report enters this run. Until then all registrations
+are local. A terminal failure is already local even without a registration.
+This reader still collects through the end or a terminal failure.
 
 ## Report a failed dependency
 
@@ -421,16 +422,16 @@ The selecting file's bytes serve both discovery and formation. The
 [resource test](../compiler/formation/Requests.cod) on the same written
 span keeps even unknown `std:` resources out of file lookup.
 
-Each `parse_source` starts one empty `Resolutions` sequence in D. Recursive
+The caller gives `parse_source` one empty `Resolutions` sequence in D. Recursive
 reads share the acquisition set there, with independent sequences. Save the
 answer at acquisition, including parent access on a successful read.
 A pointer to the changing publication alone could turn an observed cycle
 into a successful selection when that file finishes. Returning a raw status
 to Revision would also make the coordinator interpret resolver failures.
 Instead, `deliver` consumes one answer at the matching path offset when
-formation reaches that request. It reports the lookup failure or lends the
-observed entries and parent access to the existing transactional
-`select_group`. The sequence must be exhausted before grouping. It lives
+formation reaches that request. It reports a local lookup failure, leaves
+a failed provider for the file-top report or lends the observed entries
+and parent access to the existing transactional `select_group`. The sequence must be exhausted before grouping. It lives
 until D retires. It cannot supply a retained dependency revision.
 
 **Standalone publication marks.** When a completed provider has no
@@ -453,6 +454,27 @@ could instead be a type member check that binds no free name. Preserve
 that independent miss. See CoD v0.9.0 Modules,
 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-method-families)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-cap-members).
+
+**One path per dependent.** Keep one link in the current read to a
+completed failed publication in D. Each completed publication records
+the number of further edges to its cause as `DependencyDepth`. Using a
+source offset or the number of requests to compare two routes would
+favor a short spelling or a small file. Replace the link only for a
+strictly smaller depth. The earlier request wins a tie. Completed links
+lead to earlier completions, so the reader needs no path search. A
+synchronous back edge is a local error and never becomes such a link.
+
+Gate publication on `!dependency_failed()` before the default checks.
+An unusable file can still have an independent bad default. After
+those checks, record local causes and add one custom finding at [0,0)
+for the chosen route. The bundle fails this revision even when the
+note is its only error. A file with a local cause keeps its own note
+but ends the path for its parents. Render the chain with the same
+[package prefixes](../compiler/formation/Paths.cod) as a declaration
+origin. The link uses path bytes in D and outlives the child's run.
+It cannot replace [retaining that revision](CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
+for later source visits. The [project observer](../examples/projects/Read.cod)
+checks the recorded paths and the original and repaired inputs.
 
 Give each module read its own installation of diagnostic progress.
 A dependency failure sets `dependency_failed`. Only finding a cause in

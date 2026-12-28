@@ -1,0 +1,26 @@
+"""Use the same package-relative display name for declarations and failed reads."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
+using "pcl" SourceBytes
+using "./../Spelling.cod" starts_with
+
+enum Package:UInt8 { Project, Bundled, Builtin }
+
+func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[owner O, const owner B] {
+    val ok <- try_append_utf8_span(out, bytes, 0:ByteOffset, bytes.size)
+    assert ok
+}
+
+# Reserve the two display prefixes even when the project itself contains
+# bundled/ or project/. Neither the lookup path nor the defining key changes.
+func append_filename(out:StringBuilder in O, path:const SourceBytes in T, package:Package)
+    -> void ∀[owner O, const owner T] {
+    if (package == (Bundled:Package)) { out.append("bundled/") }
+    if (package == (Project:Package) && (starts_with(path, 0:ByteOffset, path.size, "bundled/") ||
+        starts_with(path, 0:ByteOffset, path.size, "project/"))) { out.append("project/") }
+    append(out, path)
+}

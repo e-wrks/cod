@@ -6,13 +6,13 @@ absent project candidate permits fallback to the bundled root.
 default {}
 
 using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
-using "cod/operators" { (<), (<=), (==) }
+using "cod/operators" { (+), (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { named, starts_with, same, text_bytes }
 using "./Syntax.cod" Request
-using "./formation" resource_request
+using "./formation" { resource_request, append_filename }
 using "./Formation.cod" { SourceRole, Package, file_package, Bindings }
 export SourceRole
 
@@ -21,9 +21,12 @@ export data FileRequest { const ref path:const SourceBytes, demand:Demand }
 
 enum Availability:UInt8 { Absent, Present, Reading, Complete }
 
+type DependencyDepth =: UInt64
+
 data Publication {
     state:Availability,
     package:Package, const ref path:const SourceBytes, ptr entries:const Bindings,
+    ptr via:const Publication, depth:DependencyDepth,
     ptr next:Publication,
 }
 
@@ -65,32 +68,56 @@ export func note_source(sources:Sources in D, path:const String in T, demand:Dem
         }
     }
     const ref file = make Publication in D {
-        state <- state; package <- package; path = filename; entries = null; next = sources.first
+        state <- state; package <- package; path = filename; entries = null
+        via = null; depth <- 0:DependencyDepth; next = sources.first
     }
     sources.first = file
 }
 
+# One read owns this sequence. Keep its cursor independent of Sources.
+# A later publication at the same path cannot complete a cycle observed here.
+data Resolution {
+    first:ByteOffset, state:Availability, parent:bool,
+    ptr entries:const Bindings, ptr next:Resolution,
+}
+
+export data Resolutions { ptr first:Resolution, ptr last:Resolution, ptr via:const Publication }
+
 # Only copied facts survive the source tree. A completed file without
 # usable entries blocks fallback, including when another path reaches it.
 export func record_source(sources:Sources in D, path:const String in T, role:SourceRole,
-    entries:const Bindings in D, clean:bool)
+    entries:const Bindings in D, clean:bool, pending:const Resolutions in D, local:bool)
     -> void ∀[owner D, const owner T] {
     const ref filename = text_bytes(path) where [D -> W]
     val package <- file_package(role)
     ptr visible:const Bindings in D = null
     if (clean) { visible = entries }
+    # A file with its own cause ends the path for its dependents,
+    # even when it also received a failure from a child.
+    ptr via:const Publication in D = null
+    val depth <- 0:DependencyDepth
+    if (!local) {
+        via = pending.via
+        case via of {
+            null -> {};
+            ref child:const Publication in D -> { depth <- child.depth + 1:DependencyDepth }
+        }
+    }
     ptr prior:Publication in D = find(sources, filename, package)
     case prior of {
         null -> {
             const ref file = make Publication in D {
                 state <- Complete:Availability
-                package <- package; path = filename; entries = visible; next = sources.first
+                package <- package; path = filename; entries = visible
+                via = via; depth <- depth; next = sources.first
             }
             sources.first = file
         };
         ref file:Publication in D -> {
             assert file.state == (Reading:Availability)
             file.entries = visible
+            file.via = via
+            file.depth <- depth
             file.state <- Complete:Availability
         }
     }
@@ -174,14 +201,37 @@ func parent_entry(file:const SourceBytes in N, target:const SourceBytes in D)
     return true
 }
 
-# One read owns this sequence. Keep its cursor independent of Sources.
-# A later publication at the same path cannot complete a cycle observed here.
-data Resolution {
-    first:ByteOffset, state:Availability, parent:bool,
-    ptr entries:const Bindings, ptr next:Resolution,
+# Only completed failed children participate. A synchronous cycle is a
+# cause in this file. On a tie keep the first route in source order.
+func remember(pending:Resolutions in D, child:const Publication in D) -> void ∀[const owner D] {
+    case pending.via of {
+        null -> {};
+        ref earlier:const Publication in D -> { if (earlier.depth <= child.depth) return }
+    }
+    pending.via = child
 }
 
-export data Resolutions { ptr first:Resolution, ptr last:Resolution }
+export func report_dependency(pending:const Resolutions in D, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, owner P] {
+    case pending.via of { null -> { assert false }; _ -> {} }
+    const ref out = make StringBuilder()
+    out.append("Dependency failed through ")
+    ptr cursor:const Publication in D = pending.via
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref file:const Publication in D -> {
+                append_filename(out, file.path, file.package)
+                cursor = file.via
+                case cursor of { null -> {}; _ -> { out.append(" -> ") } }
+            }
+        }
+    }
+    const ref message = make String(out)
+    issue.custom_failure(0:ByteOffset, message)
+    run.register_diagnostic(issue)
+}
 
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
     here invalid() -> void, here dependency_failed() -> void,
@@ -232,8 +282,10 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
                         # Only a completed provider can supply a failure.
                         # An edge to a synchronous ancestor closes a cycle
                         # here. Presence alone also lacks a child result.
-                        if (item.state == (Complete:Availability)) { dependency_failed() }
-                        else { invalid() }
+                        if (item.state == (Complete:Availability)) {
+                            remember(pending, item)
+                            dependency_failed()
+                        } else { invalid() }
                     }
                     _ -> { answer.parent <- relative && package == item.package && parent_entry(file, item.path) }
                 }
@@ -262,6 +314,7 @@ export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> 
                     return
                 }
             }
+            if (answer.state == (Complete:Availability)) return;
             val width <- byte_distance(first, request.path.past)
             if (answer.state == (Reading:Availability)) {
                 issue.custom_failure(first, "cyclic module selection is not yet supported")

@@ -165,8 +165,8 @@ proc failed_shadow(operators:const String in S) -> void ∀[const owner S] {
     const ref sources = make Sources { first = null }
     catalog(sources, operators)
     rejected(sources, "cod/operators/__modu__.cod", "infix left 1500 (+)\ninfix left 7 (⊕)\nexport func (⊕)(x:T,y:T)->T {return x}", 17:ByteOffset, 18:ByteOffset, "")
-    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 7:ByteOffset, 20:ByteOffset, "")
-    rejected(sources, "Hidden.cod", "using \"cod/operators\" (⊕)", 7:ByteOffset, 20:ByteOffset, "")
+    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 0:ByteOffset, 0:ByteOffset, "Dependency failed through cod/operators/__modu__.cod")
+    rejected(sources, "Hidden.cod", "using \"cod/operators\" (⊕)", 0:ByteOffset, 0:ByteOffset, "Dependency failed through cod/operators/__modu__.cod")
 }
 
 proc shadow(operators:const String in S) -> void ∀[const owner S] {
