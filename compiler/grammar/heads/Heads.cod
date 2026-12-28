@@ -88,3 +88,76 @@ func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, wor
     after.past <- word.past
     return true
 }
+
+# Recognize only a complete symbolic head. make(x) and make(-x)
+# remain ordinary calls when x is a value.
+func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    return symbolic_suffix(source, token, constructor, next)
+}
+
+func symbolic_suffix(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool, next:Lexeme in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!spells(source, token, "(")) return false
+    scan(source, token.past, source.size, next)
+    if (next.kind != (Symbolic:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "[") || (constructor && spells(source, next, "("))
+}
+
+func clause_word(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "throws") || spells(source, token, "throwing") || spells(source, token, "from")
+}
+
+func target_word(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!term_name(source, token)) return false
+    if (!clause_word(source, token)) return true
+    # A result contract named ref can precede "throws E". In "ref throws in S"
+    # or "ref throws throws E" the first throws names the target.
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!term_name(source, next)) return true
+    if (!spells(source, next, "in") && !clause_word(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!term_name(source, next)) return false
+    # "val throwing in from F" has two clauses. A further clause
+    # in "ref throws in from throws E" makes from the owner instead.
+    if (spells(source, token, "from") || !spells(source, next, "from")) return true
+    scan(source, next.past, source.size, next)
+    if (!term_name(source, next)) return true
+    if (!clause_word(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return term_name(source, next)
+}
+
+# A bare result can refer to a view binder declared after the signature.
+# In particular forall[ introduces that list, never a type named forall.
+func target_follows(form:NameRun, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (spells(source, next, "forall")) {
+        # An owner following the brackets cannot follow declaration
+        # binders. Diagnose the bad family at forall and keep the owner.
+        const ref word = new_lexeme() where [here -> L]
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "[")) return true
+        if (!name_run(form, source, next.past, word, next) || !spells(source, next, "]")) return false
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "in")
+    }
+    if (spells(source, next, "in")) {
+        # Keep the owner in a damaged "const in O". A target named in
+        # still works alone, with arguments, or before its own in O.
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "in")) return !target_word(source, next)
+        scan(source, next.past, source.size, next)
+        return target_word(source, next)
+    }
+    return target_word(source, next) || symbolic_head(source, next, false)
+}

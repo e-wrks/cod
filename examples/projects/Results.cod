@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -2356,6 +2356,7 @@ export enum Fixture:UInt8 { GrammarSource, TokenSource, FormationSource, Discove
 
 func inspect_body(fixture:Fixture, source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
     -> bool ∀[const owner N] {
+    if (fixture == (GrammarSource:Fixture)) return named(source, first, past, "cursor")
     if (fixture == (TokenSource:Fixture)) {
         return named(source, first, past, "fail_at") || named(source, first, past, "take")
     }
@@ -2419,6 +2420,56 @@ func fixture_routine(fixture:Fixture, out:StringBuilder in D, text:const String 
                 for (at in body.first .. body.past) { assert source[at] != 10 }
             }
             if (check_body) { statements(out, text, body) }
+            if (fixture == (GrammarSource:Fixture) && named(source, first, past, "member_list")) {
+                case body.body of {
+                    null -> { assert false };
+                    ref entry:const Statement in N -> {
+                        assert entry.kind == (Branch:StatementKind)
+                        case entry.value of {
+                            null -> { assert false };
+                            ref guard:const Expression in N -> { show(out, text, guard); out.append("\n") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func parsing_selection(out:StringBuilder in D, text:const String in S, source:const SourceBytes in N, request:const Request in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    ptr names:const Selection in N = request.first
+    val reading <- true
+    while (reading) {
+        case names of {
+            null -> { reading <- false };
+            ref item:const Selection in N -> {
+                if (named(source, item.original.first, item.original.past, "Parsing") ||
+                    named(source, item.original.first, item.original.past, "offset")) {
+                    append_written(out, text, request.path.first, request.path.past)
+                    out.append(" ")
+                    append_written(out, text, item.original.first, item.original.past)
+                    out.append(" ")
+                    append_written(out, text, item.local.first, item.local.past)
+                    out.append("\n")
+                }
+                names = item.next
+            }
+        }
+    }
+}
+
+func parsing_names(out:StringBuilder in D, text:const String in S, rev:const Revision in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    ptr requests:const Request in N = rev.syntax.selections
+    val more <- true
+    while (more) {
+        case requests of {
+            null -> { more <- false };
+            ref request:const Request in N -> {
+                parsing_selection(out, text, rev.source, request)
+                requests = request.next
+            }
         }
     }
 }
@@ -2430,6 +2481,7 @@ export func fixture_routines(fixture:Fixture, rev:const Revision in N, expected:
     const ref text = make String(copy)
     const ref out = make StringBuilder()
     if (fixture == (GrammarSource:Fixture) || fixture == (TokenSource:Fixture)) {
+        parsing_names(out, text, rev)
         ptr caps:const Cap in N = rev.syntax.caps
         val more <- true
         while (more) {

@@ -1,7 +1,7 @@
-"""Probe contextual words, runs of names and enclosing delimiters."""
+"""Probe contextual words, type targets, symbolic heads and enclosing delimiters."""
 default {}
 
-using "./Heads.cod" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode }
+using "./Heads.cod" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 export followed_by_name
 export quantifier
 export owner_clause_start
@@ -11,3 +11,6 @@ export member_delimiter
 export NameRun
 export name_run
 export element_mode
+export symbolic_head
+export symbolic_suffix
+export target_follows

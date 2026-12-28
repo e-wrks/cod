@@ -289,6 +289,17 @@ On success `after` locates the first token after the run. On failure
 `word` lets a tentative callback continue from a comma and test the
 eventual arrow. The committed rule still owns each gap.
 
+The same heads entry supplies `symbolic_head`, `symbolic_suffix`
+and `target_follows`. Their defining path moved from `Parser.cod` to
+`grammar/heads/Heads.cod` within the compiler project. The receiver
+probe needs the follower after a symbolic name. A constructor can
+accept a following `(` as well as `[`. A symbolic type needs `[`.
+For a possible `forall[…]` target before `in`, callers supply
+`FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
+the same site decision selects both the probe and the committed
+application reader. Only formals and case arms there use the nested
+form. Forwarding a name with `...` remains an argument rule.
+
 [The types entry](grammar/types/__modu__.cod) selects `ClauseSite`,
 `contract_set`, `owner_boundary`, `saved` and `function_type` from
 [Summaries](grammar/types/Summaries.cod). The enum and routines retain
