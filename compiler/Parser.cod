@@ -3727,7 +3727,8 @@ proc declaration(here committed(ref request:Request in N) -> void,
     const ref routine = make Routine in N {
         owned = rule; symbol = symbol_mark; native = external; failure = failure; exits = exits; incoming = incoming
         doclet = doclet; published <- published; symbol_method <- symbol_method
-        default_family <- (ordinary || symbol_method) && default_past != first; procedure <- procedure
+        default_family <- (ordinary || symbol_method || (operator_name && !method)) && default_past != first
+        procedure <- procedure
         first <- first; past <- past
         name <- make ByteSpan { first <- name_start; past <- label.past }
         inputs <- extent; operator_name <- operator_name; marker_kind <- marker_kind; result_marker <- marker; result <- result

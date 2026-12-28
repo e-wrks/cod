@@ -683,10 +683,15 @@ combined prefix on a free `here` symbol remain outside this subset.
 can mark its whole family with `default export`. The reader checks
 the name and opening parenthesis, leaving the parameters to the
 ordinary list reader. `Routine.default_family` records the prefix
-on those definitions and on lexical procedure methods. A grouped
-constructor or a recognized product operation has no such free family.
-The reader reports the unsupported prefix at `default`. Receivers,
-operators and native heads remain outside this prefix subset.
+on those definitions, lexical procedure methods and free operator
+definitions such as [composition](../examples/projects/README.md#composition-by-function-or-procedure).
+An admitted overload can mark a local or imported operator family.
+An indexed family can acquire the mark on its first or a later overload
+without a fixity. The prefix supplies no rank or extension permission.
+The combined prefix on `(<-)`, receiver methods and native heads remains
+outside this subset. A grouped constructor or a recognized product
+operation has no such free family. The reader reports the unsupported
+prefix there at `default`.
 
 On named `data` definitions the prefix marks the product or sum.
 A sum's constructor selections still need their own marks. A valid
@@ -694,7 +699,9 @@ A sum's constructor selections still need their own marks. A valid
 can mark its local family. A repeated or invalid alternative leaves
 the earlier marks intact. A bodyless `data D <: A;` contributes to
 an existing type. The reader diagnoses the combined prefix there
-at `default`. Symbolic data heads remain outside this prefix subset.
+at `default`. A symbolic data head retains the prefix separately from
+any same-spelled operator. Only the operator can supply infix grouping.
+Selection of the symbolic type across files remains open.
 
 On an abstract type or a brand, `default export type` marks the
 declared type. On a [transparent synonym](../examples/projects/types/Positions.cod)

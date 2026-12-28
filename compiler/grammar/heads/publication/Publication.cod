@@ -92,7 +92,10 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
             return !standalone(source, next)
         }
         if (spells(source, next, "data") || spells(source, next, "type") || spells(source, next, "array")) {
-            return followed_by_name(source, next) && !standalone(source, next)
+            if (standalone(source, next)) return false
+            val product <- spells(source, next, "data")
+            scan(source, next.past, source.size, next)
+            return identifier(source, next) || (product && symbolic_head(source, next, false))
         }
         val start <- symbol_start(source, next, true)
         if (start == (VariableStart:SymbolStart) || start == (ProcedureType:SymbolStart)) return true
@@ -101,6 +104,10 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
         if (procedure || spells(source, next, "func")) {
             if (standalone(source, next)) return false
             scan(source, next.past, source.size, next)
+            if (spells(source, next, "(")) {
+                scan(source, next.past, source.size, next)
+                return operator_call(source, next)
+            }
             if (!identifier(source, next)) return false
             scan(source, next.past, source.size, next)
             return spells(source, next, "(")

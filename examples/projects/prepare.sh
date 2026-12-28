@@ -91,6 +91,20 @@ export func (⊙)(x:UInt64, y:UInt64) -> UInt64 { return y }
 COD
 
 # Preserve the logical paths and exact source bytes of the real storage children.
+# Only the marked function publishes composition. Select the mapper
+# separately so it cannot supply the composition rank.
+mkdir -p "$work/composition"
+cp bundled/monad/Operations.cod "$work/composition/"
+sed '
+    s/^export proc (·)/proc (·)/
+    s/^export func (·)/default export func (·)/
+' bundled/monad/__modu__.cod > "$work/composition/Monad.cod"
+{
+    echo 'using "./Monad.cod";'
+    echo 'using "./Monad.cod" (<$>)'
+    sed -n '/^func chain()/p' examples/projects/types/Mapping.cod
+} > "$work/composition/Chain.cod"
+
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
 sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/

@@ -5373,6 +5373,17 @@ Determining operand kinds and selecting constructors remain open.
 See CoD v0.8.5 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#type-family-specializations-and-callable-kind)
 and [Function and procedure layouts of composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#function-and-procedure-layouts-of-composition).
 
+A [prepared edit](prepare.sh) removes the publication from the `proc`
+overload and puts `default export` on the `func` overload alone. The
+[client](__main__.cod) uses the default selection for composition
+and selects only `(<$>)` explicitly. The retained return in `chain`
+still groups as `(f · (g · h)) <$> input`. With only a mark on the
+symbolic product, no default supplies the infix family. A product
+declaration can retain its own prefix on the full or narrower head.
+Cross-file selection of the symbolic type remains open. See CoD v0.11.0
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-user-defined-infix-operators).
+
 ## Read all three binding receivers
 
 In a separate request the [reader](Read.cod) takes the unmodified

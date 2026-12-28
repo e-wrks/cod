@@ -5563,6 +5563,7 @@ func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Pac
             if (indexed_family(source, first, past)) {
                 const ref local = define_head(scope, file, package, source, first, past, Family:Head, routine.published)
                 local.operator_name <- true
+                local.defaulted <- routine.default_family
             }
         };
         ref family:Binding in N -> {
@@ -5570,6 +5571,7 @@ func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Pac
             # grants a standalone overload without implementing the head.
             if (family.kind == (Family:Head) && family.extend) {
                 family.published <- family.published || routine.published
+                if (routine.default_family) { family.defaulted <- true }
                 return
             }
             const ref out = make StringBuilder()
