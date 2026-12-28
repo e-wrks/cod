@@ -231,16 +231,18 @@ private def symbolName : Parser Token := do
   expect "@"
   symbolAfter site
 
-private def symbolSelector : Parser Selector := do
+private def symbolSelector (kind : Option SymbolKind) : Parser Selector := do
   let n ← symbolName
   let rename ← if ← accept "as" then pure (some (← symbolName)) else pure none
-  return { name := n, rename }
+  return { name := n, rename, kind }
 
--- A family may itself be selected or published under the name var.
-private def variableMarker : Parser Bool := do
+-- Either marker may itself be an ordinary name.
+private def symbolMarker : Parser (Option SymbolKind) := do
   let c ← get
-  unless c.tokens[c.next+1]?.any (·.text == "@") do return false
-  accept "var"
+  unless c.tokens[c.next+1]?.any (·.text == "@") do return none
+  if ← accept "var" then return some .variable
+  if ← accept "proc" then return some .procedure
+  return none
 
 /-- Stop at the first declaration. Its expressions need the selected vocabulary. -/
 private def header : Parser (Vocabulary × List Selection) := do
@@ -281,13 +283,13 @@ private def header : Parser (Vocabulary × List Selection) := do
     if verb.text == "symbol" then expect "from"
     let p ← path
     if verb.text == "symbol" then
-      uses := ⟨p, .use, [← symbolSelector]⟩ :: uses
+      uses := ⟨p, .use, [← symbolSelector none]⟩ :: uses
       discard (accept ";")
       continue
     if mode == .exportFrom && (p.text.startsWith "std:" || p.text == "cod/operators") then
       throw (p.error "seed requires a source file for export from")
     let item : Parser Selector := do
-      if ← variableMarker then return ← symbolSelector
+      if let some kind ← symbolMarker then return ← symbolSelector (some kind)
       if mode == .exportFrom then
         let n ← name
         let rename ← if ← accept "as" then pure (some (← name)) else pure none
@@ -304,7 +306,7 @@ private def header : Parser (Vocabulary × List Selection) := do
       if members.isEmpty then throw (brace.error "expected a nonempty member selection")
       if p.text == "cod/operators" then throw (t.error "unsupported operator member selection")
       if (← peek).text == "as" then throw ((← peek).error "expected the alias before the member list")
-      return ⟨t, members, rename⟩
+      return { name := t, members, rename }
     let names ← if (← peek).text == "{" then commaList "{" "}" item else do
       if !(← peek).isName && (← peek).text != "(" then
         throw (p.error "seed requires an explicit selection")
@@ -602,7 +604,10 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
           pure (Expr.rune t scalar)
         else
           pure (Expr.text t (← decodeText t))
-      else if t.text == "@" then pure (.active none (← symbolAfter t))
+      else if t.text == "@" then do
+        let sym ← symbolAfter t
+        if (← peek).text == "(" then invocation ops none sym inList
+        else pure (.active none sym)
       else if !t.isName && t.text.toNat?.isNone then
         throw (t.error "expected a name or decimal integer")
       else if ← accept "::" then
@@ -984,8 +989,9 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let no ← if ← accept "else" then block scope else pure []
     return .branch test yes no
   let cursor ← get
-  if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == "(") then
-    let fn ← name
+  let symbolCall := t.text == "@" && cursor.tokens[cursor.next+2]?.any (·.text == "(")
+  if symbolCall || (t.isName && cursor.tokens[cursor.next+1]?.any (·.text == "(")) then
+    let fn ← if symbolCall then symbolName else name
     let (args, clause) ← arguments ops block true
     if ← accept ":" then
       expect "void"
@@ -1100,7 +1106,10 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
       pure (some (ty, owner, readonly))
     else pure none
   let accessor := short.isSome && kind == .function && (← peek).text == "@"
-  let fn ← if symbolic then operatorName else if accessor then do
+  let fn ← if symbolic then operatorName
+    else if kind == .procedure && receiver.isNone && short.isNone && (← peek).text == "@" then
+      symbolName
+    else if accessor then do
       let mark ← pop
       let label ← name
       unless label.site.offset == mark.site.offset + 1 do throw (mark.error "expected an accessor name")
@@ -1531,6 +1540,12 @@ private def referenceContract : Parser ReferenceContract := do
   unless role.text == binder.text do throw (role.error "unbound reference owner")
   return ⟨ty, !readonly, allocates⟩
 
+private def procedureSymbol (sym : Token) : Parser Item := do
+  expect "("
+  expect ")"
+  expect "->"
+  return .procSymbol sym (← typeName)
+
 private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := do
   let cursor ← get
   if let some head := functorHead? cursor.tokens cursor.next then
@@ -1597,7 +1612,9 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       expect "⊥"
       return (sym, visible, CapContract.exit)
     return .cap n parent members
-  if published && (← variableMarker) then return .publication (← symbolName)
+  let bodyHead := (← peek).text == "proc" && cursor.tokens[cursor.next+3]?.any (·.text == "(")
+  if published && !bodyHead then
+    if let some kind ← symbolMarker then return .symbolMark (← symbolName) kind
   -- Parsing.cod publishes an ordinary name with "export symbol".
   let explicitBits := (← peek).text == "val"
   let marker := cursor.next + if explicitBits then 1 else 0
@@ -1607,6 +1624,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect "symbol"
     let symbol ← symbolName
     expect ":"
+    let tail ← get
+    if !explicitBits && (← peek).text == "proc" && tail.tokens[tail.next+1]?.any (·.text == "(") then
+      discard pop
+      return ← procedureSymbol symbol
     return .bitsSymbol symbol (← typeName)
   if ← accept "ref" then
     expect "symbol"
@@ -1651,6 +1672,9 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .function (← function ops .function (product := true))
   if ← accept "proc" then
     let c ← get
+    if (← peek).text == "symbol" && c.tokens[c.next+1]?.any (·.text == "@") then
+      discard pop
+      return ← procedureSymbol (← symbolName)
     if (← peek).text == "(" && c.tokens[c.next+1]?.any (fun t => !t.isName) then
       return ← templateMethod ops .procedure
     if c.tokens[c.next+2]?.any (·.text == "action") &&

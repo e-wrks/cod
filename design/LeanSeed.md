@@ -605,6 +605,28 @@ Byte loans, nullable symbols and
 handler snapshots are separate work. A constant bits expression cannot
 supply an existing writable slot.
 
+### Call a procedure symbol lexically
+
+In [Replay.cod](../examples/projects/writers/Replay.cod), `@read()` needs
+the current `@level` through `current()`. Requiring a handler would reject
+the first call. Saving the value at that call would hide the later 20.
+See CoD v0.9.0 [Procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#procedure-call-forms)
+and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#public-selectors).
+
+[Form](../Seed/Form.lean) gives the declaration its own link. Both
+`proc symbol @read() -> UInt64` and `symbol @read:proc() -> UInt64`
+start with no method. A matching body contributes its own signature
+and callable link. A bare call goes through ordinary selection and
+[incoming requirements](../Seed/Supply.lean) on that method. Supplying
+`@level` within the method discharges the read there.
+
+`symbol from` brings the identity. Selecting `proc @read` brings the
+visible family. Merge these contributions by declaring link across
+aliases in the receiving world. A sibling selecting only the identity
+still has no method. The seed currently admits a free symbol with one
+niladic UInt64 method and refuses extension of a selected family.
+Explicit activation, entry installation and replay are separate steps.
+
 ### Transfer into a selected destination
 
 In [Level.cod](../examples/projects/writers/Level.cod), the same UInt8

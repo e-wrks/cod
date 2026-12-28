@@ -1,0 +1,20 @@
+"""Call the lexical procedure with the current value."""
+default {}
+
+using "cod/operators" (==)
+
+val symbol @level:UInt64;
+symbol @read:proc() -> UInt64;
+
+proc current() -> UInt64 { return @level }
+proc @read() -> UInt64 { return current() }
+
+export proc replay() -> void {
+    effect @level <- 10
+    assert @read() == 10
+    {{
+        effect @level <- 20
+        assert @read() == 20
+    }};
+    assert @read() == 10
+}

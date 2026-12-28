@@ -520,6 +520,11 @@ inductive ActionFactory where
     operand types. The desired result never participates in selection. -/
 abbrev BrandMethods := List ((Link × Link) × Signature)
 
+/-- The declaration can precede any implementation. This seed path
+    admits a single niladic method with the declared word result. -/
+structure ProcedureSymbol extends SymbolRef where
+  method : Option Signature := none
+
 inductive Fact where
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
@@ -532,6 +537,7 @@ inductive Fact where
   | cap (contract : Capability) (members : List (String × SymbolSlot))
   | lexical (roles : List String) (record : LexicalRecord) (methods : Members)
   | variable (slot : SymbolSlot)
+  | procedure (symbol : ProcedureSymbol)
   | writer (symbol : Writer)
   | type (layout : Layout) (members : TypeView)
   | constructor (shape : SumShape) (tag : Nat)
@@ -544,6 +550,7 @@ inductive Fact where
 /-- The stateless type has exactly one direct entry. It cannot acquire overloads. -/
 def Fact.direct? : Fact → Option (List Signature)
   | .family heads => some heads
+  | .procedure symbol => some symbol.method.toList
   | .owned entry => some [entry]
   | _ => none
 

@@ -170,10 +170,16 @@ def Expr.bareNumeral? : Expr → Option Token
   | .atom t => if t.text.toNat?.isSome then some t else none
   | _ => none
 
+inductive SymbolKind where
+  | variable | procedure
+  deriving Inhabited
+
 structure Selector where
   name : Token
   members : List Token := []
   rename : Option Token := none
+  /-- `symbol from` selects the identity without requesting a family. -/
+  kind : Option SymbolKind := none
   deriving Inhabited
 
 def Selector.binding (item : Selector) : Token := item.rename.getD item.name
@@ -325,6 +331,8 @@ inductive Item where
   | lexical (name : Token) (roles : List Token) (components : List ViewField)
   | bitsSymbol (symbol ty : Token)
   | refSymbol (symbol : Token) (target : ReferenceContract)
+  | procSymbol (symbol result : Token)
+  | symbolMark (symbol : Token) (kind : SymbolKind)
   | conformance (name parent : Token)
   | contract (name : Token)
   | publication (name : Token)

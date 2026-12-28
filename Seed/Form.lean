@@ -678,6 +678,17 @@ private def scalarReference (target : ReferenceContract) (resolved : Option Fact
     | _ => throw (target.ty.error "expected a supported scalar reference target")
   return .reference kind target.allocates
 
+private def procedureResult (types : Bindings) (result : Token) : Except String (Single String) := do
+  let .scalar .word ← bitsSymbol result (types.lookup result.text)
+    | throw (result.error "seed expects a UInt64 procedure symbol result")
+  return .bits .word
+
+private def checkSymbolKind (name : Token) (kind : SymbolKind) (fact : Fact) : Except String Unit :=
+  match kind, fact with
+  | .procedure, .procedure _ | .variable, .variable _ | .variable, .writer _ => pure ()
+  | .procedure, _ => throw (name.error "expected a procedure symbol")
+  | .variable, _ => throw (name.error "expected a variable symbol")
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
   let mut types := selected.visible
@@ -694,6 +705,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut conformances := []
   let mut variables := []
   let mut references := []
+  let mut procedures := []
+  let mut symbolMarks := []
   let mut views := []
   let mut templates : List SourceTemplate := []
   let mut receivers : List ReceiverDecl := []
@@ -777,6 +790,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .refSymbol name target =>
         if d.published then publish := name :: publish
         references := (name, target) :: references
+        continue
+      | .procSymbol name result =>
+        if d.published then publish := name :: publish
+        procedures := (name, result) :: procedures
+        continue
+      | .symbolMark name kind =>
+        symbolMarks := (name, kind) :: symbolMarks
         continue
       | .publication name =>
         publish := name :: publish
@@ -1051,6 +1071,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut privateCalls := []
   let mut bindings := types
   let mut definitions := []
+  let mut localSymbols := []
+  for (name, result) in procedures do
+    if (bindings.lookup name.text).isSome then throw (name.error "duplicate symbol")
+    discard <| ofExcept (procedureResult types result)
+    let link ← fresh next
+    localSymbols := link :: localSymbols
+    bindings := (name.text, .procedure ⟨⟨link, name.text⟩, none⟩) :: bindings
   for (head, actual, borrowed, fn) in viewBodies do
     let some (.viewHead family) := bindings.lookup head.text | throw (head.error "expected a view operation head")
     unless selected.imports.contains head.text || viewHeads.any (fun h => h.1.text == head.text) do
@@ -1149,7 +1176,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       unless !publicHead && fn.raises.isSome && fn.owners.all (fun o => !o.2) && parameters.isEmpty do
         throw (fn.name.error "expected a private checked C procedure borrowing its inputs")
     let allocators ← ofExcept (allocationInputs fn params)
+    let symbolic := fn.receiver.isNone && fn.name.text.startsWith "@"
     let single ← ofExcept (fn.single.mapM fun result => do
+      if symbolic then
+        let .named ty [] := result | throw (fn.name.error "expected a UInt64 result")
+        return ← procedureResult localTypes ty
       match result with
       | .bottom => return .bottom
       | .region t =>
@@ -1189,7 +1220,19 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then
         throw (fn.name.error "unsupported bodyless declaration")
     else definitions := (fn, sig) :: definitions
-    if rule.isSome then
+    if symbolic then
+      let some (.procedure symbol) := bindings.lookup fn.name.text
+        | throw (fn.name.error "expected a declared procedure symbol")
+      unless localSymbols.contains symbol.link do
+        throw (fn.name.error "seed cannot extend a selected procedure symbol")
+      if symbol.method.isSome then throw (fn.name.error "duplicate symbolic method")
+      unless fn.kind == .procedure && params.isEmpty && fn.binders.isEmpty && !sig.throwsIO &&
+          rule.isNone && !fn.native && single.isSome do
+        throw (fn.name.error "incompatible symbolic procedure method")
+      if publicHead then publish := fn.name :: publish
+      let fact := Fact.procedure { symbol with method := some sig }
+      bindings := (fn.name.text, fact) :: bindings.filter (·.1 != fn.name.text)
+    else if rule.isSome then
       let key := fn.name.text
       if (bindings.lookup key).isSome || (families.lookup key).isSome then
         throw (fn.name.error "duplicate name")
@@ -1299,6 +1342,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         else methods
       some (key, .lexical roles shape members)
     | _ => none
+  for (name, kind) in symbolMarks do
+    let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
+    ofExcept (checkSymbolKind name kind fact)
+    publish := name :: publish
   let mut exports := []
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
@@ -1320,6 +1367,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .cap a _, .cap b _ => a.link == b.link
   | .lexical _ x _, .lexical _ y _ => x.link == y.link
   | .variable x, .variable y => x.link == y.link
+  | .procedure x, .procedure y => x.link == y.link
   | .writer x, .writer y => x.link == y.link
   | .owned f, .owned g => f.link == g.link
   | .family fs, .family gs => fs.map (·.link) == gs.map (·.link)
@@ -1346,6 +1394,16 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
       pure visible
     | none => pure ((t.text, fact) :: visible)
   match fact with
+  | .procedure symbol =>
+    -- Combine only the receiving world's selections. An identity-only
+    -- spelling can arrive before or after the method under another name.
+    let prior := visible.findSome? fun (_, f) => match f with
+      | .procedure p => if p.link == symbol.link then p.method else none
+      | _ => none
+    let family := Fact.procedure { symbol with method := prior <|> symbol.method }
+    return rows.map fun (key, f) => match f with
+      | .procedure p => (key, if p.link == symbol.link then family else f)
+      | _ => (key, f)
   | .viewHead f => return ← combineViews t f rows
   | .operation f | .knowhow f => return ← combineFamily t f rows
   | _ => pure ()
@@ -1392,6 +1450,10 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
           unless t.isName do throw (t.error "no such exported name")
           let some fact := privateScope.lookup t.text | throw (t.error "no such exported name")
           pure fact
+      if let some kind := item.kind then ofExcept (checkSymbolKind t kind fact)
+      let fact := match fact, item.kind with
+        | .procedure symbol, none => Fact.procedure { symbol with method := none }
+        | _, _ => fact
       let named := match fact with
         | .lexical .. => true
         | .type ty _ => namedType ty
@@ -1403,11 +1465,11 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
         -- Changing the receiving spelling introduces no new symbols.
         unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
-        unless fact matches .family _ | .variable _ | .writer _ do
-          throw (item.binding.error "seed renames only variable symbols, caps, ordinary routine families, enums, plain products and lexical records")
+        unless fact matches .family _ | .procedure _ | .variable _ | .writer _ do
+          throw (item.binding.error "seed renames only symbols, caps, ordinary routine families, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .variable _ | .writer _ | .cap .. | .family _ | .viewHead _) do
-          throw (t.error "seed forwards only variable symbols, caps, ordinary routines, view operation heads, enums, plain products and lexical records")
+        unless named || (fact matches .procedure _ | .variable _ | .writer _ | .cap .. | .family _ | .viewHead _) do
+          throw (t.error "seed forwards only symbols, caps, ordinary routines, view operation heads, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports
