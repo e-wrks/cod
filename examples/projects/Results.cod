@@ -2397,6 +2397,18 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
     }
     case cursor of { null -> {}; _ -> { assert false } }
     if (past < last_head) { past <- last_head }
+    # cod/lang ends in the Iterable declaration after the @reuse signature.
+    ptr types:const TypeDeclaration in N = rev.syntax.types
+    pending <- true
+    while (pending) {
+        case types of {
+            null -> { pending <- false };
+            ref decl:const TypeDeclaration in N -> {
+                if (past < decl.past) { past <- decl.past }
+                types = decl.next
+            }
+        }
+    }
     assert past + 1:ByteLength == rev.source.size ||
         (past + 2:ByteLength == rev.source.size && rev.source[past] == 13 && rev.source[past + 1:ByteLength] == 10)
 }

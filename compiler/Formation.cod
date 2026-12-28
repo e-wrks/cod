@@ -3052,14 +3052,22 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
     ptr selected:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
     case selected of {
         null -> {
-            issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "installed Iterable")
+            issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "builtin Iterable from cod/lang")
             run.register_diagnostic(issue)
         };
         ref family:const Binding in N -> {
             if (family.nominal_form != (AbstractFamily:NominalForm) || family.package != (Bundled:Package) ||
-                !named(family.filename, 0:ByteOffset, family.filename.size, "containers/interfaces/__modu__.cod") ||
+                !named(family.filename, 0:ByteOffset, family.filename.size, "cod/lang/__modu__.cod") ||
                 !named(family.original, 0:ByteOffset, family.original.size, "Iterable")) {
-                type_denial("installed Iterable", family, source, parent.first, parent.past, run, issue)
+                const ref out = make StringBuilder()
+                out.append("builtin Iterable from cod/lang")
+                if (matches(family.original, source, parent.first, parent.past)) {
+                    out.append(", found ")
+                    identify(out, family)
+                } else { append_alias(out, family, source, parent.first, parent.past) }
+                const ref label = make String(out)
+                issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, label)
+                run.register_diagnostic(issue)
                 return
             }
             add_parent(scope, target, family.package, family.filename, family.original, BuiltinRune:ParentArgument)
