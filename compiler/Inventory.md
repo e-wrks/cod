@@ -1891,8 +1891,11 @@ including defaults, control tests and case subjects.
 In [a case subject](../examples/projects/README.md#distinguish-guard-operand-and-result-gaps),
 an operator can leave its operand missing at `of {`. The two significant
 tokens belong to the enclosing case. The word `of` can itself supply the
-operand in `active <- of of {`. Deleting the whole subject can still
-stop the read.
+operand in `active <- of of {`. At the beginning of the subject
+that same pair leaves a zero-width `MissingSubject` at `of`, in both
+statement and expression cases. Without the arm opener the reader
+cannot use this boundary. Recognition of `case` itself still requires a
+following name.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner

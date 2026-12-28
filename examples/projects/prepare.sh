@@ -415,7 +415,8 @@ func update(ref active:bool in O, of:bool) -> UInt64 ∀[const owner O] {
 }
 proc later() -> T { val x <- 1; return 42 }
 END
-sed 's/_ -> true }/_ -> }/; s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
+sed 's/case diagnostic.custom of/case of/; s/_ -> true }/_ -> }/
+     s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
 cat > "$work/types/Operators.cod" <<'END'
 using "cod/operators" (+)
 infix right 1500 (⊕)
