@@ -346,9 +346,14 @@ These three names moved there from Parser. The named type reader passes
 the same reader through an application or function type. A short receiver leaves
 `in` to its caller. Only a borrowed symbol or direct cap borrow can
 take a symbolic owner. At a missing direct owner the type ends at the
-written `in` and the insertion follows any trivia. A formal with a
-missing owner ends at the insertion. Delayed contract checks remain in
-Parser. The plain target constructor returns a writable node so a
+written `in` and the insertion follows any trivia. The qualifier probe
+and the committed reader share `cap_owner_boundary` for a comma,
+closing brace or quantifier with `[`. In a direct borrow,
+`const throws in,` has a real target and a missing owner. This also
+applies to `throwing` and `from`. In `const in in,` the last word can
+still name the owner. A formal with a missing owner ends at the
+insertion. Delayed contract checks remain in Parser.
+The plain target constructor returns a writable node so a
 leading `func` symbol can attach its signature and update the end.
 
 [The types entry](grammar/types/__modu__.cod) selects `ClauseSite`,

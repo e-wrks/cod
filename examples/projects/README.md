@@ -2131,7 +2131,8 @@ This recovery is limited to formal parameters with a written `in`.
 
 In [CapOwners](writers/CapOwners.cod) the first `@cell` ends at
 `in`, before a comment. Its empty owner points at the next comma.
-The target on `@bound` ends at its own `in`. The empty owner there
+The readonly target on `@bound` is named `throws`. The following `in`
+introduces a missing owner. The type ends at `in`, and the empty owner
 points at `forall`. The member continues through the closing bracket
 of its binder list. The target's `const` and the owner's `const`
 remain separate.
@@ -3117,7 +3118,7 @@ three private uses once, then the failed requests in Families and
 the grammar files.
 The reader entry loses its selection and all four publication marks lack a
 binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection and its thirteen names.
+also loses its selection and its fourteen names.
 [Summaries](../../compiler/grammar/types/Summaries.cod) and
 [Applications](../../compiler/grammar/types/Applications.cod) each need
 TokenReader, heads and the reader entry. All three requests fail in each

@@ -1021,7 +1021,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./reader\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/Heads.cod:6:8: error\n  using \\\"./../../TokenReader.cod\\\" { new_lexeme, identifier }\n")
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/heads/__modu__.cod:4:8: error\n  using \\\"./Heads.cod\\\" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows, borrow_target_follows }\n")
+    failures.append("compiler/grammar/heads/__modu__.cod:4:8: error\n  using \\\"./Heads.cod\\\" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows, borrow_target_follows, cap_owner_boundary }\n")
     failures.append("  unexpected \"./Heads.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:5:8: error\n  export followed_by_name\n  unexpected \"followed_by_name\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:6:8: error\n  export quantifier\n  unexpected \"quantifier\"\n  expected label \"bound export name\"\n")
@@ -1036,6 +1036,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/grammar/heads/__modu__.cod:15:8: error\n  export symbolic_suffix\n  unexpected \"symbolic_suffix\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:16:8: error\n  export target_follows\n  unexpected \"target_follows\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/heads/__modu__.cod:17:8: error\n  export borrow_target_follows\n  unexpected \"borrow_target_follows\"\n  expected label \"bound export name\"\n")
+    failures.append("compiler/grammar/heads/__modu__.cod:18:8: error\n  export cap_owner_boundary\n  unexpected \"cap_owner_boundary\"\n  expected label \"bound export name\"\n")
     failures.append("compiler/grammar/types/Summaries.cod:7:8: error\n  using \\\"./../../TokenReader.cod\\\" { new_lexeme, identifier }\n")
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/types/Summaries.cod:9:8: error\n  using \\\"./../heads\\\" { term_name, formal_delimiter, member_delimiter, owner_clause_start, quantifier }\n")
@@ -1063,7 +1064,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./../../TokenReader.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/targets/Targets.cod:8:8: error\n  using \\\"./../../Families.cod\\\" { NameSite, family_name }\n")
     failures.append("  unexpected \"./../../Families.cod\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/grammar/targets/Targets.cod:12:8: error\n  using \\\"./../heads\\\" { NameRun, target_follows, borrow_target_follows, formal_delimiter, member_delimiter, owner_clause_start }\n")
+    failures.append("compiler/grammar/targets/Targets.cod:12:8: error\n  using \\\"./../heads\\\" { NameRun, target_follows, borrow_target_follows, formal_delimiter, cap_owner_boundary }\n")
     failures.append("  unexpected \"./../heads\"\n  expected label \"usable module\"\n")
     failures.append("compiler/grammar/targets/Targets.cod:13:8: error\n  using \\\"./../reader\\\" { Reader, saved }\n")
     failures.append("  unexpected \"./../reader\"\n  expected label \"usable module\"\n")
@@ -2206,13 +2207,13 @@ proc cap_owners() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
     messages.append("CapOwners.cod:3:9: error\n          ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
-    messages.append("CapOwners.cod:4:39: error\n      export ptr @bound:const UInt64 in forall[const owner O],\n  unexpected \"forall\"\n  expected label \"identifier\"\n")
+    messages.append("CapOwners.cod:4:39: error\n      export ptr @bound:const throws in forall[const owner O],\n  unexpected \"forall\"\n  expected label \"identifier\"\n")
     messages.append("CapOwners.cod:7:40: error\n  func later() -> UInt64 { val broken <- ; val seen <- Cells::@cell; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("writers", "CapOwners.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
-        "cap Cells\nexport ref @cell:UInt64 in ?\nexport ptr @bound:const UInt64 in ? const owner O\nexport ref @cell:UInt64 in O owner O\nlater -> UInt64\n{\nval broken ?\nval seen Cells::@cell\nreturn 42\n}\n")
+        "cap Cells\nexport ref @cell:UInt64 in ?\nexport ptr @bound:const throws in ? const owner O\nexport ref @cell:UInt64 in O owner O\nlater -> UInt64\n{\nval broken ?\nval seen Cells::@cell\nreturn 42\n}\n")
 }
 
 proc cap_inputs() -> void {
