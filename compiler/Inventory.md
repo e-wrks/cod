@@ -2019,9 +2019,11 @@ wrong-kind parents, arity, conformance and multiple parents remain open.
 The installed
 [deque](../examples/projects/README.md#read-the-installed-deque-arms)
 retains the product, same-named function, manager field and both
-short and parenthesized nonempty case patterns. Empty patterns,
-structural matching, constructor selection and general product
-parents remain open. A direct result before a parenthesized head,
+short and parenthesized case patterns. The same reader accepts the
+[empty head](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+`()` with or without a predicate. An arrow with no preceding head
+still stops collection. Structural matching, constructor selection and
+general product parents remain open. A direct result before a parenthesized head,
 as in `0 (null) -> 1`, can consume the head as call arguments and
 stop at the arrow. A terminated result, braced arm or short head
 avoids that reader limit.

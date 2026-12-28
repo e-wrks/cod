@@ -278,4 +278,6 @@ mixed("1500", "case x of { Both { val lo:Int64, _, } -> lo; Neither -> 0 }", "ca
 # The first direct arm selects the separator style of its own case.
 mixed("1500", "case code of { ; 0 -> 10; -1 -> 20; _ -> code }", "case(code){;0->10;-1->20;_->code}")
 mixed("1500", "case code of { 0 -> 10; ; (-1) -> case x of { ; _ -> 20 }; _ -> code; }", "case(code){0->10;;(-1)->case(x){;_->20};_->code;}")
+mixed("1500", "case x of { ; ( # trivia\r\n ) | -> {{ return 1 }} }", "case(x){;()| ->{{return 1}}}")
+mixed("1500", "case x of { (_) | ready() -> x; () -> y }", "case(x){(_)|ready() ->x;()->y}")
 mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")

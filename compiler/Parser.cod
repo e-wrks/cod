@@ -2103,12 +2103,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     }
     val enclosed <- spells(source, token, "(")
     val opening <- token.first
-    if (enclosed) {
-        advance(source, run, token)
-        if (spells(source, token, ")")) {
-            reject(source, run, issue, token, Label:Expectation, "nonempty case pattern")
-        }
-    }
+    if (enclosed) { advance(source, run, token) }
     val wildcard <- spells(source, token, "_")
     val maybe_ref <- spells(source, token, "ref")
     val pointer <- named_head(source, token, "raw", "ptr")
@@ -2120,7 +2115,11 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     }
     val head_start <- token.first
     val numeric <- token.kind == (Digits:TokenKind) || token.kind == (Decimal:TokenKind) || spells(source, token, "-")
-    val head <- if (numeric) { integer_head(source, run, issue, token) } else { name(source, run, issue, token) }
+    val head <- if (enclosed && spells(source, token, ")")) {
+        make ByteSpan { first <- head_start; past <- head_start }
+    } else {
+        if (numeric) { integer_head(source, run, issue, token) } else { name(source, run, issue, token) }
+    }
     ptr integer:const IntegerPattern in N = null
     if (numeric) {
         ptr annotation:const IntegerAnnotation in N = null
