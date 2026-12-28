@@ -689,6 +689,7 @@ def SlotKind.valueType : SlotKind → ValueType
 inductive Backing where
   | destination
   | captured (index : Nat)
+  | scope (owner : Nat)
   | region (index : Nat)
   | here
   | borrowed (source : Operand)
@@ -696,14 +697,14 @@ inductive Backing where
 
 inductive Slot where
   | managed (index : Nat) (owner : Owner) (kind : LentSlot)
-  | scoped (index region : Nat)
+  | scoped (index region : Nat) (storage : Backing)
   | localVal (index : Nat) (storage : Backing)
   | captured (index : Nat) (kind : SlotKind) (owner : Owner)
   | forwarded (index : Nat) (binder : String) (kind : LentSlot)
   deriving Inhabited
 
 def Slot.owner : Slot → Owner
-  | .scoped _ region => .scope region
+  | .scoped _ region _ => .scope region
   | .captured _ _ owner | .managed _ owner _ => owner
   | .forwarded _ binder _ => .parameter binder
   | .localVal .. => .frame
@@ -804,6 +805,11 @@ inductive CaseSubject where
   | value (subject : Value)
   | stored (subject : Loan)
 
+inductive ScopeStorage where
+  | empty
+  | observer (owner : Nat)
+  | nested (owner : Nat)
+
 inductive Step where
   | invokeEvidence (formal : Nat) (source : Loan) (offset : Value)
   | acquire (id : Nat) (name : String)
@@ -836,7 +842,7 @@ inductive Step where
   | write (writer : Writer) (method : Signature) (input : Loan)
   | registerDrain
   | deliverPointer (source : Option StoredRef)
-  | scope (body : Array Step)
+  | scope (storage : ScopeStorage) (body : Array Step)
   | beginRegion (id : Nat) (site : Site) (width : Value)
   | returnRegion (id : Nat) (roots : Loan)
   | receiveRegion (id region : Nat)

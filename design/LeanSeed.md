@@ -103,6 +103,47 @@ distinction. The loan needs the exact scalar type even when an independent
 value could widen. See CoD v0.9.0 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#stored-fields)
 and [Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#numeric-conversions).
 
+### Lend a local from its declaring full scope
+
+[Scoped.cod](../examples/projects/writers/Scoped.cod) passes a word to
+`increment`. Its `owner O` grants allocation in the actual owner. The
+helper constructs a row there and writes 21 through the loan. Moving
+the word inside `{{ ... }}` used to leave the seed without backing for
+that call. Reusing the surrounding routine's owner would also accept a
+pair of words from distinct full scopes for one repeated binder. See
+CoD v0.9.0 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#direct-lexical-access)
+and [Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#specificity-of-input-owner-equalities).
+
+[Selection](../Seed/Select.lean) gives each full scope its own identity.
+A grouping callback can receive the only scalar slot in that scope
+through a case arm. Pass the declaration fact back through each grouping
+supplier. Keep the owner for equality checks and relay its controller
+through each observer's allocator captures. A capture index is local to
+that observer. Allocating in the innermost observer would still give 21
+but lose the row at the wrong exit.
+
+A full callback can also use an earlier slot through a nested grouping
+callback. In `take(empty(second))`, the nullable result needs the
+controller even when its offset is zero. The immediate supplier may own
+neither that controller nor the one in the next call on `inner`. Relay
+each through the supplier chain until the controller is declared in
+the executing function. Only a new declaration can give a local scope
+its own backing.
+
+[Emission](../Seed/Emit.lean) uses the invocation frame for a full callback.
+A nested block with scalar slots gets an independent controller.
+Restore its installations before releasing that controller on fallthrough,
+departure or failure. A caught departure unwinds only to its handler.
+The callable's own installations remain live for its deferred work.
+
+Counting declarations during selection avoids a separate walk and any
+assumption about how a slot will be used. On the fixed 81-file reader
+comparison this required three extra controllers and used four existing
+callback frames. Giving every full body a new controller required 78.
+Both had the same allocation counts and peaks. The seed still rejects
+a `var` declaration directly inside an explicit full scope. Capturing
+an alias declared earlier is a separate operation.
+
 ### Keep a loan on its selected installation
 
 In [Prior.cod](../examples/projects/writers/Prior.cod), two fields of

@@ -45,7 +45,7 @@ private def slotField : LentSlot → String
   | .enumeration .. => "tag"
 
 private def slot : Slot → Access
-  | .localVal i _ | .scoped i _ => .direct s!"v{i}"
+  | .localVal i _ | .scoped i _ _ => .direct s!"v{i}"
   | .captured i .rune _ => .direct s!"*self->slots[{i}].rune"
   | .managed i _ k => .receipt k s!"({slotType k})\{ .relative = v{i} }"
   | .forwarded i _ k => .receipt k s!"p{i}"
@@ -60,6 +60,7 @@ private def controller : Backing → String
   | .destination => "destination"
   | .captured i => s!"self->allocators[{i}]"
   | .here => "&frame"
+  | .scope owner => s!"scope{owner}"
   | .region n => s!"&v{n}"
   | .borrowed source => s!"{operand source}.frame"
 
@@ -67,8 +68,8 @@ private def slotTarget (target : Slot) (kind : LentSlot) : String :=
   match slot target with
   | .direct place =>
     let frame := match target with
-      | .localVal _ storage => controller storage
-      | _ => "NULL" -- a scoped slot cannot grant allocation
+      | .localVal _ storage | .scoped _ _ storage => controller storage
+      | _ => "NULL"
     s!"({slotType kind})\{ .direct = &{place}, .relative.frame = {frame} }"
   | .receipt _ t => t
 
@@ -535,7 +536,16 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .branch cond yes no =>
         s!"if ({scalar cond}) \{\n" ++ indent (steps yes pending) ++ "}" ++
           (if no.isEmpty then "" else " else {\n" ++ indent (steps no pending) ++ "}") ++ "\n"
-      | .scope body => "{\n" ++ indent (steps body pending) ++ "}\n"
+      | .scope .empty body => "{\n" ++ indent (steps body pending) ++ "}\n"
+      | .scope (.observer owner) body =>
+        let enter := s!"Frame *const scope{owner} = &frame; (void)scope{owner};\n"
+        "{\n" ++ indent (enter ++ steps body pending) ++ "}\n"
+      | .scope (.nested owner) body =>
+        let release := s!"cleanup(scope{owner}); "
+        let exits := { pending with
+          restore := release ++ pending.restore, caught := release ++ pending.caught }
+        let enter := s!"Frame local{owner} = \{0}; Frame *const scope{owner} = &local{owner};\n"
+        "{\n" ++ indent (enter ++ steps body exits ++ release ++ "\n") ++ "}\n"
       | .readComponent i sym index => s!"Ref v{i} = active->s{sym.index}[{index}];\n(void)v{i};\n"
       | .readScalar i sym kind => s!"{cType kind.valueType} v{i} = active->s{sym.index};\n"
       | .installScalar sym source => s!"active->s{sym.index} = {scalar source};\n"

@@ -2068,6 +2068,14 @@ A forwarded callback edits the hidden pair. The deferred write through
 an alias reaches the earlier installation while the direct write follows
 the current binding, including on rejection.
 
+[Scoped.cod](writers/Scoped.cod) lends a [full scope's local](../../design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope)
+to an allocating helper. One word is declared under an `if` in a full
+callback. Two grouping callbacks pass on a second word. The calls
+to `take` allocate through null pointers carrying two distinct earlier
+owners across a full callback and a grouping callback. In another
+scope the only word comes from a case arm inside the inner callback.
+Each write reaches the original slot.
+
 ## Keep the invocation mode on a symbol call
 
 [Quote.cod](writers/Quote.cod) binds three values and returns the
