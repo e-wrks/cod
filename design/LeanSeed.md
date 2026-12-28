@@ -757,12 +757,35 @@ The reader retains one ordinary type parameter. Formation gives the
 unapplied head an identity and no layout. In particular it cannot be
 used as a plain writer contract by omitting the argument. The seed
 recognizes several builtins by spelling, including `UInt64` in a
-formal. It refuses to introduce or receive a unary abstract head
+formal. It refuses to introduce or receive an abstract head
 under these spellings, even through a forwarding alias. This is a
 seed restriction. Selecting the full catalog also requires the
 [open procedure declaration](#select-an-empty-procedure-family).
 The seed does not yet check applications, the required `.iter()`
 member or array traversal through that head.
+
+### Rename an abstract type
+
+A client of [Offer.cod](../examples/projects/writers/Offer.cod)
+can select `Reuse as Holder` and declare the borrowed pool as
+`pool:Holder in O`. A direct `export from` can give the same type
+a new public spelling without adding a local name. Keep the
+abstract type link and its published requirements when merging
+the received view. An ordinary `using` grants no extension.
+
+For example, receive `Utf8StreamOut as Writer` from
+[Builder.cod](../bundled/string/Builder.cod) and declare
+`@sout:Writer in O` in [Output.cod](../bundled/string/Output.cod).
+Both text and builder pieces must still reach the installed writer.
+Declaring the same two requirements on another type cannot give it
+the original `StringBuilder` conformance.
+
+Rename support concerns the published surface. The seed still lacks
+the namespace parent's private child selection for a zero-parameter
+abstract type under CoD v0.11.0 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#public-selectors).
+The seed can select the published concrete `UInt64` and `String`
+from Output directly. Their [Count and Text aliases](../examples/projects/writers/Display.cod)
+are still production reader coverage.
 
 ### Select an empty procedure family
 

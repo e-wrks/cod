@@ -247,7 +247,7 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
 private def builtinType (name : Token) : Bool :=
   ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void"].contains name.text
 
-private def checkUnaryHead (name : Token) : Except String Unit := do
+private def checkAbstractHead (name : Token) : Except String Unit := do
   -- A formal can also spell an intrinsic array application.
   if builtinType name || name.text == "array" then
     throw (name.error "seed cannot shadow a builtin type")
@@ -872,9 +872,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         if d.published then throw (name.error "publish the concrete type separately")
         conformances := (name, parent) :: conformances
         continue
-      | .contract name none => pure (name, Layout.contract (← fresh next))
+      | .contract name none =>
+        ofExcept (checkAbstractHead name)
+        pure (name, Layout.contract (← fresh next))
       | .contract name (some _) =>
-        ofExcept (checkUnaryHead name)
+        ofExcept (checkAbstractHead name)
         if (types.lookup name.text).isSome then throw (name.error "duplicate type")
         if d.published then publish := name :: publish
         types := (name.text, .unaryContract (← fresh next)) :: types
@@ -1035,6 +1037,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     if (types.lookup name.text).isSome then throw (name.error "duplicate type")
     let some (fact@(.type ..)) := nominals.lookup target.text
       | throw (target.error "expected a declared type")
+    if fact matches .type (.contract _) _ then ofExcept (checkAbstractHead name)
     types := (name.text, fact) :: types
 
   let arguments := types
@@ -1498,11 +1501,15 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
       let fact := match fact, item.kind with
         | .procedure symbol, none => Fact.procedure { symbol with family := none }
         | _, _ => fact
-      let named := match fact with
-        | .lexical .. | .unaryContract .. => true
-        | .type ty _ => namedType ty
-        | _ => false
-      if fact matches .unaryContract _ then ofExcept (checkUnaryHead item.binding)
+      -- Receiving an abstract type by another name preserves its published
+      -- requirements. It changes no parent's private selection rights.
+      let named ← match fact with
+        | .unaryContract _ | .type (.contract _) _ => do
+          checkAbstractHead item.binding
+          pure true
+        | .lexical .. => pure true
+        | .type ty _ => pure (namedType ty)
+        | _ => pure false
       if named then
         unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
       else if fact matches .cap .. then
@@ -1511,10 +1518,10 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
         unless fact matches .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
-          throw (item.binding.error "seed renames only symbols, caps, ordinary routine families, enums, plain products and lexical records")
+          throw (item.binding.error "seed renames only symbols, caps, ordinary routine families, abstract types, enums, plain products and lexical records")
       if mode == .exportFrom then
         unless named || (fact matches .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
-          throw (t.error "seed forwards only symbols, caps, ordinary routines, view operation heads, enums, plain products and lexical records")
+          throw (t.error "seed forwards only symbols, caps, ordinary routines, view operation heads, abstract types, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports
