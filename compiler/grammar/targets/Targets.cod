@@ -9,7 +9,7 @@ using "./../../Families.cod" { NameSite, family_name }
 using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
-using "./../heads" { NameRun, target_follows, formal_delimiter, member_delimiter, owner_clause_start }
+using "./../heads" { NameRun, target_follows, borrow_target_follows, formal_delimiter, member_delimiter, owner_clause_start }
 using "./../reader" { Reader, saved }
 using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
 
@@ -42,11 +42,14 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val formal <- site == (FormalType:TypeSite)
     val nested <- formal || site == (ArmType:TypeSite)
-    val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
+    val borrowed <- site == (BorrowedSymbol:TypeSite) || site == (CapBorrow:TypeSite)
     ptr qualifier:const ByteSpan in N = null
     val view_contract <- site == (ViewAnnotation:TypeSite)
-    if (!view_contract && r.at("const") && target_follows(form, r.source, r.token)) {
-        qualifier = saved(r.take()) where [N -> N]
+    if (!view_contract && r.at("const")) {
+        val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
+        val qualified <- if (borrowed) { borrow_target_follows(r.source, r.token) }
+            else { target_follows(form, r.source, r.token) }
+        if (qualified) { qualifier = saved(r.take()) where [N -> N] }
     }
     val maybe_func <- r.at("func")
     val symbolic <- r.at("(")
@@ -58,7 +61,6 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # A bare view contract can name a result parameter. An application
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !r.at("[")) return current
-    val borrowed <- site == (BorrowedSymbol:TypeSite) || site == (CapBorrow:TypeSite)
     val plain <- site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
         site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }

@@ -173,8 +173,8 @@ put that operation below both. For example, a signature implementation
 and a selection implementation may both select `compiler/grammar/heads`.
 The [symbolic head and type probes](../compiler/grammar/heads/Heads.cod)
 share scratch scanning there. The [entry](../compiler/grammar/heads/__modu__.cod)
-assembles `symbolic_head`, `symbolic_suffix` and `target_follows`
-from the leaf. The helpers that distinguish a clause word from a
+assembles `symbolic_head`, `symbolic_suffix`, `target_follows` and
+`borrow_target_follows` from the leaf. The helpers that distinguish a clause word from a
 target name stay private. This keeps the probes independent of the
 committed argument reader.
 Do not send either consumer through `compiler/grammar`. Use a module doclet and
