@@ -791,7 +791,7 @@ proc path_entry(sources:Sources in D) -> void ∀[owner D] {
     out.append("(const FullPath in I).canonicalize -> ref const FullPath in D throws IOException const owner I owner D\n")
     out.append("subpath ref component:const PathComponent in S -> ref const SubPath in D throws InvalidPathComponentException const owner S owner D\n{\n")
     out.append("val length case(component){CurrentDir->1:UInt64;ParentDir->2:UInt64;PathName{const ref name=spelling }->utf8_size(name);")
-    out.append("InvalidPathComponent{const ref text=spelling val why<-reason val offset<-byte_offset }->reject_component(text,why,offset)}\n")
+    out.append("InvalidPathComponent{const ref text=spelling val why<-reason val offset<-byte_offset }->reject_component(text,why,offset);}\n")
     out.append("ref spelling_bytes make PathBytes(length,0:UInt8) in D\ncase component\nCurrentDir ->\n{\ndiscard [(spelling_bytes[0:UInt64]<-parent_character())]:void\n}\n")
     out.append("ParentDir ->\n{\nspelling_bytes[0:UInt64]<-parent_character()\ndiscard [(spelling_bytes[1:UInt64]<-parent_character())]:void\n}\n")
     out.append("PathName {const ref valid_name=spelling }->\n{\nfor at (0:UInt64..length)\n{\nspelling_bytes[at]<-utf8_byte(valid_name,at)\n}\n}\n")
