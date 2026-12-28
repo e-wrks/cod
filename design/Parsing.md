@@ -457,6 +457,21 @@ that independent miss. See CoD v0.9.0 Modules,
 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-method-families)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-cap-members).
 
+**Grouping with a failed request.** In the [edited project](../examples/projects/README.md),
+the reader cannot group `a ⊙ b + c` after the file defining the rank
+fails. First use the actual vocabulary, or the selected free family for
+an explicit bracket call. On a miss, [formation](../compiler/Formation.cod)
+can explain the absence by the same written receiving name and role as
+for a standalone mark. An admitted operator family, including a selected
+knowhow operation, still needs its own rank for infix use. Compare the
+entire token. A failed selection of `⊗` cannot explain `⊗+`.
+
+This affects only the missing spelling's diagnostic. [Grouping](../compiler/Grouping.cod)
+keeps the result `Ungrouped` and checks later spellings independently.
+The failed dependency still prevents publication. See CoD v0.10.0
+[Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#symbolic-tokens-and-operations)
+and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-user-defined-infix-operators).
+
 **One path per dependent.** Keep one link in the current read to a
 completed failed publication in D. Each completed publication records
 the number of further edges to its cause as `DependencyDepth`. Using a

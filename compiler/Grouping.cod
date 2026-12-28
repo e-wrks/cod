@@ -262,11 +262,11 @@ func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:co
         table.rows[step.row].associativity == (Rightward:Associativity)
 }
 
-func operator_row(first:ByteOffset, past:ByteOffset, table:const InfixTable in G,
+func operator_row(here blocked(first:ByteOffset, past:ByteOffset) -> bool, first:ByteOffset, past:ByteOffset, table:const InfixTable in G,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> UInt64 ∀[const owner G, const owner I, owner P] {
     val row <- table.infix_at(source, first, past)
-    if (row == table.count) {
+    if (row == table.count && !blocked(first, past)) {
         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "visible infix operator")
         run.register_diagnostic(issue)
     }
@@ -276,6 +276,7 @@ func operator_row(first:ByteOffset, past:ByteOffset, table:const InfixTable in G
 # An explicit operator callee uses the visible spelling but contributes
 # no rank. Its call is an ordinary postfix.
 func visible_operand(here selected(ref spelling:const ByteSpan in N) -> bool,
+    here blocked(first:ByteOffset, past:ByteOffset) -> bool,
     value:const Expression in N, table:const InfixTable in G,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> bool ∀[const owner N, const owner G, const owner I, owner P] {
@@ -285,18 +286,20 @@ func visible_operand(here selected(ref spelling:const ByteSpan in N) -> bool,
         ref word:const ByteSpan in N -> {
             if (indexed_family(source, word.first, word.past)) {
                 if (selected(word)) return true
+                if (blocked(word.first, word.past)) return false
                 issue.expected_failure(source, word.first, byte_distance(word.first, word.past),
                     Label:Expectation, "visible bracket family")
                 run.register_diagnostic(issue)
                 return false
             }
-            return operator_row(word.first, word.past, table, source, run, issue) != table.count
+            return operator_row(blocked, word.first, word.past, table, source, run, issue) != table.count
         }
     }
     return true
 }
 
 export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
+    here blocked(first:ByteOffset, past:ByteOffset) -> bool,
     chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
@@ -307,7 +310,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     case chain.value of {
         null -> {};
         ref initial:const Expression in N -> {
-            grouping <- visible_operand(selected, initial, table, source, run, issue)
+            grouping <- visible_operand(selected, blocked, initial, table, source, run, issue)
         }
     }
     val more <- true
@@ -316,7 +319,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
             null -> { more <- false };
             ref step:Step in N -> {
                 if (step.kind == (Binary:ExpressionKind)) {
-                    step.row <- operator_row(step.first, step.past, table, source, run, issue)
+                    step.row <- operator_row(blocked, step.first, step.past, table, source, run, issue)
                     if (step.row == table.count) { grouping <- false }
                     if (grouping && !push(chain, step, table, ranks.prefix)) {
                         issue.expected_failure(source, step.first, byte_distance(step.first, step.past), Label:Expectation,
@@ -330,7 +333,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                 case step.operand of {
                     null -> {};
                     ref atom:const Expression in N -> {
-                        if (!visible_operand(selected, atom, table, source, run, issue)) { grouping <- false }
+                        if (!visible_operand(selected, blocked, atom, table, source, run, issue)) { grouping <- false }
                     }
                 }
                 if (grouping && step.kind != (Binary:ExpressionKind)) {
