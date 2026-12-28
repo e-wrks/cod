@@ -22,6 +22,7 @@ using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
 using "./grammar/signatures/actions" action_contract
 using "./grammar/signatures/names" { check_action_field, check_operation, check_routine }
 using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs }
+using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, HereInput, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -1474,43 +1475,11 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     return literal
 }
 
-enum QualificationSite:UInt8 { OrdinaryUse, CapInclusion }
-
-proc qualified_name(site:QualificationSite, kind:QualificationKind,
-    source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> ref Qualification in N
-    ∀[owner N, const owner I, owner P, const owner L] {
-    val qualifier <- name(source, run, issue, token)
-    val first <- token.first
-    val past <- token.past
-    expect("::", source, run, issue, token)
-    val operator <- kind == (NamedCall:QualificationKind) && spells(source, token, "(")
-    # Leave the close for primary to record the whole callee.
-    if (operator) { advance(source, run, token) }
-    val suffix <- if (operator) {
-        call_spelling(source, run, issue, token)
-    } else {
-        if (site == (CapInclusion:QualificationSite) && member_delimiter(source, token)) {
-            missing_name("symbol name", source, run, issue, token)
-        } else {
-            if (kind == (SymbolAccess:QualificationKind)) { symbol_name(source, run, issue, token) }
-            else { name(source, run, issue, token) }
-        }
-    }
-    const ref use = make Qualification in N {
-        qualifier <- make ByteSpan { first <- qualifier.first; past <- qualifier.past }
-        separator <- make ByteSpan { first <- first; past <- past }
-        suffix <- make ByteSpan { first <- suffix.first; past <- suffix.past }
-        kind <- if (operator) { OperatorCall:QualificationKind } else { kind }
-        next = null
-    }
-    return use
-}
-
 proc qualify(kind:QualificationKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref const Qualification in N
     ∀[owner N, const owner I, owner P, const owner L] {
-    const ref use = qualified_name(OrdinaryUse:QualificationSite, kind, source, run, issue, token) where [N -> N]
+    view r := current_reader(source, run, issue, token)
+    const ref use = qualified_name(r, OrdinaryUse:QualificationSite, kind) where [N -> N]
     case draft.last_use of {
         null -> { draft.uses = use };
         ref prior:Qualification in N -> { prior.next = use }
@@ -4062,8 +4031,7 @@ proc cap_inclusion(view r:Reader[I,P,L])
         free.free_inclusion <- true
         return free
     }
-    const ref use = qualified_name(CapInclusion:QualificationSite, SymbolAccess:QualificationKind,
-        r.source, r.run, r.issue, r.token) where [N -> N]
+    const ref use = qualified_name(r, CapInclusion:QualificationSite, SymbolAccess:QualificationKind) where [N -> N]
     const ref member = new_member(null, start.first, false, use.suffix) where [N -> N]
     member.inclusion = use
     if (use.suffix.first == use.suffix.past) { member.past <- use.separator.past }
