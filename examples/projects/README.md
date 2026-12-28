@@ -1768,7 +1768,8 @@ remains an ordinary input.
 
 In [BracketMark.cod](types/BracketMark.cod) the standalone `export func`
 marks the routine named `func`. The following `func ([])(` starts its own
-private declaration. The reader requires the complete bracket spelling,
+private declaration. The [publication probe](../../compiler/grammar/heads/publication/Publication.cod)
+requires the complete bracket spelling,
 closing parenthesis and parameter opening here. A first parameter can
 also start with `[`, as in the [argument binder](types/ArgumentScope.cod).
 The observer keeps the export name separate from both routine heads.
@@ -3112,6 +3113,7 @@ Parser also selects [grammar](../../compiler/grammar/__modu__.cod),
 [contextual probes](../../compiler/grammar/heads/__modu__.cod),
 [callable probes](../../compiler/grammar/heads/callables/__modu__.cod),
 [binding probes](../../compiler/grammar/heads/bindings/__modu__.cod),
+[publication probes](../../compiler/grammar/heads/publication/__modu__.cod),
 [type readers](../../compiler/grammar/types/__modu__.cod),
 [named targets](../../compiler/grammar/targets/__modu__.cod),
 [action contracts](../../compiler/grammar/signatures/actions/__modu__.cod),
@@ -3183,6 +3185,9 @@ selection and all nine names.
 [Bindings](../../compiler/grammar/heads/bindings/Bindings.cod) loses
 TokenReader and the heads and callables entries. Its interface loses
 the selection and all eight names.
+[Publication](../../compiler/grammar/heads/publication/Publication.cod)
+loses TokenReader, Families, heads, callables and bindings. Its entry
+loses the selection and all twelve names.
 Only the failed requests in Parser itself count
 toward that revision's findings. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8

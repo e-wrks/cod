@@ -1194,6 +1194,15 @@ there leaves the head for the declaration reader, even when the list
 is missing. A failed list scan also stays on the declaration path.
 The statement reader checks transfers, suffixes and explicit discards.
 
+The [publication entry](grammar/heads/publication/__modu__.cod)
+assembles the probes for ordinary declarations, standalone publication
+and the ends of selection lists. [Publication.cod](grammar/heads/publication/Publication.cod)
+uses the same first-formal and type suffix evidence for a standalone
+mark and for a declaration named `as` after a damaged group comma.
+`SelectionBoundary` tells `following_item` which continuation to check.
+These probes read the source on scratch. The selection reader still
+owns the checkpoints and links a request only after success.
+
 Alias precedence remains local to `selector`. For example, a singleton
 `one as val` can finish before a [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#binding-access-and-placement).
 The separate

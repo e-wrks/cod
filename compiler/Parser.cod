@@ -15,9 +15,10 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration }
-using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }
-using "./grammar/heads/callables" { const_method, short_receiver, accessor_head, symbol_method_head, bracket_family, receiver_arguments, named_continuation, declaration_after_as }
-using "./grammar/heads/bindings" { HeadSite, binding_or_transfer, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker, value_binding }
+using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }
+using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
+using "./grammar/heads/bindings" { HeadSite, binding_or_transfer, throw_head, installation_or_transfer, view_head, transfer_marker, value_binding }
+using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, standalone, public_selection, default_prefix, SelectionBoundary, following_item, interrupted_alias, omitted, rule_or_qualified_call, selector_kind }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
 using "./grammar/signatures/actions" action_contract
@@ -2398,198 +2399,6 @@ data SelectedMembers { ptr first:SelectedMember, ptr last:SelectedMember }
 # Which list is open if this request stops at the current token?
 enum SelectionLevel:UInt8 { BeforeList, OuterSelectors, SingleMembers, NestedMembers }
 
-enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
-
-# Only claim a contextual default before a supported publication head.
-func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "default")) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "export")) return false
-    scan(source, next.past, source.size, next)
-    # A selector named default can precede a public declaration.
-    # A semicolon after the path forces omission before the prefix.
-    if (site != (AfterPath:SelectionBoundary)) {
-        if (view_head(source, next, true) || owned_rule(name_form(source, next))) return true
-        # For region, handle and cap, standalone already checks the full opening.
-        if (spells(source, next, "region") || spells(source, next, "handle") || spells(source, next, "cap")) {
-            return !standalone(source, next)
-        }
-        if (spells(source, next, "data") || spells(source, next, "type") || spells(source, next, "array")) {
-            return followed_by_name(source, next) && !standalone(source, next)
-        }
-        val start <- symbol_start(source, next, true)
-        if (start == (VariableStart:SymbolStart) || start == (ProcedureType:SymbolStart)) return true
-        val procedure <- spells(source, next, "proc")
-        if (procedure && (callable_symbol(source, next) || symbol_method_head(source, next))) return true
-        if (procedure || spells(source, next, "func")) {
-            if (standalone(source, next)) return false
-            scan(source, next.past, source.size, next)
-            if (!identifier(source, next)) return false
-            scan(source, next.past, source.size, next)
-            return spells(source, next, "(")
-        }
-    }
-    return (spells(source, next, "enum") || spells(source, next, "knowhow")) && followed_by_name(source, next)
-}
-
-# Neither a nested group nor var/proc @name can select a member of
-# a head named default. After a plain name, leave lookahead at the
-# following token for the standalone export check.
-func qualified_default(source:const SourceBytes in I, word:Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    val kind <- selector_kind(source, word)
-    if (kind == (Variable:SelectionKind) || kind == (Procedure:SelectionKind)) return true
-    scan(source, word.past, source.size, word)
-    return spells(source, word, "{")
-}
-
-func default_after_as(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "default")) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "{")) return false
-    scan(source, next.past, source.size, next)
-    return identifier(source, next) && qualified_default(source, next)
-}
-
-# An outer group can select a head named default with (==) as a member.
-# After a path or a standalone export that spelling starts a default group.
-# A nested qualifier, as in default { Eq { (==) } }, always starts one.
-func default_group(site:SelectionBoundary, source:const SourceBytes in I, brace:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, brace, "{")) return false
-    if (site == (ItemStart:SelectionBoundary) || site == (MemberName:SelectionBoundary)) return true
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, brace.past, source.size, next)
-    if (spells(source, next, "(")) {
-        return site != (GroupName:SelectionBoundary) && site != (AfterGroupComma:SelectionBoundary)
-    }
-    # Only a cap member selector starts with a bare @name here.
-    if (next.kind == (SymbolName:TokenKind)) return false
-    if (!identifier(source, next)) {
-        # A product named default can have an empty body or a field with a colon.
-        return site != (AfterExport:SelectionBoundary) && !spells(source, next, "..")
-    }
-    return qualified_default(source, next) ||
-        (site == (AfterExport:SelectionBoundary) && (spells(source, next, ",") || spells(source, next, "}")))
-}
-
-# At a request boundary, export belongs to a complete owned declaration.
-# Even a cap named using cannot start a second request inside that head.
-func rule_or_qualified_call(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    val form <- name_form(source, token)
-    if (owned_rule(form) || form == (CallHead:NameForm)) return true
-    if (!spells(source, token, "export")) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    return owned_rule(name_form(source, next))
-}
-
-# A quoted path distinguishes this request from exporting a local name
-# spelled from. The entire head can also interrupt an unfinished selector.
-func public_selection(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "export")) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "from")) return false
-    scan(source, next.past, source.size, next)
-    return next.kind == (Quoted:TokenKind)
-}
-
-# Inside an opening parenthesis, inspect the first name on disposable
-# lookahead. A marker followed by a colon is itself the parameter name.
-func formal_head(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
-    if (named_head(source, next, "raw", "ptr") || named_head(source, next, "init", "val")) return true
-    val callback <- spells(source, next, "here")
-    val marked <- parameter_mark(source, next)
-    scan(source, next.past, source.size, next)
-    if ((callback || marked) && identifier(source, next)) {
-        scan(source, next.past, source.size, next)
-        if (callback) return spells(source, next, "(")
-    }
-    return spells(source, next, ":")
-}
-
-func type_continuation(source:const SourceBytes in I, head:const Lexeme in L, next:const Lexeme in K)
-    -> bool ∀[const owner I, const owner L, const owner K] {
-    if (spells(source, head, "data")) {
-        return spells(source, next, "[") || spells(source, next, "{") ||
-            spells(source, next, "=") || spells(source, next, "<:")
-    }
-    if (spells(source, head, "array")) return spells(source, next, "[")
-    if (spells(source, head, "enum")) return spells(source, next, ":")
-    return spells(source, next, "[") || spells(source, next, "<:") ||
-        spells(source, next, "=") || spells(source, next, "=:") || spells(source, next, ";")
-}
-
-# Only while recovering an outer group, distinguish a declaration named
-# as from a selector alias. A parenthesized operator supplies no formal.
-func declares_as(source:const SourceBytes in I, head:const Lexeme in L, next:Lexeme in K)
-    -> bool ∀[const owner I, const owner L, const owner K] {
-    scan(source, next.past, source.size, next)
-    if (spells(source, head, "func") || spells(source, head, "proc")) {
-        if (!spells(source, next, "(")) return false
-        scan(source, next.past, source.size, next)
-        if (identifier(source, next)) return formal_head(source, next)
-        if (spells(source, next, ")")) {
-            scan(source, next.past, source.size, next)
-            return spells(source, next, "->")
-        }
-        # Both argument demands start with [ arg and a binder, unlike ([]).
-        if (spells(source, next, "∃")) { scan(source, next.past, source.size, next) }
-        if (!spells(source, next, "[")) return false
-        scan(source, next.past, source.size, next)
-        return spells(source, next, "arg") && followed_by_name(source, next)
-    }
-    # declaration_start already required the opening of a view or region.
-    if (spells(source, head, "view") || spells(source, head, "region")) return true
-    # In type as ; } the separator can still finish a damaged selector.
-    if (spells(source, next, ";")) return false
-    return type_start(source, head) && type_continuation(source, head, next)
-}
-
-# A member named using can end at a comma or closing brace. A following
-# path instead begins the next request, even if both braces are missing.
-func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
-    -> bool ∀[const owner I, const owner L] {
-    if (behavior_head(source, token) || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
-    if (symbol_definition(source, token) || symbol_method_head(source, token) || begins_binding(source, token) ||
-        installation_or_transfer(source, token) != (ValueTransfer:StatementKind)) return true
-    if (rule_or_qualified_call(source, token)) return true
-    if (!declaration_start(source, token)) return false
-    # declaration_start already checked the contextual cap head.
-    if (spells(source, token, "cap")) return true
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (spells(source, token, "using") || spells(source, token, "import")) {
-        return next.kind == (Quoted:TokenKind)
-    }
-    if (owned_rule(name_form(source, next))) return false
-    if (spells(source, token, "export") && spells(source, next, "knowhow")) return true
-    if (spells(source, token, "symbol")) return spells(source, next, "from")
-    if (spells(source, token, "ref")) return spells(source, next, "symbol")
-    if (spells(source, next, "\"C\"")) return spells(source, token, "func") || spells(source, token, "proc")
-    # In an outer list a contextual name can introduce an alias or
-    # its own member selection, including data as X and default { X }.
-    if (site != (ItemStart:SelectionBoundary) && spells(source, next, "as")) {
-        if (site == (AfterGroupComma:SelectionBoundary)) return declares_as(source, token, next)
-        if (site != (MemberName:SelectionBoundary)) return false
-        # func as x can select an operation. Preserve a following
-        # func as() or data as {} when the inner list was interrupted.
-        scan(source, next.past, source.size, next)
-        return !identifier(source, next) && !spells(source, next, ",") && !spells(source, next, "}")
-    }
-    if (spells(source, token, "default")) {
-        if (!spells(source, next, "{")) return default_prefix(site, source, token)
-        return default_group(site, source, next)
-    }
-    return identifier(source, next) || spells(source, next, "(")
-}
-
 func append_member(list:SelectedMembers in N, item:SelectedMember in N) -> void ∀[owner N] {
     case list.last of {
         null -> { list.first = item };
@@ -2662,15 +2471,6 @@ proc member_list(view r:Reader[I,P,L], aliases:bool)
     return members
 }
 
-# Only a complete var or proc selector claims the contextual word.
-func selector_kind(source:const SourceBytes in I, token:const Lexeme in L)
-    -> SelectionKind ∀[const owner I, const owner L] {
-    if (symbol_after(source, token, "var")) return Variable:SelectionKind
-    if (symbol_after(source, token, "proc")) return Procedure:SelectionKind
-    if (spells(source, token, "(")) return OperatorName:SelectionKind
-    return Ordinary:SelectionKind
-}
-
 func take_selector_kind(source:const SourceBytes in I, run:ParseSession in P, token:Lexeme in L)
     -> SelectionKind ∀[const owner I, const owner P, const owner L] {
     val kind <- selector_kind(source, token)
@@ -2709,17 +2509,6 @@ func append_selection(list:Request in N, selected:Selection in N) -> void ∀[ow
     list.last = selected
 }
 
-# Outside a group, "as val" can finish before a bare symbol
-# declaration or value transfer. Leave a new item to its own rule.
-func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return (!spells(source, token, "val") && begins_binding(source, token)) ||
-        throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) ||
-        public_selection(source, token) || installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
-        accessor_head(source, token) || declaration_after_as(source, token) || default_after_as(source, token) ||
-        (spells(source, token, "symbol") && symbol_definition(source, token))
-}
-
 proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel in R)
     -> ref Selection in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     val grouped <- site == (GroupedSelector:SelectorSite)
@@ -2750,46 +2539,6 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel 
         selected.members = members.first
     }
     return selected
-}
-
-# Leave the following item for its own reader. A contextual name
-# such as data may instead be the last explicit selector.
-func omitted(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (token.kind == (End:TokenKind) || spells(source, token, ";")) return true
-    if (token.kind == (TripleQuoted:TokenKind) || token.kind == (Malformed:TokenKind) ||
-        token.kind == (Unclosed:TokenKind) || token.kind == (Unexpected:TokenKind) || spells(source, token, "'")) return true
-    if (spells(source, token, "knowhow") || spells(source, token, "while")) return true
-    if (!identifier(source, token)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (transfer_marker(source, next)) return true
-    if (rule_or_qualified_call(source, token)) return true
-    if (spells(source, next, "::")) return false
-    # Keep an explicit ptr or view before a bare symbol declaration.
-    if ((spells(source, token, "ptr") || spells(source, token, "view")) &&
-        spells(source, next, "symbol") && symbol_definition(source, next)) return false
-    if (symbol_definition(source, token) || begins_binding(source, token)) return true
-    if (next.kind == (SymbolName:TokenKind) && spells(source, token, "proc")) return symbol_method_head(source, token)
-    if (!following_item(source, token, AfterPath:SelectionBoundary)) return false
-    if (const_method(source, next)) return spells(source, token, "export")
-    # A following binding or using request cannot supply the name of
-    # a declaration here. Keep the preceding singleton, even export.
-    if (name_form(source, next) == (CallHead:NameForm) || public_selection(source, next)) return false
-    if (view_head(source, next, false) || begins_binding(source, next) || throw_head(BesideSelector:HeadSite, source, next) ||
-        installation_or_transfer(source, next) != (ValueTransfer:StatementKind)) return false
-    if (symbol_definition(source, next)) return spells(source, token, "export")
-    if (spells(source, next, "using") || spells(source, next, "behave")) {
-        if (following_item(source, next, AfterPath:SelectionBoundary)) return false
-    }
-    if (identifier(source, next)) {
-        scan(source, next.past, source.size, next)
-        if (spells(source, next, "<-") || spells(source, next, "<-:+")) return false
-    }
-    if (type_start(source, token) || spells(source, token, "func") || spells(source, token, "proc")) {
-        return !standalone(source, token)
-    }
-    return true
 }
 
 proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in R)
@@ -3211,58 +2960,6 @@ proc type_declaration(source:const SourceBytes in I,
     return decl
 }
 
-func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
-    -> bool ∀[const owner I, const owner L, const owner T] {
-    if (!spells(source, token, word)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!identifier(source, next)) return false
-    val alias <- spells(source, next, "as")
-    scan(source, next.past, source.size, next)
-    if (spells(source, next, "{")) return true
-    if (!spells(source, token, "cap")) return false
-    if (spells(source, next, ";")) return true
-    if (!spells(source, next, "extends")) return false
-    if (!alias) return true
-    # A selector can end at cap as extends, even before another item.
-    # A cap named as must still introduce its parent list.
-    scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "{") || spells(source, next, ",")
-}
-
-# An alias, brand, parameter list or parent belongs to the type
-# declaration following a standalone publication of handle.
-func handle_declaration(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "handle")) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "type")) return false
-    scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    return !spells(source, next, "[") && !spells(source, next, "<:") &&
-        !spells(source, next, "=") && !spells(source, next, "=:")
-}
-
-func type_start(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "type") || spells(source, token, "data") ||
-        spells(source, token, "enum") || spells(source, token, "array") || view_head(source, token, true) ||
-        declaration_head(source, token, "region") || handle_declaration(source, token)
-}
-
-func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "knowhow") || const_method(source, token) || declaration_head(source, token, "cap") || type_start(source, token) || spells(source, token, "default") ||
-        spells(source, token, "symbol") || spells(source, token, "ref") || symbol_definition(source, token) ||
-        spells(source, token, "using") || spells(source, token, "import") ||
-        spells(source, token, "export") || spells(source, token, "infix") ||
-        spells(source, token, "func") || spells(source, token, "proc")
-}
-
 func report_malformed(run:ParseSession in P, issue:const Diagnostic in P, at:ByteOffset)
     -> void ∀[owner P] {
     const ref finding = diagnostic_scratch(issue)
@@ -3369,55 +3066,6 @@ proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
             r.run.state.published <- r.run.state.published + 1
         }
     }
-}
-
-# Look only past a possible declaration prefix. A name like "using"
-# can also name the new routine in "export func using(x:T) ...".
-# Consult the opening token before treating it as the next declaration.
-func standalone(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (spells(source, token, "(")) return true
-    if (!identifier(source, token)) return false
-    val selection <- spells(source, token, "using") || spells(source, token, "import")
-    val routine <- spells(source, token, "func") || spells(source, token, "proc")
-    val braced <- spells(source, token, "cap") || spells(source, token, "region") ||
-        spells(source, token, "view")
-    if (spells(source, token, "handle")) return !handle_declaration(source, token)
-    if (!selection && !routine && !type_start(source, token) && !declaration_head(source, token, "cap")) return true
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (next.kind == (End:TokenKind) || next.kind == (TripleQuoted:TokenKind) ||
-        spells(source, next, ";")) return true
-    # A complete functor Name( starts the next item. In export func
-    # functor(...) the word functor instead names the current routine.
-    if (owned_rule(name_form(source, next))) return true
-    if (spells(source, token, "proc")) {
-        if (next.kind == (SymbolName:TokenKind)) return true
-        # A colon after @name starts a separate symbol declaration.
-        if (symbol_after(source, next, "symbol")) return symbol_definition(source, next)
-    }
-    if (!declaration_start(source, next)) return false
-    if (selection) return true
-    val another_routine <- spells(source, next, "func") || spells(source, next, "proc")
-    val defaults <- spells(source, next, "default")
-    scan(source, next.past, source.size, next)
-    if (defaults && (spells(source, next, "export") || default_group(AfterExport:SelectionBoundary, source, next))) return true
-    if (braced) return false
-    if (routine) {
-        if (spells(source, next, ".") || spells(source, next, "[")) return false
-        if (!spells(source, next, "(")) return true
-        if (!another_routine) return false
-        # Distinguish a declaration named func or proc from a following
-        # symbolic family or receiver. A callback starts with here name(,
-        # while here: still names an ordinary parameter.
-        scan(source, next.past, source.size, next)
-        # A first formal can begin with [arg ...]. A bracket family
-        # needs its complete spelling, close and parameter opening.
-        if (spells(source, next, "[")) return operator_call(source, next)
-        if (!identifier(source, next)) return next.kind == (Symbolic:TokenKind)
-        return !formal_head(source, next)
-    }
-    return !type_continuation(source, token, next)
 }
 
 proc export_name(unit:Unit in N, pending:Pending in N, first:ByteOffset, source:const SourceBytes in I,

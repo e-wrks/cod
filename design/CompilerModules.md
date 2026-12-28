@@ -135,6 +135,7 @@ second column keep their helpers private.
 | `grammar/heads` | `Heads.cod` probes contextual words and delimiters. `Names.cod` recognizes name forms on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
 | `grammar/heads/callables` | [Callables.cod](../compiler/grammar/heads/callables/Callables.cod) uses heads to look through a receiver or tentative input list | Distinguish a following call from a declaration at an alias or statement boundary |
 | `grammar/heads/bindings` | [Bindings.cod](../compiler/grammar/heads/bindings/Bindings.cod) uses Syntax, heads and callables to recognize bindings, transfers and installations | Distinguish statement heads from contextual names beside a selector |
+| `grammar/heads/publication` | [Publication.cod](../compiler/grammar/heads/publication/Publication.cod) uses Families, Syntax, heads, bindings and callables | Recognize standalone marks, declaration prefixes and the end of a selection at each boundary |
 | `grammar/types` | [Summaries.cod](../compiler/grammar/types/Summaries.cod) reads function types and summary terms. [Applications.cod](../compiler/grammar/types/Applications.cod) reads flat and nested type arguments and recognizes a forwarded name | Located application, function type and clause readers for targets, signatures and Parser |
 | `grammar/targets` | [Targets.cod](../compiler/grammar/targets/Targets.cod) reads named types, using the heads, reader and types entries | `TypeSite`, `named_type` and `plain_type_use` for signatures and bindings, plus `bare_type` for defaults and delayed contract checks |
 | `grammar/binders/knowhow` | [Names.cod](../compiler/grammar/binders/knowhow/Names.cod) reads one or two names using reader and TokenReader | Start and finish a head separately or read a complete name list for a demand or relation |
@@ -208,6 +209,9 @@ Both select the heads entry. Having heads assemble either entry in
 turn would create a cycle. Bindings selects `method_arrow` from
 callables for installation heads. Parser needs only the complete
 `symbol_method_head` probe for that decision on a symbol declaration.
+Parser selects [publication](../compiler/grammar/heads/publication/__modu__.cod)
+at the selection and declaration boundaries. That entry can use both
+bindings and callables without depending on the readers it serves.
 Keep the selection and declaration paths independent of `compiler/grammar`. Use a module doclet and
 an intentional default group at each interface. Availability through
 an internal namespace does not add a name to `"compiler"`.
