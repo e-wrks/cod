@@ -1133,6 +1133,12 @@ export proc reuse_policy() -> void {
     } catch (failure:const IOException) { assert false }
     check_request(adapter.root, 58:ByteLength, 0, "export import cod/lang Reuse proc @reuse as @offer\n")
     check_request(conflict.root, 90:ByteLength, 1, "export from ./Symbols.cod {..}\n")
+    case original.root.revision of {
+        null -> { assert false };
+        ref catalog:const Revision in original -> {
+            case catalog.syntax.selections of { null -> {}; _ -> { assert false } }
+        }
+    }
     check_declarations(original.root, "abstract Reuse\nabstract Iterable type T\ndata UUID high:UInt64 low:UInt64\n")
     compiler_routines(original.root, 2, 0, 1,
         "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\nexport UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")

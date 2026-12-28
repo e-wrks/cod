@@ -4233,6 +4233,8 @@ and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/
 The [reader](Read.cod) inspects the product and its public constructor
 in the installed [builtin catalog](../../bundled/cod/lang/__modu__.cod)
 alongside the [reuse policy](#read-the-installed-reuse-policy).
+It checks that the catalog makes no selections. Constructing an ID
+directly needs no rendering, randomness or equality dependency.
 It opens the complete [UUID library](../../bundled/uuid/__modu__.cod)
 as a project file to inspect its contributions. Separately,
 [RequestId.cod](types/RequestId.cod) selects the installed `uuid`
