@@ -5651,12 +5651,14 @@ fallback, cursor update and later routines.
 adds guard, transfer and policy cases. The [observer](Read.cod) keeps
 the damaged and repaired trees live. Removing `diagnostic.custom`
 from `is_custom` leaves a missing subject at `of`, at 2:17. Both
-arms survive. Removing `true` from the last arm as well leaves a
-missing result at the closing brace, at 2:42.
+arms survive. Removing the first pattern `null` leaves its empty span
+at the arrow at 2:22. The result `false` still belongs to that arm.
+Removing `true` from the last arm leaves a missing result at the closing
+brace at 2:37. The wildcard still belongs to this second arm.
 In the next case, `null | ready && -> ;` has a missing operand at
 the arrow and a missing result at the semicolon. The arm
 `_ | -> ! }` has a bare bar and a missing operand at the brace.
-All five missing nodes have zero width.
+Each gap has zero width.
 
 In `update`, `case active <- of of { ... }` copies the parameter
 named `of` and tests the new value. Delete just the first `of`.

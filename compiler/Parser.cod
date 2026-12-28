@@ -2088,6 +2088,30 @@ proc arm_separator(source:const SourceBytes in I, run:ParseSession in P, token:L
     return make ByteSpan in N { first <- written.first; past <- written.past }
 }
 
+# An unterminated result may have taken the apparent next head
+# as a subtraction or a call. Do not infer a deletion in that case.
+func at_arm_boundary(list:const Arms in N) -> bool ∀[const owner N] {
+    case list.last of {
+        null -> { return true };
+        ref prior:const CaseArm in N -> {
+            case prior.terminator of { null -> {}; _ -> { return true } }
+            case prior.body of { null -> { return false }; _ -> { return true } }
+        }
+    }
+}
+
+proc pattern_name(list:const Arms in N, enclosed:bool, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> val ByteSpan ∀[const owner N, const owner I, owner P, const owner L] {
+    if (enclosed && spells(source, token, ")")) {
+        return make ByteSpan { first <- token.first; past <- token.first }
+    }
+    if (!enclosed && spells(source, token, "->") && at_arm_boundary(list)) {
+        return missing_name("case pattern", source, run, issue, token)
+    }
+    return name(source, run, issue, token)
+}
+
 proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -2115,11 +2139,8 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     }
     val head_start <- token.first
     val numeric <- token.kind == (Digits:TokenKind) || token.kind == (Decimal:TokenKind) || spells(source, token, "-")
-    val head <- if (enclosed && spells(source, token, ")")) {
-        make ByteSpan { first <- head_start; past <- head_start }
-    } else {
-        if (numeric) { integer_head(source, run, issue, token) } else { name(source, run, issue, token) }
-    }
+    val head <- if (numeric) { integer_head(source, run, issue, token) }
+        else { pattern_name(list, enclosed, source, run, issue, token) }
     ptr integer:const IntegerPattern in N = null
     if (numeric) {
         ptr annotation:const IntegerAnnotation in N = null

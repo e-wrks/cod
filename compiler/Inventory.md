@@ -2021,9 +2021,12 @@ The installed
 retains the product, same-named function, manager field and both
 short and parenthesized case patterns. The same reader accepts the
 [empty head](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
-`()` with or without a predicate. An arrow with no preceding head
-still stops collection. Structural matching, constructor selection and
-general product parents remain open. A direct result before a parenthesized head,
+`()` with or without a predicate. At the start of the arm list, after
+a terminator or after a braced arm, an arrow alone marks a
+[missing pattern](../examples/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results).
+Its empty span at the arrow has no surrounding pair. Structural matching,
+constructor selection and general product parents remain open.
+A direct result before a parenthesized head,
 as in `0 (null) -> 1`, can consume the head as call arguments and
 stop at the arrow. A terminated result, braced arm or short head
 avoids that reader limit.
