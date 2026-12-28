@@ -5,3 +5,7 @@ const func Parcel[Box[UInt64]].read() -> UInt64 { return self.item.value }
 func (const Parcel[Box[UInt64]] in O).peek() -> UInt64 ∀[const owner O] {
     return self.item.value
 }
+
+func same(x:const Parcel[Box[UInt64]] in O) -> ref const Parcel[Box[UInt64]] in O ∀[const owner O] {
+    return x
+}
