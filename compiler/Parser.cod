@@ -2361,7 +2361,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         if ((dest.kind == (Ungrouped:ExpressionKind) || last) && !transfer_marker(source, token)) {
             if (indexed) {
-                reject_span(source, run, issue, first, past, "labeled call clause or indexed transfer")
+                reject_span(source, run, issue, first, past, "call clause or indexed transfer")
             }
             const ref standalone = make Statement in N {
                 kind <- ExpressionStatement:StatementKind; first <- first; past <- dest.past; value = dest
