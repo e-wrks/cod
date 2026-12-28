@@ -312,6 +312,12 @@ The synchronizer uses the original offset to avoid duplicating a malformed
 byte report and resumes at the session's recovery cursor. Failure at
 end of input leaves the earlier requests intact.
 
+After a group opens, `cut` commits the item. [`choose`](../bundled/pcl/README.md#choose-a-reference)
+then tries the quiet wildcard and the named list. Each produces a
+private request with the original path. A common `expect` checks the
+closing brace before delivery. A bad close after `..` cannot retry
+the named list. A quiet miss can.
+
 In `using "./Base.cod" { E { ..; }, }`, the semicolon interrupts the
 member list. The comma after its close belongs to the enclosing group.
 [Recovery](../examples/worlds/README.md#recover-a-selection-before-formation)

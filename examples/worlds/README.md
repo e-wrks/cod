@@ -116,9 +116,13 @@ starts a following declaration even during recovery from a damaged
 selector.
 
 In [`X, ..`](Score.cod), the named list fails at the two dots at [31,33).
-Trying that list first would leave `X` appended and the cached lexeme
-on `..` across retry. The wildcard could then accept the damaged request
-for `./Missing.cod`. Both operands are explicit because a trailing block
+[The outer choice](../../bundled/pcl/Parsing.cod) returns one request.
+The quiet wildcard arm checks the current token before constructing
+its request. The named arm owns a different list. Retrying after an
+append there could discard that list but would leave the cached
+lexeme on `..`. Keep the quiet test first. Require the close outside
+the choice so a successful wildcard followed by a comma cannot retry.
+Both operands are explicit because a trailing block
 fills the first callback slot. See CoD v0.8.6
 [argument binding](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#argument-binding-and-defaults)
 and [backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#backtracking-at-choice).

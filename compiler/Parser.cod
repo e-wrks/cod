@@ -7,7 +7,7 @@ using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
     Parsing, during, cut, GrammarMark, end_of_input,
 }
-using "pcl/Parsing.cod" { item, recover_committed, combine, described, separated, FirstItem, offset }
+using "pcl/Parsing.cod" { item, recover_committed, combine, choose, described, separated, FirstItem, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./TokenReader.cod" {
     new_lexeme, look, advance, take, fail_at, reject, require, expect,
@@ -4210,50 +4210,20 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     return spells(source, next, "(")
 }
 
-proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, ref level:SelectionLevel in R)
-    -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
-    val grouped <- site == (GroupedSelector:SelectorSite)
-    if (grouped && following_item(source, token, GroupName:SelectionBoundary)) {
-        reject(source, run, issue, token, Label:Expectation, "selector")
+func new_request(path:ByteSpan, extend:bool, published:bool) -> ref Request in N ∀[owner N] {
+    return make Request in N {
+        path <- path; extend <- extend; published <- published
+        first = null; last = null; next = null; shadow = null
     }
-    val kind <- if (site == (SymbolSelector:SelectorSite)) { SymbolFrom:SelectionKind }
-        else { take_selector_kind(source, run, token) }
-    val original <- selected_name(kind, source, run, issue, token)
-    val first <- original.first
-    val past <- original.past
-    if (spells(source, token, "as") && !rule_or_qualified_call(source, token)) {
-        advance(source, run, token)
-        # "as val" can finish before a bare symbol declaration or a
-        # value transfer. Preserve that alias outside a damaged group.
-        val interrupted <- !grouped && ((!spells(source, token, "val") && begins_binding(source, token)) ||
-            throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) || public_selection(source, token) ||
-            installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
-            accessor_head(source, token) || declaration_after_as(source, token) || default_after_as(source, token) ||
-            (spells(source, token, "symbol") && symbol_definition(source, token)))
-        if (interrupted) { cut() }
-        if (interrupted || (kind == (OperatorName:SelectionKind)) != spells(source, token, "(") ||
-            (grouped && following_item(source, token, GroupName:SelectionBoundary))) {
-            reject(source, run, issue, token, Label:Expectation, "alias of the same name form")
-        }
-        val alias <- selected_name(kind, source, run, issue, token)
-        first <- alias.first
-        past <- alias.past
+}
+
+func new_selection(kind:SelectionKind, original:ByteSpan, local:ByteSpan) -> ref Selection in N ∀[owner N] {
+    return make Selection in N {
+        kind <- kind; original <- original; local <- local; members = null; next = null
     }
-    const ref selected = make Selection in N {
-        kind <- kind
-        original <- make ByteSpan { first <- original.first; past <- original.past }
-        local <- make ByteSpan { first <- first; past <- past }
-        members = null; next = null
-    }
-    if (kind == (Ordinary:SelectionKind) && spells(source, token, "{")) {
-        val enclosing <- level
-        level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
-        if (!grouped) { cut() }
-        const ref members = member_list(true, source, run, issue, token) where [N -> N]
-        level <- enclosing
-        selected.members = members.first
-    }
+}
+
+func append_selection(list:Request in N, selected:Selection in N) -> void ∀[owner N] {
     case list.last of {
         null -> { list.first = selected };
         ref last:Selection in N -> { last.next = selected }
@@ -4261,15 +4231,47 @@ proc selector(site:SelectorSite, list:Request in N, source:const SourceBytes in 
     list.last = selected
 }
 
-proc module_wildcard(list:Request in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    require_wildcard(source, run, issue, token)
-    val dots <- take(source, run, token)
-    const ref all = make Selection in N {
-        kind <- AllEntries:SelectionKind; original <- dots; local <- dots; members = null; next = null
+# Outside a group, "as val" can finish before a bare symbol
+# declaration or value transfer. Leave a new item to its own rule.
+func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return (!spells(source, token, "val") && begins_binding(source, token)) ||
+        throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) ||
+        public_selection(source, token) || installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
+        accessor_head(source, token) || declaration_after_as(source, token) || default_after_as(source, token) ||
+        (spells(source, token, "symbol") && symbol_definition(source, token))
+}
+
+proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel in R)
+    -> ref Selection in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
+    val grouped <- site == (GroupedSelector:SelectorSite)
+    if (grouped && following_item(r.source, r.token, GroupName:SelectionBoundary)) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "selector")
     }
-    list.first = all
-    list.last = all
+    val kind <- if (site == (SymbolSelector:SelectorSite)) { SymbolFrom:SelectionKind }
+        else { take_selector_kind(r.source, r.run, r.token) }
+    val original <- selected_name(kind, r.source, r.run, r.issue, r.token)
+    val local <- original
+    if (r.at("as") && !rule_or_qualified_call(r.source, r.token)) {
+        r.advance()
+        val interrupted <- !grouped && interrupted_alias(r.source, r.token)
+        if (interrupted) { cut() }
+        if (interrupted || (kind == (OperatorName:SelectionKind)) != r.at("(") ||
+            (grouped && following_item(r.source, r.token, GroupName:SelectionBoundary))) {
+            reject(r.source, r.run, r.issue, r.token, Label:Expectation, "alias of the same name form")
+        }
+        local <- selected_name(kind, r.source, r.run, r.issue, r.token)
+    }
+    const ref selected = new_selection(kind, original, local) where [N -> N]
+    if (kind == (Ordinary:SelectionKind) && r.at("{")) {
+        val enclosing <- level
+        level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
+        if (!grouped) { cut() }
+        const ref members = member_list(true, r.source, r.run, r.issue, r.token) where [N -> N]
+        level <- enclosing
+        selected.members = members.first
+    }
+    return selected
 }
 
 # Leave the following item for its own reader. A contextual name
@@ -4323,32 +4325,39 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
     if (r.token.kind != (Quoted:TokenKind)) {
         reject(r.source, r.run, r.issue, r.token, Label:Expectation, "quoted module path")
     }
-    const ref list = make Request in N {
-        path <- make ByteSpan { first <- r.token.first + 1:ByteLength; past <- r.token.past - 1:ByteLength }
-        extend <- extend; published <- published; first = null; last = null; next = null; shadow = null
-    }
+    const val path <- make ByteSpan { first <- r.token.first + 1:ByteLength; past <- r.token.past - 1:ByteLength }
     r.advance()
-    if (!identity && r.at("{")) {
+    if (!identity && r.accept("{")) {
         level <- OuterSelectors:SelectionLevel
-        r.advance()
         cut()
-        combine(() => {{
-            module_wildcard(list, r.source, r.run, r.issue, r.token)
-        }}, () => {{
-            comma_list(RequireFirst:FirstItem, "}":Rune, r.source, r.run, r.token) {{
-                selector(GroupedSelector:SelectorSite, list, r.source, r.run, r.issue, r.token, level)
+        # The cut commits the request. The following choice can still retry.
+        const ref group = choose(
+            () => {{
+                require_wildcard(r.source, r.run, r.issue, r.token)
+                val dots <- r.take()
+                const ref all = new_request(path, extend, published) where [N -> N]
+                append_selection(all, new_selection(AllEntries:SelectionKind, dots, dots) where [N -> N])
+                return all
+            }},
+            () => {{
+                const ref list = new_request(path, extend, published) where [N -> N]
+                r.commas("}", RequireFirst:FirstItem) {{
+                    append_selection(list, selector(r, GroupedSelector:SelectorSite, level) where [N -> N])
+                }}
+                return list
             }}
-        }})
+        ) where [Request -> T, N -> O]
         r.expect("}")
+        return group
+    }
+    const ref list = new_request(path, extend, published) where [N -> N]
+    if (identity || !omitted(r.source, r.token)) {
+        val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
+        append_selection(list, selector(r, site, level) where [N -> N])
     } else {
-        if (identity || !omitted(r.source, r.token)) {
-            val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
-            selector(site, list, r.source, r.run, r.issue, r.token, level)
-        } else {
-            if (publication_only(list)) {
-                cut()
-                reject(r.source, r.run, r.issue, r.token, Label:Expectation, "explicit public selector")
-            }
+        if (publication_only(list)) {
+            cut()
+            reject(r.source, r.run, r.issue, r.token, Label:Expectation, "explicit public selector")
         }
     }
     return list

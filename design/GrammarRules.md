@@ -485,7 +485,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
     }
     r.take()
     if (identity) { r.expect("from") }
-    val path <- r.quoted_path()
+    const val path <- r.quoted_path()
     if (!identity && r.accept("{")) {
         level <- OuterSelectors:SelectionLevel
         cut()
@@ -913,9 +913,15 @@ and the unit. It appends and advances both counters directly in the
 present arm. The sketch names these operations `append_request` and
 `publish_request`. The synchronizer checks the recovery token against
 the session cursor before scanning. Only pcl interprets cuts and
-outcomes for this item. Both list checkpoints still use `combine`
-with a private draft shared by the quiet wildcard and named arms.
-Adopt the returning choice at those two checkpoints separately.
+outcomes for this item.
+
+At the outer group, `choose` returns the successful arm's request.
+Both arms see the same immutable unquoted path. A mutable local
+product slot in that position still fails seed capture. The selector
+does update its own local span when there is an alias, without
+capturing that slot. Private `append_selection` takes the returned
+selector and maintains both list ends. The nested member choice still
+uses `combine` with a draft shared by its arms.
 The default member caller also uses the member list with aliases disabled.
 Preserve the result type and destination owner through calls, forwarding,
 rejection and cleanup. A required reference
