@@ -303,7 +303,7 @@ export func publication_only(request:const Request in N) -> bool ∀[const owner
 
 export enum TypeForm:UInt8 { Abstract, Brand, Synonym, Conformance, Product, LexicalRecord, RegionSchema, Handle, Sum, Enumeration, NamedArray }
 
-export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, StoredAction, MissingMember }
+export enum FieldMode:UInt8 { Plain, Value, Required, Nullable, BorrowedRegion, StoredAction, MissingMember }
 
 # An omitted code has no node. An explicit '=' with no operand
 # retains a zero-width value at the following delimiter.
@@ -319,8 +319,11 @@ export data RawMode { qualifier:ByteSpan, marker:ByteSpan }
 # insertion span where a type name was required.
 # fixed records const before the field. readonly records const on its
 # type. Preserve both spellings even on a single inline bits payload.
+# For BorrowedRegion, region_marker locates the mode after any fixed
+# qualifier. An explicit container has a separate owner_name.
 export data Member {
-    first:ByteOffset, mode:FieldMode, fixed:bool, readonly:bool, ptr doclet:const ByteSpan, ptr raw:const RawMode,
+    first:ByteOffset, mode:FieldMode, fixed:bool, ptr readonly:const ByteSpan,
+    ptr doclet:const ByteSpan, ptr raw:const RawMode, ptr region_marker:const ByteSpan,
     name:ByteSpan, ptr field_type:const ByteSpan, ptr brackets:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }

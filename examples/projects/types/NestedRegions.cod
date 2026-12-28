@@ -1,0 +1,10 @@
+region Module { number:UInt64 }
+data Entry { region tree:const Module, ptr next:Entry }
+region Package { ptr first:Entry, ptr last:Entry }
+
+data Edition { region package:const Package }
+region Archive { ptr current:Edition }
+
+region Preview { const region tree:const Module, region:UInt64 }
+data Snapshot = Ready { region tree:const Module } | Pending {}
+data Stored[owner O] { region tree:const Module in O }

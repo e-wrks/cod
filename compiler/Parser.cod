@@ -2569,6 +2569,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         const ref written = raw_mode(source, run, issue, token) where [N -> N]
         raw = written
     }
+    ptr region_marker:const ByteSpan in N = null
     val mode <- Plain:FieldMode
     if (missing) { mode <- MissingMember:FieldMode }
     if (product && !missing) {
@@ -2576,9 +2577,12 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         if (spells(source, token, "ptr")) { mode <- Nullable:FieldMode }
         if (spells(source, token, "val")) { mode <- Value:FieldMode }
         if (list.form == (Product:TypeForm) && spells(source, token, "action")) { mode <- StoredAction:FieldMode }
+        if (list.form != (LexicalRecord:TypeForm) && spells(source, token, "region")) { mode <- BorrowedRegion:FieldMode }
         if (mode != (Plain:FieldMode)) {
-            if (followed_by_name(source, token)) { advance(source, run, token) }
-            else { mode <- Plain:FieldMode }
+            if (followed_by_name(source, token)) {
+                val word <- take(source, run, token)
+                if (mode == (BorrowedRegion:FieldMode)) { region_marker = saved(word) where [N -> N] }
+            } else { mode <- Plain:FieldMode }
         }
     }
     if (list.form == (LexicalRecord:TypeForm) && mode == (Plain:FieldMode)) {
@@ -2596,7 +2600,8 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         }
     } else { name(source, run, issue, token) }
     const ref entry = make Member in N {
-        doclet = doclet; first <- first; mode <- mode; raw = raw; fixed <- fixed; readonly <- false
+        doclet = doclet; first <- first; mode <- mode; raw = raw; fixed <- fixed; readonly = null
+        region_marker = region_marker
         name <- make ByteSpan { first <- label.first; past <- label.past }
         field_type = null; brackets = null; type_arguments = null; owner_name = null; code = null; contract = null; function = null; next = null
     }
@@ -2614,13 +2619,18 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     if (product && !missing && mode != (StoredAction:FieldMode)) {
         expect(":", source, run, issue, token)
         val binding <- mode == (Nullable:FieldMode) || mode == (Required:FieldMode)
+        val child <- mode == (BorrowedRegion:FieldMode)
         # An inline product field has no trailing owner or binder clause.
         # Its type name can be a contextual word such as in or throws.
-        if (spells(source, token, "const") && (
+        if (spells(source, token, "const") && (child ||
             (binding && target_follows(NestedTypes:NameRun, source, token)) ||
             (!binding && list.form == (Product:TypeForm) && followed_by_name(source, token)))) {
-            entry.readonly <- true
-            advance(source, run, token)
+            entry.readonly = saved(take(source, run, token)) where [N -> N]
+        } else {
+            if (child) {
+                issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "const")
+                run.register_diagnostic(issue)
+            }
         }
         const ref field = make ByteSpan in N { first <- token.first; past <- token.first }
         if (spells(source, token, ",") || spells(source, token, "}")) {
@@ -2646,7 +2656,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             }
         }
         entry.field_type = field
-        if (list.form == (LexicalRecord:TypeForm) && binding) {
+        if ((list.form == (LexicalRecord:TypeForm) && binding) || (child && spells(source, token, "in"))) {
             field_owner(entry, source, run, issue, token)
         }
     }

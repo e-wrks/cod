@@ -2866,6 +2866,22 @@ and `=` sequence. It preserves a selector alias ending in `as func`.
 A following `test = isEmpty` then has an existing destination. Typed holders,
 capture and eligibility of a particular callable remain open.
 
+## Retain a borrowed region field
+
+[NestedRegions.cod](types/NestedRegions.cod) takes the schemas and
+products from [assembling a package](https://github.com/e-wrks/cod-lang/blob/v0.10.0/design/NestedRegions.md).
+After the run, the [declaration visitor](../declarations/Check.cod)
+reads `region tree:const Module` followed by `ptr next:Entry`. It uses
+the actual mode and target qualifier spans. The preview fixes its child
+slot with a separate leading `const`. Its ordinary `region:UInt64`
+field keeps the name. The snapshot alternative and the stored field
+with an explicit container exercise the other declaration sites.
+
+These are stored borrows under CoD v0.10.0
+[Storage, Borrowed region fields](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Storage.md#borrowed-region-fields).
+The reader retains the container spelling. Checking containment and
+building a compacted package remain separate work.
+
 ## Receive a nullable root
 
 [Roots](types/Roots.cod) declares `State`, constructs a region with
