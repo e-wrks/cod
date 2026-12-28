@@ -1,3 +1,6 @@
+"""Render one diagnostic or the line and byte column of a linked source position."""
+default {}
+
 using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
 using "cod/operators" { (-), (/), (%), (<), (>), (>=), (==) }
 using "std:text-storage" { try_append_utf8_span, utf8_slice }
@@ -198,6 +201,14 @@ func render_custom(out:StringBuilder in O, ref head:const CustomMessage in P) ->
     }
 }
 
+# Use the same line and byte column for a linked location and a finding.
+func render_position(out:StringBuilder in O, position:const SourcePosition in S)
+    -> void ∀[owner O, const owner S] {
+    append_decimal(out, position.line);
+    out.append(":");
+    append_decimal(out, position.byte_column)
+}
+
 export func render_diagnostic(out:StringBuilder in O, ref issue:const Diagnostic in P,
     ref source:const SourceBytes in S, ref lines:const SourceLines in S) -> bool
     ∀[owner O, const owner P, const owner S] {
@@ -205,9 +216,7 @@ export func render_diagnostic(out:StringBuilder in O, ref issue:const Diagnostic
     const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
     val past <- 0:ByteOffset
     if (!try_locate_line(source, lines, issue.offset, position, past)) return false
-    append_decimal(out, position.line);
-    out.append(":");
-    append_decimal(out, position.byte_column);
+    render_position(out, position);
     out.append(": error\n  ");
     val line <- position.line - 1:UInt64;
     append_visible_bytes(out, source, lines[line], past);

@@ -9,7 +9,7 @@ using "./Choice.cod" {
     with_recovery, repeat_to_end, repeat_until,
 }
 using "./State.cod" { GrammarMark, ParseState, Hints, ParseError, ParseOutcome }
-using "./Diagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage, UnexpectedKind, render_diagnostic }
+using "./Diagnostics.cod" { Diagnostic, Expectation, ExpectedItem, CustomMessage, UnexpectedKind, render_position, render_diagnostic }
 using "./Expressions.cod" {
     ResultSlot, OperatorSpan, classify_operator, expression_exit, expression_end, expression_arguments,
     parenthesized_expression, infix_expression, infix_expression_line, infix_phrase,
@@ -80,6 +80,7 @@ export run_in
 export ParseSession
 export DiagnosticBundle
 export Diagnostic
+export render_position
 export render_diagnostic
 export Expectation
 export ExpectedItem

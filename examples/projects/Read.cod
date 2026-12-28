@@ -131,13 +131,26 @@ func check_private(doc:const Document in N, line:UInt64) -> void ∀[const owner
     }
 }
 
-export proc private_sites(expected:const String in E) -> void ∀[const owner E] {
+func private_messages(out:StringBuilder in M, location:const String in L) -> void ∀[owner M, const owner L] {
+    out.append("Private.cod:1:38: error\n  using \\\"./Grammar.cod\\\" Grammar as P { @active }\n  expected a public symbol of Grammar from bundled/pcl/Parsing.cod Parsing\n")
+    out.append(location)
+    out.append("Private.cod:3:43: error\n  export proc bad() -> UInt64 { return P :: @active.run.cuts }\n  no visible member P::@active from bundled/pcl/Parsing.cod Parsing\n")
+    out.append(location)
+}
+
+export proc private_sites() -> void {
+    const ref original = make StringBuilder()
+    private_messages(original, "  Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.\n")
+    const ref expected = make String(original)
+    const ref moved = make StringBuilder()
+    private_messages(moved, "  Parsing::@active defined at bundled/pcl/Parsing.cod:34:10.\n")
+    const ref updated = make String(moved)
     own region tree:SyntaxTree <- new_tree(32)
     own region shifted:SyntaxTree <- new_tree(64)
     own region repaired:SyntaxTree <- new_tree(32)
     try {
         observe("writers", "Private.cod", "bundled", false, expected, tree.root)
-        observe("writers", "Private.cod", "shifted", false, expected, shifted.root)
+        observe("writers", "Private.cod", "shifted", false, updated, shifted.root)
         observe("writers", "Allowed.cod", "shifted", true, "", repaired.root)
     } catch (failure:const IOException) { assert false }
     check_private(shifted.root, 34)
@@ -1092,10 +1105,14 @@ func check_selections(doc:const Document in N, errors:UInt64, inherited:bool) ->
 
 func token_findings(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/TokenReader.cod:21:17: error\n      behave not::@active()\n")
-    failures.append("  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\ncompiler/TokenReader.cod:65:25: error\n")
+    failures.append("  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
+    failures.append("  Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.\n")
+    failures.append("compiler/TokenReader.cod:65:25: error\n")
     failures.append("          behave Grammar::@active()\n  no visible member Grammar::@active from compiler/TokenReader.cod Grammar\n")
+    failures.append("  Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.\n")
     failures.append("compiler/TokenReader.cod:68:21: error\n      behave Grammar::@active()\n")
     failures.append("  no visible member Grammar::@active from compiler/TokenReader.cod Grammar\n")
+    failures.append("  Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.\n")
 }
 
 func failed_heads(failures:StringBuilder in D) -> void ∀[owner D] {
@@ -1252,8 +1269,8 @@ func reached_reader(doc:const Document in N, expected:UInt64) -> void ∀[const 
 
 export proc input_sources() -> void {
     const ref damage = make StringBuilder()
-    damage.append("compiler/DamagedProject.cod:105:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
-    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:109:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
+    damage.append("compiler/DamagedProject.cod:104:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
+    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:108:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
     damage.append("  expected label \"initializer\"\n")
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()
@@ -1315,7 +1332,7 @@ export proc input_sources() -> void {
 func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner N] {
     const ref driver = make StringBuilder()
     driver.append("append_path\nhost_file\nrequest query:const FileRequest in K root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> void throws IOException const owner K const owner R const owner B owner D owner S owner M\n")
-    driver.append("same_path\ninstalled_role\nshadows\nanalyze source:const SourceBytes in N dest:Document in N path:const String in T role:SourceRole root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException owner N const owner T const owner R const owner B owner D owner S owner M\n")
+    driver.append("same_path\ninstalled_role\nshadows\nanalyze here keep(ref revision:const Revision in N)->void source:const SourceBytes in N dest:Document in N path:const String in T role:SourceRole root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException owner N const owner T const owner R const owner B owner D owner S owner M\n")
     driver.append("{\nown region run:ParseRun ")
     if (damaged) { driver.append("?") }
     else { driver.append("fresh_run(64)") }
@@ -1324,14 +1341,16 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("val rendered ")
     if (damaged) { driver.append("?") }
     else { driver.append("false") }
-    driver.append("\nval installed (role!=[ProjectFile:SourceRole])\ncall reports.visit() (error)=> group {\n")
-    driver.append("        report_path(messages, path, installed)\n        messages.append(\":\")\n        rendered <- render_diagnostic(messages, error, source, lines)\n        assert rendered\n    }\n")
-    driver.append("case dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\ncall shadows(revision,path,role,messages)\nreturn parsed_cleanly(revision)\n}\nreturn false\n}\n")
-    driver.append("load root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner S owner M\n")
+    driver.append("\nval installed (role!=[ProjectFile:SourceRole])\ncase dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\n")
+    driver.append("call keep(revision)\ncall reports.visit() (error)=> group {\n")
+    driver.append("                report_path(messages, path, installed)\n                messages.append(\":\")\n                rendered <- render_diagnostic(messages, error, source, lines)\n                assert rendered\n")
+    driver.append("                link_declaration(reached, run.session, error, messages)\n            }\n")
+    driver.append("call shadows(revision,path,role,messages)\nreturn parsed_cleanly(revision)\n}\nreturn false\n}\n")
+    driver.append("load here keep(ref revision:const Revision in N)->void root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner S owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
-    driver.append("keep_text\ncopy_bytes\nkeep_dependency\ndeclared_in\n")
+    driver.append("keep_text\ncopy_bytes\nkeep_dependency\ndeclared_in\nreported\nwrite_location\nwrite_declaration\nlink_declaration\n")
     const ref read = make String(driver)
-    compiler_routines(doc, 13, 6, 7, read)
+    compiler_routines(doc, 17, 6, 7, read)
 }
 
 export proc expression_sources() -> void {

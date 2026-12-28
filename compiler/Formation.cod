@@ -183,9 +183,14 @@ data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
 # operator or publication to the receiving world.
 data Contested { const ref spelling:const SourceBytes, ptr next:const Contested }
 data Refused { const ref candidates:const Bindings, ptr conflicts:const Contested, ptr prior:const Refused }
+
+# One-based position in this read's committed diagnostic history.
+type DenialPosition =: UInt64
+
 # A diagnostic site can outlive both the offering and receiving worlds.
 # Only the declaring layer supplies the path and the spelling of the head.
 export data DeniedAccess {
+    registration:DenialPosition,
     site:ByteSpan, declaration:ByteSpan, package:Package,
     const ref path:const SourceBytes, const ref head:const SourceBytes,
     ptr prior:const DeniedAccess,
@@ -4750,7 +4755,8 @@ func member_conflict(head:const Binding in N, a:const DefinitionKey in N, b:cons
 # Only after a failed lookup, find out whether there is one known
 # private declaration to point to. The ceiling visits each declaring
 # key once. A public member missing from a view is a different problem.
-func denied_access(scope:Bindings in W, head:const Binding in D, source:const SourceBytes in I, site:ByteSpan)
+func denied_access(number:DenialPosition, scope:Bindings in W, head:const Binding in D,
+    source:const SourceBytes in I, site:ByteSpan)
     -> void ∀[owner W, const owner D, const owner I] {
     ptr cursor:const CapLayer in D = head.ceiling
     ptr origin:const DefinitionKey in D = null
@@ -4782,6 +4788,7 @@ func denied_access(scope:Bindings in W, head:const Binding in D, source:const So
                 null -> { assert false };
                 ref match:const Requirement in D -> {
                     scope.denied = make DeniedAccess in W {
+                        registration <- number
                         site <- site; declaration <- match.declaration; package <- key.package
                         path = copy(scope, key.filename, 0:ByteOffset, key.filename.size)
                         head = copy(scope, key.original, 0:ByteOffset, key.original.size)
@@ -5016,8 +5023,8 @@ func receive_symbols(scope:Admission in W, source:const SourceBytes in I, reques
             }
         }, parent, origin, offered)
     }, (site) => {
-        denied_access(scope.admitted, head, source, site.name)
         missing_nested(head, source, site.name.first, site.name.past, run, issue)
+        denied_access(run.state.registered:DenialPosition, scope.admitted, head, source, site.name)
     }, head, first, source, run, issue)
 }
 
@@ -5067,8 +5074,8 @@ func qualify_member(here accept(ref key:const DefinitionKey in N, ref member:con
     }
     case selected of {
         null -> {
-            denied_access(scope, head, source, use.suffix)
             missing_member(head, source, use, run, issue)
+            denied_access(run.state.registered:DenialPosition, scope, head, source, use.suffix)
         };
         ref key:const DefinitionKey in N -> {
             case chosen of {

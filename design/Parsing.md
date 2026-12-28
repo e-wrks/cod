@@ -522,6 +522,17 @@ a propagation note cannot make the parent an origin.
   “Not exported, conflicting with public access requested from Private.cod:1:38.” An unresolved name
   alone supplies no such definition.
 
+For a private cap denial, [formation](../compiler/Formation.cod) records
+the position of its committed registration. It runs after grammar choices
+have finished. This position has meaning only in the selected history.
+[Project.analyze](../compiler/Project.cod) keeps the reached text before
+visiting the bundle. At a matching byte it checks that the registered
+snapshot `is` the visited diagnosis. See CoD v0.10.0
+[Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#reference-identity).
+Another registration can have identical contents. A terminal issue has
+its own snapshot. Neither should acquire the link. The visit finishes
+before the run is changed or disposed. No history loan enters the document.
+
 These are compiler reporting decisions. Verify them on the private
 `Parsing::@active` edit, a diamond with a later shorter path, unrelated
 local damage, a rejected selection and a repair. Keep an earlier
