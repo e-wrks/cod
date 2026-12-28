@@ -5623,7 +5623,7 @@ cursor update and later routines remain available for inspection.
 
 [Preparation](prepare.sh) takes the original `is_custom` routine from
 [WorkingDiagnostics.cod](../../bundled/pcl/WorkingDiagnostics.cod) and
-adds two cases and a later answer. The [observer](Read.cod) keeps
+adds guard, transfer and policy cases. The [observer](Read.cod) keeps
 the damaged and repaired trees live. Removing `diagnostic.custom`
 from `is_custom` leaves a missing subject at `of`, at 2:17. Both
 arms survive. Removing `true` from the last arm as well leaves a
@@ -5637,8 +5637,17 @@ In `update`, `case active <- of of { ... }` copies the parameter
 named `of` and tests the new value. Delete just the first `of`.
 At 6:27 the remaining `of` and the next significant token `{` introduce
 the arms. The [visitor](Read.cod) finds the missing operand at that
-word and both Boolean alternatives. The eighth finding belongs to
-a later initializer, and `return 42` survives.
+word and both Boolean alternatives.
+
+In `decide`, the author tests a parameter named `case`. The expression
+`case case case of { ... } and ... of { ... }` uses two lists. The
+innermost word names the parameter. Deleting it leaves one list
+more than a reading with an ordinary name can use. The reader reports
+the missing subject at 9:22. The stock check in parentheses has
+its own deletion at 10:20, with `and not locked` before its outer list.
+The observer checks every arm and both grouped conditions in each
+read. The tenth finding belongs to the initializer at 13:30, and
+`return 42` survives.
 
 The arrow and delimiters remain available to the enclosing case.
 Only a direct result of a case expression receives a missing result

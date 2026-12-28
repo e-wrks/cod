@@ -16,12 +16,12 @@ has a `SourcePosition`. A direct selection from that child still offers
 `render_diagnostic`. Neither path publishes `append_decimal`.
 
 The second column lists the shared names by child. The same name can appear on several rows
-through re-export. The third column adds 47 names available directly
+through re-export. The third column adds 48 names available directly
 from children, two operator spellings and 20 methods listed where they
 are declared. Methods travel with the selected type. For example,
 `ParseSession` at the entry includes `finish_diagnostics`.
 
-The 24 children have 182 direct top-level selections counting repeated
+The 24 children have 183 direct top-level selections counting repeated
 paths and operators. A name counts once per child, including the two
 heads of `take_byte_run`, the three each of `token` and `lexeme`, and
 the two each of `byte_count` and `separated`. The cap `Parsing` publishes `@reject` and
@@ -45,7 +45,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 | [Expressions](Expressions.cod) | `ResultSlot`, `OperatorSpan`, `classify_operator`, `expression_exit`, `expression_end`, `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_expression_line`, `infix_phrase`, `ExpressionStep`, `missing_argument`, `open_call`, `expression_phrase`, `expression_line`, `expression_line_sites`, `ExpressionDrafts`, `build_terms`, `build_arguments` | — |
 | [Fixities](Fixities.cod) | `Associativity`, `Fixity`, `Fixities`, `InfixTable`, `infix_table` | `unique_fixities`, `InfixTable.infix_at` |
 | [IndexedSource](IndexedSource.cod) | `SourceBytes`, `SourceLines`, `SourcePosition`, `locate_source_position`, `ByteSpan`, `try_line_past` | `try_locate_line`, `ByteSpan.byte_length` |
-| [Parsing](Parsing.cod) | `Parsing`, `during`, `cut` | `initial`, `following`, `symbol`, `offset`, `has_registered_diagnostics`, `combine`, `choose`, `advance`, `combine_result`, `begin_result`, `continue_result`, `item`, `recover_committed`, `described`, `token`, `optional_token`, `lexeme`, `space`, `byte_count`, `bytes`, `keyword`, `identifier`, `end_line`, `read_lines`, [`separated` and `FirstItem`](README.md#read-a-separated-list) |
+| [Parsing](Parsing.cod) | `Parsing`, `during`, `cut` | `initial`, `following`, `symbol`, `during_input`, `offset`, `has_registered_diagnostics`, `combine`, `choose`, `advance`, `combine_result`, `begin_result`, `continue_result`, `item`, `recover_committed`, `described`, `token`, `optional_token`, `lexeme`, `space`, `byte_count`, `bytes`, `keyword`, `identifier`, `end_line`, `read_lines`, [`separated` and `FirstItem`](README.md#read-a-separated-list) |
 | [Rules](Rules.cod) | — | `Monad`, `Alternative`, `(>>=)`, <code>(&lt;&#124;&gt;)</code> |
 | [Run](Run.cod) | `ParseRun`, `fresh_run`, `run_in` | — |
 | [RuneDecode](RuneDecode.cod) | `RuneRead`, `read_rune` | — |

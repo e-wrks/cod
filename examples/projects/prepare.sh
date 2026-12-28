@@ -416,10 +416,15 @@ proc check() -> T { return case x of { null | ready && ok -> a; _ | test -> !b }
 func update(ref active:bool in O, of:bool) -> UInt64 ∀[const owner O] {
     return case active <- of of { true -> 1; false -> 0 }
 }
+func decide(case:bool, paid:bool, stock:bool, locked:bool) -> UInt64 {
+    return case case case of { true -> paid; _ -> false } and
+        (case case case of { true -> stock; _ -> true } and not locked of { true -> true; _ -> false })
+    of { true -> 1; _ -> 0 }
+}
 proc later() -> T { val x <- 1; return 42 }
 END
-sed 's/case diagnostic.custom of/case of/; s/_ -> true }/_ -> }/
-     s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
+sed '/case diagnostic.custom of/ { s/case diagnostic.custom of/case of/; s/_ -> true }/_ -> }/; }
+     s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/case case case of/case case of/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
 cat > "$work/types/Operators.cod" <<'END'
 using "cod/operators" (+)
 infix right 1500 (⊕)
