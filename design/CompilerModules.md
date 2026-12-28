@@ -133,6 +133,7 @@ second column keep their helpers private.
 | --- | --- | --- |
 | `grammar/reader` | `Reader.cod` borrows the current lexical state and implements token and list operations | A reader and its operations over the existing lexer and pcl |
 | `grammar/heads` | `Heads.cod` probes contextual words and delimiters. `Names.cod` recognizes name forms on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
+| `grammar/heads/callables` | [Callables.cod](../compiler/grammar/heads/callables/Callables.cod) uses heads to look through a receiver or tentative input list | Distinguish a following call from a declaration at an alias or statement boundary |
 | `grammar/types` | [Summaries.cod](../compiler/grammar/types/Summaries.cod) reads function types and summary terms. [Applications.cod](../compiler/grammar/types/Applications.cod) reads flat and nested type arguments and recognizes a forwarded name | Located application, function type and clause readers for targets, signatures and Parser |
 | `grammar/targets` | [Targets.cod](../compiler/grammar/targets/Targets.cod) reads named types, using the heads, reader and types entries | `TypeSite`, `named_type` and `plain_type_use` for signatures and bindings, plus `bare_type` for defaults and delayed contract checks |
 | `grammar/binders/knowhow` | [Names.cod](../compiler/grammar/binders/knowhow/Names.cod) reads one or two names using reader and TokenReader | Start and finish a head separately or read a complete name list for a demand or relation |
@@ -200,6 +201,9 @@ recognize the same symbol head without calling the committed reader.
 qualified calls, owned rules, actions and symbol uses. Only this leaf
 needs `Families.operator_call` to recognize a qualified operator call.
 Families depends on Lexer and TokenReader and has no dependency on heads.
+Parser selects [callables](../compiler/grammar/heads/callables/__modu__.cod)
+directly. Callables selects the heads entry. Having heads assemble
+callables in turn would create a cycle.
 Keep the selection and declaration paths independent of `compiler/grammar`. Use a module doclet and
 an intentional default group at each interface. Availability through
 an internal namespace does not add a name to `"compiler"`.
