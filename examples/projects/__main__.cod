@@ -687,6 +687,10 @@ source_routines("Upload.cod", 2, 1, 2,
     "proc send_job id:u64 throws UploadInterrupted\nfunc pick u64:UInt64\n{\nval n 10\ntail u64;\n}\n")
 source_routines("Audit.cod", 2, 0, 1,
     "proc send_failure id:u64 exception failure:UploadInterrupted throws UploadInterrupted\n{\ncall audit_id(id)\nthrow failure\n}\nproc fail_job throws UploadInterrupted\n")
+control_source("Wrapper.cod", 335:ByteOffset,
+    "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-332 wrap310-330 from318-322 cause323-329\n")
+control_source("Incoming.cod", 323:ByteOffset,
+    "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-320 wrap310-318\n")
 control_source("Tip.cod", 178:ByteOffset, "relay try72{76-86 catch91(97:98-99 const100:106-126)127{128-175 throw161-169 name167-168\n")
 control_source("Retry.cod", 342:ByteOffset, "send_job try64{68-88 catch93(99:100-101:102-119)120{121-339 fresh214-219 forward315-321\n")
 control_source("Suffix.cod", 615:ByteOffset, "suffix trailing{{489-607 trailing{525-595\n")

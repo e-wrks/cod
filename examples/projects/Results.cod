@@ -1989,7 +1989,8 @@ func statements(out:StringBuilder in D, text:const String in S, block:const Bloc
                                 }
                             }
                         } else {
-                            if (item.kind == (Return:StatementKind) || item.kind == (Fallthrough:StatementKind) || item.kind == (Throw:StatementKind)) {
+                            if (item.kind == (Return:StatementKind) || item.kind == (Fallthrough:StatementKind) ||
+                                item.kind == (Throw:StatementKind) || item.kind == (Rethrow:StatementKind)) {
                                 if (item.kind == (Fallthrough:StatementKind)) { out.append("resume ") }
                                 append_written(out, text, item.first, item.past)
                                 out.append("\n")
