@@ -461,7 +461,7 @@ proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
     val nested <- false
     ptr accepted:Request in N = recover_committed(
         () => {{ return selection(r, published, nested) where [N -> N] }},
-        (original) => {{ return synchronize(r, original, nested) }}
+        (original_at) => {{ return synchronize(r, original_at, nested) }}
     ) where [Request -> T, N -> O]
     case accepted of {
         null -> {};
@@ -632,8 +632,9 @@ name a member. Before a quoted path it starts a new request.
 ### Recover once and publish once
 
 ```cod
-proc synchronize(view r:Reader[I,P,L], original:const Diagnostic in P, nested:bool)
+proc synchronize(view r:Reader[I,P,L], original_at:ByteOffset, nested:bool)
     -> bool ∀[const owner I, owner P, const owner L] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
     val initial <- if (nested) { 1:UInt64 } else { 0:UInt64 }
     val depth <- initial
     val site <- ItemStart:SelectionBoundary
@@ -650,8 +651,8 @@ proc synchronize(view r:Reader[I,P,L], original:const Diagnostic in P, nested:bo
             }
         }
         if (depth == 0 && r.accept("}")) return true
-        if (r.malformed() && r.start() != original.offset) {
-            r.report_malformed(original)
+        if (r.malformed() && r.token.first != original_at) {
+            report_malformed(r.run, r.issue, r.token.first)
         }
         site <- ItemStart:SelectionBoundary
         if (depth == 0 && (r.at(",") || r.at("as"))) {
@@ -664,6 +665,12 @@ proc synchronize(view r:Reader[I,P,L], original:const Diagnostic in P, nested:bo
     return false
 }
 ```
+
+Use the recovery cursor chosen by pcl. A restored cursor can leave
+the last attempted token stale. Refresh with [look](../compiler/TokenReader.cod)
+at that cursor before examining a token. The original byte offset is
+only for avoiding a duplicate malformed-byte report. Use the reader's
+working issue to allocate separate diagnostic scratch in P.
 
 Scan significant tokens. Braces in comments and strings have no
 effect. The recovery cursor can still be inside a member list in an
@@ -777,19 +784,27 @@ expectation at 20 disappeared. A cut before the choice leaves that
 choice free to retry. Each arm builds its own list because restoring
 parse state cannot undo an ordinary append.
 
-`recover_committed` owns one recovery item. It accepts a synchronous
-producer of a required reference and a synchronizer borrowing the
-original diagnostic. Deliver that reference on ordinary success.
-Propagate an uncommitted rejection. On a committed rejection discard
-the tentative result and restore the entry grammar and history.
-Invoke the synchronizer at the selected **failure** cursor. On true,
-register the original once, keep the recovery changes and return null.
-On false or rejection discard recovery changes and propagate failure.
-Keep outer cuts across nested recovery, including an earlier outer
-cut. Checked departures run cleanup and skip retry and recovery.
-Use [the existing choice and recovery machinery](../bundled/pcl/Choice.cod)
-for these operations. These rules should never have to interpret a cut
-counter, restore a checkpoint, compare outcomes or manufacture a success.
+[`recover_committed`](../bundled/pcl/Parsing.cod) takes the active
+session and its working diagnostic from the same installation. A
+type argument naming an owner could not identify a particular session.
+The producer returns `ref T in O`. The synchronizer receives only
+`original:ByteOffset` and returns a Boolean. The saved diagnostic stays
+with pcl. [The comparison](../examples/context/Recovery.cod) uses
+byte 3 for the original, byte 4 to start recovery and byte 2 for
+the residual cursor on failure.
+
+Deliver the reference on ordinary success. Propagate an uncommitted
+rejection. On committed failure clear any tentative target and restore
+the entry report count and history **before** [with_recovery](../bundled/pcl/Choice.cod)
+saves the failed state. Restoring them only inside the synchronizer
+would bring back a discarded report on its failure. On true with a
+successful outcome register the original once, keep the recovery changes
+and return null. On false, rejection or a failed outcome, discard
+recovery changes and propagate failure. The receiving slot keeps
+its prior selection. Keep outer cuts across nested recovery.
+Checked departures run cleanup and skip the remaining normal steps.
+Grammar rules need no cut counter, checkpoint restoration or outcome
+comparison.
 
 Observe the request list, both grammar counters, diagnostic order,
 actual opens and the receiving operator table. Combine a malformed
@@ -849,10 +864,11 @@ owner arguments in declaration order on the outer invocation.
 Use labels or group a positional call where a following index could
 instead supply the final expression of a value block.
 
-The module selection sketch still needs `recover_committed` and
-adoption of the returning choice at both checkpoints. Preserve the
-result type and destination owner
-through calls, forwarding, rejection and cleanup. A required reference
+The module selection sketch still needs adoption of the returning
+choice at both checkpoints and the committed helper at the outer item.
+The default member caller also uses the member list with aliases disabled.
+Preserve the result type and destination owner through calls, forwarding,
+rejection and cleanup. A required reference
 can become optional at the recovery boundary. A callback may not escape
 the lifetime of the producing region.
 

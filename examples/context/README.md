@@ -64,3 +64,17 @@ their supplying activation. It treats incoming roles in a callback or
 deferred action independently of earlier loans. This can reject a use
 whose owner equality would require further evidence. General outward
 results, exception aggregation and handler replay remain outside this slice.
+
+## Recover a committed item
+
+[Recovery.cod](Recovery.cod) keeps a prior span from a successful
+producer. A second producer commits, registers a tentative report at
+byte 2, leaves a failed outcome and returns a different span. Recovery
+observes the original byte 3 once at cursor 4. It adds a finding at
+byte 5 and advances to 6.
+
+On success the caller receives null and the ordered offsets are 1,
+3 and 5. On refusal the caller keeps the prior span, the residual
+cursor is 2 and the recovery cursor is 4. Only offsets 1 and 3
+remain. The enclosing cut persists in either case. See
+[committed recovery](../../bundled/pcl/README.md#recover-a-committed-item).

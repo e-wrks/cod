@@ -1,5 +1,6 @@
 using "cod/operators" (==)
 using "./Grammar.cod" { parse, tags, operators }
+using "./Recovery.cod" committed
 symbol from "std:io" @print
 
 # a界 ++ 3:界 LF
@@ -9,4 +10,6 @@ assert tags(UInt8[227,128,144,97,227,128,129,32,98,227,128,129,32,227,128,145], 
 assert tags(UInt8[227,128,144,97,227,128,129,32,227,128,129,227,128,145], 32:UInt64) == 0
 # +.+..=·
 operators(UInt8[43,46,43,46,46,61,194,183])
+committed(UInt8[97,98,99,100,101,102], true)
+committed(UInt8[97,98,99,100,101,102], false)
 behave @print(mark:UInt64)

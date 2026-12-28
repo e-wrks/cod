@@ -117,6 +117,23 @@ A cut inside that choice can prevent retry. A checked departure
 propagates. Only normal success delivers a target to the caller.
 Keep tentative writes local to their arm until success.
 
+## Recover a committed item
+
+Select `recover_committed` from [pcl/Parsing.cod](Parsing.cod) inside
+`during`. Like `choose`, this is a production compiler proposal.
+Supply a producer of `ref T in O` and a synchronizer taking the original
+`ByteOffset` and returning `bool`. The installed session chooses where
+synchronization starts and owns the saved diagnostic. The target may
+have a different owner. For callers that need the full diagnostic,
+[with_recovery](Choice.cod) retains its original interface and behavior.
+
+Success delivers the producer's target. Only a cut in this item permits
+synchronization. If that succeeds, register the original once after any
+additional reports and return null. An uncommitted or unrecovered failure
+rejects. As in [choice](#choose-a-reference), ordinary mutations in a
+callback remain the caller's responsibility. [The context client](../../examples/context/README.md#recover-a-committed-item)
+checks the distinction with a pre-existing report and target.
+
 ## Read a separated list
 
 Select `separated` and `FirstItem` from [pcl/Parsing.cod](Parsing.cod).
