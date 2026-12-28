@@ -1,6 +1,6 @@
 # From a selected declaration to an executable
 
-[Decision index](README.md) · [CoD v0.10.0 IR contract](https://github.com/e-wrks/cod-lang/blob/v0.10.0/design/CoDIR.md) · [Two commands](Building.md#one-compiler-two-entries)
+[Decision index](README.md) · [CoD v0.11.0 IR contract](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CoDIR.md) · [Two commands](Building.md#one-compiler-two-entries)
 
 A client selects a tariff under a new spelling. The tariff adds a method
 to the procedure family for `@quote`. A second client knows only the
@@ -25,8 +25,9 @@ first consumer for defining identities. Two packages can supply identical
 `sales/Row.cod` files. A project or bundled category cannot tell two Git
 packages apart. Conversely, two spellings of one selection must agree.
 
-Use the actual [bundled product](../bundled/uuid/__modu__.cod) in the
-compiler. The declarations below are the input to the first build trial.
+Use the actual [uuid library](../bundled/uuid/__modu__.cod) in the
+compiler. Under v0.11.0 its public UUID comes from the
+[builtin catalog](../bundled/cod/lang/__modu__.cod). The declarations below are the input to the first build trial.
 
 ```cod
 using "uuid"
@@ -40,7 +41,7 @@ func first_word(id:TypeId) -> UInt64 { return id.high }
 ```
 
 Keep each defining ID fixed after formation. Give readers readonly access.
-Use the two words as specified by [UUID](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/libraries/UUID.md#public-module).
+Use the two words as specified by [UUID](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/UUID.md#public-module).
 A brand distinguishes roles. It establishes neither authenticity nor access.
 
 ### What runs today
@@ -67,13 +68,15 @@ now reads independently of deciding whether the backing is bits.
 
 1. Build the actual compiler caller and its selected library dependencies
    with the seed. Exercise default and explicit selection. Publish the
-   grouped UUID constructor explicitly. The current source marks only
-   the product at that site. The reader retains the group separately
+   grouped UUID constructor explicitly alongside the product in
+   `cod/lang`. Preserve both through the library re-export. The current
+   `uuid` source still defines the product and marks only the product
+   at that site. The reader retains the group separately
    and `collect_routine` excludes it from free families. Formation still
    needs its public constructor contract. Keep a private constructor
    inaccessible through a public type, an alias and a brand.
-2. Exercise [bits product brands](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Storage.md#nominal-brands-of-bits-products)
-   and [derived methods](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Calls.md#methods-of-a-nominal-brand).
+2. Exercise [bits product brands](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-brands-of-bits-products)
+   and [derived methods](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#methods-of-a-nominal-brand).
    Require high 3 and low 7 by field and pattern, with public labels
    distinct from arm names. Reserve once before evaluating the written
    operands, each once in order. Keep the original family and method
@@ -152,21 +155,56 @@ written forwards available for comparison with local publications.
 None of these checks can install a candidate, make it public or supply a
 rank. Carry this distinction into the local identity records.
 
+## When the provider or route changes
+
+Follow the [application selecting FastDict](Packages.md#resolve-the-dictionary-before-reading-its-implementation).
+Compare these two edits before using a saved interpretation for either
+command.
+
+| Change | What stays fixed | What must be checked again |
+| --- | --- | --- |
+| FastDict replaces the bundled dictionary at the same logical filename | The written selections in Billing and Reports and the builtin UUID key type | Derive the dictionary identity from FastDict. Recheck both clients, including the aggregate route, applicable implementations, startup requirements and persisted tags and layouts. |
+| The aggregate changes or withdraws its re-export of Iterable | The builtin declaration in `cod/lang/__modu__.cod` | Validate the route through the aggregate and its interfaces provider. A withdrawal invalidates that use even if another client can still select Iterable directly. |
+
+[The worked identities](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CodProjectStructureAndPkgMgmt.md#what-changes-when-the-provider-changes)
+give independent expectations. For `containers/dict/__modu__.cod` and
+`dict`, the bundled type family is `32227575-43f5-8019-8f7c-2fda3ce235ee`.
+The example FastDict repository on branch `stable` gives
+`6dbfb6ab-c88a-8e4c-ad9a-14d00c4cb470`. The aggregate and direct use
+must agree within each build. Neither filename nor layout equality
+preserves a displaced key. Recompute contributions under the selected
+provider and their actual defining packages. A re-export preserves
+the original definition.
+
+Keep the route that justified each use beside the resolved content.
+Sharing a read by actual package and filename cannot merge permissions
+or erase the interpretation fixed in a helper. Revalidate access even
+for unchanged `Verbatim` content. Apply `SamePackage` relative to
+the package containing each reference. [World formation](#what-crosses-the-checking-boundary)
+keeps both paths out of overload resolution and emission.
+
+Regenerate artifacts that depend on the v0.10.0 common bundled catalog
+identity, the old homes of UUID or Iterable, or obsolete selection
+routes. Invalidate dependent meanings conservatively, including cycles.
+Confirm layout compatibility independently before admitting stored data.
+This migration does not require a persistent cache or cross-region graph
+references.
+
 ## Keep identity and permission separate
 
-Follow [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#stable-uuid-derivation)
-and [Method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#method-definition-keys).
+Follow [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#stable-uuid-derivation)
+and [Method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#method-definition-keys).
 A local graph reference connects records in one interpretation.
 For loose input without a package identity it is sufficient for this
 compilation. Publish no stable IDs from such a read. The first real
-[Git package](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#git-package-identity-and-local-worktree-dependencies)
+[Git package](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#git-package-identity-and-local-worktree-dependencies)
 needs the resolver's canonical repository URL and exact stable branch.
 Neither can be inferred from a source path, fetch URL or checkout commit.
 Use the resulting package ID and logical defining filename. There is no
 module ID. Changing checkout location, selector spelling or alias order
 must preserve the key. Changing the stable branch or defining filename
 can change it. Verify independently produced artifacts against the
-required [layout checksum](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Regions.md#layout-checksums)
+required [layout checksum](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Regions.md#layout-checksums)
 before using their layouts, even when the type ID agrees.
 
 | Operation | Required evidence | Counterexample |
@@ -176,11 +214,11 @@ before using their layouts, even when the type ID agrees.
 | Contribute a method | `D(P, "method", filename, F, context, inputs)` from the contributing definition | Renaming the provider's selection leaves F intact. Moving the definition changes its MethodId. |
 | Select only the symbol | Identity and contract for dynamic invocation | A sibling importing the family must never enable a bare call or extension here. |
 
-Check [earlier interfaces](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#compatibility-of-symbolic-procedure-keys)
+Check [earlier interfaces](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#compatibility-of-symbolic-procedure-keys)
 for stale F and dependent method keys. Rebuild affected results. An
 unchanged method key can still accompany changed behavior or requirements.
 
-For a [method diagnostic](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#method-identities-in-error-reports),
+For a [method diagnostic](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#method-identities-in-error-reports),
 retain the namespace and spelling at the use, the defining namespace and
 spelling including its declaring head, and the full UUID of the identified
 family or method. Distinguish alternatives and the generic use from its
@@ -297,11 +335,11 @@ every shipment here, startup still needs the family's outstanding
 requirements. Verify that adding a sibling with an unmet requirement
 can prevent activation without changing that winner.
 
-The [released call rules](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Calls.md#argument-binding-and-defaults)
-remain the contract. These terms follow the subsequent clarification in
-[From a name to a call](https://github.com/e-wrks/cod-lang/blob/ac564f58991b3e567bf346af90fdc74a4f5886d0/docs/Glossary.md#from-a-name-to-a-call),
-[Overload resolution](https://github.com/e-wrks/cod-lang/blob/ac564f58991b3e567bf346af90fdc74a4f5886d0/spec/Calls.md#overload-resolution)
-and [From module worlds to execution](https://github.com/e-wrks/cod-lang/blob/ac564f58991b3e567bf346af90fdc74a4f5886d0/design/CoDIR.md#from-module-worlds-to-execution).
+The [released call rules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
+remain the contract. Use the terminology in
+[From a name to a call](https://github.com/e-wrks/cod-lang/blob/v0.11.0/docs/Glossary.md#from-a-name-to-a-call),
+[Overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution)
+and [From module worlds to execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CoDIR.md#from-module-worlds-to-execution).
 
 ## Carry the checked program to both commands
 
@@ -314,7 +352,7 @@ fusion or an actor runtime. Keep these checks at the next boundaries.
   ID alone cannot select a body. At each use subtract definitely supplied
   bindings before taking the family-wide union across methods, calls and
   cleanup. Check eligibility again when that union changes.
-* Follow [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#entry-and-lifetime).
+* Follow [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#entry-and-lifetime).
   Supply the host first and test eligible entry families against fresh
   defaults without retry. Run each dependency prefix once. Preserve each
   module's ordered `postpon` blocks including the entry's. Test A1, B1,
