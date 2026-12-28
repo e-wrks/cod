@@ -48,6 +48,27 @@ receives an ordinary pcl table with no lookup path.
   Each dependent reports the project path at [0,0), even when the bundled
   catalog offers the requested operator.
 
+## Reject a complete selection during formation
+
+While switching the score calculation to the high rank, leave the
+earlier group asking for a name that the low provider does not offer.
+
+```cod
+using "low/Math.cod" { (⊗), Absent }
+using "high/Math.cod" (⊗)
+using "cod/operators" (+)
+func score(a:T,b:T,c:T)->T { return a ⊗ b + c }
+```
+
+The [reader](Read.cod) retains one finding on `Absent`. After the
+parse run ends the [score visitor](Score.cod) gets 10. The high
+selection supplies the rank, so multiplication groups first. Getting
+14 would show that a rejected group changed the expression. Both
+requests parsed completely. The [receiving world](../../design/CoDIR.md#commit-the-selected-group-together)
+admits only the successful group and the independent addition.
+See CoD v0.10.0 Modules, [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#public-selectors)
+and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-user-defined-infix-operators).
+
 ## Recover a selection before formation
 
 The [damaged project](Read.cod) supplies this unit with LF between lines.

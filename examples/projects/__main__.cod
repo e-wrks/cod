@@ -718,7 +718,7 @@ fixture_source(SpellingSource:Fixture, "compiler/Spelling.cod", spelling_text)
 
 const ref lookup = make StringBuilder()
 lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\n")
-lookup.append("const ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("const ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;rejected=null;operators=rows}\nreturn scope\n}\n")
 lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:ByteOffset past:ByteOffset -> ref const SourceBytes in W owner W const owner I\n")
 lookup.append("{\nval length byte_distance(first,past)\nconst ref bytes make SourceBytes((0:ByteOffset+length),0) in W\n")
 lookup.append("for delta (0:ByteLength..length)\n{\nbytes[(0:ByteOffset+delta)]<-source[(first+delta)]\n}\nreturn bytes\n}\n")

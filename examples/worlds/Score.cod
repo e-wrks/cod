@@ -9,7 +9,7 @@ using "pcl" SourceBytes
 using "compiler/Discovery.cod" Sources
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, Request, Routine, Block, Statement, Expression, ExpressionKind, Operation }
-using "./Read.cod" { load, supply, catalog, rejected, recover_group }
+using "./Read.cod" { load, supply, catalog, rejected, retain_rejection, recover_group }
 
 func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
     if (expr.kind == (Name:ExpressionKind)) {
@@ -199,6 +199,19 @@ proc compare(operators:const String in S, reverse:bool)
     own region damaged:SyntaxTree <- new_tree(32)
     recover_group(sources, damaged.root)
     retained(damaged.root)
+    # This group parsed completely. The unavailable second name must
+    # still leave the later selection in charge of the operator.
+    own region refused:SyntaxTree <- new_tree(32)
+    retain_rejection(sources, "Group.cod",
+        "using \"low/Math.cod\" { (⊗), Absent }\nusing \"high/Math.cod\" (⊗)\nusing \"cod/operators\" (+)\nfunc score(a:T,b:T,c:T)->T { return a ⊗ b + c }",
+        30:ByteOffset, 36:ByteOffset, "", refused.root)
+    case refused.root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in refused -> {
+            assert rev.complete && !parsed_cleanly(rev) && rev.errors == 1
+            assert score(rev.syntax, rev.source) == 10
+        }
+    }
     conflicts(sources)
     rejected(sources, "Miss.cod", "using \"./cod/operators\" (+)", 7:ByteOffset, 22:ByteOffset, "")
     assert result(helper.root) == 14

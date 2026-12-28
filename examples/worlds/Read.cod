@@ -67,13 +67,19 @@ export proc catalog(sources:Sources in D, text:const String in S) -> void ∀[ow
         run.session, run.issue, 0, 0:ByteOffset, 0:ByteOffset, "")
 }
 
+export proc retain_rejection(sources:Sources in D, path:const String in T, text:const String in S,
+    first:ByteOffset, past:ByteOffset, expected:const String in E, doc:Document in N)
+    -> void ∀[owner D, const owner T, const owner S, const owner E, owner N] {
+    own region run:ParseRun <- fresh_run(64)
+    read(sources, path, ProjectFile:SourceRole, text, doc,
+        run.session, run.issue, 1, first, past, expected)
+}
+
 export proc rejected(sources:Sources in D, path:const String in T, text:const String in S,
     first:ByteOffset, past:ByteOffset, expected:const String in E)
     -> void ∀[owner D, const owner T, const owner S, const owner E] {
     own region tree:SyntaxTree <- new_tree(32)
-    own region run:ParseRun <- fresh_run(64)
-    read(sources, path, ProjectFile:SourceRole, text, tree.root,
-        run.session, run.issue, 1, first, past, expected)
+    retain_rejection(sources, path, text, first, past, expected, tree.root)
 }
 
 proc damaged(sources:Sources in D, doc:Document in N, run:ParseSession in P, issue:Diagnostic in P)

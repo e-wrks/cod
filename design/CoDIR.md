@@ -20,7 +20,7 @@ human review, before merge or any dependent implementation.
 Today `same_key` compares package category, filename and original name.
 `same_head` also distinguishes kind and declaring or argument information.
 `publish` copies eligible facts into the discovery owner. `select_group`
-currently applies candidates to the live scope one at a time. These give the
+prepares each request privately before admission. These give the
 first consumer for defining identities. Two packages can supply identical
 `sales/Row.cod` files. A project or bundled category cannot tell two Git
 packages apart. Conversely, two spellings of one selection must agree.
@@ -58,10 +58,10 @@ The verified Lean 4.37.1 seed from `0f1c34a` (both builds `1020e8ca`)
 stopped at the first name of the bundled default group, 2:11. Isolating
 the backing declaration locally with its two fields reached the seed's
 UInt64 restriction at the UUID in `type TypeId =: UUID`. Neither trial
-executed the constructor. The production reader also loses a following
-initializer error after `type Ends =: Pair[UInt64]`. It expects a transfer
-marker at the next declaration. Keep that grammar correction separate
-from deciding whether an applied backing is bits.
+executed the constructor. The production reader at that revision also lost a following
+initializer error after `type Ends =: Pair[UInt64]`. It expected a transfer
+marker at the next declaration. [Applied backing syntax](../examples/projects/types/Brand.cod)
+now reads independently of deciding whether the backing is bits.
 
 ### Delivery checks
 
@@ -102,7 +102,7 @@ applies to changes in the receiving world. Three boundaries matter.
 * Even with a real request and a healthy provider, a semantic rejection
   must leave the receiving interpretation unchanged.
 
-The last boundary is open at `f8fda12`. Put these selections before the
+At `f8fda12` the last boundary failed. Put these selections before the
 [score body](../examples/projects/graph/Main.cod).
 
 ```cod
@@ -118,18 +118,39 @@ required 10 using rank 1550. With providers reversed the rejected group
 gives 10 instead of 14. A conflict report about both written names alone
 would not prove which rank was admitted.
 
-**Review before changing formation.** Prefer keeping the group's changes
-private through validation, then committing the complete result. Include
-existing identities touched through aliases. Restoring the list head
-cannot undo `merge_view` adding a parent or `share_operations` changing a
-previous operation's visibility. Compare staging only affected contents
-with recording prior values at each mutation. Staging must let later
-members see earlier candidates. Undo must cover every write and departure.
-Measure storage and work for one large group and many small groups.
-Reject a later member and check the earlier spelling, parent order, grants,
-publication, operation slots and rank against the state before this request.
-Keep the diagnostic evidence and continue checking independent selections.
-Do not replay the provider or restart collection.
+**What the receiving world keeps.** The [retained comparison](../examples/worlds/README.md#reject-a-complete-selection-during-formation)
+now gives 10. A selection of `X` by `using` followed by a rejected
+`import` of `{ X, Absent }` must also leave X without an extension
+grant. Dropping only the new names would still allow that extension.
+
+[Formation](../compiler/Formation.cod) prepares the new names in a
+private list in the receiving region. Each candidate sees prior admissions
+and the earlier candidates of this request. A second spelling of an
+existing definition can bring new parents or visible operations.
+Prepare the links and changes to earlier rows before joining anything.
+This keeps permission changes at the selection sites. A maintainer
+adding another contribution can review its effect there without
+adding rollback to every shared writer, including those used for local
+declarations. No consumer needs to see intermediate writes.
+
+After validation, join the prepared parents in order, apply the grants,
+share operation visibility across the receiving aliases and link the
+new entries and ranks. No allocation or diagnostic remains in that
+join. A reservation failure during preparation cannot expose a partial
+update. An `export from` has its own outgoing list. It contributes no
+local facts. The same admission rule covers defaults and all entries.
+
+On refusal, diagnostic checks may consult the candidates after ordinary
+lookup fails. For example, misspell `Alternative` as `Alternativ` in
+[Rules.cod](../bundled/pcl/Rules.cod). The rejected import explains
+the missing extendible `Monad`. It offers no evidence for an import of
+`Alternative`. Keep the selector error, the unselected head error and
+any independent error in the body. A diagnostic may identify a hidden
+cap member through a refused alias. Competing aliases cannot identify a
+unique target. A real later binding takes precedence. Keep conflicting
+written forwards available for comparison with local publications.
+None of these checks can install a candidate, make it public or supply a
+rank. Carry this distinction into the local identity records.
 
 ## Keep identity and permission separate
 

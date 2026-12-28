@@ -179,8 +179,13 @@ data LocalOperation {
 # No local selection or extension is implied by export from. Its written
 # site remains available until all separate export marks have been read.
 data Forwarded { const ref item:Binding, site:ByteSpan, ptr next:Forwarded }
+# Only diagnostic checks visit these candidates. They give no grant,
+# operator or publication to the receiving world.
+data Contested { const ref spelling:const SourceBytes, ptr next:const Contested }
+data Refused { const ref candidates:const Bindings, ptr conflicts:const Contested, ptr prior:const Refused }
 export data Bindings {
     ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
+    ptr rejected:const Refused,
     # Separate from the public names, even when an ordinary client
     # happens to finish reading a dependency before its parent does.
     ptr private_names:Bindings,
@@ -188,7 +193,9 @@ export data Bindings {
 
 func bindings() -> ref Bindings in B ∀[owner B] {
     const ref rows = make Operators in B { first = null }
-    const ref scope = make Bindings in B { first = null; private_names = null; fresh = null; forwarded = null; operators = rows }
+    const ref scope = make Bindings in B {
+        first = null; private_names = null; fresh = null; forwarded = null; rejected = null; operators = rows
+    }
     return scope
 }
 
@@ -320,6 +327,21 @@ func first_parent(dest:Bindings in W, target:Binding in W, parent:Parent in W) -
     }
 }
 
+func same_parent(item:const Parent in W, package:Package, file:const SourceBytes in O,
+    original:const SourceBytes in O, argument:ParentArgument) -> bool ∀[const owner W, const owner O] {
+    return item.argument == argument && item.package == package && same(item.filename, file) && same(item.original, original)
+}
+
+func new_parent(dest:Bindings in W, package:Package, file:const SourceBytes in O,
+    original:const SourceBytes in O, argument:ParentArgument) -> ref Parent in W ∀[owner W, const owner O] {
+    const ref parent = make Parent in W {
+        package <- package; filename = copy(dest, file, 0:ByteOffset, file.size)
+        original = copy(dest, original, 0:ByteOffset, original.size)
+        argument <- argument; next = null
+    }
+    return parent
+}
+
 func add_parent(dest:Bindings in W, target:Binding in W, package:Package, file:const SourceBytes in O,
     original:const SourceBytes in O, argument:ParentArgument)
     -> void ∀[owner W, const owner O] {
@@ -331,17 +353,13 @@ func add_parent(dest:Bindings in W, target:Binding in W, package:Package, file:c
         case cursor of {
             null -> { more <- false };
             ref item:Parent in W -> {
-                if (item.argument == argument && item.package == package && same(item.filename, file) && same(item.original, original)) { return }
+                if (same_parent(item, package, file, original, argument)) return;
                 last = item
                 cursor = item.next
             }
         }
     }
-    const ref parent = make Parent in W {
-        package <- package; filename = copy(dest, file, 0:ByteOffset, file.size)
-        original = copy(dest, original, 0:ByteOffset, original.size)
-        argument <- argument; next = null
-    }
+    const ref parent = new_parent(dest, package, file, original, argument)
     case last of {
         null -> { first_parent(dest, target, parent) };
         ref prior:Parent in W -> { prior.next = parent }
@@ -484,7 +502,8 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
 
 # Equal head keys can arrive with different public operations. Only the
 # matching family gains visibility. Defaults and grants stay per spelling.
-func merge_operations(target:Binding in W, origin:const Binding in O) -> void ∀[const owner W, const owner O] {
+func visible_operations(here offer(ref selected:Binding in W) -> void, target:Binding in W,
+    origin:const Binding in O) -> void ∀[const owner W, const owner O] {
     ptr found:Binding in W = null
     ptr cursor:const Binding in O = origin.operations
     while (true) {
@@ -496,7 +515,7 @@ func merge_operations(target:Binding in W, origin:const Binding in O) -> void �
                     case found of {
                         null -> {};
                         ref slot:Binding in W -> {
-                            if (same_head(slot, op)) { slot.published <- true }
+                            if (!slot.published && same_head(slot, op)) { offer(slot) }
                         }
                     }
                 }
@@ -504,6 +523,10 @@ func merge_operations(target:Binding in W, origin:const Binding in O) -> void �
             }
         }
     }
+}
+
+func merge_operations(target:Binding in W, origin:const Binding in O) -> void ∀[const owner W, const owner O] {
+    visible_operations((slot) => { slot.published <- true }, target, origin)
 }
 
 # Existing aliases already agree. Join a new contribution with them,
@@ -838,7 +861,7 @@ func report_member(out:StringBuilder in O, parent:const Binding in D, source:con
     run.register_diagnostic(issue)
 }
 
-func check_members(defaults:bool, parent:Binding in D, first:const SelectedMember in N, source:const SourceBytes in I,
+func check_members(here keep(ref name:NestedName in D) -> void, parent:Binding in D, first:const SelectedMember in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, const owner N, const owner I, owner P] {
     if (first.kind == (AllMembers:MemberSelection)) {
         ptr names:NestedName in D = parent.nested_names
@@ -852,7 +875,7 @@ func check_members(defaults:bool, parent:Binding in D, first:const SelectedMembe
             case names of {
                 null -> { return };
                 ref name:NestedName in D -> {
-                    if (defaults) { name.defaulted <- true } else { name.exposed <- true }
+                    keep(name)
                     names = name.next
                 }
             }
@@ -871,7 +894,7 @@ func check_members(defaults:bool, parent:Binding in D, first:const SelectedMembe
                         case found of {
                             null -> { missing_nested(parent, source, member.name.first, member.name.past, run, issue) };
                             ref arm:NestedName in D -> {
-                                if (defaults) { arm.defaulted <- true } else { arm.exposed <- true }
+                                keep(arm)
                             }
                         }
                     };
@@ -1081,40 +1104,6 @@ func separate_families(left:const Binding in A, right:const Binding in B)
     case right.declaring of { null -> { return false }; _ -> { return true } }
 }
 
-func forward(scope:Bindings in W, source:const SourceBytes in I, site:ByteSpan,
-    spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset, item:const Binding in D,
-    run:ParseSession in P, issue:Diagnostic in P)
-    -> ptr Binding in W ∀[owner W, const owner I, const owner S, const owner D, owner P] {
-    # Parent sharing and operator installation must not touch the local
-    # vocabulary, even when another selection uses this spelling.
-    const ref isolated = bindings() where [W -> B]
-    ptr cursor:Forwarded in W = scope.forwarded
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref prior:Forwarded in W -> {
-                if (matches(prior.item.spelling, spelling, start, stop)) {
-                    if (same_head(prior.item, item)) {
-                        merge_view(isolated, prior.item, item)
-                        return prior.item
-                    }
-                    if (!separate_families(prior.item, item)) {
-                        conflict(prior.item, item, source, site.first, site.past, run, issue)
-                        return null in W
-                    }
-                }
-                cursor = prior.next
-            }
-        }
-    }
-    const ref name = copy(isolated, spelling, start, stop)
-    const ref offered = add(isolated, name, item, true, false, false)
-    const ref entry = make Forwarded in W { item = offered; site <- site; next = scope.forwarded }
-    scope.forwarded = entry
-    return offered
-}
-
 # A selected spelling can differ from the name on the head. Only
 # the declaring world can see the association before publication.
 func offers_operation(head:const Binding in D, family:const Binding in D, local:bool)
@@ -1229,20 +1218,188 @@ func unambiguous(item:const Binding in D, source:const SourceBytes in I, first:B
     return true
 }
 
-# The dots locate a wildcard request. The offered spelling supplies
-# each name even when the request only publishes it.
-func select_name(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+# One request owns the new spellings in rows. Earlier names already
+# have their own contracts, operation slots and parent lists. Prepare
+# just the changes to those objects until all selectors have been read.
+data Exposure { const ref name:NestedName, ptr next:Exposure }
+data Grant { const ref item:Binding, extend:bool, published:bool, ptr next:Grant }
+data Visibility { const ref head:Binding, const ref slot:Binding, ptr next:Visibility }
+data Contribution { const ref item:Binding, const ref parent:Parent, ptr next:Contribution }
+data Admission {
+    const ref admitted:Bindings, const ref rows:Bindings, ptr grants:Grant, ptr visible:Visibility,
+    ptr exposures:Exposure, ptr first:Contribution, ptr last:Contribution, ptr conflicts:const Contested,
+}
+
+func request_exposure(group:Admission in W, name:NestedName in W) -> void ∀[owner W] {
+    if (!name.exposed) {
+        group.exposures = make Exposure in W { name = name; next = group.exposures }
+    }
+}
+
+func grant(group:Admission in W, item:Binding in W, request:const Request in N) -> void ∀[owner W, const owner N] {
+    if ((request.published && !item.published) || (request.extend && !item.extend)) {
+        group.grants = make Grant in W {
+            item = item; extend <- request.extend; published <- request.published; next = group.grants
+        }
+    }
+}
+
+func prepare_parent(group:Admission in W, item:Binding in W, base:const Parent in O) -> void ∀[owner W, const owner O] {
+    ptr cursor:Parent in W = item.parents
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref p:Parent in W -> {
+                if (same_parent(p, base.package, base.filename, base.original, base.argument)) return;
+                cursor = p.next
+            }
+        }
+    }
+    const ref parent = new_parent(group.rows, base.package, base.filename, base.original, base.argument)
+    const ref change = make Contribution in W { item = item; parent = parent; next = null }
+    case group.last of {
+        null -> { group.first = change };
+        ref prior:Contribution in W -> { prior.next = change }
+    }
+    group.last = change
+}
+
+func prepare_view(group:Admission in W, item:Binding in W, other:const Binding in D)
+    -> void ∀[owner W, const owner D] {
+    ptr cursor:const Parent in D = other.parents
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref parent:const Parent in D -> {
+                prepare_parent(group, item, parent)
+                cursor = parent.next
+            }
+        }
+    }
+    visible_operations((slot) => {
+        group.visible = make Visibility in W { head = item; slot = slot; next = group.visible }
+    }, item, other)
+}
+
+func apply_changes(group:Admission in W, table:Bindings in W) -> void ∀[owner W] {
+    val more <- true
+    while (more) {
+        case group.first of {
+            null -> { more <- false };
+            ref contribution:Contribution in W -> {
+                attach_parent(table, contribution.item, contribution.parent)
+                group.first = contribution.next
+            }
+        }
+    }
+    more <- true
+    while (more) {
+        case group.grants of {
+            null -> { more <- false };
+            ref g:Grant in W -> {
+                if (g.extend) { g.item.extend <- true }
+                if (g.published) { g.item.published <- true }
+                group.grants = g.next
+            }
+        }
+    }
+    more <- true
+    while (more) {
+        case group.exposures of {
+            null -> { more <- false };
+            ref e:Exposure in W -> { e.name.exposed <- true; group.exposures = e.next }
+        }
+    }
+    while (true) {
+        case group.visible of {
+            null -> { return };
+            ref v:Visibility in W -> {
+                v.slot.published <- true
+                share_operations(table, v.head)
+                group.visible = v.next
+            }
+        }
+    }
+}
+
+func forward(scope:Admission in W, source:const SourceBytes in I, site:ByteSpan,
+    spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset, item:const Binding in D,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Binding in W ∀[owner W, const owner I, const owner S, const owner D, owner P] {
+    # Parent sharing and operator installation must not touch the local
+    # vocabulary, even when another selection uses this spelling.
+    ptr cursor:Forwarded in W = scope.admitted.forwarded
+    ptr pending:Forwarded in W = scope.rows.forwarded
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> {
+                case pending of {
+                    null -> { more <- false };
+                    _ -> { cursor = pending; pending = null }
+                }
+            };
+            ref prior:Forwarded in W -> {
+                if (matches(prior.item.spelling, spelling, start, stop)) {
+                    if (same_head(prior.item, item)) {
+                        prepare_view(scope, prior.item, item)
+                        return prior.item
+                    }
+                    if (!separate_families(prior.item, item)) {
+                        conflict(prior.item, item, source, site.first, site.past, run, issue)
+                        return null in W
+                    }
+                }
+                cursor = prior.next
+            }
+        }
+    }
+    const ref isolated = bindings() where [W -> B]
+    const ref name = copy(isolated, spelling, start, stop)
+    const ref offered = add(isolated, name, item, true, false, false)
+    const ref entry = make Forwarded in W { item = offered; site <- site; next = scope.rows.forwarded }
+    scope.rows.forwarded = entry
+    return offered
+}
+
+# Two names can compete within one group. Neither is evidence for
+# identifying a later use by that spelling.
+func contested(scope:Admission in W, spelling:const SourceBytes in W) -> void ∀[owner W] {
+    scope.conflicts = make Contested in W { spelling = spelling; next = scope.conflicts }
+}
+
+func select_name(scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
     site:ByteSpan, spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset,
     item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Binding in W ∀[owner W, const owner I, const owner N, const owner S, const owner D, owner P] {
     if (publication_only(request)) {
         return forward(scope, source, site, spelling, start, stop, item, run, issue)
     }
-    return merge(scope, source, site.first, site.past, spelling, start, stop,
+    ptr prior:Binding in W = local_entry(scope.admitted, spelling, start, stop)
+    case prior of {
+        null -> {};
+        ref existing:Binding in W -> {
+            if (!same_head(existing, item)) {
+                conflict(existing, item, source, site.first, site.past, run, issue)
+                return null in W
+            }
+            prepare_view(scope, existing, item)
+            grant(scope, existing, request)
+            return existing
+        }
+    }
+    ptr proposed:Binding in W = merge(scope.rows, source, site.first, site.past, spelling, start, stop,
         request.published, request.extend, item, run, issue)
+    case proposed of {
+        null -> { contested(scope, copy(scope.rows, spelling, start, stop)) };
+        _ -> {}
+    }
+    return proposed
 }
 
-func select_member(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+func select_member(scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
     member:const SelectedMember in N, family:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
     if (member.kind == (AllMembers:MemberSelection)) {
@@ -1277,7 +1434,7 @@ func offered_name(entries:const Bindings in D, source:const SourceBytes in I,
     }
 }
 
-func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
+func select_entry(entries:const Bindings in D, scope:Admission in W, source:const SourceBytes in I,
     request:const Request in N, select:const Selection in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
     ptr found:const Binding in D = offered_name(entries, source, request, select, from_parent)
@@ -1336,7 +1493,7 @@ func select_entry(entries:const Bindings in D, scope:Bindings in W, source:const
                             } else {
                                 if (item.kind == (Capability:Head)) {
                                     receive_symbols(scope, source, request, item, parent, first, run, issue)
-                                } else { check_members(false, parent, first, source, run, issue) }
+                                } else { check_members((name) => { request_exposure(scope, name) }, parent, first, source, run, issue) }
                             }
                         }
                     }
@@ -1370,7 +1527,7 @@ func marked_symbols(item:const Binding in D) -> ptr const SymbolMarks in D ∀[c
 # Only a merged head presents symbols. Remember the attempt even when
 # the short name conflicts, so two paths report one conflict per request.
 func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attempted:SymbolMarks in N,
-    scope:Bindings in N, source:const SourceBytes in I, request:const Request in N,
+    scope:Admission in N, source:const SourceBytes in I, request:const Request in N,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, owner N, const owner I, owner P] {
     ptr target:Binding in N = take_default(item, scope, source, request, run, issue)
     case target of {
@@ -1394,7 +1551,7 @@ func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attem
     }
 }
 
-func first_symbols(item:const Binding in D, offered:const SymbolMarks in D, scope:Bindings in N,
+func first_symbols(item:const Binding in D, offered:const SymbolMarks in D, scope:Admission in N,
     source:const SourceBytes in I, request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ref SymbolMarks in N ∀[const owner D, owner N, const owner I, owner P] {
     const ref attempted = make SymbolMarks in N { first = null }
@@ -1402,7 +1559,7 @@ func first_symbols(item:const Binding in D, offered:const SymbolMarks in D, scop
     return attempted
 }
 
-func take_names(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
+func take_names(item:const Binding in D, scope:Admission in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     ptr target:Binding in N = take_default(item, scope, source, request, run, issue)
@@ -1419,7 +1576,7 @@ func take_names(item:const Binding in D, scope:Bindings in N, source:const Sourc
                             chosen = nested(parent, name.name, 0:ByteOffset, name.name.size)
                             case chosen of {
                                 null -> { assert false };
-                                ref arm:NestedName in N -> { arm.exposed <- true }
+                                ref arm:NestedName in N -> { request_exposure(scope, arm) }
                             }
                         }
                     }
@@ -1430,16 +1587,16 @@ func take_names(item:const Binding in D, scope:Bindings in N, source:const Sourc
     }
 }
 
-func take_default(item:const Binding in D, scope:Bindings in N, source:const SourceBytes in I,
+func take_default(item:const Binding in D, scope:Admission in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Binding in N ∀[const owner D, owner N, const owner I, owner P] {
-    return merge(scope, source, request.path.first, request.path.past,
-        item.spelling, 0:ByteOffset, item.spelling.size, request.published, request.extend, item, run, issue)
+    return select_name(scope, source, request, request.path, item.spelling,
+        0:ByteOffset, item.spelling.size, item, run, issue)
 }
 
 # A named member list selects its parent once. Only the publishing
 # file's own marks can put these names in an omitted selection.
-func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
+func select_defaults(entries:const Bindings in D, scope:Admission in N, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     ptr cursor:const Binding in D = entries.first
@@ -1479,7 +1636,9 @@ func select_defaults(entries:const Bindings in D, scope:Bindings in N, source:co
 
 # Module wildcards enumerate public spellings once. The selected view
 # carries its nested names without making them short names in this file.
-func select_all(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
+# The dots locate a wildcard request. The offered spelling supplies
+# each name even when the request only publishes it.
+func select_all(entries:const Bindings in D, scope:Admission in N, source:const SourceBytes in I,
     request:const Request in N, dots:ByteSpan, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     ptr cursor:const Binding in D = entries.first
@@ -1495,7 +1654,7 @@ func select_all(entries:const Bindings in D, scope:Bindings in N, source:const S
     }
 }
 
-export func select_group(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
+func receive_group(entries:const Bindings in D, scope:Admission in N, source:const SourceBytes in I,
     request:const Request in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner N, const owner I, owner P] {
     case request.first of {
@@ -1517,6 +1676,110 @@ export func select_group(entries:const Bindings in D, scope:Bindings in N, sourc
                 cursor = item.next
             }
         }
+    }
+}
+
+func attach_parent(scope:Bindings in W, target:Binding in W, parent:Parent in W) -> void ∀[owner W] {
+    ptr cursor:Parent in W = target.parents
+    while (true) {
+        case cursor of {
+            null -> { parent.next = null; first_parent(scope, target, parent); return };
+            ref item:Parent in W -> {
+                if (same_parent(item, parent.package, parent.filename, parent.original, parent.argument)) return;
+                case item.next of {
+                    null -> { parent.next = null; item.next = parent; return };
+                    _ -> { cursor = item.next }
+                }
+            }
+        }
+    }
+}
+
+# A new spelling may already share a list with its peers in the
+# group. Keep the earlier local order and append only new parents.
+func admit(scope:Bindings in W, item:Binding in W) -> void ∀[owner W] {
+    if (item.shape == (Plain:ProductShape)) {
+        ptr original:Parent in W = item.parents
+        item.parents = null
+        share_parents(scope, item)
+        val more <- true
+        while (more) {
+            case original of {
+                null -> { more <- false };
+                ref parent:Parent in W -> {
+                    original = parent.next
+                    attach_parent(scope, item, parent)
+                }
+            }
+        }
+    }
+    share_operations(scope, item)
+    item.next = scope.first
+    scope.first = item
+}
+
+# No further allocation or diagnostic after the first change to scope.
+# Each insertion prepends. Replay the prepared links in written order.
+func admit_group(scope:Bindings in W, rows:Bindings in W) -> void ∀[owner W] {
+    ptr first:Binding in W = null
+    val more <- true
+    while (more) {
+        case rows.first of {
+            null -> { more <- false };
+            ref item:Binding in W -> { rows.first = item.next; item.next = first; first = item }
+        }
+    }
+    more <- true
+    while (more) {
+        case first of {
+            null -> { more <- false };
+            ref item:Binding in W -> { first = item.next; admit(scope, item) }
+        }
+    }
+    scope.operators.first = rows.operators.first
+}
+
+func admit_forwarded(scope:Bindings in W, rows:Bindings in W) -> void ∀[const owner W] {
+    ptr cursor:Forwarded in W = rows.forwarded
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref entry:Forwarded in W -> {
+                case entry.next of {
+                    null -> {
+                        entry.next = scope.forwarded
+                        scope.forwarded = rows.forwarded
+                        return
+                    };
+                    _ -> { cursor = entry.next }
+                }
+            }
+        }
+    }
+}
+
+export func select_group(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
+    request:const Request in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    val before <- run.state.registered
+    const ref rows = bindings() where [N -> B]
+    rows.operators.first = scope.operators.first
+    const ref group = make Admission in N {
+        admitted = scope; rows = rows; grants = null; visible = null
+        exposures = null; first = null; last = null; conflicts = null
+    }
+    receive_group(entries, group, source, request, from_parent, run, issue)
+    if (before != run.state.registered) {
+        scope.rejected = make Refused in N { candidates = rows; conflicts = group.conflicts; prior = scope.rejected }
+        return
+    }
+    if (publication_only(request)) {
+        # No sharing of parent lists or operations with local names.
+        apply_changes(group, rows)
+        admit_forwarded(scope, rows)
+    } else {
+        apply_changes(group, scope)
+        admit_group(scope, rows)
     }
 }
 
@@ -3075,7 +3338,7 @@ func check_receiver(scope:const Bindings in N, receiver:const TypeUse in N, sour
     run.register_diagnostic(issue)
 }
 
-func check_public_name(scope:Bindings in N, entry:Forwarded in N, source:const SourceBytes in I,
+func check_public_name(scope:Bindings in N, entry:const Forwarded in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- entry.site.first
     val past <- entry.site.past
@@ -3094,11 +3357,20 @@ func check_public_name(scope:Bindings in N, entry:Forwarded in N, source:const S
 # them. Operation short names still resolve at selection, by their heads.
 func check_forwarded(scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
-    ptr cursor:Forwarded in N = scope.forwarded
+    ptr cursor:const Forwarded in N = scope.forwarded
+    ptr rejected:const Refused in N = scope.rejected
     while (true) {
         case cursor of {
-            null -> { return };
-            ref entry:Forwarded in N -> {
+            null -> {
+                case rejected of {
+                    null -> { return };
+                    ref group:const Refused in N -> {
+                        cursor = group.candidates.forwarded
+                        rejected = group.prior
+                    }
+                }
+            };
+            ref entry:const Forwarded in N -> {
                 check_public_name(scope, entry, source, run, issue)
                 cursor = entry.next
             }
@@ -3226,7 +3498,7 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, source:
                         }, entries, parent, parent, first, source, run, issue)
                         eligible <- true
                     } else {
-                        if (eligible) { check_members(true, parent, first, source, run, issue) }
+                        if (eligible) { check_members((name) => { name.defaulted <- true }, parent, first, source, run, issue) }
                     }
                 }
             }
@@ -3407,6 +3679,55 @@ func mark_group(scope:Bindings in N, mark:const ExportName in N, first:const Sel
     }
 }
 
+func competing(ptr cursor:const Contested in N, source:const SourceBytes in I, name:ByteSpan)
+    -> bool ∀[const owner N, const owner I] {
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref clash:const Contested in N -> {
+                if (matches(clash.spelling, source, name.first, name.past)) return true
+                cursor = clash.next
+            }
+        }
+    }
+    return false
+}
+
+# Only explain a missing spelling. A refused group cannot supply any
+# candidate to checking, even if that candidate has the expected kind.
+func withheld(scope:const Bindings in N, source:const SourceBytes in I, name:ByteSpan)
+    -> ptr const Binding in N ∀[const owner N, const owner I] {
+    ptr cursor:const Refused in N = scope.rejected
+    ptr candidate:const Binding in N = null
+    ptr found:const Binding in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref group:const Refused in N -> {
+                if (competing(group.conflicts, source, name)) return null in N
+                candidate = lookup(group.candidates, source, name.first, name.past)
+                case candidate of {
+                    null -> {};
+                    ref item:const Binding in N -> {
+                        case found of {
+                            null -> { found = item };
+                            ref prior:const Binding in N -> {
+                                # The same cap can arrive with different public members.
+                                if (item.kind == (Capability:Head) || !same_head(prior, item)) return null in N
+                                if (item.extend) { found = item }
+                            }
+                        }
+                    }
+                }
+                cursor = group.prior
+            }
+        }
+    }
+    return found
+}
+
 func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:const ExportName in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- mark.name.first
@@ -3414,13 +3735,27 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
     ptr item:Binding in N = local_entry(scope, source, first, past)
     case item of {
         null -> {
-            item = fresh_family(scope, source, first, past, run, issue,
-                !blocked_name(failed, mark.kind, mark.name, source), "bound export name")
+            val before <- run.state.registered
+            item = fresh_family(scope, source, first, past, run, issue, false, "bound export name")
+            if (before != run.state.registered) return;
         };
         _ -> {}
     }
     case item of {
-        null -> {};
+        null -> {
+            ptr candidate:const Binding in N = withheld(scope, source, mark.name)
+            case candidate of {
+                null -> {
+                    if (!blocked_name(failed, mark.kind, mark.name, source)) {
+                        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "bound export name")
+                        run.register_diagnostic(issue)
+                    }
+                };
+                ref refused:const Binding in N -> {
+                    symbol_kind(refused, mark.kind, true, source, first, past, run, issue):void
+                }
+            }
+        };
         ref entry:Binding in N -> {
             if (symbol_kind(entry, mark.kind, true, source, first, past, run, issue)) { entry.published <- true }
         }
@@ -4397,7 +4732,7 @@ func public_member(here accept(ref selector:const SelectedMember in N,
     }
 }
 
-func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const Requirement in W,
+func bind_symbol(scope:Admission in W, key:const DefinitionKey in W, member:const Requirement in W,
     name:const SourceBytes in W, source:const SourceBytes in I, site:ByteSpan, request:const Request in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, owner P] {
@@ -4412,18 +4747,33 @@ func bind_symbol(scope:Bindings in W, key:const DefinitionKey in W, member:const
         forward(scope, source, site, name, 0:ByteOffset, name.size, symbol, run, issue):void
         return
     }
-    ptr prior:Binding in W = local_entry(scope, name, 0:ByteOffset, name.size)
+    ptr before:Binding in W = local_entry(scope.admitted, name, 0:ByteOffset, name.size)
+    case before of {
+        null -> {};
+        ref other:Binding in W -> {
+            if (!same_head(other, symbol)) {
+                conflict(other, symbol, source, site.first, site.past, run, issue)
+                return
+            }
+            grant(scope, other, request)
+            return
+        }
+    }
+    ptr prior:Binding in W = local_entry(scope.rows, name, 0:ByteOffset, name.size)
     case prior of {
         null -> {
-            symbol.next = scope.first
-            scope.first = symbol
+            symbol.next = scope.rows.first
+            scope.rows.first = symbol
         };
         ref existing:Binding in W -> {
             if (same_head(existing, symbol)) {
                 existing.extend <- existing.extend || request.extend
                 existing.published <- existing.published || request.published
             }
-            else { conflict(existing, symbol, source, site.first, site.past, run, issue) }
+            else {
+                contested(scope, name)
+                conflict(existing, symbol, source, site.first, site.past, run, issue)
+            }
         }
     }
 }
@@ -4539,7 +4889,7 @@ func select_symbols(here accept(ref selector:const SelectedMember in N,
     }
 }
 
-func receive_symbols(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+func receive_symbols(scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
     head:const Binding in D, parent:const Binding in W, first:const SelectedMember in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner I, const owner N, const owner D, owner P] {
@@ -4550,7 +4900,7 @@ func receive_symbols(scope:Bindings in W, source:const SourceBytes in I, request
                     bind_symbol(scope, key, member, member.name, source, selector.name, request, run, issue)
                 };
                 ref alias:const MemberAlias in N -> {
-                    bind_symbol(scope, key, member, copy(scope, source, alias.name.first, alias.name.past),
+                    bind_symbol(scope, key, member, copy(scope.rows, source, alias.name.first, alias.name.past),
                         source, alias.name, request, run, issue)
                 }
             }
@@ -4861,6 +5211,23 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                 }
             } else { type_denial("cap name", head, source, first, past, run, issue) }
             return
+        }
+    }
+    if (use.kind == (SymbolAccess:QualificationKind)) {
+        ptr candidate:const Binding in N = withheld(scope, source, use.qualifier)
+        case candidate of {
+            null -> {};
+            ref refused:const Binding in N -> {
+                if (refused.kind == (Capability:Head)) {
+                    # A hidden member has its own diagnostic. Even a public
+                    # member cannot turn this candidate into a bound cap.
+                    qualify_member((key, member) => {
+                        issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name")
+                        run.register_diagnostic(issue)
+                    }, refused, file, package, use, source, run, issue)
+                    return
+                }
+            }
         }
     }
     if (call) {
@@ -5319,7 +5686,17 @@ func implement(scope:Bindings in N, decl:const Knowhow in N, source:const Source
     val granted <- false
     val allowed <- false
     case target of {
-        null -> {};
+        null -> {
+            # A rejected import of { Monad, Alternativ } explains the
+            # absence of Monad, but gives no evidence for Alternative.
+            ptr candidate:const Binding in N = withheld(scope, source, decl.name)
+            case candidate of {
+                null -> {};
+                ref refused:const Binding in N -> {
+                    if (refused.kind == (Constraint:Head) && refused.extend) return
+                }
+            }
+        };
         ref head:Binding in N -> {
             granted <- head.kind == (Constraint:Head) && head.extend
             if (granted) {
