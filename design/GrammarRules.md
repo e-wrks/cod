@@ -491,7 +491,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
         cut()
         const ref group = choose(
             () => {{
-                val dots <- r.require_wildcard()
+                val dots <- require_wildcard(r)
                 const ref all = new_request(path, extend, published) where [N -> N]
                 all.append(all_entries(dots) where [N -> N])
                 return all
@@ -574,42 +574,60 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel 
         val enclosing <- level
         level <- if (grouped) { NestedMembers:SelectionLevel } else { SingleMembers:SelectionLevel }
         if (!grouped) { cut() }
-        const ref list = member_list(r) where [N -> N]
+        const ref list = member_list(r, true) where [N -> N]
         level <- enclosing
         item.members = list.first
     }
     return item
 }
 
-proc member_list(view r:Reader[I,P,L])
-    -> ref SelectedMembers in N ∀[const owner I, owner P, const owner L, owner N] {
+proc explicit_member(view r:Reader[I,P,L], aliases:bool)
+    -> ref SelectedMember in N ∀[owner N, const owner I, owner P, const owner L] {
+    val site <- if (aliases) { MemberName:SelectionBoundary } else { ItemStart:SelectionBoundary }
+    if (r.at("}") || following_item(r.source, r.token, site)) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "member name")
+    }
+    val kind <- member_kind(r.source, r.token)
+    val original <- member_name(r, kind)
+    ptr alias:const MemberAlias in N = null
+    if (aliases && r.at("as") && !rule_or_qualified_call(r.source, r.token)) {
+        val marker <- r.take()
+        if (kind != member_kind(r.source, r.token) || following_item(r.source, r.token, ItemStart:SelectionBoundary)) {
+            reject(r.source, r.run, r.issue, r.token, Label:Expectation, "alias of the same name form")
+        }
+        val local <- member_name(r, kind)
+        alias = make MemberAlias in N { marker <- marker; name <- local }
+    }
+    return make SelectedMember in N {
+        name <- original; kind <- kind; alias = alias; next = null
+    }
+}
+
+proc require_wildcard(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    described("") {{ require("..", r.source, r.run, r.issue, r.token) }}
+    return r.take()
+}
+
+proc member_list(view r:Reader[I,P,L], aliases:bool)
+    -> ref SelectedMembers in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
     r.expect("{")
-    const ref members = choose(() => {{
-        val dots <- r.require_wildcard()
-        const ref all = new_selected_members() where [N -> N]
-        all.append(all_members(dots) where [N -> N])
-        return all
-    }}, () => {{
-        const ref names = new_selected_members() where [N -> N]
-        r.commas("}", RequireFirst:FirstItem) {{
-            if (r.at("}") || following_item(r, MemberName:SelectionBoundary)) {
-                r.reject("member name")
+    const ref members = choose(
+        () => {{
+            val dots <- require_wildcard(r)
+            const ref all = make SelectedMember in N {
+                name <- dots; kind <- AllMembers:MemberSelection; alias = null; next = null
             }
-            val kind <- member_kind(r)
-            val original <- member_name(r, kind)
-            const ref item = new_selected_member(kind, original) where [N -> N]
-            if (r.at("as") && !rule_or_qualified_call(r)) {
-                val marker <- r.take()
-                if (kind != member_kind(r) || following_item(r, ItemStart:SelectionBoundary)) {
-                    r.reject("alias of the same name form")
-                }
-                val local <- member_name(r, kind)
-                item.alias = make MemberAlias in N { marker <- marker; name <- local }
-            }
-            names.append(item)
+            return make SelectedMembers in N { first = all; last = all }
+        }},
+        () => {{
+            const ref list = make SelectedMembers in N { first = null; last = null }
+            r.commas("}", RequireFirst:FirstItem) {{
+                append_member(list, explicit_member(r, aliases) where [N -> N])
+            }}
+            return list
         }}
-        return names
-    }}) where [SelectedMembers -> T, N -> O]
+    ) where [SelectedMembers -> T, N -> O]
     r.expect("}")
     return members
 }
@@ -920,9 +938,12 @@ Both arms see the same immutable unquoted path. A mutable local
 product slot in that position still fails seed capture. The selector
 does update its own local span when there is an alias, without
 capturing that slot. Private `append_selection` takes the returned
-selector and maintains both list ends. The nested member choice still
-uses `combine` with a draft shared by its arms.
-The default member caller also uses the member list with aliases disabled.
+selector and maintains both list ends. The inner choice also returns
+a list. The wildcard links its one member to both ends. The other
+arm appends completed names one by one. The default caller passes
+`false` for aliases and uses the item boundary at a name. Its outer
+`AllowEmpty` list takes the end from `r.expect("}").past`. Only a
+completed initial group can receive the module doclet.
 Preserve the result type and destination owner through calls, forwarding,
 rejection and cleanup. A required reference
 can become optional at the recovery boundary. A callback may not escape

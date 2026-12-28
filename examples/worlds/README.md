@@ -102,11 +102,10 @@ follow, even when its earlier selectors were complete.
 A nested selector such as [`Result { Decoded }`](../projects/types/FirstRune.cod)
 has its own [member list](../../compiler/Inventory.md#choose-a-member-list).
 For [`Ordering {..}`](../projects/types/OrderClient.cod) the first arm of
-`combine` checks the whole lexeme before saving its span and advancing.
-A miss leaves both the lexeme and the list untouched. The second arm
-checks for a following declaration before calling `family_name`. Both arms pass
-a `ByteSpan` value to `append_member` and leave the closing brace to the
-common rule. A missing close after `..` therefore reports `}` directly.
+`choose` checks the whole lexeme before saving its span and advancing.
+A miss leaves the lexeme untouched. The second arm creates its own list
+and checks for a following declaration before reading the member name.
+Both arms return a list and leave the closing brace to the common rule. A missing close after `..` therefore reports `}` directly.
 
 Inside an outer selector group, `default { (==) }` can select a head
 named `default`. The [outline example](../declarations/__main__.cod)

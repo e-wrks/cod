@@ -111,7 +111,9 @@ Both producers return `ref T in O`. Supply the target and owner on
 the outer call, for example `where [ByteSpan -> T, P -> O]` in
 [the digit reader](../../examples/context/Grammar.cod) or
 `where [Request -> T, N -> O]` in the
-[outer selector group](../../compiler/Parser.cod). Each producer
+[outer selector group](../../compiler/Parser.cod). The nested member
+choice in the same reader uses `SelectedMembers` as its target type
+for both a request and a default. Each producer
 is responsible for its own placement. O supplies no allocation grant.
 The [choice checkpoint](Choice.cod) decides retry, including when
 the first producer returns a target alongside a failed outcome.

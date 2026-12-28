@@ -227,14 +227,17 @@ exponents at the numeral. See the [grouping examples](../examples/syntax/README.
 
 ## Choose a member list
 
-[Parser](Parser.cod) gives [combine](../bundled/pcl/Parsing.cod) two
-explicit alternatives. The first checks the whole `..` lexeme.
+[Parser](Parser.cod) gives [choose](../bundled/pcl/Parsing.cod) two
+producers of `SelectedMembers`. The first checks the whole `..` lexeme.
 `described("")` hides this tentative expectation so an empty list
 reports `member name`. On success [take](TokenReader.cod) saves the accepted token's
 `ByteSpan` and advances through trivia. Ordinary names, symbol names and
 operators share this operation.
-Both member alternatives leave the close to `member_list`. See the
-[failed request](../examples/worlds/README.md) with `X, ..`.
+Each arm builds its own list and leaves the close to `member_list`.
+Requests allow member aliases. A default entry disables them. Its
+enclosing group can be empty, but a written member list needs a
+first member. Only a complete outer close supplies the group end and
+allows publication. See the [failed request](../examples/worlds/README.md) with `X, ..`.
 
 [Families](Families.cod) reads one name at a site supplied by the grammar.
 A free family can select `( <- )` and keeps just `<-`. A call method's
