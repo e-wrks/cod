@@ -23,6 +23,7 @@ using "./writers/Level.cod" check_level
 using "./writers/Completions.cod" check_exits
 using "./writers/Flags.cod" check_flags
 using "./writers/Prior.cod" check_prior
+using "./writers/Scoped.cod" check_scoped
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
     -> void throws IOException ∀[const owner R, const owner T, owner N] {
@@ -2126,6 +2127,7 @@ proc progress() -> void {
     check_exits()
     check_flags()
     check_prior()
+    check_scoped()
 }
 
 proc suppliers() -> void {
