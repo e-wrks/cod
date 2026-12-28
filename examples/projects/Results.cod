@@ -1609,20 +1609,23 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     case expr.operation of {
                         null -> { assert false };
                         ref op:const Operation in N -> {
-                            if (op.right.kind != (MissingOperand:ExpressionKind)) {
-                                assert item.first == op.left.first && op.left.past <= op.first
-                                assert op.first < op.past && op.past <= op.right.first
-                                assert op.right.past == expr.past && expr.past <= item.past
-                                if (expr.past < item.past) {
-                                    assert expr.past + 1:ByteLength == item.past && byte_at(text, expr.past) == 59
-                                }
+                            assert item.first == op.left.first && op.left.past <= op.first
+                            assert op.first < op.past && op.past <= op.right.first
+                            assert op.right.past == expr.past && expr.past <= item.past
+                            if (expr.past < item.past) {
+                                assert expr.past + 1:ByteLength == item.past && byte_at(text, expr.past) == 59
+                            }
+                            val gap <- op.right.kind == (MissingOperand:ExpressionKind)
+                            if (gap) {
+                                assert op.right.first == expr.past && expr.past < item.past
+                            }
+                            val final <- case item.next of { null -> true; _ -> false }
+                            if (!gap || !final) {
                                 out.append("binary ")
                                 show(out, text, expr)
                                 out.append("\n")
                                 return
                             }
-                            assert op.right.first == expr.past && op.right.past == expr.past
-                            assert byte_at(text, expr.past) == 59 && expr.past + 1:ByteLength == item.past
                         }
                     }
                 } else { assert expr.kind == (Field:ExpressionKind) || expr.kind == (Integer:ExpressionKind) }

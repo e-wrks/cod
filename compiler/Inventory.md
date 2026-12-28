@@ -710,11 +710,15 @@ tighter operands, a pending right tie at 100 takes the written transfer
 on its right. The selected root authorizes the resulting binary
 statement. An ordinary destination keeps the separate marker and
 source. There is no additional source scan.
-A missing right operand before a semicolon in a nonfinal procedure
-statement can still stop the read.
 
-Receiver methods
-and native heads remain outside this prefix subset. A grouped
+[Unfinished.cod](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+keeps a zero-width operand before the semicolon in `out <+> ;`,
+then a call and a later initializer gap. The incomplete chain still
+needs operator lookup and grouping. Only the check for a completed
+standalone statement is inapplicable. A bare prefix at the start
+of a module item can still stop before expression reading.
+
+Receiver methods and native heads remain outside this prefix subset. A grouped
 constructor or a recognized product operation has no such free family.
 The reader reports the unsupported prefix there at `default`.
 
