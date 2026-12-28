@@ -325,11 +325,10 @@ func resolve_file(here request_file(ref query:const FileRequest in N) -> void,
 }
 
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
-    here invalid() -> void, here dependency_failed() -> void,
     pending:Resolutions in D, sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
     source:const SourceBytes in I, request:Request in N)
-    -> void ∀[owner D, owner N, const owner I] {
-    if (resource_request(source, request)) return;
+    -> ptr const FileRoute in D ∀[owner D, owner N, const owner I] {
+    if (resource_request(source, request)) return null in D
     val first <- request.path.first
     val past <- request.path.past
     const ref route = make FileRoute in D {
@@ -363,10 +362,8 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
                         if (item.state == (Complete:Availability)) {
                             route.outcome <- FailedProvider:RequestOutcome
                             remember(pending, item)
-                            dependency_failed()
                         } else {
                             route.outcome <- if (item.state == (Reading:Availability)) { Cycle:RequestOutcome } else { PresenceOnly:RequestOutcome }
-                            invalid()
                         }
                     }
                     _ -> {
@@ -374,11 +371,10 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
                         answer.parent <- relative && package == item.origin.package && parent_entry(file, item.origin.path)
                     }
                 }
-                return
             }
         }
     }
-    invalid()
+    return route
 }
 
 func report_conflict(issue:Diagnostic in P, first:ByteOffset, path:const SourceBytes in D)

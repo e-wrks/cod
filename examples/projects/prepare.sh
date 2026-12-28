@@ -54,6 +54,8 @@ cat > "$work/split/Use.cod" <<'END'
 using "pcl/Parsing.cod" Parsing as Local
 using "pcl" Parsing as Stock
 val later <- ;
+export Local
+export Parsing
 END
 
 graph=examples/projects/graph

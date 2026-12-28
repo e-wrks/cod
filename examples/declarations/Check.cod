@@ -703,7 +703,7 @@ proc broken_child(project:Sources in D) -> void ∀[owner D] {
 proc origin() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     own region run:ParseRun <- fresh_run(64)
-    const ref source = text_bytes("using \"./Broken.cod\" X; using \"./Missing.cod\" Y; using \"./Last.cod\" Z") where [tree -> W]
+    const ref source = text_bytes("using \"./Broken.cod\" X; using \"std:exceptions\" IOException; using \"./Missing.cod\" Y; using \"./Last.cod\" Z") where [tree -> W]
     const ref lines = source_lines(source) where [tree -> B]
     const ref project = make Sources { first = null }
     val count <- 0:UInt64

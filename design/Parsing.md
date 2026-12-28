@@ -380,9 +380,12 @@ Only the second acquisition sees the missing initializer between them.
 Both missing-path reports wait for formation. The first absence already
 sets `reported_here` before the second request.
 
-[Discovery](../compiler/Discovery.cod) distinguishes two outcomes at the
-committed request, after routing. The [coordinator](../compiler/Revision.cod)
-supplies an operation for each, keeping grammar state out of the resolver.
+[Discovery](../compiler/Discovery.cod) returns the file route it recorded
+at the committed request, or null for a resource. The
+[coordinator](../compiler/Revision.cod) observes that outcome immediately
+for progress. A conflict and a failed child can both explain an absent
+receiving name after normal lookup. Keep their written requests for
+diagnosis without granting a binding or retaining the resolver's route.
 
 * A final path failure or a provider conflict is local. So is the edge back to a reading ancestor
   in this synchronous traversal. In-progress status alone would not prove
@@ -439,9 +442,8 @@ The caller gives `parse_source` one empty `Resolutions` sequence in D. Recursive
 reads share the acquisition set there, with independent sequences. Save the
 answer at acquisition, including parent access on a successful read.
 A pointer to the changing publication alone could turn an observed cycle
-into a successful selection when that file finishes. Returning a raw status
-to Revision would also make the coordinator interpret resolver failures.
-Instead, `deliver` consumes one answer at the matching path offset when
+into a successful selection when that file finishes. Discovery still owns
+the lookup diagnostic. Its `deliver` consumes one answer at the matching path offset when
 formation reaches that request. It reports a local lookup failure, leaves
 a failed provider for the file-top report or lends the observed entries
 and parent access to `select_group`. A complete request can fail while

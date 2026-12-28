@@ -46,6 +46,8 @@ offer a logical path, the request fails at that path. In the prepared
 1:8. The subsequent `pcl` entry can still select its installed sibling
 by relative path. [split_provider](Read.cod) checks the first request
 still has no target and the independent initializer still fails at 3:14.
+The conflict explains the absent receiving name in `export Local`.
+Both selections rename Parsing, so `export Parsing` still fails at 5:8.
 Keep the [older two-definition result](../../design/Packages.md#migrate-the-current-readers)
 as v0.10.0 migration evidence.
 
@@ -1871,11 +1873,12 @@ The [observer](Results.cod) compares two distinct fixture trees.
 * In [Discovery](../../compiler/Discovery.cod), `obtain` and `discover`
   take `here request_file(ref query:const FileRequest in N) -> void`.
   The project driver answers the query with a read or presence check.
-  In `discover`, `invalid()` reports a local lookup decision and
-  `dependency_failed()` signals a completed read with no usable table.
-  [Revision](../../compiler/Revision.cod) supplies these two operations
-  from the [current module's progress](../../design/Parsing.md#keep-progress-for-one-module).
-  Neither operation registers a parser diagnostic.
+  `discover` returns the recorded file route in D, or null for a resource.
+  [Revision](../../compiler/Revision.cod) updates the
+  [current module's progress](../../design/Parsing.md#keep-progress-for-one-module)
+  before the next item. It retains only the written requests in N to
+  explain names lost to a conflict or failed provider. No lookup
+  diagnostic enters the parser history during acquisition.
 * In [Formation](../../compiler/Formation.cod), `form` takes
   `here from_file(ref dest:Bindings in N, ref request:Request in N) -> void`.
   It supplies the receiving bindings and written request. [Revision](../../compiler/Revision.cod)
@@ -4315,7 +4318,7 @@ relative request or replace it with a project copy.
 A current diagnostic limit shows up if a project adds
 `ordering/Scalar.cod` containing `export data Ordering { value:UInt64 }`.
 With `using "ordering" Ordering`, both vocabulary files report the
-builtin conflict at 4:8. Missing export, default and knowhow names
+builtin conflict at 4:8. Missing default and knowhow names
 can still cascade from those refusals. A separate `val later <- ;`
 on the next line still reports its own missing initializer at 2:14.
 
