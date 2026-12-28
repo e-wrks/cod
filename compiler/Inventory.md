@@ -2,7 +2,7 @@
 
 [Parsing decisions](../design/Parsing.md) · [Project client](../examples/projects/README.md) · [Independent seed builds](../examples/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
 
-[Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits) · [Integrated reads](#integrated-reader-after-list-recovery)
+[Reader survey for CoD v0.11.0](#reader-survey-for-cod-v0110) · [Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits) · [Integrated reads](#integrated-reader-after-list-recovery)
 
 ## What a successful read means
 
@@ -1566,9 +1566,149 @@ its own. Formation has no file provider or acquisition set.
 that `form` consumed all the file answers. The shared [prefix check](formation/Requests.cod)
 keeps every `std:` request in Formation.
 
+## Reader survey for CoD v0.11.0
+
+Can an author open the compiler, follow a dependency, break a selection
+and then inspect the earlier read after repair? The shared reader can
+still show the entry tree and navigate to the child's text. It cannot
+yet return the child's grouped tree after the request has ended.
+
+### Separate source reads from publication
+
+The [5f3e534 survey](https://github.com/e-wrks/cod/tree/5f3e534000c6a6e3c11829dec3674995c64202d0)
+and a fresh [a036cc7 archive](https://github.com/e-wrks/cod/tree/a036cc7cc8788998c9155ac012d237beb040ff2f)
+have identical compiler, bundled and example sources. Each used its
+own independently built Lean 4.37.1 seed (executable SHA-256 prefixes
+`a14a62f4` and `14025909` respectively). The observations and rendered
+messages matched byte for byte.
+
+| Input set | Files | Source bytes | Clean outlines | Clean as project entries |
+| --- | ---: | ---: | ---: | ---: |
+| All compiler sources, including [Identities](Identities.cod) | 54 | 782,012 | 54 | 54 |
+| All example `__main__.cod` entries, including nested entries | 41 | 149,979 | 41 | 41 |
+| Other modules matching `examples/*/*.cod` | 63 | 738,284 | 63 | 63 |
+| All sources below `bundled/` | 67 | 295,926 | 67 | 63 |
+
+Each outline used [read_bytes](Files.cod), the CoD line index and a
+fresh pcl run for [read_outline](Parser.cod). A clean outline required
+success at the source size with an empty finished bundle. Separately,
+each `read_project` used a fresh 32-bit tree, the repository root and
+`bundled`. All 225 entries reached a checked end of input. Clean means
+the call succeeded, the revision passed `parsed_cleanly` and the
+message buffer stayed empty.
+
+A third caller selected `DeliberatelyAbsent` once per installed module
+from a separate project entry, for example
+`using "pcl/Rules.cod" DeliberatelyAbsent` or `using "pcl" DeliberatelyAbsent`
+for a namespace. Each of the 67 reads completed and failed solely at
+that selection with “published name”. This exercises access to the
+provider's publication. It does not enumerate its exports or execute
+its implementation.
+
+The four project-entry failures are reproducible by passing the literal
+`bundled/…` path to `read_project`. All four outlines were clean.
+
+| Project entry | Findings | First cause and consequence |
+| --- | ---: | --- |
+| [cod/operators](../bundled/cod/operators/__modu__.cod) | 10 | At 2:18 the fixity for `(+)` needs a local family. The project copy has none of the ten intrinsic catalog families. |
+| [containers/interfaces](../bundled/containers/interfaces/__modu__.cod) | 9 | At 13:6 `data String <: Hashable` requires a local or imported plain product. The same applies to UInt32 and UInt64. Their receiver and export checks also fail. |
+| [string/Output.cod](../bundled/string/Output.cod) | 10 | At 24:6 `data UInt64 <: DisplayRenderable` has no such product. String, both DiagnosticRenderable declarations, exports and receivers also fail. |
+| [string](../bundled/string/__modu__.cod) | 13 | Relative `./Output.cod` reaches that same project-side failure. The entry reports the failed dependency, lacks the required String import for `Iterable[Rune]` at 12:6 and rejects the receiver at 23:20. |
+
+Keep these controls when replacing the current [source roles](Project.cod).
+A project filename grants no intrinsic authority. The installed-side
+exceptions for rendering, Hashable and String traversal in
+[formation](Formation.cod) are **implementation limits**. Under CoD v0.11.0
+[Intrinsic dependencies](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-dependencies)
+a privileged mechanism must be builtin. A replaceable default must use
+operations available to other packages too. The [two-root reader](../design/Packages.md#migrate-the-current-readers)
+rejects competing providers at committed requests. It does not resolve a
+complete package inventory or activate replacements.
+
+### Follow a damaged compiler dependency
+
+Use the [three prepared roots](../examples/projects/prepare.sh) with
+`compiler/Project.cod` as entry. The edited roots each add a local
+Grammar in TokenReader and Selections. Damage changes three uses of
+`@reject` in TokenReader to private `@active`. Repair restores just those
+uses. Each read retained 84 distinct texts with lines and 417 file
+requests. Original and repair had 417 available routes and no errors.
+The damaged read had 317 available and 100 failed routes.
+
+The damaged report had 40 errors in 38 files. Three denials at 21:17,
+65:25 and 68:21 in [TokenReader](TokenReader.cod) link to
+[Parsing](../bundled/pcl/Parsing.cod) at 33:10. One definition-side
+session error links back to all three uses. The provider stays usable.
+The other 36 errors each give one dependency path. The entry's path
+runs through Revision and Parser to TokenReader. The visitor saw the
+same routes, locations and messages with the 8beae65 and a036cc7
+readers. [Retaining child syntax](../design/CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
+is a separate obligation.
+
+### Cost with three results live
+
+Each sequence kept the original, damaged and repaired trees (32, 64
+and 32 bits) and their three message buffers. After repair the caller
+checked all three entry revisions for completion and the respective
+clean, failed and clean results. Each sequence released all tracked
+backing. The table compares the same work within each row using
+[8beae65](https://github.com/e-wrks/cod/tree/8beae65b068b342fbcc4ea76e53d8ca35a14298f)
+(`ddedc134`) and a036cc7 (`14025909`). Both used the same CoD reader
+sources with different seed translations.
+
+| Input snapshot | Read | Bytes read | CPU ms 8beae65 / a036cc7 | Peak bytes | Live after call |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 5f3e534 | Original | 968,835 | 187.113 / 169.197 | 4,511,738 | 1,358,780 |
+| 5f3e534 | Damaged | 968,966 | 182.946 / 167.545 | 5,643,575 | 2,866,428 |
+| 5f3e534 | Repaired | 968,966 | 183.705 / 169.004 | 7,378,310 | 4,225,192 |
+| [839b0a5](https://github.com/e-wrks/cod/tree/839b0a589d1802f4def1a0692bf4dc408bfdd769) | Original | 944,509 | 183.992 / 175.217 | 4,469,322 | 1,241,348 |
+| 839b0a5 | Damaged | 944,640 | 178.327 / 175.075 | 5,483,639 | 2,578,460 |
+| 839b0a5 | Repaired | 944,640 | 184.986 / 174.947 | 7,047,926 | 3,819,792 |
+
+Linux x86-64, GCC 14.2, `-O1`. Mean process CPU time over five
+sequences by `clock()` around each `read_project`, including file reads
+and reporting. There were 97 open attempts per read on 5f3e534 and
+96 on the older inputs, each with 84 successful opens and 84 bodies
+read. The two translations agreed on peak and retained bytes in every
+row. Counts track requested backing sizes at generated reallocations
+and frees, including prior live results. They exclude stack, allocator
+overhead and native file internals. They cannot establish process RSS
+or a speed comparison with a hand-written implementation.
+
+### Released forms beyond the earlier survey
+
+- [Direct initialization](../examples/projects/README.md#read-a-direct-bits-installation)
+  retains the block or constructor arguments. In `effect init::@s <- value`,
+  `init` names the cap. The Progress client also executes the two
+  installation forms through the seed.
+- [Borrowed nested regions](../examples/projects/README.md#retain-a-borrowed-region-field)
+  retain the target qualifier, declaration, existing child or transfer,
+  and both field policies in `assemble`. A complete qualified field path
+  ending at a comma or close gets an unqualified-name diagnostic and
+  remains a rejected path. A semicolon or incomplete path can still
+  terminate collection. This covers source structure, leaving placement,
+  policy checking and region transfer execution open.
+- [Reference identity](../examples/projects/README.md#recognize-a-saved-diagnosis)
+  groups at 1200 and preserves both words in `is not`. The [bundle visitor](../examples/bundles/Review.cod)
+  distinguishes two separately registered snapshots with identical
+  contents. Seed execution here needs nonempty records of the same
+  nominal type with a proven common owner.
+- The [builtin catalog](../bundled/cod/lang/__modu__.cod) declares Iterable
+  and UUID. [RequestId](../examples/projects/types/RequestId.cod) reads
+  through the ordinary uuid defaults. [Issued](../examples/projects/types/Issued.cod)
+  executes named and positional construction through the builtin,
+  TypeId conversions and a reordered product pattern. The five compiler
+  brands do not yet assign stable keys to declarations. Full native
+  execution of the uuid library and general checking of iteration
+  remain open.
+
+These are observations of the shared source API and individual seed
+clients. The production commands still need to reject a failed read
+before launch or publication.
+
 ## Released syntax and current limits
 
-The baseline is [CoD v0.8.8 Source](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md). This table describes exercised forms. Each row leaves further language work, including checks after syntax.
+The earlier baseline is [CoD v0.8.8 Source](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md). This table describes exercised forms. Each row leaves further language work, including checks after syntax.
 
 | Area | What the reader retains | Boundaries |
 | --- | --- | --- |
