@@ -1147,6 +1147,17 @@ keeps its own qualification outside that chain. A missing symbol at the
 member delimiter leaves the member end at the written end of `::`
 and the empty suffix at the delimiter after trivia.
 
+After a failed named cap selection or qualification, [Formation](Formation.cod)
+retains the use and definition spans for a single known private requirement.
+The declaring layer supplies the package, path and original head through
+[aliases](../examples/projects/writers/Grammar.cod), inheritance and inclusion.
+An unknown name or competing private declarations supply no target.
+See CoD v0.10.0 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#declaration-identities)
+and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-cap-members).
+The receiving [revision](Revision.cod) retains this evidence on failure.
+Retaining the corresponding provider text and reporting reciprocal errors
+in [project reads](Project.cod) remain separate steps.
+
 In [`M::(>>=)(x,k)`](../examples/projects/types/QualifiedOperator.cod)
 the `QualifiedName` ends just after the closing parenthesis of `(>>=)`.
 The `OperatorCall` qualification retains `M`, `::` and the inner `>>=`

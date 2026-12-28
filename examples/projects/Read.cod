@@ -9,6 +9,8 @@ using "string/Builder.cod" StringBuilder
 using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project }
 
 # The file and syntax observers below also inspect individual compiler stages.
+using "compiler/Formation.cod" { DeniedAccess, Package }
+using "compiler/Spelling.cod" named
 using "compiler/Files.cod" read_file
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan }
@@ -85,6 +87,41 @@ export proc in_roots(root:const String in R, entry:const String in T, libraries:
     ok:bool, expected:const String in E) -> void ∀[const owner R, const owner T, const owner B, const owner E] {
     own region tree:SyntaxTree <- new_tree(32)
     try { observe(root, entry, libraries, ok, expected, tree.root) } catch (failure:const IOException) { assert false }
+}
+
+# The selection fails before P can become a binding. Both spellings
+# still lead to the private declaration behind Grammar.
+func check_private(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            ptr cursor:const DeniedAccess in N = rev.denied
+            val selection <- false
+            val use <- false
+            while (true) {
+                case cursor of {
+                    null -> { assert selection && use; return };
+                    ref denial:const DeniedAccess in N -> {
+                        assert named(rev.source, denial.site.first, denial.site.past, "@active")
+                        if (denial.site.first == 37:ByteOffset) { assert !selection; selection <- true }
+                        else { assert denial.site.first == 90:ByteOffset && !use; use <- true }
+                        assert denial.package == (Bundled:Package)
+                        assert named(denial.path, 0:ByteOffset, denial.path.size, "pcl/Parsing.cod")
+                        assert named(denial.head, 0:ByteOffset, denial.head.size, "Parsing")
+                        assert denial.declaration.first == 1218:ByteOffset && denial.declaration.past == 1225:ByteOffset
+                        cursor = denial.prior
+                    }
+                }
+            }
+        }
+    }
+}
+
+export proc private_sites(expected:const String in E) -> void ∀[const owner E] {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "Private.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_private(tree.root)
 }
 
 proc unavailable() -> void throws IOException {
@@ -1138,7 +1175,7 @@ export proc regional_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
-        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool\ndata Document ptr revision:const Revision\nregion SyntaxTree ref root:Document\n")
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 complete:bool ptr denied:const DeniedAccess\ndata Document ptr revision:const Revision\nregion SyntaxTree ref root:Document\n")
     compiler_routines(retained.root, 8, 0, 1,
         "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P owner D const owner T\nparse_unit\n")
 

@@ -3017,6 +3017,10 @@ as a procedure. The report at line 2, byte column 13 identifies
 Removing the member list leaves the mark without a bound export name.
 [Private.cod](writers/Private.cod) cannot select `@active` through
 `Grammar` or read `P :: @active`. Both findings name the defining cap.
+After the run, [private_sites](Read.cod) checks both written names
+against their own revision. Each denial records the name span of
+`Parsing::@active` in [Parsing.cod](../../bundled/pcl/Parsing.cod).
+The failed selection still leaves `P` unbound.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
