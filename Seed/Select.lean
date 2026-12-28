@@ -640,6 +640,27 @@ private def payloadType : PayloadTarget → Layout
   | .record shape => .record shape
   | .array id shape => .array id shape
 
+/-- A flat product has no tag. The written head checks the nominal
+    identity, then each val receives a field of the prepared subject. -/
+private def bindProduct (view : View X) (env : Env) (subject : CaseSubject) (head : Token)
+    (bindings : List PayloadBinding) : Build Env := do
+  let .type (.record shape) _ ← ofExcept (resolve view head)
+    | throw (head.error "expected a product type")
+  let saved ← match subject with
+    | .value v => pure v
+    | .stored base => readProduct base head
+  let .product _ fields _ := saved.kind | throw (head.error "expected a bits product")
+  unless shape.flatProduct? == some saved.kind do throw (head.error "wrong product type")
+  if bindings.isEmpty then throw (head.error "expected a product field pattern")
+  let mut scope := env
+  for binding in bindings do
+    let .value dest label := binding | throw (head.error "expected a value binding")
+    let some (field, index) := fields.zipIdx.find? (·.1.name == label.text)
+      | throw (label.error "unknown product field")
+    let id ← fresh fun i => .project i saved index field.kind
+    scope ← bindVal scope dest ⟨field.kind, .temporary id⟩
+  return scope
+
 /-- Bind only inside the selected alternative. A fixed readonly payload
     cannot supply a writable loan even when the subject is writable. -/
 private def bindPayload (env : Env) (subject : CaseSubject) (ctor : Token) (fact : Fact)
@@ -2618,6 +2639,14 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.branch cond yes no)
     | .cases site subject arms =>
       let input ← caseSubject view env subject
+      if input matches .value ⟨.product .., _⟩ | .stored { layout := .record _, .. } then
+        let [(head, bindings, none, body)] := arms
+          | throw (site.error "seed expects one unguarded product arm")
+        let (_, steps) ← nested do
+          let scope ← bindProduct view env input head bindings
+          commands view scope body result
+        for step in steps do emit step
+        continue
       let domain ← match input with
         | .value ⟨.enumeration link, _⟩ => pure (some (← enumLabels view site link))
         | .value ⟨.sum _, _⟩ | .stored { layout := .storedSum _, .. } => pure none
