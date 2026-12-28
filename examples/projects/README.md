@@ -2048,6 +2048,10 @@ publishes 20. The helper’s edit to a separate product survives both paths.
 See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
 and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 
+[Flags.cod](writers/Flags.cod) runs the [scalar field loan](../../design/LeanSeed.md#lend-a-scalar-field-before-a-later-argument-grows-its-owner)
+with two region widths. A later argument grows the owner before the
+nested callbacks set the flag and write 35 to the original word.
+
 ## Keep the invocation mode on a symbol call
 
 [Quote.cod](writers/Quote.cod) binds three values and returns the

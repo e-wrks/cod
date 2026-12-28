@@ -323,19 +323,18 @@ structure ConstrainedView where
 /-- An ordinary scalar loan can name automatic or managed storage.
     Brands and enums keep their nominal type across capture and forwarding. -/
 inductive LentSlot where
-  | word (brand : Option Link)
+  | word (brand : Option Link) (writable : Bool)
   | boolean (writable : Bool)
   | enumeration (link : Link) (writable : Bool)
   deriving Inhabited
 
 def LentSlot.valueType : LentSlot → ValueType
-  | .word brand => .wordOf brand
+  | .word brand _ => .wordOf brand
   | .boolean _ => .boolean
   | .enumeration link _ => .enumeration link
 
 def LentSlot.writable : LentSlot → Bool
-  | .word _ => true
-  | .boolean w | .enumeration _ w => w
+  | .word _ w | .boolean w | .enumeration _ w => w
 
 inductive Formal where
   | pointer (target : Target) (owner : String) (fixed writable : Bool)
@@ -689,7 +688,7 @@ inductive Backing where
   deriving Inhabited
 
 inductive Slot where
-  | managed (index : Nat) (kind : LentSlot)
+  | managed (index : Nat) (owner : Owner) (kind : LentSlot)
   | scoped (index region : Nat)
   | localVal (index : Nat) (storage : Backing)
   | captured (index : Nat) (kind : SlotKind) (owner : Owner)
@@ -698,12 +697,12 @@ inductive Slot where
 
 def Slot.owner : Slot → Owner
   | .scoped _ region => .scope region
-  | .captured _ _ owner => owner
+  | .captured _ _ owner | .managed _ owner _ => owner
   | .forwarded _ binder _ => .parameter binder
-  | .managed .. | .localVal .. => .frame
+  | .localVal .. => .frame
 
 def Slot.writable : Slot → Bool
-  | .forwarded _ _ kind | .managed _ kind | .captured _ (.lent kind) _ => kind.writable
+  | .forwarded _ _ kind | .managed _ _ kind | .captured _ (.lent kind) _ => kind.writable
   | _ => true
 
 inductive Callback where
