@@ -1,8 +1,8 @@
 using "cod/lang" Reuse;
-using "./../Store.cod" KeyedStore;
+using "containers/Store.cod" KeyedStore;
 export KeyedStore;
 using "containers/interfaces" sorted_set;
-using "./../TreeIndex.cod" {TreeIndex, TreeNode, lookup_tree, update_tree, remove_tree,
+using "containers/TreeIndex.cod" {TreeIndex, TreeNode, lookup_tree, update_tree, remove_tree,
     tree_length, first_tree_node, next_tree_node, first_readonly_tree_node, next_readonly_tree_node};
 
 
