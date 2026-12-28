@@ -249,9 +249,14 @@ itself has no local `Reader` binding from `export from`.
 
 See CoD v0.8.8 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#visibility-and-family-identity).
 The seed marks the method family by receiver identity and name.
-It currently accepts one head per lexical method and requires the
-definition in the receiver's own module. The production reader checks
-the selection and receiver syntax. The seed exercises the actual calls.
+The one-input `squares` forwards the element and an observer that always
+answers false to the two-input method. For these fixed, required inputs
+the seed can distinguish the heads by the number of written arguments.
+At equal counts it can distinguish a `here` callback from a Rune or a
+String loan, as in `commas`. It checks the selected signature including
+the receiver and keeps every visible sibling for supply checking.
+Definitions still belong in the receiver's own module in the seed.
+The production reader checks selection and receiver syntax.
 
 ## Follow the defining type
 
@@ -4450,8 +4455,9 @@ return r.squares() {{
 }}
 ```
 
-The rule owns both brackets. It passes `"]"` and `RequireFirst` to
-`Reader.commas`. Once a caller enters this rule, the element reader
+The rule owns both brackets. It passes a closing token observer and
+`RequireFirst` to `Reader.commas`. The ordinary one-input form requires
+the written `]`. Once a caller enters this rule, the element reader
 sees even an immediate close. The earlier decision about whether a
 `where` starts a clause stays with the call reader.
 For example, `Box[]` in a type requires an argument.

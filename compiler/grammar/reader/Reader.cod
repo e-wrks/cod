@@ -159,10 +159,15 @@ export proc Reader[I,P,L].commas(here element() -> void,
 # Save the written end before advancing over trivia.
 export proc Reader[I,P,L].squares(here element() -> void)
     -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    return self.squares(element, () => {{ return false }})
+}
+
+export proc Reader[I,P,L].squares(here element() -> void, here outside() -> bool)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     val first <- self.expect("[").first
-    self.commas(element, "]", RequireFirst:FirstItem)
-    val past <- self.expect("]").past
-    return make ByteSpan { first <- first; past <- past }
+    self.commas(element, () => {{ return self.at("]") || outside() }}, RequireFirst:FirstItem)
+    val end <- if (!self.at("]") && outside()) { self.missing_token("]") } else { self.expect("]") }
+    return make ByteSpan { first <- first; past <- end.past }
 }
 
 export proc Reader[I,P,L].round(here element() -> void)
