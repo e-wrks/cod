@@ -3,4 +3,6 @@ export func pick(x:E) -> E forall [,, (val) E, I,, Eq[I],] { return x }
 proc next() -> T ∀[(ptr) # 界
     ,, I, const owner # 界
 ] { return 7 }
+func empty() -> T forall [ # 界
+] { return 19 }
 proc later() -> T { val x <- ; return 42 }

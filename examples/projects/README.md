@@ -4734,8 +4734,7 @@ The first written binder is still `(val) E`. A real T in
 `[T,, (val) E]` would prevent a mode group there. The [project
 reader](Read.cod) checks the retained demand `Eq[I]` against the
 selected [Eq](../../bundled/cod/operators/Vocabulary.cod), the
-return of x, the next routine's initializer finding and its return
-of 42. The damaged source cannot publish `pick`.
+return of x, the initializer finding in `later` and its return of 42. The damaged source cannot publish `pick`.
 
 In the same file, `next` has a closed `(ptr)` group and a written
 `const owner`. Each lacks its name. The [binder](../../compiler/Syntax.cod)
@@ -4746,9 +4745,18 @@ finding. The second comma at 4:6 has a separate `MissingBinder`.
 The written mode group still occupies the first position. A second
 mode group there would fail even with the first name missing.
 
-This recovery requires a complete prefix. In
+Recovery of a missing name requires a complete prefix. In
 `[const owner, owner, bits, cap, view]` only the first entry needs a
 name. The other four words remain ordinary names.
+
+In `empty`, the first significant token after `[` is `]`. The
+[declaration clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
+must have an item. To declare no binders or requirements, omit the
+clause. The reader reports “declaration binder” at the close and keeps
+one zero-width `MissingBinder` there, followed by the body returning 19.
+In `forall[,]` that gap sits at the comma instead. In `forall[T,]` the
+list has one written binder and no gap. In both cases pcl observes
+the close after the separator without requesting another binder.
 
 See CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 and [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).

@@ -119,8 +119,12 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
     ptr modes:const ModeChoices in N = null
     val mode_routine <- site == (ModeRoutineClause:BinderSite)
     val routine <- mode_routine || site == (RoutineClause:BinderSite)
+    # RequireFirst calls us at ] only for an empty clause. A trailing
+    # comma leaves the close with squares without starting another item.
     if ((routine || symbol || site == (ViewHead:BinderSite)) && kind == (TypeParameter:BinderKind) &&
-        r.at(",")) { kind <- MissingBinder:BinderKind }
+        (r.at(",") || (routine && r.at("]")))) {
+        kind <- MissingBinder:BinderKind
+    }
     val signature <- routine || site == (OperationClause:BinderSite)
     if (signature && kind == (TypeParameter:BinderKind) &&
         (r.at("view") || r.at("bits") || r.at("cap")) &&
