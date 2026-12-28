@@ -4,6 +4,11 @@ default {}
 using "cod/operators" { (==), (+) }
 
 data Row { n:UInt64 }
+region Store { ref root:Row }
+
+func fresh(width:UInt64) -> own region :Store {
+    return make region(width -> ptr_bits) { root = make Row { n <- 20 } }
+}
 
 func increment(ref n:UInt64 in O) -> void ∀[owner O] {
     const ref row = make Row in O { n <- n }
@@ -27,6 +32,9 @@ func choose() -> val Choice { return make Some { n <- 20 } }
 func run(here body() -> void) -> void { body() }
 
 export proc check_scoped() -> void {
+    own region store:Store <- fresh(32)
+    run() {{ run() { take(empty(store.root.n)) } }}
+    assert store.root.n == 21
     run() {{ take(null in here) }}
     {{ run() { run() { take(null in here) } } }}
     run() {{

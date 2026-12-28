@@ -2080,7 +2080,9 @@ scope the only word comes from a case arm inside the inner callback.
 Each write reaches the original slot. Two calls to `take(null in here)`
 need backing without any scalar local. The first uses the full callback's
 own scope. The second reaches the surrounding full block through two
-grouping callbacks.
+grouping callbacks. The call on `store.root.n` also returns a null
+pointer to `take`. The inner callback needs the regional controller for
+that allocation as well as the captured root for the increment to 21.
 
 [CheckReference.cod](writers/CheckReference.cod) installs a
 [scalar reference](../../design/LeanSeed.md#rebind-a-scalar-reference-in-a-cap)

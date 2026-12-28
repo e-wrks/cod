@@ -108,6 +108,10 @@ already visible but the following initializer has yet to fail. At B that
 failure is the sole registration. After formation the ordered bundle has
 A, the initializer, B and the terminal rejection on the unmatched close.
 The cursor stays at byte 49. Only the first three are registrations.
+The document, source and line index belong to `tree`. The diagnostic
+visitor checks the last expectation in the separate `run` region.
+Both use [the owning declaration](../../design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope)
+to name the actual owner.
 
 `entry_outcome` receives the bundle from
 `run.session.finish_diagnostics(run.issue)`. Only the readonly result
