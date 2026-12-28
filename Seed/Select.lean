@@ -1909,24 +1909,25 @@ private partial def runConstructor (view : View X) (env : Env) (ty : Token) (des
 private partial def makeByCtor (view : View X) (env : Env) (ty : Token)
     (args : List (Expr × Option Token)) (placement : Option Token) : Build Loan := do
   let owner := (← placement.mapM placementOwner).getD .frame
-  if ty.text == "String" then
+  let (layout, surface) ← ofExcept (concreteType (lookup view) ty)
+  match layout with
+  | .text =>
     let [(source, none)] := args | throw (ty.error "expected a text input")
     let storage ← backing (placement.getD ty) owner
     let piece ← textPiece view env source
     let id ← fresh fun i => .freeze i ty.site storage piece
     return ⟨.text, owner, false, .temporary id⟩
-  match ← ofExcept (resolve view ty) with
-  | .type (.record shape) surface =>
+  | .record shape =>
     let some ctor := surface.ctor | throw (ty.error "no visible product constructor")
     let dest ← reserveRecord ty shape owner
     runConstructor view env ty dest ctor args
     return dest
-  | .type (layout@(.builder ..)) _ =>
+  | .builder .. =>
     unless args.isEmpty do throw (ty.error "expected empty builder construction")
     let storage ← backing (placement.getD ty) owner
     let id ← fresh fun i => .builder i ty.site storage
     return ⟨layout, owner, true, .temporary id⟩
-  | .type (layout@(.array _ shape)) _ =>
+  | .array _ shape =>
     let [(size, none), (fill, none)] := args | throw (ty.error "expected array size and fill")
     let count ← value view env size (some shape.indexType)
     let init ← fillCells view env shape.element fill

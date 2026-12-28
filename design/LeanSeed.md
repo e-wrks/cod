@@ -76,7 +76,11 @@ and `local`. Looking up an arm name at the call would expose a private
 rename. Preparing in parameter order would reverse the two calls.
 
 [Formation](../Seed/Form.lean) puts the checked signature and labels on
-the nominal type. Local synonyms share the constructor. Its private
+the nominal type. Local synonyms share the constructor. A synonym named
+`String` still selects the product. Checking the spelling first accepted
+`make String("wrong")` for a product expecting a UInt64. Resolve the
+type at construction and at a loan of that type, including a fixed view
+component. Only an absent binding falls back to intrinsic String. The private
 link stays in the defining body environment, even when a parent can name
 the product. [Selection](../Seed/Select.lean) appends the reserved loan
 after the written arguments. The arm has no source binding or allocation

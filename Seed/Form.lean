@@ -82,13 +82,12 @@ private def viewComponent (types : Bindings) (roles : List Token) (field : ViewF
     return (slot.text, .bits kind)
   | .fixed target =>
     unless roles.any (·.text == target.owner.text) do throw (target.owner.error "undeclared view owner")
-    let ty ← if target.ty.text == "String" && target.arguments.isEmpty then do
-        if target.writable then throw (target.ty.error "expected a readonly String")
-        pure Layout.text
-      else do
-        let ty ← resolveType (fun key => types.lookup key) target.ty target.arguments
-        unless ty.target?.isSome do throw (target.ty.error "expected a record or array component")
-        pure ty
+    let find := fun key => types.lookup key
+    let ty ← if target.arguments.isEmpty then Prod.fst <$> concreteType find target.ty
+      else resolveType find target.ty target.arguments
+    if ty matches .text then
+      if target.writable then throw (target.ty.error "expected a readonly String")
+    else unless ty.target?.isSome do throw (target.ty.error "expected a record or array component")
     return (target.name.text, .fixed ⟨ty, target.owner.text, target.writable⟩)
 
 private def hasViewTarget (shape : LexicalRecord) (role : String) (writable := false) : Bool :=
@@ -187,10 +186,10 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType) :
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
     if explicitRef && w && t.text == "UInt64" then return .scalarSlot (← owner o) (.word none)
     if t.text == "bool" then return .scalarSlot (← owner o) (.boolean w)
-    if t.text == "String" then
+    let (target, _) ← concreteType (fun key => types.lookup key) t
+    if target matches .text then
       if w then throw (t.error "expected a readonly String")
       return .borrow .text (← owner o) false
-    let target ← layout types t
     if let .enumeration id _ := target then
       if explicitRef then return .scalarSlot (← owner o) (.enumeration id w)
     if let .brand id := target then
