@@ -132,7 +132,7 @@ second column keep their helpers private.
 | Namespace | Work that belongs together | Interface to the next caller |
 | --- | --- | --- |
 | `grammar/reader` | `Reader.cod` borrows the current lexical state and implements token and list operations | A reader and its operations over the existing lexer and pcl |
-| `grammar/heads` | `Heads.cod` makes contextual witnesses on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
+| `grammar/heads` | `Heads.cod` probes contextual words and delimiters. `Names.cod` recognizes name forms on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
 | `grammar/types` | [Summaries.cod](../compiler/grammar/types/Summaries.cod) reads function types and summary terms. [Applications.cod](../compiler/grammar/types/Applications.cod) reads flat and nested type arguments and recognizes a forwarded name | Located application, function type and clause readers for targets, signatures and Parser |
 | `grammar/targets` | [Targets.cod](../compiler/grammar/targets/Targets.cod) reads named types, using the heads, reader and types entries | `TypeSite`, `named_type` and `plain_type_use` for signatures and bindings, plus `bare_type` for defaults and delayed contract checks |
 | `grammar/binders/knowhow` | [Names.cod](../compiler/grammar/binders/knowhow/Names.cod) reads one or two names using reader and TokenReader | Start and finish a head separately or read a complete name list for a demand or relation |
@@ -196,7 +196,11 @@ target name stay private. The entry also supplies `symbol_after`,
 `callable_symbol`, `SymbolStart`, `symbol_start` and `symbol_definition`.
 Only the leaf sees `borrowed_clause`. The declaration and selector can
 recognize the same symbol head without calling the committed reader.
-Do not send either consumer through `compiler/grammar`. Use a module doclet and
+[Names.cod](../compiler/grammar/heads/Names.cod) shares the probes for
+qualified calls, owned rules, actions and symbol uses. Only this leaf
+needs `Families.operator_call` to recognize a qualified operator call.
+Families depends on Lexer and TokenReader and has no dependency on heads.
+Keep the selection and declaration paths independent of `compiler/grammar`. Use a module doclet and
 an intentional default group at each interface. Availability through
 an internal namespace does not add a name to `"compiler"`.
 

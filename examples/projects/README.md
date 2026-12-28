@@ -3146,8 +3146,10 @@ The reader entry loses its selection, including the
 [leading doclet reader](../../compiler/grammar/reader/Reader.cod),
 `reject_span` and `default_mark`.
 Each publication mark lacks a
-binding. The grammar entry cannot forward the names. The heads entry
-also loses its selection. All its publication marks lack a binding.
+binding. The grammar entry cannot forward the names. In heads, [Heads.cod](../../compiler/grammar/heads/Heads.cod) loses
+TokenReader and [Names.cod](../../compiler/grammar/heads/Names.cod)
+loses both TokenReader and Families. The heads entry loses both
+selections. All its publication marks lack a binding.
 [Summaries](../../compiler/grammar/types/Summaries.cod) and
 [Applications](../../compiler/grammar/types/Applications.cod) each need
 TokenReader, heads and the reader entry. All three requests fail in each

@@ -1,0 +1,91 @@
+"""Distinguish local bindings, qualified calls, rules and symbol uses without consuming the head."""
+default {}
+
+using "pcl" SourceBytes
+using "./../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./../../TokenReader.cod" { new_lexeme, identifier }
+using "./../../Families.cod" operator_call
+using "cod/operators" (==)
+using "bytes" ByteOffset
+
+enum ActionHead:UInt8 { NoAction, PlainAction, PlacedAction }
+
+# A cap assertion has the plain head M::action x =. For an unqualified
+# binding an explicit owner precedes = and applies to the whole operand.
+func action_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> ActionHead ∀[const owner I, const owner L] {
+    if (!spells(source, token, "action")) return NoAction:ActionHead
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next)) return NoAction:ActionHead
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "=")) return PlainAction:ActionHead
+    if (!spells(source, next, "in")) return NoAction:ActionHead
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return NoAction:ActionHead
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "=")) return PlacedAction:ActionHead
+    return NoAction:ActionHead
+}
+
+enum NameForm:UInt8 { Neither, Dotted, SymbolUse, CallHead, LocalAction, LocalFunction, FunctionRule, ProcedureRule }
+
+func owned_rule(form:NameForm) -> bool {
+    return form == (FunctionRule:NameForm) || form == (ProcedureRule:NameForm)
+}
+
+# A declaration needs the name between functor and (. Check :: first
+# because the cap itself can be named functor.
+func name_form(source:const SourceBytes in I, token:const Lexeme in L)
+    -> NameForm ∀[const owner I, const owner L] {
+    if (!identifier(source, token)) return Neither:NameForm
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (spells(source, next, ".")) return Dotted:NameForm
+    val qualified <- spells(source, next, "::")
+    if (qualified) {
+        scan(source, next.past, source.size, next)
+        if (next.kind == (SymbolName:TokenKind)) return SymbolUse:NameForm
+        if (spells(source, next, "(")) {
+            scan(source, next.past, source.size, next)
+            if (operator_call(source, next)) return CallHead:NameForm
+            return Neither:NameForm
+        }
+        if (action_head(source, next) == (PlainAction:ActionHead)) return LocalAction:NameForm
+        if (!identifier(source, next)) return Neither:NameForm
+        val keyword <- spells(source, next, "functor")
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "(")) return CallHead:NameForm
+        if (!keyword) return Neither:NameForm
+    } else {
+        if (spells(source, token, "func") && identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, "=")) return LocalFunction:NameForm
+            return Neither:NameForm
+        }
+        if (!spells(source, token, "functor")) return Neither:NameForm
+    }
+    if (!identifier(source, next)) return Neither:NameForm
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "(")) return Neither:NameForm
+    if (qualified) return ProcedureRule:NameForm
+    return FunctionRule:NameForm
+}
+
+func following_symbol(source:const SourceBytes in I, after:ByteOffset, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, after, source.size, next)
+    if (identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "::")) return false
+        scan(source, next.past, source.size, next)
+    }
+    return next.kind == (SymbolName:TokenKind)
+}
+
+func behavior_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "behave")) return false
+    const ref next = new_lexeme() where [here -> L]
+    return following_symbol(source, token.past, next)
+}

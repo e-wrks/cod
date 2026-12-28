@@ -2,6 +2,7 @@
 default {}
 
 using "./Heads.cod" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows, borrow_target_follows, cap_owner_boundary, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition }
+using "./Names.cod" { ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }
 export followed_by_name
 export quantifier
 export owner_clause_start
@@ -23,3 +24,10 @@ export callable_symbol
 export SymbolStart
 export symbol_start
 export symbol_definition
+export ActionHead
+export action_head
+export NameForm
+export name_form
+export owned_rule
+export following_symbol
+export behavior_head
