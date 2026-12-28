@@ -3566,6 +3566,21 @@ alias carries the combined view. The source world stays unchanged. Parent
 keys include the original package, filename, name and any supported
 argument. An import grant stays on the spelling that received it.
 
+In the [prepared adapter edit](prepare.sh), ask the same import for
+`InvalidPathComponentReason { EmptyComponen }` and remove the initializer
+of `reason` in `emitRepr`. The author needs the missing enum member
+at 1:96 and the missing initializer at 11:19. The refused import already
+explains why the exception cannot be exported, extended or used to
+declare the method. Repair just the spelling to `EmptyComponent`. Only
+11:19 remains.
+
+The [receiving world](../../design/CoDIR.md#commit-the-selected-group-together)
+retains this evidence for the imported plain product at its receiving
+spelling. It cannot confer an extension right. In particular, a real
+`using` binding still gets its own refusal, and a local synonym retains
+its own checks. See CoD v0.10.0 Modules,
+[A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#a-type-in-the-receiving-module-world).
+
 Here the product is imported. Its [defining file](#keep-constructor-labels-separate-from-arm-names)
 can also contribute a plain abstract parent. Ordering multiple inherited
 parents, identifying methods and checking the implementation remain
