@@ -372,6 +372,34 @@ selected under that spelling supplies its own layout. Renaming the
 builtin word itself and writing a constructor call directly as a value
 argument remain separate seed limits.
 
+The same spelling can denote a different type in a different world.
+Under CoD v0.11.0 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#public-selectors),
+`using "cod/lang" UUID as UInt64` keeps a product. Its ordinary parameter
+cannot accept `42`. In this seed a product result needs `val`. Keep
+the written parameter type through reading, including the implicit
+readonly receiver, and resolve it alongside the result. The final word
+input in a view requirement needs the resolved word type too.
+[Output.cod](../bundled/string/Output.cod) publishes the actual word
+with its display behavior. Both that selection and an unbound intrinsic
+spelling work in [Limit.cod](../examples/display/Limit.cod)'s ordinary
+word positions. This does not extend the seed's specialized callback,
+field or literal forms to general type shadowing.
+
+The [short receiver](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#short-and-explicit-instance-receivers)
+keeps a product loan. For example, import `UUID as UInt64` and select
+the same type as `Packet`. Let `change` set its argument's high word
+to 9 and return true.
+
+```cod
+export const proc UInt64.observe(done:bool) -> void { behave @print(self.high) }
+```
+
+With `ref row = make Packet(3, 7)`, the call
+`row.observe(change(row))` must print 9 just like the explicit
+`(const UInt64 in O)` receiver. Copying the fields while preparing
+`self` would print 3. The actual word renderers still take a word.
+The seed's special scalar `make` syntax remains a separate boundary.
+
 The seed currently supports one function arm on a local, nongeneric
 product with scalar fields and scalar parameters. The body
 initializes each field once by direct transfer. The comparison above
