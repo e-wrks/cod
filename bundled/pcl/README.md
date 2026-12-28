@@ -133,6 +133,10 @@ additional reports and return null. An uncommitted or unrecovered failure
 rejects. As in [choice](#choose-a-reference), ordinary mutations in a
 callback remain the caller's responsibility. [The context client](../../examples/context/README.md#recover-a-committed-item)
 checks the distinction with a pre-existing report and target.
+In the [compiler](../../compiler/Parser.cod), `read_request` owns
+publication. Its synchronizer receives the original offset even when
+the recovery cursor points at a different token. See the
+[retained requests](../../examples/worlds/README.md#recover-a-selection-before-formation).
 
 ## Read a separated list
 

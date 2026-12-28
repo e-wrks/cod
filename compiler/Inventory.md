@@ -304,6 +304,14 @@ On re-entry after a retry in the same source, refresh the token if the
 session cursor moved. Restoring a checkpoint leaves ordinary writes to
 the lexeme and member list intact.
 
+[Parser.cod](Parser.cod) uses the installed
+[`recover_committed`](../bundled/pcl/README.md#recover-a-committed-item)
+for each dependency request. The producer has no link to the unit.
+Only a present result reaches the append and both publication counters.
+The synchronizer uses the original offset to avoid duplicating a malformed
+byte report and resumes at the session's recovery cursor. Failure at
+end of input leaves the earlier requests intact.
+
 In `using "./Base.cod" { E { ..; }, }`, the semicolon interrupts the
 member list. The comma after its close belongs to the enclosing group.
 [Recovery](../examples/worlds/README.md#recover-a-selection-before-formation)

@@ -5,9 +5,9 @@ using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" (==)
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
-    Parsing, during, cut, GrammarMark, with_recovery, end_of_input,
+    Parsing, during, cut, GrammarMark, end_of_input,
 }
-using "pcl/Parsing.cod" { item, combine, described, separated, FirstItem, offset }
+using "pcl/Parsing.cod" { item, recover_committed, combine, described, separated, FirstItem, offset }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
 using "./TokenReader.cod" {
     new_lexeme, look, advance, take, fail_at, reject, require, expect,
@@ -4312,56 +4312,46 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     return true
 }
 
-proc selection(unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, published:bool, ref level:SelectionLevel in R) -> void
-    ∀[owner N, const owner I, owner P, const owner L, const owner R] {
-    if (token.first != run.state.offset) { look(source, run, token) }
-    val identity <- spells(source, token, "symbol")
-    val extend <- spells(source, token, "import")
-    if (published && !extend && !spells(source, token, "from")) { fail_at(run, issue, token.first, "expected import after export") }
-    advance(source, run, token)
-    if (identity) { expect("from", source, run, issue, token) }
-    if (token.kind != (Quoted:TokenKind)) {
-        reject(source, run, issue, token, Label:Expectation, "quoted module path")
+proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in R)
+    -> ref Request in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
+    val identity <- r.at("symbol")
+    val extend <- r.at("import")
+    if (published && !extend && !r.at("from")) { fail_at(r.run, r.issue, r.token.first, "expected import after export") }
+    r.advance()
+    if (identity) { r.expect("from") }
+    if (r.token.kind != (Quoted:TokenKind)) {
+        reject(r.source, r.run, r.issue, r.token, Label:Expectation, "quoted module path")
     }
     const ref list = make Request in N {
-        path <- make ByteSpan { first <- token.first + 1:ByteLength; past <- token.past - 1:ByteLength }
+        path <- make ByteSpan { first <- r.token.first + 1:ByteLength; past <- r.token.past - 1:ByteLength }
         extend <- extend; published <- published; first = null; last = null; next = null; shadow = null
     }
-    advance(source, run, token)
-    if (!identity && spells(source, token, "{")) {
+    r.advance()
+    if (!identity && r.at("{")) {
         level <- OuterSelectors:SelectionLevel
-        advance(source, run, token)
+        r.advance()
         cut()
         combine(() => {{
-            module_wildcard(list, source, run, issue, token)
+            module_wildcard(list, r.source, r.run, r.issue, r.token)
         }}, () => {{
-            comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-                selector(GroupedSelector:SelectorSite, list, source, run, issue, token, level)
+            comma_list(RequireFirst:FirstItem, "}":Rune, r.source, r.run, r.token) {{
+                selector(GroupedSelector:SelectorSite, list, r.source, r.run, r.issue, r.token, level)
             }}
         }})
-        expect("}", source, run, issue, token)
+        r.expect("}")
     } else {
-        if (identity || !omitted(source, token)) {
+        if (identity || !omitted(r.source, r.token)) {
             val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
-            selector(site, list, source, run, issue, token, level)
+            selector(site, list, r.source, r.run, r.issue, r.token, level)
         } else {
             if (publication_only(list)) {
                 cut()
-                reject(source, run, issue, token, Label:Expectation, "explicit public selector")
+                reject(r.source, r.run, r.issue, r.token, Label:Expectation, "explicit public selector")
             }
         }
     }
-
-    # No rejection or enclosing retry can discard this item now.
-    # Restoring a pcl mark would not undo an ordinary link on Unit.
-    case unit.last_selection of {
-        null -> { unit.selections = list };
-        ref last:Request in N -> { last.next = list }
-    }
-    unit.last_selection = list
-    run.state.visible <- (run.state.visible:UInt64 + 1):GrammarMark
-    run.state.published <- run.state.published + 1
+    return list
 }
 
 proc default_entry(group:DefaultGroup in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -5043,9 +5033,9 @@ func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
         spells(source, token, "func") || spells(source, token, "proc")
 }
 
-func report_malformed(run:ParseSession in P, original:const Diagnostic in P, at:ByteOffset)
+func report_malformed(run:ParseSession in P, issue:const Diagnostic in P, at:ByteOffset)
     -> void ∀[owner P] {
-    const ref finding = diagnostic_scratch(original)
+    const ref finding = diagnostic_scratch(issue)
     finding.custom_failure(at, "malformed UTF-8")
     run.register_diagnostic(finding)
 }
@@ -5084,58 +5074,71 @@ func sibling_members(source:const SourceBytes in I, run:ParseSession in P, token
 
 # Synchronize only a committed selection. Leave a following item
 # for its own rule. A quoted token or comment cannot close this group.
-func recover_selection(source:const SourceBytes in I, run:ParseSession in P,
-    original:const Diagnostic in P, token:Lexeme in L, level:SelectionLevel) -> void ∀[const owner I, owner P, const owner L] {
-    if (run.cuts == 0) {
-        run.outcome <- EmptyFailure:ParseOutcome
-        return
-    }
-    if (token.first != run.state.offset) { look(source, run, token) }
+func recover_selection(view r:Reader[I,P,L], original_at:ByteOffset, level:SelectionLevel)
+    -> bool ∀[const owner I, owner P, const owner L] {
+    if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
     val current <- level
     val depth <- if (current == (NestedMembers:SelectionLevel)) { 1:UInt64 } else { 0:UInt64 }
     val site <- ItemStart:SelectionBoundary
-    while (token.kind != (End:TokenKind)) {
+    while (r.token.kind != (End:TokenKind)) {
         if (depth == 0 || (depth == 1 && current == (NestedMembers:SelectionLevel))) {
-            if (following_item(source, token, site)) {
-                run.register_diagnostic(original)
-                return
+            if (following_item(r.source, r.token, site)) {
+                return true
             }
-            if (spells(source, token, ";")) {
-                if (recover_separator(source, run, token, depth != 0)) {
-                    run.register_diagnostic(original)
-                    return
+            if (r.at(";")) {
+                if (recover_separator(r.source, r.run, r.token, depth != 0)) {
+                    return true
                 }
                 depth <- 0
             }
         }
-        if (depth == 0 && spells(source, token, "}")) {
-            run.register_diagnostic(original)
-            advance(source, run, token)
-            return
-        }
-        if (token.kind == (Malformed:TokenKind) && token.first != original.offset) {
-            report_malformed(run, original, token.first)
+        if (depth == 0 && r.accept("}")) return true
+        if (r.token.kind == (Malformed:TokenKind) && r.token.first != original_at) {
+            report_malformed(r.run, r.issue, r.token.first)
         }
         # Either a plain close or a separator can return to the outer list.
         if (depth == 0 && current == (NestedMembers:SelectionLevel)) { current <- OuterSelectors:SelectionLevel }
         site <- ItemStart:SelectionBoundary
-        if (spells(source, token, ",")) {
+        if (r.at(",")) {
             site <- GroupName:SelectionBoundary
             if (depth == 0 && current == (OuterSelectors:SelectionLevel)) {
-                if (sibling_members(source, run, token)) { current <- NestedMembers:SelectionLevel }
+                if (sibling_members(r.source, r.run, r.token)) { current <- NestedMembers:SelectionLevel }
                 else { site <- AfterGroupComma:SelectionBoundary }
             }
             if (current == (NestedMembers:SelectionLevel) || current == (SingleMembers:SelectionLevel)) {
                 site <- MemberName:SelectionBoundary
             }
         } else {
-            if (depth == 0 && spells(source, token, "as")) { site <- GroupName:SelectionBoundary }
+            if (depth == 0 && r.at("as")) { site <- GroupName:SelectionBoundary }
         }
-        if (spells(source, token, "{")) { depth <- depth + 1 }
-        if (spells(source, token, "}")) { depth <- depth - 1 }
-        advance(source, run, token)
+        if (r.at("{")) { depth <- depth + 1 }
+        if (r.at("}")) { depth <- depth - 1 }
+        r.advance()
     }
-    run.outcome <- EmptyFailure:ParseOutcome
+    return false
+}
+
+proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    val level <- BeforeList:SelectionLevel
+    ptr accepted:Request in N = recover_committed(
+        () => {{ return selection(r, published, level) where [N -> N] }},
+        (original_at) => {{ return recover_selection(r, original_at, level) }}
+    ) where [Request -> T, N -> O]
+    case accepted of {
+        null -> {};
+        ref list:Request in N -> {
+            # No rejection or enclosing retry can discard this item now.
+            # Restoring a pcl mark would not undo an ordinary link on Unit.
+            case unit.last_selection of {
+                null -> { unit.selections = list };
+                ref last:Request in N -> { last.next = list }
+            }
+            unit.last_selection = list
+            r.run.state.visible <- (r.run.state.visible:UInt64 + 1):GrammarMark
+            r.run.state.published <- r.run.state.published + 1
+        }
+    }
 }
 
 # Look only past a possible declaration prefix. A name like "using"
@@ -5698,16 +5701,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
         return
     }
     if (forward || (!symbolic && r.at("symbol")) || r.at("using") || r.at("import")) {
-        # Only the recovery arm for this request needs its open list.
-        val level <- BeforeList:SelectionLevel
-        with_recovery(
-            () => {{ item() {{ selection(unit, r.source, r.run, r.issue, r.token, published, level) }} }},
-            (original) => {{ item() {{ recover_selection(r.source, r.run, original, r.token, level) }} }},
-            r.run, r.issue
-        )
-        if (r.run.outcome == (ConsumedFailure:ParseOutcome) || r.run.outcome == (EmptyFailure:ParseOutcome)) {
-            behave Parsing::@reject()
-        }
+        read_request(r, unit, published)
         return
     }
     if (declares_knowhow) {

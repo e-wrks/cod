@@ -463,7 +463,7 @@ proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
     val level <- BeforeList:SelectionLevel
     ptr accepted:Request in N = recover_committed(
         () => {{ return selection(r, published, level) where [N -> N] }},
-        (original_at) => {{ return synchronize(r, original_at, level) }}
+        (original_at) => {{ return recover_selection(r, original_at, level) }}
     ) where [Request -> T, N -> O]
     case accepted of {
         null -> {};
@@ -637,7 +637,7 @@ name a member. Before a quoted path it starts a new request.
 ### Recover once and publish once
 
 ```cod
-proc synchronize(view r:Reader[I,P,L], original_at:ByteOffset, level:SelectionLevel)
+func recover_selection(view r:Reader[I,P,L], original_at:ByteOffset, level:SelectionLevel)
     -> bool ∀[const owner I, owner P, const owner L] {
     if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
     val current <- level
@@ -907,8 +907,15 @@ owner arguments in declaration order on the outer invocation.
 Use labels or group a positional call where a following index could
 instead supply the final expression of a value block.
 
-The module selection sketch still needs adoption of the returning
-choice at both checkpoints and the committed helper at the outer item.
+[Parser.cod](../compiler/Parser.cod) now calls `recover_committed`
+in `read_request`. Only this caller receives both the optional result
+and the unit. It appends and advances both counters directly in the
+present arm. The sketch names these operations `append_request` and
+`publish_request`. The synchronizer checks the recovery token against
+the session cursor before scanning. Only pcl interprets cuts and
+outcomes for this item. Both list checkpoints still use `combine`
+with a private draft shared by the quiet wildcard and named arms.
+Adopt the returning choice at those two checkpoints separately.
 The default member caller also uses the member list with aliases disabled.
 Preserve the result type and destination owner through calls, forwarding,
 rejection and cleanup. A required reference

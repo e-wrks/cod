@@ -89,6 +89,10 @@ and Storage, [Owner-qualified construction](https://github.com/e-wrks/cod-lang/b
 
 The [reader](../../compiler/Parser.cod) gives each selection its own
 [pcl recovery boundary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md#transactional-parsing-state).
+In `read_request`, [`recover_committed`](../../bundled/pcl/Parsing.cod)
+delivers a complete request on ordinary success and null after successful
+synchronization. On rejection the caller never reaches the append.
+Only the present arm links the request and increments both counters.
 Opening the group commits the item. The comma list requires a first
 selector and leaves the closing brace for the selection rule. All
 selectors, aliases and nested members stay on one private request until
