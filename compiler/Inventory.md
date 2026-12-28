@@ -1250,6 +1250,24 @@ owns the checkpoints and links a request only after success.
 
 Alias precedence remains local to `selector`. For example, a singleton
 `one as val` can finish before a [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#binding-access-and-placement).
+
+After `Q as export`, the [publication probe](grammar/heads/publication/Publication.cod)
+looks for a complete operation list on the next head. In
+[`ExportAfterAs.cod`](../examples/projects/types/ExportAfterAs.cod),
+`default { X }` follows a completed alias. In the second request,
+`export H { do_it, }` starts a new item. The alias error leaves the
+absent file out of discovery. A receipt following the head also
+distinguishes a standalone mark. A full scope can instead belong to
+`defer`, `try`, `return` or `assert`.
+
+In the overlap with `try { return }`, a typed catch and body keep
+the alias. The scratch check covers the current flat catch targets
+and the zero- or one-input function type. An expression continuation
+in `catch(x:T + 1)` or a receipt after `catch(x:T)` leaves an ordinary
+call after the mark. The statement reader still owns handler errors.
+See CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families)
+and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
 The separate
 [`declaration_after_as` check](../examples/projects/README.md#keep-the-routine-after-an-unfinished-alias)
 recognizes the exact result arrow after an ordinary routine name or

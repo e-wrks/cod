@@ -1,0 +1,8 @@
+export data X { n:UInt64 }
+using "./ReadResult.cod" Missing as export
+default { X }
+knowhow H[T] { func do_it(a:const T in N) -> bool ∀[const owner N] }
+using "./AbsentFile.cod" Q as
+export H { do_it, }
+using "./ReadResult.cod" Result
+val later <- ;

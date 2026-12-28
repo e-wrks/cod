@@ -6,9 +6,9 @@ using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Families.cod" operator_call
 using "./../../../Syntax.cod" { StatementKind, SelectionKind }
-using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head }
+using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, declaration_after_as }
-using "./../bindings" { HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker }
+using "./../bindings" { HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
 
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
@@ -317,6 +317,117 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     return !type_continuation(source, token, next)
 }
 
+# Scratch holds the close in try { return }. A following catch(x)
+# is a call. Even catch(x:T) can be a call with an annotated argument,
+# whereas catch(x:const T) needs a handler body of its own.
+func typed_catch(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "catch")) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "(")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ":")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next) || spells(source, next, "const")) return true
+    # Access and erasure annotations can start a call argument.
+    if (spells(source, next, "ref") || spells(source, next, "ptr")) return false
+    if (named_head(source, next, "raw", "ptr")) return false
+    val function <- spells(source, next, "func")
+    scan(source, next.past, source.size, next)
+    if (function && spells(source, next, "(")) {
+        # Summaries.function_type currently reads zero or one input here.
+        # func(x,y) -> label can still name a call argument.
+        scan(source, next.past, source.size, next)
+        if (identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, ",")) { scan(source, next.past, source.size, next) }
+        }
+        if (!spells(source, next, ")")) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, "->")) return false
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return true
+        scan(source, next.past, source.size, next)
+    } else {
+        if (spells(source, next, "[")) {
+            const ref word = new_lexeme() where [here -> L]
+            if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return true
+            scan(source, next.past, source.size, next)
+        }
+    }
+    # A single continuation suffices. Leave the actual expression,
+    # operator selection and any findings to the call reader.
+    if (spells(source, next, ",") || spells(source, next, "(") || spells(source, next, "[") ||
+        spells(source, next, "and") || spells(source, next, "or")) return false
+    if (next.kind == (Dot:TokenKind)) return spells(source, next, "...")
+    if (next.kind == (Symbolic:TokenKind)) return transfer_marker(source, next)
+    if (!spells(source, next, ")")) return true
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "{")) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "{")) return !temporary_list(source, next)
+    return !single_receipt(source, next)
+}
+
+# After "as export", require a whole member list or evidence that
+# the head is a separate publication before a receipt or full scope.
+func operation_mark(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "export")) return false
+    const ref head = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, head)
+    if (!identifier(source, head)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, head.past, source.size, next)
+    if (!spells(source, next, "{")) return false
+    const val inside <- next.past
+    scan(source, inside, source.size, next)
+    if (spells(source, next, "{")) {
+        if (temporary_list(source, next)) return true
+        return !spells(source, head, "return") && !spells(source, head, "assert") &&
+            !spells(source, head, "defer") && !spells(source, head, "try")
+    }
+    if (spells(source, next, "..")) {
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "}")
+    }
+    if (single_receipt(source, next)) return true
+    scan(source, inside, source.size, next)
+
+    # A default group may follow the alias. A block with a bare
+    # return can also be complete, with a required catch after try.
+    if (spells(source, head, "default") || spells(source, next, "}")) return false
+    if (spells(source, next, "return") && (spells(source, head, "defer") || spells(source, head, "try"))) {
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "}")) {
+            if (spells(source, head, "defer")) return false
+            return !typed_catch(source, next)
+        }
+        if (!spells(source, next, ",")) return false
+        scan(source, next.past, source.size, next)
+    }
+    # An ordinary operation is a name or a parenthesized symbolic
+    # token. The member reader still diagnoses reserved spellings.
+    while (!spells(source, next, "}")) {
+        if (spells(source, next, "(")) {
+            scan(source, next.past, source.size, next)
+            if (next.kind != (Symbolic:TokenKind)) return false
+            scan(source, next.past, source.size, next)
+            if (!spells(source, next, ")")) return false
+        } else {
+            if (!identifier(source, next)) return false
+        }
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "}")) return true
+        if (!spells(source, next, ",")) return false
+        scan(source, next.past, source.size, next)
+    }
+    return true
+}
+
 # Outside a group, "as val" can finish before a bare symbol
 # declaration or value transfer. Leave a new item to its own rule.
 func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
@@ -325,6 +436,7 @@ func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
         throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) ||
         public_selection(source, token) || installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
         accessor_head(source, token) || declaration_after_as(source, token) || default_after_as(source, token) ||
+        operation_mark(source, token) ||
         (spells(source, token, "symbol") && symbol_definition(source, token))
 }
 
