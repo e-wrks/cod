@@ -685,6 +685,8 @@ default_arguments()
 keyword_operands()
 source_routines("Upload.cod", 2, 1, 2,
     "proc send_job id:u64 throws UploadInterrupted\nfunc pick u64:UInt64\n{\nval n 10\ntail u64;\n}\n")
+source_routines("Audit.cod", 2, 0, 1,
+    "proc send_failure id:u64 exception failure:UploadInterrupted throws UploadInterrupted\n{\ncall audit_id(id)\nthrow failure\n}\nproc fail_job throws UploadInterrupted\n")
 control_source("Tip.cod", 133:ByteOffset, "relay try27{31-41 catch46(52:53-54 const55:61-81)82{83-130 throw116-124 name122-123\n")
 control_source("Retry.cod", 342:ByteOffset, "send_job try64{68-88 catch93(99:100-101:102-119)120{121-339 fresh214-219 forward315-321\n")
 control_source("Suffix.cod", 615:ByteOffset, "suffix trailing{{489-607 trailing{525-595\n")

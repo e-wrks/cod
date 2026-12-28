@@ -5565,6 +5565,20 @@ tail `u64`. The absence of an arrow cannot decide that this function
 returns void or turn the tail into a retired suffix. See CoD v0.11.0
 [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#establishing-a-callable-result).
 
+## Pass an exception to an audit helper
+
+The prepared `Audit.cod` keeps [the two upload routines](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L521-L531)
+together. The helper first receives `id:u64`, then
+`exception failure:UploadInterrupted`. The [signature visitor](Results.cod)
+reads the mode, name and target separately and finds `audit_id(id)`
+before `throw failure`. In `exception:UInt64` the colon follows the
+name directly, so the parameter has no written mode.
+
+The helper must propagate the supplied object. It has no lexical
+access to the incoming tip of the caller's catch. The transfer of
+responsibility at entry and cleanup if auditing fails belong to
+checking and execution. See v0.11.0 [Exception ownership across control flow](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#exception-ownership-across-control-flow).
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

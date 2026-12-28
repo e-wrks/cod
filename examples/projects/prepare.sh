@@ -438,6 +438,19 @@ proc send_job(id:u64) throws UploadInterrupted {
 }
 func pick(u64:UInt64) { val n <- 10u64; }
 END
+cat > "$work/types/Audit.cod" <<'END'
+proc send_failure(id:u64, exception failure:UploadInterrupted) throws UploadInterrupted {
+    audit_id(id);
+    throw failure;
+}
+
+proc fail_job() throws UploadInterrupted {
+    try { upload_parts(); }
+    catch (e:UploadInterrupted) {
+        send_failure(e.upload_id, e);
+    }
+}
+END
 cat > "$work/types/Tip.cod" <<'END'
 proc relay() -> void {
     try { run(); }
