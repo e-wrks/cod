@@ -269,10 +269,8 @@ private def header : Parser (Vocabulary × List Selection) := do
       cursor.tokens[cursor.next+2]?.any quotedPath
     unless published || ["using", "import", "symbol"].contains (← peek).text do break
     if published then discard pop
-    -- Leave a bare symbol declaration and the entry's builtin print to their readers.
-    if (← peek).text == "symbol" &&
-        (!cursor.tokens[cursor.next + 1]?.any (·.text == "from") ||
-         cursor.tokens[cursor.next + 2]?.any (·.text == "\"std:io\"")) then break
+    -- Leave a bare symbol declaration to the declaration reader.
+    if (← peek).text == "symbol" && !cursor.tokens[cursor.next + 1]?.any (·.text == "from") then break
     let verb ← pop
     let mode ← match verb.text, published with
       | "from", true => pure SelectionMode.exportFrom
@@ -286,6 +284,7 @@ private def header : Parser (Vocabulary × List Selection) := do
       uses := ⟨p, .use, [← symbolSelector none]⟩ :: uses
       discard (accept ";")
       continue
+    if p.text == "std:io" then throw (p.error "select @print with symbol from")
     if mode == .exportFrom && (p.text.startsWith "std:" || p.text == "cod/operators") then
       throw (p.error "seed requires a source file for export from")
     let item : Parser Selector := do
@@ -376,12 +375,6 @@ private def payloadBinding : Parser PayloadBinding := do
     return .loan dest label
   let (dest, label) ← binding .ordinary
   return .value dest label
-
-private def printSymbol : Parser Token := do
-  expect "@"
-  let t ← pop
-  unless t.text == "print" do throw (t.error "expected @print")
-  return t
 
 private def actionParameter? : Parser (Option (Token × ParamType)) := do
   let cursor ← get
@@ -795,9 +788,10 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .alias n (← expression ops)
   if let some mode := handlerMode t start.tokens[start.next + 1]? then
     discard pop
-    let sym ← handlerTarget
+    let sym ← symbolName
+    let args ← commaList "(" ")" (expression ops)
     if ← accept ":" then expect "void"
-    return .handler mode sym
+    return .handler mode sym args
   if ← accept "behave" then
     let cap ← name
     expect "::"
@@ -1827,26 +1821,9 @@ private def declarations (ops : Vocabulary) : Parser (List Declaration) := do
   return items.reverse
 
 private def commands (ops : Vocabulary) : Parser (List Command) := do
-  let mut hasPrint := false
-  if ← accept "symbol" then
-    expect "from"
-    expect "\"std:io\""
-    discard printSymbol
-    hasPrint := true
-    discard (accept ";")
   let mut cmds := []
   while !(← peek).text.isEmpty do
-    let cursor ← get
-    if hasPrint && (← peek).text == "behave" && cursor.tokens[cursor.next + 1]?.any (·.text == "@") &&
-        cursor.tokens[cursor.next + 2]?.any (·.text == "print") then
-      discard pop
-      let t ← printSymbol
-      expect "("
-      let arg ← expression ops
-      expect ")"
-      cmds := Command.print t arg :: cmds
-    else
-      cmds := (← statement ops (block ops)) :: cmds
+    cmds := (← statement ops (block ops)) :: cmds
     discard (accept ";")
   return cmds.reverse
 
