@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { resource_request, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -5568,13 +5568,12 @@ func routine_demands(aliases:Synonyms in N, scope:Bindings in N, routine:const R
     }
 }
 
-export func form(here from_file(ref dest:Bindings in N, ref file:const SourceBytes in N, ref request:Request in N) -> void,
-    path:const String in T, role:SourceRole,
+export func form(here from_file(ref dest:Bindings in N, ref request:Request in N) -> void,
+    file:const SourceBytes in N, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> ref const Bindings in N ∀[const owner T, owner N, const owner I, owner P] {
+    -> ref const Bindings in N ∀[owner N, const owner I, owner P] {
     val package <- file_package(role)
     const ref scope = bindings() where [N -> B]
-    const ref file = text_bytes(path) where [N -> W]
     const ref pending = make PendingUses in N { operations = null; caps = null; inclusions = null; symbols = null }
     ptr heads:const Knowhow in N = unit.heads
     val more <- true
@@ -5668,10 +5667,10 @@ export func form(here from_file(ref dest:Bindings in N, ref file:const SourceByt
         case request of {
             null -> { more <- false };
             ref select:Request in N -> {
-                if (starts_with(source, select.path.first, select.path.past, "std:")) {
+                if (resource_request(source, select)) {
                     select_resource(scope, source, select, run, issue)
                 } else {
-                    from_file(scope, file, select)
+                    from_file(scope, select)
                 }
                 request = select.next
             }

@@ -32,7 +32,7 @@ I/O exception. Diagnostic delivery to a command's caller remains
 * The grammar is compiled CoD routines using [pcl](../bundled/pcl/__modu__.cod). There is no runtime grammar graph to build between reads. Each file has its own selection and operator tables. Reusing the grammar never reuses another file's bindings.
 * The [file reader](Files.cod) acquires bytes via [os/file](../bundled/os/file/Input.cod). [SourcePosition](SourcePosition.cod) indexes the original bytes, including CRLF. Offsets are zero-based and ranges exclude their upper bound. [read_revision](Revision.cod) copies borrowed arrays for independent retention. The lower-level reader can borrow input separately from syntax storage.
 * Each [revision](Revision.cod) keeps the bytes, line starts, unit, error count and completion flag in the caller's result owner. Give each request a fresh document. The caller can retain or release the entry independently of the parse session. A recovered revision can be complete and have errors. A terminal rejection can leave a partial unit with earlier closed items. Neither is a clean read.
-* [Revision](Revision.cod) calls [Discovery](Discovery.cod) at each file request during formation. A child has its own tree. Only copied publication facts survive in the request's acquisition set, including defining keys and selected contracts. Failed sources contribute no usable bindings. A diamond reuses a completed record. The set retires before return. The entry keeps its written requests, qualified uses and grouped expressions. It cannot retrieve a child's private syntax or resume collection. [read_outline](Parser.cod) serves a separate request and supplies no publications.
+* [Revision](Revision.cod) calls [Discovery](Discovery.cod) as each file request commits during collection. A child has its own tree. Only copied publication facts survive in the request's acquisition set, including defining keys and selected contracts. Failed sources contribute no usable bindings. A diamond reuses a completed record. The set retires before return. The entry keeps its written requests, qualified uses and grouped expressions. It cannot retrieve a child's private syntax or resume collection. [read_outline](Parser.cod) serves a separate request and supplies no publications.
 * [Project](Project.cod) visits each file's ordered bundle while its parse run is live. It appends reports to the caller's builder in dependency completion order, followed by that file's shadow advisories. The builder has its own lifetime. The retained entry error count covers that entry alone. The structured child reports expire with the run. Tool retention and delivery through a command logger remain open.
 * A command can start at `__main__.cod`. Discovery refuses that final path component in a dependency before opening either candidate. See CoD v0.8.8 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
 * An absent entry produces a missing-entry message, false and no revision. Only absence permits logical fallback. An installed sibling requested through `./` stays in its package. [Leading parent segments](../examples/projects/README.md) after `./` can reach the package root. Bare `../`, ascent above the root and embedded dot segments are refused. A present but failed candidate blocks fallback. A checked I/O error propagates, including probe or finish failure. A caller must not treat a partially filled output or earlier messages as success. See [acquisition and cleanup](../examples/files/README.md#delivery-and-cleanup).
@@ -1498,8 +1498,10 @@ leaves the recursive grammar together. To change which file supplies a
 request, follow `discover` in [Discovery](Discovery.cod). Only an absent
 project candidate permits a logical request to try the bundled root.
 The project driver supplies reads and presence checks. Discovery owns
-the acquisition records. On success it supplies the readonly table and
-this request's parent access together through `here found`. It has no
+the acquisition records. Each collecting read has its own sequence of
+answers, including failures. At formation, `deliver` checks the path
+offset and on success supplies the readonly table and this request's
+parent access together through `here found`. It has no
 access to the receiving scope.
 
 To change what a renamed selection grants, follow `select_group` in
@@ -1513,8 +1515,9 @@ An eligible [parent interface](../examples/projects/README.md#assemble-a-parent-
 can select one by name on a public miss. Omission, wildcards and
 `export from` stay on the public table. The copy grants no permissions of
 its own. Formation has no file provider or acquisition set.
-[Revision](Revision.cod) connects the two in `parse_source`, at the point
-where `form` encounters a file request. A `std:` request stays in Formation.
+[Revision](Revision.cod) connects the two in `parse_source`. It checks
+that `form` consumed all the file answers. The shared [prefix check](formation/Requests.cod)
+keeps every `std:` request in Formation.
 
 ## Released syntax and current limits
 

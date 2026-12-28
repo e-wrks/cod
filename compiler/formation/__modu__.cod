@@ -1,7 +1,9 @@
-"""Check written signatures before world formation."""
+"""Classify requests and check written signatures before world formation."""
 default {}
 
 using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./Requests.cod" resource_request
+export resource_request
 export unsupported_cap_input
 export complete_inputs
 export plain_signature

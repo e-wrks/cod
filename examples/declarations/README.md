@@ -87,7 +87,7 @@ caller can return the collected unit in its own owner N.
 ```cod
 return with_progress() where [Unit -> T, N -> O] {{
     const ref unit = new_unit() where [N -> N]
-    collect(unit, source, lines, session, issue):void
+    collect((request) => {}, unit, source, lines, session, issue):void
     return unit
 }}
 ```
@@ -100,6 +100,14 @@ checking the binding belongs to formation. Each case starts both a failed
 and a clean nested outline and checks that the outer answer survives.
 The regular [revision operations](../../compiler/Revision.cod) and
 `read_outline` establish their own installations.
+
+The empty operation above leaves every linked request available without
+opening a file. In [Check.acquire](Check.cod), the module reader supplies
+a resolver instead. Both A and B are absent. At A the first request is
+already visible but the following initializer has yet to fail. At B that
+failure is the sole registration. After formation the ordered bundle has
+A, the initializer, B and the terminal rejection on the unmatched close.
+The cursor stays at byte 49. Only the first three are registrations.
 
 `entry_outcome` receives the bundle from
 `run.session.finish_diagnostics(run.issue)`. Only the readonly result

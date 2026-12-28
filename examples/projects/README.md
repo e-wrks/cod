@@ -68,8 +68,8 @@ itself starts with `bundled/` or `project/` gains a leading `project/`.
 This keeps both locations distinct when compiling a checkout that includes
 its own bundled tree.
 Each new file has its own syntax tree and parse run. While a dependency
-is being read, the requesting file retains its collected declarations
-and ungrouped expressions. The supplier receives only the normalized spelling and the requested operation.
+is being read, the requesting file retains the declarations and
+ungrouped expressions collected through the committed request. The supplier receives only the normalized spelling and the requested operation.
 The caller groups once using the completed vocabulary.
 
 For inputs 2, 3 and 4, rank 1450 gives `2 * (3 + 4) = 14`.
@@ -1713,7 +1713,7 @@ expectation declarations from their production children.
 
 The observer uses the [same source-line convention](#read-the-compilers-parser)
 for every routine. It checks the supplier signatures of `obtain` and
-`discover` in Discovery and `form` in Formation. It selects five bodies
+`discover`, then `deliver` in Discovery and `form` in Formation. It selects five bodies
 from `bindings` through `fixed` in Formation and checks `text_bytes`,
 `matches` and `same` in Spelling. A new helper can take a callback in any
 position without changing these expectations.
@@ -1793,11 +1793,12 @@ The [observer](Results.cod) compares two distinct fixture trees.
   take `here request_file(ref query:const FileRequest in N) -> void`.
   The project driver answers the query with a read or presence check.
 * In [Formation](../../compiler/Formation.cod), `form` takes
-  `here from_file(ref dest:Bindings in N, ref file:const SourceBytes in N, ref request:Request in N) -> void`.
-  It supplies the receiving bindings, the selecting filename and the
-  written request. [Revision](../../compiler/Revision.cod) connects the
-  callbacks in `parse_source`. Discovery delivers the resolved entries and
-  this request's parent access together through
+  `here from_file(ref dest:Bindings in N, ref request:Request in N) -> void`.
+  It supplies the receiving bindings and written request. [Revision](../../compiler/Revision.cod)
+  shares the selecting filename between `discover` during collection and
+  `form` afterward. Discovery's `deliver` retrieves the answer recorded at
+  this request's path offset. It supplies the resolved entries and this
+  request's parent access together through
   `here found(ref entries:const Bindings in D, parent:bool) -> void`.
   Revision invokes Formation's `select_group` with those facts and `dest`.
   Discovery has no access to that destination.
@@ -3429,8 +3430,8 @@ The installed pcl entry also selects the
 the same graph and shares the entry with SourcePosition and Parser.
 The [module progress installation](../../design/Parsing.md#keep-progress-for-one-module)
 surrounds the read through publication. Its `parse_source` receives
-the saved chains from the parser, forms
-the world and groups the chains. It shares diagnostic scratch with
+each linked request during collection. Once the parser returns the
+saved chains, it forms the world and groups those chains. It shares diagnostic scratch with
 the default check, leaving a pending syntax failure intact. The
 [observer](Read.cod) checks this input and the request callback on
 `parse_source`, and the callback on `supply`. It reads the unchanged
@@ -5644,9 +5645,12 @@ the [3bd04c3 survey](../../compiler/Inventory.md#entry-and-installed-reads)
 and the [025a5d6 repeat](../../compiler/Inventory.md#integrated-reader-after-list-recovery)
 each read all 41 example entries, including the nested predicate entry,
 all 62 other modules at `examples/*/*.cod` and all 50 compiler files
-cleanly as separate entries. The [frontend run](../verify.py) translates
-and runs the reader clients. Its roots client reads those 153 source
-files without executing the programs they contain.
+cleanly as separate entries, 153 sources in each survey.
+The [frontend run](../verify.py) translates and runs the reader clients.
+Its roots client enumerates example entries, direct example modules
+matching `examples/*/*.cod` and all compiler sources in the candidate,
+including [Progress.cod](../../compiler/grammar/Progress.cod). It reads
+these files without executing the programs they contain.
 
 The [common comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists)
 allows a single final comma in a nonempty list without adding a slot.

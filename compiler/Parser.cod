@@ -3211,7 +3211,8 @@ proc method_spelling(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, ow
     return empty_parentheses(r.source, r.run, r.issue, r.token)
 }
 
-proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, initial:bool)
+proc declaration(here committed(ref request:Request in N) -> void,
+    view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, initial:bool)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
     val first <- r.token.first
@@ -3296,7 +3297,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
         return
     }
     if (forward || (!symbolic && r.at("symbol")) || r.at("using") || r.at("import")) {
-        read_request(r, unit, published)
+        read_request(committed, r, unit, published)
         return
     }
     if (declares_knowhow) {
@@ -3698,14 +3699,15 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
     run.state.published <- run.state.published + 1
 }
 
-proc declarations(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
+proc declarations(here committed(ref request:Request in N) -> void,
+    view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val initial <- true
     while (r.token.kind != (End:TokenKind)) {
         if (starts_statement(r.source, r.token)) {
             module_statement(unit, pending, r.source, r.run, r.issue, r.token)
         } else {
-            declaration(r, unit, pending, initial)
+            declaration(committed, r, unit, pending, initial)
         }
         initial <- false
         if (r.at(";")) { r.advance() }
@@ -3715,7 +3717,8 @@ proc declarations(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
 
 # Run inside with_progress. Only completed chains need a later vocabulary.
 # The caller owns the unit and chains together. The draft stays private.
-export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
+export proc collect(here committed(ref request:Request in N) -> void,
+    unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Chain in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
@@ -3728,7 +3731,10 @@ export proc collect(unit:Unit in N, source:const SourceBytes in I, lines:const S
     during(source, lines, run, issue) {{
         item() {{
             view r := reader(source, run, issue, token)
-            declarations(r, unit, pending)
+            declarations((request) => {
+                note_syntax(run.outcome)
+                committed(request)
+            }, r, unit, pending)
         }}
         note_syntax(run.outcome)
     }}
@@ -3756,7 +3762,7 @@ export proc read_outline(source:const SourceBytes in N, lines:const SourceLines 
     run:ParseSession in P, issue:Diagnostic in P) -> ref const Outline in N ∀[owner N, owner P] {
     return with_progress() where [Outline -> T, N -> O] {{
         const ref unit = new_unit() where [N -> N]
-        collect(unit, source, lines, run, issue):void
+        collect((request) => {}, unit, source, lines, run, issue):void
         return make Outline in N {
             source = source; lines = lines; requests = unit.selections; types = unit.types
         }

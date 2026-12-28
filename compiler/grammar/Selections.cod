@@ -339,7 +339,8 @@ func recover_selection(view r:Reader[I,P,L], original_at:ByteOffset, level:Selec
     return false
 }
 
-proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
+proc read_request(here committed(ref request:Request in N) -> void,
+    view r:Reader[I,P,L], unit:Unit in N, published:bool)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val level <- BeforeList:SelectionLevel
     ptr accepted:Request in N = recover_committed(
@@ -358,6 +359,7 @@ proc read_request(view r:Reader[I,P,L], unit:Unit in N, published:bool)
             unit.last_selection = list
             r.run.state.visible <- (r.run.state.visible:UInt64 + 1):GrammarMark
             r.run.state.published <- r.run.state.published + 1
+            committed(list)
         }
     }
 }

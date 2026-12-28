@@ -367,19 +367,19 @@ check for `parse_unit` uses the [callback's own here](LeanSeed.md#lend-a-local-f
 `read_outline`. A [direct collection caller](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
 supplies its own scope. None of these clients needs access to the symbol.
 
-For now `collect` calls `note_syntax` after the outer `item`, inside
-`during`. The [pcl query](../bundled/pcl/README.md#observe-registrations-in-the-current-run)
+Inside `during`, `collect` calls `note_syntax` before handing each committed
+request to the caller and after the outer `item`. The [pcl query](../bundled/pcl/README.md#observe-registrations-in-the-current-run)
 answers whether the active history has registrations. Passing the whole
 session to the helper also permits that test but exposes the cursor,
 history and retry machinery. Pass only the completed outcome to cover
 a terminal rejection independently. Neither observation registers
 a diagnostic.
 
-This establishes local syntax progress. Formation still performs discovery
-and can add both local findings and dependency notes. Its final report count
+A [two-request read](../examples/declarations/Check.cod) starts clean.
+Only the second acquisition sees the missing initializer between them.
+Both missing-path reports wait for formation. Its final report count
 cannot establish origin. Before using progress to control continuation,
-observe committed reports before each recursive request and separate
-propagation from local causes through formation. `dependency_failed`
+separate propagation from local causes through formation. `dependency_failed`
 remains clear at this step. Existing publication and completion rules
 still apply.
 
@@ -394,10 +394,29 @@ entry depends on that revision through several other files.
 request, such as the present arm of [read_request](../compiler/grammar/Selections.cod).
 An abandoned choice or recovered null must not open a file. Keep the
 current package routing, handling of in-progress requests and reuse of
-shared reads. Defer the receiving world's formation and grouping until
-the relevant facts are available. Today [parse_source](../compiler/Revision.cod)
-requests files during formation after collection. Moving that boundary
-must preserve the independent outline reader and transactional selection.
+shared reads under CoD v0.9.0 Modules, [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#project-roots-and-entry-files).
+Defer the receiving world's formation and grouping until
+the relevant facts are available.
+
+[Selections](../compiler/grammar/Selections.cod) calls the supplied operation
+after linking the request, updating the tail and counting the publication.
+An outline supplies an empty operation. [Revision](../compiler/Revision.cod)
+instead connects the operation to [Discovery](../compiler/Discovery.cod).
+The selecting file's bytes serve both discovery and formation. The
+[resource test](../compiler/formation/Requests.cod) on the same written
+span keeps even unknown `std:` resources out of file lookup.
+
+Each `parse_source` starts one empty `Resolutions` sequence in D. Recursive
+reads share the acquisition set there, with independent sequences. Save the
+answer at acquisition, including parent access on a successful read.
+A pointer to the changing publication alone could turn an observed cycle
+into a successful selection when that file finishes. Returning a raw status
+to Revision would also make the coordinator interpret resolver failures.
+Instead, `deliver` consumes one answer at the matching path offset when
+formation reaches that request. It reports the lookup failure or lends the
+observed entries and parent access to the existing transactional
+`select_group`. The sequence must be exhausted before grouping. It lives
+until D retires. It cannot supply a retained dependency revision.
 
 Give each module read its own installation of diagnostic progress.
 A dependency failure sets `dependency_failed`. Only finding a cause in

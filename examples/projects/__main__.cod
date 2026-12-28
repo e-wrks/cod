@@ -731,7 +731,7 @@ lookup.append("row.next=dest.operators.first\ndest.operators.first=row\n}\nretur
 lookup.append("fixed scope:Bindings in W spelling:const String in T rank:const String in R direction:Associativity -> void owner W const owner T const owner R\n")
 lookup.append("{\nconst ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\n")
 lookup.append("const ref row operator_row(true,scope,name,digits,direction)\n}\n")
-lookup.append("form here from_file(ref dest:Bindings in N,ref file:const SourceBytes in N,ref request:Request in N)->void path:const String in T role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N const owner T owner N const owner I owner P\n")
+lookup.append("form here from_file(ref dest:Bindings in N,ref request:Request in N)->void file:const SourceBytes in N role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
 fixture_source(FormationSource:Fixture, "compiler/Formation.cod", formation_text)
 in_roots("original-reader", "PrivateInputs.cod", "bundled", false,
@@ -739,7 +739,8 @@ in_roots("original-reader", "PrivateInputs.cod", "bundled", false,
 
 const ref requests = make StringBuilder()
 requests.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
-requests.append("discover here request_file(ref query:const FileRequest in N)->void here found(ref entries:const Bindings in D,parent:bool)->void sources:Sources in D file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D owner N const owner I owner P\n")
+requests.append("discover here request_file(ref query:const FileRequest in N)->void pending:Resolutions in D sources:Sources in D file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N -> void owner D owner N const owner I\n")
+requests.append("deliver here found(ref entries:const Bindings in D,parent:bool)->void pending:Resolutions in D source:const SourceBytes in I request:const Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D const owner I const owner N owner P\n")
 const ref discovery_text = make String(requests)
 fixture_source(DiscoverySource:Fixture, "compiler/Discovery.cod", discovery_text)
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,
