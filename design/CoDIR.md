@@ -27,7 +27,10 @@ packages apart. Conversely, two spellings of one selection must agree.
 
 Use the actual [uuid library](../bundled/uuid/__modu__.cod) in the
 compiler. Under v0.11.0 its public UUID comes from the
-[builtin catalog](../bundled/cod/lang/__modu__.cod). The declarations below are the input to the first build trial.
+[builtin catalog](../bundled/cod/lang/__modu__.cod). The first build trial used the
+library selection below. [Identities.cod](../compiler/Identities.cod)
+now defines and publishes the five roles from the same product selected
+directly through `cod/lang`. The reader namespace does not forward them.
 
 ```cod
 using "uuid"
@@ -45,6 +48,14 @@ Use the two words as specified by [UUID](https://github.com/e-wrks/cod-lang/blob
 A brand distinguishes roles. It establishes neither authenticity nor access.
 
 ### What runs today
+
+[Issued.cod](../examples/projects/types/Issued.cod) selects `TypeId` from
+the compiler, constructs it by the UUID labels and passes it by value
+to its own `first_word`. The seed distinguishes that argument from both
+`UUID` and `SymbolId`. This exercises nominal types before key creation.
+Formation still uses the source facts above. It does not generate or
+publish stable keys yet. The ordinary library's default selection and
+full native dependencies remain separate work.
 
 On the compiler sources at `7e732e1`, the bundled file API and
 `read_project` accepted the declarations with omitted, explicit, grouped

@@ -1761,8 +1761,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       unless (← peek).text == ";" do throw ((← peek).error "expected ';' after abstract type")
       return .contract n (some parameter)
     if ← accept "=:" then
-      expect "UInt64"
-      return .brand n
+      return .brand n (← typeName)
     expect "="
     return .synonym n (← typeName) (← typeArguments)
   if ← accept "data" then

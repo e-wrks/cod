@@ -1,0 +1,10 @@
+"""Keep defining identities distinct when publishing and selecting declarations."""
+default {}
+
+using "cod/lang" UUID
+
+export type PackageId =: UUID
+export type TypeId =: UUID
+export type SymbolId =: UUID
+export type FamilyId =: UUID
+export type MethodId =: UUID

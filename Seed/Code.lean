@@ -122,6 +122,8 @@ mutual
     arguments : List Link := []
     /-- A written owner parameter is independent of schema arguments and field layout. -/
     ownerParameterized : Bool := false
+    /-- A brand owns its nominal link. Only this exact product backs it. -/
+    backing : Option Target := none
     /-- Completed bits fields, in declaration order. Absent for stored edges
         and unsupported layouts. This says nothing about lending a slot. -/
     product : Option (List ProductField) := none
