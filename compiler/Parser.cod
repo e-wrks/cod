@@ -1284,19 +1284,6 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
     return make ByteSpan { first <- first; past <- past }
 }
 
-func link(args:Arguments in N, current:Argument in N) -> void ∀[const owner N] {
-    case args.last of {
-        null -> { args.first = current };
-        ref previous:Argument in N -> { previous.next = current }
-    }
-    args.last = current
-}
-
-func argument(args:Arguments in N, value:const Expression in N) -> void ∀[owner N] {
-    const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = null; marker = null; next = null }
-    link(args, current)
-}
-
 enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, ForwardedName }
 
 proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBytes in I,
@@ -1309,7 +1296,7 @@ proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBy
     if (!expand && (spells(source, token, ",") || spells(source, token, "]"))) {
         const ref gap = missing_expression(MissingTypeArgument:ExpressionKind, "application argument",
             source, run, issue, token) where [N -> N]
-        argument(args, gap)
+        args.append_value(gap)
         return
     }
     val pointer <- site == (NestedArgument:ArgumentSite) && spells(source, token, "ptr")
@@ -1341,7 +1328,7 @@ proc name_argument(site:ArgumentSite, args:Arguments in N, source:const SourceBy
         written.ellipsis = mark
         advance(source, run, token)
     }
-    link(args, written)
+    args.append(written)
 }
 
 # A bracket immediately after the type name belongs to that type.
@@ -1422,14 +1409,14 @@ proc bracket_argument(args:Arguments in N, draft:Draft in N, source:const Source
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
         const ref gap = missing_expression(MissingArgument:ExpressionKind, "expression", source, run, issue, token) where [N -> N]
-        argument(args, gap)
+        args.append_value(gap)
         return
     }
     # An index and a static element both own this operand, even when
     # the surrounding call later turns out to be a callback header.
     const ref value = expression(draft, source, run, issue, token, BracketItem:Edge)
     report_operand(value, 1:ByteLength, source, run, issue)
-    argument(args, value)
+    args.append_value(value)
 }
 
 proc value_brackets(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
@@ -1635,7 +1622,7 @@ func labeled_argument(args:Arguments in N, value:const Expression in N, arrow:By
     const ref marker = make ByteSpan in N { first <- arrow.first; past <- arrow.past }
     const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
     const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = span; marker = marker; next = null }
-    link(args, current)
+    args.append(current)
 }
 
 # Return items and region options both require the complete arrow.
@@ -1660,7 +1647,7 @@ proc supplied(args:Arguments in N, value:const Expression in N, source:const Sou
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> bool ∀[owner N, const owner I, owner P, const owner L] {
     if (!spells(source, token, "->")) {
-        argument(args, value)
+        args.append_value(value)
         return false
     }
     val arrow <- take(source, run, token)
@@ -1694,7 +1681,7 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
     -> bool ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
         const ref gap = missing_node(MissingArgument:ExpressionKind, token.first) where [N -> N]
-        argument(args, gap)
+        args.append_value(gap)
         return true
     }
     # A request occupies a slot without starting an operand chain.
@@ -1941,7 +1928,7 @@ proc initializer(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     else { expect("<-", source, run, issue, token) }
     const ref value = payload(ValueBinding:StatementKind, GroupItem:StatementSite, draft, source, run, issue, token)
     const ref item = make Argument in N { ellipsis = null; mode = null; value = value; label = label; marker = marker; next = null }
-    link(args, item)
+    args.append(item)
     if (spells(source, token, ";")) { advance(source, run, token) }
 }
 
@@ -2078,7 +2065,7 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
         expect("{", source, run, issue, token)
         if (!spells(source, token, "}") && !named_write(source, token)) {
             const ref value = expression(draft, source, run, issue, token, Free:Edge)
-            argument(args, value)
+            args.append_value(value)
             if (spells(source, token, ",")) { advance(source, run, token) }
         } else {
             while (!spells(source, token, "}")) {
@@ -2633,7 +2620,7 @@ proc return_item(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "return item") }
     if (spells(source, token, ",")) {
         const ref gap = missing_expression(MissingArgument:ExpressionKind, "return item", source, run, issue, token) where [N -> N]
-        argument(args, gap)
+        args.append_value(gap)
         return
     }
     const ref value = return_value(draft, source, run, issue, token)
@@ -2657,7 +2644,7 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
             form <- PositionalException:ExpressionKind
             val extent <- round_list(source, run, issue, token) {{
                 const ref value = constructor_value(ExceptionInput:ConstructorSite, draft, source, run, issue, token)
-                argument(args, value)
+                args.append_value(value)
             }}
             past <- extent.past
         } else {
