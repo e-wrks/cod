@@ -138,6 +138,14 @@ cp bundled/pcl/*.cod "$work/streams/pcl/"
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
 cp -R examples/projects/writers/scoring examples/projects/writers/cartons "$work/writers/"
+# An independent edit moves the declaration while an earlier reader still owns its text.
+cp -R bundled "$work/shifted"
+{ printf '# π\r\n'; cat bundled/pcl/Parsing.cod; } > "$work/shifted/pcl/Parsing.cod"
+cat > "$work/writers/Allowed.cod" <<'END'
+using "./Grammar.cod" Grammar as P { @reject }
+
+export proc quit() -> void { behave P::@reject() }
+END
 # Isolate the policy read and the two paths to its symbol.
 path_source=bundled/os/path/__modu__.cod
 {

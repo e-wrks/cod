@@ -21,12 +21,20 @@ export data Revision {
     const ref syntax:const Unit, errors:UInt64, complete:bool, ptr denied:const DeniedAccess,
 }
 
-export data Document { ptr revision:const Revision }
+# Paths are relative to the package identified by role. These diagnostic
+# facts carry neither a module world's bindings nor its syntax nodes.
+export data ReachedText {
+    role:SourceRole, const ref path:const SourceBytes,
+    const ref source:const SourceBytes, const ref lines:const SourceLines,
+    ptr denied:const DeniedAccess, ptr next:const ReachedText,
+}
+
+export data Document { ptr revision:const Revision, ptr texts:const ReachedText }
 export region SyntaxTree { ref root:Document }
 
 export func new_tree(width:UInt64) -> own region :SyntaxTree {
     return make region(width -> ptr_bits) {
-        root = make Document { revision = null }
+        root = make Document { revision = null; texts = null }
     }
 }
 
