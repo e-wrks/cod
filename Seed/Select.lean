@@ -10,14 +10,15 @@ structure View (X : Type) where
   typeName : Link → Option String
   evidence : ViewContract → Option X
   read : X → Fact
-  parameters : List (String × Link) := []
+  slots : List (String × GenericSlot) := []
 
 namespace Select
 
 private def lookup (view : View X) (key : String) : Option Fact :=
-  match view.parameters.lookup key with
-  | some id => some (.type (.parameter id) {})
-  | none => (view.find key).map view.read
+  match view.slots.lookup key with
+  | some (.parameter id) => some (.type (.parameter id) {})
+  | some (.viewParameter _) => none
+  | _ => (view.find key).map view.read
 
 private def selected (view : View X) (name : Token) : Except String Fact := do
   let some fact := lookup view name.text | throw (name.error "no selected declaration")
@@ -106,7 +107,9 @@ private def localType (view : View X) (name : Token) (args : List Token) : Build
   ofExcept (resolveType (lookup view) name args)
 
 private def nodeType (view : View X) (site : Token) (id : Link) : Build Layout := do
-  if view.parameters.any (·.2 == id) then return .parameter id
+  for (_, slot) in view.slots do
+    if let .parameter key := slot then
+      if key == id then return .parameter id
   let some row := view.record id | throw (site.error "no visible record for a node type")
   let .type layout _ := view.read row | throw (site.error "expected a record")
   return layout
@@ -893,15 +896,11 @@ private def explicitArguments (sig : Signature) (clause : Option CallClause) :
       | _ => none
   return bound.reverse
 
-private def explicitType (view : View X) (actual : Token) : Build Link := do
-  unless actual.isTypeName do throw (actual.error "expected a type name")
-  match ← ofExcept (resolve view actual) with
-  | .type (.parameter id) _ => return id
-  | .type (.record row) _ =>
-    unless row.arguments.isEmpty do throw (actual.error "nested type argument is unsupported")
-    return row.link
-  | .lexical [] shape _ => return shape.link
-  | _ => throw (actual.error "expected a record type argument")
+private def explicitView (view : View X) (actual : Token) : Build Link := do
+  if let some (.viewParameter key) := view.slots.lookup actual.text then return key
+  let .lexical [] shape _ ← ofExcept (resolve view actual)
+    | throw (actual.error "expected a lexical record type")
+  return shape.link
 
 private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (borrow : Expr → Layout → Build Loan) (stored : Expr → Build (Option StoredRef))
@@ -1004,9 +1003,13 @@ private def prepareCall (view : View X) (env : Env) (read : Expr → ValueType �
   -- bodies. Naming an owner does not supply an allocation grant.
   let explicit ← explicitArguments sig clause
   for (name, slot, actual) in explicit do
+    if !(slot matches .owner) && !actual.isTypeName then
+      throw (actual.error "expected a type name")
     match slot with
     | .parameter key =>
-      equations ← matchIdentity actual flexible equations key (← explicitType view actual)
+      equations ← matchIdentity actual flexible equations key (← ofExcept (recordArgument (lookup view) actual))
+    | .viewParameter key =>
+      equations ← matchIdentity actual flexible equations key (← explicitView view actual)
     | .owner =>
       owners ← bindOwner owners name (← placementOwner actual) (.atom actual)
   let mut destination := none
@@ -1769,15 +1772,15 @@ private partial def invokeResult (view : View X) (env : Env) (e : Expr)
     (missing := "expected a call returning a reference") :
     Build (Signature × Nat × List (String × Owner)) := do
   let name := exprSite e
-  let (sig, actuals, placement) ← match e with
-    | .invocation (some receiver) _ args placement => do
-      pure (← method view env receiver name args, .expression receiver :: args, placement)
-    | .invocation none _ args placement => do pure (← signature view env name args, args, placement)
+  let (sig, actuals, clause) ← match e with
+    | .invocation (some receiver) _ args clause => do
+      pure (← method view env receiver name args, .expression receiver :: args, clause)
+    | .invocation none _ args clause => do pure (← signature view env name args, args, clause)
     | .call _ args => do
       let inputs := args.map Actual.expression
       pure (← signature view env name inputs, inputs, none)
     | _ => throw (name.error missing)
-  invoke view env name sig actuals placement
+  invoke view env name sig actuals clause
 
 private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build (Option StoredRef) := do
   if e matches .nullAt .. then return none
@@ -1913,10 +1916,10 @@ private partial def viewSource (view : View X) (env : Env) (n : Token) (e : Expr
     unless v.kind matches .word | .boolean | .variable _ do throw (n.error "expected a scalar view")
     let id ← fresh fun i => .localVal i v
     return Binding.bits ⟨v.kind, .temporary id⟩
-  if let .invocation receiver name args placement := e then
+  if let .invocation receiver name args clause := e then
     if let some base := receiver then
       let read := fun a k => value view env a (some k)
-      if let some v ← fieldCall? env base name args read placement then return ← scalar v
+      if let some v ← fieldCall? env base name args read clause then return ← scalar v
     let (sig, receipt) ← invokeResult view env e
     match sig.single with
     | some (.lexical shape) => return .lexical (← receivedView name shape receipt)
@@ -2510,7 +2513,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
       | .boolean | .word | .brand _ | .variable _ => .localValue kind
       | _ => .unavailable
     | _ => .unavailable
-  let (outputs, state) ← (body { view with parameters := sig.parameters } sig fn).run {
+  let (outputs, state) ← (body { view with slots := sig.slots } sig fn).run {
     caller := sig.kind, throwsIO := sig.throwsIO, supplier := some sig.link,
     ownerParameters := fn.owners, allocators, destination }
   if sig.single.isSome && !completes state.steps then

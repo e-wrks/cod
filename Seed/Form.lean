@@ -1021,7 +1021,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       throw (fn.name.error "seed expects a free generic callable")
     -- Only declared slots participate in positional matching.
     let slots ← fn.binders.filterMapM fun
-      | .parameter name => do return some (name.text, GenericSlot.parameter (← typeParameter next name))
+      | .parameter name => do
+        let key ← typeParameter next name
+        -- constrainedFormal checks the single demanded view and its binder below.
+        let slot := if fn.demands.isEmpty then GenericSlot.parameter key else .viewParameter key
+        return some (name.text, slot)
       | .owner name _ => pure (some (name.text, .owner))
       | .demand .. | .receiverOwner .. => pure none
     let parameters := typeSlots slots

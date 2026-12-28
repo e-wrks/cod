@@ -491,7 +491,7 @@ private partial def restrictedStatement (callback : Bool) : Command → Bool
 
 -- A label belongs to a clause. Without one, leave a following
 -- where[i] transfer to the statement reader, including through a field.
-private def callClause : Parser (Option CallClause) := do
+private def callClause (inList : Bool) : Parser (Option CallClause) := do
   let keyword ← peek
   if keyword.text != "where" then return none
   let s ← get
@@ -503,7 +503,7 @@ private def callClause : Parser (Option CallClause) := do
     i := i + 1
   unless s.tokens[i]?.any (·.text == "->") do
     unless s.tokens[i]?.any (·.text == "]") do return none
-    if s.tokens[i+1]?.any (fun t => ["=", "<-", "<-:+", ".", "["].contains t.text) then
+    if !inList && s.tokens[i+1]?.any (fun t => ["=", "<-", "<-:+", ".", "["].contains t.text) then
       return none
   discard pop
   let actuals ← commaList "[" "]" (nonempty := true) do
@@ -519,16 +519,16 @@ private def nameSuffix (t : Token) : Bool :=
 
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
-    (adjacent : Option (Nat × Bool) := none) : Parser Expr := do
+    (adjacent : Option (Nat × Bool) := none) (inList := false) : Parser Expr := do
   let mut prior : Option (Nat × Bool) := none
   let mut lhs ← if ← accept "(" then do
-      let inner ← expression ops 0
+      let inner ← expression ops (inList := true)
       expect ")"
       pure inner
     else do
       let t ← pop
       if t.text == "!" || (t.text == "not" && !nameSuffix (← peek)) then
-        pure (Expr.negate t (← expression ops 1800))
+        pure (Expr.negate t (← expression ops 1800 (inList := inList)))
       else if t.text == "case" then
         let subject ← expression ops 0
         expect "of"
@@ -555,7 +555,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
           pure (Expr.enumCase t subject arms.reverse)
       else if t.text == "if" then
         expect "("
-        let cond ← expression ops 0
+        let cond ← expression ops (inList := true)
         expect ")"
         expect "{"
         let yes ← expression ops 0
@@ -589,7 +589,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       else if ← accept "::" then
         pure (Expr.active t (← symbolName))
       else if (← peek).text == "(" then
-        invocation ops none t
+        invocation ops none t inList
       else if ← accept "..." then pure (Expr.spread t)
       else if t.text == "UInt8" && (← peek).text == "[" then
         pure (Expr.bytes t (← commaList "[" "]" pop))
@@ -598,14 +598,14 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
   repeat
     let t ← peek
     if ← accept "[" then
-      let index ← expression ops 0
+      let index ← expression ops (inList := true)
       expect "]"
       lhs := .index lhs index
       continue
     if ← accept "." then
       let label ← name
       if (← peek).text == "(" then
-        lhs ← invocation ops (some lhs) label
+        lhs ← invocation ops (some lhs) label inList
       else lhs := .field lhs label
       continue
     if ← accept ":" then
@@ -628,7 +628,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       throw (t.error "opposite associativity at equal precedence needs parentheses")
     prior := some (op.rank, op.right)
     discard pop
-    let rhs ← expression ops (if op.right then op.rank else op.rank + 1) prior
+    let rhs ← expression ops (if op.right then op.rank else op.rank + 1) prior inList
     lhs := if logical then .logical t conjunction lhs rhs else match op.family with
       | some builtin => .binary t builtin lhs rhs
       | none => .call t [lhs, rhs]
@@ -654,7 +654,7 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
     if ty.text == "bool" then return .makeBool n ty value
     return .makeWord n ty value
   if (← peek).text == "(" then
-    let args ← commaList "(" ")" (expression ops)
+    let args ← commaList "(" ")" (expression ops (inList := true))
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
     match args with
     | [] | [_] => return .makeText n ty args.head? owner
@@ -674,12 +674,12 @@ private partial def inlineArguments (ops : Vocabulary) (block : Scope → Parser
     Parser (List Actual) :=
   commaList "(" ")" do
     if ← callbackAhead then callbackArgument block
-    else pure (.expression (← expression ops))
+    else pure (.expression (← expression ops (inList := true)))
 
 -- A clause belongs to this argument list, before any trailing callback.
-private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (callee : Token) :
+private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (callee : Token) (inList : Bool) :
     Parser Expr := do
-  let (args, clause) ← arguments ops (block ops) false
+  let (args, clause) ← arguments ops (block ops) false inList
   if receiver.isNone && clause.isNone then
     let ordinary := args.filterMap fun
       | .expression e => some e
@@ -688,9 +688,9 @@ private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (call
   return .invocation receiver callee args clause
 
 private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command))
-    (statementCall : Bool) : Parser (List Actual × Option CallClause) := do
+    (statementCall : Bool) (inList := false) : Parser (List Actual × Option CallClause) := do
   let inlineArgs ← inlineArguments ops block
-  let clause ← callClause
+  let clause ← callClause inList
   return (← trailingArguments block inlineArgs statementCall, clause)
 
 private partial def trailingArguments (block : Scope → Parser (List Command))
@@ -795,7 +795,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let bindings ← commaList "{" "}" (binding scope)
     expect ":="
     let fn ← name
-    return .receive bindings fn (← commaList "(" ")" (expression ops))
+    return .receive bindings fn (← commaList "(" ")" (expression ops (inList := true)))
   if ← accept "defer" then
     unless scope matches .ordinary | .group do throw (t.error "unsupported defer scope")
     return .onExit t (← block .deferred)
@@ -837,7 +837,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let schema ← name
     expect "<-"
     let callee ← name
-    return .ownRegion n schema callee (← commaList "(" ")" (expression ops))
+    return .ownRegion n schema callee (← commaList "(" ")" (expression ops (inList := true)))
   if ← accept "ptr" then
     checkDeclaration scope t
     let binding ← pointerPattern
@@ -933,12 +933,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .range index start stop (← block .loop)
   if ← accept "while" then
     expect "("
-    let test ← expression ops
+    let test ← expression ops (inList := true)
     expect ")"
     return .loop test (← block .loop)
   if ← accept "if" then
     expect "("
-    let test ← expression ops
+    let test ← expression ops (inList := true)
     expect ")"
     let yes ← if (← peek).text == "return" then do
         let site ← pop
@@ -1384,7 +1384,7 @@ private def templateMethod (ops : Vocabulary) (kind : CallableKind) (short := fa
       let ty ← familyName
       let applied ← typePattern
       let actuals ← if (← peek).text == "(" then do
-          pure (some (← commaList "(" ")" (expression ops)))
+          pure (some (← commaList "(" ")" (expression ops (inList := true))))
         else pure none
       expect "in"
       let role ← name

@@ -352,11 +352,12 @@ inductive AllocationSource where
 
 inductive GenericSlot where
   | parameter (key : Link)
+  | viewParameter (key : Link)
   | owner
 
 def typeSlots (slots : List (String × GenericSlot)) : List (String × Link) :=
   slots.filterMap fun
-    | (name, .parameter key) => some (name, key)
+    | (name, .parameter key) | (name, .viewParameter key) => some (name, key)
     | _ => none
 
 structure Signature where
@@ -526,19 +527,21 @@ def completeArguments (name : Token) (params : List Link) (defaults : List (Opti
     actuals := actuals ++ [id]
   return actuals
 
+def recordArgument (find : String → Option Fact) (arg : Token) : Except String Link := do
+  match find arg.text with
+  | some (.type (.parameter id) _) => return id
+  | some (.type (.record row) _) =>
+    unless row.arguments.isEmpty do throw (arg.error "nested type argument is unsupported")
+    return row.link
+  | _ => throw (arg.error "expected a record type argument")
+
 def resolveType (find : String → Option Fact) (name : Token) (args : List Token) :
     Except String Layout := do
   if args.isEmpty then
     let some (.type ty _) := find name.text | throw (name.error "expected a declared type")
     return ty
   let some (.schema shape defaults) := find name.text | throw (name.error "expected a generic record")
-  let actuals ← args.mapM fun arg => do
-    match find arg.text with
-    | some (.type (.parameter id) _) => return id
-    | some (.type (.record row) _) =>
-      unless row.arguments.isEmpty do throw (arg.error "nested type argument is unsupported")
-      return row.link
-    | _ => throw (arg.error "expected a record type argument")
+  let actuals ← args.mapM (recordArgument find)
   let actuals ← completeArguments name shape.arguments defaults actuals
   return .record (shape.substitute (shape.arguments.zip actuals))
 
