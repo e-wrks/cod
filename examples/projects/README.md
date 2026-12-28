@@ -4318,9 +4318,19 @@ relative request or replace it with a project copy.
 A current diagnostic limit shows up if a project adds
 `ordering/Scalar.cod` containing `export data Ordering { value:UInt64 }`.
 With `using "ordering" Ordering`, both vocabulary files report the
-builtin conflict at 4:8. Missing default and knowhow names
-can still cascade from those refusals. A separate `val later <- ;`
+builtin conflict at 4:8. Missing defaults can still cascade from those
+refusals. A separate `val later <- ;`
 on the next line still reports its own missing initializer at 2:14.
+
+The [equality fallback](../../bundled/cod/operators/Vocabulary.cod)
+and the reductions above need visible right heads. An explicit request
+for the missing head under its receiving spelling explains that absence.
+The [Rune implementation](../../bundled/ordering/RuneOrder.cod) needs
+an import of Comparable. A failed `using` alone cannot explain the
+missing grant. An actual binding takes precedence, even if it has the
+wrong kind or lacks permission. A relation still requires a local left
+head. See CoD v0.11.0 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-knowhow-implementations)
+and [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#publishing-knowhow-relations).
 
 The two parameters of a binary head declaration must be distinct.
 The reader retains repeated uses in applications and keeps the outer
