@@ -14,6 +14,7 @@ using "./../heads" { named_head, parameter_mark, followed_by_name, formal_delimi
 using "./../types" ClauseSite
 using "./../targets" { TypeSite, named_type, plain_type_use }
 using "./actions" action_contract
+using "./names" check_method_inputs
 
 data Parameters { ptr first:Parameter, ptr last:Parameter }
 
@@ -43,6 +44,15 @@ proc parameter_list(view r:Reader[I,P,L], inputs:Parameters in N)
     return r.round() {{
         parameter(r, inputs):void
     }}
+}
+
+# Constructor arms, local methods and callable cap members here
+# have no binder clause. Check the written inputs once the list closes.
+proc method_inputs(view r:Reader[I,P,L], inputs:Parameters in N)
+    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
+    val extent <- parameter_list(r, inputs)
+    check_method_inputs(inputs.first, r.source, r.run, r.issue)
+    return extent
 }
 
 proc formal_position(view r:Reader[I,P,L], list:const Parameters in N)

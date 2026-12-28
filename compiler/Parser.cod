@@ -20,8 +20,8 @@ using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifi
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
 using "./grammar/signatures/actions" action_contract
-using "./grammar/signatures/names" { check_method_inputs, check_action_field, check_operation, check_routine }
-using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs }
+using "./grammar/signatures/names" { check_action_field, check_operation, check_routine }
+using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, HereInput, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, CaseArm, CatchClause, ActionPlacement, Statement, StatementKind, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, Selection, SelectionKind, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
@@ -2726,15 +2726,6 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     }
 }
 
-# Constructor arms, local methods and callable cap members here
-# have no binder clause. Check the written inputs once the list closes.
-proc method_inputs(view r:Reader[I,P,L], inputs:Parameters in N)
-    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    val extent <- parameter_list(r, inputs)
-    check_method_inputs(inputs.first, r.source, r.run, r.issue)
-    return extent
-}
-
 proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -2757,9 +2748,8 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
         const ref formals = make Parameters in N { first = null; last = null }
         view r := current_reader(source, run, issue, token)
         val inputs <- method_inputs(r, formals)
-        require("->", source, run, issue, token)
-        val arrow <- take(source, run, token)
-        val result <- type_name(source, run, issue, token)
+        val arrow <- r.expect("->")
+        val result <- r.type_name()
         const ref method = make LocalMethod in N { inputs <- inputs; parameters = formals.first; arrow <- arrow; result <- result }
         site.signature = method
         const ref body = group(draft, source, run, issue, token)
@@ -4798,20 +4788,15 @@ proc owned_head(procedure:bool, first:ByteOffset, default_past:ByteOffset, sourc
 
 # A constructor supplies its result through the product. Keep the public
 # labels on the header and the typed names on the arm that binds them.
-proc constructor_group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L)
+proc constructor_group(view r:Reader[I,P,L], draft:Draft in N)
     -> ref const MethodGroup in N ∀[owner N, const owner I, owner P, const owner L] {
-    val keyword <- take(source, run, token)
-    require("{", source, run, issue, token)
-    val opening <- take(source, run, token)
+    val keyword <- r.take()
+    val opening <- r.expect("{")
     const ref arm = make Parameters in N { first = null; last = null }
-    view r := current_reader(source, run, issue, token)
     val inputs <- method_inputs(r, arm)
-    require("=>", source, run, issue, token)
-    val arrow <- take(source, run, token)
-    const ref body = group(draft, source, run, issue, token)
-    require("}", source, run, issue, token)
-    val closing <- take(source, run, token)
+    val arrow <- r.expect("=>")
+    const ref body = group(draft, r.source, r.run, r.issue, r.token)
+    val closing <- r.expect("}")
     return make MethodGroup in N {
         keyword <- keyword; opening <- opening; inputs <- inputs; parameters = arm.first
         arrow <- arrow; body = body; closing <- closing
@@ -5215,7 +5200,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
     ptr body:const Block in N = null
     val past <- r.token.past
     if (grouped) {
-        const ref written = constructor_group(draft, r.source, r.run, r.issue, r.token)
+        const ref written = constructor_group(r, draft)
         methods = written
         past <- written.closing.past
     } else {

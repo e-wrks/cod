@@ -89,7 +89,7 @@ production owns both delimiters, its draft and any missing node.
   `)`, excluding following trivia. It reads call arguments, callback
   parameters, positional exception arguments and positional or labeled
   constructor inputs. The [signatures entry](grammar/signatures/__modu__.cod)
-  assembles the list draft and three readers from [Parameters.cod](grammar/signatures/Parameters.cod).
+  assembles the list draft and four readers from [Parameters.cod](grammar/signatures/Parameters.cod).
   Ordinary named routines read `parameter` and any
   [definition-context](../examples/projects/README.md#group-a-default-in-the-declaring-world)
   or [caller-context](../examples/projects/README.md#locate-a-return-in-a-caller-default)
@@ -99,9 +99,11 @@ production owns both delimiters, its draft and any missing node.
   their own sites before accepting a default. [An empty default](../examples/projects/README.md#keep-an-empty-default-in-the-signature)
   leaves a `MissingDefault` at the closing brace or a caller's return
   separator. A written operator takes `MissingOperand` there.
-  Other signatures, including knowhow operations,
-  constructor arms and nested `here` inputs, use `parameter_list` without
-  defaults. In a type-oriented exit, `exit_inputs` waits for a written input
+  Knowhow operations and nested `here` inputs use `parameter_list`
+  without defaults. Constructor arms, installed methods and callable
+  cap members use `method_inputs` to check that same list at the close.
+  A grouped constructor passes its current reader from `of` through
+  the outer `}`. The body keeps its own close. In a type-oriented exit, `exit_inputs` waits for a written input
   before choosing positional or named style. A gap at a comma belongs
   to either list. A [`here` formal](../examples/projects/README.md#read-the-supplier-contract)
   can retain an empty name at `(` and an empty result at a comma or close
