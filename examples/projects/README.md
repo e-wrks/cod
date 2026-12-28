@@ -4441,10 +4441,13 @@ In [RoutineAfterAs.cod](types/RoutineAfterAs.cod), `Missing as func`
 can finish before the annotated call `f():void`. The arrow
 in `X as proc f() -> T` establishes a new declaration. After a singleton
 `as`, [the reader](../../compiler/grammar/heads/callables/Callables.cod)
-looks through a plain
-`func` or `proc`, an identifier and an optional empty pair of parentheses
-for the whole token `->`. It skips trivia without moving the session.
-A longer operator such as `->>` does not meet this test.
+looks past the routine name and an empty or flat list of `name:type`
+pairs. The exact `->` after `keep(x:T)` and `hold(y:T,)` leaves both
+declarations for the routine reader. It also preserves the later
+initializer finding. Neither interrupted request opens AbsentFile.
+An arrow immediately after the name leaves the missing list for the
+routine reader to diagnose. A longer operator such as `->>` cannot
+supply this evidence.
 
 In [EmptyActual.cod](types/EmptyActual.cod), `func as proc` completes
 the request for [the marked routine](types/BracketMark.cod). The next

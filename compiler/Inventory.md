@@ -1176,13 +1176,16 @@ if there was no bracket. After `.mark()`, `empty_method` leaves the
 following token for the result arrow decision.
 
 Alias precedence remains local to `selector`. For example, a singleton
-`one as val` can finish before a value transfer. The separate
+`one as val` can finish before a [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#binding-access-and-placement).
+The separate
 [`declaration_after_as` check](../examples/projects/README.md#keep-the-routine-after-an-unfinished-alias)
-recognizes an exact result arrow after an ordinary routine name or its
-empty list. For a grouped constructor it looks for `of { (` after an
-empty or flat `name:type` list on `func`. It leaves `one as func`
-available before a call, including one with annotated arguments.
-See [CoD v0.8.6 Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#binding-access-and-placement).
+recognizes the exact result arrow after a routine name or an empty
+or flat list of `name:type` pairs, including a final comma. For example,
+`as proc f(x:T) -> T` leaves a declaration and withholds the request.
+In `as proc f(x:T):void`, the alias can end at `proc` before a call.
+Only `func` can also introduce a grouped constructor with `of { (`.
+Marked and applied formals still exceed this probe.
+See CoD v0.8.8 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-a-module).
 
 The same check shares the module statement's bracket probe.
 `func([])` can call a contextual name with one empty array, while

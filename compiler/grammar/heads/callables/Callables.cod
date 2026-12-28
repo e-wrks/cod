@@ -157,12 +157,10 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     scan(source, next.past, source.size, next)
     if (!spells(source, next, "(")) return spells(source, next, "->")
     scan(source, next.past, source.size, next)
-    val empty <- spells(source, next, ")")
-    val function <- spells(source, token, "func")
-    if (!empty && (!function || !flat_inputs(source, next))) return false
+    if (!flat_inputs(source, next)) return false
     scan(source, next.past, source.size, next)
-    if (empty && spells(source, next, "->")) return true
-    if (!function || !spells(source, next, "of")) return false
+    if (spells(source, next, "->")) return true
+    if (!spells(source, token, "func") || !spells(source, next, "of")) return false
     scan(source, next.past, source.size, next)
     if (!spells(source, next, "{")) return false
     scan(source, next.past, source.size, next)

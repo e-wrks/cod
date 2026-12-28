@@ -12,4 +12,8 @@ using "./AbsentFile.cod" Z as
 func T(n:UInt64) of { (x:UInt64) => { s <- x } }
 using "./AbsentFile.cod" W as
 proc (T).mark() -> void {}
+using "./AbsentFile.cod" F as
+func keep(x:T) -> T { return x }
+import "./AbsentFile.cod" P as
+proc hold(y:T,) -> T { return y }
 proc later() -> T { val x <- ; return 42 }
