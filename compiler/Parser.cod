@@ -2126,6 +2126,37 @@ proc pattern_name(list:const Arms in N, enclosed:bool, source:const SourceBytes 
     return name(source, run, issue, token)
 }
 
+# The direct catch-all shorthand keeps its semicolon. A bar without
+# a predicate still accepts every subject reaching this arm.
+func throwing_fallback(ptr guard:const CaseGuard in N, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner N, const owner I, const owner L] {
+    if (!spells(source, token, "throw")) return false
+    case guard of {
+        null -> {};
+        ref written:const CaseGuard in N -> {
+            case written.test of { null -> {}; _ -> { return false } }
+        }
+    }
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, ";")
+}
+
+proc direct_arm(site:StatementSite, catch_all:bool, ptr guard:const CaseGuard in N, draft:Draft in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (catch_all && throwing_fallback(guard, source, token)) {
+        val word <- take(source, run, token)
+        return leaf(ThrowingFallback:ExpressionKind, word.first, word.past) where [N -> N]
+    }
+    if (site == (ArmTail:StatementSite) && (spells(source, token, ";") || spells(source, token, "}"))) {
+        return missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
+    }
+    # Once an operator needs an operand, either arm can leave
+    # the separator or closing brace to the surrounding case.
+    return expression(draft, source, run, issue, token, BracedItem:Edge)
+}
+
 proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -2216,15 +2247,8 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     if (spells(source, token, "{")) {
         body = read_group(list.site, draft, source, run, issue, token)
     } else {
-        val result <- list.site == (ArmTail:StatementSite)
-        if (result && (spells(source, token, ";") || spells(source, token, "}"))) {
-            const ref gap = missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
-            value = gap
-        } else {
-            # Once an operator needs an operand, either arm can leave
-            # the separator or closing brace to the surrounding case.
-            value = expression(draft, source, run, issue, token, BracedItem:Edge)
-        }
+        val catch_all <- wildcard || (enclosed && head.first == head.past)
+        value = direct_arm(list.site, catch_all, guard, draft, source, run, issue, token)
     }
     ptr terminator:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
     const ref arm = make CaseArm in N {

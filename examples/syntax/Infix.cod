@@ -721,6 +721,12 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         }
         return
     }
+    if (kind == (ThrowingFallback:ExpressionKind)) {
+        out.append("<")
+        append_written(out, text, value.first, value.past)
+        out.append(">")
+        return
+    }
     if (kind == (OperatorName:ExpressionKind)) {
         assert byte_at(text, value.first) == 40 && byte_at(text, value.past - 1:ByteLength) == 41
         case value.label of {

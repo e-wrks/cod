@@ -1963,6 +1963,14 @@ and the next arm's prefix. The two fields refer to the same span. With
 two tokens the fields have distinct spans. A trailing semicolon belongs
 only to the last arm. Direct non-arm items still need separate recovery.
 
+For the [explicit throwing fallback](../examples/syntax/README.md#distinguish-an-explicit-throwing-fallback)
+the direct arm keeps a `ThrowingFallback` leaf at the written `throw`
+and a separate semicolon. This recognition requires an unguarded
+`_`, `(_)` or `()` and the actual terminator. A missing head at the
+arrow supplies no fallback. The reader leaves error construction and
+completion to later stages. A braced bare throw still lacks its own
+statement reading.
+
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
