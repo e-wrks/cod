@@ -2189,6 +2189,16 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
             case symbol.target.function of {
                 null -> {};
                 ref fn:const FunctionType in N -> {
+                    case symbol.target.owner_name of {
+                        null -> {};
+                        ref owner:const ByteSpan in N -> {
+                            if (owner.first == owner.past) {
+                                assert symbol.form == (ByType:SymbolForm)
+                                check_introducer(text, symbol.target.past - 2:ByteLength, "in")
+                                assert symbol.target.past <= owner.first && owner.first < symbol.past
+                            }
+                        }
+                    }
                     if (fn.output.first == fn.output.past) {
                         assert leading || symbol.form == (ByType:SymbolForm)
                         case symbol.target.owner_name of {

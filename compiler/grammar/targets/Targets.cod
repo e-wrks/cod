@@ -72,7 +72,8 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     val plain <- explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
         site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
-    if (maybe_func && r.at("(")) {
+    val function <- maybe_func && r.at("(")
+    if (function) {
         val position <- ResultType:ClauseSite
         if (formal) { position <- FunctionParameter:ClauseSite }
         if (site == (SymbolType:TypeSite)) { position <- TypedSymbolResult:ClauseSite }
@@ -103,7 +104,10 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     if (view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
     val end <- r.take().past
     current.symbolic_owner <- borrowed && r.token.kind == (SymbolName:TokenKind)
-    val gap <- borrowed && borrow_owner_boundary(member, r.source, r.token)
+    # A written receiver on a function-valued symbol still needs
+    # its own site when the owner is missing.
+    val receiver <- function && site == (SymbolType:TypeSite)
+    val gap <- (borrowed || receiver) && borrow_owner_boundary(member, r.source, r.token)
     val role <- if (current.symbolic_owner) { r.symbol_name() }
         else {
             if (gap || (formal && formal_delimiter(r.source, r.token))) { r.missing("identifier") }

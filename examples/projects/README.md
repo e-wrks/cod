@@ -2195,6 +2195,20 @@ The existing standalone `export ptr` split still applies when the
 pointer declaration lacks its full witness. See CoD v0.8.8
 [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
 
+## Keep an incomplete receiver
+
+[AdjustOwner](writers/AdjustOwner.cod) retains the receiver's empty
+name at `forall` and the binder's empty name at `]`. The written
+type ends after `in`. Neither partial repair lets `Rating` include
+`@adjust`. A real owner must agree with the one written binder.
+The independent initializer error and final return remain visible.
+
+A type-oriented `func` signature can have this receiver. A result
+named `in` in `func()->in;` still has no receiver. In `func()->in in ;`
+the second `in` introduces a missing owner. See CoD v0.8.8
+[Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
+The reader does not establish which actual owner can be installed.
+
 ## Select a function value declared on a cap
 
 [Evaluators](writers/Evaluators.cod) declares `func @score() -> UInt64`

@@ -1,0 +1,3 @@
+export symbol @adjust:func(UInt64)->UInt64 in forall[owner ];
+cap Rating { using @adjust }
+func later() -> UInt64 { val broken <- ; return 42 }
