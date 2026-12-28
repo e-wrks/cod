@@ -1,0 +1,52 @@
+"""Observe a saved scalar and the neighboring state across two kinds of departure."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" Parsing
+
+val symbol @level:UInt64;
+
+data Note { changed:bool }
+cap Check { val @note:Note }
+
+proc current() -> UInt64 { return @level }
+
+proc prepare(fail:bool) -> UInt64 {
+    assert current() == 10
+    assert !Check::@note.changed
+    Check::@note.changed <- true
+    if (fail) { behave Parsing::@reject() }
+    return 20
+}
+
+proc replace(fail:bool) -> void {
+    effect @level <- prepare(fail)
+    defer { assert current() == 20 }
+    assert !fail && current() == 20
+    behave Parsing::@reject()
+}
+
+proc rejected(fail:bool) -> bool {
+    effect Parsing::@reject = () => { return true }
+    replace(fail)
+    return false
+}
+
+export proc check_level() -> void {
+    val source <- 10:UInt8
+    effect @level <- source
+    source <- 99
+    assert source == 99 && current() == 10
+    effect init Check::@note { changed <- false }
+    {{
+        effect @level <- @level
+        effect @level <- 20
+        assert current() == 20
+    }}
+    assert current() == 10
+    assert rejected(false)
+    assert current() == 10 && Check::@note.changed
+    Check::@note.changed <- false
+    assert rejected(true)
+    assert current() == 10 && Check::@note.changed
+}

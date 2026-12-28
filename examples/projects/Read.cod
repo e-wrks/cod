@@ -19,6 +19,7 @@ using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixt
 using "./Returns.cod" control_sites
 using "./writers/Progress.cod" read_parent
 using "./writers/Restoration.cod" restoration
+using "./writers/Level.cod" check_level
 
 proc read(root:const String in R, entry:const String in T, doc:Document in N)
     -> void throws IOException ∀[const owner R, const owner T, owner N] {
@@ -2117,6 +2118,7 @@ proc progress() -> void {
     results(tree.root, expected)
     read_parent()
     restoration()
+    check_level()
 }
 
 proc suppliers() -> void {

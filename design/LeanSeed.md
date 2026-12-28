@@ -373,8 +373,8 @@ This step supports qualified `val` members with nongeneric scalar-field
 products. A block writes each field once in straight-line statements.
 It may reorder fields and call helpers in operands. General control flow
 and deferred actions inside the initializer remain open. The seed still
-needs independent coverage of scalar symbols,
-reference installations and procedure-handler replay. The grammar's own
+needs independent coverage of reference installations and
+procedure-handler replay. The grammar's own
 recursive use is a separate [integration result](Bootstrap.md#maintaining-the-compiler-in-cod).
 
 ### Transfer a snapshot into a new binding
@@ -425,6 +425,35 @@ its original qualified form. The production reader requires the
 semicolon on the free declaration before the next procedure. The seed
 also translates this example without it. Resolve this reader discrepancy
 separately from the installation contract.
+
+### Read a scalar at its evaluation
+
+[Level.cod](../examples/projects/writers/Level.cod) transfers a UInt8 value of 10 into
+the UInt64 symbol `@level` and changes the source to 99. The preparing helper still
+reads 10. It edits another symbol and either rejects or returns 20.
+After publication a deferred read sees 20. Both departures leave the
+caller with 10 and the other edit intact.
+
+CoD v0.9.0 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#installing-a-declared-symbol)
+requires a bits transfer. For a scalar the actor table can hold the
+value directly. Reserving a payload in the installing frame would add
+an allocation without supplying a field to edit. The defining link
+identifies the row even through a receiving alias. A scalar read copies
+the current value into a temporary. It cannot give a caller an address
+for later writes. This decision needs review if a caller needs a loan
+that survives a change of binding.
+
+The seed covers Boolean, UInt8, UInt64, UInt64 brands and UInt8 enums
+here. The [numeric conversion](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Storage.md#numeric-conversions)
+to UInt64 widens a UInt8 or UInt32 value at transfer. It does not
+change the source slot, brand, enum identity or loan contract.
+Supply is checked independently of the stored bits, including
+zero and false. The right operand still needs the preceding supply in
+`effect @level <- @level`. Only a completed transfer saves and replaces
+the row. Normal return and abrupt exit use the same [live table](ControlFlow.md#borrow-the-actors-live-bindings)
+cleanup as product installations. The separate `perform` and `behave`
+observations in [Symbolic dynamic scope](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol)
+still need handler capture and replay.
 
 ### Reach one installation through several cap names
 

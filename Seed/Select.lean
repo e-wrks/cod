@@ -390,12 +390,15 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
   unless (← get).supplied.contains symbol.link do
     modify fun s => { s with demands := .read name symbol :: s.demands }
 
-private def activePayload (view : View X) (cap : Option Token) (sym : Token) : Build Loan := do
-  let slot ← symbolSlot view cap sym
-  let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
+private def activePayload (slot : SymbolSlot) (sym : Token) : Build Loan := do
+  let .bits shape := slot.contract | throw (sym.error "expected a product symbol")
   requireSymbol sym slot.toSymbolRef
   let id ← fresh fun i => .readBits i slot.link
   return ⟨.record shape, .payload id, true, .temporary id⟩
+
+private def activeField (view : View X) (cap : Option Token) (sym label : Token) : Build Place := do
+  let slot ← symbolSlot view cap sym
+  field (← activePayload slot sym) label
 
 private def activeComponent (view : View X) (cap : Option Token) (sym label : Token) :
     Build (SymbolSlot × ViewTarget String × Nat × Owner) := do
@@ -1530,7 +1533,13 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .placedRecord ty .. => throw (ty.error "expected a reference result")
     | .spread t => throw (t.error "unsupported argument pack")
     | .nullAt t _ => throw (t.error "expected a pointer context")
-    | .active cap sym => readProduct (← activePayload view cap sym) sym
+    | .active cap sym => do
+      let slot ← symbolSlot view cap sym
+      if let .scalar kind := slot.contract then
+        requireSymbol sym slot.toSymbolRef
+        let id ← fresh fun i => .readScalar i slot.link kind
+        pure ⟨kind.valueType, .temporary id⟩
+      else readProduct (← activePayload slot sym) sym
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
     | .cast t arg => do
       let kind ← match t.text with
@@ -1570,7 +1579,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       for (label, expr) in arms do
         let some tag := labels.idxOf? label.text | throw (label.error "unknown enum member")
         if (choices.lookup tag).isSome then throw (label.error "duplicate enum arm")
-        let (item, body) ← nested (value view env expr kind (numeralDefault := numeralDefault))
+        let (item, body) ← nested (value view env expr kind transfer numeralDefault)
         kind := some item.kind
         choices := (tag, body, item) :: choices
       if choices.length != labels.length then throw (site.error "seed requires exhaustive enum cases")
@@ -1578,13 +1587,13 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       pure ⟨k, .temporary (← fresh fun i => .enumCase i test k choices.reverse)⟩
     | .presence subject binding absent present => do
       let (cond, scope) ← presence view env subject binding
-      let (a, left) ← nested (value view scope present expected (numeralDefault := numeralDefault))
-      let (b, right) ← nested (value view env absent (some a.kind))
+      let (a, left) ← nested (value view scope present expected transfer numeralDefault)
+      let (b, right) ← nested (value view env absent (some a.kind) transfer)
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
     | .choice _ test yes no => do
       let cond ← value view env test (some .boolean)
-      let (a, left) ← nested (value view env yes expected (numeralDefault := numeralDefault))
-      let (b, right) ← nested (value view env no (some a.kind))
+      let (a, left) ← nested (value view env yes expected transfer numeralDefault)
+      let (b, right) ← nested (value view env no (some a.kind) transfer)
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
     | .logical _ conjunction left right => do
       let a ← value view env left (some .boolean)
@@ -1718,13 +1727,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | some (.action action) => throw (actionMismatch view t expected action.shape)
           | _ => throw (t.error "expected a scalar")
-    | .field (.active cap sym) f => load (← field (← activePayload view cap sym) f)
+    | .field (.active cap sym) f => load (← activeField view cap sym f)
     | .field n f => do
-      if let some v ← localValue? view env e (fun arg => value view env arg) then return ← requireKind e v expected
-      let l ← object view env n (fun e k => value view env e (some k))
-      match f.text, arrayShape? l.layout with
-      | "size", some shape => pure ⟨shape.indexType, .temporary (← fresh fun i => .size i l)⟩
-      | _, _ => readField view l f expected
+      if let some v ← localValue? view env e (fun arg => value view env arg) then pure v
+      else
+        let l ← object view env n (fun e k => value view env e (some k))
+        match f.text, arrayShape? l.layout with
+        | "size", some shape => pure ⟨shape.indexType, .temporary (← fresh fun i => .size i l)⟩
+        | _, _ => readField view l f expected
     | .index n idx => do
       let l ← container view env n
       load (← element (exprSite n).site l fun axis => value view env idx (some axis))
@@ -1743,7 +1753,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             right.bareNumeral?.isNone
           pure (a, ← value view env right (if independent then none else some a.kind))
       applyOperator view op family a b
-  if transfer && expected == some .word && v.kind == .byte then
+  if transfer && expected == some .word && (v.kind matches .byte | .u32) then
     return ⟨.word, .temporary (← fresh fun i => .cast i .word v)⟩
   requireKind e v expected
 
@@ -1788,7 +1798,7 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
       return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
-    | .field (.active cap sym) f => field (← activePayload view cap sym) f
+    | .field (.active cap sym) f => activeField view cap sym f
     | .field n f => field (← object view env n (fun e k => value view env e (some k))) f
     | .index n idx =>
       element (exprSite n).site (← container view env n) (fun axis => value view env idx (some axis))
@@ -2066,32 +2076,37 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .installBits cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← symbolSlot view cap sym
-      let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
-      -- The executing frame owns this private destination even in a full
-      -- callback. Only publication changes the supply seen by helpers.
-      let reserve : Build Loan := do
-        let id ← fresh fun i => .record i sym.site .here shape.size
-        return ⟨.record shape, .payload id, true, .temporary id⟩
-      let dest ← match source with
-        | .transfer rhs => do
-          let some (kind, slots) := shape.scalarStorage?
-            | throw (sym.error "unsupported bits transfer")
-          let saved ← value view env rhs (some kind)
-          let dest ← reserve
-          storeProduct dest slots saved
-          pure dest
-        | .fields writes => do
-          let dest ← reserve
-          initializeRecord view env dest sym shape writes
-          pure dest
-        | .ctor args => do
-          let dest ← reserve
-          let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
-          let .type _ { ctor := some ctor, .. } := view.read row
-            | throw (sym.error "no visible product constructor")
-          runConstructor view env sym dest ctor args
-          pure dest
-      emit (.installBits slot.link dest.operand)
+      if let .scalar kind := slot.contract then
+        let .transfer rhs := source | throw (sym.error "expected a scalar transfer")
+        let saved ← value view env rhs (some kind.valueType) (transfer := true)
+        emit (.installScalar slot.link saved)
+      else
+        let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
+        -- The executing frame owns this private destination even in a full
+        -- callback. Only publication changes the supply seen by helpers.
+        let reserve : Build Loan := do
+          let id ← fresh fun i => .record i sym.site .here shape.size
+          return ⟨.record shape, .payload id, true, .temporary id⟩
+        let dest ← match source with
+          | .transfer rhs => do
+            let some (kind, slots) := shape.scalarStorage?
+              | throw (sym.error "unsupported bits transfer")
+            let saved ← value view env rhs (some kind)
+            let dest ← reserve
+            storeProduct dest slots saved
+            pure dest
+          | .fields writes => do
+            let dest ← reserve
+            initializeRecord view env dest sym shape writes
+            pure dest
+          | .ctor args => do
+            let dest ← reserve
+            let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
+            let .type _ { ctor := some ctor, .. } := view.read row
+              | throw (sym.error "no visible product constructor")
+            runConstructor view env sym dest ctor args
+            pure dest
+        emit (.installBits slot.link dest.operand)
       modify fun s => { s with supplied := slot.link :: s.supplied }
     | .installRecord cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")

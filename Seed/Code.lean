@@ -445,6 +445,7 @@ structure TypeView where
   contracts : List Link := []
 
 inductive SymbolValue where
+  | scalar (kind : Element)
   | bits (shape : RecordShape)
   | lexical (shape : LexicalRecord) (grants : List String)
   | exit
@@ -808,6 +809,8 @@ inductive Step where
   | selectAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
   | installRecord (symbol : Link) (components : List Loan)
+  | installScalar (symbol : Link) (source : Value)
+  | readScalar (id : Nat) (symbol : Link) (kind : Element)
   | installBits (symbol : Link) (dest : Operand)
   | readBits (id : Nat) (symbol : Link)
   | installExit (symbol : Link) (value : Bool)
