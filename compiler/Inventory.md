@@ -1894,8 +1894,18 @@ tokens belong to the enclosing case. The word `of` can itself supply the
 operand in `active <- of of {`. At the beginning of the subject
 that same pair leaves a zero-width `MissingSubject` at `of`, in both
 statement and expression cases. Without the arm opener the reader
-cannot use this boundary. Recognition of `case` itself still requires a
-following name.
+cannot use this boundary.
+
+The reader recognizes a case before a name or a direct symbol read
+followed by the arm opener, as in the [path policy](../examples/projects/README.md#retain-the-path-policy-symbol).
+Without that opener a value named `case` can precede a separate symbol
+call or update. A subject named `case` itself still causes a nested
+case reading. A symbol followed by a call or member access still falls
+outside this recognition. The isolated `case @transfer.lookup(child) of`
+in the v0.11.0 [handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md)
+exposes that limit. The complete example also needs the catalog's
+`@transfer` and the `init dst:Link in D` formal before reaching the case.
+Integer literal arms remain outside the name-based arm reader.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner

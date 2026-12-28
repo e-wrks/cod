@@ -409,7 +409,15 @@ func expression_list(edge:Edge) -> bool {
 
 func case_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "case") && followed_by_name(source, token)
+    if (!spells(source, token, "case")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (identifier(source, next)) return true
+    # A symbol can start a separate statement after a value named case.
+    # Require the arm opener after a direct symbol read.
+    if (next.kind != (SymbolName:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    return arm_opener(source, next)
 }
 
 # The word alone can supply a subject or operand, as in x <- of of {.

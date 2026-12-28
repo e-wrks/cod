@@ -2627,7 +2627,11 @@ See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks
 [prepare.sh](prepare.sh) keeps the OS resource request, RootParentMode
 declaration, policy symbol and installation from the installed
 [os/path entry](../../bundled/os/path/__modu__.cod). It puts the
-original read of `@fs_root_parent` inside a small function. This excerpt
+original read of `@fs_root_parent` inside a small function. A second
+function asks whether the policy follows the host. [Read.cod](Read.cod)
+checks the direct symbol subject and both results of the case after
+the read, under CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+This excerpt
 stops short of the rest of path lookup. The bootstrap names
 `raise_lookup_io` and `raise_lookup_oom` have their own keys under
 `std:os-storage`. They are implementation linkage only. See the
