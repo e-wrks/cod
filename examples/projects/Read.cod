@@ -2497,6 +2497,20 @@ proc cap_parents() -> void {
         "export cap TextParser extends <parent>, Parsing, <parent>, Tracing\nlater -> void\n{\nval broken ?\ncall perform TextParser::@trace(42)\nbehave TextParser::@reject()\n}\n")
 }
 
+proc adjust_owner() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("AdjustOwner.cod:1:47: error\n  export symbol @adjust:func(UInt64)->UInt64 in forall[owner ];\n  unexpected \"forall\"\n  expected label \"identifier\"\n")
+    messages.append("AdjustOwner.cod:1:60: error\n  export symbol @adjust:func(UInt64)->UInt64 in forall[owner ];\n  unexpected \"]\"\n  expected label \"identifier\"\n")
+    messages.append("AdjustOwner.cod:2:20: error\n  cap Rating { using @adjust }\n  unexpected \"@adjust\"\n  expected label \"free symbol with a supported contract\"\n")
+    messages.append("AdjustOwner.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "AdjustOwner.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "cap Rating\nusing @adjust\n\nexport symbol @adjust:func(UInt64)->UInt64 in ? owner ?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc cell_owners() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2702,6 +2716,7 @@ export proc missing_signature_parts() -> void {
     cap_inclusions()
     cap_inputs()
     cap_owners()
+    adjust_owner()
     cell_owners()
     parameter_gaps()
     parameter_names()

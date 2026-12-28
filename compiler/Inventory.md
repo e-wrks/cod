@@ -903,6 +903,10 @@ On a [direct cap borrow](../examples/projects/README.md#keep-an-incomplete-owner
 the missing owner can also precede a written binder list. The type
 ends at `in` and the empty owner points at the next token.
 
+On a [receiver-bound function symbol](../examples/projects/README.md#keep-an-incomplete-receiver),
+a written `in` keeps the receiver site even if its name is absent.
+Such a declaration cannot supply a receiverless function contract.
+
 A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents
 a requirement. Importing the member still gives a variable.
