@@ -3083,8 +3083,9 @@ dependencies are Lexer, [TokenReader](../../compiler/TokenReader.cod),
 [Families](../../compiler/Families.cod), Syntax, Spelling, Grouping,
 [formation](../../compiler/formation/__modu__.cod),
 [grammar](../../compiler/grammar/__modu__.cod),
-[the contextual probes](../../compiler/grammar/heads/__modu__.cod) and
-[the type readers](../../compiler/grammar/types/__modu__.cod). Parser and the
+[the contextual probes](../../compiler/grammar/heads/__modu__.cod),
+[the type readers](../../compiler/grammar/types/__modu__.cod) and
+[the named target reader](../../compiler/grammar/targets/__modu__.cod). Parser and the
 first six dependencies select the
 [installed pcl entry](../../bundled/pcl/__modu__.cod). None of the
 three project roots supplies a local pcl file.
@@ -3113,8 +3114,11 @@ also loses its selection and its twelve names.
 [Applications](../../compiler/grammar/types/Applications.cod) each need
 TokenReader, heads and the reader entry. All three requests fail in each
 file. The types entry loses both selections and all seven names. The
-reader entry supplies `saved` to both files and the grammar entry. Only the final five failed
-requests belong to the Parser revision. Restoring
+reader entry supplies `saved` to both files and the grammar entry.
+[Targets](../../compiler/grammar/targets/Targets.cod) loses TokenReader,
+Families, heads, reader and types. Its entry loses the selection and
+all three names. Only the final six failed requests belong to the Parser
+revision. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8
 [Cap identity across modules](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#cap-identity-across-modules)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).

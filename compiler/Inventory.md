@@ -335,6 +335,17 @@ the same site decision selects both the probe and the committed
 application reader. Only formals and case arms there use the nested
 form. Forwarding a name with `...` remains an argument rule.
 
+[The targets entry](grammar/targets/__modu__.cod) selects `TypeSite`,
+`named_type` and `plain_type_use` from [Targets](grammar/targets/Targets.cod).
+These three names moved there from Parser. The named type reader passes
+the same reader through an application or function type. A short receiver leaves
+`in` to its caller. Only a borrowed symbol or direct cap borrow can
+take a symbolic owner. At a missing direct owner the type ends at the
+written `in` and the insertion follows any trivia. A formal with a
+missing owner ends at the insertion. Delayed contract checks remain in
+Parser. The plain target constructor returns a writable node so a
+leading `func` symbol can attach its signature and update the end.
+
 [The types entry](grammar/types/__modu__.cod) selects `ClauseSite`,
 `contract_set`, `owner_boundary` and `function_type` from
 [Summaries](grammar/types/Summaries.cod). The enum and routines retain

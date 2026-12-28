@@ -1,0 +1,107 @@
+"""Read a located type use at a committed site. Leave delayed contract names for the enclosing signature."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./../../Lexer.cod" TokenKind
+using "./../../TokenReader.cod" require
+using "./../../Families.cod" { NameSite, family_name }
+using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType }
+using "./../../Grouping.cod" Arguments
+using "./../../Spelling.cod" check_type_name
+using "./../heads" { NameRun, target_follows, formal_delimiter, member_delimiter, owner_clause_start }
+using "./../reader" { Reader, saved }
+using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
+
+enum TypeSite:UInt8 {
+    PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver,
+    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation,
+}
+
+func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
+    return make TypeUse in N {
+        operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past
+        brackets = null; arguments = null; readonly = null; owner_name = null; function = null
+    }
+}
+
+# A colon or binding marker can commit to a type before its head is
+# available. Leave an enclosing delimiter with the caller.
+proc type_head(view r:Reader[I,P,L], site:TypeSite)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (site == (ViewAnnotation:TypeSite)) {
+        if (r.at(":=")) return r.missing("view contract")
+        return r.name()
+    }
+    if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
+    if (site == (LocalAnnotation:TypeSite) && r.at("=")) return r.missing("binding type")
+    return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
+}
+
+proc named_type(view r:Reader[I,P,L], site:TypeSite)
+    -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
+    val formal <- site == (FormalType:TypeSite)
+    val nested <- formal || site == (ArmType:TypeSite)
+    val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
+    ptr qualifier:const ByteSpan in N = null
+    val view_contract <- site == (ViewAnnotation:TypeSite)
+    if (!view_contract && r.at("const") && target_follows(form, r.source, r.token)) {
+        qualifier = saved(r.take()) where [N -> N]
+    }
+    val maybe_func <- r.at("func")
+    val symbolic <- r.at("(")
+    val head <- type_head(r, site)
+    if (symbolic) { require("[", r.source, r.run, r.issue, r.token) }
+    const ref current = plain_type_use(head) where [N -> N]
+    current.operator_name <- symbolic
+    current.readonly = qualifier
+    # A bare view contract can name a result parameter. An application
+    # names a nominal view. Its argument roles depend on the declaration.
+    if (view_contract && !r.at("[")) return current
+    val borrowed <- site == (BorrowedSymbol:TypeSite) || site == (CapBorrow:TypeSite)
+    val plain <- site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
+        site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
+    if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
+    if (maybe_func && r.at("(")) {
+        val position <- ResultType:ClauseSite
+        if (formal) { position <- FunctionParameter:ClauseSite }
+        if (site == (SymbolType:TypeSite)) { position <- TypedSymbolResult:ClauseSite }
+        const ref fn = function_type(r, position) where [N -> N]
+        current.function = fn
+        current.past <- fn.output.past
+        if (plain) { check_type_name(r.source, fn.output.first, fn.output.past, r.run, r.issue) }
+        case fn.exits of {
+            null -> {};
+            ref ceiling:const ContractSet in N -> {
+                current.past <- ceiling.first.past
+                case ceiling.second of {
+                    null -> {};
+                    ref second:const ByteSpan in N -> { current.past <- second.past }
+                }
+            }
+        }
+        if (!r.at("in")) return current
+    }
+    if (r.at("[")) {
+        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+        val list <- if (nested) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
+        const ref extent = saved(type_arguments(r, list, args)) where [N -> N]
+        current.brackets = extent
+        current.arguments = args.first
+        current.past <- extent.past
+    }
+    if (view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
+    val end <- r.take().past
+    current.symbolic_owner <- borrowed && r.token.kind == (SymbolName:TokenKind)
+    val gap <- site == (CapBorrow:TypeSite) && (member_delimiter(r.source, r.token) || owner_clause_start(r.source, r.token))
+    val role <- if (current.symbolic_owner) { r.symbol_name() }
+        else {
+            if (gap || (formal && formal_delimiter(r.source, r.token))) { r.missing("identifier") }
+            else { r.name() }
+        }
+    current.owner_name = saved(role) where [N -> N]
+    # A direct member can end here. Keep its written end before
+    # the trivia leading to the delimiter or owner clause.
+    current.past <- if (gap) { end } else { role.past }
+    return current
+}
