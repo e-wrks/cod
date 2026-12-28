@@ -1,0 +1,95 @@
+"""Read one action contract from its opening bracket through its owner.
+Nested inputs and results share the current reader and supply their own clause sites.
+"""
+default {}
+
+using "pcl" { ByteSpan, Expectation }
+using "pcl/Parsing.cod" FirstItem
+using "./../../../Lexer.cod" { scan, spells }
+using "./../../../TokenReader.cod" { new_lexeme, reject }
+using "./../../../Syntax.cod" { ActionInput, ActionContract, ContractSet }
+using "./../../reader" { Reader, saved }
+using "./../../heads" followed_by_name
+using "./../../types" { ClauseSite, contract_set, owner_boundary }
+using "./../../targets" { TypeSite, named_type, plain_type_use }
+
+data ActionInputs { ptr first:ActionInput, ptr last:ActionInput }
+
+proc signature_input(view r:Reader[I,P,L])
+    -> ref ActionInput in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref item = make ActionInput in N {
+        mode = null; target = null; contract = null; ellipsis = null; next = null
+    }
+    if (r.at(",")) {
+        item.target = plain_type_use(r.missing("action input")) where [N -> N]
+        return item
+    }
+    if (r.at("action")) {
+        const ref next = new_lexeme() where [here -> L]
+        scan(r.source, r.token.past, r.source.size, next)
+        if (spells(r.source, next, "[")) {
+            item.mode = saved(r.take()) where [N -> N]
+            item.contract = action_contract(r, NestedInput:ClauseSite) where [N -> N]
+            return item
+        }
+    }
+    val borrowed <- r.at("ref") && followed_by_name(r.source, r.token)
+    if (borrowed) { item.mode = saved(r.take()) where [N -> N] }
+    item.target = named_type(r, PossibleContract:TypeSite) where [N -> N]
+    if (!borrowed && r.at("...")) { item.ellipsis = saved(r.take()) where [N -> N] }
+    return item
+}
+
+func ends_in_pack(inputs:const ActionInputs in N) -> bool ∀[const owner N] {
+    case inputs.last of {
+        null -> { return false };
+        ref last:const ActionInput in N -> {
+            case last.ellipsis of { null -> { return false }; _ -> { return true } }
+        }
+    }
+}
+
+func append_action_input(inputs:ActionInputs in N, item:ActionInput in N) -> void ∀[const owner N] {
+    case inputs.last of {
+        null -> { inputs.first = item };
+        ref previous:ActionInput in N -> { previous.next = item }
+    }
+    inputs.last = item
+}
+
+proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
+    -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
+    val left <- r.expect("[")
+    const ref inputs = make ActionInputs in N { first = null; last = null }
+    r.commas("->", AllowEmpty:FirstItem) {{
+        if (ends_in_pack(inputs)) { reject(r.source, r.run, r.issue, r.token, Token:Expectation, "->") }
+        append_action_input(inputs, signature_input(r) where [N -> N])
+    }}
+    val arrow <- r.expect("->")
+    val possible_action <- r.at("action")
+    val output <- if (r.at("]")) { r.missing("identifier") } else { r.name() }
+    ptr nested:const ActionContract in N = null
+    if (possible_action && r.at("[")) {
+        nested = action_contract(r, NestedOutput:ClauseSite) where [N -> N]
+    }
+    val right <- r.expect("]")
+    ptr capability:const ByteSpan in N = null
+    if (r.accept("with")) { capability = saved(r.name()) where [N -> N] }
+    ptr exits:const ContractSet in N = null
+    ptr incoming:const ContractSet in N = null
+    if (r.at("throwing")) {
+        exits = contract_set(r, site) where [N -> N]
+    }
+    if (r.at("from")) {
+        incoming = contract_set(r, site) where [N -> N]
+    }
+    r.expect("in")
+    val role <- if (owner_boundary(site, r.source, r.token)) { r.missing("identifier") } else { r.name() }
+    return make ActionContract in N {
+        signature <- make ByteSpan { first <- left.first; past <- right.past }
+        inputs = inputs.first; arrow <- arrow; output <- output
+        nested = nested; capability = capability
+        exits = exits; incoming = incoming
+        owner_name <- role
+    }
+}

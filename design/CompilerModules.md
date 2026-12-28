@@ -135,17 +135,17 @@ second column keep their helpers private.
 | `grammar/heads` | `Heads.cod` makes contextual witnesses on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
 | `grammar/types` | [Summaries.cod](../compiler/grammar/types/Summaries.cod) reads function types and summary terms. [Applications.cod](../compiler/grammar/types/Applications.cod) reads flat and nested type arguments and recognizes a forwarded name. Binders remain in Parser | Located application, function type and clause readers for targets, signatures and Parser |
 | `grammar/targets` | [Targets.cod](../compiler/grammar/targets/Targets.cod) reads named types, using the heads, reader and types entries | `TypeSite`, `named_type` and `plain_type_use` for action inputs, other signatures, bindings and symbols |
-| `grammar/signatures/actions` | `Action.cod` reads nested action inputs and results together | `action_contract` and its call site distinction |
+| `grammar/signatures/actions` | [Action.cod](../compiler/grammar/signatures/actions/Action.cod) reads nested action inputs and results together, using targets and types | `action_contract` takes the enclosing `ClauseSite` from types |
 | `grammar/signatures` | `Parameters.cod` reads formals, callbacks and committed lists | The signature operations consumed by routines and caps |
 | `grammar` | `Caps.cod` and `Selections.cod` each complete their own items | Cap and request readers, with just the additional signature operations required by the dispatcher |
 | `formation/contracts` | `Inputs.cod` checks completeness of written input shapes and `Owners.cod` checks use and binder sites | Facts over syntax and spelling shared by formation and collection where needed |
 | `formation` | Resolve names, form requirements and combine contributions in dependency order | Narrow world operations as the representation permits |
 
-For example, assemble the nested action rules as follows. The input
-routine is private and mutually recursive with the contract reader.
-A formal reader selects the namespace. An outer entry that also
-needs to offer `action_contract` selects it by name and deliberately
-publishes that same definition.
+The [actions entry](../compiler/grammar/signatures/actions/__modu__.cod)
+assembles the nested action rules. The input routine is private and
+mutually recursive with the contract reader. Parser selects the entry
+directly for a formal, field or operation result. A future formal reader
+can select the same operation and its site type as shown below.
 
 ```cod
 # compiler/grammar/signatures/actions/__modu__.cod
@@ -157,8 +157,8 @@ export action_contract
 
 ```cod
 # compiler/grammar/signatures/Parameters.cod
-using "compiler/grammar/types" ClauseSite
-using "compiler/grammar/signatures/actions" action_contract
+using "./../types" ClauseSite
+using "./actions" action_contract
 ```
 
 In the [action rule](GrammarRules.md#an-action-signature) the caller passes
