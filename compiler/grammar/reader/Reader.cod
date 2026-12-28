@@ -1,4 +1,4 @@
-"""Borrow the current token and register a missing grammar item without advancing."""
+"""Borrow the current token, save spans and register missing items without advancing."""
 default {}
 
 using "bytes" ByteOffset
@@ -37,9 +37,13 @@ export const func Reader[I,P,L].at(close:const String in S)
     return spells(self.source, self.token, close)
 }
 
+func saved(span:ByteSpan) -> ref const ByteSpan in N ∀[owner N] {
+    return make ByteSpan in N { first <- span.first; past <- span.past }
+}
+
 export const func Reader[I,P,L].retain() -> ref const ByteSpan in P
     ∀[const owner I, owner P, const owner L] {
-    return make ByteSpan in P { first <- self.token.first; past <- self.token.past }
+    return saved(make ByteSpan { first <- self.token.first; past <- self.token.past }) where [P -> N]
 }
 
 func Reader[I,P,L].missing_site(kind:Expectation, text:const String in S)
