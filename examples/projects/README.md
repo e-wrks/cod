@@ -2328,11 +2328,12 @@ execution to later work.
 
 ## Match the installed level
 
-[Preparation](prepare.sh) keeps the `@level` declaration and ordinary
-`current()` read from [Replay.cod](writers/Replay.cod). In the prepared
-`ReplayLevel.cod`, `at_start()` returns a case with `10 -> true`.
-The statement in `next_level()` tests `(10:UInt64) | at_start()` before
-updating the same slot. [Read.cod](Read.cod) visits both after the
+[Preparation](prepare.sh) keeps the `@level` and `@read` declarations,
+the ordinary `current()` read and the method of `@read` from
+[Replay.cod](writers/Replay.cod). In the prepared `ReplayLevel.cod`,
+`at_start()` matches `@level` directly with `10 -> true`. The statement
+in `next_level()` matches the result of `@read()` against
+`(10:UInt64) | at_start()` before updating the same slot. [Read.cod](Read.cod) visits both after the
 parse session ends. The executable client still calls the original
 `replay()`. The Lean seed's native case readers do not yet implement
 integer patterns.

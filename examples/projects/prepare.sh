@@ -279,13 +279,13 @@ using "./Private.cod" bad as again
 END
 # Ask which level the caller installed, beside the original read.
 {
-    sed -n '/^val symbol @level:/p; /^proc current()/p' examples/projects/writers/Replay.cod
+    sed -n '/^val symbol @level:/p; /^symbol @read:/p; /^proc current()/p; /^proc @read()/p' examples/projects/writers/Replay.cod
     cat <<'END'
 proc at_start() -> bool {
     return case @level of { 10 -> true; _ -> false }
 }
 proc next_level() -> void {
-    case @level of { (10:UInt64) | at_start() -> { @level <- 20 }; _ -> {} }
+    case @read() of { (10:UInt64) | at_start() -> { @level <- 20 }; _ -> {} }
 }
 END
 } > "$work/writers/ReplayLevel.cod"

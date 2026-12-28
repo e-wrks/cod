@@ -2186,8 +2186,8 @@ proc progress() -> void {
     own region levels:SyntaxTree <- new_tree(32)
     try { observe("writers", "ReplayLevel.cod", "bundled", true, "", levels.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(levels.root, 3, 0, 3,
-        "\nval symbol @level:UInt64;\ncurrent -> UInt64\n{\nreturn @level\n}\nat_start -> bool\n{\nreturn case(@level){10->true;_->false}\n}\nnext_level -> void\n{\ncase @level\n(10:UInt64) |at_start() ->\n{\n@level<-20\n}\n_ ->\n{\n}\n}\n")
+    compiler_routines(levels.root, 5, 0, 5,
+        "\nval symbol @level:UInt64;\nsymbol @read:proc -> UInt64\n;\ncurrent -> UInt64\n{\nreturn @level\n}\nproc @read -> UInt64\n{\nreturn current()\n}\nat_start -> bool\n{\nreturn case(@level){10->true;_->false}\n}\nnext_level -> void\n{\ncase @read()\n(10:UInt64) |at_start() ->\n{\n@level<-20\n}\n_ ->\n{\n}\n}\n")
     replay()
     replay_bits()
 }

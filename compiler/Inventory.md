@@ -1898,8 +1898,10 @@ that same pair leaves a zero-width `MissingSubject` at `of`, in both
 statement and expression cases. Without the arm opener the reader
 cannot use this boundary.
 
-The reader recognizes a case before a name or a direct symbol read
-followed by the arm opener, as in the [path policy](../examples/projects/README.md#retain-the-path-policy-symbol).
+The reader recognizes a case before a name. For a symbol, it requires
+the arm opener after the subject. This works for a direct read in the
+[path policy](../examples/projects/README.md#retain-the-path-policy-symbol)
+and a [call to the selected procedure](../examples/projects/README.md#match-the-installed-level).
 Without that opener a value named `case` can precede a separate symbol
 call or update. A subject named `case` can also precede `of {`. The
 [case reader](Parser.cod) reserves one list per enclosing subject
@@ -1908,8 +1910,8 @@ subject. If two deletions could explain the same text, recovery uses
 the first site that has enough lists. Each argument, index, group and
 arm supplies its own expression context.
 
-Only a continuation after a balanced candidate list needs a private
-[run on the same input](../bundled/pcl/README.md#read-another-rule-on-the-same-input).
+A continuation after the symbol or a balanced candidate list uses a
+private [run on the same input](../bundled/pcl/README.md#read-another-rule-on-the-same-input).
 At that level the probe reads ordinary names and leaves the first
 unclaimed opener to its caller. Each `collect` remembers the byte
 extent of that specific continuation, empty on rejection. Reuse
@@ -1919,11 +1921,11 @@ or private run that produced them. The table adds no entry for an
 ordinary token. Different continuations can overlap and finding an
 earlier extent walks a list.
 
-A symbol followed by a call or member access still falls
-outside this recognition. The isolated `case @transfer.lookup(child) of`
-in the v0.11.0 [handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md)
-exposes that limit. The complete example also needs the catalog's
-`@transfer` and the `init dst:Link in D` formal before reaching the case.
+The [syntax client](../examples/syntax/__main__.cod) isolates
+`case @transfer.lookup(child) of` from the v0.11.0
+[handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md).
+The complete example still stops before the case. The catalog selection
+of `@transfer` fails at 1:22 and the `init dst:Link in D` formal at 3:16.
 
 In a [case pattern](../examples/projects/README.md#match-the-installed-level),
 digits and an adjacent minus have one head span. The digits, a written
