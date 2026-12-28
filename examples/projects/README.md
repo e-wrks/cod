@@ -4275,6 +4275,12 @@ checks each high word is 3 and each low word is 7. It also constructs
 [the compiler's TypeId](../../compiler/Identities.cod) by the same labels.
 Its `first_word` takes a TypeId by value. Passing the ordinary UUID or a
 SymbolId there would confuse two meanings with identical storage.
+The [short product pattern](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+receives low before high. After the arm changes the original high word
+to 12, the two received values are still 7 and 3. Matching checks the
+selected TypeId itself. A SymbolId can reach this pattern only after
+an explicit conversion through UUID. The seed supports one unguarded
+statement arm with named `val` fields on a flat word product.
 The caller edits the original high or low word after conversion in
 each direction. The saved UUID and TypeId keep their original words.
 An explicit path from SymbolId to TypeId goes through UUID.

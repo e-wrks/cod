@@ -18,7 +18,12 @@ export func check_issued() -> void {
     assert first_word(key) == 3 && key.low == 7
 
     val saved <- key:UUID
-    key.high <- 12
+    case key of {
+        TypeId { val lo <- low, val hi <- high } -> {
+            key.high <- 12
+            assert hi == 3 && lo == 7
+        }
+    }
     assert saved.high == 3 && key.high == 12
 
     ref raw = make UUID(11, 13)
