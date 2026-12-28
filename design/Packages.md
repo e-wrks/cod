@@ -1,6 +1,6 @@
 # Selecting sources and reusing work
 
-[Decision index](README.md) · [Project layout](https://github.com/e-wrks/cod-lang/blob/main/design/CodProjectStructureAndPkgMgmt.md#default-production-project-layout) · [Cache policy](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#package-cache)
+[Decision index](README.md) · [Project layout](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CodProjectStructureAndPkgMgmt.md#default-production-project-layout) · [Cache policy](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ProductionCompilerRoadmap.md#package-cache)
 
 Build the [billing caller](Building.md) against a managed dependency. Save a copy of the executable. Change the dependency, then select a worktree with an uncommitted edit.
 
@@ -10,14 +10,136 @@ Build the [billing caller](Building.md) against a managed dependency. Save a cop
 | New managed commit | 43 | 42 |
 | Manual worktree | 44 | 42 |
 
+## Resolve the dictionary before reading its implementation
+
+[Billing and Reports](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CodProjectStructureAndPkgMgmt.md#one-dictionary-for-billing-and-reports)
+share one dictionary. Billing writes `using "containers/dict" dict`.
+Reports writes `using "containers" dict`. The application selects
+FastDict directly. FastDict declares that it replaces the bundled
+`containers/dict` package. Both commands must read the aggregate and
+reach FastDict through both routes. Neither library needs an edit.
+
+The [aggregate](../bundled/containers/__modu__.cod) also publishes
+`KeyedStore` from [Store.cod](../bundled/containers/Store.cod). Dropping
+the dictionary's old dependency on storage cannot drop that independent
+route. Conversely, an allocator needed only by the displaced dictionary
+must disappear, including its native inputs and initializers. A resolver
+that loads both dictionaries and picks one during selection has already
+expanded the wrong graph.
+
+### What the resolver needs
+
+The first shared-reader exercise supplies package facts in memory. Give
+the resolver the top-level direct selections and each package's identity,
+declared targets, dependencies, exposures, module inventory and source
+location for this build. A worktree changes where to read one Git
+identity. Two stable branches at the same commit remain distinct.
+Keep the evidence for each route even when several lead to one file.
+
+1. Apply [CoD v0.11.0 Modules § Package replacement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#package-replacement)
+   to the direct selections together. Count a repeated provider once.
+   Reject competing active claims, a builtin target, self-replacement,
+   cycles and chains. Never choose by order.
+2. Redirect each dependency before expanding it. Follow the actual
+   provider's dependencies and reject a dependency back to itself through
+   its target. Keep the requested identity, the resolved identity and
+   the route that made it eligible. Exclude displaced sources, cached
+   results, native inputs and startup work.
+3. Check competing exposures in the requesting context. An alias-only
+   branch does not compete in ordinary lookup. An alias to a displaced
+   package follows the replacement. Use the provider's own context for
+   its internal requests. No edge adds permission to extend a family.
+4. At a committed request, preserve the written site. Distinguish a
+   [file, namespace entry, relative request or resource](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-a-module).
+   A relative request stays inside its package. For an eligible logical
+   module use the selected provider's inventory. Read one revision per
+   actual package and logical filename through the [bundled file API](Native.md#reading-compiler-source-files).
+   Preserve the outcome observed at each use, including failure. Keep
+   [access evidence](CoDIR.md#when-the-provider-or-route-changes) separate
+   from shared content.
+
+| Application edit | Observable result |
+| --- | --- |
+| Select FastDict directly and through Billing | Both clients reach the same definition. No shadow warning. Keep the aggregate's storage dependency. |
+| Remove the direct selection | A transitive claim activates nothing. If FastDict and the default compete, name both routes and explain the missing direct selection. Keep disjoint exposures usable. |
+| Select CompactDict as another direct claimant | Report both providers and the common target even when their files differ. |
+| Omit the requested module from active FastDict | Diagnose the request in Billing and the aggregate's own request. Never probe the displaced dictionary, even after a read or checking failure. |
+| Switch one Git branch while retaining another via an alias | Revalidate affected routes. An unchanged checkout path proves nothing about identity. |
+
+The existing two-root call should supply a loose project and the
+distributed catalog with no activated replacement. It must enforce the
+same conflict rules. The shared reader still discovers source requests
+as they commit. A package plan does not require a source prescan.
+
+[Main's two Math routes](../examples/projects/README.md#follow-a-file-request-after-the-read)
+already preserve the requesting site and observed outcome after the
+reader returns. Today's join by root category and path cannot distinguish
+two stable branches. Preserve the route through the requested package
+even when both uses lead to one actual text. Use the same resolved origin
+for linked access errors, including the definition in a valid provider.
+
+### Migrate the current readers
+
+On [114fb060](https://github.com/e-wrks/cod/tree/114fb060), add just
+`pcl/Parsing.cod` containing `export cap Parsing {}` to a project with
+this entry.
+
+```cod
+using "pcl/Parsing.cod" Parsing as Local
+using "pcl" Parsing as Stock
+symbol from "std:io" @print
+behave @print(42:UInt64)
+```
+
+The [seed](../Main.lean) warned and printed 42. [Project](../compiler/Project.cod)
+warned and retained both Parsing texts. Replacing the first two lines
+with `using "ordering/Scalar.cod" Ordering as Local` and supplying
+`export data Ordering { value:UInt64 }` at that path also succeeded
+with a warning, reaching only the project Scalar file. Both observations
+held at -O0 and -O2 with the verified Lean 4.37.1 seed. They exercise
+[the v0.10.0 fallback](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-a-module).
+
+Under v0.11.0 the Parsing paths compete. Identify the project route and
+the bundled `pcl` route at the conflicting path. If an active replacement
+supplies only Parsing.cod, the second selection fails at `"pcl"` because
+the replacement lacks its entry. Scalar is a builtin takeover even if
+the project offers a compatible definition. Refuse it without granting
+intrinsic access. Keep these controls in both readers as the existing
+[seed](../examples/positions/check.sh) and [project](../examples/projects/prepare.sh)
+fixtures migrate.
+
+* Give the [19 bundled keys](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#bundled-package-identities)
+  distinct identities. Keep all pcl children together. Select the
+  individual collections, interfaces and shared storage from the
+  aggregate by dependency. Change cross-package relative paths in the
+  implementations too. Keep HashIndex's access to Backing and Reuse
+  within storage, and the diagnostics adapter's relative access to
+  PathComponents within `os/path`.
+* Preserve [builtin identities](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-dependencies)
+  independently of the distribution directory. Select
+  `ordering/Scalar.cod` from the ordinary comparison library by dependency.
+  Place UUID and Iterable with their required operations in `cod/lang`
+  and re-export them through the ordinary libraries. No replacement can
+  change the contracts used by source locations, array iteration or the
+  standard equality fallback.
+* Check the actual [seed lookup](../Main.lean) and [production acquisition](../compiler/Discovery.cod)
+  independently. Track production syntax, executable seed coverage,
+  integrated command behavior and independent builds separately. Neither
+  a clean read nor a current source role establishes builtin authority.
+
+**Next review.** Exercise the real selections and failures above before
+choosing a durable representation, lookup index or acquisition strategy.
+Manifest encoding, dependency alias syntax and installation remain open.
+Persistent reuse follows the delivery order below.
+
 ## Select before looking in the cache
 
-The project directory is the source and namespace root. Choose the entry's `__main__.cod`. Selecting the corresponding library resolves `__modu__.cod` without running the command. Keep private helpers behind their permitted paths. Follow [entry selection](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#project-roots-and-entry-files) and include native providers, resources and project metadata among the inputs.
+The project directory is the source and namespace root. Choose the entry's `__main__.cod`. Selecting the corresponding library resolves `__modu__.cod` without running the command. Keep private helpers behind their permitted paths. Follow [entry selection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#project-roots-and-entry-files) and include native providers, resources and project metadata among the inputs.
 
 Apply the choice to each dependency, including transitive dependencies. An unrelated cached checkout cannot introduce a binding or ambiguity.
 
-- **Active package and manual dependencies.** Read the current files on every invocation. Parse and check reached modules afresh. Read and write no persistent compiler cache for those packages. Explicit local selection wins. Leave the managed copy and developer's worktree untouched. Keep temporary build products outside the project and discard them after use. Share completed work within the invocation where valid.
-- **Managed Git dependencies.** Both commands use `~/.cache/cod/`. Keep a local checkout and one current intermediate DBMR per [package UUID](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#git-package-identity-and-local-worktree-dependencies). The key uses the canonical repository URL and stable branch. Record the resolved commit in the image. Two branches at one commit remain separate. Regenerate the whole package when the selected commit changes, including rollback. A loose source requires no invented package identity.
+- **Active package and manual dependencies.** Read the current files on every invocation. Parse and check reached modules afresh. Read and write no persistent compiler cache for those packages. Use a selected worktree for a retained package even when a cached revision exists. Leave the managed copy and developer's worktree untouched. Keep temporary build products outside the project and discard them after use. Share completed work within the invocation where valid.
+- **Managed Git dependencies.** Both commands use `~/.cache/cod/`. Keep a local checkout and one current intermediate DBMR per [package UUID](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#git-package-identity-and-local-worktree-dependencies). The key uses the canonical repository URL and stable branch. Record the resolved commit in the image. Two branches at one commit remain separate. Regenerate the whole package when the selected commit changes, including rollback. A loose source requires no invented package identity.
 
 ## Decide whether a result still applies
 
