@@ -11,15 +11,15 @@ sed 's/D800/D7FF/; s/\\z/\\t/; s/n <- ;/n <- 2;/' "$work/literals/Text.cod" > "$
 mkdir -p "$work/installed/cod/operators"
 cp bundled/cod/operators/__modu__.cod "$work/installed/cod/operators/"
 
-# Ordinary fallback and a relative request for the same bytes. A hidden
-# damaged file only contributes a finding when its sibling selects it.
-mkdir -p "$work/libraries/string" "$work/libraries/writers" "$work/local/string" "$work/fallback" "$work/failed/string"
+# A logical conflict does not read either body. The installed facade
+# still selects its sibling by a relative request in either order.
+mkdir -p "$work/libraries/string" "$work/local/string" "$work/fallback" "$work/failed/string"
 cp bundled/string/Builder.cod "$work/libraries/string/"
 mkdir -p "$work/fallback/bundled/string"
 cp bundled/string/Builder.cod "$work/fallback/bundled/string/"
 echo 'using "bundled/string/Builder.cod" StringBuilder' > "$work/fallback/Conflict.cod"
 echo 'using "string/Builder.cod" StringBuilder' >> "$work/fallback/Conflict.cod"
-echo 'export import "./../string/Builder.cod" StringBuilder as Output' > "$work/libraries/writers/Facade.cod"
+echo 'export import "./Builder.cod" StringBuilder as Output' > "$work/libraries/string/Facade.cod"
 echo 'export data Local { n:UInt64 }' > "$work/local/string/Builder.cod"
 echo 'export data Local { n: }' > "$work/failed/string/Builder.cod"
 echo 'using "string/Builder.cod" StringBuilder' > "$work/fallback/Direct.cod"
@@ -36,8 +36,8 @@ export mapped
 export A
 EOF
 echo 'using "string/Builder.cod" Local' > "$work/local/First.cod"
-echo 'using "writers/Facade.cod" Output' >> "$work/local/First.cod"
-echo 'using "writers/Facade.cod" Output' > "$work/local/Reverse.cod"
+echo 'using "string/Facade.cod" Output' >> "$work/local/First.cod"
+echo 'using "string/Facade.cod" Output' > "$work/local/Reverse.cod"
 echo 'using "string/Builder.cod" Local' >> "$work/local/Reverse.cod"
 echo 'export data Hidden { n: }' > "$work/libraries/string/Hidden.cod"
 echo 'export import "./Hidden.cod" Hidden' > "$work/libraries/string/Inspect.cod"
@@ -45,6 +45,16 @@ echo 'export type Visible;' > "$work/local/string/Hidden.cod"
 echo 'using "string/Hidden.cod" Visible' > "$work/local/Hidden.cod"
 cp "$work/local/Hidden.cod" "$work/local/Inspect.cod"
 echo 'using "string/Inspect.cod" Hidden' >> "$work/local/Inspect.cod"
+
+# A logical request competes with the installed definition. The pcl
+# entry still needs its own relative Parsing from that installation.
+mkdir -p "$work/split/pcl"
+echo 'export cap Parsing {}' > "$work/split/pcl/Parsing.cod"
+cat > "$work/split/Use.cod" <<'END'
+using "pcl/Parsing.cod" Parsing as Local
+using "pcl" Parsing as Stock
+val later <- ;
+END
 
 graph=examples/projects/graph
 for project in changed broken; do
@@ -69,9 +79,9 @@ using "cod/operators" (+)
 COD
 cp "$work/available/"*.cod "$work/unreadable/"
 
-mkdir -p "$work/shadow-tree/cod/operators"
-printf '%s\n' 'using "cod/operators" { (⊗), (⊙) }' > "$work/shadow-tree/Standard.cod"
-cat > "$work/shadow-tree/cod/operators/__modu__.cod" <<'COD'
+mkdir -p "$work/reserved/cod/operators"
+printf '%s\n' 'using "cod/operators" { (⊗), (⊙) }' > "$work/reserved/Standard.cod"
+cat > "$work/reserved/cod/operators/__modu__.cod" <<'COD'
 infix left 70 (⊗)
 export func (⊗)(x:UInt64, y:UInt64) -> UInt64 { return x }
 infix left 80 (⊙)
@@ -110,18 +120,18 @@ sed 's/EmptyComponen /EmptyComponent /' "$work/adapter/diagnostics/Damaged.cod" 
 
 mkdir -p "$work/vector"
 cp examples/projects/vector/*.cod "$work/vector/"
-# Keep the entry bytes at their own path without shadowing the installed catalog.
+# Read the equality vocabulary as project text, without catalog privileges.
 mkdir -p "$work/requirements/cod/operators"
 cp bundled/cod/operators/Vocabulary.cod "$work/requirements/cod/operators/"
 mkdir -p "$work/relations/ordering"
-cp bundled/ordering/Vocabulary.cod bundled/ordering/Scalar.cod bundled/ordering/RuneOrder.cod "$work/relations/ordering/"
+cp bundled/ordering/Vocabulary.cod bundled/ordering/RuneOrder.cod "$work/relations/ordering/"
 sed 's/cross_cmp = cmp/= cmp/; s/cross_eq = (==)/cross_eq = ,/' bundled/ordering/Vocabulary.cod > "$work/relations/ordering/Gaps.cod"
 echo 'proc later() -> T { val x <- ; return 42 }' >> "$work/relations/ordering/Gaps.cod"
 mkdir -p "$work/types/compiler" "$work/types/pcl" "$work/types/examples/revisions"
 cp examples/revisions/Compare.cod "$work/types/examples/revisions/"
 cp compiler/SourcePosition.cod compiler/Syntax.cod compiler/Lexer.cod compiler/Spelling.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/types/compiler/"
 cp -R compiler/formation "$work/types/compiler/"
-sed 's/SourceBytes, Associativity }/SourceBytes, Associativit }/' compiler/Syntax.cod > "$work/types/compiler/BadSyntax.cod"
+sed 's/ByteSpan, Associativity }/ByteSpan, Associativit }/' compiler/Syntax.cod > "$work/types/compiler/BadSyntax.cod"
 sed 's/0:ByteOffset \.\. source.size/0:ByteOffset .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
 cp examples/projects/pcl/__modu__.cod "$work/types/pcl/"
 for file in string/Builder.cod bytes/__modu__.cod bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod pcl/Fixities.cod pcl/CharacterData.cod pcl/Characters.cod pcl/RuneDecode.cod pcl/RuneInput.cod pcl/DiagnosticStorage.cod pcl/Session.cod pcl/DiagnosticByteOrder.cod pcl/WorkingDiagnostics.cod pcl/Checkpoint.cod pcl/Choice.cod pcl/ByteInput.cod pcl/Diagnostics.cod; do
@@ -389,3 +399,8 @@ cap Log { export here @stop() -> ⊥ }
 behave Log::@stop()
 behave Log::@discard(;
 COD
+
+# Clients of the distribution do not also offer the small local pcl,
+# bytes and string sources that the isolated declaration reads use.
+mkdir -p "$work/clients"
+cp "$work/types/"*.cod "$work/clients/"

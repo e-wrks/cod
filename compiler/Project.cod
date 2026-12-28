@@ -11,9 +11,8 @@ using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, re
 using "pcl/Session.cod" RegisteredDiagnostic
 using "./Files.cod" { read_bytes, file_present }
 using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "./Syntax.cod" { Unit, Request }
 using "./SourcePosition.cod" { source_lines, SourceLines }
-using "./Discovery.cod" { Sources, SourceRole, Demand, FileRequest, FileOrigin, FileRoute, file_requests, note_source }
+using "./Discovery.cod" { Sources, SourceRole, Demand, probing, project_request, FileRequest, FileOrigin, FileRoute, file_requests, note_source }
 using "./Formation.cod" { DeniedAccess, Package, file_package, report_path }
 using "./formation" { append_filename, append }
 using "./Spelling.cod" { text_bytes, same, matches }
@@ -26,7 +25,7 @@ func append_path(text:StringBuilder in M, name:const SourceBytes in K)
 
 func host_file(text:StringBuilder in F, root:const String in R, bundled:const String in B, path:const String in T, demand:Demand)
     -> void ∀[owner F, const owner R, const owner B, const owner T] {
-    if (demand == (ReadProject:Demand)) { text.append(root) }
+    if (project_request(demand)) { text.append(root) }
     else { text.append(bundled) }
     text.append("/")
     text.append(path)
@@ -39,7 +38,7 @@ proc request(query:const FileRequest in K, root:const String in R, bundled:const
     const ref text = make StringBuilder()
     append_path(text, query.path)
     const ref path = make String(text)
-    if (query.demand == (ProbeBundled:Demand)) {
+    if (probing(query.demand)) {
         const ref joined = make StringBuilder()
         host_file(joined, root, bundled, path, query.demand)
         const ref filename = make String(joined)
@@ -72,31 +71,6 @@ func installed_role(path:const String in T) -> SourceRole ∀[const owner T] {
     return BundledFile:SourceRole
 }
 
-func shadows(rev:const Revision in N, path:const String in T, role:SourceRole, messages:StringBuilder in M)
-    -> void ∀[const owner N, const owner T, owner M] {
-    ptr cursor:const Request in N = rev.syntax.selections
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false };
-            ref selection:const Request in N -> {
-                case selection.shadow of {
-                    null -> {};
-                    ref name:const SourceBytes in N -> {
-                        report_path(messages, path, role != (ProjectFile:SourceRole))
-                        messages.append(": warning: project/")
-                        append_path(messages, name)
-                        messages.append(" shadows bundled/")
-                        append_path(messages, name)
-                        messages.append("\n")
-                    }
-                }
-                cursor = selection.next
-            }
-        }
-    }
-}
-
 proc analyze(here keep(ref revision:const Revision in N) -> void, source:const SourceBytes in N, dest:Document in N,
     path:const String in T, role:SourceRole, root:const String in R, bundled:const String in B,
     sources:Sources in D, reached:Reached in S, messages:StringBuilder in M)
@@ -118,7 +92,6 @@ proc analyze(here keep(ref revision:const Revision in N) -> void, source:const S
                 assert rendered
                 link_declaration(reached, run.session, error, messages)
             }
-            shadows(revision, path, role, messages)
             return parsed_cleanly(revision)
         }
     }

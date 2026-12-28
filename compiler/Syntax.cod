@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
-using "pcl" { ByteSpan, SourceBytes, Associativity }
+using "pcl" { ByteSpan, Associativity }
 
 export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingGuard, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
@@ -298,8 +298,6 @@ export data Selection {
 export data Request {
     path:ByteSpan, extend:bool, published:bool,
     ptr first:Selection, ptr last:Selection, ptr next:Request,
-    # A project file shadows the same resolved path in the bundled tree.
-    ptr shadow:const SourceBytes,
 }
 
 export func publication_only(request:const Request in N) -> bool ∀[const owner N] {

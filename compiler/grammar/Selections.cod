@@ -119,7 +119,7 @@ enum SelectorSite:UInt8 { SingleSelector, GroupedSelector, SymbolSelector }
 func new_request(path:ByteSpan, extend:bool, published:bool) -> ref Request in N ∀[owner N] {
     return make Request in N {
         path <- path; extend <- extend; published <- published
-        first = null; last = null; next = null; shadow = null
+        first = null; last = null; next = null
     }
 }
 

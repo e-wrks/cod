@@ -135,6 +135,30 @@ proc observe(root:const String in R, entry:const String in T, libraries:const St
     check_text(actual, expected)
 }
 
+# A later relative read of the installed child cannot give the earlier
+# conflict a target. The independent initializer error survives too.
+export proc split_provider(expected:const String in E) -> void ∀[const owner E] {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { observe("split", "Use.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    case tree.root.texts of {
+        null -> { assert false };
+        ref client:const ReachedText in tree -> {
+            case client.requests of {
+                null -> { assert false };
+                ref first:const FileUse in tree -> {
+                    assert first.outcome == (ConflictingProviders:RequestOutcome)
+                    assert named(client.source, first.site.first, first.site.past, "pcl/Parsing.cod")
+                    case first.provider of { null -> {}; _ -> { assert false } }
+                    follow(client, first.next, "pcl", Available:RequestOutcome) (use, library) => {
+                        assert library.role == (BundledFile:SourceRole)
+                    }
+                }
+            }
+        }
+    }
+}
+
 func check_text(actual:const String in A, expected:const String in E) -> void ∀[const owner A, const owner E] {
     assert utf8_size(actual) == utf8_size(expected)
     for (i in 0:UInt64 .. utf8_size(actual)) {
@@ -389,7 +413,7 @@ export proc rejected_transfer_paths() -> void {
     messages.append("QualifiedFields.cod:5:40: error\n  transfer Entry { next.tree, tree, Entry::tree }\n  A transfer policy requires an unqualified field name.\n")
     messages.append("QualifiedFields.cod:15:16: error\n      region y = ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "QualifiedFields.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "QualifiedFields.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root,
         "private region Module number:UInt64\nprivate data Entry region tree:const Module ptr next:Entry\nprivate region Package ptr first:Entry ptr last:Entry\nprivate data Edition region package:const Package\nprivate region Archive ptr current:Edition\ntransfer Entry{!next.tree,tree,!Entry::tree}\ntransfer Edition{package}\n", 3)
@@ -684,8 +708,8 @@ proc string_selections() -> void {
     own region all:SyntaxTree <- new_tree(32)
     own region defaults:SyntaxTree <- new_tree(64)
     try {
-        observe("types", "AllString.cod", "bundled", true, "", all.root)
-        observe("types", "DefaultString.cod", "bundled", false,
+        observe("clients", "AllString.cod", "bundled", true, "", all.root)
+        observe("clients", "DefaultString.cod", "bundled", false,
             "DefaultString.cod:2:8: error\n  export StringBuilder;\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\n",
             defaults.root)
     } catch (failure:const IOException) { assert false }
@@ -1399,8 +1423,8 @@ func reached_reader(doc:const Document in N, expected:UInt64) -> void ∀[const 
 
 export proc input_sources() -> void {
     const ref damage = make StringBuilder()
-    damage.append("compiler/DamagedProject.cod:104:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
-    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:108:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
+    damage.append("compiler/DamagedProject.cod:78:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
+    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:82:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
     damage.append("  expected label \"initializer\"\n")
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()
@@ -1463,7 +1487,7 @@ export proc input_sources() -> void {
 func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner N] {
     const ref driver = make StringBuilder()
     driver.append("append_path\nhost_file\nrequest query:const FileRequest in K root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> void throws IOException const owner K const owner R const owner B owner D owner S owner M\n")
-    driver.append("same_path\ninstalled_role\nshadows\nanalyze here keep(ref revision:const Revision in N)->void source:const SourceBytes in N dest:Document in N path:const String in T role:SourceRole root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException owner N const owner T const owner R const owner B owner D owner S owner M\n")
+    driver.append("same_path\ninstalled_role\nanalyze here keep(ref revision:const Revision in N)->void source:const SourceBytes in N dest:Document in N path:const String in T role:SourceRole root:const String in R bundled:const String in B sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException owner N const owner T const owner R const owner B owner D owner S owner M\n")
     driver.append("{\nown region run:ParseRun ")
     if (damaged) { driver.append("?") }
     else { driver.append("fresh_run(64)") }
@@ -1476,12 +1500,12 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("call keep(revision)\ncall reports.visit() (error)=> group {\n")
     driver.append("                report_path(messages, path, installed)\n                messages.append(\":\")\n                rendered <- render_diagnostic(messages, error, source, lines)\n                assert rendered\n")
     driver.append("                link_declaration(reached, run.session, error, messages)\n            }\n")
-    driver.append("call shadows(revision,path,role,messages)\nreturn parsed_cleanly(revision)\n}\nreturn false\n}\n")
+    driver.append("return parsed_cleanly(revision)\n}\nreturn false\n}\n")
     driver.append("load here keep(ref revision:const Revision in N)->void root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner S owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
     driver.append("keep_text\ncopy_bytes\nkeep_dependency\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nwrite_declaration\nlink_declaration\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\n")
     const ref read = make String(driver)
-    compiler_routines(doc, 24, 6, 7, read)
+    compiler_routines(doc, 23, 5, 6, read)
 }
 
 export proc expression_sources() -> void {
@@ -1842,7 +1866,7 @@ proc unnamed_owner() -> void {
     messages.append("UnnamedOwner.cod:8:11: error\n  proc Cell[ref X].step() -> T { return Read::@one.n }\n  unexpected \"ref\"\n  expected label \"owner name\"\n")
     messages.append("UnnamedOwner.cod:8:45: error\n  proc Cell[ref X].step() -> T { return Read::@one.n }\n  no visible member Read::@one from UnnamedOwner.cod Read\n")
     const ref expected = make String(messages)
-    try { observe("types", "UnnamedOwner.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "UnnamedOwner.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "export cap Read\nexport view @one:Cell[O] owner O\n(Cell[ref X]).step -> T\n{\nreturn Read::@one.n\n}\n")
@@ -1865,8 +1889,8 @@ proc view_head_gaps() -> void {
     const ref first = make String(entries)
     const ref second = make String(members)
     try {
-        observe("types", "GapHeads.cod", "bundled", false, first, heads.root)
-        observe("types", "GapCap.cod", "bundled", false, second, caps.root)
+        observe("clients", "GapHeads.cod", "bundled", false, first, heads.root)
+        observe("clients", "GapCap.cod", "bundled", false, second, caps.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(heads.root, 2, 0, 2,
         "(Cell[O,ref X,ptr]).step -> void\n{\n}\n(Item[O,ref X,ptr]).step -> T\n{\nval a ?\nreturn 42\n}\n")
@@ -1927,7 +1951,7 @@ proc contribution_doclet() -> void {
 proc default_cursor() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
-        observe("types", "DefaultCursor.cod", "bundled", false,
+        observe("clients", "DefaultCursor.cod", "bundled", false,
             "DefaultCursor.cod:3:8: error\n  export Reverse;\n  unexpected \"Reverse\"\n  expected label \"bound export name\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1, "(Cursor[String,O]).read -> void const owner O\n{\n}\n")
@@ -1964,8 +1988,8 @@ proc cursor_roles() -> void {
     messages.append("BadCursors.cod:5:6: error\n  proc Forward.fourth() -> void {}\n  unexpected \"Forward\"\n  expected label \"view owner arguments for Forward from Cursors.cod Cursor\"\n")
     const ref expected = make String(messages)
     try {
-        observe("types", "BadCursors.cod", "bundled", false, expected, broken.root)
-        observe("types", "CursorCap.cod", "bundled", false,
+        observe("clients", "BadCursors.cod", "bundled", false, expected, broken.root)
+        observe("clients", "CursorCap.cod", "bundled", false,
             "CursorCap.cod:6:25: error\n      export view @cursor:Cursor[O,O] ∀[owner O],\n  unexpected \"Cursor[O,O]\"\n  expected label \"local lexical record with only owner parameters and bound owner arguments\"\n", cap_case.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(broken.root, 4, 0, 4,
@@ -2089,7 +2113,7 @@ proc symbol_gaps() -> void {
     messages.append("SymbolGaps.cod:3:7: error\n      , , const owner O,];\n  unexpected \",\"\n  expected label \"declaration binder\"\n")
     messages.append("SymbolGaps.cod:4:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "SymbolGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "SymbolGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "\nexport view symbol @cursor:const RuneIter[O] owner ? ? const owner O;\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
@@ -2107,7 +2131,7 @@ proc binder_gaps() -> void {
     messages.append("BinderGaps.cod:7:1: error\n  ] { return 19 }\n  unexpected \"]\"\n  expected label \"declaration binder\"\n")
     messages.append("BinderGaps.cod:8:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "BinderGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "BinderGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 4, 0, 4,
         "pick x:E -> E ? ? (val) E I ? Eq[I]\n{\nreturn x\n}\nnext -> T (ptr) ? ? I const owner ?\n{\nreturn 7\n}\nempty -> T ?\n{\nreturn 19\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
@@ -2179,7 +2203,7 @@ proc call_operand() -> void {
     messages.append("CallOperand.cod:3:9: error\n          , and -> flag, t)\n  unexpected \",\"\n  expected label \"identifier\"\n")
     messages.append("CallOperand.cod:5:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "CallOperand.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "CallOperand.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 3,
         "scale x:T t:T -> T\n{\nreturn f(->n,(xand<operand>)->?,and->flag,t)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2188,7 +2212,7 @@ proc call_operand() -> void {
 proc available() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
-        observe("types", "Available.cod", "bundled", false,
+        observe("clients", "Available.cod", "bundled", false,
             "Available.cod:5:19: error\n      s.available + ; # Keep the close with the function.\n  unexpected \";\"\n  expected label \"operand\"\nAvailable.cod:8:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
@@ -2198,7 +2222,7 @@ proc available() -> void {
 proc return_operand() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     try {
-        observe("types", "ReturnOperand.cod", "bundled", false,
+        observe("clients", "ReturnOperand.cod", "bundled", false,
             "ReturnOperand.cod:2:20: error\n      return { x and -> test, and -> word, f(x -> y) -> call }\n  unexpected \"->\"\n  expected label \"operand\"\nReturnOperand.cod:4:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
@@ -2214,7 +2238,7 @@ proc return_gaps() -> void {
     messages.append("ReturnGaps.cod:6:9: error\n          , 3 -> y, }\n  unexpected \",\"\n  expected label \"identifier\"\n")
     messages.append("ReturnGaps.cod:8:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ReturnGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ReturnGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 3, 0, 5,
         "position -> { line:UInt64 byte_column:UInt64 }\n{\nf(->line) -> line\n? -> byte_column\n}\ngaps -> { x:T y:T }\n{\n<item>\n? -> ?\n3 -> y\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2223,7 +2247,7 @@ proc return_gaps() -> void {
 proc value_types() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
-        observe("types", "ValueTypes.cod", "bundled", false,
+        observe("clients", "ValueTypes.cod", "bundled", false,
             "ValueTypes.cod:4:18: error\n      val missing: <- ;\n  unexpected \"<-\"\n  expected label \"binding type\"\nValueTypes.cod:4:21: error\n      val missing: <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
@@ -2237,7 +2261,7 @@ proc receiver_names() -> void {
     messages.append("ReceiverNames.cod:4:25: error\n      { val <- count, val : <- number, ref =, } := read()\n  unexpected \":\"\n  expected label \"identifier\"\n")
     messages.append("ReceiverNames.cod:4:27: error\n      { val <- count, val : <- number, ref =, } := read()\n  unexpected \"<-\"\n  expected label \"receiver type\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ReceiverNames.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ReceiverNames.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "recover -> void\n{\ncall visit() group { val :UInt64 <- count }\ncall visit()\nval ?:UInt64<-count := inspect()\nval<-count val ?:?<-number ref= := read()\nreturn\n}\n")
@@ -2251,7 +2275,7 @@ proc receiver_types() -> void {
     messages.append("ReceiverTypes.cod:4:49: error\n      return case item of { Pair { val a <- left, val b: # 界\n  unexpected \"val b:\"\n  expected label \"labeled receiver\"\n")
     messages.append("ReceiverTypes.cod:5:9: error\n          , val c <- right } -> c; _ -> n }\n  unexpected \",\"\n  expected label \"receiver type\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ReceiverTypes.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ReceiverTypes.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "annotated -> T\n{\ncall visit() group { val n: <- count }\ncall visit()\nval n:?<-count := inspect()\nreturn case(item){Pair{val a<-left val b:? val c<-right }->c;_->n}\n}\n")
@@ -2266,7 +2290,7 @@ proc mixed_receivers() -> void {
     messages.append("MixedReceivers.cod:3:52: error\n      return case item of { Pair { val a <- left, _, val b:UInt64 } -> a; _ -> x }\n  unexpected \"val b:UInt64\"\n  expected label \"labeled receiver\"\n")
     messages.append("MixedReceivers.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "MixedReceivers.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "MixedReceivers.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
         "mixed -> T\n{\nval x ref y=node val z val k<- := inspect()\nreturn case(item){Pair{val a<-left _ val b:UInt64 }->a;_->x}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
@@ -2281,7 +2305,7 @@ proc receiver_gaps() -> void {
     messages.append("ReceiverGaps.cod:3:53: error\n      return case item of { Pair { , , val x <- left, , val y <- right } -> y; _ -> line }\n  unexpected \",\"\n  expected label \"receiver\"\n")
     messages.append("ReceiverGaps.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ReceiverGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ReceiverGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
         "position -> T\n{\nval line<- ? val byte_column<- := source_position(low,lines[low],offset)\nreturn case(item){Pair{? ? val x<-left ? val y<-right }->y;_->line}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
@@ -2306,7 +2330,7 @@ proc forward_result() -> void {
     messages.append("ForwardResult.cod:1:53: error\n  func forward(h:func(UInt64)->val) -> func(UInt64)-> ∀[view val] { return h }\n  unexpected \"∀\"\n  expected label \"function result\"\n")
     messages.append("ForwardResult.cod:2:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ForwardResult.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ForwardResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
         "forward h:func(UInt64)->val -> func(UInt64)->? view val\n{\nreturn h\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2321,7 +2345,7 @@ proc formal_result() -> void {
     messages.append("FormalResult.cod:3:26: error\n      here step(g:func(,)->) -> void,\n  unexpected \")\"\n  expected label \"function result\"\n")
     messages.append("FormalResult.cod:5:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "FormalResult.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "FormalResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 4,
         "apply f:func(UInt64)->? <parameter> here step(g:func(?)->?)->void count:UInt64 -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2333,7 +2357,7 @@ proc owner_result() -> void {
     messages.append("OwnerResult.cod:2:21: error\n      inner:func(A)-> in O,\n  unexpected \"in\"\n  expected label \"function result\"\n")
     messages.append("OwnerResult.cod:5:24: error\n  func apply(f:func(A)-> in O, x:A) -> C ∀[owner O] { return 42 }\n  unexpected \"in\"\n  expected label \"function result\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "OwnerResult.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "OwnerResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root, "private data Compose owner O inner:func(A)->? in O outer:func(B)->C in O\n", 2)
     compiler_routines(tree.root, 1, 0, 1,
@@ -2360,7 +2384,7 @@ proc action_terms() -> void {
     messages.append("ActionTerms.cod:4:48: error\n      export proc join() -> action[-> A] from in ∀[A, owner O]\n  unexpected \"∀\"\n  expected label \"identifier\"\n")
     messages.append("ActionTerms.cod:6:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ActionTerms.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ActionTerms.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "export Monad cap M\nexport proc >>= -> action[->A] throwing ? in O A owner O\nexport proc join -> action[->A] from ? in ? A owner O\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2372,7 +2396,7 @@ proc action_owners() -> void {
     messages.append("ActionOwners.cod:1:63: error\n  proc apply(action target:[action[-> I] throwing XI from FI in , R... -> A] throwing X from F in O,\n  unexpected \",\"\n  expected label \"identifier\"\n")
     messages.append("ActionOwners.cod:2:48: error\n      action value:[-> I] throwing XI from FI in ) -> void ∀[I, R..., A, X, F, XI, FI, owner O] {}\n  unexpected \")\"\n  expected label \"identifier\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ActionOwners.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ActionOwners.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "apply action target:[action[->I] throwing XI from FI in ?,R...->A] throwing X from F in O action value:[->I] throwing XI from FI in ? -> void I R... A X F XI FI owner O\n{\n}\n")
@@ -2385,7 +2409,7 @@ proc action_inputs() -> void {
     messages.append("ActionInputs.cod:1:39: error\n  proc apply(action target:[,ref T in O,,R... -> ] in O, next:T) -> void {}\n  unexpected \",\"\n  expected label \"action input\"\n")
     messages.append("ActionInputs.cod:1:48: error\n  proc apply(action target:[,ref T in O,,R... -> ] in O, next:T) -> void {}\n  unexpected \"]\"\n  expected label \"identifier\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ActionInputs.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ActionInputs.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "apply action target:[?,ref T in O,?,R...->?] in O next:T -> void\n{\n}\n")
@@ -2397,7 +2421,7 @@ proc action_result() -> void {
     messages.append("ActionResult.cod:1:37: error\n  proc apply(action target:[action[-> ] throwing XI from FI in O, R... -> A] throwing X from F in O,\n  unexpected \"]\"\n  expected label \"identifier\"\n")
     messages.append("ActionResult.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ActionResult.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ActionResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
         "apply action target:[action[->?] throwing XI from FI in O,R...->A] throwing X from F in O action value:[->I] throwing XI from FI in O -> void I R... A X F XI FI owner O\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2410,7 +2434,7 @@ proc summary_result() -> void {
     messages.append("SummaryResult.cod:5:24: error\n  func apply(f:func(I)-> throwing X1 | in O, x:I) -> B ∀[owner O] { return 42 }\n  unexpected \"throwing\"\n  expected label \"function result\"\n")
     messages.append("SummaryResult.cod:5:38: error\n  func apply(f:func(I)-> throwing X1 | in O, x:I) -> B ∀[owner O] { return 42 }\n  unexpected \"in\"\n  expected label \"identifier\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "SummaryResult.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "SummaryResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root, "private data Compose owner O inner:func(I)->? throwing X1 in O outer:func(A)->B throwing X2 in O\n", 3)
     compiler_routines(tree.root, 1, 0, 1,
@@ -2424,7 +2448,7 @@ proc field_owners() -> void {
     messages.append("FieldOwners.cod:4:25: error\n      ptr pending:Node in }\n  unexpected \"}\"\n  expected label \"identifier\"\n")
     messages.append("FieldOwners.cod:6:25: error\n      inner:func(I)->A in ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "FieldOwners.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "FieldOwners.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root,
         "private view RuneIter owner O const ref source:const String in ? val offset:UInt64 ptr pending:Node in ?\nprivate data Compose owner O inner:func(I)->A in ? outer:func(A)->B in O\n", 3)
@@ -2438,7 +2462,7 @@ proc parameter_owners() -> void {
     messages.append("ParameterOwners.cod:4:25: error\n      next:func(T)->in in ,\n  unexpected \",\"\n  expected label \"identifier\"\n")
     messages.append("ParameterOwners.cod:6:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ParameterOwners.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ParameterOwners.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 5,
         "token plain:T in ? here read(label:const String in ?)->void next:func(T)->in in ? count:UInt64 -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2453,7 +2477,7 @@ proc input_gap() -> void {
     messages.append("InputGap.cod:10:37: error\n  data Saved[owner O] { callback:func(,)->bool in O }\n  unexpected \",\"\n  expected label \"function input type\"\n")
     messages.append("InputGap.cod:11:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "InputGap.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "InputGap.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root, "private data Saved owner O callback:func(?)->bool in O\n", 5)
     compiler_routines(tree.root, 2, 0, 2,
@@ -2467,7 +2491,7 @@ proc output_gap() -> void {
     messages.append("OutputGap.cod:3:6: error\n      ,, count:UInt64\n  unexpected \",\"\n  expected label \"result field\"\n")
     messages.append("OutputGap.cod:7:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "OutputGap.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "OutputGap.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 3,
         "carry test:func(UInt64)->bool -> { callback:func(UInt64)->? <field> count:UInt64 }\n{\ntest -> callback\n1 -> count\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2481,7 +2505,7 @@ proc result_gaps() -> void {
     messages.append("ResultGaps.cod:1:37: error\n  func position() -> { line:UInt64,, :, byte_column:UInt64, } {\n  unexpected \",\"\n  expected label \"result field type\"\n")
     messages.append("ResultGaps.cod:4:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ResultGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ResultGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 4,
         "position -> { line:UInt64 <field> ?:? byte_column:UInt64 }\n{\n1 -> line\n3 -> byte_column\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2506,7 +2530,7 @@ proc exit_result() -> void {
     messages.append("ExitResult.cod:2:5: error\n      ;\n  unexpected \";\"\n  expected \"⊥\"\n")
     messages.append("ExitResult.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ExitResult.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ExitResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
         "export symbol @report:here UInt64 UInt64 -> ?\n;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2519,7 +2543,7 @@ proc here_results() -> void {
     messages.append("HereResults.cod:7:5: error\n      ) -> void ∀[const owner N, owner M] {}\n  unexpected \")\"\n  expected label \"identifier\"\n")
     messages.append("HereResults.cod:8:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "HereResults.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "HereResults.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 3, 0, 3,
         "produce here first()->ref Request in N -> ref Request in N owner N\n{\nreturn first()\n}\ninspect here next(here read()->ref const Request in N)->ref Request in M here fallback()->ref ? in M here retry()->ref const Request in ? -> void const owner N owner M\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2533,7 +2557,7 @@ proc here_gaps() -> void {
     messages.append("HereGaps.cod:4:46: error\n      here group(first:UInt64, past:UInt64) -> ) -> void {}\n  unexpected \")\"\n  expected label \"callback result\"\n")
     messages.append("HereGaps.cod:5:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "HereGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "HereGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 4,
         "parse here <name>()->? here inner(x:UInt64)->void here group(first:UInt64,past:UInt64)->? -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2546,7 +2570,7 @@ proc callback_gaps() -> void {
     messages.append("CallbackGaps.cod:3:34: error\n      visit(items) where [Item] (x,,y) => { use(y) }\n  unexpected \",\"\n  expected label \"callback binding name\"\n")
     messages.append("CallbackGaps.cod:5:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "CallbackGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "CallbackGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 3,
         "visit_both -> void\n{\ncall visit((<binding>,x)=> group { use(x) })\ncall visit(items) where [Item] (x,<binding>,y)=> group { use(y) }\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2561,7 +2585,7 @@ proc parameter_names() -> void {
     messages.append("ParameterNames.cod:4:5: error\n      :) -> UInt64 { return 42 }\n  unexpected \":\"\n  expected label \"identifier\"\n")
     messages.append("ParameterNames.cod:4:6: error\n      :) -> UInt64 { return 42 }\n  unexpected \")\"\n  expected label \"parameter type\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ParameterNames.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ParameterNames.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 5,
         "adjust <name>:UInt64{2} here step(<name>:?,x:UInt64)->UInt64 <name>:? -> UInt64\n{\nreturn 42\n}\n")
@@ -2708,7 +2732,7 @@ proc parameter_gaps() -> void {
     messages.append("ParameterGaps.cod:2:24: error\n  proc relay(here accept(, item:UInt64) -> void) -> void {}\n  unexpected \",\"\n  expected label \"parameter\"\n")
     messages.append("ParameterGaps.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ParameterGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ParameterGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 3, 0, 3,
         "adjust a:UInt64 <parameter> b:UInt64{2} -> UInt64\n{\nreturn b\n}\nrelay here accept(<parameter>,item:UInt64)->void -> void\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
@@ -2753,7 +2777,7 @@ export proc missing_parent() -> void {
     messages.append("ParentGap.cod:1:37: error\n  data Index[K,V,owner O:Store] <: [K,,V], { index:TreeIndex[K,V] }\n  unexpected \",\"\n  expected label \"application argument\"\n")
     messages.append("ParentGap.cod:2:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ParentGap.cod", "bundled", false, expected, damaged.root) }
+    try { observe("clients", "ParentGap.cod", "bundled", false, expected, damaged.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(damaged.root, "private data Index type K type V owner O:Store<:?[K,<argument>,V] index:TreeIndex[K,V]\n", 3)
     compiler_routines(damaged.root, 1, 0, 1, "later -> T\n{\nval x ?\nreturn 42\n}\n")
@@ -2768,7 +2792,7 @@ proc view_annotations() -> void {
     messages.append("ViewGaps.cod:4:23: error\n      view empty:Cursor[] := ;\n  unexpected \"]\"\n  expected label \"application argument\"\n")
     messages.append("ViewGaps.cod:4:28: error\n      view empty:Cursor[] := ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "ViewGaps.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "ViewGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
         "use text:const String in O -> void const owner O\n{\nview symbol:Cursor[<argument>,O] := text.iter()\nview empty:Cursor[<argument>] := ?\ncall symbol.advance()\n}\n")
@@ -2784,7 +2808,7 @@ export proc missing_local_types() -> void {
     messages.append("LocalTypes.cod:5:22: error\n      raw ptr request: = null;\n  unexpected \"=\"\n  expected label \"binding type\"\n")
     messages.append("LocalTypes.cod:12:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "LocalTypes.cod", "bundled", false, expected, damaged.root) }
+    try { observe("clients", "LocalTypes.cod", "bundled", false, expected, damaged.root) }
     catch (failure:const IOException) { assert false }
     executable_prefix(damaged.root, "const ptr first:const ASCII in here null\nconst val count 1:UInt64\n", 5, true)
     compiler_routines(damaged.root, 2, 0, 2,
@@ -2885,7 +2909,7 @@ export proc missing_signature_parts() -> void {
 
 proc operator_calls() -> void {
     own region renamed:SyntaxTree <- new_tree(32)
-    try { observe("types", "MemberAliases.cod", "bundled", true, "", renamed.root) }
+    try { observe("clients", "MemberAliases.cod", "bundled", true, "", renamed.root) }
     catch (failure:const IOException) { assert false }
     check_request(renamed.root, 162:ByteLength, 0,
         "using monad Monad as M { (>>=) as (⊗) } Alternative { (<|>) as (⊙) }\n")
@@ -2893,12 +2917,12 @@ proc operator_calls() -> void {
     reports("types", "OperatorErrors.cod", false,
         "OperatorErrors.cod:1:28: error\n  func f()->T{return p ⊗ q ⊕ (⊙)(x)}\n  unexpected \"⊕\"\n  expected label \"explicit parentheses\"\nOperatorErrors.cod:1:33: error\n  func f()->T{return p ⊗ q ⊕ (⊙)(x)}\n  unexpected \"⊙\"\n  expected label \"visible infix operator\"\nOperatorErrors.cod:6:27: error\n  proc later()->T {val z <- ; return 42}\n  unexpected \";\"\n  expected label \"initializer\"\n")
     own region qualified:SyntaxTree <- new_tree(64)
-    try { observe("types", "QualifiedOperator.cod", "bundled", true, "", qualified.root) }
+    try { observe("clients", "QualifiedOperator.cod", "bundled", true, "", qualified.root) }
     catch (failure:const IOException) { assert false }
     executable_prefix(qualified.root,
         "call M::(>>=)(x,k)\ncall Alternative::(<|>)(p,q) where [T->A]\nM::(>>=)\nAlternative::(<|>)\n", 0, true)
     own region calls:SyntaxTree <- new_tree(32)
-    try { observe("types", "OperatorCall.cod", "bundled", true, "", calls.root) }
+    try { observe("clients", "OperatorCall.cod", "bundled", true, "", calls.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(calls.root, 2, 0, 2,
         "right -> T\n{\nreturn (p<|>q() where [T])\n}\nboth -> T\n{\nreturn (<|>)(p,q) where [T]\n}\n")
@@ -3037,7 +3061,7 @@ export proc entry_sources() -> void {
             "Edit.cod:2:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
         observe("rates", "Open.cod", "bundled", false,
             "Open.cod:3:1: error\n  val charge <- ;\n  unexpected \"val\"\n  expected label \"selector\"\nOpen.cod:3:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", opened.root)
-        observe("types", "Chained.cod", "bundled", true, "", chained.root)
+        observe("clients", "Chained.cod", "bundled", true, "", chained.root)
         observe("rates", "Names.cod", "bundled", true, "", names.root)
         observe("rates", "Incomplete.cod", "bundled", false,
             "Incomplete.cod:3:22: error\n  behave Log::@discard(;\n  unexpected \";\"\n  expected label \"expression\"\n", unfinished.root)
@@ -3077,9 +3101,8 @@ export proc rune_order() -> void {
     own region order:SyntaxTree <- new_tree(32)
     own region client:SyntaxTree <- new_tree(64)
     try {
-        observe("relations", "ordering/RuneOrder.cod", "bundled", true,
-            "bundled/cod/operators/Vocabulary.cod: warning: project/ordering/Scalar.cod shadows bundled/ordering/Scalar.cod\n", order.root)
-        observe("types", "RuneComparison.cod", "bundled", true, "", client.root)
+        observe("relations", "ordering/RuneOrder.cod", "bundled", true, "", order.root)
+        observe("clients", "RuneComparison.cod", "bundled", true, "", client.root)
     } catch (failure:const IOException) { assert false }
     module_doclet(order.root, "\"\"\"Compare Runes by Unicode scalar value.\"\"\"")
     const ref out = make StringBuilder()
@@ -3121,10 +3144,9 @@ export proc ordering_source() -> void {
     own region client:SyntaxTree <- new_tree(64)
     try {
         observe("relations", "ordering/Gaps.cod", "bundled", false,
-            "bundled/cod/operators/Vocabulary.cod: warning: project/ordering/Scalar.cod shadows bundled/ordering/Scalar.cod\nordering/Gaps.cod:22:5: error\n      = cmp\n  unexpected \"=\"\n  expected label \"operation name\"\nordering/Gaps.cod:26:16: error\n      cross_eq = ,\n  unexpected \",\"\n  expected label \"operation name\"\nordering/Gaps.cod:35:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", gaps.root)
-        observe("relations", "ordering/Vocabulary.cod", "bundled", true,
-            "bundled/cod/operators/Vocabulary.cod: warning: project/ordering/Scalar.cod shadows bundled/ordering/Scalar.cod\n", ordering.root)
-        observe("types", "CrossOrder.cod", "bundled", true, "", client.root)
+            "ordering/Gaps.cod:22:5: error\n      = cmp\n  unexpected \"=\"\n  expected label \"operation name\"\nordering/Gaps.cod:26:16: error\n      cross_eq = ,\n  unexpected \",\"\n  expected label \"operation name\"\nordering/Gaps.cod:35:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", gaps.root)
+        observe("relations", "ordering/Vocabulary.cod", "bundled", true, "", ordering.root)
+        observe("clients", "CrossOrder.cod", "bundled", true, "", client.root)
     } catch (failure:const IOException) { assert false }
     check_ordering(ordering.root, false)
     check_ordering(gaps.root, true)
@@ -3136,7 +3158,7 @@ export proc constructor_source() -> void {
     own region client:SyntaxTree <- new_tree(64)
     try {
         observe(".", "bundled/uuid/__modu__.cod", "bundled", true, "", tree.root)
-        observe("types", "RequestId.cod", "bundled", true, "", client.root)
+        observe("clients", "RequestId.cod", "bundled", true, "", client.root)
     } catch (failure:const IOException) { assert false }
     check_declarations(tree.root,
         "data UUID high:UInt64 low:UInt64\nprivate conformance UUID<:Hashable\nprivate conformance UUID<:DisplayRenderable\ndata InvalidUUIDException<:Exception byte_offset:UInt64\ndefault UUID\ndefault InvalidUUIDException\ndefault parse_uuid\ndefault uuid4\ndefault Eq { (==) }\n")
@@ -3157,8 +3179,8 @@ export proc equality_source() -> void {
     own region implicit:SyntaxTree <- new_tree(32)
     try {
         observe("requirements", "cod/operators/Vocabulary.cod", "bundled", true, "", requirement.root)
-        observe("types", "Equal.cod", "bundled", true, "", client.root)
-        observe("types", "DefaultEqual.cod", "bundled", true, "", implicit.root)
+        observe("clients", "Equal.cod", "bundled", true, "", client.root)
+        observe("clients", "DefaultEqual.cod", "bundled", true, "", implicit.root)
     } catch (failure:const IOException) { assert false }
     const ref eq = make StringBuilder()
     eq.append("export Eq T\nexport using proc == a:const T in L b:const T in R -> bool const owner L const owner R\n")
@@ -3180,7 +3202,7 @@ proc broken_status() -> void {
     messages.append("BrokenStatus.cod:4:24: error\n      \\\"\\\"\\\"No name here.\\\"\\\"\\\",\n  unexpected \",\"\n  expected label \"identifier\"\n")
     messages.append("BrokenStatus.cod:7:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "BrokenStatus.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "BrokenStatus.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root,
         "enum Status:UInt8 Busy ? \"\"\"No name here.\"\"\" ? \"\"\"Work can start.\"\"\" Ready\ndefault Status { Ready }\n", 3)
@@ -3195,7 +3217,7 @@ proc nameless() -> void {
     messages.append("Nameless.cod:5:5: error\n      = Ready,\n  unexpected \"=\"\n  expected label \"identifier\"\n")
     messages.append("Nameless.cod:7:14: error\n  data Flags { :UInt64, val:UInt64 }\n  unexpected \":\"\n  expected label \"identifier\"\n")
     const ref expected = make String(messages)
-    try { observe("types", "Nameless.cod", "bundled", false, expected, tree.root) }
+    try { observe("clients", "Nameless.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root,
         "enum Status:UInt8 \"\"\"Lost spelling.\"\"\" <name>=? \"\"\"Work can start.\"\"\" Ready=1 <name>=alias Ready\nprivate data Flags <name>:UInt64 val:UInt64\ndefault Status { Ready }\n", 4)
@@ -3215,12 +3237,12 @@ export proc enum_sources() -> void {
     try {
         observe("bundled", "ASCII/__modu__.cod", "bundled", true, "", ascii.root)
         observe("bundled", "ordering/Scalar.cod", "bundled", true, "", ordering.root)
-        observe("types", "OrderClient.cod", "bundled", true, "", consumer.root)
-        observe("types", "Status.cod", "bundled", true, "", status.root)
-        observe("types", "Scanner.cod", "bundled", true, "", client.root)
-        observe("types", "Guide.cod", "bundled", true, "", guide.root)
-        observe("types", "DefaultControl.cod", "bundled", true, "", adapter.root)
-        observe("types", "Paths.cod", "bundled", true, "", paths.root)
+        observe("clients", "OrderClient.cod", "bundled", true, "", consumer.root)
+        observe("clients", "Status.cod", "bundled", true, "", status.root)
+        observe("clients", "Scanner.cod", "bundled", true, "", client.root)
+        observe("clients", "Guide.cod", "bundled", true, "", guide.root)
+        observe("clients", "DefaultControl.cod", "bundled", true, "", adapter.root)
+        observe("clients", "Paths.cod", "bundled", true, "", paths.root)
     } catch (failure:const IOException) { assert false }
     check_request(adapter.root, 33:ByteLength, 0, "export import ./Characters.cod\n")
     compiler_routines(guide.root, 2, 0, 2, "scan byte:UInt8 prior:bool -> bool\n{\nval comment prior\ncomment<-((byte!=LF)&&[(comment||(byte==HASH))])\nreturn comment\n}\nescape byte:UInt8 -> bool\n{\nreturn (byte==ESC:ASCII)\n}\n")

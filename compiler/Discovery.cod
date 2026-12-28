@@ -1,7 +1,7 @@
 """Find the file that supplies a request in this project.
 
-Remember presence separately from a completed publication. Only an
-absent project candidate permits fallback to the bundled root.
+Check competing providers before reading a body. A presence probe
+supplies neither a revision nor a publication.
 """
 default {}
 
@@ -12,18 +12,26 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { named, starts_with, same, text_bytes }
 using "./Syntax.cod" Request
-using "./formation" { resource_request, append_filename }
+using "./formation" { resource_request, append_filename, append }
 using "./Formation.cod" { SourceRole, Package, file_package, Bindings }
 export SourceRole
 
-export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeBundled }
+export enum Demand:UInt8 { ReadProject, ReadBundled, ProbeProject, ProbeBundled }
 export data FileRequest { const ref path:const SourceBytes, demand:Demand }
+
+export func project_request(demand:Demand) -> bool {
+    return demand == (ProbeProject:Demand) || demand == (ReadProject:Demand)
+}
+
+export func probing(demand:Demand) -> bool {
+    return demand == (ProbeProject:Demand) || demand == (ProbeBundled:Demand)
+}
 
 enum Availability:UInt8 { Absent, Present, Reading, Complete }
 
 # File acquisition precedes selector checks. A provider can supply a
 # public table even when the written group is rejected by formation.
-export enum RequestOutcome:UInt8 { Available, FailedProvider, Cycle, MissingFile, PresenceOnly }
+export enum RequestOutcome:UInt8 { Available, FailedProvider, Cycle, MissingFile, PresenceOnly, ConflictingProviders, BuiltinBoundary }
 export data FileOrigin { package:Package, const ref path:const SourceBytes }
 export data FileRoute { site:ByteSpan, outcome:RequestOutcome, ptr target:const FileOrigin }
 
@@ -55,21 +63,21 @@ func find(sources:Sources in D, path:const SourceBytes in L, package:Package)
     return null in D
 }
 
-# A successful presence check justifies a warning. A later relative
-# selection still needs one full read before the file can supply names.
+# A unique candidate still needs a full read. Its disappearance
+# between the probe and read cannot select a different provider.
 export func note_source(sources:Sources in D, path:const String in T, demand:Demand, present:bool)
     -> void ∀[owner D, const owner T] {
     const ref filename = text_bytes(path) where [D -> W]
-    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
+    val package <- if (project_request(demand)) { Project:Package } else { Bundled:Package }
     val state <- Absent:Availability
     if (present) {
-        state <- if (demand == (ProbeBundled:Demand)) { Present:Availability } else { Reading:Availability }
+        state <- if (probing(demand)) { Present:Availability } else { Reading:Availability }
     }
     ptr prior:Publication in D = find(sources, filename, package)
     case prior of {
         null -> {};
         ref earlier:Publication in D -> {
-            assert earlier.state == (Present:Availability) && demand == (ReadBundled:Demand)
+            assert earlier.state == (Present:Availability) && !probing(demand)
             earlier.state <- state
             return
         }
@@ -85,7 +93,7 @@ export func note_source(sources:Sources in D, path:const String in T, demand:Dem
 # One read owns this sequence. Keep its cursor independent of Sources.
 # A later publication at the same path cannot complete a cycle observed here.
 data Resolution {
-    const ref route:FileRoute, parent:bool,
+    const ref route:FileRoute, parent:bool, ptr conflict:const SourceBytes,
     ptr entries:const Bindings, ptr next:Resolution,
 }
 
@@ -206,13 +214,13 @@ func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const
 
 func obtain(here request_file(ref query:const FileRequest in N) -> void, sources:Sources in D,
     query:FileRequest in N, demand:Demand) -> ptr const Publication in D ∀[const owner D, owner N] {
-    val package <- if (demand == (ReadProject:Demand)) { Project:Package } else { Bundled:Package }
+    val package <- if (project_request(demand)) { Project:Package } else { Bundled:Package }
     ptr known:const Publication in D = find(sources, query.path, package)
     case known of {
         null -> {};
         ref item:const Publication in D -> {
             if (item.state == (Absent:Availability)) return null in D
-            if (item.state != (Present:Availability) || demand == (ProbeBundled:Demand)) return item
+            if (item.state != (Present:Availability) || probing(demand)) return item
         }
     }
     query.demand <- demand
@@ -269,6 +277,53 @@ export func report_dependency(pending:const Resolutions in D, run:ParseSession i
     run.register_diagnostic(issue)
 }
 
+# Exact builtin paths can share a namespace with ordinary packages.
+func builtin_file(path:const SourceBytes in N) -> bool ∀[const owner N] {
+    return named(path, 0:ByteOffset, path.size, "cod/operators/__modu__.cod") ||
+        named(path, 0:ByteOffset, path.size, "cod/operators/Vocabulary.cod") ||
+        named(path, 0:ByteOffset, path.size, "cod/lang/__modu__.cod") ||
+        named(path, 0:ByteOffset, path.size, "ordering/Scalar.cod") ||
+        named(path, 0:ByteOffset, path.size, "os/__modu__.cod") ||
+        named(path, 0:ByteOffset, path.size, "runtime/__modu__.cod")
+}
+
+func resolve_file(here request_file(ref query:const FileRequest in N) -> void,
+    sources:Sources in D, answer:Resolution in D, file:const SourceBytes in N,
+    query:FileRequest in N, package:Package, relative:bool)
+    -> ptr const Publication in D ∀[owner D, owner N] {
+    val builtin <- builtin_file(query.path)
+    if (relative) {
+        if (package == (Bundled:Package)) {
+            if (builtin_file(file) != builtin) {
+                answer.route.outcome <- BuiltinBoundary:RequestOutcome
+                return null in D
+            }
+            return obtain(request_file, sources, query, ReadBundled:Demand)
+        }
+        if (!builtin) return obtain(request_file, sources, query, ReadProject:Demand)
+    }
+
+    # Presence and completed reads both establish a candidate. Do not
+    # read either competing body to decide a logical request.
+    case obtain(request_file, sources, query, ProbeProject:Demand) of {
+        null -> {
+            if (relative) return null in D
+            return obtain(request_file, sources, query, ReadBundled:Demand)
+        };
+        ref project:const Publication in D -> {
+            if (!builtin) {
+                case obtain(request_file, sources, query, ProbeBundled:Demand) of {
+                    null -> { return obtain(request_file, sources, query, ReadProject:Demand) };
+                    _ -> {}
+                }
+            }
+            answer.route.outcome <- ConflictingProviders:RequestOutcome
+            answer.conflict = project.origin.path
+        }
+    }
+    return null in D
+}
+
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
     here invalid() -> void, here dependency_failed() -> void,
     pending:Resolutions in D, sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
@@ -281,7 +336,7 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
         site <- request.path; outcome <- MissingFile:RequestOutcome; target = null
     }
     const ref answer = make Resolution in D {
-        route = route; parent <- false; entries = null; next = null
+        route = route; parent <- false; conflict = null; entries = null; next = null
     }
     case pending.last of {
         null -> { pending.first = answer; pending.current = answer };
@@ -295,22 +350,7 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
         const ref path = make String(out)
         const ref bytes = text_bytes(path) where [N -> W]
         const ref query = make FileRequest in N { path = bytes; demand <- ReadProject:Demand }
-        ptr candidate:const Publication in D = null
-        if (relative && package == (Bundled:Package)) {
-            candidate = obtain(request_file, sources, query, ReadBundled:Demand)
-        } else {
-            candidate = obtain(request_file, sources, query, ReadProject:Demand)
-            if (!relative) {
-                case candidate of {
-                    null -> { candidate = obtain(request_file, sources, query, ReadBundled:Demand) };
-                    _ -> {
-                        ptr other:const Publication in D = obtain(request_file, sources, query, ProbeBundled:Demand)
-                        case other of { null -> {}; _ -> { request.shadow = bytes } }
-                    }
-                }
-            }
-        }
-        case candidate of {
+        case resolve_file(request_file, sources, answer, file, query, package, relative) of {
             null -> {};
             ref item:const Publication in D -> {
                 if (item.state != (Present:Availability)) { route.target = item.origin }
@@ -341,6 +381,25 @@ export func discover(here request_file(ref query:const FileRequest in N) -> void
     invalid()
 }
 
+func report_conflict(issue:Diagnostic in P, first:ByteOffset, path:const SourceBytes in D)
+    -> void ∀[owner P, const owner D] {
+    const ref out = make StringBuilder()
+    if (builtin_file(path)) {
+        out.append("project/")
+        append(out, path)
+        out.append(" conflicts with builtin ")
+    } else {
+        out.append("conflicting providers of ")
+        append(out, path)
+        out.append(": project/")
+        append(out, path)
+        out.append(" and bundled/")
+    }
+    append(out, path)
+    const ref message = make String(out)
+    issue.custom_failure(first, message)
+}
+
 # Formation consumes each observed answer once, at the original selection site.
 export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> void,
     pending:Resolutions in D, source:const SourceBytes in I, request:const Request in N,
@@ -362,6 +421,17 @@ export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> 
                     return
                 }
                 FailedProvider -> { return }
+                ConflictingProviders -> {
+                    case answer.conflict of {
+                        null -> { assert false };
+                        ref path:const SourceBytes in D -> { report_conflict(issue, first, path) }
+                    }
+                    issue.unexpected_at(source, first, width)
+                }
+                BuiltinBoundary -> {
+                    issue.custom_failure(first, "relative request crosses the builtin package boundary")
+                    issue.unexpected_at(source, first, width)
+                }
                 Cycle -> {
                     issue.custom_failure(first, "cyclic module selection is not yet supported")
                     issue.unexpected_at(source, first, width)
