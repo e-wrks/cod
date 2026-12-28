@@ -1,0 +1,40 @@
+using "pcl" Parsing
+
+data DiagnosticProgress {
+    dependency_failed:bool,
+    reported_here:bool,
+}
+
+func DiagnosticProgress(failed:bool, local:bool) of {
+    (has_failure:bool, is_origin:bool) => {
+        dependency_failed <- has_failure
+        reported_here <- is_origin
+    }
+}
+
+cap Grammar extends Parsing {
+    val @diag_progress_state:DiagnosticProgress,
+}
+
+proc report_failure() -> void {
+    Grammar::@diag_progress_state.dependency_failed <- true
+    Grammar::@diag_progress_state.reported_here <- true
+}
+
+proc read_child() -> void {
+    effect init Grammar::@diag_progress_state(true, false)
+    assert Grammar::@diag_progress_state.dependency_failed
+    assert !Grammar::@diag_progress_state.reported_here
+}
+
+export proc read_parent() -> void {
+    effect init Grammar::@diag_progress_state {
+        dependency_failed <- false
+        reported_here <- false
+    }
+    report_failure()
+    assert Grammar::@diag_progress_state.dependency_failed
+    read_child()
+    assert Grammar::@diag_progress_state.dependency_failed
+    assert Grammar::@diag_progress_state.reported_here
+}

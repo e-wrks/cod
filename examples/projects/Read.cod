@@ -2094,6 +2094,27 @@ proc binder_gaps() -> void {
         "pick x:E -> E ? ? (val) E I ? Eq[I]\n{\nreturn x\n}\nnext -> T (ptr) ? ? I const owner ?\n{\nreturn 7\n}\nempty -> T ?\n{\nreturn 19\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
+proc progress() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "Progress.cod", "bundled", true, "", tree.root) } catch (failure:const IOException) { assert false }
+    const ref out = make StringBuilder()
+    out.append("DiagnosticProgress(failed:bool, local:bool) failed:bool local:bool\n")
+    out.append("of{(has_failure:bool, is_origin:bool) has_failure:bool is_origin:bool\n")
+    out.append("=>{\ndependency_failed<-has_failure\nreported_here<-is_origin\n}\n}\n")
+    out.append("report_failure -> void\n{\nGrammar::@diag_progress_state.dependency_failed<-true\n")
+    out.append("Grammar::@diag_progress_state.reported_here<-true\n}\n")
+    out.append("read_child -> void\n{\neffect init Grammar::@diag_progress_state(true,false)\n")
+    out.append("assert Grammar::@diag_progress_state.dependency_failed\n")
+    out.append("assert !{Grammar::@diag_progress_state.reported_here}\n}\n")
+    out.append("read_parent -> void\n{\neffect init Grammar::@diag_progress_state\n")
+    out.append("{\ndependency_failed<-false\nreported_here<-false\n}\ncall report_failure()\n")
+    out.append("assert Grammar::@diag_progress_state.dependency_failed\ncall read_child()\n")
+    out.append("assert Grammar::@diag_progress_state.dependency_failed\n")
+    out.append("assert Grammar::@diag_progress_state.reported_here\n}\n")
+    const ref expected = make String(out)
+    results(tree.root, expected)
+}
+
 proc suppliers() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { read("types", "Suppliers.cod", tree.root) } catch (failure:const IOException) { assert false }
@@ -2796,6 +2817,7 @@ export proc missing_signature_parts() -> void {
     call_operand()
     binder_gaps()
     symbol_gaps()
+    progress()
     suppliers()
     misplaced_clause()
     parameter_types(two)

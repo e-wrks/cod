@@ -1300,6 +1300,15 @@ or staging a request. See CoD v0.8.8 [Binding, access and placement](https://git
 The [bindings entry](grammar/heads/bindings/__modu__.cod) shares
 these probes with Parser. For example, `action` can finish a selector
 before `x = value`. At a statement the same text can bind an action.
+For [direct initialization](../design/GrammarRules.md#direct-symbol-initialization)
+the probe requires `init` and a free or qualified symbol. A cap named
+`init` can still qualify a transfer. `DirectInstallation` retains the
+keyword on `InstallationSite`, the target on the statement and either
+a block or `InstallationInputs` with the written parentheses. A comma
+gap stays in the argument chain. A missing close still stops the read.
+The [Progress caller](../examples/projects/README.md#read-a-direct-bits-installation)
+exercises both forms. Storage checks and execution remain separate.
+
 `installation_or_transfer` asks callables for `method_arrow` on an
 unqualified symbol with a list. A qualified `effect Cap::@name = x`
 needs the symbol and transfer marker. Parser still chooses the

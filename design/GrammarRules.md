@@ -311,6 +311,32 @@ No second scan is needed here. Keep a separate exact-arrow probe when
 and leave a call. A tentative probe changes neither the cursor nor the
 grammar. The distinction is visible in [the committed-input comparison](Parsing.md#read-committed-inputs-once).
 
+## Direct symbol initialization
+
+In [Progress.cod](../examples/projects/writers/Progress.cod), a parent
+uses a block to initialize two fields. Its child supplies two arguments
+to the declared type's constructor. CoD v0.8.9
+[Direct initialization of a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Source.md#direct-initialization-of-a-bits-symbol)
+puts the type on the symbol declaration. Inserting a construction
+expression here would invent a type spelling and lose the distinction
+between an executable field write and a constructor argument.
+
+[The head probe](../compiler/grammar/heads/bindings/Bindings.cod)
+distinguishes `effect init::@s <- value` from `effect init init::@s()`.
+The second spelling has an introducer followed by a qualified symbol.
+After the symbol, [Parser](../compiler/Parser.cod) reads a group of
+statements or a round list. Both `{}` and `()` have extents even when
+neither contains an item. The committed constructor list owns its
+argument findings through the close or a rejection. A later `=>`
+cannot reinterpret them as callback parameters. On departure
+`report_gaps` visits only the linked arguments and uses a separate
+diagnostic so the terminal issue survives.
+
+[The project observer](../examples/projects/README.md#read-a-direct-bits-installation)
+checks the syntax. Resolving the contract, preparing an independent
+payload and restoring an earlier installation belong to
+[the supplying scope](ControlFlow.md#prove-supply-at-the-use).
+
 ## An action signature
 
 Read [BoundAction, both operators and join](../bundled/monad/__modu__.cod)

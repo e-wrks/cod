@@ -95,6 +95,7 @@ func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme 
     if (!spells(source, token, "effect")) return ValueTransfer:StatementKind
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    val direct <- spells(source, next, "init")
     val procedure <- spells(source, next, "proc")
     val qualified <- false
     if (identifier(source, next)) {
@@ -104,6 +105,15 @@ func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme 
             procedure <- false
             scan(source, next.past, source.size, next)
         } else {
+            # In effect init::@s the first name is still the cap.
+            if (direct) {
+                if (identifier(source, next)) {
+                    scan(source, next.past, source.size, next)
+                    if (!spells(source, next, "::")) return ValueTransfer:StatementKind
+                    scan(source, next.past, source.size, next)
+                }
+                if (next.kind == (SymbolName:TokenKind)) return DirectInstallation:StatementKind
+            }
             if (!procedure) return ValueTransfer:StatementKind
         }
     }
