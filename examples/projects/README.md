@@ -3736,9 +3736,11 @@ trees available without exposing a dependency's private world.
 The Input tree keeps the handle type, its zero-input constructor, four
 bodyless C procedures and both CoD wrappers. The observer checks the
 written linkage and parameter lists, handle loans, acquisitions and
-simple `throws IOException` clauses. The [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#standard-exceptions-and-output)
-catalog supplies separate nominal heads for `Exception`, `IOException` and
-`Error`. The string entry selects `Error` for `Utf8WriteError`.
+simple `throws IOException` clauses. The production reader supplies all
+22 public names from CoD v0.11.0 [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#standard-exceptions-and-output)
+as distinct builtin types. The string entry selects `Error` for
+`Utf8WriteError`. The [relay](#forward-a-caught-failure) selects
+`NullPointerException`. Neither selection opens a dependency file.
 
 Formation attaches the private constructor only to the matching local
 handle after collecting type heads. Its name is scoped under that type.
@@ -5537,9 +5539,10 @@ finds the direct fallback at bytes [214,219) and the bare statement,
 including its terminator, at [315,321). A bare `rethrow;` would
 construct a wrapper and remains separate.
 
-The prepared `Tip.cod` wraps the [catch that reports the incoming tip](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L625-L629)
+The prepared `Tip.cod` uses the [relay's explicit selection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L599-L607)
+and wraps the [catch that reports the incoming tip](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L625-L629)
 in `relay`. After `report(e.tip)`, the visitor finds `throw e;` at
-[116,124) and its name `e` at [122,123). This statement supplies
+[161,169) and its name `e` at [167,168). This statement supplies
 an existing value. The reader keeps that operand even inside a catch.
 When it identifies the object matched by the nearest active catch,
 propagation uses the incoming tip. Another object keeps its own identity.

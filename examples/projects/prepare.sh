@@ -452,6 +452,7 @@ proc fail_job() throws UploadInterrupted {
 }
 END
 cat > "$work/types/Tip.cod" <<'END'
+using "std:exceptions" NullPointerException;
 proc relay() -> void {
     try { run(); }
     catch (e:const NullPointerException) {
