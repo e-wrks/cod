@@ -243,12 +243,16 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
     kinds := (label, kind) :: kinds
   return { (← placeFields id name kinds.reverse) with ownerParameterized }
 
-private def checkAbstractName (name : Token) : Except String Unit := do
-  if ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void", "array"].contains name.text then
+private def builtinType (name : Token) : Bool :=
+  ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void"].contains name.text
+
+private def checkUnaryHead (name : Token) : Except String Unit := do
+  -- A formal can also spell an intrinsic array application.
+  if builtinType name || name.text == "array" then
     throw (name.error "seed cannot shadow a builtin type")
 
 private def typeParameter (next : ST.Ref σ Nat) (name : Token) : Build σ Link := do
-  ofExcept (checkAbstractName name)
+  if builtinType name then throw (name.error "seed cannot shadow a builtin type")
   fresh next
 
 private def typeParameters (next : ST.Ref σ Nat) (names : List Token) :
@@ -849,7 +853,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         continue
       | .contract name none => pure (name, Layout.contract (← fresh next))
       | .contract name (some _) =>
-        ofExcept (checkAbstractName name)
+        ofExcept (checkUnaryHead name)
         if (types.lookup name.text).isSome then throw (name.error "duplicate type")
         if d.published then publish := name :: publish
         types := (name.text, .unaryContract (← fresh next)) :: types
@@ -1471,7 +1475,7 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         | .lexical .. | .unaryContract .. => true
         | .type ty _ => namedType ty
         | _ => false
-      if fact matches .unaryContract _ then ofExcept (checkAbstractName item.binding)
+      if fact matches .unaryContract _ then ofExcept (checkUnaryHead item.binding)
       if named then
         unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
       else if fact matches .cap .. then
