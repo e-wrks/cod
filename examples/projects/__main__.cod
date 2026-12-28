@@ -739,7 +739,7 @@ in_roots("original-reader", "PrivateInputs.cod", "bundled", false,
 
 const ref requests = make StringBuilder()
 requests.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
-requests.append("discover here request_file(ref query:const FileRequest in N)->void pending:Resolutions in D sources:Sources in D file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N -> void owner D owner N const owner I\n")
+requests.append("discover here request_file(ref query:const FileRequest in N)->void here invalid()->void here dependency_failed()->void pending:Resolutions in D sources:Sources in D file:const SourceBytes in N role:SourceRole source:const SourceBytes in I request:Request in N -> void owner D owner N const owner I\n")
 requests.append("deliver here found(ref entries:const Bindings in D,parent:bool)->void pending:Resolutions in D source:const SourceBytes in I request:const Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D const owner I const owner N owner P\n")
 const ref discovery_text = make String(requests)
 fixture_source(DiscoverySource:Fixture, "compiler/Discovery.cod", discovery_text)

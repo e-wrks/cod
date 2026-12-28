@@ -1406,7 +1406,7 @@ export proc input_sources() -> void {
     token_findings(graph)
     failed_tokens(graph)
     graph.append("compiler/Revision.cod:9:8: error\n  using \\\"./Parser.cod\\\" { new_unit, collect }\n  unexpected \"./Parser.cod\"\n  expected label \"usable module\"\n")
-    graph.append("compiler/Revision.cod:13:8: error\n  using \\\"./grammar\\\" with_progress\n  unexpected \"./grammar\"\n  expected label \"usable module\"\n")
+    graph.append("compiler/Revision.cod:13:8: error\n  using \\\"./grammar\\\" { with_progress, note_local, note_dependency_failure }\n  unexpected \"./grammar\"\n  expected label \"usable module\"\n")
     graph.append("compiler/Files.cod:11:8: error\n  using \\\"./Revision.cod\\\" { Document, read_module }\n  unexpected \"./Revision.cod\"\n  expected label \"usable module\"\n")
     graph.append("compiler/Project.cod:10:8: error\n  using \\\"./Files.cod\\\" { read_bytes, file_present }\n  unexpected \"./Files.cod\"\n  expected label \"usable module\"\n")
     graph.append("compiler/Project.cod:11:8: error\n  using \\\"./Revision.cod\\\" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }\n  unexpected \"./Revision.cod\"\n  expected label \"usable module\"\n")

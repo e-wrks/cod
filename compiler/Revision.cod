@@ -10,7 +10,7 @@ using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, form, select_group, has_defaults, public_bindings, selected_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, Resolutions, discover, deliver, record_source }
 using "./Vocabulary.cod" vocabulary
-using "./grammar" with_progress
+using "./grammar" { with_progress, note_local, note_dependency_failure }
 using "./Spelling.cod" text_bytes
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -92,7 +92,8 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     const ref file = text_bytes(path) where [N -> W]
     const ref pending = make Resolutions in D { first = null; last = null }
     ptr cursor:Chain in N = collect((request) => {
-        discover(request_file, pending, sources, file, role, source, request)
+        discover(request_file, () => { note_local() }, () => { note_dependency_failure() },
+            pending, sources, file, role, source, request)
     }, unit, source, lines, run, issue)
     const ref scope = form((dest, request) => {
         deliver((entries, parent) => {
