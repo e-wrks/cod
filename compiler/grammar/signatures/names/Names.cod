@@ -1,0 +1,202 @@
+"""Check delayed spellings in their declared scope. Keep the input walk
+and the nested action and callback decisions together.
+"""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "pcl" { ByteSpan, SourceBytes, ParseSession, Diagnostic }
+using "./../../../Syntax.cod" { Binder, BinderKind, Parameter, ArgumentDemand, ActionContract, ActionInput, TypeUse, FunctionType, HereInput, ResultField }
+using "./../../../Spelling.cod" { same_word, forbidden_type, check_type_name }
+using "./../../targets" bare_type
+
+# A result contract is scoped to its signature. An argument contract
+# is narrower still, covering just the action input that declares it.
+func bound_contract(ptr binders:const Binder in N, kind:BinderKind, source:const SourceBytes in I,
+    first:ByteOffset, past:ByteOffset) -> bool ∀[const owner N, const owner I] {
+    ptr cursor:const Binder in N = binders
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref role:const Binder in N -> {
+                if (role.kind == kind && same_word(source, first, past, role.name.first, role.name.past)) return true
+                cursor = role.next
+            }
+        }
+    }
+    return false
+}
+
+func check_result_name(ptr binders:const Binder in N, source:const SourceBytes in I,
+    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    if (!forbidden_type(source, first, past)) return;
+    if (bound_contract(binders, ViewParameter:BinderKind, source, first, past)) return;
+    check_type_name(source, first, past, run, issue)
+}
+
+enum NameUse:UInt8 { TargetType, ArgumentName, PackName, ResultName }
+
+func check_signature_type(ptr binders:const Binder in N, ptr demand:const ArgumentDemand in N,
+    ty:const TypeUse in N, use:NameUse,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    # The input of func(I)->A is a type. The output can refer to a
+    # result contract even when the function itself is an input.
+    case ty.function of {
+        null -> {};
+        ref fn:const FunctionType in N -> {
+            check_result_name(binders, source, fn.output.first, fn.output.past, run, issue)
+            return
+        }
+    }
+    val first <- ty.type_name.first
+    val past <- ty.type_name.past
+    if (!forbidden_type(source, first, past)) return;
+    val bare <- bare_type(ty)
+    if (bare && use == (ArgumentName:NameUse)) {
+        case demand of {
+            null -> {};
+            ref local:const ArgumentDemand in N -> {
+                if (same_word(source, first, past, local.argument.first, local.argument.past)) return;
+            }
+        }
+    }
+    if (bare && use == (PackName:NameUse) && bound_contract(binders, Pack:BinderKind, source, first, past)) return;
+    if (bare && use == (ResultName:NameUse) && bound_contract(binders, ViewParameter:BinderKind, source, first, past)) return;
+    check_type_name(source, first, past, run, issue)
+}
+
+func check_action(ptr binders:const Binder in N, ptr demand:const ArgumentDemand in N,
+    signature:const ActionContract in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    ptr cursor:const ActionInput in N = signature.inputs
+    val use <- TargetType:NameUse
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const ActionInput in N -> {
+                case item.target of {
+                    null -> {};
+                    ref ty:const TypeUse in N -> {
+                        use <- ArgumentName:NameUse
+                        case item.ellipsis of { null -> {}; _ -> { use <- PackName:NameUse } }
+                        case item.mode of { null -> {}; _ -> { use <- TargetType:NameUse } }
+                        check_signature_type(binders, demand, ty, use, source, run, issue)
+                    }
+                }
+                case item.contract of {
+                    null -> {};
+                    ref inner:const ActionContract in N -> { check_action(binders, demand, inner, source, run, issue) }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    case signature.nested of {
+        null -> { check_result_name(binders, source, signature.output.first, signature.output.past, run, issue) };
+        ref inner:const ActionContract in N -> { check_action(binders, demand, inner, source, run, issue) }
+    }
+}
+
+# A function-valued field can return a view contract named later in
+# the signature. Its input has already been read as a type.
+func check_field_outputs(ptr binders:const Binder in N, ptr cursor:const ResultField in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref field:const ResultField in N -> {
+                case field.function of {
+                    null -> {}
+                    ref fn:const FunctionType in N -> {
+                        check_result_name(binders, source, fn.output.first, fn.output.past, run, issue)
+                    }
+                }
+                cursor = field.next
+            }
+        }
+    }
+}
+
+func check_inputs(ptr binders:const Binder in N, ptr cursor:const Parameter in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    val use <- TargetType:NameUse
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const Parameter in N -> {
+                case item.demand of {
+                    null -> {};
+                    ref demand:const ArgumentDemand in N -> {
+                        check_result_name(binders, source, demand.source.first, demand.source.past, run, issue)
+                    }
+                }
+                case item.contract of {
+                    null -> {};
+                    ref signature:const ActionContract in N -> { check_action(binders, item.demand, signature, source, run, issue) }
+                }
+                case item.target of {
+                    null -> {};
+                    ref ty:const TypeUse in N -> {
+                        use <- TargetType:NameUse
+                        case item.ellipsis of { null -> {}; _ -> { use <- PackName:NameUse } }
+                        check_signature_type(binders, null in N, ty, use, source, run, issue)
+                    }
+                }
+                case item.callback of {
+                    null -> {};
+                    ref callback:const HereInput in N -> {
+                        check_inputs(binders, callback.inputs, source, run, issue)
+                        case callback.reference of {
+                            null -> { check_result_name(binders, source, callback.result.first, callback.result.past, run, issue) }
+                            _ -> {}
+                        }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func check_method_inputs(ptr first:const Parameter in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+    check_inputs(null in N, first, source, run, issue)
+}
+
+func check_action_field(ptr binders:const Binder in N, signature:const ActionContract in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    check_action(binders, null in N, signature, source, run, issue)
+}
+
+func check_operation(ptr binders:const Binder in N, ptr inputs:const Parameter in N,
+    result:ByteSpan, ptr signature:const ActionContract in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    check_inputs(binders, inputs, source, run, issue)
+    case signature of {
+        null -> { check_result_name(binders, source, result.first, result.past, run, issue) };
+        ref contract:const ActionContract in N -> { check_action(binders, null in N, contract, source, run, issue) }
+    }
+}
+
+func check_routine(ptr binders:const Binder in N, ptr inputs:const Parameter in N,
+    result:ByteSpan, ptr target:const TypeUse in N, ptr fields:const ResultField in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    check_inputs(binders, inputs, source, run, issue)
+    case target of {
+        null -> { check_field_outputs(binders, fields, source, run, issue) }
+        ref ty:const TypeUse in N -> {
+            val use <- if (ty.type_name.first == result.first) { ResultName:NameUse } else { TargetType:NameUse }
+            check_signature_type(binders, null in N, ty, use, source, run, issue)
+        }
+    }
+}
