@@ -533,6 +533,14 @@ Another registration can have identical contents. A terminal issue has
 its own snapshot. Neither should acquire the link. The visit finishes
 before the run is changed or disposed. No history loan enters the document.
 
+The same successful match adds the requesting text and site to the
+[document's conflict list](CompilerState.md#keep-a-request-connected-to-the-revision-it-read).
+Group by the reached provider and its declaration span. Emit one definition
+error after the requesting reports, in source order within that provider.
+Name the first request on the error and list the others beneath it.
+The provider's own bundle and publication remain unchanged. The current
+implementation covers selected and qualified private cap members.
+
 These are compiler reporting decisions. Verify them on the private
 `Parsing::@active` edit, a diamond with a later shorter path, unrelated
 local damage, a rejected selection and a repair. Keep an earlier

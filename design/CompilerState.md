@@ -99,7 +99,18 @@ For [Private.cod](../examples/projects/writers/Private.cod), follow
 `declared_in` from each denial to the matching package and resolved path.
 Both arguments belong to the same read. Location uses that copy’s line
 starts even after a second read moves the member. The diagnostic copy
-grants no access. This interim choice leaves the child syntax and its
+grants no access.
+
+The document's `conflicts` are session errors. Each names one reached
+provider and a span in it. Its requests link to the client texts and
+denials from this read. Both sides stay in the caller's tree. Two files
+may request access at the same byte, and two packages may define a
+private member at the same path and byte. In each direction follow the
+actual reached text. Attaching requests to a provider's publication
+would let an unrelated client inherit the conflict. See the
+[two-client edit](../examples/projects/README.md#keep-the-current-parse-session-private).
+
+This interim choice leaves the child syntax and its
 interpretation unavailable after request return. Moving all worlds into
 the entry region would break isolation. In particular, [formation](../compiler/Formation.cod)
 currently stores links to syntax beside local bindings in pending symbol,

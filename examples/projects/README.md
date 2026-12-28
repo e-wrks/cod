@@ -3029,6 +3029,14 @@ The failed selection still leaves `P` unbound. A second read prepends
 a UTF-8 comment and CRLF to the bundled declaration. After reading a
 repaired client using `@reject`, the two earlier documents locate
 `@active` at 33:10 and 34:10 in their respective texts.
+
+The [prepared two-client read](prepare.sh) selects Private twice and
+OtherReader once, with a legal use of the public member between them.
+The two failing clients use different qualifiers at identical offsets.
+Their runs end before the visitor follows `Document.conflicts` from
+the single declaration back to four sites. The repeated request for
+Private adds none. Both clients keep the selection before the qualified
+use. The repaired document has no such errors.
 See CoD v0.10.0 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-cap-members)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Calls.md#bottom-returning-here-symbols).
 
@@ -3492,7 +3500,9 @@ Revision needs both Parser and the grammar entry. Its single file-top
 report follows the shorter route through Parser to TokenReader. Project
 reaches Revision through Files first, then selects Revision directly.
 It retains the direct route. The full read reports three private uses
-and one path in each of 36 dependents. Each entry read counts
+and one path in each of 36 dependents. Then a single definition error
+at Parsing.cod:33:10 points back to all three sites in TokenReader.
+The 40 reports include a session conflict on a valid provider. Each entry read counts
 only its own findings on the retained revision. The damaged TokenReader
 has three. Selections and Parser each have one. Restoring
 `@reject` repairs all paths and keeps the aliases and inheritance. See CoD v0.8.8

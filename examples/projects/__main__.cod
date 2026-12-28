@@ -576,7 +576,7 @@ installed_client("writers", "Reject.cod", 1, 0, 1,
 installed_client("writers", "Counting.cod", 1, 0, 1,
     "export cap Counting extends Ordinary\nusing @ctx\nusing @reject\n\nview symbol @ctx:Input[S,P] const owner S owner P;\nfail -> void\n{\nbehave Counting::@reject()\n}\n")
 in_roots("writers", "PrivateInput.cod", "bundled", false,
-    "PrivateInput.cod:1:35: error\n  using \\\"./Counting.cod\\\" Counting { @ctx }\n  expected a public symbol of Counting from Counting.cod Counting\n  @ctx defined at Counting.cod:13:13.\n")
+    "PrivateInput.cod:1:35: error\n  using \\\"./Counting.cod\\\" Counting { @ctx }\n  expected a public symbol of Counting from Counting.cod Counting\n  @ctx defined at Counting.cod:13:13.\nCounting.cod:13:13: error\n  view symbol @ctx:Input[S,P] forall[const owner S, owner P];\n  Not exported, conflicting with public access requested from PrivateInput.cod:1:35.\n")
 installed_client("writers", "StopCounting.cod", 1, 0, 1,
     "stop -> void\n{\nbehave @reject()\n}\n")
 installed_client("writers", "Monitor.cod", 1, 0, 1,
@@ -586,7 +586,7 @@ installed_client("writers", "Watch.cod", 2, 0, 2,
 in_roots("writers", "CursorQualifier.cod", "bundled", false,
     "CursorQualifier.cod:4:5: error\n      Cursor::action step = next\n  unexpected \"Cursor\"\n  expected label \"cap name for Cursor from bundled/bytes/Storage.cod ByteOffset\"\nCursorQualifier.cod:5:12: error\n      return Cursor::@offset\n  unexpected \"Cursor\"\n  expected label \"cap name for Cursor from bundled/bytes/Storage.cod ByteOffset\"\n")
 in_roots("writers", "PrivateSequence.cod", "bundled", false,
-    "PrivateSequence.cod:3:45: error\n  func sequence() -> UInt64 { return Monitor::@sequence }\n  no visible member Monitor::@sequence from Monitor.cod Monitor\n  Service::@sequence defined at Monitor.cod:8:9.\n")
+    "PrivateSequence.cod:3:45: error\n  func sequence() -> UInt64 { return Monitor::@sequence }\n  no visible member Monitor::@sequence from Monitor.cod Monitor\n  Service::@sequence defined at Monitor.cod:8:9.\nMonitor.cod:8:9: error\n      val @sequence:UInt64,\n  Not exported, conflicting with public access requested from PrivateSequence.cod:3:45.\n")
 installed_client("writers", "Recorder.cod", 0, 0, 0,
     "export cap Recorder extends Logging\nproc @finish()\n")
 installed_client("writers", "Record.cod", 1, 0, 1,
