@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, starts_with, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { resource_request, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { resource_request, FailedRequest, blocked_name, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -3406,13 +3406,16 @@ func mark_group(scope:Bindings in N, mark:const ExportName in N, first:const Sel
     }
 }
 
-func mark_name(scope:Bindings in N, mark:const ExportName in N, source:const SourceBytes in I,
+func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:const ExportName in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     val first <- mark.name.first
     val past <- mark.name.past
     ptr item:Binding in N = local_entry(scope, source, first, past)
     case item of {
-        null -> { item = fresh_family(scope, source, first, past, run, issue, true, "bound export name") };
+        null -> {
+            item = fresh_family(scope, source, first, past, run, issue,
+                !blocked_name(failed, mark, source), "bound export name")
+        };
         _ -> {}
     }
     case item of {
@@ -3423,7 +3426,7 @@ func mark_name(scope:Bindings in N, mark:const ExportName in N, source:const Sou
     }
 }
 
-func mark_exports(unit:const Unit in N, scope:Bindings in N, file:const SourceBytes in N,
+func mark_exports(ptr failed:const FailedRequest in N, unit:const Unit in N, scope:Bindings in N, file:const SourceBytes in N,
     package:Package, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     ptr cursor:const ExportName in N = unit.exports
@@ -3432,7 +3435,7 @@ func mark_exports(unit:const Unit in N, scope:Bindings in N, file:const SourceBy
             null -> { return };
             ref mark:const ExportName in N -> {
                 case mark.members of {
-                    null -> { mark_name(scope, mark, source, run, issue) };
+                    null -> { mark_name(failed, scope, mark, source, run, issue) };
                     ref first:const SelectedMember in N -> {
                         mark_group(scope, mark, first, file, package, source, run, issue)
                     }
@@ -5569,7 +5572,7 @@ func routine_demands(aliases:Synonyms in N, scope:Bindings in N, routine:const R
 }
 
 export func form(here from_file(ref dest:Bindings in N, ref request:Request in N) -> void,
-    file:const SourceBytes in N, role:SourceRole,
+    ptr failed:const FailedRequest in N, file:const SourceBytes in N, role:SourceRole,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const Bindings in N ∀[owner N, const owner I, owner P] {
     val package <- file_package(role)
@@ -5761,7 +5764,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
             }
         }
     }
-    mark_exports(unit, scope, file, package, source, run, issue)
+    mark_exports(failed, unit, scope, file, package, source, run, issue)
     # The declaring spelling now has its original visibility, including
     # a standalone mark. Finish inclusions before publication or uses.
     symbol_contracts(scope, pending, unit, source)

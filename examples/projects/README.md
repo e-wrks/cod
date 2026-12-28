@@ -39,6 +39,11 @@ for the two-root checks. Only bundled `cod/operators/__modu__.cod` has
 the catalog role. It is read on demand.
 
 A logical request tries the project first. Only absence permits fallback.
+In the prepared `failed/Marked.cod`, the project Builder exists and fails.
+Its explicit selection could supply `Builder`, so the mark on that local
+name adds no diagnostic. The mark on the original `StringBuilder` still
+fails at 3:8. Neither name becomes available through the failed request.
+
 A relative request stays in the selecting package. The reader first
 recognizes the written `./`, then removes one directory from the
 requester's path for each immediately following `../`. A request can
@@ -3355,8 +3360,10 @@ the grammar files.
 The reader entry loses its selection, including the
 [leading doclet reader](../../compiler/grammar/reader/Reader.cod),
 `reject_span` and `default_mark`.
-Each publication mark lacks a
-binding. The grammar entry cannot forward the names. In heads, [Heads.cod](../../compiler/grammar/heads/Heads.cod) loses
+Each publication mark lacks a binding. The [standalone mark
+check](../../design/Parsing.md#report-a-failed-dependency) omits these
+consequential missing-name findings throughout this graph. The grammar
+entry cannot forward the names. In heads, [Heads.cod](../../compiler/grammar/heads/Heads.cod) loses
 TokenReader and [Names.cod](../../compiler/grammar/heads/Names.cod)
 loses both TokenReader and Families. The heads entry loses both
 selections. All its publication marks lack a binding.

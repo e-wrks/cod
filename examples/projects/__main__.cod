@@ -19,6 +19,8 @@ in_roots("local", "Reverse.cod", "libraries", true,
     "Reverse.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("failed", "Direct.cod", "libraries", false,
     "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nDirect.cod:1:8: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nDirect.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
+in_roots("failed", "Marked.cod", "libraries", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nMarked.cod:1:8: error\n  using \\\"string/Builder.cod\\\" StringBuilder as Builder\n  unexpected \"string/Builder.cod\"\n  expected label \"usable module\"\nMarked.cod:3:8: error\n  export StringBuilder\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\nMarked.cod: warning: project/string/Builder.cod shadows bundled/string/Builder.cod\n")
 in_roots("local", "Hidden.cod", "libraries", true,
     "Hidden.cod: warning: project/string/Hidden.cod shadows bundled/string/Hidden.cod\n")
 const ref hidden = make StringBuilder()
@@ -731,7 +733,7 @@ lookup.append("row.next=dest.operators.first\ndest.operators.first=row\n}\nretur
 lookup.append("fixed scope:Bindings in W spelling:const String in T rank:const String in R direction:Associativity -> void owner W const owner T const owner R\n")
 lookup.append("{\nconst ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\n")
 lookup.append("const ref row operator_row(true,scope,name,digits,direction)\n}\n")
-lookup.append("form here from_file(ref dest:Bindings in N,ref request:Request in N)->void file:const SourceBytes in N role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N owner N const owner I owner P\n")
+lookup.append("form here from_file(ref dest:Bindings in N,ref request:Request in N)->void ptr failed:const FailedRequest in N file:const SourceBytes in N role:SourceRole unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in N owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
 fixture_source(FormationSource:Fixture, "compiler/Formation.cod", formation_text)
 in_roots("original-reader", "PrivateInputs.cod", "bundled", false,

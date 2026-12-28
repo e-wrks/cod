@@ -2,7 +2,9 @@
 default {}
 
 using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Requests.cod" resource_request
+using "./Requests.cod" { resource_request, FailedRequest, blocked_name }
+export FailedRequest
+export blocked_name
 export resource_request
 export unsupported_cap_input
 export complete_inputs
