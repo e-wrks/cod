@@ -15,7 +15,7 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
-using "./grammar" { Reader, reader, current_reader, saved }
+using "./grammar" { Reader, reader, current_reader, saved, type_name }
 using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use }
@@ -25,13 +25,6 @@ using "./Syntax.cod" { DefaultGroup, DefaultEntry, EnumCode, ExportName, TypeDec
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
-
-proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    val label <- name(source, run, issue, token)
-    check_type_name(source, label.first, label.past, run, issue)
-    return label
-}
 
 func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:const String in T)
     -> bool ∀[const owner I, const owner L, const owner T] {
@@ -476,7 +469,7 @@ proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
         # introducer for its owner when only "in O" was written.
         result <- if (r.at("in") && !named_head(r.source, r.token, "in", "in")) {
             r.missing("type name")
-        } else { type_name(r.source, r.run, r.issue, r.token) }
+        } else { r.type_name() }
         val intro <- r.expect("in")
         val owner <- if (formal_delimiter(r.source, r.token)) { r.missing("identifier") }
             else { r.name() }
@@ -4511,7 +4504,7 @@ proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKin
         if (r.at("->")) {
             val arrow <- r.take()
             val ty <- if (member_delimiter(r.source, r.token)) { r.missing("result type") }
-                else { type_name(r.source, r.run, r.issue, r.token) }
+                else { r.type_name() }
             const ref result = make ProcedureResult in N { arrow <- arrow; type_name <- ty }
             signature.result = result
             member.past <- if (ty.first == ty.past) { arrow.past } else { ty.past }
@@ -4546,7 +4539,7 @@ proc target_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind,
     member.past <- r.expect(":").past
     if (kind == (Value:MemberKind)) {
         val ty <- if (member_delimiter(r.source, r.token)) { r.missing("value type") }
-            else { type_name(r.source, r.run, r.issue, r.token) }
+            else { r.type_name() }
         const ref value = make ValueMember in N { keyword <- keyword; type_name <- ty }
         member.value = value
         if (ty.first != ty.past) { member.past <- ty.past }
@@ -5604,7 +5597,7 @@ proc declaration(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N, ini
         val left <- r.token.first
         val right <- r.token.past
         r.advance()
-        val error <- type_name(r.source, r.run, r.issue, r.token)
+        val error <- r.type_name()
         const ref clause = make ThrowsClause in N {
             keyword <- make ByteSpan { first <- left; past <- right }
             name <- make ByteSpan { first <- error.first; past <- error.past }
