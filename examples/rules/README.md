@@ -101,7 +101,10 @@ in `=`. A legacy field spells `on?`. The example selects the two
 from Rules and the operators through the [monad entry](../../bundled/monad/__modu__.cod).
 Outside any parse session, `initial >>= cap_value` binds under
 `Ordinary` and caps the requested 64 at 42. That result supplies the
-modern grammar's maximum.
+modern grammar's maximum. The prepared `Quota` fixes that maximum and
+the permission to read the field. Each is an inline scalar. Either
+position of `const` protects the stored value after initialization.
+See [scalar field access](../../design/LeanSeed.md#preserve-scalar-field-access).
 
 ```cod
 action modern in here = on $ commit <|> off >>= amount

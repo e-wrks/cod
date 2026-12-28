@@ -93,7 +93,7 @@ structure EdgeMode where
 
 inductive FieldMode where
   | action (input : Option Token) (cap : Token)
-  | bits | edge (mode : EdgeMode)
+  | bits (writable : Bool) | edge (mode : EdgeMode)
 
 structure RootInit where
   label : Token

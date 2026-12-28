@@ -55,6 +55,31 @@ Follow the [indexed argument](Construction.md#borrowing-a-row) through a later a
 
 The concrete data structures remain open. Preparing these operations need not add another whole-program traversal.
 
+### Preserve scalar field access
+
+The [quota reader](../examples/rules/Fields.cod) initializes
+`const maximum:UInt64` and `permitted:const bool` when it prepares the
+action. Both can be read. Even a writable receiver cannot overwrite
+either. CoD v0.8.9 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Storage.md#stored-fields)
+distinguish an inline payload from a binding to a target. See also
+[independent binding and target qualifiers](https://github.com/e-wrks/cod-lang/blob/v0.8.9/design/RegionalOwnership.md#independent-binding-and-target-qualifiers).
+
+The [production outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+retains each written position. For a scalar field the seed needs one
+effective permission. [Form](../Seed/Form.lean) carries it with the
+element kind without changing the field's offset. [Select](../Seed/Select.lean)
+intersects it with the containing path when deriving a place for a
+store or a writable alias. A plain embedded product still has the
+permissions of its own fields. Initialization writes each field once.
+Reading a scalar into a fresh local gives that local its own access.
+On a reference field, fixing the binding still permits writes through
+a writable target and a writable path.
+
+This step declines qualifiers on an embedded product as a whole.
+The scalar slot argument path still requires a named slot. Lending a
+field directly to a `ref` formal needs the actual owner and the field's
+access through forwarding.
+
 ### Call a product constructor in its destination
 
 The child in [Progress.cod](../examples/projects/writers/Progress.cod)

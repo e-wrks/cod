@@ -1476,9 +1476,14 @@ private def namedReceiver (c : Cursor) : Bool := Id.run do
 -- Before a colon, even ref, ptr and const are field names.
 private def storedField : Parser (Token × FieldMode) := do
   let first ← identifier
-  if ← accept ":" then return (first, .bits)
-  let fixed := first.text == "const"
-  let marker ← if fixed then name else pure first
+  let fixed := first.text == "const" && (← peek).text != ":"
+  let marker ← if fixed then identifier else pure first
+  if marker.text == "val" || (← peek).text == ":" then
+    let label ← if (← peek).text == ":" then pure marker else identifier
+    expect ":"
+    let readonly ← accept "const"
+    -- An inline field has only one payload. Either qualifier restricts it.
+    return (label, .bits (!fixed && !readonly))
   unless marker.text == "ref" || marker.text == "ptr" do
     throw (marker.error "expected ref or ptr")
   let label ← identifier
