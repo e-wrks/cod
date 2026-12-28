@@ -45,6 +45,13 @@ func member_delimiter(source:const SourceBytes in I, token:const Lexeme in L)
     return token.kind == (Delimiter:TokenKind) && (spells(source, token, ",") || spells(source, token, "}"))
 }
 
+# Keep a direct borrow's delimiter or complete binder introducer
+# for the enclosing rule, both in lookahead and after the written in.
+func cap_owner_boundary(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return member_delimiter(source, token) || owner_clause_start(source, token)
+}
+
 func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "val") || spells(source, token, "ref")
 }
@@ -147,7 +154,7 @@ func target_follows(form:NameRun, source:const SourceBytes in I, token:const Lex
 # A ref or ptr can have a region symbol as owner. In "const in in @r"
 # the first in names the target. With just "const in @r" keep the
 # owner and let the type check report const at its own position.
-func borrow_target_follows(source:const SourceBytes in I, token:const Lexeme in L)
+func borrow_target_follows(member:bool, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
@@ -159,6 +166,9 @@ func borrow_target_follows(source:const SourceBytes in I, token:const Lexeme in 
         if (spells(source, after, "in")) {
             scan(source, after.past, source.size, after)
             if (after.kind == (SymbolName:TokenKind)) return true
+            # A clause word here can name the target before an empty
+            # owner. In "const in in" the last word can itself be the owner.
+            if (member && !named_in && cap_owner_boundary(source, after)) return true
         }
     }
     return target_start(FlatTypes:NameRun, source, next)

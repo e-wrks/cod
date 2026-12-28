@@ -9,7 +9,7 @@ using "./../../Families.cod" { NameSite, family_name }
 using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
-using "./../heads" { NameRun, target_follows, borrow_target_follows, formal_delimiter, member_delimiter, owner_clause_start }
+using "./../heads" { NameRun, target_follows, borrow_target_follows, formal_delimiter, cap_owner_boundary }
 using "./../reader" { Reader, saved }
 using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
 
@@ -42,12 +42,13 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val formal <- site == (FormalType:TypeSite)
     val nested <- formal || site == (ArmType:TypeSite)
-    val borrowed <- site == (BorrowedSymbol:TypeSite) || site == (CapBorrow:TypeSite)
+    val member <- site == (CapBorrow:TypeSite)
+    val borrowed <- member || site == (BorrowedSymbol:TypeSite)
     ptr qualifier:const ByteSpan in N = null
     val view_contract <- site == (ViewAnnotation:TypeSite)
     if (!view_contract && r.at("const")) {
         val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
-        val qualified <- if (borrowed) { borrow_target_follows(r.source, r.token) }
+        val qualified <- if (borrowed) { borrow_target_follows(member, r.source, r.token) }
             else { target_follows(form, r.source, r.token) }
         if (qualified) { qualifier = saved(r.take()) where [N -> N] }
     }
@@ -95,7 +96,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     if (view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
     val end <- r.take().past
     current.symbolic_owner <- borrowed && r.token.kind == (SymbolName:TokenKind)
-    val gap <- site == (CapBorrow:TypeSite) && (member_delimiter(r.source, r.token) || owner_clause_start(r.source, r.token))
+    val gap <- member && cap_owner_boundary(r.source, r.token)
     val role <- if (current.symbolic_owner) { r.symbol_name() }
         else {
             if (gap || (formal && formal_delimiter(r.source, r.token))) { r.missing("identifier") }
