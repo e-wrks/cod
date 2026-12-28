@@ -4308,7 +4308,11 @@ In `tied`, `g([x,}` leaves both lists at the start of the routine's
 closing brace. The inner list registers its missing `]` first. At
 equal offsets the later registration comes first in the finished
 bundle, so the observer expects `)` then `]` and still reaches the
-later initializer. In `g(}` and `g(x + }` a required expression still
+later initializer. In `nested`, both ordinary calls in `m[f(g(x]`
+end at the same insertion site. Only the index consumes the `]`.
+A completed bracket in an earlier argument of `f(m[x],g(x]` gives
+the second argument no such boundary. In `g(}` and `g(x + }` a required
+expression still
 fails before the reader can insert a close.
 
 A closing brace after a local initializer marker, transfer or reference
