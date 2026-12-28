@@ -1,0 +1,121 @@
+"""Probe the written head without advancing the caller's token. A selector needs evidence beyond its name."""
+default {}
+
+using "pcl" SourceBytes
+using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./../../../TokenReader.cod" { new_lexeme, identifier }
+using "./../../../Syntax.cod" StatementKind
+using "./../__modu__.cod" { ActionHead, action_head }
+using "./../callables" method_arrow
+using "cod/operators" (==)
+
+func transfer_marker(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "=") || spells(source, token, "<-") || spells(source, token, "<-:+")
+}
+
+func value_binding(kind:StatementKind) -> bool {
+    return kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)
+}
+
+func view_head(source:const SourceBytes in I, token:const Lexeme in L, declaration:bool)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "view")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (declaration) return spells(source, next, "[") || spells(source, next, "{")
+    return spells(source, next, ":=") || spells(source, next, ":")
+}
+
+enum HeadSite:UInt8 { InStatement, BesideSelector }
+
+# At a selector boundary even a contextual mode can still be a name.
+# In a statement let the binding reader diagnose a missing marker.
+# Otherwise leave the operand to the ordinary transfer reader.
+func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> StatementKind ∀[const owner I, const owner L] {
+    val fixed <- spells(source, token, "const")
+    val raw <- spells(source, token, "raw")
+    val kind <- ValueTransfer:StatementKind
+    if (spells(source, token, "val")) { kind <- ValueBinding:StatementKind }
+    if (spells(source, token, "ptr")) { kind <- PointerBinding:StatementKind }
+    if (spells(source, token, "ref")) { kind <- ReferenceBinding:StatementKind }
+    if (!fixed && !raw && kind == (ValueTransfer:StatementKind)) return kind
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (fixed || raw) {
+        if (spells(source, next, "ptr")) {
+            kind <- if (fixed) { FixedPointer:StatementKind } else { PointerBinding:StatementKind }
+        }
+        if (fixed && spells(source, next, "ref")) { kind <- FixedReference:StatementKind }
+        if (fixed && spells(source, next, "val")) { kind <- FixedValue:StatementKind }
+        if (kind == (ValueTransfer:StatementKind)) return kind
+        scan(source, next.past, source.size, next)
+    }
+    # Only const ref and const val statements commit before the name.
+    # A const ptr needs the colon even in statement position.
+    val need_marker <- site == (BesideSelector:HeadSite) || kind == (FixedPointer:StatementKind)
+    if (!need_marker && fixed) return kind
+    if (!identifier(source, next)) return ValueTransfer:StatementKind
+    if (!need_marker) return kind
+    scan(source, next.past, source.size, next)
+    if (value_binding(kind)) {
+        if (spells(source, next, "<-")) return kind
+    } else {
+        if (spells(source, next, ":")) return kind
+        if (spells(source, next, "=") &&
+            (kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind))) return kind
+    }
+    return ValueTransfer:StatementKind
+}
+
+func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    # A selector named action can still precede x = value.
+    return action_head(source, token) == (PlacedAction:ActionHead) ||
+        binding_or_transfer(BesideSelector:HeadSite, source, token) != (ValueTransfer:StatementKind)
+}
+
+# After a path or as, throw can finish the selector before a call T().
+# In a statement, throw T() constructs a positional exception.
+func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "throw")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "{") || (site == (InStatement:HeadSite) && spells(source, next, "("))
+}
+
+func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme in L)
+    -> StatementKind ∀[const owner I, const owner L] {
+    if (!spells(source, token, "effect")) return ValueTransfer:StatementKind
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    val procedure <- spells(source, next, "proc")
+    val qualified <- false
+    if (identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        qualified <- spells(source, next, "::")
+        if (qualified) {
+            procedure <- false
+            scan(source, next.past, source.size, next)
+        } else {
+            if (!procedure) return ValueTransfer:StatementKind
+        }
+    }
+    if (next.kind != (SymbolName:TokenKind)) return ValueTransfer:StatementKind
+    scan(source, next.past, source.size, next)
+    if (!procedure && (spells(source, next, "=") || spells(source, next, "<-"))) return Installation:StatementKind
+    if (qualified) return ValueTransfer:StatementKind
+    if (spells(source, next, "(")) {
+        if (method_arrow(source, next)) return MethodInstallation:StatementKind
+    } else {
+        # The shared header beginning with -> is a separate form.
+        if (procedure && !spells(source, next, "->") && !transfer_marker(source, next)) return ProcedureInstallation:StatementKind
+    }
+    return ValueTransfer:StatementKind
+}
