@@ -688,10 +688,11 @@ definitions such as [composition](../examples/projects/README.md#composition-by-
 An admitted overload can mark a local or imported operator family.
 An indexed family can acquire the mark on its first or a later overload
 without a fixity. The prefix supplies no rank or extension permission.
-The combined prefix on `(<-)`, receiver methods and native heads remains
-outside this subset. A grouped constructor or a recognized product
-operation has no such free family. The reader reports the unsupported
-prefix there at `default`.
+The [transfer family](../bundled/os/path/PathComponents.cod) can also
+take the prefix and keeps the fixed transfer rank. Receiver methods
+and native heads remain outside this prefix subset. A grouped
+constructor or a recognized product operation has no such free family.
+The reader reports the unsupported prefix there at `default`.
 
 On named `data` definitions the prefix marks the product or sum.
 A sum's constructor selections still need their own marks. A valid

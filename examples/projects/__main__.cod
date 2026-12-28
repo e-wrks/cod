@@ -296,6 +296,7 @@ in_roots("vector", "Private.cod", "bundled", false,
 in_roots("clients", "PathProbe.cod", "bundled", true, "")
 in_roots("clients", "PathClient.cod", "bundled", true, "")
 in_roots("clients", "PathViews.cod", "bundled", true, "")
+in_roots("adapter", "Transfer.cod", "bundled", true, "")
 in_roots("adapter", "diagnostics/Damaged.cod", "bundled", false,
     "diagnostics/Damaged.cod:1:96: error\n  import \\\"./../PathComponents.cod\\\" { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };\n  expected a public enum member of InvalidPathComponentReason from PathComponents.cod InvalidPathComponentReason\ndiagnostics/Damaged.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 in_roots("adapter", "diagnostics/Parent.cod", "bundled", false,

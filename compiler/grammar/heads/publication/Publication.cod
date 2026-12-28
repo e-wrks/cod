@@ -106,9 +106,14 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
             scan(source, next.past, source.size, next)
             if (spells(source, next, "(")) {
                 scan(source, next.past, source.size, next)
-                return operator_call(source, next)
+                # A free transfer declaration has a family name even
+                # though <- is fixed in expressions.
+                if (!spells(source, next, "<-")) return operator_call(source, next);
+                scan(source, next.past, source.size, next)
+                if (!spells(source, next, ")")) return false
+            } else {
+                if (!identifier(source, next)) return false
             }
-            if (!identifier(source, next)) return false
             scan(source, next.past, source.size, next)
             return spells(source, next, "(")
         }

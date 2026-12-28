@@ -90,7 +90,6 @@ infix left 80 (⊙)
 export func (⊙)(x:UInt64, y:UInt64) -> UInt64 { return y }
 COD
 
-# Preserve the logical paths and exact source bytes of the real storage children.
 # Only the marked function publishes composition. Select the mapper
 # separately so it cannot supply the composition rank.
 mkdir -p "$work/composition"
@@ -128,6 +127,8 @@ sed -n '/^func (<-)(init val var /,/^}/ {
 # selection so that the independent edit inside emitRepr stays visible.
 mkdir -p "$work/adapter/diagnostics"
 cp bundled/os/path/PathComponents.cod "$work/adapter/"
+sed 's/^func (<-)/default export func (<-)/' bundled/os/path/PathComponents.cod > "$work/adapter/Published.cod"
+printf 'using "./Published.cod";\nexport (<-);\n' > "$work/adapter/Transfer.cod"
 sed '1s/ InvalidPathComponentException;/ { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };/
      s/val reason <- self.reason;/val reason <- ;/' \
     bundled/os/path/diagnostics/__modu__.cod > "$work/adapter/diagnostics/Damaged.cod"
@@ -166,6 +167,7 @@ cp -R compiler/formation "$work/types/compiler/"
 sed 's/ByteSpan, Associativity }/ByteSpan, Associativit }/' compiler/Syntax.cod > "$work/types/compiler/BadSyntax.cod"
 sed 's/0:ByteOffset \.\. source.size/0:ByteOffset .. 1 .. source.size/' compiler/SourcePosition.cod > "$work/types/compiler/TwoRanges.cod"
 cp examples/projects/pcl/__modu__.cod "$work/types/pcl/"
+# Preserve the logical paths and exact source bytes of the real storage children.
 for file in string/Builder.cod bytes/__modu__.cod bytes/Storage.cod os/file/Storage.cod os/path/PathStorage.cod pcl/State.cod pcl/SourceStorage.cod pcl/IndexedSource.cod pcl/Fixities.cod pcl/CharacterData.cod pcl/Characters.cod pcl/RuneDecode.cod pcl/RuneInput.cod pcl/DiagnosticStorage.cod pcl/Session.cod pcl/DiagnosticByteOrder.cod pcl/WorkingDiagnostics.cod pcl/Checkpoint.cod pcl/Choice.cod pcl/ByteInput.cod pcl/Diagnostics.cod; do
     mkdir -p "$work/types/${file%/*}"
     cp "bundled/$file" "$work/types/$file"
