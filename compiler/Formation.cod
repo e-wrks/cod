@@ -3854,7 +3854,9 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
                     }
                 };
                 ref refused:const Binding in N -> {
-                    symbol_kind(refused, mark.kind, true, source, first, past, run, issue):void
+                    if (symbol_kind(refused, mark.kind, true, source, first, past, run, issue)) {
+                        block_publication(scope, mark.name, mark.kind)
+                    }
                 }
             }
         };
@@ -5309,7 +5311,7 @@ func missing_member(head:const Binding in N, source:const SourceBytes in I, use:
 
 # A head carries its private requirements too. Only a published operation
 # can be called through that head outside the declaring source.
-func visible_operation(head:const Binding in N, kind:MemberSelection, local:bool,
+func find_operation(head:const Binding in N, kind:MemberSelection, include_private:bool,
     first:ByteOffset, past:ByteOffset, source:const SourceBytes in I)
     -> ptr const Binding in N ∀[const owner N, const owner I] {
     if (kind == (AllMembers:MemberSelection)) return null in N
@@ -5319,7 +5321,7 @@ func visible_operation(head:const Binding in N, kind:MemberSelection, local:bool
         case cursor of {
             null -> { more <- false };
             ref slot:const Binding in N -> {
-                if ((local || slot.published) && slot.operator_name == (kind == (OperatorMember:MemberSelection)) &&
+                if ((include_private || slot.published) && slot.operator_name == (kind == (OperatorMember:MemberSelection)) &&
                     matches(slot.spelling, source, first, past)) return slot
                 cursor = slot.next
             }
@@ -5335,7 +5337,7 @@ func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:
     val kind <- if (use.kind == (OperatorCall:QualificationKind)) {
         OperatorMember:MemberSelection
     } else { NamedMember:MemberSelection }
-    ptr slot:const Binding in N = visible_operation(head, kind, local,
+    ptr slot:const Binding in N = find_operation(head, kind, local,
         use.suffix.first, use.suffix.past, source)
     case slot of {
         null -> { missing_member(head, source, use, run, issue) };
@@ -5556,6 +5558,9 @@ func qualifications(scope:Bindings in N, file:const SourceBytes in N, package:Pa
 # it. For a foreign free family, an independent grant can use another name.
 func grants_body(scope:const Bindings in N, head:const Binding in N, slot:const Binding in N)
     -> bool ∀[const owner N] {
+    # An imported head covers its own requirements, including private
+    # ones. A family shared from elsewhere needs its own grant.
+    case slot.declaring of { null -> {}; _ -> { return true } }
     if (head.package == slot.package && same(head.filename, slot.filename)) return true
     ptr cursor:const Binding in N = scope.first
     val more <- true
@@ -5580,20 +5585,15 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
     case selected of {
         null -> {};
         ref slot:Binding in N -> {
-            case slot.declaring of {
-                null -> {
-                    if (!grants_body(scope, head, slot)) {
-                        const ref out = make StringBuilder()
-                        out.append("permission to extend ")
-                        identify(out, slot)
-                        const ref label = make String(out)
-                        issue.expected_failure(source, op.name.first, byte_distance(op.name.first, op.name.past),
-                            Label:Expectation, label)
-                        run.register_diagnostic(issue)
-                        return
-                    }
-                };
-                _ -> {}
+            if (!grants_body(scope, head, slot)) {
+                const ref out = make StringBuilder()
+                out.append("permission to extend ")
+                identify(out, slot)
+                const ref label = make String(out)
+                issue.expected_failure(source, op.name.first, byte_distance(op.name.first, op.name.past),
+                    Label:Expectation, label)
+                run.register_diagnostic(issue)
+                return
             }
             # Even an exported body cannot introduce a bare spelling here.
             # Only a downstream selection installs the slot's fixity.
@@ -5859,16 +5859,33 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     return false
 }
 
+# With no provider, only the written publication is known. With a
+# checked but withheld head, verify the actual requirement and grant.
+func blocked_body(scope:const Bindings in N, ptr candidate:const Binding in N, op:const KnowhowOperation in N,
+    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+    case candidate of {
+        null -> { return true };
+        ref head:const Binding in N -> {
+            val kind <- if (op.operator_name) { OperatorMember:MemberSelection } else { NamedMember:MemberSelection }
+            case find_operation(head, kind, true, op.name.first, op.name.past, source) of {
+                null -> { return false };
+                ref slot:const Binding in N -> { return grants_body(scope, head, slot) }
+            }
+        }
+    }
+}
+
 # RuneOrder publishes both Comparable and its own cmp implementation.
 # Each export has its own site, even when the head was blocked.
-func blocked_implementation(scope:Bindings in N, decl:const Knowhow in N) -> void ∀[owner N] {
+func blocked_implementation(scope:Bindings in N, ptr candidate:const Binding in N, decl:const Knowhow in N,
+    source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
     if (decl.published) { block_publication(scope, decl.name, Ordinary:SelectionKind) }
     ptr cursor:const KnowhowOperation in N = decl.operations
     while (true) {
         case cursor of {
             null -> { return };
             ref op:const KnowhowOperation in N -> {
-                if (op.published) {
+                if (op.published && blocked_body(scope, candidate, op, source)) {
                     if (op.operator_name) { block_publication(scope, op.name, OperatorName:SelectionKind) }
                     else { block_publication(scope, op.name, Ordinary:SelectionKind) }
                 }
@@ -5894,12 +5911,15 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
                     case withheld(scope, source, decl.name) of {
                         null -> {
                             if (blocked_import(failed, decl.name, source)) {
-                                blocked_implementation(scope, decl)
+                                blocked_implementation(scope, null in N, decl, source)
                                 return
                             }
                         };
                         ref refused:const Binding in N -> {
-                            if (refused.kind == (Constraint:Head) && refused.extend) return
+                            if (refused.kind == (Constraint:Head) && refused.extend) {
+                                blocked_implementation(scope, refused, decl, source)
+                                return
+                            }
                         }
                     }
                 };
