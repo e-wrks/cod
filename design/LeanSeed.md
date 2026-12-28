@@ -373,7 +373,7 @@ This step supports qualified `val` members with nongeneric scalar-field
 products. A block writes each field once in straight-line statements.
 It may reorder fields and call helpers in operands. General control flow
 and deferred actions inside the initializer remain open. The seed still
-needs independent coverage of free symbols, scalar symbols,
+needs independent coverage of scalar symbols,
 reference installations and procedure-handler replay. The grammar's own
 recursive use is a separate [integration result](Bootstrap.md#maintaining-the-compiler-in-cod).
 
@@ -399,6 +399,32 @@ alongside UInt64, branded words and enum tags. The comparison includes
 a Boolean on either side of a word and a distinct product with the same
 fields. Ordinary product inputs and lexical product loans retain their
 word layout restriction. Reading a snapshot grants no loan of the slot.
+
+### Reach free and qualified bits through the same operation
+
+In [Restoration](../examples/projects/writers/Restoration.cod), the helper
+that edits `init::@module` also edits the private `@checkpoint`. Its
+deferred partner reads both changes and closes both records before the
+item goes away. The edits must survive successful return and rejection.
+Exiting the checkpoint's own scope restores the earlier checkpoint.
+
+CoD v0.9.0 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+gives `val symbol @checkpoint:Progress;` and `symbol @checkpoint:Progress;`
+the same bits contract. [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#public-selectors)
+preserve the identity under a receiving alias. [Formation](../Seed/Form.lean)
+gives each defining declaration a fresh link. A free selection carries
+the slot directly. Qualification finds it among the accessible members
+of the selected cap. Both routes then use the same demand, initialization,
+transfer, field access and cleanup operations. A different module's
+private checkpoint cannot satisfy a helper's incoming requirement just
+because its spelling and layout match.
+
+The comparison runs both free spellings of the
+[progress caller](../examples/projects/writers/Progress.cod) alongside
+its original qualified form. The production reader requires the
+semicolon on the free declaration before the next procedure. The seed
+also translates this example without it. Resolve this reader discrepancy
+separately from the installation contract.
 
 ### Reach one installation through several cap names
 

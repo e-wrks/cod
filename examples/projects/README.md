@@ -2039,6 +2039,9 @@ installation that edits a different slot, cleanup on normal return and
 rejection, and a failed constructor argument after an earlier edit.
 It also installs an [independent copy](../../design/LeanSeed.md#transfer-a-snapshot-into-a-new-binding)
 of an earlier item under the cap literally named `init`.
+The item helper and cleanup also edit a [private free checkpoint](../../design/LeanSeed.md#reach-free-and-qualified-bits-through-the-same-operation).
+After either exit the caller sees both edits. Leaving that caller
+restores the enclosing checkpoint.
 See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
 and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 

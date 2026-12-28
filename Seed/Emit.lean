@@ -692,7 +692,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
   String.join observers ++ header spec fn.signature ++ " {\n    Frame frame = {0};\n" ++
   receipt ++ destination ++ context ++ String.join params ++ run ++ "}\n\n"
 
-private def bindingType (writers : List Writer) (slots : List CapSlot) : String :=
+private def bindingType (writers : List Writer) (slots : List SymbolSlot) : String :=
   let fields := writers.map fun writer =>
     let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
     "    struct { Ref receiver; " ++ String.join methods ++ s!"} s{writer.link.index};\n"

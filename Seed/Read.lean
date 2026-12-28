@@ -221,10 +221,20 @@ private def vocabulary : Parser Vocabulary := do
     ops := (op.text, Infix.mk op (some family) n false) :: ops
   return ops
 
+private def symbolAfter (site : Token) : Parser Token := do
+  let label ← name
+  unless label.site.offset == site.site.offset + 1 do throw (site.error "expected an adjacent symbol name")
+  return { site with text := "@" ++ label.text }
+
 private def symbolName : Parser Token := do
   let site ← peek
   expect "@"
-  return { site with text := "@" ++ (← name).text }
+  symbolAfter site
+
+private def symbolSelector : Parser Selector := do
+  let n ← symbolName
+  let rename ← if ← accept "as" then pure (some (← symbolName)) else pure none
+  return { name := n, rename }
 
 -- A family may itself be selected or published under the name var.
 private def variableMarker : Parser Bool := do
@@ -257,9 +267,10 @@ private def header : Parser (Vocabulary × List Selection) := do
       cursor.tokens[cursor.next+2]?.any quotedPath
     unless published || ["using", "import", "symbol"].contains (← peek).text do break
     if published then discard pop
-    -- The entry command reader handles the builtin printing selection.
+    -- Leave a bare symbol declaration and the entry's builtin print to their readers.
     if (← peek).text == "symbol" &&
-        cursor.tokens[cursor.next + 2]?.any (·.text == "\"std:io\"") then break
+        (!cursor.tokens[cursor.next + 1]?.any (·.text == "from") ||
+         cursor.tokens[cursor.next + 2]?.any (·.text == "\"std:io\"")) then break
     let verb ← pop
     let mode ← match verb.text, published with
       | "from", true => pure SelectionMode.exportFrom
@@ -270,19 +281,19 @@ private def header : Parser (Vocabulary × List Selection) := do
     if verb.text == "symbol" then expect "from"
     let p ← path
     if verb.text == "symbol" then
-      uses := ⟨p, .use, [{ name := ← symbolName }]⟩ :: uses
+      uses := ⟨p, .use, [← symbolSelector]⟩ :: uses
       discard (accept ";")
       continue
     if mode == .exportFrom && (p.text.startsWith "std:" || p.text == "cod/operators") then
       throw (p.error "seed requires a source file for export from")
     let item : Parser Selector := do
+      if ← variableMarker then return ← symbolSelector
       if mode == .exportFrom then
         let n ← name
         let rename ← if ← accept "as" then pure (some (← name)) else pure none
         if ["{", "@"].contains (← peek).text then
           throw ((← peek).error "seed expects a simple name in export from")
         return { name := n, rename }
-      if ← variableMarker then return { name := ← symbolName }
       let t ← if (← peek).text == "(" then operatorName else name
       if (!t.isName || p.text == "cod/operators") && (← peek).text == "as" then
         throw ((← peek).error "seed does not yet support operator aliases")
@@ -591,10 +602,11 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
           pure (Expr.rune t scalar)
         else
           pure (Expr.text t (← decodeText t))
+      else if t.text == "@" then pure (.active none (← symbolAfter t))
       else if !t.isName && t.text.toNat?.isNone then
         throw (t.error "expected a name or decimal integer")
       else if ← accept "::" then
-        pure (Expr.active t (← symbolName))
+        pure (Expr.active (some t) (← symbolName))
       else if (← peek).text == "(" then
         invocation ops none t inList
       else if ← accept "..." then pure (Expr.spread t)
@@ -771,15 +783,17 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     if (← peek).isName then
       let cap ← name
       -- In effect init::@s the first word names the cap.
-      if cap.text == "init" && (← peek).isName then
-        let target ← identifier
-        expect "::"
+      if cap.text == "init" && (← peek).text != "::" then
+        let target ← if (← peek).text == "@" then pure none else do
+          let qualifier ← identifier
+          expect "::"
+          pure (some qualifier)
         let sym ← symbolName
         if (← peek).text == "(" then return .installBits target sym (.ctor (← ctorInputs ops))
         return .installBits target sym (.fields (← recordFields ops))
       expect "::"
       let member ← symbolName
-      if ← accept "<-" then return .installBits cap member (.transfer (← expression ops))
+      if ← accept "<-" then return .installBits (some cap) member (.transfer (← expression ops))
       expect "="
       if ← accept "(" then
         expect ")"
@@ -793,6 +807,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
         return .installExit cap member v
       return .installRecord cap member (← name)
     let symbol ← symbolName
+    if ← accept "<-" then return .installBits none symbol (.transfer (← expression ops))
     expect "="
     return .install symbol (← expression ops)
   let next := (← get).tokens[(← get).next + 1]?
@@ -1566,6 +1581,16 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       return (sym, visible, CapContract.exit)
     return .cap n parent members
   if published && (← variableMarker) then return .publication (← symbolName)
+  -- Parsing.cod publishes an ordinary name with "export symbol".
+  let explicitBits := (← peek).text == "val"
+  let marker := cursor.next + if explicitBits then 1 else 0
+  if cursor.tokens[marker]?.any (·.text == "symbol") &&
+      cursor.tokens[marker+1]?.any (·.text == "@") then
+    if explicitBits then discard pop
+    expect "symbol"
+    let symbol ← symbolName
+    expect ":"
+    return .bitsSymbol symbol (← typeName)
   if ← accept "ref" then
     expect "symbol"
     let symbol ← symbolName
