@@ -73,4 +73,13 @@ export proc restoration() -> void {
     check_item(true)
     assert !attempt(() => { interrupted() })
     assert init::@item.changed && init::@item.closed
+    const val prior <- init::@item
+    init::@item.closed <- false
+    {{
+        effect init::@item <- prior
+        assert init::@item.changed && init::@item.closed
+        init::@item.changed <- false
+        assert prior.changed
+    }}
+    assert init::@item.changed && !init::@item.closed
 }

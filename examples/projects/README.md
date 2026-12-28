@@ -2037,6 +2037,8 @@ both flags. The child observes only the first set. On return the parent
 sees both again. [Restoration.cod](writers/Restoration.cod) adds a second
 installation that edits a different slot, cleanup on normal return and
 rejection, and a failed constructor argument after an earlier edit.
+It also installs an [independent copy](../../design/LeanSeed.md#transfer-a-snapshot-into-a-new-binding)
+of an earlier item under the cap literally named `init`.
 See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
 and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 
