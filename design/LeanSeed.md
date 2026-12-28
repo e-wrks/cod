@@ -606,7 +606,11 @@ also fails. In `(first <- value):void` the group encloses the transfer.
 The same boundary preserves an admitted borrowed record's owner and
 access for a subsequent field selection. A grouped action plan in
 [Requests.cod](../examples/rules/Requests.cod) still carries its actual
-owner through composition.
+owner through composition. Inspect the producer at an immediate call
+or typed borrow. In particular, preserve a pointer result's controller
+and check the owner of `(null in O)` both on an argument and on return.
+Looking through a group to recognize a named `here` input during
+selection must leave capture to preparation of the chosen signature.
 
 The free symbol `@sout` uses the same declaration syntax. Resolve its
 target in [Form](../Seed/Form.lean) with the available methods before

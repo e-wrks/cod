@@ -218,12 +218,19 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
     pure captures.size
   return some (.slot kind.valueType (.captured i kind slot.owner))
 
+-- Inspect the producer of a value, call or borrow. Never use this
+-- observation to turn a projected scalar back into a place.
+private def operandOf : Expr → Expr
+  | .group _ inner => operandOf inner
+  | e => e
+
 -- Inspect only the syntax and the lexical binding. Looking up a
 -- capture through localBinding here would already prepare part of a call.
 private def hereActual (env : Env) : Actual → Bool
   | .callback .. => true
-  | .expression (.atom t) => (env.lookup t.text matches some (.observer ..) | some (.outerCallback ..))
-  | _ => false
+  | .expression e => match operandOf e with
+    | .atom t => (env.lookup t.text matches some (.observer ..) | some (.outerCallback ..))
+    | _ => false
 
 private def candidates (env : Env) (heads : List Signature) (args : List Actual)
     (inputs : Signature → List Formal := Signature.params) : List Signature := Id.run do
@@ -481,8 +488,8 @@ private def valueSlot? (env : Env) (base : Expr) (name : Token) :
 -- reads the preceding snapshot without invoking the producer again.
 private partial def localValue? (view : View X) (env : Env) (e : Expr)
     (read : Expr → Build Value) : Build (Option Value) := do
+  let e := operandOf e
   match e with
-  | .group _ inner => localValue? view env inner read
   | .call .. | .invocation .. => return some (← read e)
   | .atom name =>
     match ← localBinding env name with
@@ -524,9 +531,9 @@ private def projectLoan (view : View X) (base : Loan) (label : Token) : Build Lo
   | _ => throw (label.error "expected an embedded record or required reference")
 
 private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
-  match e with
   -- A borrowed container keeps its owner and access. A subsequent
   -- field or index can select a new place on that view.
+  match e with
   | .group _ inner => container view env inner
   | .atom n => loan env n
   | .field parent label =>
@@ -536,7 +543,7 @@ private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
   | _ => throw ((exprSite e).error "expected a record or array")
 
 private def object (view : View X) (env : Env) (e : Expr) (read : Expr → ValueType → Build Value) : Build Loan := do
-  if let .index parent idx := e then
+  if let .index parent idx := operandOf e then
     let base ← container view env parent
     let (.record shape, delta) ← indexAt (exprSite parent).site base (read idx)
       | throw ((exprSite parent).error "expected a record element")
@@ -545,7 +552,7 @@ private def object (view : View X) (env : Env) (e : Expr) (read : Expr → Value
   container view env e
 
 private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout) : Build Loan := do
-  match e with
+  match operandOf e with
   | .atom n => loan env n
   | .field base name =>
     if let some l ← component? view env base name then return l
@@ -610,7 +617,7 @@ private def bindPayload (env : Env) (subject : CaseSubject) (ctor : Token) (fact
   | _, _ => throw (ctor.error "expected a constructor of the subject type")
 
 private def predicate (view : View X) (env : Env) (e : Expr) (input : ValueType) : Build Predicate := do
-  let .atom name := e | throw ((exprSite e).error "expected a function name")
+  let .atom name := operandOf e | throw ((exprSite e).error "expected a function name")
   let expected := if input == .byte then "expected func(UInt8) -> bool" else "expected func(Rune) -> bool"
   if let some arg ← localBinding env name then
     let .predicate actual target := arg | throw (name.error expected)
@@ -863,7 +870,7 @@ private def storedAction (base : Loan) (label : Token) (f : Field) : Build Actio
   return ⟨shape, base.owner, .temporary id⟩
 
 private def actionSource (view : View X) (env : Env) (e : Expr) (shape : ActionType) : Build Action := do
-  let action ← match e with
+  let action ← match operandOf e with
     | .atom name => do
       let some (.action a) ← localBinding env name | throw (name.error "expected a bound action")
       pure a
@@ -1037,13 +1044,14 @@ private def prepareCall (view : View X) (env : Env)
       continue
     let .expression e := actual | throw (callee.error "expected an expression")
     if param matches .observer _ then
-      let .atom name := e | throw ((exprSite e).error "expected a here parameter")
+      let .atom name := operandOf e | throw ((exprSite e).error "expected a here parameter")
       let some (.observer source actual) ← localBinding env name
         | throw (name.error "expected a here parameter")
       inputs := forwardHere name source actual :: inputs
       continue
     let arg ← match param with
       | .pointer target binder _ writable => do
+        let e := operandOf e
         let site := exprSite e
         -- Read the selection now, before another argument can rebind it.
         let src ← stored e
@@ -1133,7 +1141,7 @@ private def snapshot (ref : StoredRef) : Build StoredRef := do
   return { ref with operand := .temporary id }
 
 private def readLink (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
-  match e with
+  match operandOf e with
   | .field base label => edge (← container view env base) label
   | .atom name =>
     let some (.pointer ref _) ← localBinding env name | throw (name.error "expected a pointer")
@@ -1156,7 +1164,7 @@ private def bindingLayout (env : Env) (name : Token) : Build Layout := do
   | _ => throw (name.error "unsupported receiver or argument type")
 
 private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout := do
-  match arg with
+  match operandOf arg with
     | .atom t => bindingLayout env t
     | .cast t _ => do
       if t.text != "UInt64" then throw (t.error "expected a UInt64")
@@ -1415,8 +1423,7 @@ private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
 -- owner. A right operand may establish it for the entire left subtree.
 private partial def planAction (view : View X) (env : Env) (read : Expr → ValueType → Build Value)
     (e : Expr) : Build ActionPlan := do
-  match e with
-  | .group _ inner => planAction view env read inner
+  match operandOf e with
   | .atom t =>
     match ← localBinding env t with
     | some (.action a) => return ⟨some a.owner, fun _ => pure a⟩
@@ -1571,8 +1578,8 @@ private partial def suppliedLoan? (view : View X) (env : Env) (e : Expr) : Build
 private partial def reference (view : View X) (env : Env)
     (e : Expr) (expected : Layout) : Build Loan := do
   let read := fun e k => value view env e (some k)
+  let e := operandOf e
   match e with
-  | .group _ inner => reference view env inner expected
   | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
   | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
     let cond ← read test .boolean
@@ -1954,6 +1961,7 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
     (nullable writable : Bool) : Build (Option StoredRef) := do
+  let e := operandOf e
   let some src ← storedSource view env e | do
     unless nullable do throw ((exprSite e).error "required reference cannot be null")
     if let .nullAt _ role := e then
@@ -2477,8 +2485,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.scope storage block)
     | .deliver site e =>
       if (← get).destination matches .localVoid | .outwardVoid then
+        let e := operandOf e
         let (operand, use) := match e with
-          | .cast ty arg => if ty.text == "void" then (arg, VoidUse.discard) else (e, VoidUse.returned)
+          | .cast ty arg => if ty.text == "void" then (operandOf arg, VoidUse.discard) else (e, VoidUse.returned)
           | _ => (e, VoidUse.returned)
         match operand with
         | .call name args => voidCall view env none name (args.map .expression) none use
