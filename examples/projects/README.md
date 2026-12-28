@@ -3195,7 +3195,7 @@ loses TokenReader and the heads entry. Its own entry loses the
 selection and all nine names.
 [Bindings](../../compiler/grammar/heads/bindings/Bindings.cod) loses
 TokenReader and the heads and callables entries. Its interface loses
-the selection and all eight names.
+the selection. All its publication marks lack a binding.
 [Publication](../../compiler/grammar/heads/publication/Publication.cod)
 loses TokenReader, Families, heads, callables and bindings. Its entry
 loses the selection and all twelve names.

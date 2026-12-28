@@ -134,7 +134,7 @@ second column keep their helpers private.
 | `grammar/reader` | `Reader.cod` borrows the current lexical state and implements token and list operations | A reader and its operations over the existing lexer and pcl |
 | `grammar/heads` | `Heads.cod` probes contextual words and delimiters. `Names.cod` recognizes name forms on independent scratch | Specific probes for ambiguous heads, including after a path or alias |
 | `grammar/heads/callables` | [Callables.cod](../compiler/grammar/heads/callables/Callables.cod) uses heads to look through a receiver or tentative input list | Distinguish a following call from a declaration at an alias or statement boundary |
-| `grammar/heads/bindings` | [Bindings.cod](../compiler/grammar/heads/bindings/Bindings.cod) uses Syntax, heads and callables to recognize bindings, transfers and installations | Distinguish statement heads from contextual names beside a selector |
+| `grammar/heads/bindings` | [Bindings.cod](../compiler/grammar/heads/bindings/Bindings.cod) uses Syntax, heads and callables to recognize bindings, receipts, transfers and installations | Distinguish statement heads from contextual names beside a selector |
 | `grammar/heads/publication` | [Publication.cod](../compiler/grammar/heads/publication/Publication.cod) uses Families, Syntax, heads, bindings and callables | Recognize standalone marks, declaration prefixes and the end of a selection at each boundary |
 | `grammar/types` | [Summaries.cod](../compiler/grammar/types/Summaries.cod) reads function types and summary terms. [Applications.cod](../compiler/grammar/types/Applications.cod) reads flat and nested type arguments and recognizes a forwarded name | Located application, function type and clause readers for targets, signatures and Parser |
 | `grammar/targets` | [Targets.cod](../compiler/grammar/targets/Targets.cod) reads named types, using the heads, reader and types entries | `TypeSite`, `named_type` and `plain_type_use` for signatures and bindings, plus `bare_type` for defaults and delayed contract checks |
@@ -209,6 +209,11 @@ Both select the heads entry. Having heads assemble either entry in
 turn would create a cycle. Bindings selects `method_arrow` from
 callables for installation heads. Parser needs only the complete
 `symbol_method_head` probe for that decision on a symbol declaration.
+Bindings owns the shared brace decisions. A singleton selector and a
+local mark use `separate_braces` on the real opening. `single_receipt`
+and `temporary_list` advance only scratch, starting inside the first
+opening and on the second opening respectively. Parser keeps the
+earlier comma decision in `starts_receipt` for groups and calls.
 Parser selects [publication](../compiler/grammar/heads/publication/__modu__.cod)
 at the selection and declaration boundaries. That entry can use both
 bindings and callables without depending on the readers it serves.
