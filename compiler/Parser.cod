@@ -16,7 +16,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
 using "./grammar" { Reader, reader, current_reader, saved }
-using "./grammar/heads" { followed_by_name, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
+using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use }
 using "./grammar/signatures/actions" action_contract
@@ -394,13 +394,6 @@ func check_inputs(names:ContractNames in N, param:const Parameter in N,
         }
     }
     names.demand = null
-}
-
-func parameter_mark(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "val") || spells(source, token, "ref") || spells(source, token, "ptr") ||
-        spells(source, token, "view") || spells(source, token, "region") || spells(source, token, "handle") ||
-        spells(source, token, "action")
 }
 
 proc argument_demand(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -2865,16 +2858,6 @@ proc raw_mode(source:const SourceBytes in I, run:ParseSession in P, issue:Diagno
         marker <- make ByteSpan { first <- token.first; past <- token.past }
     }
     return words
-}
-
-func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:const String in A, second:const String in B)
-    -> bool ∀[const owner I, const owner L, const owner A, const owner B] {
-    if (!spells(source, token, first)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, second)) return false
-    scan(source, next.past, source.size, next)
-    return identifier(source, next)
 }
 
 enum HeadSite:UInt8 { InStatement, BesideSelector }

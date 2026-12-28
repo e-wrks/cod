@@ -323,6 +323,11 @@ compiler entry is unchanged.
 a contextual word, a quantifier spelling and a quantifier followed by
 `[`. The [implementation](grammar/heads/Heads.cod) scans any follower
 on independent scratch. It borrows only the source and current lexeme.
+`named_head` needs a third token that can name something after a pair
+such as `raw ptr` or `init val`. In `ref in in O` it sees the owner `O`
+and preserves the first `in` as the target. `parameter_mark` identifies
+a possible mode. The formal reader and the declaration probe still
+distinguish a label like `ref:` from a marked input such as `ref x:`.
 A bare `forall` can be a summary term. Before `[` it starts a binder
 list. The symbol `∀` is a marker, so it cannot pass the identifier
 check in `term_name`. The formal delimiter probe recognizes only
