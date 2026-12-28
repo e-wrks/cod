@@ -3,7 +3,6 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" ByteSpan
-using "pcl/Parsing.cod" FirstItem
 using "./../../Lexer.cod" { scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../Syntax.cod" { Expression, ExpressionKind, Argument }
@@ -48,7 +47,7 @@ proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
 
 proc type_arguments(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
-    return r.squares(RequireFirst:FirstItem) {{
+    return r.squares() {{
         name_argument(r, site, args)
     }}
 }
