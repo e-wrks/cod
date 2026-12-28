@@ -1216,7 +1216,7 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("  unexpected \"./Families.cod\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:17:8: error\n  using \\\"./grammar\\\" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration }\n")
     failures.append("  unexpected \"./grammar\"\n  expected label \"usable module\"\n")
-    failures.append("compiler/Parser.cod:18:8: error\n  using \\\"./grammar/heads\\\" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, symbolic_head, target_follows, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }\n")
+    failures.append("compiler/Parser.cod:18:8: error\n  using \\\"./grammar/heads\\\" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }\n")
     failures.append("  unexpected \"./grammar/heads\"\n  expected label \"usable module\"\n")
     failures.append("compiler/Parser.cod:19:8: error\n  using \\\"./grammar/heads/callables\\\" { const_method, short_receiver, accessor_head, method_arrow, symbol_method_head, bracket_family, receiver_arguments, named_continuation, declaration_after_as }\n")
     failures.append("  unexpected \"./grammar/heads/callables\"\n  expected label \"usable module\"\n")
