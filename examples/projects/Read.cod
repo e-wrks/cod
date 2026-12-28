@@ -6,7 +6,7 @@ using "cod/operators" { (==), (+), (-), (<=) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
-using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project, ReachedText, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
+using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
 
 # The file and syntax observers below also inspect individual compiler stages.
 using "compiler/Formation.cod" Package
@@ -39,7 +39,62 @@ proc read(root:const String in R, entry:const String in T, doc:Document in N)
     assert clean && utf8_size(text) == 0
 }
 
-proc changed() -> UInt64 throws IOException {
+func follow(here visit(ref use:const FileUse in N, ref target:const ReachedText in N) -> void,
+    client:const ReachedText in N, ptr request:const FileUse in N, spelling:const String in T,
+    expected:RequestOutcome) -> void ∀[const owner N, const owner T] {
+    case request of {
+        null -> { assert false };
+        ref use:const FileUse in N -> {
+            assert use.outcome == expected
+            assert named(client.source, use.site.first, use.site.past, spelling)
+            case use.provider of {
+                null -> { assert false };
+                ref target:const ReachedText in N -> { visit(use, target) }
+            }
+        }
+    }
+}
+
+# Follow both written routes only after the last read returns.
+func math_routes(doc:const Document in N, rank:const String in T, expected:RequestOutcome)
+    -> void ∀[const owner N, const owner T] {
+    case doc.texts of {
+        null -> { assert false };
+        ref main:const ReachedText in N -> {
+            follow(main, main.requests, "low", expected) (first, low) => {
+                follow(main, first.next, "low/Math.cod", expected) (direct, math) => {
+                    assert named(math.path, 0:ByteOffset, math.path.size, "low/Math.cod")
+                    assert named(math.source, 37:ByteOffset, 41:ByteOffset, rank)
+                    if (expected == (FailedProvider:RequestOutcome)) {
+                        assert named(math.source, 103:ByteOffset, 113:ByteOffset, "val a <- ;")
+                    }
+                    follow(low, low.requests, "./Math.cod", expected) (via, forwarded) => {
+                        assert forwarded is math
+                    }
+                }
+            }
+        }
+    }
+}
+
+export proc cycle_report(expected:const String in E) -> void ∀[const owner E] {
+    own region graph:SyntaxTree <- new_tree(32)
+    try {
+        observe("examples/projects/graph", "Loop.cod", "installed", false, expected, graph.root)
+    } catch (failure:const IOException) { assert false }
+    case graph.root.texts of {
+        null -> { assert false };
+        ref entry:const ReachedText in graph -> {
+            follow(entry, entry.requests, "Again.cod", FailedProvider:RequestOutcome) (first, again) => {
+                follow(again, again.requests, "./Loop.cod", Cycle:RequestOutcome) (use, back) => {
+                    assert back is entry
+                }
+            }
+        }
+    }
+}
+
+proc changed(expected:const String in E) -> UInt64 throws IOException ∀[const owner E] {
     own region grammar:SyntaxTree <- new_tree(32)
     read("examples/projects/graph", "grammar/__modu__.cod", grammar.root)
     check_request(grammar.root, 365:ByteLength, 0,
@@ -52,13 +107,22 @@ proc changed() -> UInt64 throws IOException {
     assert result(high.root) == 10
     own region current:SyntaxTree <- new_tree(32)
     read("changed", "Main.cod", current.root)
+    own region broken:SyntaxTree <- new_tree(64)
+    observe("broken", "Main.cod", "installed", false, expected, broken.root)
+    own region repaired:SyntaxTree <- new_tree(32)
+    read("examples/projects/graph", "Main.cod", repaired.root)
+    assert result(repaired.root) == 14
+    math_routes(repaired.root, "1450", Available:RequestOutcome)
+    math_routes(broken.root, "1450", FailedProvider:RequestOutcome)
+    math_routes(current.root, "1550", Available:RequestOutcome)
+    math_routes(old.root, "1450", Available:RequestOutcome)
     assert result(current.root) == 10
     assert result(old.root) == 14
     return result(current.root)
 }
 
-export proc check() -> UInt64 {
-    try { return changed() } catch (failure:const IOException) { assert false }
+export proc check(expected:const String in E) -> UInt64 ∀[const owner E] {
+    try { return changed(expected) } catch (failure:const IOException) { assert false }
     return 0:UInt64
 }
 
@@ -1278,7 +1342,7 @@ export proc regional_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
-        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref source:const SourceBytes const ref lines:const SourceLines ptr denied:const DeniedAccess ptr next:const ReachedText\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref source:const SourceBytes const ref lines:const SourceLines ptr denied:const DeniedAccess ptr requests:const FileUse ptr next:ReachedText\ndata FileUse site:ByteSpan outcome:RequestOutcome ptr provider:const ReachedText ptr next:FileUse\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
     compiler_routines(retained.root, 8, 0, 1,
         "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null;conflicts=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P owner D const owner T\nparse_unit\n")
 
@@ -1415,9 +1479,9 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("call shadows(revision,path,role,messages)\nreturn parsed_cleanly(revision)\n}\nreturn false\n}\n")
     driver.append("load here keep(ref revision:const Revision in N)->void root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner S owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
-    driver.append("keep_text\ncopy_bytes\nkeep_dependency\ndeclared_in\nreported\nwrite_location\nwrite_declaration\nlink_declaration\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\n")
+    driver.append("keep_text\ncopy_bytes\nkeep_dependency\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nwrite_declaration\nlink_declaration\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\n")
     const ref read = make String(driver)
-    compiler_routines(doc, 21, 6, 7, read)
+    compiler_routines(doc, 24, 6, 7, read)
 }
 
 export proc expression_sources() -> void {

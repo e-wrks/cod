@@ -38,6 +38,12 @@ earlier graphs, and `libraries` with the real [Builder](../../bundled/string/Bui
 for the two-root checks. Only bundled `cod/operators/__modu__.cod` has
 the catalog role. It is read on demand.
 
+The following two-root examples record the [v0.10.0 lookup](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-a-module)
+still implemented here. [CoD v0.11.0](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#package-replacement)
+requires unique providers after whole-package replacement. The shadow
+cases and relative selections across new package boundaries still need
+migration.
+
 A logical request tries the project first. Only absence permits fallback.
 In the prepared `failed/Marked.cod`, the project Builder exists and fails.
 Its explicit selection could supply `Builder`, so the mark on that local
@@ -81,6 +87,33 @@ Each new file has its own syntax tree and parse run. While a dependency
 is being read, the requesting file retains the declarations and
 ungrouped expressions collected through the committed request. The supplier receives only the normalized spelling and the requested operation.
 The caller groups once using the completed vocabulary.
+
+### Follow a file request after the read
+
+Start at `Document.texts` for the entry. In each [ReachedText](../../compiler/Revision.cod),
+follow `requests` and `FileUse.next` in written order. Slice the client's
+`source` at `site` for the spelling inside the quotes. Follow `provider`
+for the resolved role, path, bytes and line starts, including a failed
+read. [Discovery](../../compiler/Discovery.cod) records the outcome
+at acquisition. [Project](../../compiler/Project.cod) connects those
+observations to the actual texts when all reads have finished.
+
+| RequestOutcome | What the caller can follow |
+| --- | --- |
+| `Available` | A provider with a public table. An individual selector can still fail. |
+| `FailedProvider` | A completed read without usable entries. |
+| `Cycle` | The ancestor that was still reading. In [Again.cod](graph/Again.cod) the target is the original [Loop.cod](graph/Loop.cod), even though Loop has since failed. |
+| `MissingFile` | No target for a missing or invalid path. |
+| `PresenceOnly` | No target when a specialist supplier confirmed presence but never delivered a read. |
+
+A shadow probe adds no request or text. Catalog resources such as
+`std:exceptions` have no file request. A route confers no permissions.
+The entry still owns the only retained syntax tree in this client.
+
+[Read.math_routes](Read.cod) follows the direct and forwarded requests
+after a fresh repair. In each document the two spellings `low/Math.cod`
+and `./Math.cod` lead to one text. The visitor compares reference
+identity inside each document and checks the saved bytes across reads.
 
 For inputs 2, 3 and 4, rank 1450 gives `2 * (3 + 4) = 14`.
 [High.cod](graph/High.cod) selects rank 1550 and gives `(2 * 3) + 4 = 10`.

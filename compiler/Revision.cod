@@ -8,7 +8,7 @@ using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_line
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, DeniedAccess, form, select_group, has_defaults, public_bindings, selected_operator, blocked_operator }
-using "./Discovery.cod" { Sources, SourceRole, FileRequest, Resolutions, discover, deliver, report_dependency, record_source }
+using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, Resolutions, discover, deliver, report_dependency, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
 using "./Spelling.cod" text_bytes
@@ -26,7 +26,14 @@ export data Revision {
 export data ReachedText {
     role:SourceRole, const ref path:const SourceBytes,
     const ref source:const SourceBytes, const ref lines:const SourceLines,
-    ptr denied:const DeniedAccess, ptr next:const ReachedText,
+    ptr denied:const DeniedAccess, ptr requests:const FileUse, ptr next:ReachedText,
+}
+
+# The site is in the requesting text. A cycle reaches an actual text,
+# a missing file does not. A link carries no selection rights.
+export data FileUse {
+    site:ByteSpan, outcome:RequestOutcome, ptr provider:const ReachedText,
+    ptr next:FileUse,
 }
 
 # Session findings belong to this document, even when the declaration
@@ -85,7 +92,7 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         const ref unit = new_unit() where [N -> N]
         # Keep a terminal syntax failure intact through grouping and publication.
         const ref scratch = diagnostic_scratch(issue)
-        const ref pending = make Resolutions in D { first = null; last = null; via = null }
+        const ref pending = make Resolutions in D { first = null; last = null; current = null; via = null }
         const ref scope = parse_source(request_file, unit, source, lines, run, issue, scratch, pending, sources, path, role)
         val usable <- !dependency_failed() && complete(run, source) && run.state.registered == 0
         const ref entries = public_bindings(scope, usable, unit, source, run, scratch) where [D -> B]
@@ -133,7 +140,7 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
             select_group(entries, dest, source, request, parent, run, scratch)
         }, pending, source, request, run, scratch)
     }, failed, file, role, unit, source, run, scratch)
-    assert case pending.first of { null -> true; _ -> false }
+    assert case pending.current of { null -> true; _ -> false }
     case cursor of { null -> { return scope }; _ -> {} }
     const ref ranks = make Ranks {
         transfer <- 0:RankOrdinal; tighter <- 0:RankOrdinal
@@ -159,7 +166,7 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
 export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P) -> ref const DiagnosticBundle in P ∀[owner N, const owner I, owner P] {
     const ref empty = make Sources { first = null }
-    const ref pending = make Resolutions { first = null; last = null; via = null }
+    const ref pending = make Resolutions { first = null; last = null; current = null; via = null }
     return with_progress() where [DiagnosticBundle -> T, P -> O] {{
         const ref scratch = diagnostic_scratch(issue)
         const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, scratch, pending, empty, "", ProjectFile:SourceRole)

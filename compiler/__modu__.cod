@@ -2,13 +2,15 @@
 
 Prepare a fresh SyntaxTree with new_tree for each read_project call.
 Use its root Document to inspect the retained Revision and syntax Unit.
+Follow each text’s file requests to the provider reached in this read.
 Follow a denied cap access with declared_in on that document’s texts.
 Follow document conflicts back to all requesting sites.
 Check the read result for the whole project, including dependencies.
 """
 default {}
 
-using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, ReachedText, AccessRequest, DeclarationConflict, parsed_cleanly }
+using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, parsed_cleanly }
+using "./Discovery.cod" RequestOutcome
 using "./Syntax.cod" Unit
 using "./Formation.cod" DeniedAccess
 using "./Project.cod" { read_project, declared_in }
@@ -18,6 +20,8 @@ export new_tree
 export Document
 export Revision
 export ReachedText
+export FileUse
+export RequestOutcome
 export DeniedAccess
 export AccessRequest
 export DeclarationConflict
