@@ -337,7 +337,7 @@ private def exprSite : Expr → Token
   | .active _ symbol => symbol
   | .presence subject .. | .index subject _ => exprSite subject
   | .invocation _ t .. | .enumCase t .. => t
-  | .negate t _ | .choice t .. | .text t _ | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
+  | .negate t _ | .choice t .. | .text t _ | .identity t .. | .logical t .. | .call t _ | .cast t _ | .construct t _ | .rune t _
   | .atom t | .bytes t _ | .field _ t | .binary t .. => t
 
 private def requireKind (e : Expr) (v : Value) (expected : Option ValueType) : Build Value := do
@@ -1735,6 +1735,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let (a, left) ← nested (value view env yes expected transfer numeralDefault)
       let (b, right) ← nested (value view env no (some a.kind) transfer)
       pure ⟨a.kind, .temporary (← fresh fun i => .decide i cond left right a b)⟩
+    | .identity site left right => do
+      let a ← identityTarget view env left
+      let b ← identityTarget view env right
+      unless a.owner.shares b.owner do throw (site.error "reference identity needs a proven shared owner")
+      -- A record and its first embedded field can start at the same offset.
+      unless a.target == b.target do throw (site.error "seed compares only records of the same type")
+      let id ← fresh fun i => .sameRecord i a.operand b.operand
+      pure ⟨.boolean, .temporary id⟩
     | .logical _ conjunction left right => do
       let a ← value view env left (some .boolean)
       let id ← fresh fun i => .localVal i a
@@ -1992,6 +2000,20 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
       else asStored name (← returned name sig res)
     | _ => readLink view env e
   return some src
+
+-- Retain each selection before preparing the next. Required references to
+-- one nonempty concrete record type cannot nest inline within themselves.
+private partial def identityTarget (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
+  let site := exprSite e
+  let some src ← storedSource view env (operandOf e)
+    | throw (site.error "seed needs a required record reference")
+  if src.nullable || !src.target.arguments.isEmpty then
+    throw (site.error "seed needs a required plain record reference")
+  let .record shape ← nodeType view site src.target.head
+    | throw (site.error "seed needs a concrete record reference")
+  unless shape.target == src.target && shape.size.narrow > 0 && shape.size.wide > 0 do
+    throw (site.error "seed needs a nonempty concrete record")
+  return src
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
     (nullable writable : Bool) : Build (Option StoredRef) := do

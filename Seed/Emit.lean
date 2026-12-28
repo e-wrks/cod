@@ -529,6 +529,8 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .writeEdge base delta source =>
         let offset := source.map (fun r => s!"{operand r.operand}.offset") |>.getD "0"
         s!"write_edge({operand base.operand}, {fieldOffset base delta}, {offset});\n"
+      | .sameRecord i left right =>
+        s!"bool v{i} = {operand left}.offset == {operand right}.offset;\n"
       | .present i r => s!"bool v{i} = {operand r.operand}.offset != 0;\n"
       | .load i p =>
         let read := s!"read{p.kind.width * 8}({operand p.base.operand}, {displacement p.base p.offset})"

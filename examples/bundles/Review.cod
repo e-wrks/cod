@@ -1,6 +1,7 @@
 """Observe a completed parse and the earlier branch it can restore."""
 default {}
 
+using "./Snapshots.cod" original
 using "bytes" ByteOffset
 using "cod/operators" { (+), (*), (==) }
 using "pcl/Session.cod" { ParseSession, RegisteredDiagnostic }
@@ -10,6 +11,35 @@ using "pcl/DiagnosticStorage.cod" { Diagnostic, UnexpectedKind }
 func mark(issue:Diagnostic in P, start:ByteOffset, past:ByteOffset) -> void ∀[const owner P] {
     issue.offset <- start
     issue.unexpected_past <- past
+}
+
+func latest(session:const ParseSession in P) -> ptr const Diagnostic in P ∀[const owner P] {
+    case session.history of {
+        null -> { return null in P };
+        ref entry:const RegisteredDiagnostic in P -> { return entry.issue }
+    }
+}
+
+# Equal spans alone cannot detect interchanging these registrations.
+proc check_pair(bundle:const DiagnosticBundle in P, ptr older:const Diagnostic in P,
+    ptr newer:const Diagnostic in P) -> void ∀[const owner P] {
+    case older of {
+        null -> { assert false };
+        ref first:const Diagnostic in P -> {
+            case newer of {
+                null -> { assert false };
+                ref second:const Diagnostic in P -> {
+                    val seen <- 0:UInt64
+                    bundle.visit() (finding) => {
+                        seen <- seen + 1
+                        if (seen == 3) { assert original(second, finding, first) }
+                        if (seen == 4) { assert original(first, finding, second) }
+                    }
+                    assert seen == bundle.size
+                }
+            }
+        }
+    }
 }
 
 # Each endpoint fits in a single decimal digit in this example.
@@ -45,7 +75,9 @@ proc record(session:ParseSession in P, issue:Diagnostic in P)
             session.register_diagnostic(issue)
             mark(issue, 4:ByteOffset, 6:ByteOffset)
             session.register_diagnostic(issue)
+            ptr older:const Diagnostic in P = latest(session)
             session.register_diagnostic(issue)
+            ptr newer:const Diagnostic in P = latest(session)
             mark(issue, 7:ByteOffset, 8:ByteOffset)
             session.register_diagnostic(issue)
             mark(issue, 4:ByteOffset, 7:ByteOffset)
@@ -57,6 +89,7 @@ proc record(session:ParseSession in P, issue:Diagnostic in P)
             session.state.registered <- checkpoint
             session.outcome <- EmptySuccess:ParseOutcome
             mark(issue, 0:ByteOffset, 1:ByteOffset)
+            check_pair(bundle, older, newer)
             { val firsts <- starts, val limits <- ends } := endpoints(bundle)
             count <- bundle.size
             starts <- firsts

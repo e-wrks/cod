@@ -433,6 +433,15 @@ printf 'bundled/pcl/Run.cod:10:5: unsupported region pointer width\n' > "$work/e
 diff -u "$work/expected" "$work/diagnostic"
 cp "$parse" "$work/$parse"
 
+# The visitor knows which snapshot it has only within a proven shared owner.
+identity=examples/bundles/Snapshots.cod
+sed 's/current:const Diagnostic in P/current:const Diagnostic in R/;s/owner P]/owner P, const owner R]/' \
+    "$identity" > "$work/$identity"
+expect_status 1 "$seed" "$work" "$bundles" > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "$identity:8:18: reference identity needs a proven shared owner" "$work/actual"
+cp "$identity" "$work/$identity"
+
 # Move just the terminal failure before the tied registrations.
 review=examples/bundles/Review.cod
 sed 's/mark(issue, 4:ByteOffset, 7:ByteOffset)/mark(issue, 3:ByteOffset, 7:ByteOffset)/' "$review" > "$work/$review"
