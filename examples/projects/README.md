@@ -2881,6 +2881,7 @@ The [statement visitor](Results.cod) reads the body of `assemble`.
 Each `region x = pkg <- source` retains the keyword, name and binding
 marker. The transfer is the initializer. In `store`, the annotation on
 `child` preserves both the target qualifier and the container. The
+entry is made in that same container before rebinding its field. The
 assignment `entry.tree = pkg <- source` and the initializer inside
 `make Entry` each retain `pkg <- source` as one expression. The next
 field still binds `next = null`. Reading `entry.tree` into `alias`

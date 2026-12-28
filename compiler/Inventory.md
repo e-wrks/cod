@@ -139,7 +139,10 @@ production owns both delimiters, its draft and any missing node.
   `RegionBorrow`, the local name and optional target in `Statement` and
   the transfer in its value. A field assignment and an explicit field
   initializer after `=` also admit the exact `<-` in their source. The
-  module world groups it at rank 100, rightward. Transfer policy
+  module world groups it at rank 100, rightward. At a semicolon or
+  group close the missing initializer after `=` and missing operand
+  after `<-` are distinct. At bare module EOF both still stop at
+  the terminal expression error. Transfer policy
   declarations and checking the destination mode remain open. See
   CoD v0.10.0 [Source, Borrowed nested regions](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#borrowed-nested-regions).
 * Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),

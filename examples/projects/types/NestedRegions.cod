@@ -30,8 +30,12 @@ proc assemble(region archive:Archive, region pkg:Package,
     assert y.number == x.number
 }
 
-proc store(region pkg:Package, region source:const Module, entry:Entry in E) -> void ∀[const owner E] {
+proc store(region pkg:Package, region source:const Module) -> void {
     region child:const Module in pkg = pkg <- source
+    ref entry = make Entry in pkg {
+        tree = child
+        next = null
+    }
     entry.tree = pkg <- source
     region alias = entry.tree
     pkg.last = make Entry in pkg {
