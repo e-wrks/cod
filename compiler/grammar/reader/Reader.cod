@@ -102,12 +102,12 @@ export proc Reader[I,P,L].commas(here element() -> void,
         ",":Rune, first)
 }
 
-# An empty first position belongs to the element, even at ].
+# RequireFirst leaves a missing first position to the element, even at ].
 # Save the written end before advancing over trivia.
-export proc Reader[I,P,L].squares(here element() -> void)
+export proc Reader[I,P,L].squares(here element() -> void, policy:FirstItem)
     -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     val first <- self.expect("[").first
-    self.commas(element, "]", RequireFirst:FirstItem)
+    self.commas(element, "]", policy)
     val past <- self.expect("]").past
     return make ByteSpan { first <- first; past <- past }
 }
