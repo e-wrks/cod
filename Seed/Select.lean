@@ -894,7 +894,7 @@ private def presentAction (view : View X) (cap ty : Token) (receiver : Loan) : B
     throw (ty.error "expected a procedure on bool, UInt64 or UInt64 brands")
   let shape : ActionType := ⟨contract, input, result⟩
   modify fun s => { s with demands := .present cap contract head.link result :: s.demands }
-  let id ← fresh fun i => .selectAction i { receiver with writable := false } head.link
+  let id ← fresh fun i => .packAction i { receiver with writable := false } head.link
   return ⟨shape, receiver.owner, .temporary id⟩
 
 private def storedAction (base : Loan) (label : Token) (f : Field) : Build Action := do
@@ -928,7 +928,7 @@ private def invokeAction (t : Token) (action : Action) (args : List Expr)
     | _, _ => throw (t.error "wrong action arity")
   for sym in action.shape.cap.ceiling do requireSymbol t sym
   if let .product link _ := action.shape.result then
-    modify fun s => { s with demands := .dispatch link :: s.demands }
+    modify fun s => { s with demands := .actionEntry link :: s.demands }
   let id ← fresh fun i => .runAction i action input
   return ⟨action.shape.result, .temporary id⟩
 
@@ -968,7 +968,7 @@ private def slotArgument? (env : Env) (e : Expr) (layout : Layout) (role : Strin
   let ref ← fresh fun j => .lendView j record.place record.identity i writable
   return some ⟨layout, .slot record.place i, writable, .temporary ref⟩
 
--- Only a concrete argument selects a body. The provider's operation
+-- A concrete view determines the knowhow implementation. Its operation
 -- need not be directly callable (or have a short name) in this world.
 private def constrainedArgument (view : View X) (env : Env) (demand : ConstrainedView)
     (actual : Expr) : Build (Link × ViewArgument) := do
@@ -1209,10 +1209,12 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
         pure ty
     | _ => throw ((exprSite arg).error "unsupported method input")
 
+-- Look up the member family by name before checking the supported
+-- overloads. A missing name and incompatible inputs are separate errors.
 private def selectMember (view : View X) (env : Env) (name : Token) (methods : Members)
     (args : List Actual) : Build Signature := do
   let heads := methods.filterMap fun (key, sig) => if key == name.text then some sig else none
-  let first :: rest := heads | throw (name.error "no selected method")
+  let first :: rest := heads | throw (name.error "no visible method with this name")
   if rest.isEmpty then return { first with family := [first.link] }
   if first.params matches .lexical .. :: _ then
     -- Compare the written actuals only. Keep the receiver in the
@@ -1249,7 +1251,7 @@ private def method (view : View X) (env : Env) (base : Expr) (name : Token)
         edgeLayout view label target array
     | _ => throw (receiver.error "unsupported receiver")
   if layout matches .contract _ then
-    throw (receiver.error "seed does not yet dispatch through a contract")
+    throw (receiver.error "seed does not yet support calls through a contract")
   let some row := view.receiver layout | throw (receiver.error "unknown receiver type")
   let .type _ members := view.read row | throw (receiver.error "expected a receiver type")
   selectMember view env name members.methods args
@@ -1302,7 +1304,7 @@ private def combineActions (op : Token) (family : ActionFamily) (a b : Action) :
   -- their selections and invoking the result still needs the actual cap.
   modify fun s => { s with demands := .present op build.cap build.target b.shape.result :: s.demands }
   let shape : ActionType := ⟨cap, none, b.shape.result⟩
-  let id ← fresh fun i => .selectAction i { receiver with writable := false } build.target
+  let id ← fresh fun i => .packAction i { receiver with writable := false } build.target
   return ⟨shape, a.owner, .temporary id⟩
 
 private structure ActionPlan where
@@ -1350,8 +1352,8 @@ private def mappedAction (op : Token) (factory : ReceiverFactory MapRole) (sourc
     match role with
     | .source => emit (.writeAction receiver src.offset (.action source))
     | .mapper => emit (.writeAction receiver fn.offset (.mapper mapper target))
-  -- Lower the checked self.mapper(self.source()) to ordinary calls. The
-  -- stored function link selects this body before the first invocation.
+  -- Prepare self.mapper(self.source()) for this mapper. At invocation
+  -- the stored mapper tag identifies this specialization of the method.
   let self : Loan := ⟨.record row, source.owner, false, .parameter 0⟩
   let steps : Array Step := #[
     .readAction 0 self src.offset,
@@ -1360,7 +1362,7 @@ private def mappedAction (op : Token) (factory : ReceiverFactory MapRole) (sourc
     .deliver ⟨result, .temporary 2⟩]
   let call : ReceiverCall := ⟨factory.factory, factory.method, mapper.link, fn.offset, source.shape, result, steps⟩
   modify fun s => { s with demands := .receiver op call :: s.demands }
-  let id ← fresh fun i => .selectAction i { receiver with writable := false } factory.method
+  let id ← fresh fun i => .packAction i { receiver with writable := false } factory.method
   return ⟨⟨source.shape.cap, none, result⟩, source.owner, .temporary id⟩
 
 private def mappingPlan (view : View X) (env : Env) (op : Token) (factory : ReceiverFactory MapRole)
@@ -1428,7 +1430,7 @@ private def bindingPlan (view : View X) (env : Env) (op : Token) (factory : Rece
     let call : ReceiverCall := ⟨factory.factory, factory.method, rule.link, slot.offset,
       action.shape, action.shape.result, steps⟩
     modify fun s => { s with demands := .receiver op call :: s.demands }
-    let id ← fresh fun i => .selectAction i { receiver with writable := false } factory.method
+    let id ← fresh fun i => .packAction i { receiver with writable := false } factory.method
     return ⟨rule.residual, owner, .temporary id⟩⟩
 
 -- Every admitted operation relates both operands and its result to one
@@ -1492,7 +1494,7 @@ private def applyOperator (view : View X) (op : Token) (family : Operator)
       | throw (op.error "expected a selected operator family")
     unless selected == family do throw (op.error "different operator family")
     let some sig := methods.lookup (first,second)
-      | throw (op.error "no selected operator method for these brands")
+      | throw (op.error "no matching operator method for these brands")
     let some (.bits result) := sig.single | throw (op.error "expected a bits result")
     let sig := { sig with family := methods.map (·.2.link) }
     let id ← invokePrepared op sig [.bits a, .bits b] none .propagate
@@ -2166,7 +2168,7 @@ private partial def constructRegion (view : View X) (env : Env) (site : Token) (
   if seen.length != roots.fields.length then throw (site.error "missing region root")
   emit (.returnRegion region root)
 
--- Resolve a method in the old environment. Only its selected result
+-- Check the call before introducing the new binding. Its result
 -- distinguishes fresh lexical slots from an ordinary scalar snapshot.
 private partial def viewSource (view : View X) (env : Env) (n : Token) (e : Expr) : Build Binding := do
   let scalar := fun (v : Value) => do

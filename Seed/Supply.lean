@@ -23,11 +23,11 @@ private inductive Need where
 def checkSupply (definitions : List Definition) (output : SymbolRef)
     (variables procedures : List SymbolRef) (slots : List SymbolSlot)
     (selected : List ProcedureSymbol) (entry : List Demand) :
-    Except String (ActionDispatch × List (Link × HandlerPlan) × List Link) := do
+    Except String (ActionEntries × List (Link × HandlerPlan) × List Link) := do
   let rows := variables ++ procedures
   let symbols := output :: rows
   let mut captures := []
-  let mut dispatch := []
+  let mut entryProducts := []
   let mut presentations := []
   let mut presented := []
   let mut callers : Std.HashMap Nat (List Caller) := {}
@@ -41,7 +41,7 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
         match use with
         | .capture source symbol method => captures := (source, symbol, method) :: captures
         | .receiver site call => presented := (site, call) :: presented
-        | .dispatch product => dispatch := product :: dispatch
+        | .actionEntry product => entryProducts := product :: entryProducts
         | .present source cap target kind =>
           presentations := (source, cap, target, kind) :: presentations
         | .read _ sym => pending := (site, sym.link, .read) :: pending
@@ -129,7 +129,7 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
   for use in entry.reverse do
     match use with
     | .capture source symbol method => captures := (source, symbol, method) :: captures
-    | .dispatch product => dispatch := product :: dispatch
+    | .actionEntry product => entryProducts := product :: entryProducts
     | .receiver site call => presented := (site, call) :: presented
     | .present .. => pure ()
     | .read site sym =>
@@ -180,8 +180,8 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
         throw (site.error "incompatible receiver specialization")
       continue
     for kind in [call.source.result, call.result] do
-      if let .product link _ := kind then dispatch := link :: dispatch
+      if let .product link _ := kind then entryProducts := link :: entryProducts
     receivers := call :: receivers
-  return (⟨actions, dispatch.eraseDups, receivers⟩, plans, startup)
+  return (⟨actions, entryProducts.eraseDups, receivers⟩, plans, startup)
 
 end Seed

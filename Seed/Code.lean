@@ -837,7 +837,8 @@ inductive Step where
   | readAction (id : Nat) (base : Loan) (delta : Measure)
   | writeAction (base : Loan) (delta : Measure) (value : StoredCallable)
   | ruleAction (id : Nat) (site : Site) (owner : Backing) (rule : Link)
-  | selectAction (id : Nat) (receiver : Loan) (method : Link)
+  /-- Pair the receiver with the method fixed at presentation. -/
+  | packAction (id : Nat) (receiver : Loan) (method : Link)
   | runAction (id : Nat) (value : Action) (input : Option Value)
   | readReference (id : Nat) (symbol : Link) (kind : LentSlot)
   | installReference (symbol : Link) (kind : LentSlot) (target : Slot)
@@ -930,7 +931,8 @@ structure ReceiverCall where
 inductive Demand where
   | capture (site : Token) (symbol : Link) (method : Signature)
   | receiver (site : Token) (body : ReceiverCall)
-  | dispatch (product : Link)
+  /-- An invocation needs an entry point for its product result. -/
+  | actionEntry (product : Link)
   | present (site : Token) (declared : Capability) (target : Link) (result : ValueType)
   | read (site : Token) (symbol : SymbolRef)
   | invoke (site : Token) (formal : Nat) (supplied : List Link)
@@ -963,8 +965,8 @@ structure ActionEntry where
   result : ValueType
 
 /-- A callable can invoke a formal even when this program never presents
-    a matching target. It still needs a typed dispatch entry point. -/
-structure ActionDispatch where
+    a matching target. It still needs a typed entry point. -/
+structure ActionEntries where
   targets : List (Link × ActionEntry)
   invoked : List Link
   receivers : List ReceiverCall
@@ -981,7 +983,7 @@ structure HandlerPlan where
   captures : List (Link × CapturedSlot)
 
 structure Program where
-  actions : ActionDispatch
+  actions : ActionEntries
   handlers : List (Link × Option HandlerPlan)
   slots : List SymbolSlot
   writers : List Writer
