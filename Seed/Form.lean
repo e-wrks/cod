@@ -346,7 +346,8 @@ private def addMethod (site : Token) (name : String) (sig : Signature)
     if key != name then continue
     if prior.link == sig.link then return methods
     if let (.lexical .. :: xs, .lexical .. :: ys) := (prior.params, sig.params) then
-      if xs.length == ys.length && distinguishedByHere xs ys then continue
+      -- The seed admits only fixed, required inputs on these methods.
+      if xs.length != ys.length || distinguishedByHere xs ys then continue
     if let some a := prior.pieceType then
       if let some b := sig.pieceType then
         if !a.sameType b then continue
