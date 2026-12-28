@@ -128,6 +128,15 @@ proc relay(out:Point in D, middle:Point in D, input:const Point in S) -> void
     return
 }
 COD
+cat > "$work/types/ReadPoint.cod" <<'COD'
+using "./WritePoint.cod" { Point, (<-) }
+func first(value:const Point in D) -> UInt64 ∀[const owner D] { return value.n }
+func transfer_then_read(out:Point in D, input:const Point in S) -> UInt64
+    ∀[owner D, const owner S] {
+    return first(out <- input -> value)
+}
+COD
+sed 's/out <- input -> value/out <- -> value/' "$work/types/ReadPoint.cod" > "$work/types/NoInput.cod"
 sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/
      s/region y = pkg <- source/region y = ;/' \
     "$work/types/NestedRegions.cod" > "$work/types/UnclosedPolicy.cod"

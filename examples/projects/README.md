@@ -526,7 +526,7 @@ outside the syntax observation.
 ## Return a transferred point
 
 [Point.cod](types/Point.cod) writes a point with one `UInt64` field
-in two ways. In `update`, `return out <- input` returns a readonly
+with a statement or an expression. In `update`, `return out <- input` returns a readonly
 view of the written destination under CoD v0.11.0
 [Transfer, Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
 No operator import is needed for this pure bits product. In `store`,
@@ -551,6 +551,13 @@ After selection the [observer](Read.cod) finds
 `out <+> (middle <- input)` before the semicolon, then a separate
 return. See CoD v0.11.0 [User-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity)
 and [Transfer results and chaining](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#transfer-results-and-chaining).
+
+In `ReadPoint.cod`, `first(out <- input -> value)` reads the written
+destination. Removing `input` leaves a missing operand at 5:25 before
+the label's arrow. The observer checks the surviving transfer and
+label. By contrast, a leading arrow as in `adjust(5, -> scale, bias -> bias)`
+in [Adjust.cod](types/Adjust.cod) requests the declared default.
+See [CoD v0.11.0 Calls, Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
 
 ## Keep a transfer after a missing source
 

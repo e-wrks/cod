@@ -2918,6 +2918,20 @@ export proc missing_signature_parts() -> void {
     compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
 }
 
+proc point_argument() -> void {
+    own region clean:SyntaxTree <- new_tree(32)
+    own region damaged:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "ReadPoint.cod", "bundled", true, "", clean.root)
+        observe("types", "NoInput.cod", "bundled", false,
+            "NoInput.cod:5:25: error\n      return first(out <- -> value)\n  unexpected \"->\"\n  expected label \"operand\"\n", damaged.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(clean.root, 2, 1, 2,
+        "first\ntransfer_then_read out:Point in D input:const Point in S -> UInt64 owner D const owner S\n{\nreturn first((out<-input)->value)\n}\n")
+    compiler_routines(damaged.root, 2, 1, 2,
+        "first\ntransfer_then_read out:Point in D input:const Point in S -> UInt64 owner D const owner S\n{\nreturn first((out<-<operand>)->value)\n}\n")
+}
+
 proc point_transfer() -> void {
     own region relay:SyntaxTree <- new_tree(32)
     own region clean:SyntaxTree <- new_tree(32)
@@ -2938,6 +2952,7 @@ proc point_transfer() -> void {
 
 proc operator_calls() -> void {
     point_transfer()
+    point_argument()
     own region transfer:SyntaxTree <- new_tree(32)
     try { observe("adapter", "Transfer.cod", "bundled", true, "", transfer.root) }
     catch (failure:const IOException) { assert false }
