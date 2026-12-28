@@ -5537,7 +5537,15 @@ finds the direct fallback at bytes [214,219) and the bare statement,
 including its terminator, at [315,321). A bare `rethrow;` would
 construct a wrapper and remains separate.
 
-This caller uses an explicit `-> void` and `UInt64` for the job ID.
+The prepared `Tip.cod` wraps the [catch that reports the incoming tip](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L625-L629)
+in `relay`. After `report(e.tip)`, the visitor finds `throw e;` at
+[116,124) and its name `e` at [122,123). This statement supplies
+an existing value. The reader keeps that operand even inside a catch.
+When it identifies the object matched by the nearest active catch,
+propagation uses the incoming tip. Another object keeps its own identity.
+The reader cannot decide this from the spelling of the binding.
+
+The upload uses an explicit `-> void` and `UInt64` for the job ID.
 The reader retains the propagation request. Later checking must
 establish that the catch still owns the incoming exception.
 See CoD v0.11.0 [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).

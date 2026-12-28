@@ -438,6 +438,15 @@ proc send_job(id:u64) throws UploadInterrupted {
 }
 func pick(u64:UInt64) { val n <- 10u64; }
 END
+cat > "$work/types/Tip.cod" <<'END'
+proc relay() -> void {
+    try { run(); }
+    catch (e:const NullPointerException) {
+        report(e.tip);
+        throw e;
+    }
+}
+END
 cat > "$work/types/Retry.cod" <<'END'
 proc send_job(id:UInt64) -> void throws UploadInterrupted {
     try { upload_parts(id) }

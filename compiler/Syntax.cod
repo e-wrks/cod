@@ -145,7 +145,8 @@ export data LocalMethod { inputs:ByteSpan, ptr parameters:const Parameter, arrow
 export data InstallationInputs { parentheses:ByteSpan, ptr first:const Argument }
 export data InstallationSite { ptr marker:const ByteSpan, ptr signature:const LocalMethod, ptr inputs:const InstallationInputs }
 export data Statement {
-    # A bare throw forwards the caught failure and has no value.
+    # A bare throw has no value. A name selects an existing exception,
+    # while a constructor requests a new one.
     # A direct throwing fallback belongs to the arm instead.
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,

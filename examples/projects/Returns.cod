@@ -204,7 +204,12 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                 if (stmt.kind == (Throw:StatementKind)) {
                     case stmt.value of {
                         null -> { throw_site(out, " forward", stmt.first, stmt.past) };
-                        _ -> {}
+                        ref operand:const Expression in N -> {
+                            if (operand.kind == (Name:ExpressionKind)) {
+                                throw_site(out, " throw", stmt.first, stmt.past)
+                                throw_site(out, " name", operand.first, operand.past)
+                            }
+                        }
                     }
                 }
                 if (stmt.kind == (Return:StatementKind)) {
