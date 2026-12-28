@@ -1,6 +1,7 @@
 """Build argument lists and reduce saved chains with the complete vocabulary.
 Arguments.append links one fresh node with its written markers intact.
-Use append_value to allocate an unmarked argument. Neither needs reader state.
+Use append_value to allocate an unmarked argument. Use leaf for an expression
+with only a kind and a span. None of these operations needs reader state.
 """
 default {}
 
@@ -30,6 +31,14 @@ export func (Arguments in N).append(current:Argument in N) -> void ∀[const own
 export func (Arguments in N).append_value(value:const Expression in N) -> void ∀[owner N] {
     const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = null; marker = null; next = null }
     self.append(current)
+}
+
+export func leaf(kind:ExpressionKind, first:ByteOffset, past:ByteOffset) -> ref const Expression in N ∀[owner N] {
+    return make Expression in N {
+        kind <- kind; first <- first; past <- past
+        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
 }
 
 # Visit the written sites on next. Only pending prefixes and infixes
@@ -126,10 +135,7 @@ func sign(node:Expression in N, right:const Expression in N) -> void ∀[owner N
         null -> { assert false };
         ref literal:const Expression in N -> {
             if (literal.kind == (Integer:ExpressionKind) || literal.kind == (Decimal:ExpressionKind)) {
-                const ref number = make Expression in N {
-                    kind <- literal.kind; first <- node.first; past <- literal.past
-                    label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
-                }
+                const ref number = leaf(literal.kind, node.first, literal.past) where [N -> N]
                 node.kind <- Annotation:ExpressionKind
                 node.label = right.label
                 node.child = number
