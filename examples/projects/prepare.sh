@@ -122,7 +122,8 @@ cat > "$work/types/RelayPoint.cod" <<'COD'
 using "./WritePoint.cod" { Point, (<-), (<-) as (<+>) }
 proc relay(out:Point in D, middle:Point in D, input:const Point in S) -> void
     ∀[owner D, const owner S] {
-    out <+> middle <- input;
+    out <+> middle <- input # Keep the intermediate destination.
+    ;
     return
 }
 COD

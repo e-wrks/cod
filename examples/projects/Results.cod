@@ -1614,7 +1614,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                                 assert op.first < op.past && op.past <= op.right.first
                                 assert op.right.past == expr.past && expr.past <= item.past
                                 if (expr.past < item.past) {
-                                    assert expr.past + 1:ByteLength == item.past && byte_at(text, expr.past) == 59
+                                    assert byte_at(text, item.past - 1:ByteLength) == 59
                                 }
                                 out.append("binary ")
                                 show(out, text, expr)
