@@ -44,7 +44,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Arrays, initialization and rebinding | [Construction](Construction.md) | A saved target yields 23, a fresh read 41. |
 | Transfer, images, swarms | [Graphs](Graphs.md) | Matching UUIDs can hide incompatible layouts. |
 | Every HLVM | [Program meaning](Execution.md#keep-hlvm-program-meaning-in-the-graph-and-its-operations) | Can the interpreter execute the graph directly without extra rules in the driver? |
-| Native specialization and dispatch | [Execution](Execution.md) | Several bodies can serve one method. |
+| Overload resolution and native specialization | [CoD IR](CoDIR.md#what-does-the-call-still-need) and [execution](Execution.md) | Does the runtime choose a method or an operation inside it? Several bodies can serve one method. |
 | C providers, files and streams | [Native boundaries](Native.md) | A byte of 2 can be data or an error. |
 
 ## What counts as a decision

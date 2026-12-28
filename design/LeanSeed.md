@@ -469,7 +469,7 @@ The [live binding decision](ControlFlow.md#borrow-the-actors-live-bindings)
 addresses a problem with the former C ABI. Copies of `Bindings` relayed a
 writer loan correctly but could not share edits to the bindings themselves.
 [Emit](../Seed/Emit.lean) gives each invocation of `start` one fresh table.
-Procedures, writer dispatch, actions and observers take its address.
+Procedures, writer calls, actions and observers take its address.
 Functions receiving a `here` parameter pass the same address through
 even a locally authored [wrapper](../examples/output/Relay.cod).
 An observer receives the current supplies at invocation.
@@ -714,7 +714,7 @@ visible family. Merge these contributions by declaring link across
 aliases in the receiving world. A sibling selecting only the identity
 still has no method. The seed currently admits a free symbol with one
 niladic UInt64 method and refuses extension of a selected family.
-An identity alone suffices to dispatch an installed handler. Neither
+The symbol identity suffices to look up an installed handler. Neither
 `effect proc @read` nor a bare call can use that route.
 
 ### Replay an installed procedure
@@ -879,7 +879,7 @@ Under CoD v0.9.0 [Argument binding and defaults](https://github.com/e-wrks/cod-l
 the selected formal gives the destination. Prepare a value argument by
 transfer. Prepare a scalar loan by selecting a place and checking its
 actual type and access. Even an index used to find that place keeps its
-own check. Call selection and incoming family requirements are unchanged.
+own check. Overload resolution and incoming family requirements are unchanged.
 
 For the product constructor resolve the label, transfer the operand
 and save the result at that position. Only after all written operands
@@ -904,7 +904,7 @@ In [Requests.cod](../examples/rules/Requests.cod), the two calls on
 would lose the first call before the parser saw any input.
 
 Use the same field lookup as in a value expression. Only a miss permits
-method selection. Once the field supplies an action, a wrong argument,
+member family lookup. Once the field supplies an action, a wrong argument,
 absent binding or departure cannot select a different operation.
 An action bound directly to a local name uses the same invocation
 whether the caller writes `:void` or simply ignores the result.

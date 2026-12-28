@@ -17,7 +17,7 @@ func score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }
 
 [Run the examples](../../README.md#run-the-first-caller) for the native
 output `14 10`. The observer applies the two known operations to the
-located tree. It makes no decisions about precedence. Method selection
+located tree. It makes no decisions about precedence. [Overload resolution](../../design/CoDIR.md#what-does-the-call-still-need)
 and execution of input programs belong to later compiler work.
 
 ## Check publication and lifetime

@@ -6,6 +6,8 @@ Two otherwise aligned fixed overloads accept readonly arguments. One requires th
 
 ## What proves the choice?
 
+[Overload resolution](CoDIR.md#what-does-the-call-still-need) checks applicability and a unique winner. A required owner equality needs static proof even if a different input still requires method dispatch. Check the admitted alternatives before execution. An ambiguity for the same inputs cannot wait for runtime.
+
 1. Start with the [contracts in this module world](ModuleWorlds.md#end-the-distinction-at-world-formation). Never recover candidates from an alias's supplier. Keep visibility independent of body shape and demand for code. Name the judgment and which parameters may be solved. Preserve binder correspondence through scope changes. A new spelling alone supplies no equation.
 2. Check each candidate against call facts, including valid branch facts. With no proof of sharing, only the independent-owner overload applies. Runtime coincidence cannot supply a static proof.
 3. Compare [declared owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#specificity-of-input-owner-equalities) at corresponding input positions after closure. `(O,O)` implies `(L,R)` and the reverse fails. Distinguish admissible requirements by strict implication under their mandatory consequences. Equivalent demands add no distinction. Leave incomparable best candidates ambiguous.
@@ -37,4 +39,4 @@ A [declared result](ControlFlow.md#join-only-delivered-results) supplies context
 
 For [enum cases](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#typed-enum-domains), resolve members and coverage against the completed subject domain. An alias of an existing code adds no case. Preserve borrow semantics. Give a dynamic assertion that same domain, its backing and the assertion site for failure.
 
-Keep future [fixed-width fractions](https://github.com/e-wrks/cod-lang/blob/main/design/FixedWidthFractions.md) compatible when reviewing syntax, promotion, dispatch, layout, borrowing, transfer and formatting. Preserve the `//` reservation and `#` line comments. Fraction implementation remains deferred.
+Keep future [fixed-width fractions](https://github.com/e-wrks/cod-lang/blob/main/design/FixedWidthFractions.md) compatible when reviewing syntax, promotion, overload resolution, layout, borrowing, transfer and formatting. Preserve the `//` reservation and `#` line comments. Fraction implementation remains deferred.

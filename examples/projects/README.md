@@ -643,7 +643,7 @@ The last routine keeps its receiver `const InfixTable in G` and its
 member name `infix_at`. Here the file declares its own nominal receiver.
 [Free.cod](types/Free.cod) cannot select that method as a free routine.
 Its finding covers the name at line 1, byte column 26. General
-[method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-method-families)
+[module selection of method families](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-method-families)
 and checking remain pending.
 
 ## Parse the compiler's syntax declarations
@@ -908,7 +908,7 @@ mode on ordinary named functions and procedures with a result arrow,
 including named methods, and on the free bracket families below.
 It accepts a single `val`, `ref` or `ptr`,
 or the distinct pair `val` and `ref` in either order. Family heads
-retain their own alternative counts. Neither overload selection nor element
+retain their own alternative counts. Neither overload resolution nor element
 access is checked here. See CoD v0.8.8 [Type family specializations and callable kind](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#type-family-specializations-and-callable-kind),
 [Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#collection-operations)
 and [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#indexed-storage-and-traversal).
@@ -923,7 +923,7 @@ before the label. In all three routines the element binder is separate
 from the input. The [observer](Read.cod) checks the reservation call,
 the `<-` transfer or `=` binding into the indexed slot and the later
 length update. These observations cover the written forms. Mode checking
-and overload choice remain separate. See CoD v0.8.8
+and overload resolution remain separate. See CoD v0.8.8
 [Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Collections.md#collection-operations).
 
 ## Read the access on an indexed operand
@@ -1343,7 +1343,7 @@ and [Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#t
 
 This slice covers an ordinary routine with a single named type in
 each demand. Operation clauses, cap and multi-argument demands,
-argument resolution and dispatch remain open.
+argument inference and knowhow resolution remain open.
 
 ## Keep the manager with its construction
 
@@ -1578,7 +1578,7 @@ a product naming one parent and a named receiver method ending in
 a semicolon or block. See CoD v0.8.5 [nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#nominal-declarations-and-construction)
 and [building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
 The project uses the intrinsic type identity of `Utf8BuilderStorage`.
-Conformance checks, dispatch and general inheritance remain open.
+Conformance checks, overload resolution and general inheritance remain open.
 
 ## Select the complete string entry
 
@@ -1709,7 +1709,7 @@ For denied receivers and product applications, a renamed type keeps the
 [written name and its defining origin](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#declaration-identities)
 even when the client introduces another synonym.
 General parent resolution, binder uniqueness, arity, subtyping, method
-coverage and dispatch remain open.
+coverage and method dispatch remain open.
 
 ## Check the written contract before copying it
 
@@ -2760,7 +2760,7 @@ same types directly and through a [renaming adapter](writers/Display.cod)
 in opposite orders. The two requirements retain their semicolons and
 have no blocks. The concrete implementations retain their receivers.
 No member becomes a free name. Other libraries, general merging of
-parent orders, implementation checks and dispatch remain separate.
+parent orders, implementation checks and method dispatch remain separate.
 See CoD v0.8.5 [Named library capabilities](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#named-library-capabilities)
 and [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering).
 
@@ -3618,7 +3618,7 @@ select their own comparison families.
 This slice covers direct selection of `(<-)`, a separate publication
 mark and the braced throw without a cause. Transfer renaming, explicit
 operator calls, graph policies, other exception operands, checking and
-dispatch remain open.
+overload resolution for transfer remain open.
 
 ### Add the path diagnostic to a selected product
 
@@ -4081,7 +4081,7 @@ overload. Its publication still names `Combine::(<+>)`.
 `a ⊕ (b * c)`. Selecting only the head gives no bare operator.
 Selecting only the operation gives no head or implementation evidence.
 See CoD v0.8.6 [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
-Signature compatibility and dispatch remain open.
+Signature compatibility and knowhow resolution remain open.
 
 [Compose.cod](types/Compose.cod) is a syntax example. It selects the
 operators directly from the installed child. The precedence of 600
@@ -4144,7 +4144,7 @@ The Scalar example uses a single type parameter with
 a written generic clause. It distinguishes a list of signatures from
 a block supplying bodies. The latter still needs an authorized head and
 a cap or a type argument according to that head. It does not establish implementation
-evidence, compare signatures or dispatch calls.
+evidence, compare signatures or resolve calls.
 See CoD v0.8.6 [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-operation-identity-and-calls)
 and [Selecting knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-knowhow-implementations).
 
@@ -4189,7 +4189,7 @@ reader and grouping. It does not generate, parse or compare UUID
 values at run time.
 
 This example covers one typed arm with a braced body. Matching, label
-checking, initialization and dispatch remain open. See CoD v0.8.8
+checking, initialization and constructor overload resolution remain open. See CoD v0.8.8
 [UUID public module](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/UUID.md#public-module),
 [Stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#stable-uuid-derivation)
 and [Constructor labels that match field names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/DomainLanguageDesign.md#constructor-labels-that-match-field-names).
@@ -4243,7 +4243,7 @@ implementing module's bare vocabulary.
 
 The prerequisite on the head suffices for formation here. Carrying
 the relation as evidence on an operation-only selection remains open,
-along with fallback applicability, signature comparison and dispatch.
+along with fallback applicability, signature comparison and knowhow resolution.
 See CoD v0.8.6
 [Knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-relations),
 [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publishing-knowhow-relations),
@@ -4281,7 +4281,7 @@ receives copies of these keys with its slots.
 This covers one left requirement per reduction and one explicit
 binder per distinct name. Closed rules, larger applications, general
 patterns, evidence on operation-only selections, substitution,
-signature coverage and dispatch remain open. See CoD v0.8.6
+signature coverage and knowhow resolution remain open. See CoD v0.8.6
 [Knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#knowhow-relations)
 and [Publishing knowhow relations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#publishing-knowhow-relations).
 
@@ -5477,7 +5477,7 @@ type cannot copy the import grant from its original spelling. The declaration of
 Selecting it as a free routine fails. See CoD v0.8.5
 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity).
 The reader also admits the applied product receivers used by Rules.
-Method selection at a use site remains separate.
+Overload resolution at a use site remains separate.
 
 ## Keep each clause on its call
 
@@ -5845,8 +5845,8 @@ containing the rendered messages. The ordinary type path covers named declaratio
 ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
-spans without checking the types. General packages, module cycles, receiver method resolution, general family extensions,
-overload checking, structured reporting for tools and delivery through
+spans without checking the types. General packages, module cycles,
+member lookup on receivers, general family extensions, overload resolution, structured reporting for tools and delivery through
 the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
 One semicolon can end that return before an `else`. The alternative and

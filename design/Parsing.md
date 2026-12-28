@@ -114,7 +114,7 @@ evidence in the relevant recovery item. In [selection](../compiler/grammar/Selec
 the opening brace after a path commits a grouped selection. Keep the
 request private through its closing brace. On damage, check the offending
 span, absence of an abandoned dependency and the next independent finding.
-Ordinary lexical records, knowhow dispatch and scanners remain useful
+Ordinary lexical records, knowhow operations and scanners remain useful
 for their own jobs. A [revision](../examples/revisions/Compare.cod) pairs
 bytes with their line index for a location lookup.
 
@@ -568,7 +568,7 @@ For `a ⊗ b + c` let `⊗` multiply and `+` have rank 1500. The same grammar mu
 | 1450 | `2 * (3 + 4)` | 14 |
 | 1550 | `(2 * 3) + 4` | 10 |
 
-Select [operator families](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-user-defined-infix-operators) in the caller's [module world](ModuleWorlds.md). Renaming a re-export preserves the defining fixity. Report a conflict between the two origins selected under the same spelling even when unused. Group [before method selection](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#user-defined-infix-fixity). A fixed operator vocabulary loses this distinction.
+Select [operator families](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-user-defined-infix-operators) in the caller's [module world](ModuleWorlds.md). Renaming a re-export preserves the defining fixity. Report a conflict between the two origins selected under the same spelling even when unused. Group [before overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#user-defined-infix-fixity). A fixed operator vocabulary loses this distinction.
 
 Apply the [production composition rules](#compose-production-rules) in both commands. Production carries its own pcl sources initially. A common home remains open.
 

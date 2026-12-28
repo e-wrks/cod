@@ -16,7 +16,8 @@ A caller selects a reader directly and through a re-export. The two names can de
 
 | Operation | Required inputs |
 | --- | --- |
-| Call or dispatch | Selected entry or checked alternatives, argument and result conventions, effect and cleanup obligations. |
+| Call | Method fixed by method selection or checked alternatives and operand evidence for method dispatch. Preserve argument and result conventions, effects and cleanup in either case. |
+| Symbolic invocation | The symbol contract, handler lookup and the binding requirements for live invocation or replay. |
 | Constructor, field or indexed access | Completed shape, placement and target layout, including applicable widths, offsets and tags. |
 | Capture | Live binding or saved target with the access, owner and lifetime the use requires. |
 | Enum assertion | Checked domain, canonical codes, backing, input representation and failure site. |
@@ -25,11 +26,11 @@ Keep these distinctions in the input types. Do not expose the source route or ta
 
 ## Which decisions can wait?
 
-A shipping method and a general method can both return constants. Reading no fields does not make method selection unobservable. [Ahead-of-time preparation](https://github.com/e-wrks/cod-lang/blob/main/design/AheadOfTimeExecutionPreparation.md#responsibilities-and-native-path) must establish coverage of admitted uses, including the permitted dynamic cases.
+The methods for Letter and Crate can both return constants. Their different prices make the winner of [overload resolution](CoDIR.md#what-does-the-call-still-need) observable without any field reads. [Ahead-of-time preparation](https://github.com/e-wrks/cod-lang/blob/main/design/AheadOfTimeExecutionPreparation.md#responsibilities-and-native-path) must establish coverage of admitted uses, including the permitted dynamic cases.
 
-- If the call facts settle the method and interpretation, a direct call can preserve them. Otherwise prepare the required selector for the relevant actual types, conformances and typed argument values. Runtime execution uses the checked alternatives. A runtime owner test cannot replace a required static proof.
+- When method selection settles a call at compile time, a direct call can preserve its interpretation. Otherwise prepare method dispatch over the checked alternatives. Use the prepared operands at runtime, including the required type, conformance and value evidence. A runtime owner test cannot replace a required static proof.
 - A method has one semantic definition. A general implementation and native specializations of it add no overloads. A missing specialization cannot change the source choice. Reuse a body only where the required meaning, calling convention and representation agree.
-- Within a method, a still-variable access, conversion or arithmetic operation may need local dispatch. Carry its required evidence through forwarding. The runtime cannot install a new executable interpretation by presenting a value.
+- Within a method, a still-variable access, conversion or arithmetic operation may need micro-dispatch at runtime. Carry its required evidence through forwarding. The runtime cannot install a new executable interpretation by presenting a value.
 
 Keep [coverage limits](https://github.com/e-wrks/cod-lang/blob/main/design/AheadOfTimeExecutionPreparation.md#analysis-limits-and-concrete-diagnostics) visible at the use. Separate an unproved obligation from a demonstrated mismatch. A body that cannot be prepared must not silently disappear from consideration.
 
