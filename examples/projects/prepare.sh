@@ -437,9 +437,16 @@ func decide(case:bool, paid:bool, stock:bool, locked:bool) -> UInt64 {
     of { true -> 1; _ -> 0 }
 }
 proc later() -> T { val x <- 1; return 42 }
+proc add_sheet() -> void {
+    case tally.lookup(sheet) of {
+        null -> { tally.put(sheet, 1) }
+        ref count -> { count <-:+ 1 }
+    }
+}
+func level(x:UInt8) -> UInt8 { return case x of { val n:UInt8 -> n; _ -> 0 } }
 END
 sed '/case diagnostic.custom of/ { s/case diagnostic.custom of/case of/; s/null -> false/-> false/; s/_ -> true }/_ -> }/; }
-     s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/case case case of/case case of/; s/<- 1;/<- ;/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
+     s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/case case case of/case case of/; s/<- 1;/<- ;/; s/val n:UInt8 ->/val n: ->/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
 cat > "$work/types/Operators.cod" <<'END'
 using "cod/operators" (+)
 infix right 1500 (⊕)

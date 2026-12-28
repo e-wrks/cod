@@ -39,6 +39,9 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
         if (r.at(":=")) return r.missing("view contract")
         return r.name()
     }
+    if (site == (ArmType:TypeSite) && (r.at("->") || r.at("|") || r.at(")"))) {
+        return r.missing("receiver type")
+    }
     if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
     if (site == (LocalAnnotation:TypeSite) && r.at("=")) return r.missing("binding type")
     return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
