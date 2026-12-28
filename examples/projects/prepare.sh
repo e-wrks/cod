@@ -285,6 +285,9 @@ path_source=bundled/os/path/__modu__.cod
     sed -n '/^    val mode <- @fs_root_parent;/p' "$path_source"
     echo '    return mode'
     echo '}'
+    echo 'func follows_host() -> bool {'
+    echo '    return case @fs_root_parent of { FollowHost -> true; _ -> false }'
+    echo '}'
 } > "$work/writers/RootPolicy.cod"
 sed 's/L <: DisplayRenderable, R <: DiagnosticRenderable, const owner A, const owner B, owner D/L <: , const owner A, const owner B, owner D, R <: /
     /return str(a)/i\

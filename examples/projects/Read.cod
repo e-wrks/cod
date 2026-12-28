@@ -886,8 +886,8 @@ export proc root_policy() -> void {
     catch (failure:const IOException) { assert false }
     check_declarations(policy.root, "enum RootParentMode:UInt8 FollowHost=1 StayAtRoot=2 RejectCrossing=3\n")
     executable_prefix(policy.root, "effect @fs_root_parent <- [FollowHost:RootParentMode]\n", 0, true)
-    compiler_routines(policy.root, 1, 0, 1,
-        "\nexport symbol @fs_root_parent:RootParentMode;\ntraversal_mode -> RootParentMode\n{\nval mode @fs_root_parent\nreturn mode\n}\n")
+    compiler_routines(policy.root, 2, 0, 2,
+        "\nexport symbol @fs_root_parent:RootParentMode;\ntraversal_mode -> RootParentMode\n{\nval mode @fs_root_parent\nreturn mode\n}\nfollows_host -> bool\n{\nreturn case(@fs_root_parent){FollowHost->true;_->false}\n}\n")
 }
 
 export proc path_components() -> void {
