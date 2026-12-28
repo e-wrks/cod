@@ -18,6 +18,12 @@ enum TypeSite:UInt8 {
     FormalType, PossibleContract, ViewAnnotation, LocalAnnotation,
 }
 
+# A default and a delayed contract both distinguish a bare spelling
+# from an application, a qualified target or a function signature.
+func bare_type(ty:const TypeUse in N) -> bool ∀[const owner N] {
+    case ty.readonly of { null -> { return ty.past == ty.type_name.past }; _ -> { return false } }
+}
+
 func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
     return make TypeUse in N {
         operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past

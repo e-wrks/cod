@@ -1,0 +1,8 @@
+"""Check type and contract names when the enclosing signature has its binders."""
+default {}
+
+using "./Names.cod" { check_method_inputs, check_action_field, check_operation, check_routine }
+export check_method_inputs
+export check_action_field
+export check_operation
+export check_routine

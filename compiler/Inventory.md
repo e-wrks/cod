@@ -53,8 +53,22 @@ already known to have that role, `type_name` checks the span
 returned by `name`, even if the next token is also forbidden or malformed.
 [`Reader.type_name`](grammar/reader/Reader.cod) supplies the same loans.
 In a `here` signature, `ref ref in O` has a forbidden target at the second
-word. A bare result `ref` can name a later view binder. Parser retains
-`check_result_name` and `check_signature_type` for these delayed decisions.
+word. A bare result `ref` can name a later view binder.
+[Names.cod](grammar/signatures/names/Names.cod) keeps `check_result_name`
+and `check_signature_type` private. The [names entry](grammar/signatures/names/__modu__.cod)
+supplies four checks. A local method, constructor arm or callable cap
+member has no binder clause and checks its inputs at the close. An action
+field uses its enclosing type binders. An operation or routine waits
+for its own binders. A native handle constructor requires zero inputs
+and skips this check.
+
+The input walk passes an [argument demand](../examples/projects/types/ArgumentScope.cod)
+only into that input's action tree. A nested action can use it. Neither a
+sibling nor a result name receives it. For a function-valued result field,
+only the output name waits for the binders. Defaults and delayed names
+share [`bare_type`](grammar/targets/Targets.cod). An owner suffix,
+application or function signature extends the name even when the
+last token has the same spelling.
 
 For example, [Spelling.matches](Spelling.cod) uses a displacement from
 two separate origins. Passing the span's first offset as a length fails.
