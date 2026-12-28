@@ -106,6 +106,10 @@ sed '
 
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+sed 's/return out <- input/return out <- ;/
+     /    out <- input/a\
+    val later <- ;
+' "$work/types/Point.cod" > "$work/types/MissingPoint.cod"
 sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/
      s/region y = pkg <- source/region y = ;/' \
     "$work/types/NestedRegions.cod" > "$work/types/UnclosedPolicy.cod"

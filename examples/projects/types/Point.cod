@@ -1,0 +1,12 @@
+data Point { n:UInt64 }
+
+func update(out:Point in D, input:const Point in S) -> ref const Point in D
+    ∀[owner D, const owner S] {
+    return out <- input
+}
+
+func store(out:Point in D, input:const Point in S) -> ref const Point in D
+    ∀[owner D, const owner S] {
+    out <- input
+    return out
+}

@@ -1852,8 +1852,13 @@ ignoring trivia. The qualified form checks the head separately. Isolated
 operator values remain open. A free [explicit transfer call](../examples/projects/README.md#read-a-path-component-and-its-rejection)
 uses the same postfix rule. The fixed `<-` spelling is available even
 without a selected author method. [Transfer § Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation)
-still requires checking the operands and any derivation. The reader
-accepts `return (x <- y)` but stops at the transfer in `return x <- y`.
+still requires checking the operands and any derivation.
+[Returning a point](../examples/projects/README.md#return-a-transferred-point)
+keeps `out <- input` as one expression under `return`, including when
+the source is missing. The same payload position admits a transfer in
+a value initializer. A statement destination still ends before the
+written marker. A named return item with an unparenthesized transfer
+before its delivery arrow remains outside this coverage.
 
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
