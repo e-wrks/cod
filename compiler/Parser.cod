@@ -289,8 +289,8 @@ func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:co
     if (edge == (BracketArgument:Edge) && spells(source, token, "]")) return true
     if (edge == (BracketInRound:Edge) && spells(source, token, ")")) return true
     if (!spells(source, token, ";")) return spells(source, token, "}")
-    return admits_tail(host) || host == (Destination:Edge) || host == (GroupDestination:Edge) ||
-        host == (Invocation:Edge) || host == (StatementArm:Edge) || operand_boundary(host, source, token)
+    return admits_tail(host) || host == (GroupDestination:Edge) ||
+        host == (StatementArm:Edge) || operand_boundary(host, source, token)
 }
 
 # The opener is current. Only a written close admits an empty
@@ -413,10 +413,23 @@ func case_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "case") && followed_by_name(source, token)
 }
 
+# The same destination can occur at module level or inside a CodeBlock.
+# Standalone behave also borrows its enclosing statement's terminator.
+func clause_end(site:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (ModuleItem:Edge) || site == (ModuleSource:Edge)) {
+        return token.kind == (End:TokenKind) || ends_statement(ModulePrefix:StatementSite, source, token)
+    }
+    if (site == (CodeItem:Edge) || site == (CodeSource:Edge)) {
+        return ends_statement(CodeItem:StatementSite, source, token)
+    }
+    return ends_statement(GroupItem:StatementSite, source, token)
+}
+
 # Inside an expression list the next statement cannot start here.
 # In an ordinary group a dot or call can extend an indexed destination.
 # In a value block even a bare index can supply the final expression.
-func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
+func positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     # Each site requires one expression. A direct arm can be followed
     # by another head, but an indexed statement cannot start here.
@@ -430,7 +443,9 @@ func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, n
         edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge) ||
         edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         scan(source, next.past, source.size, next)
-        return (!standalone_behave && case_head(source, next)) || (written && literal_head(source, next, false))
+        val site <- if (standalone_behave || edge == (Destination:Edge)) { host } else { edge }
+        return (!standalone_behave && case_head(source, next)) ||
+            (written && (clause_end(site, source, next) || literal_head(source, next, false)))
     }
     val payload <- edge == (TailValue:Edge) || edge == (Source:Edge)
     if (!payload && edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
@@ -455,7 +470,7 @@ func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, n
 
 # The bracket contents may instead start an indexed destination.
 # Leave them to the statement reader once, at this exact byte.
-func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
+func claim_clause(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner N, const owner I, const owner L] {
     val written <- spells(source, token, "where")
     if (!written && !quantifier(source, token)) return false
@@ -465,7 +480,7 @@ func claim_clause(edge:Edge, draft:Draft in N, source:const SourceBytes in I, to
     const ref word = new_lexeme() where [here -> L]
     if (name_run(ClauseNames:NameRun, source, next.past, word, next)) {
         if (spells(source, next, "->")) return true
-        if (spells(source, next, "]") && positional_clause(edge, written, source, next)) return true
+        if (spells(source, next, "]") && positional_clause(edge, host, written, source, next)) return true
     }
     # A declined forall can still begin a complete indexed call.
     if (written) { draft.indexed_where <- token.first }
@@ -504,8 +519,9 @@ proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:Pa
     clause.last = item
 }
 
-proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
+proc call_clause(edge:Edge, host:Edge, draft:Draft in N, args:Arguments in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     if (!spells(source, token, "where")) {
         issue.expected_failure(source, token.first, token.byte_length, Token:Expectation, "where")
         run.register_diagnostic(issue)
@@ -517,7 +533,7 @@ proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const 
     val brackets <- r.squares() {{
         clause_actual(clause, source, run, issue, token)
     }}
-    if (spells(source, token, "where") && claim_clause(edge, draft, source, token)) {
+    if (spells(source, token, "where") && claim_clause(edge, host, draft, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")
     }
     clause.past <- brackets.past
@@ -764,8 +780,8 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
                 }
             }
         }
-        if (claim_clause(chain.edge, draft, source, token)) {
-            past <- call_clause(chain.edge, draft, args, source, run, issue, token)
+        if (claim_clause(chain.edge, host, draft, source, token)) {
+            past <- call_clause(chain.edge, host, draft, args, source, run, issue, token)
         }
         # Keep the supplier on this suffix when rank 1900 groups its receiver.
         # A receiving list instead starts a new statement.
@@ -1573,7 +1589,9 @@ proc payload(kind:StatementKind, site:StatementSite, draft:Draft in N, source:co
     }
     if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
         val edge <- payload_edge(site, write)
-        if (kind == (Behavior:StatementKind)) { edge <- Invocation:Edge }
+        if (kind == (Behavior:StatementKind)) {
+            return expression(draft, source, run, issue, token, Invocation:Edge, edge)
+        }
         return expression(draft, source, run, issue, token, edge)
     }
     val first <- token.first
@@ -2350,7 +2368,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val indexed <- first != 0:ByteOffset && first == draft.indexed_where
         val past <- token.past
         val site <- statement_edge(context)
-        const ref dest = expression(draft, source, run, issue, token, site)
+        val host <- if (site == (Destination:Edge)) { payload_edge(context, false) } else { site }
+        const ref dest = expression(draft, source, run, issue, token, site, host)
         val last <- dest.kind != (Ungrouped:ExpressionKind) && admits_tail(site) && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {
             case dest.literal of {

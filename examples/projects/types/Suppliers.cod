@@ -1,5 +1,11 @@
 visit(items) where [Item] (item) => { observe(item) }:void
+prepare(items) where [Item]; where[i] <- value
+
+proc symbol @visit(items:Item) -> void ∀[Item];
 
 proc fetch() -> T {{
+    'unless (opt "quiet") {' behave @visit(items) where [Item] '}'
     return build() where [T] () => {{ return item }}
 }}
+
+finish(items) where [Item]

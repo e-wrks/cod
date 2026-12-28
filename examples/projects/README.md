@@ -2041,9 +2041,9 @@ leave that decision unchanged. After a file path, `perform` can still
 be a selector before an ordinary symbol call. A path before
 `behave @quote()` still takes the defaults. Either word can finish an
 alias. End a request with a semicolon to force a separate invocation.
-Standalone `behave` admits a labeled call clause and a positional
-`where [T]` before a [supplier with a written arrow](#keep-each-clause-on-its-call).
-It still refuses a positional `where [T]` at statement end.
+Standalone `behave` admits a labeled call clause. It also keeps a
+positional `where [T]` before a [supplier with a written arrow or
+the statement terminator](#keep-each-clause-on-its-call).
 
 At rank 1899, `a ⊗ perform @quote(x)` calls the symbol on the right.
 At 1900 or 1901, the infix would take the symbol away from the
@@ -5327,6 +5327,14 @@ supplier with a full body. The written `=>` rules out an independent
 indexed destination, even across line breaks. The same decision
 applies to a written `where` inside a CodeBlock. See CoD v0.8.8
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
+
+The same project keeps `where [Item]` on `prepare(items)` before
+the semicolon. The next statement writes through the independent
+destination `where[i]`. Inside `fetch`, the adjacent `'}` closes the
+CodeBlock after `behave @visit(items) where [Item]`. An ordinary
+group closes with `}`. At module level, the last clause belongs to
+`finish(items)` even with trivia before EOF. In each case the reader
+leaves the terminator for the enclosing rule.
 
 Line breaks have the same effect as spaces under CoD v0.8.8
 [delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#delimiters-and-literals).
