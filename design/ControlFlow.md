@@ -43,6 +43,30 @@ At compile time determine the [typed symbol bindings](https://github.com/e-wrks/
 
 Before 2.0, [check incoming requirements family-wide](https://github.com/e-wrks/cod-lang/blob/main/design/SymbolicDynamicScope.md#family-wide-effect-requirements-before-20). Discharge supplies at each use on its own path. Union outstanding reads, touches and called-family requirements across the visible methods in that interpretation. Even a known dictionary call can require `@audit` if an inventory method in its family needs it. Check compiled entries including module initialization against the completed requirements. A [single-braced `here` callback](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Calls.md#effect-installations-in-here-callbacks) cannot install effects directly.
 
+### Borrow the actor's live bindings
+
+An installation of `@y` must leave an edit to `@x` visible, including
+on departure. Passing all bindings by value to each helper loses a
+write to a slot. Saving the whole table on entry to the installing
+scope loses the same write on restoration. A test editing only a
+writer's borrowed target would miss both errors.
+
+Under [CoD v0.8.9, Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#installing-a-declared-symbol),
+use one live table per actor. Borrow it across ordinary calls, actions,
+writers and synchronous callback invocations that carry dynamic context.
+Keep this choice separate from the incoming requirements above. Save
+only the affected bindings at installation or handler capture and
+replay. Prepare under the preceding installation, publish on success,
+run each scope's cleanup with its own supplies, then restore in reverse
+order before releasing storage. Determine an outward return destination
+before restoring its binding.
+
+The [seed's calling convention](LeanSeed.md#share-dynamic-context)
+implements the live table for its synchronous entry. A host thread alone
+cannot identify the right table at a foreign re-entry. Actor launch,
+scheduling and the production mechanism for locating the table remain
+open.
+
 ## Tail transfer
 
 For [explicit tail transfer](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/ResultsAndCleanup.md#explicit-tail-transfer), prepare the call once. Run the departing scope's cleanup and restore bindings. Enter the prepared call only if the transfer survives. Its receiver and loans must remain valid.

@@ -127,19 +127,30 @@ private def location (site : Site) : String :=
   let escaped := ((site.describe.replace "\\" "\\\\").replace "\"" "\\\"").replace "?" "\\?"
   (escaped.replace "\n" "\\n").replace "\r" "\\r"
 
-private def leave (pending : Bool) (status : String) : String :=
-  if pending then s!"\{ status = {status}; goto drain; }" else s!"return finish(&frame, {status});"
+-- Statically known saves on this path. A catch leaves only intervening
+-- scopes. A callable's own installations remain live through its defer.
+private structure Exits where
+  depth : Nat := 0
+  restore : String := ""
+  caught : String := ""
+  drain : Bool := false
 
-private def failed (pending : Bool) := leave pending "(Departure){.failed = true}"
+private def leave (path : Exits) (status : String) : String :=
+  -- Read an installed return site before restoring its predecessor.
+  if path.drain then s!"\{ status = {status}; {path.restore}goto drain; }"
+  else if path.restore.isEmpty then s!"return finish(&frame, {status});"
+  else s!"\{ Departure leaving = {status}; {path.restore}return finish(&frame, leaving); }"
 
-private def checked (pending : Bool) (call : String) : String :=
+private def failed (pending : Exits) := leave pending "(Departure){.failed = true}"
+
+private def checked (pending : Exits) (call : String) : String :=
   s!"\{ Departure d = {call}; if (d.failed || d.target) {leave pending "d"} }\n"
 
-private def failure (pending : Bool) (test : String) (site : Site) (msg : String) : String :=
+private def failure (pending : Exits) (test : String) (site : Site) (msg : String) : String :=
   s!"if ({test}) \{\n    fputs(\"{location site}: {msg}\\n\", stderr);\n" ++
   s!"    {failed pending}\n}\n"
 
-private def binary (pending : Bool) (i : Nat) (site : Site) (op : Operator) (a b : Value) : String :=
+private def binary (pending : Exits) (i : Nat) (site : Site) (op : Operator) (a b : Value) : String :=
   -- C diagnoses a literal zero divisor even in an unreachable branch.
   -- Keep literal operands in typed locals for guards and the operation.
   let prepare := fun (v : Value) (name : String) =>
@@ -217,7 +228,7 @@ private def checkProductSlot (offset : String) (id : Link) (members : List Produ
 private def pointer (source : Option StoredRef) : String :=
   (source.map fun r => operand r.operand).getD "(Ref){0}"
 
-private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Signature) (args : List Argument)
+private def invoke (spec : Specialization) (pending : Exits) (id : Nat) (sig : Signature) (args : List Argument)
     (destination : Option Backing) (handler : IOExit) : String :=
   let scalar := readValue spec
   let n := sig.link.index
@@ -284,7 +295,7 @@ private def invoke (spec : Specialization) (pending : Bool) (id : Nat) (sig : Si
   let call := s!"call{n}({String.intercalate ", " actuals})"
   let route := match handler with
     | .propagate => ""
-    | .caught id => s!"if (d.io_error && !d.target) \{ release_to(&frame, owners{id}); goto caught{id}; } "
+    | .caught id => s!"if (d.io_error && !d.target) \{ {pending.caught}release_to(&frame, owners{id}); goto caught{id}; } "
     | .supplier => "if (d.io_error && !d.target) d.target = self->supplier; "
   let exit := if sig.single matches some .bottom then leave pending "d"
     else s!"if (d.failed || d.target) {leave pending "d"}"
@@ -316,12 +327,41 @@ private def nativeAdapter (name : String) (bytes : Option Bool) (result : Native
   s!"NativeStatus status = cod_native_{name}(p0{input}{arg});\n" ++
   "if (status.code != COD_NATIVE_OK) return finish(&frame, native_failure(status));\n" ++ deliver
 
-private partial def steps (spec : Specialization) (ops : Array Step) (pending := false) : String := Id.run do
-  let steps := @steps spec
+private def installedSlot : Step → Option Link
+  | .installRecord sym _ | .installExit sym _ => some sym
+  | .install writer .. => some writer.link
+  | _ => none
+
+private partial def steps (spec : Specialization) (ops : Array Step) (path : Exits := {})
+    (deferred : Option (Array Step) := none) : String := Id.run do
+  let steps := fun body exits => steps spec body exits none
   let scalar := readValue spec
   let cType := concrete spec
+  let mut declarations := ""
   let mut code := ""
+  let mut restore := ""
+  let mut depth := path.depth
   for op in ops do
+    -- Save at publication, after preparation. Keep the complete row,
+    -- including any owner-relative references, in this lexical C block.
+    if let some sym := installedSlot op then
+      let slot := s!"active->s{sym.index}"
+      let saved := s!"saved{depth}"
+      let decl := s!"unsigned char {saved}[sizeof {slot}];\n"
+      let save := s!"memcpy({saved}, &{slot}, sizeof {saved});\n"
+      let undo := s!"memcpy(&{slot}, {saved}, sizeof {saved}); "
+      if deferred.isSome then
+        -- An earlier departure can enter the shared drain before this site.
+        declarations := declarations ++ decl ++ s!"bool installed{depth} = false;\n"
+        code := code ++ save ++ s!"installed{depth} = true;\n"
+        restore := s!"if (installed{depth}) \{ {undo}} " ++ restore
+      else
+        code := code ++ decl ++ save
+        restore := undo ++ restore
+      depth := depth + 1
+    let pending := if deferred.isSome then { path with depth, drain := true } else
+      { path with depth, restore := restore ++ path.restore, caught := restore ++ path.caught }
+    let success := pending.restore ++ success
     code := code ++ match op with
       | .acquire i name =>
         s!"extern NativeStatus cod_new_{name}(void **);\nextern void cod_dispose_{name}(void *);\n" ++
@@ -334,7 +374,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
         -- The initializer of a region return can raise before delivery.
         -- Its controller lives in the try block, unlike earlier receipts.
         s!"Frame *const owners{id} = frame.owned;\n" ++
-        "{\n" ++ indent (steps body pending) ++ s!"    goto done{id};\n}\ncaught{id}: \{\n" ++
+        "{\n" ++ indent (steps body { pending with caught := "" }) ++ s!"    goto done{id};\n}\ncaught{id}: \{\n" ++
         indent (steps handler pending) ++ s!"}\ndone{id}: ;\n"
       | .readAction i base delta =>
         let src := s!"{operand base.operand}, {fieldOffset base delta}"
@@ -394,7 +434,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .receiveRegion i region =>
         s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
       | .registerDrain => "registered = true;\n"
-      | .finish => if pending then "goto drain;\n" else success
+      | .finish => if pending.drain then pending.restore ++ "goto drain;\n" else success
       | .deliverPointer src => s!"*out = {pointer src};\n" ++ success
       | .deliverRef ref => s!"*out = {operand ref.operand};\n" ++ success
       | .outwardVoid => leave pending "(Departure){.target = self->supplier}" ++ "\n"
@@ -495,30 +535,23 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .branch cond yes no =>
         s!"if ({scalar cond}) \{\n" ++ indent (steps yes pending) ++ "}" ++
           (if no.isEmpty then "" else " else {\n" ++ indent (steps no pending) ++ "}") ++ "\n"
-      | .scope body =>
-        let code := steps body pending
-        if body.any (· matches .install .. | .installRecord .. | .installExit ..) then
-          -- A nested scope works on its own binding values. Even a jump
-          -- to the enclosing drain sees the enclosing scope's bindings.
-          "{\n    Bindings prior = active;\n    {\n        Bindings active = prior;\n        (void)active;\n" ++
-          indent (indent code) ++ "    }\n}\n"
-        else "{\n" ++ indent code ++ "}\n"
-      | .readComponent i sym index => s!"Ref v{i} = active.s{sym.index}[{index}];\n(void)v{i};\n"
+      | .scope body => "{\n" ++ indent (steps body pending) ++ "}\n"
+      | .readComponent i sym index => s!"Ref v{i} = active->s{sym.index}[{index}];\n(void)v{i};\n"
       | .installRecord sym fields =>
-        String.join (fields.zipIdx.map fun (l, i) => s!"active.s{sym.index}[{i}] = {operand l.operand};\n")
+        String.join (fields.zipIdx.map fun (l, i) => s!"active->s{sym.index}[{i}] = {operand l.operand};\n")
       | .installExit sym v =>
-        s!"frame.delivery = (Delivery)\{.kind = BOOL_RESULT, .flag = out};\nactive.s{sym.index} = (ReturnSite)\{&frame, {v}};\n"
+        s!"frame.delivery = (Delivery)\{.kind = BOOL_RESULT, .flag = out};\nactive->s{sym.index} = (ReturnSite)\{&frame, {v}};\n"
       | .exit sym =>
-        let target := s!"active.s{sym.index}"
+        let target := s!"active->s{sym.index}"
         leave pending s!"(Departure)\{.target = {target}.frame, .value = {target}.value}" ++ "\n"
       | .install writer loan targets =>
-        let dest := s!"active.s{writer.link.index}"
+        let dest := s!"active->s{writer.link.index}"
         let methods := targets.map fun (required, target) =>
           let entry := if target.kind == .function then "adapt" else "call"
           s!"{dest}.m{required.index} = {entry}{target.link.index};\n"
         s!"{dest}.receiver = {operand loan.operand};\n" ++ String.join methods
       | .write writer method input =>
-        let dest := s!"active.s{writer.link.index}"
+        let dest := s!"active->s{writer.link.index}"
         let args := s!"active, {dest}.receiver, {operand input.operand}"
         checked pending s!"{dest}.m{method.link.index}({args})"
       | .range i lo hi body =>
@@ -544,7 +577,12 @@ private partial def steps (spec : Specialization) (ops : Array Step) (pending :=
       | .invoke i sig args dest handler => invoke spec pending i sig args dest handler
       | .print v =>
         s!"if (printf(\"%\" PRIu64 \"\\n\", {scalar v}) < 0) {failed pending}\n"
-  return code
+  if let some body := deferred then
+    let drain := steps body { depth, restore }
+    return declarations ++ "bool registered = false;\nDeparture status = {0};\n" ++ code ++
+      "goto drain;\ndrain:\nif (registered) {\n" ++ indent drain ++ "}\n" ++
+      restore ++ "return finish(&frame, status);\n"
+  return code ++ (if restore.isEmpty then "" else restore ++ "\n")
 
 private def borrowedView (writable : Bool) : String :=
   if writable then "void *" else "const void *"
@@ -564,7 +602,7 @@ private def header (spec : Specialization) (sig : Signature) : String :=
     | .pointer .. | .borrow .. => s!"Ref p{i}"
     | .predicate input => s!"Departure (*p{i})({cType input}, bool *)"
   let n := sig.link.index
-  let params := if carriesBindings sig then "Bindings active" :: params else params
+  let params := if carriesBindings sig then "Bindings *active" :: params else params
   let params := if sig.needsBacking then params ++ ["Frame *destination"] else params
   let params := match spec, resultType sig with
     | some ⟨_, link⟩, _ => params ++ [s!"product{link.index} *out"]
@@ -597,7 +635,7 @@ private def prototype (sig : Signature) : String :=
   let decl := if fields.isEmpty then "" else
     "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
   let adapter := if sig.kind == .function && sig.pieceType.isSome then
-      s!"static inline Departure adapt{sig.link.index}(Bindings b, Ref dest, Ref piece) \{\n" ++
+      s!"static inline Departure adapt{sig.link.index}(Bindings *b, Ref dest, Ref piece) \{\n" ++
       s!"    (void)b;\n    return call{sig.link.index}(dest, piece);\n" ++ "}\n"
     else ""
   -- Only the synchronous view pointer is erased at this boundary.
@@ -624,7 +662,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
         ("    bool *out = result.flag;\n    frame.delivery = (Delivery){.kind = BOOL_RESULT, .flag = out};\n", "")
       | some (.borrow ..) => ("    Ref *out = result.loan;\n    (void)out;\n", "")
       | none => ("", indent success)
-    s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings active, HereOutput result) \{\n" ++
+    s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings *active, HereOutput result) \{\n" ++
     "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active; (void)result;\n" ++ destination ++ indent (String.join params ++ steps spec body.steps) ++
     tail ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (param, i) =>
@@ -634,10 +672,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
     | none =>
       indent (steps spec fn.steps) ++ result ++
       (if fn.signature.single.isSome then "" else indent success)
-    | some drain =>
-      "    bool registered = false;\n    Departure status = {0};\n" ++
-      indent (steps spec fn.steps true) ++ "    goto drain;\ndrain:\n    if (registered) {\n" ++
-      indent (indent (steps spec drain)) ++ "    }\n    return finish(&frame, status);\n"
+    | some drain => indent (steps spec fn.steps {} (some drain))
   -- A bottom call may be the only exit, leaving the normal result unused.
   let receipt := if (resultType fn.signature).isSome then "    (void)out;\n" else ""
   let destination := if fn.observers.isEmpty then "" else match spec, fn.signature.single with
@@ -648,9 +683,10 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
     | _, none => if fn.signature.fields.isEmpty then "    frame.delivery.kind = VOID_RESULT;\n" else ""
     | _, _ => ""
   let context := if carriesBindings fn.signature then "    (void)active;\n"
-    -- With no incoming here parameter a function can only supply its own
-    -- function-authored callbacks. None has procedural permissions.
-    else if !fn.observers.isEmpty then "    Bindings active = {0};\n" else ""
+    -- Only a here parameter can bring a procedural callback into a
+    -- function. Even a wrapper around that parameter must relay active.
+    -- Without one, locally authored callbacks have no such permissions.
+    else if !fn.observers.isEmpty then "    Bindings *const active = NULL;\n" else ""
   String.join observers ++ header spec fn.signature ++ " {\n    Frame frame = {0};\n" ++
   receipt ++ destination ++ context ++ String.join params ++ run ++ "}\n\n"
 
@@ -663,7 +699,7 @@ private def bindingType (writers : List Writer) (slots : List CapSlot) : String 
     | .exit => s!"    ReturnSite s{slot.link.index};\n"
   let fields := fields ++ fixed
   "typedef struct { Frame *frame; bool value; } ReturnSite;\n" ++
-  "typedef struct Bindings Bindings;\ntypedef Departure (*Write)(Bindings, Ref, Ref);\n" ++
+  "typedef struct Bindings Bindings;\ntypedef Departure (*Write)(Bindings *, Ref, Ref);\n" ++
   "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
 
 private def observerTypes := r#"
@@ -703,7 +739,7 @@ typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef union { bool *flag; Ref *loan; } HereOutput;
 typedef struct Observer Observer;
 struct Observer {
-    Departure (*call)(const Observer *, const HereInput *, Bindings, HereOutput);
+    Departure (*call)(const Observer *, const HereInput *, Bindings *, HereOutput);
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;
@@ -746,7 +782,7 @@ private def dispatcher (product : Option Link) : String :=
   let (name, output) := match product with
     | none => ("run_action", "uint64_t")
     | some id => (s!"run_p{id.index}", s!"product{id.index}")
-  s!"static inline Departure {name}(Bindings active, Action action, uint64_t input, {output} *out)"
+  s!"static inline Departure {name}(Bindings *active, Action action, uint64_t input, {output} *out)"
 
 -- Select by the common target tag. Each case has its own typed loads,
 -- calls and departure routing, established at the original selection.
@@ -802,7 +838,7 @@ def program (p : Program) : String :=
   dispatchActions p.actions none ++ String.join (dispatch.map fun id => dispatchActions p.actions (some id)) ++
   String.join (p.definitions.map (definition none)) ++
   String.join (extra.map fun (spec, fn) => definition spec fn) ++
-  "static Departure start(void) {\n    Frame frame = {0};\n    Bindings active = {0};\n    (void)active;\n" ++ indent (steps none p.entry) ++
+  "static Departure start(void) {\n    Frame frame = {0};\n    Bindings actor = {0};\n    Bindings *const active = &actor;\n    (void)active;\n" ++ indent (steps none p.entry) ++
   indent success ++ "}\n\n" ++
   "int main(void) {\n    Departure d = start();\n" ++
   "    return d.failed || d.target || fflush(stdout) != 0 ? EXIT_FAILURE : EXIT_SUCCESS;\n}\n"

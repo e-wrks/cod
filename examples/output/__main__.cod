@@ -1,4 +1,4 @@
-using "./Relay.cod" forwarded
+using "./Relay.cod" { forwarded, cleanup }
 using "./Message.cod" message
 symbol from "std:io" @print
 
@@ -6,3 +6,4 @@ symbol from "std:io" @print
 behave @print(outer)
 behave @print(inner)
 behave @print(forwarded())
+cleanup()
