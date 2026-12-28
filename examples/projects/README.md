@@ -2041,8 +2041,9 @@ leave that decision unchanged. After a file path, `perform` can still
 be a selector before an ordinary symbol call. A path before
 `behave @quote()` still takes the defaults. Either word can finish an
 alias. End a request with a semicolon to force a separate invocation.
-The existing standalone `behave` path admits a labeled call clause
-but still refuses a positional `where [T]` at statement end.
+Standalone `behave` admits a labeled call clause and a positional
+`where [T]` before a [supplier with a written arrow](#keep-each-clause-on-its-call).
+It still refuses a positional `where [T]` at statement end.
 
 At rank 1899, `a ⊗ perform @quote(x)` calls the symbol on the right.
 At 1900 or 1901, the infix would take the symbol away from the
@@ -5297,12 +5298,6 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   the name `where`. The direct result in the second case ends at
   the bracket in `next() where [T]`. The following `forall | ok`
   starts a guarded arm without a separator.
-
-Under CoD v0.8.8 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#case-heads-and-control),
-a bare name can start the next arm. A parenthesized head can still
-look like another invocation. In `A -> g() (where) -> h()` the reader
-takes `(where)` as arguments and stops at the arrow. The same happens
-after a call clause. A separator before `(where)` preserves the arm.
 * In `build() where [N] { val total:UInt64 <- count } := inspect()`,
   the brace cannot continue an indexed destination. The call ends at
   `]` and a separate statement receives `count`. Without `:=` the
@@ -5317,6 +5312,21 @@ after a call clause. A separator before `(where)` preserves the arm.
   the final value with another statement following it. The same
   distinction applies at module level, in a full scope and in a
   CodeBlock. A call spelled `case(x)` supplies no such evidence.
+
+Under CoD v0.8.8 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#case-heads-and-control),
+a bare name can start the next arm. A parenthesized head can still
+look like another invocation. In `A -> g() (where) -> h()` the reader
+takes `(where)` as arguments and stops at the arrow. The same happens
+after a call clause. A separator before `(where)` preserves the arm.
+
+In [Suppliers.cod](types/Suppliers.cod), the module statement gives
+`visit(items)` both `where [Item]` and `(item) => { observe(item) }`.
+The trailing `:void` discards the result of the whole call. The return
+in the full scope of `fetch` gives `build()` a clause and a niladic
+supplier with a full body. The written `=>` rules out an independent
+indexed destination, even across line breaks. The same decision
+applies to a written `where` inside a CodeBlock. See CoD v0.8.8
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
 
 Line breaks have the same effect as spaces under CoD v0.8.8
 [delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#delimiters-and-literals).

@@ -1,0 +1,5 @@
+visit(items) where [Item] (item) => { observe(item) }:void
+
+proc fetch() -> T {{
+    return build() where [T] () => {{ return item }}
+}}
