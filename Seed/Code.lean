@@ -595,6 +595,21 @@ def recordArgument (find : String → Option Fact) (arg : Token) : Except String
     return row.link
   | _ => throw (arg.error "expected a record type argument")
 
+-- A product selected as UInt64 remains a product. Only an unbound
+-- spelling falls back to the intrinsic scalar.
+def resolveScalar? (find : String → Option Fact) (t : Token) : Option ValueType :=
+  match find t.text with
+  | some (.type .word _) => some .word
+  | some (.type (.brand id) _) => some (.brand id)
+  | some (.type (.enumeration id _) _) => some (.enumeration id)
+  | some _ => none
+  | none => match t.text with
+    | "UInt64" => some .word
+    | "UInt8" => some .byte
+    | "Rune" => some .rune
+    | "bool" => some .boolean
+    | _ => none
+
 /-- A declared type can itself be named String. Intrinsic text is the
     fallback only when ordinary lookup supplied no binding. -/
 def concreteType (find : String → Option Fact) (name : Token) : Except String (Layout × TypeView) := do

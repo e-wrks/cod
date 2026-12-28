@@ -113,20 +113,7 @@ private def applyView (types : Bindings) (owners : List Token) (t : Token) (args
     return (name, .fixed { target with owner := role.text })
   return { shape with components }
 
--- A product selected as UInt64 remains a product. Only an unbound
--- spelling falls back to the intrinsic scalar.
-private def scalarType? (types : Bindings) (t : Token) : Option ValueType :=
-  match types.lookup t.text with
-  | some (.type .word _) => some .word
-  | some (.type (.brand id) _) => some (.brand id)
-  | some (.type (.enumeration id _) _) => some (.enumeration id)
-  | some _ => none
-  | none => match t.text with
-    | "UInt64" => some .word
-    | "UInt8" => some .byte
-    | "Rune" => some .rune
-    | "bool" => some .boolean
-    | _ => none
+private def scalarType? (types : Bindings) := resolveScalar? (fun key => types.lookup key)
 
 private def bitsResult (types : Bindings) (t : Token) (byValue : Bool) : Except String (Single String) := do
   if let some k := scalarType? types t then return .bits k

@@ -2499,16 +2499,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
       env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
-    | .makeWord n ty init =>
-      let id ← fresh fun i => .record i ty.site .here (.fixed 8)
-      let slot := Slot.managed id .frame (.word none true)
-      emit (.assign slot (← transferValue view env init .word))
-      env ← bind env n (.slot .word slot)
-    | .makeBool n ty init =>
-      let id ← fresh fun i => .record i ty.site .here (.fixed 1)
-      let slot := Slot.managed id .frame (.boolean true)
-      emit (.assign slot (← transferValue view env init .boolean))
-      env ← bind env n (.slot .boolean slot)
+    | .makeScalar n ty init =>
+      let (kind, width) ← match resolveScalar? (lookup view) ty with
+        | some .word => pure (LentSlot.word none true, 8)
+        | some .boolean => pure (.boolean true, 1)
+        | _ => throw (ty.error "expected the builtin UInt64 word or bool for a scalar initializer")
+      let id ← fresh fun i => .record i ty.site .here (.fixed width)
+      let slot := Slot.managed id .frame kind
+      emit (.assign slot (← transferValue view env init kind.valueType))
+      env ← bind env n (.slot kind.valueType slot)
     | .makeByCtor n ty args placement =>
       env ← bind env n (.loan (← makeByCtor view env ty args placement))
     | .bindAction n placement source =>
