@@ -2946,6 +2946,13 @@ proc operator_calls() -> void {
     try { observe("adapter", "Reported.cod", "bundled", true, "", reported.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(reported.root, 1, 0, 1, "copy_and_emit init val var out:String in D input:const String in S -> void owner D const owner S\n{\nbinary (out<+>input)\ncall emit(out)\n}\n")
+    own region unfinished:SyntaxTree <- new_tree(32)
+    try {
+        observe("adapter", "Unfinished.cod", "bundled", false,
+            "Unfinished.cod:6:13: error\n      out <+> ;\n  unexpected \";\"\n  expected label \"operand\"\nUnfinished.cod:8:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", unfinished.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(unfinished.root, 1, 0, 1,
+        "copy_and_emit init val var out:String in D input:const String in S -> void owner D const owner S\n{\nbinary (out<+><operand>)\ncall emit(out)\nval later ?\n}\n")
     own region renamed:SyntaxTree <- new_tree(32)
     try { observe("clients", "MemberAliases.cod", "bundled", true, "", renamed.root) }
     catch (failure:const IOException) { assert false }

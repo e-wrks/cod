@@ -169,6 +169,10 @@ proc copy_and_emit(init val var out:String in D, input:const String in S) -> voi
     emit(out)
 }
 COD
+sed 's/out <+> input;/out <+> ;/
+     /emit(out)/a\
+    val later <- ;
+' "$work/adapter/Reported.cod" > "$work/adapter/Unfinished.cod"
 cat > "$work/adapter/PathText.cod" <<'COD'
 import "./Published.cod";
 data PathText { const ref spelling:String }

@@ -3748,6 +3748,14 @@ and [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.
 the selected alias groups right at 100. The original transfer spelling
 keeps its fixed rank even in a world without this selection.
 
+In `Unfinished.cod`, removing the source at `out <+> ;` leaves an
+operand gap at the semicolon. The [read](Read.cod) still reports the
+broken initializer after `emit(out)`. After the run, the visitor sees
+the operator with its missing right operand, the complete call and the
+initializer gap in order. A missing source after the separate statement
+marker in `out <- ;` keeps its [own role](#keep-a-transfer-after-a-missing-source).
+See CoD v0.11.0 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
+
 This slice also covers direct selection of `(<-)`, a separate publication
 mark and the braced throw without a cause. Other exception operands,
 checking and overload resolution for transfer remain open. [Graph policy declarations](#retain-a-borrowed-region-field) have separate

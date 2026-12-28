@@ -1485,7 +1485,15 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     }
     if (chain.edge == (Destination:Edge)) {
         if (spells(source, token, "<-")) { chain.split = statement }
-        else { if (!transfer_marker(source, token)) { chain.edge <- Standalone:Edge } }
+        if (!transfer_marker(source, token)) {
+            # A missing operand has its own finding. Group the written
+            # operators without requiring a completed statement form.
+            chain.edge <- case last_operand(chain) of {
+                null -> Standalone:Edge;
+                ref last:const Expression in N ->
+                    if (last.kind == (MissingOperand:ExpressionKind)) { Free:Edge } else { Standalone:Edge }
+            }
+        }
     }
     return result
 }
@@ -1511,7 +1519,12 @@ func ends_statement(site:StatementSite, source:const SourceBytes in I, token:con
 
 func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (admits_tail(edge)) return final_item(source, token)
+    # Once a prefix or infix needs an operand, a statement separator
+    # belongs to the block even before another statement.
+    if (edge == (Destination:Edge)) return spells(source, token, ";")
+    if (admits_tail(edge) || edge == (GroupDestination:Edge)) {
+        return ends_statement(GroupItem:StatementSite, source, token)
+    }
     if (edge == (ControlTest:Edge)) return spells(source, token, ")")
     if (edge == (DefaultExpression:Edge)) return spells(source, token, "}")
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
