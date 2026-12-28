@@ -2098,8 +2098,8 @@ proc suppliers() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { read("types", "Suppliers.cod", tree.root) } catch (failure:const IOException) { assert false }
     executable_prefix(tree.root,
-        "discard visit(items) where [Item] (item)=> group { observe(item) }:void\n", 0, true)
-    results(tree.root, "fetch -> T\n{{\nreturn build() where [T] ()=> full {{ return item }}\n}}\n")
+        "discard visit(items) where [Item] (item)=> group { observe(item) }:void\ncall prepare(items) where [Item]\nwhere[i]<-value\ncall finish(items) where [Item]\n", 0, true)
+    results(tree.root, "proc symbol @visit items:Item -> void Item\nproc;\nfetch -> T\n{{\n'unless \"quiet\" {'\nbehave @visit(items) where [Item]\n'}'\nreturn build() where [T] ()=> full {{ return item }}\n}}\n")
 }
 
 proc misplaced_clause() -> void {
