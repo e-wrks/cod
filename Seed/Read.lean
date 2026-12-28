@@ -1463,13 +1463,13 @@ private def namedReceiver (c : Cursor) : Bool := Id.run do
 
 -- Before a colon, even ref, ptr and const are field names.
 private def storedField : Parser (Token × FieldMode) := do
-  let first ← name
+  let first ← identifier
   if ← accept ":" then return (first, .bits)
   let fixed := first.text == "const"
   let marker ← if fixed then name else pure first
   unless marker.text == "ref" || marker.text == "ptr" do
     throw (marker.error "expected ref or ptr")
-  let label ← name
+  let label ← identifier
   expect ":"
   let readonly ← accept "const"
   return (label, .edge { fixed, nullable := marker.text == "ptr", writable := !readonly })
@@ -1636,7 +1636,11 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     expect "="
     return .synonym n (← typeName) (← typeArguments)
   if ← accept "data" then
-    let n ← familyName
+    let n ← if (← peek).text == "(" then do
+        let op ← operatorName
+        unless (← peek).text == "[" do throw ((← peek).error "expected a type parameter list")
+        pure op
+      else typeName
     if (← peek).text == "[" then
       let args ← ahead ["]"]
       if args.any (fun t => ["(","val","ref","proc","func"].contains t) then return ← templateData n
@@ -1689,7 +1693,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       if parameters.isEmpty && !args.isEmpty then throw (ty.error "unsupported applied field")
       return (label, mode, ty, args)
     if !parameters.isEmpty then return .schema n parameters fields
-    return .record n parent (fields.map fun (label, mode, ty, _) => (label, mode, ty))
+    return .record n parent role.isSome (fields.map fun (label, mode, ty, _) => (label, mode, ty))
   if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")
 

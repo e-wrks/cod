@@ -322,7 +322,8 @@ inductive Item where
   | brand (name : Token)
   | enumeration (name : Token) (members : List Token)
   | region (name : Token) (roots : List (Token × FieldMode × Token))
-  | record (name : Token) (parent : Option Token) (fields : List (Token × FieldMode × Token))
+  | record (name : Token) (parent : Option Token) (ownerParameterized : Bool)
+      (fields : List (Token × FieldMode × Token))
 
 structure Declaration where
   published : Bool
