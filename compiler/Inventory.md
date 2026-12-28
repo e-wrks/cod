@@ -211,6 +211,14 @@ production owns both delimiters, its draft and any missing node.
   terminal and one trailing comma after a
   member adds no entry under CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
+[Action.cod](grammar/signatures/actions/Action.cod) defines
+`action_contract` and its private input reader. Parser selects the
+contract through [actions](grammar/signatures/actions/__modu__.cod)
+at a formal, field or operation result. Both select the same `ClauseSite`
+from types. The local probe for a bracket after `action` leaves a bare
+name available as an input. Nested input and output signatures receive
+their respective sites and share the current reader.
+
 The [action input list](../design/GrammarRules.md#an-action-signature)
 uses `Reader.commas` with the whole token `->` as its closer. The list
 leaves the arrow for the signature. Under CoD v0.8.8
@@ -230,8 +238,9 @@ Missing arrows and missing `in` still stop the rule.
 
 The binder and type argument rules use their `site` parameters directly
 inside the list callback. The [seed](../Seed/Select.lean) preserves the enum
-type when capturing these immutable values. The grammar still passes the
-source, session and lookahead explicitly.
+type when capturing these immutable values. The binder element receives
+the source, session, diagnostic and token explicitly. Type arguments and
+action inputs borrow them through the reader.
 
 ## Read a dot or a numeral
 

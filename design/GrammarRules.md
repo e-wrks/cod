@@ -904,8 +904,11 @@ the longer operator.
 fresh result of `current_reader`. The action formal, field and operation
 result already have a current token, so they call `current_reader`
 directly. This preserves the token and pcl outcome on entry. Nested
-inputs and results borrow the same reader. The production pair remains
-in [Parser](../compiler/Parser.cod). An action input passes its reader
+inputs and results borrow the same reader. [Parser](../compiler/Parser.cod)
+selects only `action_contract` from the [actions entry](../compiler/grammar/signatures/actions/__modu__.cod).
+[Action.cod](../compiler/grammar/signatures/actions/Action.cod) keeps the
+recursive pair, the scratch probe for `action [` and the input list
+together. An action input passes its reader
 to [named_type](../compiler/grammar/targets/Targets.cod) through the
 [targets entry](../compiler/grammar/targets/__modu__.cod).
 [Summaries](../compiler/grammar/types/Summaries.cod) now reads the
