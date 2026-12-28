@@ -515,8 +515,8 @@ in_roots("writers", "AdjustKind.cod", "bundled", false,
     "AdjustKind.cod:3:13: error\n  export proc @step\n  unexpected \"@step\"\n  expected label \"variable symbol publication for @step from Adjust.cod @adjust\"\n")
 installed_output(
     "UInt64<:DisplayRenderable;String<:DisplayRenderable;UInt64<:DiagnosticRenderable;String<:DiagnosticRenderable;\nexport ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nconst (DisplayRenderable).emitStr -> void\n;\nconst (DiagnosticRenderable).emitRepr -> void\n;\nwrite_display\nemit_digit\nwrite_display\nwrite_diagnostic\nemit_escape\nemit_text_span\nwrite_diagnostic\nconst (UInt64).emitStr -> void\nconst (UInt64).emitRepr -> void\nemitStr\nemitRepr\n")
-installed_client("writers", "output/Relay.cod", 4, 1, 2,
-    "relay here body()->void -> void\nduring here body()->void log:StringBuilder in L -> void owner L\n{\neffect @sout = log\ncall relay(body)\n}\nforward here body()->void log:StringBuilder in L -> void owner L\nforwarded\n")
+installed_client("writers", "output/Relay.cod", 7, 2, 3,
+    "relay here body()->void -> void\nwrapped here body()->void -> void\nduring here body()->void log:StringBuilder in L -> void owner L\n{\neffect @sout = log\ncall wrapped(body)\n}\nforward here body()->void log:StringBuilder in L -> void owner L\nforwarded\nwrite\ncleanup\n")
 in_roots("writers", "Stream.cod", "bundled", true, "")
 const ref stream = make StringBuilder()
 stream.append("byte_limit issue:Diagnostic in P past:ByteOffset subject:const String in T maximum:UInt64 -> void owner P const owner T\n{\n")
