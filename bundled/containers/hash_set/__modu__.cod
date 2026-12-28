@@ -1,10 +1,10 @@
 using "cod/lang" Reuse;
 using "containers/interfaces" Hashable;
 using "cod/operators/Vocabulary.cod" Eq;
-using "./../Store.cod" KeyedStore;
+using "containers/Store.cod" KeyedStore;
 export KeyedStore;
 using "containers/interfaces" set;
-using "./../HashIndex.cod" {
+using "containers/HashIndex.cod" {
     Entry, HashIndex, index_length, lookup_index, update_index, remove_index, first_readonly_entry, next_readonly_entry,
 };
 

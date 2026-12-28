@@ -1,7 +1,7 @@
 """Store immutable key spellings in insertion order with a reusable bucket index."""
 default {}
 
-using "./interfaces" { String, Hashable };
+using "containers/interfaces" { String, Hashable };
 using "cod/operators" { (==), (%), (+), (*), (>=), (/), (<), (-) };
 using "cod/operators/Vocabulary.cod" Eq;
 using "std:text-storage" { utf8_size, utf8_byte };
