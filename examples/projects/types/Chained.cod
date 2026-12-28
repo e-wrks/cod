@@ -6,5 +6,7 @@ proc(n).mark()
 func(n).mark()
 proc(n).mark(n:UInt64)
 func(n).mark(4)
+proc(n).value:void
+func(n).value <- 2
 proc (Box).mark(x:UInt64) -> void {}
 proc (Box).mark() -> void {}

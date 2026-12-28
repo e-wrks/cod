@@ -139,15 +139,16 @@ func flat_indices(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[c
     return true
 }
 
-# At module entry proc(box).mark(x) can be a call chain, even with
-# an annotated argument. Only the arrow after the matching close
-# witnesses a declaration. Leave incomplete heads to the routine reader.
-func chained_call(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+# A named selection can continue a module expression. Leave a
+# result arrow with the declaration even when the input list is
+# missing. A written opening still needs its matching close.
+func named_continuation(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
     if (!spells(source, next, ".")) return false
     scan(source, next.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    return spells(source, next, "(") && past_inputs(source, next) && !spells(source, next, "->")
+    if (spells(source, next, "(") && !past_inputs(source, next)) return false
+    return !spells(source, next, "->")
 }
 
 # A selector or alias can precede a direct call with annotated arguments.

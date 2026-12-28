@@ -5182,8 +5182,15 @@ alone cannot decide between these readings. The reader matches the
 whole list before checking for an exact `->`. With that arrow the
 [receiver declaration](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers)
 owns the parameters, result and body, including any damage there.
-An unmatched list also stays on that diagnostic path. The reader
-still takes `proc(n).field` as a declaration start.
+An unmatched list also stays on that diagnostic path.
+
+The field `value` has no argument list. The observer checks its
+[explicit discard](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+on `proc(n)` and the transfer to `func(n).value`. A bare
+`proc(n).value` still fails as a statement at the expression. An
+arrow in `proc (Box).mark -> void` preserves the missing-list error.
+The observer checks syntax, without deciding whether the transfer
+has a writable destination.
 
 See CoD v0.8.5 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#entry-and-lifetime),
 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#project-roots-and-entry-files)
