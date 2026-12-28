@@ -2877,7 +2877,21 @@ slot with a separate leading `const`. Its ordinary `region:UInt64`
 field keeps the name. The snapshot alternative and the stored field
 with an explicit container exercise the other declaration sites.
 
-These are stored borrows under CoD v0.10.0
+The [statement visitor](Results.cod) reads the body of `assemble`.
+Each `region x = pkg <- source` retains the keyword, name and binding
+marker. The transfer is the initializer. In `store`, the annotation on
+`child` preserves both the target qualifier and the container. The
+assignment `entry.tree = pkg <- source` and the initializer inside
+`make Entry` each retain `pkg <- source` as one expression. The next
+field still binds `next = null`. Reading `entry.tree` into `alias`
+has no transfer at all.
+
+CoD v0.10.0 [Source, Borrowed nested regions](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#borrowed-nested-regions)
+gives these markers right grouping. [Transfer into a borrowed region](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Transfer.md#transfer-into-a-borrowed-region)
+requires the evaluated destination mode to tell embedding from ownership
+assignment. The syntax tree leaves that decision open.
+
+See also CoD v0.10.0
 [Storage, Borrowed region fields](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Storage.md#borrowed-region-fields).
 The reader retains the container spelling. Checking containment and
 building a compacted package remain separate work.

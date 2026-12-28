@@ -1,3 +1,5 @@
+using "cod/operators" (==)
+
 region Module { number:UInt64 }
 data Entry { region tree:const Module, ptr next:Entry }
 region Package { ptr first:Entry, ptr last:Entry }
@@ -8,3 +10,33 @@ region Archive { ptr current:Edition }
 region Preview { const region tree:const Module, region:UInt64 }
 data Snapshot = Ready { region tree:const Module } | Pending {}
 data Stored[owner O] { region tree:const Module in O }
+
+proc assemble(region archive:Archive, region pkg:Package,
+    region source:const Module) -> void {
+    region x = pkg <- source
+    region y = pkg <- source
+    ref last = make Entry in pkg {
+        tree = x
+        next = null
+    }
+    ref first = make Entry in pkg {
+        tree = x
+        next = last
+    }
+    pkg.first = first
+    pkg.last = last
+    region saved = archive <- pkg
+    archive.current = make Edition in archive { package = saved }
+    assert y.number == x.number
+}
+
+proc store(region pkg:Package, region source:const Module, entry:Entry in E) -> void ∀[const owner E] {
+    region child:const Module in pkg = pkg <- source
+    entry.tree = pkg <- source
+    region alias = entry.tree
+    pkg.last = make Entry in pkg {
+        tree = pkg <- source
+        next = null
+    }
+    assert alias.number == child.number
+}

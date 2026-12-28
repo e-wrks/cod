@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1682,6 +1682,16 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             }
             if (item.kind == (OwnedHandle:StatementKind)) { out.append("own handle ") }
             if (item.kind == (OwnedRegion:StatementKind)) { out.append("own region ") }
+            case item.borrow of {
+                null -> { assert item.kind != (RegionBinding:StatementKind) };
+                ref site:const RegionBorrow in N -> {
+                    assert item.kind == (RegionBinding:StatementKind) && site.keyword.first == item.first
+                    assert site.keyword.past < variable.first && variable.past <= site.marker.first
+                    assert site.marker.past <= expr.first && expr.past <= item.past
+                    append_written(out, text, site.keyword.first, site.keyword.past)
+                    out.append(" ")
+                }
+            }
             val typed <- item.kind == (PointerBinding:StatementKind) || item.kind == (FixedPointer:StatementKind) ||
                 item.kind == (OwnedHandle:StatementKind) || item.kind == (OwnedRegion:StatementKind)
             append_written(out, text, variable.first, variable.past)
@@ -1700,7 +1710,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             case item.target of {
                 null -> { assert !typed };
                 ref ty:const TypeUse in N -> {
-                    assert typed || item.kind == (ViewBinding:StatementKind) ||
+                    assert typed || item.kind == (RegionBinding:StatementKind) || item.kind == (ViewBinding:StatementKind) ||
                         item.kind == (ValueBinding:StatementKind) || item.kind == (FixedValue:StatementKind) ||
                         item.kind == (ReferenceBinding:StatementKind) || item.kind == (FixedReference:StatementKind)
                     assert ty.past <= expr.first
@@ -1708,6 +1718,13 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                 }
             }
             if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
+            case item.borrow of {
+                null -> {};
+                ref site:const RegionBorrow in N -> {
+                    out.append(" ")
+                    append_written(out, text, site.marker.first, site.marker.past)
+                }
+            }
             out.append(" ")
         }
     }

@@ -42,6 +42,7 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
     if (spells(source, token, "val")) { kind <- ValueBinding:StatementKind }
     if (spells(source, token, "ptr")) { kind <- PointerBinding:StatementKind }
     if (spells(source, token, "ref")) { kind <- ReferenceBinding:StatementKind }
+    if (spells(source, token, "region")) { kind <- RegionBinding:StatementKind }
     if (!fixed && !raw && kind == (ValueTransfer:StatementKind)) return kind
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
@@ -56,7 +57,8 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
     }
     # Only const ref and const val statements commit before the name.
     # A const ptr needs the colon even in statement position.
-    val need_marker <- site == (BesideSelector:HeadSite) || kind == (FixedPointer:StatementKind)
+    # A region schema opens with a brace. A borrow needs : or =.
+    val need_marker <- kind == (RegionBinding:StatementKind) || site == (BesideSelector:HeadSite) || kind == (FixedPointer:StatementKind)
     if (!need_marker && fixed) return kind
     if (!identifier(source, next)) return ValueTransfer:StatementKind
     if (!need_marker) return kind
@@ -66,7 +68,7 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
     } else {
         if (spells(source, next, ":")) return kind
         if (spells(source, next, "=") &&
-            (kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind))) return kind
+            (kind == (RegionBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind))) return kind
     }
     return ValueTransfer:StatementKind
 }
