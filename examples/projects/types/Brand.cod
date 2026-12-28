@@ -1,1 +1,5 @@
 export type Cursor =: UInt64
+
+data Pair[E] { left:E, right:E }
+type Ends =: Pair[UInt64]
+type Bounds =: Pair[Pair[UInt64,],]
