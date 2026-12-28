@@ -96,8 +96,19 @@ own diagnosis. Adding an outcome must prompt the author to handle it here.
 CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
 evaluates the subject once. Statement and expression cases resolve short
 names against that enum's own member table. The statement switch uses
-the prepared scalar and the existing arm and exit handling. A guarded
-head requires a final wildcard in this subset.
+the prepared scalar and the existing arm and exit handling. An arm
+with a predicate requires a final wildcard in this subset.
+
+In the statement case in [match_word](../bundled/pcl/ByteInput.cod),
+`following(value)` decides whether a decoded scalar blocks the match.
+Removing that expression leaves a [bare bar](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#case-expressions-and-branch-local-variables).
+Every decoded scalar then enters the arm, including the space after
+`let` in the [record reader](../examples/bytes/README.md). The sum and
+enum statement reader gives this form the same unconditional operation
+as an arm with no bar. Once the predicate starts, it must be complete.
+The [production reader](../examples/projects/README.md#keep-the-byte-readers-guard-with-its-case-arm)
+also retains the written bar for source consumers. The seed's separate
+nullable and expression cases do not yet accept that punctuation.
 
 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#typed-enum-domains)
 counts canonical values for coverage. The seed accepts one to 256
