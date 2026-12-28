@@ -694,18 +694,23 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
   expect "="
   unless ← accept "make" do return .receiveRef n (← expression ops)
   let ty ← name
-  if ty.text == "bool" || ty.text == "UInt64" then
-    expect "{"
-    let value ← expression ops
-    expect "}"
-    if ty.text == "bool" then return .makeBool n ty value
-    return .makeWord n ty value
   if (← peek).text == "(" then
     let args ← ctorInputs ops
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
     return .makeByCtor n ty args owner
   let args ← typeArguments
   let owner ← if ← accept "in" then pure (some (← name)) else pure none
+  -- A field block is empty or starts with a named initialization.
+  -- A single expression in braces still needs its target checked.
+  if args.isEmpty && owner.isNone && (← peek).text == "{" then
+    let s ← get
+    let first := s.tokens[s.next+1]!
+    let field := first.isName && s.tokens[s.next+2]?.any (fun t => t.text == "<-" || t.text == "=")
+    if first.text != "}" && !field then
+      expect "{"
+      let value ← expression ops
+      expect "}"
+      return .makeScalar n ty value
   let fields ← recordFields ops
   return .makeRecord n ty args owner fields
 

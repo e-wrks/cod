@@ -398,7 +398,14 @@ With `ref row = make Packet(3, 7)`, the call
 `row.observe(change(row))` must print 9 just like the explicit
 `(const UInt64 in O)` receiver. Copying the fields while preparing
 `self` would print 3. The actual word renderers still take a word.
-The seed's special scalar `make` syntax remains a separate boundary.
+The seed also resolves the type for
+[construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).
+With those two aliases, `make UInt64(3, 7)` uses the UUID constructor
+and `make UInt64 { low <- 7 high <- 3 }` initializes the same product.
+Accepting `make UInt64 { 42 }` here would create a word in its place.
+The single expression form still works for the actual word in
+[Lengths.cod](../examples/stream/Lengths.cod) and for the Boolean in
+[Choose.cod](../examples/failures/Choose.cod).
 
 The seed currently supports one function arm on a local, nongeneric
 product with scalar fields and scalar parameters. The body
