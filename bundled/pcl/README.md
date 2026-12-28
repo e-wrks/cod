@@ -121,6 +121,20 @@ A cut inside that choice can prevent retry. A checked departure
 propagates. Only normal success delivers a target to the caller.
 Keep tentative writes local to their arm until success.
 
+## Observe registrations in the current run
+
+Within `during`, select `has_registered_diagnostics` alongside `offset`
+from [pcl/Parsing.cod](Parsing.cod). It reads whether the current session
+has any visible registrations. The answer can change from true to false
+when an [attempt restores its entry](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/libraries/Parser.md#transactional-parsing-state).
+A terminal failure alone leaves the answer false. It contributes to
+`finish_diagnostics` independently.
+
+The [nested grammar](../../examples/context/README.md#observe-the-current-history)
+keeps a registration across a child run. A grammar recording sticky
+progress can ask at a committed boundary. The answer says nothing about
+who reported a cause, so ask before adding any propagation notes.
+
 ## Recover a committed item
 
 Select `recover_committed` from [pcl/Parsing.cod](Parsing.cod) inside

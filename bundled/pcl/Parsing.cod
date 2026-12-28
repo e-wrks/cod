@@ -56,6 +56,11 @@ export proc cut() -> void {
 
 export proc offset() -> ByteOffset { return Parsing::@active.run.state.offset }
 
+# Observe the selected history. A terminal failure is a separate outcome.
+export proc has_registered_diagnostics() -> bool {
+    return Parsing::@active.run.state.registered != 0
+}
+
 # Only a rejection answers this handler. A checked exit skips the rest of
 # the child protocol. A delivered Boolean or number is the grammar's value.
 proc delivered(here parse() -> void) -> bool {

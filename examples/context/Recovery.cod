@@ -8,7 +8,7 @@ using "pcl" {
     SourceBytes, SourceLines, ByteSpan, ParseRun, ParseSession, ParseOutcome, Diagnostic,
     DiagnosticBundle, fresh_run, during, cut,
 }
-using "pcl/Parsing.cod" { item, offset, recover_committed }
+using "pcl/Parsing.cod" { item, offset, has_registered_diagnostics, recover_committed }
 
 func report(run:ParseSession in P, issue:Diagnostic in P, at:ByteOffset) -> void ∀[owner P] {
     issue.custom_failure(at, "additional finding")
@@ -51,6 +51,7 @@ proc read_item(run:ParseSession in P, issue:Diagnostic in P, prior:ByteSpan in N
         assert accept
     }}
     assert visits == 1 && run.cuts == 1 && issue.offset == 3:ByteOffset
+    assert has_registered_diagnostics()
     const ref bundle = run.finish_diagnostics(issue)
     val order <- 0:UInt64
     bundle.visit() (finding) => {{

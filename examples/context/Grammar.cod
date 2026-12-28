@@ -6,11 +6,11 @@ using "cod/operators" { (==), (+) }
 using "compiler/SourcePosition.cod" { copy_source, index_lines }
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, ParseRun, fresh_run, ParseSession, ParseOutcome,
-    Diagnostic, Expectation, ExpectedItem, Parsing, during, cut,
+    Diagnostic, Expectation, ExpectedItem, Parsing, during, cut, attempt, look_ahead,
 }
 using "pcl/Parsing.cod" {
     item, combine, choose, separated, FirstItem, token, lexeme, optional_token, initial, following, symbol, offset, space,
-    identifier, keyword, byte_count, bytes, end_line,
+    identifier, keyword, byte_count, bytes, end_line, has_registered_diagnostics,
 }
 
 proc accepted(here rule() -> void) -> bool {
@@ -178,9 +178,23 @@ proc nested(source:const SourceBytes in S, lines:const SourceLines in S,
     val mark <- 0:ByteOffset
     during(source, lines, outer, first) {{
         cut()
+        first.custom_failure(9:ByteOffset, "probe")
+        look_ahead(() => { outer.register_diagnostic(first) }, outer)
+        assert !has_registered_diagnostics()
+        attempt(() => {
+            outer.register_diagnostic(first)
+            assert has_registered_diagnostics()
+            outer.outcome <- EmptyFailure:ParseOutcome
+        }, outer)
+        assert !has_registered_diagnostics()
+        first.custom_failure(9:ByteOffset, "retained")
+        outer.register_diagnostic(first)
+        assert has_registered_diagnostics()
         during(source, lines, inner, second) {{
             mark <- grammar(inner, second)
+            assert !has_registered_diagnostics()
         }}
+        assert has_registered_diagnostics()
         assert inner.cuts == 0 && inner.state.offset == mark
         assert offset() == 0:ByteOffset && outer.cuts == 1
     }}

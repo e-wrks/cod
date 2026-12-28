@@ -65,6 +65,17 @@ deferred action independently of earlier loans. This can reject a use
 whose owner equality would require further evidence. General outward
 results, exception aggregation and handler replay remain outside this slice.
 
+## Observe the current history
+
+In [Grammar.cod](Grammar.cod), successful lookahead and a failed attempt
+each register a finding at byte 9. It is visible inside the attempt and
+gone after either rollback. The outer run then retains a report at the
+same byte. The inner run ends with a terminal failure there and no
+registrations. On return the outer registration is still visible.
+[Recovery.cod](Recovery.cod) also checks the query with a prior report
+on both success and terminal failure. See the
+[active context query](../../bundled/pcl/README.md#observe-registrations-in-the-current-run).
+
 ## Recover a committed item
 
 [Recovery.cod](Recovery.cod) keeps a prior span from a successful
