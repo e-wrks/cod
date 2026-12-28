@@ -439,6 +439,7 @@ func decide(case:bool, paid:bool, stock:bool, locked:bool) -> UInt64 {
 proc later() -> T { val x <- 1; return 42 }
 proc add_sheet() -> void {
     case tally.lookup(sheet) of {
+        _ -> { audit_lookup(sheet); fallthrough }
         null -> { tally.put(sheet, 1) }
         ref count -> { count <-:+ 1 }
     }

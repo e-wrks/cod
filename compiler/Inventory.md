@@ -1943,6 +1943,16 @@ type at the arrow, guard bar or closing parenthesis during recovery.
 `raw ptr candi` keeps the separate `raw` and `ptr` sites. Checking the
 type test and the access available in the guard and body remains open.
 
+The [tally audit](../examples/projects/README.md#receive-a-tally-slot-and-a-byte)
+uses `fallthrough` before a closing brace. Inside a braced arm a
+standalone `fallthrough` at a semicolon or close has its own statement
+kind. A nested control group keeps that context. The arm's own double
+braces also allow it, while an independent full scope starts fresh.
+Guards, results and call arguments can still use the name. Control
+destinations, completion and cleanup require later checks. See
+CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+and [Actions during matching and fallthrough](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#L830-L853).
+
 The [case expression client](../examples/syntax/__main__.cod) distinguishes
 the first arm's optional semicolon in each case, including nested cases.
 Under CoD v0.11.0 [Short case heads and arm separators](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#short-case-heads-and-arm-separators),
