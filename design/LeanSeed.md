@@ -1092,6 +1092,10 @@ that selection with `PostPublishSyncException as FileFailure` still
 selects a public type, but its narrower promise cannot cover every
 I/O failure. The [positions check](../examples/positions/check.sh)
 compares the first translation and requires refusal on the second.
+It also keeps both declarations valid with `throws Real` for the
+original `IOException`, then selects the narrower type as `IOException`
+at the catch. The refusal identifies the written name and the selected
+standard exception at the handler itself.
 
 The seed has a closed key for each of the 22 [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#standard-exceptions-and-output).
 The receiving name locates the fact. Repeated selections compare its

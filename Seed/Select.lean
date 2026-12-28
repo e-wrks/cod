@@ -2372,7 +2372,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       modify fun s => { s with ownsHandle := true }
       env ← bind env n (.handle id index)
     | .protectedCall error ty body handler =>
-      unless lookup view ty.text matches some (.exceptionType .io) do throw (ty.error "expected the selected std:exceptions IOException")
+      ofExcept (requireIOException ty (lookup view ty.text))
       unless site matches .callable do throw (ty.error "seed needs a callable-level try")
       let id ← nextId
       modify fun s => { s with handler := some id }

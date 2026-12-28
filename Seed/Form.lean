@@ -1260,7 +1260,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       if fn.native && (input matches .lexical ..) then
         throw (n.error "seed does not lend views to C")
     if let some ty := fn.raises then
-      unless localTypes.lookup ty.text matches some (.exceptionType .io) do throw (ty.error "expected the selected std:exceptions IOException")
+      ofExcept (requireIOException ty (localTypes.lookup ty.text))
       unless fn.kind == .procedure && !fn.requirement do
         throw (fn.name.error "expected a checked procedure definition")
       if fn.receiver.isSome && (fn.native || !(fn.single matches some (.borrow ..))) then
@@ -1526,34 +1526,6 @@ private def incorporate (visible : Bindings) (t : Token) (fact : Fact) : Except 
     | .type other _ => (key, if other.sameType ty then .type ty merged else row)
     | _ => (key, row)
 
--- Public names of std:exceptions in CoD v0.11.0. Each use binds
--- a fact from this table even when the receiving spelling changes.
-private def standardExceptions : Publication :=
-  ⟨[
-    ("Exception", .exceptionType .root),
-    ("Error", .exceptionType .error),
-    ("AssertionFailedError", .exceptionType .assertionFailed),
-    ("TypeAssertionFailedError", .exceptionType .typeAssertionFailed),
-    ("UnsoundRuntimeTypingError", .exceptionType .unsoundRuntimeTyping),
-    ("StaticallyUnknownTypeException", .exceptionType .staticallyUnknownType),
-    ("InexactError", .exceptionType .inexact),
-    ("NullPointerException", .exceptionType .nullPointer),
-    ("IndexOutOfBoundsError", .exceptionType .indexOutOfBounds),
-    ("InvalidSliceStepError", .exceptionType .invalidSliceStep),
-    ("UnexpectedCaseError", .exceptionType .unexpectedCase),
-    ("MissingReturnError", .exceptionType .missingReturn),
-    ("InvalidCapacityError", .exceptionType .invalidCapacity),
-    ("RegionCapacityExceededError", .exceptionType .regionCapacityExceeded),
-    ("OutOfMemoryError", .exceptionType .outOfMemory),
-    ("DiskSpaceExhaustedError", .exceptionType .diskSpaceExhausted),
-    ("BackingIOError", .exceptionType .backingIO),
-    ("IOException", .exceptionType .io),
-    ("PostPublishSyncException", .exceptionType .postPublishSync),
-    ("RethrownException", .exceptionType .rethrownException),
-    ("RethrownError", .exceptionType .rethrownError),
-    ("UnhandledDeferError", .exceptionType .unhandledDefer)
-  ], []⟩
-
 -- Only local selections are input to declaration formation. Direct
 -- publications travel separately to the completed public table.
 private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings)) (uses : List Use) :
@@ -1570,7 +1542,7 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         let scope := if parent && mode != .exportFrom then bindings else []
         pure (facts, names, mode, scope)
       | .output names => pure (Publication.mk [(output.name, Fact.hostPrint output)] [], names, .use, [])
-      | .exceptions names => pure (standardExceptions, names, .use, [])
+      | .exceptions names => pure (Publication.mk standardExceptionBindings [], names, .use, [])
       | .textStorage names =>
         pure (Publication.mk [("utf8_slice", Fact.utf8Slice), ("try_append_utf8_span", Fact.appendSpan),
                ("Utf8BuilderStorage", Fact.builderStorage), ("append_utf8", Fact.appendUtf8),
