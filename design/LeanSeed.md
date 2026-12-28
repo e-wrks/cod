@@ -916,8 +916,35 @@ installation per symbol, then use those links when checking entry
 demands and emit the installations before its explicit statements.
 Another eligible handler cannot satisfy a startup requirement. An
 empty family contributes nothing. A later explicit supply cannot retry
-a skipped installation. The seed does not execute dependency prefixes
-or schedule module initialization.
+a skipped installation.
+
+### Run calls in a dependency prefix
+
+The [projects entry](../examples/projects/__main__.cod) selects
+`proc @reuse` through [Policy.cod](../examples/projects/writers/Policy.cod).
+The family is empty. The ordinary call `symbol()` in that file still
+runs once, even when two routes reach the file. See CoD v0.11.0
+[Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#entry-and-lifetime),
+steps 1–4.
+
+[Read](../Seed/Read.lean) keeps ordinary niladic calls in written order
+alongside the declarations. Resolve them in the completed world of
+the file that wrote them. [Main](../Main.lean) already completes each
+source once after its dependencies. That order suffices for the
+accepted prefixes, which have no globals, `postpon` blocks or module
+defers. The seed still rejects dependency cycles.
+
+[Supply](../Seed/Supply.lean) checks the prefix demands before the
+ordinary entry demands against the same initial bindings. An explicit
+installation in the entry comes too late. Emit each prefix with its
+own temporary names after eligible startup and before the entry
+body. The ordinary call path drains the callee on failure and the
+departure skips all remaining work.
+
+For a visible check, let Policy print 1 and 2 from successive calls,
+a forwarding consumer print 3 and the entry print 42. Selecting both
+files in either order gives 1, 2, 3, 42. If the first call registers a
+cleanup printing 9 and fails after 1, the output ends at 1, 9.
 
 ### Select host output with the other symbols
 

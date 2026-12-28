@@ -2801,7 +2801,13 @@ A separate project read follows [Policy.cod](writers/Policy.cod) through
 grouped re-export names the procedure `@offer`. Its local alias `@reuse`
 and the direct `symbol from` selection have one defining key. The standalone
 `export proc @reuse` publishes that binding. The ordinary call `symbol()`
-retains its own name. [PolicyConflict.cod](writers/PolicyConflict.cod)
+retains its own name. The native [projects entry](__main__.cod) also
+selects the empty family from the original file. The seed checks the
+[open declaration](../../design/LeanSeed.md#select-an-empty-procedure-family)
+and runs that [ordinary initializer](../../design/LeanSeed.md#run-calls-in-a-dependency-prefix)
+before the entry body. No policy handler is installed.
+
+[PolicyConflict.cod](writers/PolicyConflict.cod)
 also selects the independent definition in OtherPolicy.cod with the
 same name and signature. Formation reports both origins even without
 an invocation.

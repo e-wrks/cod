@@ -1827,14 +1827,25 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
   if published then return .publication (← name)
   throw ((← peek).error "unsupported seed declaration")
 
-private def declarations (ops : Vocabulary) : Parser (List Declaration) := do
+private def libraryBody (ops : Vocabulary) : Parser (List Declaration × List Command) := do
   let mut items := []
+  let mut calls := []
   while !(← peek).text.isEmpty do
     discard (accept "\"\"\"")
-    let published ← accept "export"
-    items := ⟨published, ← declaration ops published⟩ :: items
+    let head ← peek
+    let cursor ← get
+    -- An ordinary niladic call can have a contextual name such as symbol.
+    if head.isIdentifier && cursor.tokens[cursor.next+1]?.any (·.text == "(") &&
+        cursor.tokens[cursor.next+2]?.any (·.text == ")") then
+      let cmd ← statement ops (block ops)
+      unless cmd matches .invoke none _ [] none | .discardCall _ [] none do
+        throw (head.error "seed expects a niladic call in a module initializer")
+      calls := cmd :: calls
+    else
+      let published ← accept "export"
+      items := ⟨published, ← declaration ops published⟩ :: items
     discard (accept ";")
-  return items.reverse
+  return (items.reverse, calls.reverse)
 
 private def commands (ops : Vocabulary) : Parser (List Command) := do
   let mut cmds := []
@@ -1859,14 +1870,14 @@ private def exportImports (selections : List Selection) : List Token :=
 -- token position that follows them, and runs the body with the answer.
 def library (file : String) (bytes : ByteArray)
     (resolve : List Selection → Load σ (Fixities × α)) :
-    Load σ (Vocabulary × Fixities × α × List Declaration) := do
+    Load σ (Vocabulary × Fixities × α × List Declaration × List Command) := do
   let ((declared, selections), rest) ← ofExcept (readHeader file bytes)
   let (ops, inputs) ← resolve selections
   for (key, op) in declared do
     if (ops.bare.lookup key).isSome then throw (op.token.error "cannot redeclare a selected fixity")
-  let items ← ofExcept ((declarations (declared ++ ops.bare)).run' rest)
+  let (items, calls) ← ofExcept ((libraryBody (declared ++ ops.bare)).run' rest)
   let marks := (exportImports selections).map fun t => Declaration.mk true (.publication t)
-  return (declared, ops, inputs, marks ++ items)
+  return (declared, ops, inputs, marks ++ items, calls)
 
 def entry (file : String) (bytes : ByteArray)
     (resolve : List Selection → Load σ (Fixities × α)) : Load σ (α × List Token × List Command) := do

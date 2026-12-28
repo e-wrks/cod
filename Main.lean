@@ -159,10 +159,10 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
     let step ← match (← get).completed.lookup src with
       | some i => pure i
       | none => do
-        let (declared, vocab, inputs, items) ← Read.library (src.displayName root) (← bytes src)
+        let (declared, vocab, inputs, items, calls) ← Read.library (src.displayName root) (← bytes src)
           (dependencies root src (src :: active))
         let published ← ofExcept (publication declared vocab items)
-        let lib := Form.Library.mk inputs items
+        let lib := Form.Library.mk inputs items calls
         let i := (← get).libraries.size
         modify fun p => { p with
           libraries := p.libraries.push lib, fixities := p.fixities.push published,
