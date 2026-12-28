@@ -16,4 +16,6 @@ using "./AbsentFile.cod" F as
 func keep(x:T) -> T { return x }
 import "./AbsentFile.cod" P as
 proc hold(y:T,) -> T { return y }
+using "./AbsentFile.cod" N as
+proc nested(here pick(x:T) -> T, value:T {{ return keep(f()); }}) -> T { return value }
 proc later() -> T { val x <- ; return 42 }

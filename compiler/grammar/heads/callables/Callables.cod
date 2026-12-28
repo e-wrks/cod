@@ -75,20 +75,58 @@ func bracket_family(source:const SourceBytes in I, token:const Lexeme in L, mark
     return spells(source, next, "(") || spells(source, next, "->")
 }
 
-# A tentative method or constructor can still be a call.
-func flat_inputs(source:const SourceBytes in I, next:Lexeme in L)
+enum Enclosure:UInt8 { Round, Square, Braced }
+data Surrounding { opening:Enclosure, ptr next:Surrounding }
+
+# Start at ( on scratch. Look past its matching close, skipping inner
+# arrows and allowing statement separators inside braced defaults.
+# Keep the current opening in a local. Each additional live level needs
+# one link. On closing it, reuse that link for the next sibling.
+func past_inputs(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    while (!spells(source, next, ")")) {
-        if (!identifier(source, next)) return false
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, ":")) return false
-        scan(source, next.past, source.size, next)
-        if (!identifier(source, next)) return false
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, ",")) return spells(source, next, ")")
+    val opening <- Round:Enclosure
+    ptr outer:Surrounding in here = null
+    ptr spare:Surrounding in here = null
+    scan(source, next.past, source.size, next)
+    while (next.kind != (End:TokenKind)) {
+        if (next.kind == (Malformed:TokenKind) || next.kind == (Unexpected:TokenKind) ||
+            next.kind == (Unclosed:TokenKind)) return false
+        if (next.kind == (Delimiter:TokenKind)) {
+            if (spells(source, next, ";") && opening != (Braced:Enclosure)) return false
+            if (spells(source, next, "(") || spells(source, next, "[") || spells(source, next, "{")) {
+                case spare of {
+                    null -> { outer = make Surrounding in here { opening <- opening; next = outer } };
+                    ref node:Surrounding in here -> {
+                        spare = node.next
+                        node.opening <- opening
+                        node.next = outer
+                        outer = node
+                    }
+                }
+                opening <- if (spells(source, next, "(")) { Round:Enclosure }
+                    else { if (spells(source, next, "[")) { Square:Enclosure } else { Braced:Enclosure } }
+            }
+            if (spells(source, next, ")") || spells(source, next, "]") || spells(source, next, "}")) {
+                if (spells(source, next, ")") && opening != (Round:Enclosure)) return false
+                if (spells(source, next, "]") && opening != (Square:Enclosure)) return false
+                if (spells(source, next, "}") && opening != (Braced:Enclosure)) return false
+                case outer of {
+                    null -> {
+                        scan(source, next.past, source.size, next)
+                        return true
+                    };
+                    ref enclosing:Surrounding in here -> {
+                        opening <- enclosing.opening
+                        outer = enclosing.next
+                        enclosing.next = spare
+                        spare = enclosing
+                    }
+                }
+            }
+        }
         scan(source, next.past, source.size, next)
     }
-    return true
+    return false
 }
 
 # After a lone name, skip only a flat list like [A,B]. The receiver
@@ -118,10 +156,7 @@ func empty_method(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[c
 # A selector or alias can precede a direct call with annotated arguments.
 # Require the exact result arrow for either kind of method.
 func method_arrow(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
-    scan(source, next.past, source.size, next)
-    if (!flat_inputs(source, next)) return false
-    scan(source, next.past, source.size, next)
-    return spells(source, next, "->")
+    return past_inputs(source, next) && spells(source, next, "->")
 }
 
 func symbol_method_head(source:const SourceBytes in I, token:const Lexeme in L)
@@ -156,9 +191,7 @@ func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L
     if (mark || !identifier(source, next)) return false
     scan(source, next.past, source.size, next)
     if (!spells(source, next, "(")) return spells(source, next, "->")
-    scan(source, next.past, source.size, next)
-    if (!flat_inputs(source, next)) return false
-    scan(source, next.past, source.size, next)
+    if (!past_inputs(source, next)) return false
     if (spells(source, next, "->")) return true
     if (!spells(source, token, "func") || !spells(source, next, "of")) return false
     scan(source, next.past, source.size, next)

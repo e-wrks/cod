@@ -4441,10 +4441,14 @@ In [RoutineAfterAs.cod](types/RoutineAfterAs.cod), `Missing as func`
 can finish before the annotated call `f():void`. The arrow
 in `X as proc f() -> T` establishes a new declaration. After a singleton
 `as`, [the reader](../../compiler/grammar/heads/callables/Callables.cod)
-looks past the routine name and an empty or flat list of `name:type`
-pairs. The exact `->` after `keep(x:T)` and `hold(y:T,)` leaves both
+looks past the name and the matching input list. The exact `->` after `keep(x:T)` and `hold(y:T,)` leaves both
 declarations for the routine reader. It also preserves the later
 initializer finding. Neither interrupted request opens AbsentFile.
+In `nested`, the arrow of `here pick(x:T) -> T` is inside the list.
+The semicolon in `{{ return keep(f()); }}` belongs to the caller default.
+The observer checks both inputs, the returned name and the later
+initializer error. The missing alias keeps this request out of the graph.
+See CoD v0.8.8 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults).
 An arrow immediately after the name leaves the missing list for the
 routine reader to diagnose. A longer operator such as `->>` cannot
 supply this evidence.
@@ -4476,8 +4480,8 @@ declaration even if either is damaged.
 The constructor header `func T(n:UInt64)` could end the alias at
 `func` and start a call with an annotated argument. Even `of()` could
 follow as another call. Only `of { (` establishes the start of an arm.
-For this decision the reader looks once through an empty list or flat
-`name:type` pairs with an optional trailing comma. It leaves the arm,
+The reader matches the header delimiters before testing this
+continuation. It leaves the arm,
 including any missing `=>`, to the constructor reader.
 
 After `V as`, the complete `var @count` inside `default {` starts a
@@ -5372,7 +5376,7 @@ explicit selector can still request that spelling.
 
 The method starts at `default`, after its doclet. The reader records
 the combined prefix with a flag. It requires the exact result arrow
-after the flat input list. After `X as`, the contextual word
+after the matching input list. After `X as`, the contextual word
 `export` still finishes the alias before a bare method. Likewise
 `default` can be the selector or alias before an exported method.
 A closed selector group or a semicolon ends the request before a
