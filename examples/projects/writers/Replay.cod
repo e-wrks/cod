@@ -5,11 +5,19 @@ using "cod/operators" (==)
 
 val symbol @level:UInt64;
 symbol @read:proc() -> UInt64;
+export symbol @initial_level:proc() -> UInt64;
 
 proc current() -> UInt64 { return @level }
 proc @read() -> UInt64 { return current() }
 
+proc @initial_level() -> UInt64 {
+    effect @level <- 7
+    return current()
+}
+
 export proc replay() -> void {
+    assert (perform @initial_level()) == 7
+    assert (behave @initial_level()) == 7
     val source <- 10:UInt64
     effect @level <- source
     source <- 99

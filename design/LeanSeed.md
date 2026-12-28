@@ -684,8 +684,29 @@ niladic exit, replay reaches the earlier one and `behave` the current
 one. The record and its prerequisites stay on the synchronous chain
 through cleanup. There is no escaping exit or direct replay of a here
 symbol. This step admits scalar values, handlers and those exits in
-the capture. Entry installation, product snapshots and retained
-reference targets are separate work.
+the capture. Product snapshots and retained reference targets are
+separate work.
+
+### Install eligible entry families
+
+The [projects entry](../examples/projects/__main__.cod) selects
+`proc @initial_level` from [Replay.cod](../examples/projects/writers/Replay.cod).
+Its method supplies the level before calling `current()`. That removes
+the incoming requirement, so the entry can install it for the calls
+inside `replay()`. Selecting just the identity or selecting the family
+only inside another library leaves those calls without a handler.
+See CoD v0.9.0 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#entry-and-lifetime),
+step 2.
+
+Use the entry's merged signatures. The seed has a fixed host output
+operation and no other fresh supplies. Check each candidate against
+that same set after computing family requirements. Record one eligible
+installation per symbol, then use those links when checking entry
+demands and emit the installations before its explicit statements.
+Another eligible handler cannot satisfy a startup requirement. An
+empty family contributes nothing. A later explicit supply cannot retry
+a skipped installation. The seed does not execute dependency prefixes
+or schedule module initialization.
 
 ### Select host output with the other symbols
 

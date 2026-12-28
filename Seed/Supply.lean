@@ -21,9 +21,11 @@ private inductive Need where
     an incoming here argument. Only the selected head binds actual callbacks.
     Direct requirements still reach callers of every visible sibling. -/
 def checkSupply (definitions : List Definition) (output : SymbolRef)
-    (variables procedures : List SymbolRef) (slots : List SymbolSlot) (entry : List Demand) :
-    Except String (ActionDispatch × List (Link × HandlerPlan)) := do
-  let symbols := output :: variables ++ procedures
+    (variables procedures : List SymbolRef) (slots : List SymbolSlot)
+    (selected : List ProcedureSymbol) (entry : List Demand) :
+    Except String (ActionDispatch × List (Link × HandlerPlan) × List Link) := do
+  let rows := variables ++ procedures
+  let symbols := output :: rows
   let mut captures := []
   let mut dispatch := []
   let mut presentations := []
@@ -113,8 +115,17 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
                      input := body.signature.params.any (· matches .bits _), result : ActionEntry }
       actions := (target, entry) :: actions
 
-  -- Only the entry has the host supply by default. Even an unused action
-  -- above must cover its output requirement through a helper.
+  let required := fun (family : List Link) (sym : SymbolRef) =>
+    family.any fun head => (known.getD (⟨head.index, none⟩, sym.link.index) []).contains .read
+  -- Start each family against the same fresh defaults. The host is
+  -- available. Another eligible procedure cannot bootstrap this one.
+  let mut plans : List (Link × HandlerPlan) := []
+  for symbol in selected do
+    let some method := symbol.method | continue
+    if (plans.lookup symbol.link).isSome || rows.any (required symbol.incoming) then continue
+    plans := (symbol.link, ⟨method.link, []⟩) :: plans
+  let startup := plans.map Prod.fst
+  let initial := output.link :: startup
   for use in entry.reverse do
     match use with
     | .capture source symbol method => captures := (source, symbol, method) :: captures
@@ -122,17 +133,16 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
     | .receiver site call => presented := (site, call) :: presented
     | .present .. => pure ()
     | .read site sym =>
-      unless sym.link == output.link do throw (site.error s!"no active binding for {sym.name}")
+      unless initial.contains sym.link do throw (site.error s!"no active binding for {sym.name}")
     | .invoke site .. => throw (site.error "entry has no incoming here argument")
     | .call site family supplied _ =>
       for target in family do
         for sym in symbols do
-          unless sym.link == output.link || supplied.contains sym.link do
+          unless initial.contains sym.link || supplied.contains sym.link do
             if (known.getD (⟨target.index, none⟩, sym.link.index) []).contains .read then
               throw (site.error s!"call needs an active binding for {sym.name}")
   -- Read the family's own requirements before subtracting anything
   -- supplied by its installer. The ordinary call edge checked the latter.
-  let mut plans : List (Link × HandlerPlan) := []
   for (site, symbol, method) in captures do
     if let some prior := plans.lookup symbol then
       unless prior.method == method.link do throw (site.error "expected one handler implementation")
@@ -140,9 +150,8 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
     let mut saved := []
     -- The host output operation cannot be rebound in the seed. Its
     -- demand reaches the installer, but there is no mutable row to copy.
-    for sym in variables ++ procedures do
-      unless method.family.any (fun head =>
-          (known.getD (⟨head.index, none⟩, sym.link.index) []).contains .read) do continue
+    for sym in rows do
+      unless required method.family sym do continue
       let contract : Option SymbolValue := (slots.find? (·.link == sym.link)).map (·.contract)
       let kind ← match contract with
         | some (.scalar k) => pure (CapturedSlot.scalar k)
@@ -171,6 +180,6 @@ def checkSupply (definitions : List Definition) (output : SymbolRef)
     for kind in [call.source.result, call.result] do
       if let .product link _ := kind then dispatch := link :: dispatch
     receivers := call :: receivers
-  return (⟨actions, dispatch.eraseDups, receivers⟩, plans)
+  return (⟨actions, dispatch.eraseDups, receivers⟩, plans, startup)
 
 end Seed

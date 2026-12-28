@@ -2093,7 +2093,10 @@ These are execution checks in the projects client.
 ## Keep the invocation mode on a symbol call
 
 [Replay.cod](writers/Replay.cod) exercises the [lexical call](../../design/LeanSeed.md#call-a-procedure-symbol-lexically)
-in the executable projects client. The body of `@read` calls `current()`.
+in the executable projects client. The [entry](./__main__.cod) also
+selects `proc @initial_level` for [startup](../../design/LeanSeed.md#install-eligible-entry-families).
+Its method supplies its own level, so both dynamic modes give 7 before
+the caller installs anything. The body of `@read` calls `current()`.
 The bare calls observe 10, 20 and 10 as the inner binding of `@level`
 comes and goes. The first needs no handler. Install `@read` at 10 and
 [replay it](../../design/LeanSeed.md#replay-an-installed-procedure)

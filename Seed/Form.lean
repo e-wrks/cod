@@ -1545,7 +1545,12 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   discard <| ofExcept (publish ⟨published, []⟩ forwarded)
   let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let variables := writers.map Writer.toSymbolRef ++ slots.map SymbolSlot.toSymbolRef
-  let (actions, plans) ← ofExcept (checkSupply definitions output variables procedures slots demands)
+  let selected := entryScope.visible.filterMap fun (_, fact) => match fact with
+    | .procedure symbol => some symbol
+    | _ => none
+  let (actions, plans, startup) ← ofExcept
+    (checkSupply definitions output variables procedures slots selected demands)
+  let entry := (startup.map Step.activate).toArray ++ entry
   let handlers := procedures.map fun s => (s.link, plans.lookup s.link)
   return ⟨actions, handlers, slots, writers, records, products, sums, definitions, entry⟩
 
