@@ -4282,6 +4282,17 @@ while the corresponding `MissingArgument` is empty at its start.
 The later initializer still has its own finding. See CoD v0.8.8
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
+In `cut` the final `]` is absent. The comma still belongs to the
+list. After it the current token is the enclosing `}`. The reader
+reports the missing `]` there and leaves the brace for the routine.
+The tree keeps both gaps and `j`, and the next routine is available.
+In `[[x]}` the inner literal ends at the same byte as the insertion.
+The [visitor](../syntax/Infix.cod) requires a written close to extend
+past the last argument. It renders the missing outer close as
+`<missing ]>`. In `m[[x}` both lists end at that insertion and both
+have a finding. A brace immediately after `[` or after an unfinished
+operator still leaves a missing expression and stops this read.
+
 Only an operand after an operator gets operand recovery, at the separator
 or close of a parenthesized argument list or value bracket list, or
 the close of an explicit group. The same role decision applies to directly missing operands.
@@ -4373,8 +4384,8 @@ the suffix decides which rule should report it.
 
 The [grammar](../../compiler/Parser.cod) shares
 [Reader.squares](../../compiler/grammar/reader/Reader.cod) across binder
-lists, type arguments, call clauses and expression brackets. Each caller
-borrows the current `[` without another scan. The [type argument reader](../../compiler/grammar/types/Applications.cod)
+lists, type arguments and call clauses. Each caller borrows the current
+`[` without another scan. The [type argument reader](../../compiler/grammar/types/Applications.cod)
 receives that borrow and passes it on at each nested application.
 
 ```cod
@@ -4386,13 +4397,16 @@ return r.squares(RequireFirst:FirstItem) {{
 The rule reads both brackets. It passes the first-item policy and `"]"`
 to `Reader.commas`. Binders, type arguments and call clauses require a
 first item. Value brackets accept an empty list both at the start of
-a literal and after a head. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
+a literal and after a head. Their reader checks for an immediate `]`
+and otherwise requires an element. It supplies the other `commas`
+method with a test for `]` or `}` after a separator. [pcl's separated rule](../../bundled/pcl/Parsing.cod)
 consumes a comma and leaves the close for the grammar. A trailing comma
 adds no item. The element decides how to handle a gap. The list makes
 no cut. Its returned `ByteSpan` ends just after the written `]`, even
 when the next token is several lines away. A binder needs only the end.
-A field retains the full span in the tree. A value bracket still uses
-the expression reader, and a suffix joins its chain after the close.
+A field retains the full span in the tree. A value bracket uses
+the expression reader. Its suffix joins the chain at the written end
+or at the missing close before the current brace.
 
 [NestedGaps.cod](types/NestedGaps.cod) puts a gap, a trailing comma
 and a comment at each depth. The [client](Read.cod) checks both comma

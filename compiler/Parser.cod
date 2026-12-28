@@ -286,9 +286,16 @@ proc value_brackets(args:Arguments in N, draft:Draft in N, source:const SourceBy
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
-    return r.squares(AllowEmpty:FirstItem) {{
-        bracket_argument(args, draft, source, run, issue, token)
-    }}
+    val first <- r.expect("[").first
+    # Only a written close admits an empty list. After a separator
+    # the enclosing brace can also end the elements.
+    if (!r.at("]")) {
+        r.commas(() => {{ return r.at("]") || r.at("}") }}, RequireFirst:FirstItem) {{
+            bracket_argument(args, draft, source, run, issue, token)
+        }}
+    }
+    val close <- if (r.at("}")) { r.missing_token("]") } else { r.expect("]") }
+    return make ByteSpan { first <- first; past <- close.past }
 }
 
 proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
