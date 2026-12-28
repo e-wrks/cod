@@ -93,7 +93,8 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
     scan(source, next.past, source.size, next)
     if (spells(source, next, "{")) return true
     return site == (InStatement:HeadSite) &&
-        (spells(source, next, "(") || spells(source, next, ";") || spells(source, next, "}"))
+        (next.kind == (End:TokenKind) || spells(source, next, "(") ||
+            spells(source, next, ";") || spells(source, next, "}"))
 }
 
 func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme in L)

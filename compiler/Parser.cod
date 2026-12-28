@@ -1795,7 +1795,7 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, draft:Draft in N
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     if (kind == (Throw:StatementKind)) {
         val word <- name(source, run, issue, token)
-        if (spells(source, token, ";") || spells(source, token, "}")) {
+        if (!spells(source, token, "(") && !spells(source, token, "{")) {
             return leaf(Name:ExpressionKind, word.first, word.past) where [N -> N]
         }
         check_type_name(source, word.first, word.past, run, issue)

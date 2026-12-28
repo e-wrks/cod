@@ -2058,7 +2058,8 @@ CoD v0.8.8 [Compile-time selection of ordinary statements](https://github.com/e-
 The reader preserves a completed
 selector or alias named `throw` before an ordinary call or a semicolon.
 The statement reader distinguishes [`throw;` and `throw e;`](../examples/projects/README.md#forward-a-caught-failure).
-For an existing value it accepts a single identifier before `;` or `}`.
+For an existing value it accepts a single identifier before `;`, `}`
+or the end of a module.
 Other operands, explicit causes, `rethrow;` and checking the lifetime
 of the incoming exception remain open.
 
