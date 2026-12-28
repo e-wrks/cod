@@ -58,12 +58,12 @@ to a String's native word index at the point of byte access.
 ## Change a list rule
 
 [Parser.cod](Parser.cod) uses [Reader.commas](grammar/reader/Reader.cod)
-for a whole-token close. Its other lists can pass a closing Rune to
+for a whole-token close. Four brace lists still pass a closing Rune to
 `comma_list`. Both refresh the lexeme once after each comma
 consumed by [pcl](../bundled/pcl/README.md#read-a-separated-list). The
 production owns both delimiters, its draft and any missing node.
 
-* `round_list` allows an empty list and returns the span from `(` through
+* [`Reader.round`](../examples/projects/README.md#keep-a-lists-close-before-trivia) allows an empty list and returns the span from `(` through
   `)`, excluding following trivia. It reads call arguments, callback
   parameters, positional exception arguments and positional or labeled
   constructor inputs. Ordinary named routines read `parameter` and any
