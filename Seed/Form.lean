@@ -211,7 +211,7 @@ private def placeFields (id : Link) (name : Token)
 
 private def recordLayout (types : Bindings) (ceilings : List (String × Capability))
     (direct : Token → Token) (heads : List (String × Link)) (id : Link) (name : Token)
-    (fields : List (Token × FieldMode × Token)) : Except String RecordShape := do
+    (fields : List (Token × FieldMode × Token)) (ownerParameterized : Bool) : Except String RecordShape := do
   let mut kinds := []
   for (label, mode, ty) in fields do
     let kind ← match mode with
@@ -239,7 +239,7 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
           | .parameter id => pure (.edge ⟨id, []⟩ access none)
           | _ => throw (ty.error "expected a stored target")
     kinds := (label, kind) :: kinds
-  placeFields id name kinds.reverse
+  return { (← placeFields id name kinds.reverse) with ownerParameterized }
 
 private def typeParameter (next : ST.Ref σ Nat) (name : Token) : Build σ Link := do
   if ["UInt64", "UInt32", "UInt8", "Rune", "String", "bool", "void"].contains name.text then
@@ -612,6 +612,14 @@ private def extendOperator (fn : Function) (sig : Signature)
     throw (site.error "expected distinct brands and a branded operator result")
   addBrandMethod site methods (a,b) sig
 
+-- Ordinary type rows supported for named parent selection, renaming and
+-- forwarding. A plain product can contain managed edges.
+private def namedType (ty : Layout) : Bool :=
+  match ty with
+  | .enumeration .. => true
+  | .record shape => shape.arguments.isEmpty && !shape.ownerParameterized
+  | _ => false
+
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
   let mut types := selected.visible
@@ -752,13 +760,14 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         conformances := (name, parent) :: conformances
         continue
       | .contract name => pure (name, Layout.contract (← fresh next))
-      | .record name (some parent) fields =>
+      | .record name (some parent) _ fields =>
         if d.published then publish := name :: publish
         builders := (name, parent, fields) :: builders
         continue
-      | .region name fields | .record name none fields =>
+      | .region name fields | .record name none _ fields =>
         if d.published then publish := name :: publish
-        records := (name, ← fresh next, fields, d.item matches .region ..) :: records
+        let ownerParameterized := d.item matches .record _ _ true _
+        records := (name, ← fresh next, fields, ownerParameterized, d.item matches .region ..) :: records
         continue
       | .schema name parameters fields =>
         let names := parameters.map Prod.fst
@@ -834,27 +843,27 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
   -- A stored record link needs only its head. Inline fields and array
   -- elements still need the completed layout, through either spelling.
-  let heads := records.filterMap fun (name, id, _, region) =>
+  let heads := records.filterMap fun (name, id, _, _, region) =>
     if region then none else some (name.text, id)
   let heads := (storedSums.map fun (name, id, _) => (name.text, id)) ++ heads
   let targets := synonyms.map fun (name, target) => (name.text, target)
   let direct := fun (ty : Token) => (targets.lookup ty.text).getD ty
   let elements := arrays.reverse.map fun (name, axis, element) => (name, direct axis, direct element)
-  let (rows, containers) := records.reverse.partition fun (name, _, _, region) =>
+  let (rows, containers) := records.reverse.partition fun (name, _, _, _, region) =>
     !region && elements.any (fun (_, _, element) => element.text == name.text)
   -- Only definitions contribute C types. Layout order puts every embedded
   -- product before its containers, independently of imports and synonyms.
   let mut products := []
-  for (name, id, fields, _) in rows do
-    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
+  for (name, id, fields, ownerParameterized, _) in rows do
+    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields ownerParameterized)
     if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (.record shape))
   for (name, axis, element) in elements do
     let brand ← ofExcept (indexBrand types axis)
     let kind ← ofExcept (arrayElement types element)
     types ← ofExcept (addType types name (.array (← fresh next) ⟨brand, kind⟩))
-  for (name, id, fields, region) in containers do
-    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields)
+  for (name, id, fields, ownerParameterized, region) in containers do
+    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields ownerParameterized)
     unless region do
       if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
@@ -973,7 +982,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
 
   -- Parameter and result contracts use the completed type table. No body participates.
   let mut publicMethods := []
-  let mut privateEnumCalls := []
+  let mut privateCalls := []
   let mut bindings := types
   let mut definitions := []
   for (head, actual, borrowed, fn) in viewBodies do
@@ -1121,15 +1130,16 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           | .record _ => pure (ty.field? key).isSome
           | _ => throw (receiver.error "expected an array or record receiver")
         if stored then throw (fn.name.error "accessor conflicts with a stored member")
-      if !publicHead && publish.any (fun name => match types.lookup name.text with
-          | some (.type other _) => ty.sameType other
-          | _ => false) then
-        throw (fn.name.error "private call operator on a published type is unsupported")
       if fn.requirement != (ty matches .contract _) then
         throw (receiver.error "only a contract declares bodyless methods")
       ofExcept (selected.checkExtension receiver ty)
-      if !publicHead && (ty matches .enumeration ..) then
-        privateEnumCalls := sig.link :: privateEnumCalls
+      if !publicHead then
+        if namedType ty then
+          privateCalls := sig.link :: privateCalls
+        else if publish.any (fun name => match types.lookup name.text with
+            | some (.type other _) => ty.sameType other
+            | _ => false) then
+          throw (fn.name.error "private call operator on a published type is unsupported")
       bindings ← ofExcept (bindings.mapM fun (key, fact) => do
         if let .type other members := fact then
           if other.sameType ty then
@@ -1183,11 +1193,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let accessible : Bindings := bindings.filterMap fun (key, fact) =>
     match fact with
     | .family _ => some (key, fact)
-    | .type ty@(.enumeration ..) surface =>
+    | .type ty surface => do
+      guard (namedType ty)
       -- A private call operator belongs only to this body environment,
-      -- including when the parent selects a second spelling of the enum.
-      let methods := surface.methods.filter fun (_, head) => !privateEnumCalls.contains head.link
-      some (key, .type ty { surface with methods })
+      -- including when the parent selects a second spelling of the type.
+      let methods := surface.methods.filter fun (_, head) => !privateCalls.contains head.link
+      return (key, .type ty { surface with methods })
     | .lexical roles shape methods =>
       let members := if views.any (fun (n, _, _) => n.text == key) then
           methods.filter fun (label, _) => publicMethods.contains (shape.link, label)
@@ -1286,14 +1297,18 @@ private def merge (earlier : Array (Publication × Bindings)) (uses : List Use) 
           unless t.isName do throw (t.error "no such exported name")
           let some fact := privateScope.lookup t.text | throw (t.error "no such exported name")
           pure fact
-      if fact matches .lexical .. | .type (.enumeration ..) _ then
+      let named := match fact with
+        | .lexical .. => true
+        | .type ty _ => namedType ty
+        | _ => false
+      if named then
         unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
       else if item.rename.isSome && !(use matches .textStorage _) then
         unless fact matches .family _ do
-          throw (item.binding.error "seed renames only ordinary routine families, enums and lexical records")
+          throw (item.binding.error "seed renames only ordinary routine families, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless fact matches .family _ | .viewHead _ | .lexical .. | .type (.enumeration ..) _ do
-          throw (t.error "seed forwards only ordinary routines, view operation heads, enums and lexical records")
+        unless named || (fact matches .family _ | .viewHead _) do
+          throw (t.error "seed forwards only ordinary routines, view operation heads, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports

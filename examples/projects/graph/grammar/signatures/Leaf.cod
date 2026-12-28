@@ -20,3 +20,12 @@ func signature() -> Signature { return { identify() -> code } }
 const func Signature.raw() -> UInt64 { return self.code }
 export const func Signature.read() -> UInt64 { return self.raw() }
 export const func Signature.fork() -> Signature { return { self.code -> code } }
+
+data Draft { ptr next:Draft, code:UInt64 }
+
+export func (const Draft in N).next_code() -> UInt64 ∀[const owner N] {
+    case self.next of {
+        null -> { return 0 };
+        ref item:const Draft in N -> { return item.code }
+    }
+}

@@ -120,6 +120,8 @@ mutual
     size : Measure
     alignment : Measure
     arguments : List Link := []
+    /-- A written owner parameter is independent of schema arguments and field layout. -/
+    ownerParameterized : Bool := false
     /-- Completed bits fields, in declaration order. Absent for stored edges
         and unsupported layouts. This says nothing about lending a slot. -/
     product : Option (List ProductField) := none
@@ -198,7 +200,7 @@ def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordS
       | .embedded child => child.valueType?
       | _ => none
     return ProductField.mk field.name kind field.offset
-  return ⟨id, placed, offset.zip alignment align, alignment, [], product⟩
+  return { link := id, fields := placed, size := offset.zip alignment align, alignment, product }
 
 def Operator.result : Operator → ValueType
   | .lt | .le | .gt | .ge | .eq => .boolean

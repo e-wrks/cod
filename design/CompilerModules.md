@@ -165,7 +165,11 @@ In the [action rule](GrammarRules.md#an-action-signature) the caller passes
 one `ClauseSite` through the signature, its two summaries and the owner
 check. The [types entry](../compiler/grammar/types/__modu__.cod) supplies
 the enum defined in Summaries alongside the summary reader. The [graph example](../examples/projects/graph/grammar/signatures/__modu__.cod)
-has its own `ActionSite` to exercise private enum selection.
+has its own `ActionSite` to exercise private enum selection. Its
+[plain product](../examples/projects/README.md#assemble-a-parent-namespace)
+exercises the same two routes with a stored edge. The formal reader needs
+that selection for `Parameters`, the draft with two links to `Parameter`
+currently in [Parser](../compiler/Parser.cod).
 
 An ordinary file cannot reach the private bindings of its neighbor or
 load the entry that selects it. For two consumers of a private operation
