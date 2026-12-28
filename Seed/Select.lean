@@ -50,13 +50,13 @@ private inductive Binding where
   | constrained (query : ConstrainedView) (index : Nat)
   | observer (source : Callback) (contract : HereContract)
   | outerView (record : ViewLoan)
-  | outerBits (value : Value)
+  | outerBits (value : Value) (home : Option Nat)
   | outerCallback (source : Callback) (contract : HereContract)
   | outer (kind : SlotKind) (slot : Slot)
   | outerLoan (loan : Loan)
   | outerPointer (selection : StoredRef) (fixed : Bool)
   | unsupportedCapture
-  | bits (value : Value)
+  | bits (value : Value) (home : Option Nat)
   | slot (kind : ValueType) (target : Slot)
   | predicate (input : ValueType) (target : Predicate)
   | loan (ref : Loan)
@@ -167,10 +167,23 @@ private def bind (env : Env) (name : Token) (arg : Binding) : Build Env := do
   if (env.lookup name.text).isSome then throw (name.error "duplicate binding")
   return (name.text, arg) :: env
 
+private def localHome : Build (Option Nat) := do
+  let home := (← get).scopeId
+  if home.isSome then modify fun s => { s with needsBacking := true }
+  return home
+
+private def automaticSlot (id : Nat) : Option Nat → Slot
+  | none => .localVal id .here
+  | some owner => .scoped id owner (.scope owner)
+
+-- A captured word can meet another argument at a repeated receiver
+-- owner. Keep the declaring scope even for an immutable operand.
+private def localBits (v : Value) : Build Binding := do
+  let home ← if v.kind == .word then localHome else pure none
+  return .bits v home
+
 private def bindSlot (env : Env) (n : Token) (kind : ValueType) (id : Nat) : Build Env := do
-  let some owner := (← get).scopeId | bind env n (.slot kind (.localVal id .here))
-  modify fun s => { s with needsBacking := true }
-  bind env n (.slot kind (.scoped id owner (.scope owner)))
+  bind env n (.slot kind (automaticSlot id (← localHome)))
 
 private def bindVal (env : Env) (n : Token) (v : Value) : Build Env := do
   bindSlot env n v.kind (← fresh fun i => .localVal i v)
@@ -207,8 +220,8 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
       modify fun s => { s with capturedActions := values.push n }
       pure values.size
     return some (.action { v with operand := .capturedAction i })
-  if let some (.outerBits v) := binding then
-    return some (.bits ⟨v.kind, .capturedBits (← saveIndex n)⟩)
+  if let some (.outerBits v home) := binding then
+    return some (.bits ⟨v.kind, .capturedBits (← saveIndex n)⟩ home)
   if let some (.outerView record) := binding then
     let place := ViewPlace.captured (← saveIndex n) record.identity record.writable
     return some (.lexical { record with place })
@@ -534,7 +547,7 @@ private partial def localValue? (view : View X) (env : Env) (e : Expr)
   | .call .. | .invocation .. | .cast .. => return some (← read e)
   | .atom name =>
     match ← localBinding env name with
-    | some (.bits v) => return some v
+    | some (.bits v _) => return some v
     | some (.slot kind target) =>
       return some ⟨kind, .temporary (← fresh fun i => .readSlot i kind target)⟩
     | _ => return none
@@ -1090,6 +1103,17 @@ private def scalarArgument (view : View X) (env : Env) (read : Expr → ValueTyp
   let id ← fresh fun i => .embedded i place.base place.offset
   return .managed id place.base.owner slot
 
+-- Keep a place live through the remaining actuals. Only a value like
+-- Display's by-value maximum needs a local for the readonly call.
+private def wordReceiver (env : Env) (e : Expr) (lend : Expr → LentSlot → Build Slot) :
+    Build Slot := do
+  if let .atom name := e then
+    if let some (.bits v home) ← localBinding env name then
+      unless v.kind == .word do throw (name.error "expected a word receiver")
+      let id ← fresh fun i => .localVal i v
+      return ← lendSlot (automaticSlot id home)
+  lend e (.word none false)
+
 private def prepareCall (view : View X) (env : Env)
     (transfer : Expr → ValueType → Build Value) (lend : Expr → LentSlot → Build Slot)
     (borrow : Expr → Layout → Build Loan) (stored : Expr → Build (Option StoredRef))
@@ -1173,6 +1197,10 @@ private def prepareCall (view : View X) (env : Env)
         pure (.action action)
       | .bits k => do pure (Argument.bits (← transfer e k))
       | .predicate input => do pure (Argument.predicate (← predicate view env e input))
+      | .wordSelf binder => do
+        let target ← wordReceiver env e lend
+        owners ← bindOwner owners binder target.owner e
+        pure (.slot (.word none false) target)
       | .scalarSlot binder slot => do
         let target ← lend e slot
         owners ← bindOwner owners binder target.owner e
@@ -1231,7 +1259,7 @@ private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece :
 private def bindingLayout (env : Env) (name : Token) : Build Layout := do
   match ← localBinding env name with
   | some (.loan l) => return l.layout
-  | some (.bits ⟨.word, _⟩) | some (.slot .word _) => return .word
+  | some (.bits ⟨.word, _⟩ _) | some (.slot .word _) => return .word
   | _ => throw (name.error "unsupported receiver or argument type")
 
 private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout := do
@@ -1285,16 +1313,27 @@ private def method (view : View X) (env : Env) (base : Expr) (name : Token)
       return ← selectMember view env name methods args
   let layout ← match base with
     | .atom t => bindingLayout env t
+    | .active cap sym => do
+      let .reference (.word none _) _ := (← symbolSlot view cap sym).contract
+        | throw (sym.error "expected a word reference receiver")
+      pure .word
     | .field (.active cap sym) label => do
-      let (_, part, _, _) ← activeComponent view cap sym label
-      pure part.layout
+      if let .bits shape _ := (← symbolSlot view cap sym).contract then
+        let some field := (Layout.record shape).field? label.text
+          | throw (label.error "unknown product field")
+        unless field.kind matches .bits .word _ do throw (label.error "expected a word field")
+        pure .word
+      else
+        let (_, part, _, _) ← activeComponent view cap sym label
+        pure part.layout
     | .field parent@(.atom root) label => do
       if let some part ← component? view env parent label then pure part.layout
       else
         let field ← member (← loan env root) label
-        let .edge target { nullable := false, .. } array := field.kind
-          | throw (label.error "expected a required reference receiver")
-        edgeLayout view label target array
+        match field.kind with
+        | .bits .word _ => pure .word
+        | .edge target { nullable := false, .. } array => edgeLayout view label target array
+        | _ => throw (label.error "expected a word or required reference receiver")
     | _ => throw (receiver.error "unsupported receiver")
   if layout matches .contract _ then
     throw (receiver.error "seed does not yet support calls through a contract")
@@ -1893,7 +1932,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | "false" => pure ⟨.boolean, .literal 0⟩
         | _ =>
           match ← localBinding env t with
-          | some (.bits v) => pure v
+          | some (.bits v _) => pure v
           | some (.loan l) =>
             match l.layout with
             | .record _ => readProduct l t
@@ -2222,7 +2261,7 @@ private partial def viewSource (view : View X) (env : Env) (n : Token) (e : Expr
   let scalar := fun (v : Value) => do
     unless v.kind matches .word | .boolean | .variable _ do throw (n.error "expected a scalar view")
     let id ← fresh fun i => .localVal i v
-    return Binding.bits ⟨v.kind, .temporary id⟩
+    localBits ⟨v.kind, .temporary id⟩
   if let .invocation receiver name args clause := e then
     if let some base := receiver then
       if let some v ← fieldCall? env base name args (transferValue view env) clause then
@@ -2459,7 +2498,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let piece ← reference view env arg input
       unless piece.layout.sameType input do throw (name.error "wrong writer input")
       emit (.write writer head { piece with writable := false })
-    | .scope body => fullScope view env body none
+    | .scope body => fullScope view (pure env) body none
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args
       for (dest, label) in bindings do
@@ -2498,7 +2537,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .constant n e =>
       let v ← value view env e
       let id ← fresh fun i => .localVal i v
-      env ← bind env n (.bits ⟨v.kind, .temporary id⟩)
+      env ← bind env n (← localBits ⟨v.kind, .temporary id⟩)
     | .makeScalar n ty init =>
       let (kind, width) ← match resolveScalar? (lookup view) ty with
         | some .word => pure (LentSlot.word none true, 8)
@@ -2697,7 +2736,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         throw ((exprSite start).error "seed expects a UInt64 range or a numeric brand on UInt64")
       let hi ← value view env stop (some lo.kind)
       let id ← nextId
-      let scope ← bind env index (.bits ⟨lo.kind, .temporary id⟩)
+      let scope ← bind env index (← localBits ⟨lo.kind, .temporary id⟩)
       let (_, steps) ← nested (commands view scope body result)
       emit (.range id lo hi steps)
     | .loop test body =>
@@ -2706,7 +2745,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.loop setup cond steps)
   return env
 
-private partial def fullScope (view : View X) (env : Env) (body : List Command)
+private partial def fullScope (view : View X) (bindings : Build Env) (body : List Command)
     (callback : Option (Token × HereResult Layout Owner)) : Build Unit := do
   let (destination, result) := match callback with
     | none => (Destination.unavailable, none)
@@ -2715,7 +2754,7 @@ private partial def fullScope (view : View X) (env : Env) (body : List Command)
     | some (_, .borrow layout role writable) => (.unavailable, some (.borrow layout role writable))
   let origin := if callback.isSome then ScopeStorage.observer else ScopeStorage.nested
   let (storage, steps) ← scopedSteps destination origin do
-    discard (commands view env body result .full)
+    discard (commands view (← bindings) body result .full)
   if let some (callee, output) := callback then
     unless completes steps do
       match output with
@@ -2743,22 +2782,25 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .slot .boolean target => (key, Binding.outer (.lent (.boolean target.writable)) target)
     | .slot .rune target => (key, Binding.outer .rune target)
     | .observer cb ty => (key, Binding.outerCallback cb ty)
-    | .bits v => match v.kind with
+    | .bits v home => match v.kind with
       | .word | .brand _ | .boolean | .rune | .enumeration _ | .variable _ | .product .. =>
-        (key, Binding.outerBits v)
+        (key, Binding.outerBits v home)
       | _ => (key, Binding.unsupportedCapture)
     | .loan l => (key, Binding.outerLoan l)
     | .pointer p fixed => (key, Binding.outerPointer p fixed)
     | _ => (key, Binding.unsupportedCapture)
-  let mut scope := []
-  for name in names, input in inputs, i in [:names.length] do
-    let binding ← match input with
-      | .boolean => pure (Binding.bits ⟨.boolean, .parameter i⟩)
-      | .word brand => pure (.bits ⟨.wordOf brand, .parameter i⟩)
-      | .loan layout binder writable => do
-        let some owner := owners.lookup binder | throw (name.error "unbound here owner")
-        pure (.loan ⟨layout, owner, writable, .parameter i⟩)
-    scope ← bind scope name binding
+  -- Enter a full callback's own scope before binding its inputs.
+  let bindings : Build Env := do
+    let mut scope := []
+    for name in names, input in inputs, i in [:names.length] do
+      let binding ← match input with
+        | .boolean => localBits ⟨.boolean, .parameter i⟩
+        | .word brand => localBits ⟨.wordOf brand, .parameter i⟩
+        | .loan layout binder writable => do
+          let some owner := owners.lookup binder | throw (name.error "unbound here owner")
+          pure (.loan ⟨layout, owner, writable, .parameter i⟩)
+      scope ← bind scope name binding
+    return scope ++ outer
   let full := body matches [.scope ..]
   let destination := match ctx.destination with
     | .localVoid => Destination.outwardVoid
@@ -2780,8 +2822,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
       let some actual := owners.lookup role | throw (callee.error "unbound callback result owner")
       pure (.borrow layout actual writable)
   let read := match body with
-    | [.scope items] => fullScope view (scope ++ outer) items (some (callee, result))
-    | _ => discard (commands view (scope ++ outer) body none)
+    | [.scope items] => fullScope view bindings items (some (callee, result))
+    | _ => do discard (commands view (← bindings) body none)
   let (_, state) ← ofExcept (read.run
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
       ownerParameters := ctx.ownerParameters, allocators := ctx.allocators,
@@ -2809,7 +2851,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let saved ← state.saved.toList.mapM fun key => do
     match ← localBinding env key with
     | some (.pointer p fixed) => return Saved.pointer p.operand fixed
-    | some (.bits v) => return Saved.bits v
+    | some (.bits v _) => return Saved.bits v
     | some (.lexical r) => return Saved.lexical r.place r.identity r.writable
     | _ => throw (key.error "expected an enclosing capture")
   let actions ← state.capturedActions.toList.mapM fun key => do
@@ -2829,7 +2871,8 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
         Binding.lexical <$> viewLoan shape (.formal i) writable (pure ∘ Owner.parameter)
       | .handle .. => throw (p.error "seed supports handle loans only to C procedures")
       | .action shape binder => pure (Binding.action ⟨shape, .parameter binder, .parameter i⟩)
-      | .bits k => pure (Binding.bits ⟨k, .parameter i⟩)
+      | .bits k => localBits ⟨k, .parameter i⟩
+      | .wordSelf owner => pure (.slot .word (.forwarded i owner (.word none false)))
       | .scalarSlot owner slot => pure (.slot slot.valueType (.forwarded i owner slot))
       | .observer contract => pure (.observer (.parameter i) contract)
       | .predicate input => pure (Binding.predicate input (.parameter i))
