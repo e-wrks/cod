@@ -5668,7 +5668,7 @@ more than a reading with an ordinary name can use. The reader reports
 the missing subject at 9:22. The stock check in parentheses has
 its own deletion at 10:20, with `and not locked` before its outer list.
 The observer checks every arm and both grouped conditions in each
-read. The tenth finding belongs to the initializer at 13:30, and
+read. The later initializer still gets its own finding at 13:30, and
 `return 42` survives.
 
 The arrow and delimiters remain available to the enclosing case.
