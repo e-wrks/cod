@@ -1,0 +1,3 @@
+func func(i:T) -> T { return i }
+export func
+func ([])(m:M, i:T) -> T { return i }

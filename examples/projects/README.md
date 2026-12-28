@@ -1737,6 +1737,14 @@ parameter list uses the ordinary parameter reader, including reference
 mode, target access and owner. A parameter named `here` with a colon
 remains an ordinary input.
 
+In [BracketMark.cod](types/BracketMark.cod) the standalone `export func`
+marks the routine named `func`. The following `func ([])(` starts its own
+private declaration. The reader requires the complete bracket spelling,
+closing parenthesis and parameter opening here. A first parameter can
+also start with `[`, as in the [argument binder](types/ArgumentScope.cod).
+The observer keeps the export name separate from both routine heads.
+See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 [FirstCallback.cod](types/FirstCallback.cod) starts both public
 signatures with a callback parameter. The routine names are `func`
 and `proc`. The opening `here name(` lets the reader keep the prefix on
