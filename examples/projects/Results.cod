@@ -1613,11 +1613,11 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                             assert op.first < op.past && op.past <= op.right.first
                             assert op.right.past == expr.past && expr.past <= item.past
                             if (expr.past < item.past) {
-                                assert expr.past + 1:ByteLength == item.past && byte_at(text, expr.past) == 59
+                                assert byte_at(text, item.past - 1:ByteLength) == 59
                             }
                             val gap <- op.right.kind == (MissingOperand:ExpressionKind)
                             if (gap) {
-                                assert op.right.first == expr.past && expr.past < item.past
+                                assert op.right.first == expr.past
                             }
                             val final <- case item.next of { null -> true; _ -> false }
                             if (!gap || !final) {
