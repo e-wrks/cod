@@ -2063,6 +2063,11 @@ callback advances to 5. Resuming the relay advances to 6.
 with two region widths. A later argument grows the owner before the
 nested callbacks set the flag and write 35 to the original word.
 
+[Prior.cod](writers/Prior.cod) keeps [two aliases of installed fields](../../design/LeanSeed.md#keep-a-loan-on-its-selected-installation).
+A forwarded callback edits the hidden pair. The deferred write through
+an alias reaches the earlier installation while the direct write follows
+the current binding, including on rejection.
+
 ## Keep the invocation mode on a symbol call
 
 [Quote.cod](writers/Quote.cod) binds three values and returns the

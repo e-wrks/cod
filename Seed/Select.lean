@@ -45,7 +45,6 @@ private inductive Binding where
   | caught
   | action (value : Action)
   | outerAction (value : Action)
-  | alias (target : Place)
   | lexical (record : ViewLoan)
   | constrained (query : ConstrainedView) (index : Nat)
   | observer (source : Callback) (contract : HereContract)
@@ -73,13 +72,17 @@ private inductive Destination where
   | localValue (kind : ValueType)
   | outwardValue (kind : ValueType)
 
+private inductive Association where
+  | view (roles : List (String × Owner))
+  | payload (owner : PayloadOwner)
+
 private structure Context where
   caller : CallableKind := .procedure
   throwsIO : Bool := false
   handler : Option Nat := none
   ownsHandle : Bool := false
   supplied : List Link := []
-  associations : List (Link × List (String × Owner)) := []
+  associations : List (Link × Association) := []
   -- Only enclosing bodies can contribute saved loans. Dynamic reads at
   -- invocation or cleanup need independent incoming role facts.
   depth : Nat := 0
@@ -393,8 +396,12 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
 private def activePayload (slot : SymbolSlot) (sym : Token) : Build Loan := do
   let .bits shape := slot.contract | throw (sym.error "expected a product symbol")
   requireSymbol sym slot.toSymbolRef
+  let ctx ← get
+  let owner := match ctx.associations.lookup slot.link with
+    | some (.payload current) => current
+    | _ => PayloadOwner.incoming ctx.depth slot.link
   let id ← fresh fun i => .readBits i slot.link
-  return ⟨.record shape, .payload id, true, .temporary id⟩
+  return ⟨.record shape, .payload owner, true, .temporary id⟩
 
 private def activeField (view : View X) (cap : Option Token) (sym label : Token) : Build Place := do
   let slot ← symbolSlot view cap sym
@@ -407,7 +414,7 @@ private def activeComponent (view : View X) (cap : Option Token) (sym label : To
   let some ((_, .fixed part), index) := shape.components.zipIdx.find? (fun ((name, _), _) => name == label.text)
     | throw (label.error "unknown view component")
   let ctx ← get
-  let owner ← if let some roles := ctx.associations.lookup slot.link then do
+  let owner ← if let some (.view roles) := ctx.associations.lookup slot.link then do
       let some owner := roles.lookup part.owner | throw (sym.error "unbound view role")
       pure owner
     else pure (Owner.incoming ctx.depth slot.link part.owner)
@@ -938,8 +945,8 @@ private def scalarArgument (view : View X) (env : Env) (read : Expr → ValueTyp
       | some (.slot kind target) =>
         check kind target.writable
         return ← lendSlot target
-      | some (.alias p) => pure p
       | _ => throw (name.error "expected a scalar slot")
+    | .field (.active cap sym) label => activeField view cap sym label
     | .field base label => field (← object view env base read) label
     | _ => throw ((exprSite e).error "expected a scalar slot")
   check place.kind.valueType place.base.writable
@@ -1751,7 +1758,6 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | "false" => pure ⟨.boolean, .literal 0⟩
         | _ =>
           match ← localBinding env t with
-          | some (.alias place) => load place
           | some (.bits v) => pure v
           | some (.loan l) =>
             match l.layout with
@@ -1820,7 +1826,6 @@ private partial def call (view : View X) (env : Env) (callee : Token) (args : Li
 private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   if let .atom n := dest then
     match ← localBinding env n with
-    | some (.alias p) => emit (.store p (← transferValue view env e p.kind.valueType))
     | some (.slot kind target) =>
       unless target.writable do throw (n.error "readonly slot")
       emit (.assign target (← transferValue view env e kind))
@@ -2162,10 +2167,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       modify fun s => { s with destination := .localVoid, drain := some drain }
       emit .registerDrain
     | .alias n target =>
-      let .field base label := target | throw (n.error "seed expects a field alias")
-      let p ← field (← container view env base) label
-      unless p.base.writable && (p.kind matches .word) do throw (label.error "expected a writable UInt64 field")
-      env ← bind env n (.alias p)
+      unless target matches .field .. do throw (n.error "seed expects a field alias")
+      let selected ← scalarArgument view env (fun e k => value view env e (some k)) target (.word none true)
+      env ← bind env n (.slot .word selected)
     | .installBits cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← symbolSlot view cap sym
@@ -2177,29 +2181,26 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
         -- The executing frame owns this private destination even in a full
         -- callback. Only publication changes the supply seen by helpers.
-        let reserve : Build Loan := do
+        let install := fun (prepare : Loan → Build Unit) => do
           let id ← fresh fun i => .record i sym.site .here shape.size
-          return ⟨.record shape, .payload id, true, .temporary id⟩
-        let dest ← match source with
-          | .transfer rhs => do
-            let some (kind, slots) := shape.scalarStorage?
-              | throw (sym.error "unsupported bits transfer")
-            let saved ← transferValue view env rhs kind
-            let dest ← reserve
-            storeProduct dest slots saved
-            pure dest
-          | .fields writes => do
-            let dest ← reserve
-            initializeRecord view env dest sym shape writes
-            pure dest
-          | .ctor args => do
-            let dest ← reserve
-            let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
-            let .type _ { ctor := some ctor, .. } := view.read row
-              | throw (sym.error "no visible product constructor")
-            runConstructor view env sym dest ctor args
-            pure dest
-        emit (.installBits slot.link dest.operand)
+          let owner := PayloadOwner.published id
+          let dest : Loan := ⟨.record shape, .payload owner, true, .temporary id⟩
+          prepare dest
+          emit (.installBits slot.link dest.operand)
+          modify fun s => { s with associations := (slot.link, .payload owner) :: s.associations }
+        match source with
+        | .transfer rhs =>
+          let some (kind, slots) := shape.scalarStorage?
+            | throw (sym.error "unsupported bits transfer")
+          let saved ← transferValue view env rhs kind
+          install fun dest => storeProduct dest slots saved
+        | .fields writes =>
+          install fun dest => initializeRecord view env dest sym shape writes
+        | .ctor args => install fun dest => do
+          let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
+          let .type _ { ctor := some ctor, .. } := view.read row
+            | throw (sym.error "no visible product constructor")
+          runConstructor view env sym dest ctor args
       modify fun s => { s with supplied := slot.link :: s.supplied }
     | .installRecord cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
@@ -2214,7 +2215,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         return record.field i target
       emit (.installRecord slot.link refs)
       modify fun s =>
-        { s with supplied := slot.link :: s.supplied, associations := (slot.link, roles) :: s.associations }
+        { s with supplied := slot.link :: s.supplied, associations := (slot.link, .view roles) :: s.associations }
     | .installExit cap sym v =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       unless result matches some (.bits .boolean) do throw (sym.error "seed requires a Boolean supplier")

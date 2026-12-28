@@ -610,9 +610,16 @@ structure Value where
   operand : Operand
   deriving Inhabited
 
+/-- Identity evidence for a selected installation, independent of each
+    runtime load. Neither case supplies an allocation controller. -/
+inductive PayloadOwner where
+  | published (destination : Nat)
+  | incoming (depth : Nat) (symbol : Link)
+  deriving BEq, Inhabited
+
 inductive Owner where
   /-- A selected payload grants field access only. -/
-  | payload (receipt : Nat)
+  | payload (installation : PayloadOwner)
   /-- Repeated use proves sharing only for this very slot. Separate paths
       need not be disjoint. Neither the text nor the source owns the slot. -/
   | slot (place : ViewPlace) (index : Nat)

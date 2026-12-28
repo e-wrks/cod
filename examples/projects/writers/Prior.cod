@@ -1,0 +1,67 @@
+"""Keep a selected field when a later installation hides its symbol."""
+default {}
+
+using "cod/operators" (==)
+
+data Pair { low:UInt64, high:UInt64 }
+val symbol @pair:Pair;
+cap Exit { here @stop() -> ⊥ }
+
+func write(ref low:UInt64 in O, ref high:UInt64 in O) -> void ∀[const owner O] {
+    low <- 7
+    high <- 35
+}
+
+func run(here action() -> void) -> void { action() }
+func forward(here action() -> void) -> void { run(action) }
+
+proc temporary() -> UInt64 {
+    effect init @pair { low <- 10; high <- 20 }
+    return @pair.high
+}
+
+func use(ref first:UInt64 in O, result:UInt64, ref second:UInt64 in O) -> void ∀[const owner O] {
+    assert result == 20
+    write(first, second)
+}
+
+proc during(stop:bool, reject:bool) -> void {
+    var prior -> @pair.low
+    var other -> @pair.high
+    defer {
+        prior <- 71:UInt8
+        @pair.high <- 42:UInt8
+    }
+    if (stop) return;
+    effect init @pair { low <- 10; high <- 20 }
+    forward() { write(prior, other) }
+    assert prior == 7 && other == 35
+    assert @pair.low == 10 && @pair.high == 20
+    prior <- 13
+    other <- 6
+    write(@pair.low, @pair.high)
+    assert @pair.low == 7 && @pair.high == 35
+    assert prior == 13 && other == 6
+    if (reject) { behave Exit::@stop() }
+}
+
+proc attempt(stop:bool, reject:bool) -> bool {
+    effect Exit::@stop = () => { return false }
+    during(stop, reject)
+    return true
+}
+
+export proc check_prior() -> void {
+    effect init @pair { low <- 1; high <- 2 }
+    use(@pair.low, temporary(), @pair.high)
+    assert @pair.low == 7 && @pair.high == 35
+    var prior -> @pair.low
+    assert attempt(false, false)
+    assert prior == 71 && @pair.high == 6
+    write(prior, @pair.high)
+    assert !attempt(false, true)
+    assert prior == 71 && @pair.high == 6
+    prior <- 0
+    assert attempt(true, false)
+    assert prior == 71 && @pair.high == 42
+}
