@@ -701,8 +701,12 @@ admitted transfer family gives its alias right grouping at rank 100.
 As a standalone statement the grouped binary keeps its operation
 and both operands. This reader admits that form when the root is a
 selected transfer. Its general restriction on other binary statements
-is a coverage limit. A missing right operand before a semicolon in a
-nonfinal procedure statement can still stop the read.
+is a coverage limit. In a statement `out <+> input <- last`, collection
+still splits at the first written `<-`. Grouping then asks for
+parentheses at `<+>` even though both operators group right at 100.
+Reversing those spellings or writing `out <+> (input <- last)` works.
+A missing right operand before a semicolon in a nonfinal procedure
+statement can still stop the read.
 
 Receiver methods
 and native heads remain outside this prefix subset. A grouped
