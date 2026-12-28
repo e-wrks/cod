@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -3101,7 +3101,7 @@ func blocked_parent(ptr failed:const FailedRequest in N, scope:const Bindings in
     val name <- make ByteSpan { first <- parent.first; past <- parent.past }
     ptr candidate:const Binding in N = withheld(scope, source, name)
     case candidate of {
-        null -> { return blocked_name(failed, Ordinary:SelectionKind, name, source) };
+        null -> { return blocked_type(failed, name, source) };
         ref item:const Binding in N -> { return item.nominal_form == (PlainAbstract:NominalForm) }
     }
 }

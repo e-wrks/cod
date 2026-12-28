@@ -53,7 +53,7 @@ func requested_member(ptr cursor:const SelectedMember in N, kind:SelectionKind, 
     return false
 }
 
-func requested_name(request:const Request in N, kind:SelectionKind, word:ByteSpan, source:const SourceBytes in I)
+func requested_name(request:const Request in N, members:bool, kind:SelectionKind, word:ByteSpan, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner I] {
     if (publication_only(request)) return false
     ptr cursor:const Selection in N = request.first
@@ -64,8 +64,23 @@ func requested_name(request:const Request in N, kind:SelectionKind, word:ByteSpa
             ref item:const Selection in N -> {
                 if (matches_mark(item.kind, kind) &&
                     same_word(source, item.local.first, item.local.past, word.first, word.past)) return true
-                if (item.kind == (Ordinary:SelectionKind) && requested_member(item.members, kind, word, source)) return true
+                if (members && item.kind == (Ordinary:SelectionKind) && requested_member(item.members, kind, word, source)) return true
                 cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+func blocked_selection(ptr failed:const FailedRequest in N, members:bool, kind:SelectionKind, word:ByteSpan,
+    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+    val more <- true
+    while (more) {
+        case failed of {
+            null -> { more <- false };
+            ref loss:const FailedRequest in N -> {
+                if (requested_name(loss.request, members, kind, word, source)) return true
+                failed = loss.prior
             }
         }
     }
@@ -74,15 +89,12 @@ func requested_name(request:const Request in N, kind:SelectionKind, word:ByteSpa
 
 func blocked_name(ptr failed:const FailedRequest in N, kind:SelectionKind, word:ByteSpan,
     source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
-    val more <- true
-    while (more) {
-        case failed of {
-            null -> { more <- false };
-            ref loss:const FailedRequest in N -> {
-                if (requested_name(loss.request, kind, word, source)) return true
-                failed = loss.prior
-            }
-        }
-    }
-    return false
+    return blocked_selection(failed, true, kind, word, source)
+}
+
+# A short operation alias can explain a missing publication mark.
+# It cannot supply the type in a conformance declaration.
+func blocked_type(ptr failed:const FailedRequest in N, word:ByteSpan, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    return blocked_selection(failed, false, Ordinary:SelectionKind, word, source)
 }
