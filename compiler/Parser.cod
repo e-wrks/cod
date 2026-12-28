@@ -267,7 +267,7 @@ func report_operand(value:const Expression in N, width:ByteLength, source:const 
     }
 }
 
-proc bracket_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+proc bracket_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
@@ -277,7 +277,7 @@ proc bracket_argument(args:Arguments in N, draft:Draft in N, source:const Source
     }
     # An index and a static element both own this operand, even when
     # the surrounding call later turns out to be a callback header.
-    const ref value = expression(draft, source, run, issue, token, BracketItem:Edge)
+    const ref value = expression(draft, source, run, issue, token, edge)
     report_operand(value, 1:ByteLength, source, run, issue)
     args.append_value(value)
 }
@@ -299,10 +299,13 @@ proc value_brackets(edge:Edge, args:Arguments in N, draft:Draft in N, source:con
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
+    val item <- if (round_item(edge) || edge == (ControlTest:Edge) || edge == (BracketInRound:Edge)) {
+        BracketInRound:Edge
+    } else { BracketItem:Edge }
     return value_list(r, "]", () => {{
-        return r.at("}") || ((round_item(edge) || edge == (ControlTest:Edge)) && r.at(")"))
+        return r.at("}") || (item == (BracketInRound:Edge) && r.at(")"))
     }}) {{
-        bracket_argument(args, draft, source, run, issue, token)
+        bracket_argument(item, args, draft, source, run, issue, token)
     }}
 }
 
@@ -385,8 +388,12 @@ func round_item(edge:Edge) -> bool {
     return supplied_item(edge) || edge == (CallItem:Edge) || edge == (Parenthesized:Edge)
 }
 
+func bracket_item(edge:Edge) -> bool {
+    return edge == (BracketItem:Edge) || edge == (BracketInRound:Edge)
+}
+
 func expression_list(edge:Edge) -> bool {
-    return round_item(edge) || edge == (BracketItem:Edge)
+    return round_item(edge) || bracket_item(edge)
 }
 
 func case_head(source:const SourceBytes in I, token:const Lexeme in L)
@@ -690,7 +697,7 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     if (spells(source, token, "(")) {
         val trailing <- false
         view r := current_reader(source, run, issue, token)
-        val input <- if (chain.edge == (BracketItem:Edge) || chain.edge == (BracketArgument:Edge)) {
+        val input <- if (bracket_item(chain.edge) || chain.edge == (BracketArgument:Edge)) {
             BracketArgument:Edge
         } else { SuppliedItem:Edge }
         val extent <- value_list(r, ")", () => {{
@@ -1279,7 +1286,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, draft:Draft in N, source:co
     if ((supplied_item(chain.edge) && spells(source, token, "->")) ||
         ((chain.edge == (CallItem:Edge) || supplied_item(chain.edge)) &&
             (spells(source, token, ",") || spells(source, token, ")"))) ||
-        (chain.edge == (BracketItem:Edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
+        (bracket_item(chain.edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
         (chain.edge == (Parenthesized:Edge) && spells(source, token, ")"))) {
         const ref gap = missing_node(MissingOperand:ExpressionKind, token.first) where [N -> N]
         set_operand(chain, gap)

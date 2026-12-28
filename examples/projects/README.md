@@ -4307,7 +4307,11 @@ sees both elements and the loop body. In `input` the trailing comma of
 `f(m[x,)` stays with the index. In `add`, the literal in `f(x + [y)`
 is the right operand of the selected operator. Each missing bracket
 ends at the parenthesis and the enclosing call or loop consumes it.
-In `return f(x)[y)` the call has already closed, so the unexpected
+In `matrix`, the literal and index in `f(m[[x)` each end at the
+parenthesis and report their own missing `]`. The call ends one byte
+later. With an intervening closer as in `f(m[g(x])`, the inner call
+leaves the written `]` for the index and the outer call still takes
+the written `)`. In `return f(x)[y)` the call has already closed, so the unexpected
 parenthesis still stops the read.
 
 The [postfix reader](../../compiler/Parser.cod) also uses `value_list`
