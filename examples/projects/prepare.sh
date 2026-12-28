@@ -146,6 +146,14 @@ using "./Grammar.cod" Grammar as P { @reject }
 
 export proc quit() -> void { behave P::@reject() }
 END
+# A second client has equal site offsets and a different qualifier.
+sed 's/as P/as Q/; s/P ::/Q ::/' "$work/writers/Private.cod" > "$work/writers/OtherReader.cod"
+cat > "$work/writers/Clients.cod" <<'END'
+using "./Private.cod" bad
+using "./Allowed.cod" quit
+using "./OtherReader.cod" bad as other
+using "./Private.cod" bad as again
+END
 # Isolate the policy read and the two paths to its symbol.
 path_source=bundled/os/path/__modu__.cod
 {

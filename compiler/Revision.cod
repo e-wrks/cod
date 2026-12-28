@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" (==)
-using "pcl" { ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
+using "pcl" { ByteSpan, ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
@@ -29,12 +29,28 @@ export data ReachedText {
     ptr denied:const DeniedAccess, ptr next:const ReachedText,
 }
 
-export data Document { ptr revision:const Revision, ptr texts:const ReachedText }
+# Session findings belong to this document, even when the declaration
+# belongs to a provider whose own read succeeded.
+export data AccessRequest {
+    const ref client:const ReachedText, const ref access:const DeniedAccess,
+    ptr next:AccessRequest,
+}
+
+export data DeclarationConflict {
+    const ref provider:const ReachedText, declaration:ByteSpan,
+    const ref first:AccessRequest, ref last:AccessRequest,
+    ptr next:DeclarationConflict,
+}
+
+export data Document {
+    ptr revision:const Revision, ptr texts:const ReachedText,
+    ptr conflicts:const DeclarationConflict,
+}
 export region SyntaxTree { ref root:Document }
 
 export func new_tree(width:UInt64) -> own region :SyntaxTree {
     return make region(width -> ptr_bits) {
-        root = make Document { revision = null; texts = null }
+        root = make Document { revision = null; texts = null; conflicts = null }
     }
 }
 

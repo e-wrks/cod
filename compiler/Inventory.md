@@ -1158,8 +1158,10 @@ The receiving [revision](Revision.cod) retains this evidence on failure.
 In [project reads](Project.cod), `declared_in` finds the provider text by
 package and resolved path among the [reached texts](Project.cod).
 The requesting diagnostic links to that declaration in its own text.
-A separate error at the declaration with links back to its requesters
-remains open. This covers denials in selection and qualification.
+[Document.conflicts](Revision.cod) retains one session error at each
+affected declaration with links back to all its distinct requesting
+sites. It leaves provider validity unchanged. This covers denials in
+selection and qualification.
 A publication default check is a separate operation.
 
 In [`M::(>>=)(x,k)`](../examples/projects/types/QualifiedOperator.cod)

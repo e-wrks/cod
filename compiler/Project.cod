@@ -3,14 +3,14 @@ default {}
 
 using "bytes" ByteOffset
 using "std:exceptions" IOException
-using "cod/operators" { (==), (-) }
+using "cod/operators" { (==), (-), (<) }
 using "std:text-storage" { try_append_utf8_span, utf8_byte, utf8_size }
 using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, render_diagnostic,
-    ParseSession, SourcePosition, locate_source_position, render_position }
+    ParseSession, UnexpectedKind, SourcePosition, locate_source_position, render_position }
 using "pcl/Session.cod" RegisteredDiagnostic
 using "./Files.cod" { read_bytes, file_present }
-using "./Revision.cod" { Document, Revision, ReachedText, SyntaxTree, new_tree, read_module, parsed_cleanly }
+using "./Revision.cod" { Document, Revision, ReachedText, AccessRequest, DeclarationConflict, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "./Syntax.cod" { Unit, Request }
 using "./SourcePosition.cod" { source_lines, SourceLines }
 using "./Discovery.cod" { Sources, SourceRole, Demand, FileRequest, note_source }
@@ -152,7 +152,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
     dest:Document in N, messages:StringBuilder in M)
     -> bool throws IOException ∀[const owner R, const owner T, const owner B, owner N, owner M] {
     const ref sources = make Sources { first = null }
-    const ref reached = make Reached in N { first = null }
+    const ref reached = make Reached in N { first = null; conflicts = null }
     val clean <- load((rev) => {
         keep_text(reached, entry, ProjectFile:SourceRole, rev.source, rev.lines, rev.denied)
         dest.texts = reached.first
@@ -162,12 +162,15 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
             report_path(messages, entry, false)
             messages.append(": missing entry\n")
         };
-        _ -> {}
+        _ -> {
+            dest.conflicts = reached.conflicts
+            report_conflicts(dest.conflicts, messages)
+        }
     }
     return clean
 }
 
-data Reached { ptr first:const ReachedText }
+data Reached { ptr first:const ReachedText, ptr conflicts:DeclarationConflict }
 
 # The entry revision already owns its text and line starts.
 func keep_text(reached:Reached in S, path:const String in T, role:SourceRole,
@@ -267,12 +270,13 @@ func write_location(messages:StringBuilder in M, text:const ReachedText in S, fi
     render_position(messages, position)
 }
 
-func write_declaration(reached:const Reached in S, access:const DeniedAccess in S,
-    messages:StringBuilder in M) -> void ∀[const owner S, owner M] {
+func write_declaration(reached:Reached in S, client:const ReachedText in S,
+    access:const DeniedAccess in S, messages:StringBuilder in M) -> void ∀[owner S, owner M] {
     ptr found:const ReachedText in S = declared_in(reached.first, access)
     case found of {
         null -> { assert false };
         ref provider:const ReachedText in S -> {
+            record_conflict(reached, provider, client, access)
             val name <- access.declaration
             messages.append("  ")
             if (!matches(access.head, provider.source, name.first, name.past)) {
@@ -288,23 +292,118 @@ func write_declaration(reached:const Reached in S, access:const DeniedAccess in 
     }
 }
 
-func link_declaration(reached:const Reached in S, session:const ParseSession in P,
+func link_declaration(reached:Reached in S, session:const ParseSession in P,
     error:const Diagnostic in P, messages:StringBuilder in M)
-    -> void ∀[const owner S, const owner P, owner M] {
+    -> void ∀[owner S, const owner P, owner M] {
     ptr cursor:const DeniedAccess in S = null
     case reached.first of {
         null -> { assert false };
-        ref client:const ReachedText in S -> { cursor = client.denied }
+        ref client:const ReachedText in S -> {
+            cursor = client.denied
+            while (true) {
+                case cursor of {
+                    null -> { return };
+                    ref access:const DeniedAccess in S -> {
+                        if (reported(session, error, access)) {
+                            write_declaration(reached, client, access, messages)
+                            return
+                        }
+                        cursor = access.prior
+                    }
+                }
+            }
+        }
     }
+}
+
+# One visit per client in source order. A repeated site for this
+# declaration can therefore only repeat the last request.
+func add_request(conflict:DeclarationConflict in S, client:const ReachedText in S,
+    access:const DeniedAccess in S) -> void ∀[owner S] {
+    val prior <- conflict.last.access.site
+    if (conflict.last.client is client &&
+        prior.first == access.site.first && prior.past == access.site.past) return;
+    const ref request = make AccessRequest in S { client = client; access = access; next = null }
+    conflict.last.next = request
+    conflict.last = request
+}
+
+# Order the errors within each declaring file, independently of the
+# order in which the callers first encounter its private names.
+func record_conflict(reached:Reached in S, provider:const ReachedText in S,
+    client:const ReachedText in S, access:const DeniedAccess in S) -> void ∀[owner S] {
+    ptr before:DeclarationConflict in S = null
+    ptr cursor:DeclarationConflict in S = reached.conflicts
+    val searching <- true
+    while (searching) {
+        case cursor of {
+            null -> { searching <- false };
+            ref row:DeclarationConflict in S -> {
+                if (row.provider is provider) {
+                    if (row.declaration.first == access.declaration.first &&
+                        row.declaration.past == access.declaration.past) {
+                        add_request(row, client, access)
+                        return
+                    }
+                    if (access.declaration.first < row.declaration.first) { searching <- false }
+                }
+                if (searching) {
+                    before = row
+                    cursor = row.next
+                }
+            }
+        }
+    }
+    const ref first = make AccessRequest in S { client = client; access = access; next = null }
+    const ref added = make DeclarationConflict in S {
+        provider = provider; declaration <- access.declaration
+        first = first; last = first; next = cursor
+    }
+    case before of {
+        null -> { reached.conflicts = added };
+        ref prior:DeclarationConflict in S -> { prior.next = added }
+    }
+}
+
+func report_definition(row:const DeclarationConflict in S, messages:StringBuilder in M)
+    -> void ∀[const owner S, owner M] {
+    const ref out = make StringBuilder()
+    out.append("Not exported, conflicting with public access requested from ")
+    write_location(out, row.first.client, row.first.access.site.first)
+    out.append(".")
+    const ref text = make String(out)
+    const ref issue = make Diagnostic {
+        offset <- 0:ByteOffset; unexpected <- NoUnexpected:UnexpectedKind
+        unexpected_past <- 0:ByteOffset; expected = null; custom = null
+    }
+    issue.custom_failure(row.declaration.first, text)
+    append_filename(messages, row.provider.path, file_package(row.provider.role))
+    messages.append(":")
+    val rendered <- render_diagnostic(messages, issue, row.provider.source, row.provider.lines)
+    assert rendered
+    ptr cursor:const AccessRequest in S = row.first.next
     while (true) {
         case cursor of {
             null -> { return };
-            ref access:const DeniedAccess in S -> {
-                if (reported(session, error, access)) {
-                    write_declaration(reached, access, messages)
-                    return
-                }
-                cursor = access.prior
+            ref request:const AccessRequest in S -> {
+                messages.append("  Also requested from ")
+                write_location(messages, request.client, request.access.site.first)
+                messages.append(".\n")
+                cursor = request.next
+            }
+        }
+    }
+}
+
+func report_conflicts(ptr first:const DeclarationConflict in S, messages:StringBuilder in M)
+    -> void ∀[const owner S, owner M] {
+    ptr cursor:const DeclarationConflict in S = first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref row:const DeclarationConflict in S -> {
+                report_definition(row, messages)
+                cursor = row.next
             }
         }
     }
