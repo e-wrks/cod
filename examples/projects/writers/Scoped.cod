@@ -27,6 +27,8 @@ func choose() -> val Choice { return make Some { n <- 20 } }
 func run(here body() -> void) -> void { body() }
 
 export proc check_scoped() -> void {
+    run() {{ take(null in here) }}
+    {{ run() { run() { take(null in here) } } }}
     run() {{
         if (true) {
             val first <- 20:UInt64

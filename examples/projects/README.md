@@ -2076,7 +2076,10 @@ callback. Two grouping callbacks pass on a second word. The calls
 to `take` allocate through null pointers carrying two distinct earlier
 owners across a full callback and a grouping callback. In another
 scope the only word comes from a case arm inside the inner callback.
-Each write reaches the original slot.
+Each write reaches the original slot. Two calls to `take(null in here)`
+need backing without any scalar local. The first uses the full callback's
+own scope. The second reaches the surrounding full block through two
+grouping callbacks.
 
 [CheckReference.cod](writers/CheckReference.cod) installs a
 [scalar reference](../../design/LeanSeed.md#rebind-a-scalar-reference-in-a-cap)
