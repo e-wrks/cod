@@ -2775,9 +2775,9 @@ export proc entry_sources() -> void {
     executable_prefix(edited.root, "val charge ?\nbehave @print(charge)\n", 1, true)
     executable_prefix(opened.root, "val charge ?\nbehave @print(charge)\n", 2, true)
     executable_prefix(unfinished.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
-    executable_prefix(chained.root, "val n 4\ncall proc(n).mark()\ncall func(n).mark()\ncall proc(n).mark(n:UInt64)\ncall func(n).mark(4)\ndiscard proc(n).value:void\nfunc(n).value<-2\n", 0, true)
-    compiler_routines(chained.root, 4, 0, 4,
-        "proc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\n(Box).mark x:UInt64 -> void\n{\n}\n(Box).mark -> void\n{\n}\n")
+    executable_prefix(chained.root, "val n 4\ncall proc(n).mark()\ncall func(n).mark()\ncall proc(n).mark(n:UInt64)\ncall func(n).mark(4)\ndiscard proc(n).value:void\nconst ref box make Box{value<-n}\nfunc(box).value<-2\nval observed box.value\n", 0, true)
+    compiler_routines(chained.root, 5, 0, 5,
+        "proc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc box:Box in O -> ref Box in O const owner O\n{\nreturn box\n}\n(Box).mark x:UInt64 -> void\n{\n}\n(Box).mark -> void\n{\n}\n")
     executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\ncall proc(3)\nval n 4\ncall func(n)\ncall export()\nbehave Log::@abort()\nval order not::cmp(\"a\":Rune,\"b\":Rune)\nLog::@stop\nLog::@abort\nnot::cmp\n", 0, true)
     const ref out = make StringBuilder()
     out.append("call requests()\ncall names()\ncall paths()\nval empty quota(UInt8[111,102,102,61,10],0,false,true,32)\n")

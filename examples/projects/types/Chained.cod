@@ -1,12 +1,15 @@
 data Box { value:UInt64 }
 func proc(n:UInt64) -> val Box { return make Box { value <- n } }
 func func(n:UInt64) -> val Box { return make Box { value <- n } }
+func func(box:Box in O) -> ref Box in O ∀[const owner O] { return box }
 val n <- 4
 proc(n).mark()
 func(n).mark()
 proc(n).mark(n:UInt64)
 func(n).mark(4)
 proc(n).value:void
-func(n).value <- 2
+const ref box = make Box { value <- n }
+func(box).value <- 2
+val observed <- box.value
 proc (Box).mark(x:UInt64) -> void {}
 proc (Box).mark() -> void {}
