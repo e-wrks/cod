@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback }
+export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {
@@ -16,6 +16,7 @@ export data Expression {
     kind:ExpressionKind, first:ByteOffset, past:ByteOffset,
     # PerformCall and BehaveCall keep the verb in label and the
     # entire SymbolRead in child. Later suffixes have their own sites.
+    # RetiredSuffix retains the rejected word in label and the numeral in child.
     # OperatorName spans the parentheses. Its label spans only the symbol.
     # Keep the written head of each postfix. Only lookup can distinguish
     # indexing, a type application and a static array literal.

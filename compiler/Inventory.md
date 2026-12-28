@@ -1971,6 +1971,22 @@ arrow supplies no fallback. The reader leaves error construction and
 completion to later stages. Inside braces a [bare throw](../examples/projects/README.md#forward-a-caught-failure)
 has statement kind `Throw` with no value.
 
+In value expressions the [rate installation](../examples/projects/README.md#keep-a-local-method-on-its-installation)
+and [output argument](../examples/syntax/__main__.cod) exercise the
+retired suffix diagnostic. For the six representations in v0.11.0
+[Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#numeric-conversions)
+the reader recognizes an adjacent whole word `u8`, `u32`, `u64`, `i64`,
+`f32` or `f64` at a value boundary. A `RetiredSuffix` keeps the numeral
+and word separately. The suggestion copies the digits verbatim.
+Grouping still distinguishes `-1i64`, `- 1i64` and `n-1i64`.
+
+Where the name can supply a separate value tail, start a statement
+or introduce the next arm, those readings remain available. Recovery
+does not yet cover `make RetryPlan { job_id <- 10u64 upload_id <- 2 }`
+without a separator. In `job_id <- 10u64 <- 2` the field `u64` can
+itself own the second marker. This diagnostic does not cover numeric
+pattern heads, enum codes or fixity ranks.
+
 The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.

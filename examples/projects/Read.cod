@@ -3132,6 +3132,7 @@ export proc entry_sources() -> void {
     empty_actual()
     receive_position()
     own region rate:SyntaxTree <- new_tree(32)
+    own region legacy:SyntaxTree <- new_tree(64)
     own region old:SyntaxTree <- new_tree(32)
     own region revised:SyntaxTree <- new_tree(64)
     own region command:SyntaxTree <- new_tree(64)
@@ -3143,6 +3144,8 @@ export proc entry_sources() -> void {
     own region unfinished:SyntaxTree <- new_tree(64)
     own region rules:SyntaxTree <- new_tree(64)
     try {
+        observe("writers", "OldRate.cod", "bundled", false,
+            "OldRate.cod:3:17: error\n  effect @rate <- 10u64;\n  Numeric type suffixes are retired. Write 10:UInt64.\nOldRate.cod:9:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", legacy.root)
         observe("writers", "CurrentRate.cod", "bundled", true, "", rate.root)
         observe("rates", "__main__.cod", "bundled", true, "", command.root)
         observe("rates", "billing/__modu__.cod", "bundled", true, "", old.root)
@@ -3160,6 +3163,8 @@ export proc entry_sources() -> void {
     } catch (failure:const IOException) { assert false }
     results(revised.root, "rate -> UInt64\n{\nreturn 43\n}\n")
     results(old.root, "rate -> UInt64\n{\nreturn 42\n}\n")
+    executable_prefix(legacy.root,
+        "effect @rate <- 10<retired u64>\neffect @quote() -> UInt64\n{\nreturn @rate\n}\n;\neffect @rate <- 20\nval replayed perform @quote()\nval current behave @quote()\nval later ?\n", 2, true)
     executable_prefix(rate.root,
         "effect @rate <- 10\neffect @quote() -> UInt64\n{\nreturn @rate\n}\n;\neffect @rate <- 20\nval replayed perform @quote()\nval current behave @quote()\n", 0, true)
     executable_prefix(changed.root, "behave @print(rate())\n", 0, true)

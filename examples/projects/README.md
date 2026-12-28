@@ -6251,8 +6251,14 @@ incoming requirements, capture, scope checks and execution open.
 
 [CurrentRate.cod](writers/CurrentRate.cod) follows the
 [saved and current binding example](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#L463-L472)
-with `UInt64` and bare numerals. The reader stops at the semicolon in
-`effect @rate <- 10u64;` after reading `10` and then the word `u64`.
+with `UInt64` and bare numerals. In the prepared `OldRate.cod`, the
+author writes `effect @rate <- 10u64;`. The reader reports the retired
+spelling at 3:17 and suggests `10:UInt64` under CoD v0.11.0
+[Postfix type annotations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#postfix-type-annotations).
+It keeps the two spans for `10` and `u64`, the later body and both calls,
+and reaches the separate missing initializer at 9:14. The completed
+read still fails. A following call in `10u64()` at this statement
+boundary can start a new item, so the name stays with that call.
 
 [Read.cod](Read.cod) checks five module statements. The first installs
 10. The second supplies a local body for `@quote`, including the return
