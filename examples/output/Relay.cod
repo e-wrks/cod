@@ -9,9 +9,13 @@ symbol from "./Field.cod" @sout
 
 func relay(here body() -> void) -> void { body() }
 
+func wrapped(here body() -> void) -> void {
+    relay(() => { body() })
+}
+
 proc during(here body() -> void, log:StringBuilder in L) -> void ∀[owner L] {
     effect @sout = log
-    relay(body)
+    wrapped(body)
 }
 
 proc forward(here body() -> void, log:StringBuilder in L) -> void ∀[owner L] {
@@ -24,4 +28,30 @@ export proc forwarded() -> UInt64 {
     const ref text = make String(inner)
     assert utf8_size(text) == 1 && utf8_byte(text, 0) == 98
     return utf8_size(text)
+}
+
+proc write(stop:bool, left:StringBuilder in L, right:StringBuilder in R) -> void ∀[owner L, owner R] {
+    effect @sout = left
+    defer { emit("d") }
+    if (stop) return;
+    effect @sout = right
+    emit("x")
+}
+
+export proc cleanup() -> void {
+    const ref log = make StringBuilder()
+    const ref left = make StringBuilder()
+    const ref right = make StringBuilder()
+    effect @sout = log
+    write(true, left, right)
+    write(false, left, right)
+    emit("a")
+    wrapped(() => { emit("b") })
+
+    const ref early = make String(left)
+    const ref late = make String(right)
+    const ref caller = make String(log)
+    assert utf8_size(early) == 1 && utf8_byte(early, 0) == 100
+    assert utf8_size(late) == 2 && utf8_byte(late, 0) == 120 && utf8_byte(late, 1) == 100
+    assert utf8_size(caller) == 2 && utf8_byte(caller, 0) == 97 && utf8_byte(caller, 1) == 98
 }

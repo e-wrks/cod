@@ -271,6 +271,48 @@ Emit C for a host C compiler. Prepare effectful arguments in CoD order before th
 
 The translator itself may use Lean's runtime. Generated CoD programs must have no permanent Lean runtime dependency. The [production commands](Building.md#one-compiler-two-entries) keep their initial LLVM bitcode and Clang path.
 
+### Share dynamic context
+
+The [live binding decision](ControlFlow.md#borrow-the-actors-live-bindings)
+addresses a problem with the former C ABI. Copies of `Bindings` relayed a
+writer loan correctly but could not share edits to the bindings themselves.
+[Emit](../Seed/Emit.lean) gives each invocation of `start` one fresh table.
+Procedures, writer dispatch, actions and observers take its address.
+Functions receiving a `here` parameter pass the same address through
+even a locally authored [wrapper](../examples/output/Relay.cod).
+An observer receives the current supplies at invocation.
+
+In this seed a function cannot access a cap or writer, invoke an action
+or call a procedure. Without a `here` formal it has no way to obtain a
+procedure-authored callback. It takes no extra parameter and may pass
+`NULL` as the absent procedural context for its own callbacks. Revisit
+this premise if another route for such a callback is admitted.
+
+Only an installation saves a slot. Its automatic byte array preserves
+the complete C row, including controller and offset for a managed loan.
+The emitter knows which saves a departure crosses. A shared deferred
+action can be reached before a later installation, so its epilogue checks
+which of those saves actually happened. The [two writer paths](../examples/output/README.md)
+exercise this distinction. No change to ordinary frame cleanup is needed.
+
+In a disposable C bridge a second `start` ran on the same thread. Re-entering
+the suspended caller with its own pointer wrote to its writer. A C11
+thread-local current pointer required an explicit switch around that
+re-entry to avoid writing to the nested writer. This checks the bridge
+convention only. It supplies no actor launcher or permission to transfer a
+`here` callback across actors.
+
+The comparison used the same 81-file compiler graph for clean, damaged
+and repaired reads. With GCC at `-O1`, checking for saves in every
+frame's cleanup cost about 45 ms per read in an interleaved comparison.
+Even pure byte arithmetic is frequent here. The separate run with direct
+saves and the signature distinction above measured 163–164 ms beside
+165–167 ms for the previous seed, with the same backing peaks and
+allocation counts. These are reader CPU observations on one host.
+The evidence covers writers, lexical views and rejection destinations.
+Installed bits, reference symbols and procedure-handler replay need
+their own execution checks.
+
 ## Preserve real source locations
 
 Supply real [CoD v0.8.3 source locations](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/BuiltinModules.md#source-locations) from the first use, including the compiler’s own [log origins](Diagnostics.md#which-source-location). Select the site at call binding. A [caller-context default](Calls.md#when-is-a-default-evaluated) uses the requesting call. A definition-context default uses the intrinsic in its declaration. Explicit forwarding preserves the selected value.
