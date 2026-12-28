@@ -334,7 +334,10 @@ A marked constructor travels with the published type. For example,
 CoD v0.11.0 [UUID § Public module](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/UUID.md#public-module)
 requires the same result from `make UUID(7 -> low, 3 -> high)` and
 `make UUID(3, 7)`. A second selection through a forwarder must preserve
-that operation for both ordinary construction and direct installation.
+that operation for both ordinary construction and direct installation
+when the type is in scope. Selecting only a symbol or cap that carries
+a UUID slot still loses the public constructor at direct installation.
+That route needs the behavior without introducing a local type name.
 Filter private constructor and call operator links before the type
 leaves the defining body environment. A constructor mark publishes
 neither a free family nor the type itself. See [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#visibility-and-family-identity).
