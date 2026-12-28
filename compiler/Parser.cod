@@ -423,13 +423,14 @@ func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, n
     if (expression_list(edge) || edge == (ControlTest:Edge) ||
         edge == (SingleExpression:Edge) || edge == (BeforeArrow:Edge) ||
         edge == (StatementArm:Edge) || edge == (BracedItem:Edge) || edge == (DefaultExpression:Edge)) return true
-    # A named case starts the next statement. The index cannot
-    # continue as a transfer destination or end the block here.
-    if (edge == (Destination:Edge) ||
+    # A named case can start the next statement after an ordinary call.
+    # Even standalone behave can have a supplier with a written =>.
+    val standalone_behave <- edge == (Invocation:Edge)
+    if (standalone_behave || edge == (Destination:Edge) ||
         edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge) ||
         edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         scan(source, next.past, source.size, next)
-        return case_head(source, next)
+        return (!standalone_behave && case_head(source, next)) || (written && literal_head(source, next, false))
     }
     val payload <- edge == (TailValue:Edge) || edge == (Source:Edge)
     if (!payload && edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
@@ -448,7 +449,8 @@ func positional_clause(edge:Edge, written:bool, source:const SourceBytes in I, n
         scan(source, next.past, source.size, next)
         return spells(source, next, "[")
     }
-    return !tail && literal_head(source, next, false)
+    # A plain (x) can extend an indexed destination. (x) => cannot.
+    return literal_head(source, next, false)
 }
 
 # The bracket contents may instead start an indexed destination.
