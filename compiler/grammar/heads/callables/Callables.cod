@@ -1,0 +1,170 @@
+"""Probe a callable head on scratch. Leave the current token for the chosen reader."""
+default {}
+
+using "pcl" SourceBytes
+using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
+using "./../../../TokenReader.cod" { new_lexeme, identifier }
+using "./../__modu__.cod" { NameRun, name_run, symbolic_suffix, callable_symbol }
+using "cod/operators" (==)
+
+# Leave a standalone publication of const before an ordinary procedure intact.
+func const_method(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "const")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "proc") && !spells(source, next, "func")) return false
+    scan(source, next.past, source.size, next)
+    return short_receiver(source, next)
+}
+
+func short_receiver(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    return receiver_suffix(source, token, next)
+}
+
+# The declaration can commit at the dot or opening bracket. A selector
+# boundary can continue from there to distinguish @name from a method.
+func receiver_suffix(source:const SourceBytes in I, token:const Lexeme in L, next:Lexeme in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    if (!identifier(source, token)) return symbolic_suffix(source, token, false, next)
+    scan(source, token.past, source.size, next)
+    return spells(source, next, ".") || spells(source, next, "[")
+}
+
+# After as, const can still be an alias before func T.method().
+# Require the accessor token before preserving the readonly head.
+func accessor_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val published <- spells(source, token, "export")
+    if (!published && !spells(source, token, "const")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (published) {
+        if (!spells(source, next, "const")) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, next, "func")) return false
+    const ref word = new_lexeme() where [here -> L]
+    scan(source, next.past, source.size, word)
+    if (!receiver_suffix(source, word, next)) return false
+    if (spells(source, next, "[")) {
+        if (!name_run(NestedTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, next, ".")) return false
+    scan(source, next.past, source.size, next)
+    return next.kind == (SymbolName:TokenKind)
+}
+
+# An empty array can be the first actual. The writer marker or
+# a parameter opening selects a declaration. Preserve a standalone
+# publication and the missing parameter list before a result arrow.
+func bracket_family(source:const SourceBytes in I, token:const Lexeme in L, mark:bool)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "[")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "]")) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "<-") || spells(source, next, "=")) return true
+    if (!spells(source, next, ")")) return false
+    if (mark) return true
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(") || spells(source, next, "->")
+}
+
+# A tentative method or constructor can still be a call.
+func flat_inputs(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    while (!spells(source, next, ")")) {
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ":")) return false
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ",")) return spells(source, next, ")")
+        scan(source, next.past, source.size, next)
+    }
+    return true
+}
+
+# After a lone name, skip only a flat list like [A,B]. The receiver
+# and the indexed argument use the same spelling. Advance lookahead only.
+func flat_indices(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, next, "[")) return true
+    const ref word = new_lexeme() where [here -> L]
+    if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+    scan(source, next.past, source.size, next)
+    return true
+}
+
+# On success leave lookahead just past .name(). Only an exact result
+# arrow there distinguishes proc(box).mark() from a call chain.
+func empty_method(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, next, ".")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "(")) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return true
+}
+
+# A selector or alias can precede a direct call with annotated arguments.
+# Require the exact result arrow for either kind of method.
+func method_arrow(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    if (!flat_inputs(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "->")
+}
+
+func symbol_method_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "proc")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (next.kind != (SymbolName:TokenKind)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(") && method_arrow(source, next)
+}
+
+# After "as func", f() can still be a call following a complete alias.
+# Require the result arrow or the start of a constructor arm. Leave
+# a missing list at the arrow for the routine reader to diagnose.
+func declaration_after_as(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (callable_symbol(source, token) || symbol_method_head(source, token)) return true
+    val mark <- spells(source, token, "export")
+    if (!mark && !spells(source, token, "func") && !spells(source, token, "proc")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (spells(source, next, "(")) {
+        scan(source, next.past, source.size, next)
+        if (bracket_family(source, next, mark)) return true
+        if (mark || !identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+        if (!flat_indices(source, next) || !spells(source, next, ")")) return false
+        scan(source, next.past, source.size, next)
+        return empty_method(source, next) && spells(source, next, "->")
+    }
+    if (mark || !identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "(")) return spells(source, next, "->")
+    scan(source, next.past, source.size, next)
+    val empty <- spells(source, next, ")")
+    val function <- spells(source, token, "func")
+    if (!empty && (!function || !flat_inputs(source, next))) return false
+    scan(source, next.past, source.size, next)
+    if (empty && spells(source, next, "->")) return true
+    if (!function || !spells(source, next, "of")) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "{")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(")
+}

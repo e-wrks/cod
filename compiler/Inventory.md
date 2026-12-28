@@ -1166,6 +1166,15 @@ reads whole lexemes without moving the session or staging a request.
   `ptr current`. The fixed pointer still requires its colon. The reader
   retains the binding qualifier separately from target access.
 
+The [callables entry](grammar/heads/callables/__modu__.cod) supplies
+the shared declaration, receiver and method probes. Their definitions
+moved from Parser to [Callables.cod](grammar/heads/callables/Callables.cod).
+That file selects the heads entry for name runs, symbolic suffixes and
+callable symbols. Its `receiver_suffix` and `flat_inputs` stay private.
+On a successful `flat_indices` probe, scratch still holds the follower
+if there was no bracket. After `.mark()`, `empty_method` leaves the
+following token for the result arrow decision.
+
 Alias precedence remains local to `selector`. For example, a singleton
 `one as val` can finish before a value transfer. The separate
 [`declaration_after_as` check](../examples/projects/README.md#keep-the-routine-after-an-unfinished-alias)
