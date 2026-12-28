@@ -166,7 +166,8 @@ production owns both delimiters, its draft and any missing node.
   share `BeforeArrow`. A prefix or infix missing its operand there
   leaves the exact `->` for the enclosing rule.
   For call gaps, edit `call_argument`. It tries `forward_name` before reading an expression.
-  `SuppliedItem` preserves the delivery arrow after an incomplete operand.
+  `SuppliedItem` and `BracketArgument` both preserve the delivery arrow
+  after an incomplete operand.
   Only calls defer the finding. An ordinary constructor reports it before
   reading the label. At a comma, `constructor_value` reports a whole
   [missing argument](../examples/projects/README.md#keep-the-missing-argument-in-its-slot).
@@ -178,10 +179,12 @@ production owns both delimiters, its draft and any missing node.
   `incomplete_argument` reports the gap on departure.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
-  and a missing delimiter. At the current `}`, or `]` directly enclosing
-  the call in a bracket element, `value_list` can instead insert a missing
-  `)` after a completed argument or separator. The enclosing rule still
-  owns the current token. At EOF the same missing close stops the read.
+  and a missing delimiter. At the current `}`, or `]` in a bracket element, `value_list`
+  can instead insert a missing `)` after a completed argument or separator.
+  Calls inside that element pass `BracketArgument` down through ordinary
+  arguments so each nested call can leave the same `]` for the bracket
+  list. A fresh callback body starts with its own boundaries.
+  At EOF the same missing close stops the read.
   With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block
   before control returns to the enclosing list.

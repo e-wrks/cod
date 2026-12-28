@@ -373,8 +373,14 @@ proc conditional(first:ByteOffset, chain:Chain in N, args:const Arguments in N, 
     }
 }
 
+# Both positions have the same delivery and operand rules. Only
+# BracketArgument can also leave ] for an enclosing value list.
+func supplied_item(edge:Edge) -> bool {
+    return edge == (SuppliedItem:Edge) || edge == (BracketArgument:Edge)
+}
+
 func expression_list(edge:Edge) -> bool {
-    return edge == (SuppliedItem:Edge) || edge == (CallItem:Edge) ||
+    return supplied_item(edge) || edge == (CallItem:Edge) ||
         edge == (BracketItem:Edge) || edge == (Parenthesized:Edge)
 }
 
@@ -548,7 +554,7 @@ proc incomplete_argument(args:Arguments in N, value:const Expression in N, sourc
     linked <- true
 }
 
-proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
+proc call_argument(edge:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> bool ∀[owner N, const owner I, owner P, const owner L] {
     if (spells(source, token, ",")) {
@@ -568,7 +574,7 @@ proc call_argument(args:Arguments in N, draft:Draft in N, source:const SourceByt
     }
     view r := current_reader(source, run, issue, token)
     if (forward_name(r, args)) return false
-    const ref value = expression(draft, source, run, issue, token, SuppliedItem:Edge)
+    const ref value = expression(draft, source, run, issue, token, edge)
     if (!operand_gap(value)) return supplied(args, value, source, run, issue, token)
     incomplete_argument(args, value, source, run, issue, token)
     return true
@@ -679,10 +685,13 @@ proc postfix(chain:Chain in N, draft:Draft in N, source:const SourceBytes in I,
     if (spells(source, token, "(")) {
         val trailing <- false
         view r := current_reader(source, run, issue, token)
+        val input <- if (chain.edge == (BracketItem:Edge) || chain.edge == (BracketArgument:Edge)) {
+            BracketArgument:Edge
+        } else { SuppliedItem:Edge }
         val extent <- value_list(r, ")", () => {{
-            return r.at("}") || (chain.edge == (BracketItem:Edge) && r.at("]"))
+            return r.at("}") || (input == (BracketArgument:Edge) && r.at("]"))
         }}) {{
-            if (call_argument(args, draft, source, run, issue, token)) { gaps <- true }
+            if (call_argument(input, args, draft, source, run, issue, token)) { gaps <- true }
             trailing <- r.at(",")
         }}
         val past <- extent.past
@@ -1262,8 +1271,8 @@ proc operand(start:ExpressionKind, chain:Chain in N, draft:Draft in N, source:co
         set_operand(chain, gap)
         return
     }
-    if ((chain.edge == (SuppliedItem:Edge) && spells(source, token, "->")) ||
-        ((chain.edge == (CallItem:Edge) || chain.edge == (SuppliedItem:Edge)) &&
+    if ((supplied_item(chain.edge) && spells(source, token, "->")) ||
+        ((chain.edge == (CallItem:Edge) || supplied_item(chain.edge)) &&
             (spells(source, token, ",") || spells(source, token, ")"))) ||
         (chain.edge == (BracketItem:Edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
         (chain.edge == (Parenthesized:Edge) && spells(source, token, ")"))) {
@@ -1304,7 +1313,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         scan(source, token.past, source.size, next)
         # A guard, named return value or supplied argument can precede
         # an arrow. After a direct case result a word may start the next arm.
-        if (spells(source, next, "->")) return edge == (BeforeArrow:Edge) || edge == (SuppliedItem:Edge)
+        if (spells(source, next, "->")) return edge == (BeforeArrow:Edge) || supplied_item(edge)
         if (spells(source, next, "|")) return false
         if (spells(source, next, "{")) return opens_scope(source, next)
         return !name_suffix(source, next)
