@@ -611,6 +611,17 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
     return ⟨.bytes, .image, false, .temporary id⟩
   | _ => throw ((exprSite e).error "expected a storage loan")
 
+-- The seed admits only consecutive UInt8 codes starting at zero.
+-- Both case forms resolve a short head in the subject's nominal domain.
+private def enumLabels (view : View X) (site : Token) (link : Link) : Build (List String) := do
+  let some row := view.receiver (.enumeration link []) | throw (site.error "unknown enum")
+  let .type (.enumeration _ labels) _ := view.read row | throw (site.error "expected an enum type")
+  return labels
+
+private def enumTag (labels : List String) (label : Token) : Build Nat := do
+  let some tag := labels.idxOf? label.text | throw (label.error "unknown enum member")
+  return tag
+
 private def payloadType : PayloadTarget → Layout
   | .record shape => .record shape
   | .array id shape => .array id shape
@@ -1693,12 +1704,11 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .enumCase site subject arms => do
       let test ← value view env subject
       let .enumeration link := test.kind | throw (site.error "expected an enum value")
-      let some row := view.receiver (.enumeration link []) | throw (site.error "unknown enum")
-      let .type (.enumeration _ labels) _ := view.read row | throw (site.error "expected an enum type")
+      let labels ← enumLabels view site link
       let mut choices := []
       let mut kind := expected
       for (label, expr) in arms do
-        let some tag := labels.idxOf? label.text | throw (label.error "unknown enum member")
+        let tag ← enumTag labels label
         if (choices.lookup tag).isSome then throw (label.error "duplicate enum arm")
         let (item, body) ← nested (value view env expr kind transfer numeralDefault)
         kind := some item.kind
@@ -2593,9 +2603,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       emit (.branch cond yes no)
     | .cases site subject arms =>
       let input ← caseSubject view env subject
-      match input with
-      | .value v => unless v.kind matches .sum _ do throw (site.error "expected a sum value")
-      | .stored base => unless base.layout matches .storedSum _ do throw (site.error "expected a stored sum")
+      let domain ← match input with
+        | .value ⟨.enumeration link, _⟩ => pure (some (← enumLabels view site link))
+        | .value ⟨.sum _, _⟩ | .stored { layout := .storedSum _, .. } => pure none
+        | .value _ => throw (site.error "expected an enum or sum value")
+        | .stored _ => throw (site.error "expected a stored sum")
       let mut branches := []
       let mut count := 0
       let mut fallback := none
@@ -2606,9 +2618,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           let (_, steps) ← nested (commands view env body result)
           fallback := some steps
           continue
-        let fact ← ofExcept (resolve view ctor)
         let ((tag, total, condition, selected), setup) ← nested do
-          let (tag, total, scope) ← bindPayload env input ctor fact bindings
+          let (tag, total, scope) ← match domain with
+            | some labels => do
+              unless bindings.isEmpty do throw (ctor.error "enum members have no payload")
+              pure (← enumTag labels ctor, labels.length, env)
+            | none => bindPayload env input ctor (← ofExcept (resolve view ctor)) bindings
           if (branches.lookup tag).isSome then throw (ctor.error "duplicate arm")
           let condition ← test.mapM fun e => value view scope e (some .boolean)
           let (_, selected) ← nested (commands view scope body result)

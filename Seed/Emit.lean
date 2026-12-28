@@ -472,7 +472,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
           | none => s!"default: {failed pending}\n"
           | some body => "default: {\n" ++ indent (steps body pending ++ "break;\n") ++ "}\n"
         let tag := match subject with
-          | .value v => s!"{scalar v}.tag"
+          | .value v => if v.kind matches .enumeration _ then scalar v else s!"{scalar v}.tag"
           | .stored l => s!"read8({operand l.operand}, 0)"
         s!"switch ({tag}) \{\n" ++ String.join cases ++ rest ++ "}\n"
       | .decodeUtf8 i target first limit src site =>
