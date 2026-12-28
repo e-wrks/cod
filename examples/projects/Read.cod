@@ -134,7 +134,6 @@ func check_private(doc:const Document in N, line:UInt64) -> void ∀[const owner
 # Walk from the one declaration back to the two sites in each client.
 func check_conflict(doc:const Document in N, line:UInt64, count:UInt64) -> void ∀[const owner N] {
     ptr cursor:const AccessRequest in N = null
-    ptr target:const ReachedText in N = null
     val seen <- 0:UInt64
     case doc.conflicts of {
         null -> { assert false };
@@ -153,8 +152,7 @@ func check_conflict(doc:const Document in N, line:UInt64, count:UInt64) -> void 
                         }
                         if (seen == 1 || seen == 3) { assert request.access.site.first == 37:ByteOffset }
                         else { assert request.access.site.first == 90:ByteOffset }
-                        target = declared_in(doc.texts, request.access)
-                        case target of {
+                        case declared_in(doc.texts, request.access) of {
                             null -> { assert false };
                             ref provider:const ReachedText in N -> { assert provider is row.provider }
                         }
