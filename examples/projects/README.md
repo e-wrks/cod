@@ -2054,6 +2054,11 @@ that scope the outer note still has its initial 99 and clear flag.
 See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
 and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 
+[Completions.cod](writers/Completions.cod) checks [a call in a void return](../../design/LeanSeed.md#complete-a-return-through-a-call).
+Both the outward return and rejection advance through the callee,
+relay and caller cleanups to step 4. Discarding a Boolean in a full
+callback advances to 5. Resuming the relay advances to 6.
+
 [Flags.cod](writers/Flags.cod) runs the [scalar field loan](../../design/LeanSeed.md#lend-a-scalar-field-before-a-later-argument-grows-its-owner)
 with two region widths. A later argument grows the owner before the
 nested callbacks set the flag and write 35 to the original word.

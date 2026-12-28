@@ -1490,6 +1490,17 @@ private inductive CommandSite where
   | callable
   | group (outerCount : Nat)
 
+private inductive VoidUse where
+  | statement
+  | discard
+  | returned
+
+private def finishVoid (site : Token) : Build Unit := do
+  match (← get).destination with
+  | .localVoid => emit .finish
+  | .outwardVoid => emit .outwardVoid
+  | _ => throw (site.error "expected a void callable")
+
 mutual
 -- The enclosing call already bound the result role. No placement
 -- clause on the observation can redirect it.
@@ -2048,6 +2059,64 @@ private partial def viewSource (view : View X) (env : Env) (n : Token) (e : Expr
     | _ => throw (name.error "expected a single value or fresh view result")
   scalar (← value view env e)
 
+-- An ordinary statement can ignore a result. A returned call must
+-- produce void itself unless its own operand carries an explicit discard.
+private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr)
+    (callee : Token) (args : List Actual) (clause : Option CallClause)
+    (use : VoidUse) : Build Unit := do
+  let transfer := transferValue view env
+  let (sig, actuals) ← if let some base := receiver then do
+    if let some _ ← fieldCall? env base callee args transfer clause then
+      if use matches .returned then throw (callee.error "expected a void result")
+      return
+    pure (← method view env base callee args, .expression base :: args)
+  else do
+    let binding ← localBinding env callee
+    if let some (.action action) := binding then
+      closedCall clause
+      if use matches .returned then throw (callee.error "expected a void result")
+      discard (invokeAction callee action (← actionInputs callee args) transfer)
+      return
+    if let some (.observer cb contract) := binding then
+      closedCall clause
+      match contract.result, use with
+      | .void, _ =>
+        let actuals ← hereArguments transfer (reference view env) callee cb contract.inputs args
+        emit (.observe cb actuals .void)
+      | .boolean, .discard => discard (observeBool transfer (reference view env) callee cb contract args)
+      | .borrow .., .discard => discard (observeLoan transfer (reference view env) callee cb contract args)
+      | _, _ => throw (callee.error "expected a void callback")
+      return
+    if binding.isSome then throw (callee.error "expected a callable")
+    let fact ← ofExcept (resolve view callee)
+    if fact matches .appendUtf8 then
+      closedCall clause
+      let [.expression (.atom dest), .expression input] := args
+        | throw (callee.error "expected a builder and a piece")
+      let out ← loan env dest
+      unless out.writable && (out.layout matches .builder ..) do
+        throw (dest.error "expected a writable builder")
+      requireAllocator dest out.owner
+      emit (.append callee.site out (← textPiece view env input))
+      return
+    let some heads := fact.direct? | throw (callee.error "expected a declared callable")
+    pure (← applicable env callee heads args (some (pieceLayout view env)), args)
+  unless sig.fields.isEmpty do throw (callee.error "unexpected named results")
+  match sig.single, use with
+  | none, _ | some .bottom, _ => pure ()
+  | _, .returned => throw (callee.error "expected a void result")
+  | some (.bits _), .discard | some (.borrow ..), .discard | some (.pointer ..), .discard => pure ()
+  | some (.bits kind), .statement =>
+    unless kind matches .word | .byte | .boolean | .rune | .u32 | .brand _ | .enumeration _ | .product .. do
+      throw (callee.error "expected a scalar or flat product")
+  | _, _ => throw (callee.error "unsupported discarded result")
+  let (sig, res) ← invoke view env callee sig actuals clause
+  -- Discard needs no target access, but the call must still determine its result owner.
+  match sig.single with
+  | some (.borrow ..) => discard (returned callee sig res)
+  | some (.pointer _ binder _) => discard (pointerOwner callee res.2 binder)
+  | _ => pure ()
+
 private partial def commands (view : View X) (initial : Env) (cmds : List Command)
     (result : Option (Single Owner))
     (site : CommandSite := .unavailable) :
@@ -2193,28 +2262,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         let some i := sig.fields.findFinIdx? (·.1 == label.text)
           | throw (label.error "unknown result label")
         env ← bindVal env dest ⟨sig.fields[i].2, .component id i.val⟩
-    | .discardCall callee args clause =>
-      let transfer := transferValue view env
-      let binding ← localBinding env callee
-      if let some (.observer cb contract) := binding then
-        closedCall clause
-        if contract.result matches .borrow .. then
-          discard (observeLoan transfer (reference view env) callee cb contract args)
-        else discard (observeBool transfer (reference view env) callee cb contract args)
-        continue
-      if let some (.action action) := binding then
-        closedCall clause
-        discard (invokeAction callee action (← actionInputs callee args) transfer)
-        continue
-      let sig ← signature view env callee args
-      unless sig.single matches some (.bits _) | some (.pointer ..) | some (.borrow ..) do
-        throw (callee.error "expected a scalar, pointer or reference result")
-      let (sig, res) ← invoke view env callee sig args clause
-      -- Discard needs no target access, but the call must still determine its result owner.
-      match sig.single with
-      | some (.borrow ..) => discard (returned callee sig res)
-      | some (.pointer _ binder _) => discard (pointerOwner callee res.2 binder)
-      | _ => pure ()
+    | .discardCall callee args clause => voidCall view env none callee args clause .discard
     | .qualifiedCall head callee args =>
       let .viewHead family ← ofExcept (resolve view head) | throw (head.error "expected a view operation head")
       unless family.callable && family.name == callee.text do
@@ -2239,46 +2287,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       discard (invoke view env callee
         { sig with family := [sig.link] } args)
     | .invoke receiver callee args clause =>
-      let transfer := transferValue view env
-      let (sig, actuals) ← if let some base := receiver then do
-        if let some _ ← fieldCall? env base callee args transfer clause then continue
-        pure (← method view env base callee args, .expression base :: args)
-      else do
-        let binding ← localBinding env callee
-        if let some (.action action) := binding then
-          closedCall clause
-          discard (invokeAction callee action (← actionInputs callee args) transfer)
-          continue
-        if let some (.observer cb contract) := binding then
-          closedCall clause
-          unless contract.result matches .void do throw (callee.error "expected a void callback")
-          let actuals ← hereArguments transfer (reference view env) callee cb contract.inputs args
-          emit (.observe cb actuals .void)
-          continue
-        if binding.isSome then throw (callee.error "expected a callable")
-        let fact ← ofExcept (resolve view callee)
-        if fact matches .appendUtf8 then
-          closedCall clause
-          let [.expression (.atom dest), .expression input] := args
-            | throw (callee.error "expected a builder and a piece")
-          let out ← loan env dest
-          unless out.writable && (out.layout matches .builder ..) do
-            throw (dest.error "expected a writable builder")
-          requireAllocator dest out.owner
-          emit (.append callee.site out (← textPiece view env input))
-          continue
-        let some heads := fact.direct? | throw (callee.error "expected a declared callable")
-        pure (← applicable env callee heads args (some (pieceLayout view env)), args)
-      -- A statement can ignore a scalar or flat product. It still calls
-      -- the selected body and checks departure before continuing.
-      let statement := match sig.single with
-        | none | some .bottom => true
-        | some (.bits kind) =>
-            (kind matches .word | .byte | .boolean | .rune | .u32 | .brand _ | .enumeration _ | .product ..)
-        | _ => false
-      unless statement && sig.fields.isEmpty do
-        throw (callee.error "expected a scalar, flat product, void or bottom call")
-      discard (invoke view env callee sig actuals clause)
+      voidCall view env receiver callee args clause .statement
     | .print _ arg => emit (.print (← requireKind arg (← value view env arg) (some .word)))
     | .localVal n e =>
       env ← bindVal env n (← value view env e)
@@ -2351,11 +2360,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let l ← container view env base
       linkField view env l label (← member l label) rhs false
     | .rebind dest _ => throw ((exprSite dest).error "unsupported binding destination")
-    | .finish site =>
-      match (← get).destination with
-      | .localVoid => emit .finish
-      | .outwardVoid => emit .outwardVoid
-      | _ => throw (site.error "expected a void callable")
+    | .finish site => finishVoid site
     | .returnNull token owner =>
       let some (.pointer _ role _) := result | throw (token.error "expected a pointer result")
       unless role.shares (.parameter owner.text) do throw (owner.error "wrong null owner")
@@ -2392,6 +2397,16 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         emit (.outward (← value view locals e (some kind)))
       emit (.scope block)
     | .deliver site e =>
+      if (← get).destination matches .localVoid | .outwardVoid then
+        let (operand, use) := match e with
+          | .cast ty arg => if ty.text == "void" then (arg, VoidUse.discard) else (e, VoidUse.returned)
+          | _ => (e, VoidUse.returned)
+        match operand with
+        | .call name args => voidCall view env none name (args.map .expression) none use
+        | .invocation receiver name args clause => voidCall view env receiver name args clause use
+        | _ => throw (site.error "expected a void call")
+        finishVoid site
+        continue
       match result with
       | some .bottom => throw (site.error "bottom callable cannot return normally")
       | some (.lexical shape) =>

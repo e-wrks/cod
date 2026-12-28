@@ -1,0 +1,52 @@
+"""Observe the order of cleanup when a call completes a return."""
+default {}
+
+using "cod/operators" (==)
+
+data Trace { step:UInt64 }
+cap Run { val @trace:Trace, here @stop() -> ⊥, }
+
+proc advance(before:UInt64, after:UInt64) -> void {
+    assert Run::@trace.step == before
+    Run::@trace.step <- after
+}
+
+proc visit(stop:bool) -> void {
+    defer { advance(1, 2) }
+    advance(0, 1)
+    if (stop) { behave Run::@stop() }
+}
+
+proc relay(here body() -> void, local:bool) -> void {
+    defer { if (!local) { advance(2, 3) } }
+    body():void
+    assert local
+    advance(5, 6)
+}
+
+proc leave(stop:bool) -> void {
+    defer { advance(3, 4) }
+    relay(false) { return visit(stop) }
+    assert false
+}
+
+proc attempt(stop:bool) -> bool {
+    effect Run::@stop = () => { return false }
+    leave(stop)
+    return true
+}
+
+proc note() -> bool {
+    advance(4, 5)
+    return true
+}
+
+export proc check_exits() -> void {
+    effect init Run::@trace { step <- 0 }
+    assert !attempt(true)
+    assert Run::@trace.step == 4
+    Run::@trace.step <- 0
+    assert attempt(false)
+    relay(true) {{ return note():void }}
+    assert Run::@trace.step == 6
+}
