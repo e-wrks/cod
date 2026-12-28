@@ -115,9 +115,12 @@ The child defines it once. Selecting that helper from `pcl` fails because
 the namespace does not publish it.
 
 [Source loading](../../Main.lean) schedules each selected source once per
-invocation. A relative read cannot suppress the warning at a later logical
-lookup that shadows a bundled file. A later read failure preserves that
-warning. [Formation](../../Seed/Form.lean) merges the requested public facts
+invocation. After reading `./Compare.cod`, selecting
+`examples/revisions/Compare.cod` by logical path still requires a unique
+provider. With a second file under the distributed root, the seed rejects
+that request at 3:7 before interpreting the second file. Remove it and
+the two selections reach the same source. See the
+[scope of these checks](../../design/LeanSeed.md#resolve-a-request-before-reusing-a-read). [Formation](../../Seed/Form.lean) merges the requested public facts
 before resolving local signatures. A re-export keeps the defining declaration
 link. The schedule ends at formation. The checker sees the resulting bindings
 through its own abstract reference type.

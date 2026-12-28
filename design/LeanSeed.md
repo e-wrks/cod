@@ -35,6 +35,36 @@ In this example the local scope takes a callback of type `∀ {X : Type}, Build 
 
 Only [formation](ModuleWorlds.md#end-the-distinction-at-world-formation) receives published contributions. Merge them by declaration identity in the [receiving world](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#a-type-in-the-receiving-module-world). Keep local references out of publications. Give checking a read-only view of the established facts. The example leaves the operation names, table layout and scheduling algorithm open.
 
+## Resolve a request before reusing a read
+
+The [revision client](../examples/revisions/__main__.cod) selects its
+sibling through `./Compare.cod`. A later logical selection of the same
+file must still diagnose a competing provider. [Main](../Main.lean)
+resolves each use before checking the completed publication list. A
+relative request stays in the caller's root. A logical file present in
+both roots fails at that request with both origins. Neither order nor a
+previously completed publication settles it. A probe distinguishes a
+missing final directory entry from a dangling link. Follow an existing
+link and require a regular file. Propagate metadata errors and reject a
+directory before reporting a conflict. Compare the [file client](../examples/files/README.md#delivery-and-cleanup).
+
+Keep the builtin paths exact. For example, a project
+`ordering/Scalar.cod` conflicts with the builtin definition even in a
+partial installation. An unrelated `ordering/Report.cod` remains
+available. Both `cod/operators` and `cod/operators/__modu__.cod` reach
+the same operator catalog. Its special reader requires that resolved
+catalog source. The separate `cod/operators/Vocabulary.cod` contributor
+uses ordinary source syntax. A relative request from an ordinary
+distributed file cannot reach into the builtin package.
+
+This implements the [v0.11.0 conflict rule](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#resolution-and-conflicts)
+at requested files in the loose two-root seed. [Builtin facilities](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#builtin-facilities)
+can share a directory prefix with ordinary packages. The seed still
+lacks [package inventories and replacement](Packages.md#resolve-the-dictionary-before-reading-its-implementation).
+It cannot detect unrequested collisions or enforce relative boundaries
+between ordinary packages sharing the distribution root. The production
+reader has a separate migration.
+
 ## Read the expression in its caller's world
 
 Use recursive descent with small parser combinators in Lean. Compose repeated grammar patterns and use a Pratt loop for expression precedence. Read a leading form, then extend it with trailing forms according to their binding powers. Use the fixity of the operator family selected in the [caller’s module world](ModuleWorlds.md#end-the-distinction-at-world-formation).
