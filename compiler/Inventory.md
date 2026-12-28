@@ -383,7 +383,17 @@ On success `after` locates the first token after the run. On failure
 `word` lets a tentative callback continue from a comma and test the
 eventual arrow. The committed rule still owns each gap.
 
-The same heads entry supplies `symbolic_head`, `symbolic_suffix`
+`symbol_after`, `callable_symbol`, `SymbolStart`, `symbol_start` and
+`symbol_definition` come from that same entry. The declaration and
+selection readers share these probes. A selector named `symbol` can
+precede `@x()` or `@x <- y`. A colon after the symbol name supplies
+declaration evidence. After `export ptr`, the private `borrowed_clause`
+also looks for the written owner. In `const in in @arena` the first
+`in` names the target. In `const in @arena` the probe cannot establish
+both the target and the introducer. The publication can still end at
+`ptr` before a separate symbol declaration.
+
+The heads entry also supplies `symbolic_head`, `symbolic_suffix`
 and `target_follows`. Their defining path moved from `Parser.cod` to
 `grammar/heads/Heads.cod` within the compiler project. The receiver
 probe needs the follower after a symbolic name. A constructor can

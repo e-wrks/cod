@@ -192,8 +192,10 @@ share scratch scanning there. The [entry](../compiler/grammar/heads/__modu__.cod
 assembles `named_head`, `parameter_mark`, `symbolic_head`, `symbolic_suffix`,
 `target_follows` and
 `borrow_target_follows` from the leaf. The helpers that distinguish a clause word from a
-target name stay private. This keeps the probes independent of the
-committed argument reader.
+target name stay private. The entry also supplies `symbol_after`,
+`callable_symbol`, `SymbolStart`, `symbol_start` and `symbol_definition`.
+Only the leaf sees `borrowed_clause`. The declaration and selector can
+recognize the same symbol head without calling the committed reader.
 Do not send either consumer through `compiler/grammar`. Use a module doclet and
 an intentional default group at each interface. Availability through
 an internal namespace does not add a name to `"compiler"`.
