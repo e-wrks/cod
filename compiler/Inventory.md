@@ -1106,6 +1106,11 @@ and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/
 
 A [local mark](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
 keeps the head and the ordered member spans on one `ExportName`.
+An immediate brace after the spelling also ends the standalone-name
+probe for `func`, `proc`, `type`, `data`, `enum`, `array`, `using` and
+`import`. A declaration like `export data default {}` still has a name
+before the brace. See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
+
 The shared member reader requires names with an optional trailing
 comma or a single `..`. As in a default group, it admits no aliases.
 A second opening brace or a destination list ending in `} :=` starts
