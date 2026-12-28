@@ -145,16 +145,21 @@ def RecordShape.valueType? (shape : RecordShape) : Option ValueType := do
   guard shape.arguments.isEmpty
   return .product shape.link (← shape.product)
 
-/-- Graph reads, lexical slot loans and ordinary input parameters require
-    a flat layout. Keep the brand of each word through the load. -/
-def RecordShape.flatStorage? (shape : RecordShape) :
+/-- Project a completed value field by field, independent of C padding. -/
+def RecordShape.scalarStorage? (shape : RecordShape) :
     Option (ValueType × List (Element × Measure)) := do
   let kind ← shape.valueType?
   let slots ← shape.fields.mapM fun field => do
     let .bits k _ := field.kind | none
-    guard (k matches .word | .brand _ | .enumeration _)
     return (k, field.offset)
   return (kind, slots)
+
+/-- Keep the word layout required by lexical loans and ordinary inputs. -/
+def RecordShape.flatStorage? (shape : RecordShape) :
+    Option (ValueType × List (Element × Measure)) := do
+  let storage ← shape.scalarStorage?
+  guard (storage.2.all (·.1 matches .word | .brand _ | .enumeration _))
+  return storage
 
 def RecordShape.flatProduct? (shape : RecordShape) : Option ValueType :=
   shape.flatStorage?.map Prod.fst

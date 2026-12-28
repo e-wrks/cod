@@ -84,7 +84,8 @@ inductive Initializer where
   | transfer (value : Expr)
   | bind (source : Expr)
 
-inductive BitsInit where
+inductive BitsSource where
+  | transfer (value : Expr)
   | fields (writes : List (Token × Initializer))
   | ctor (inputs : List (Expr × Option Token))
 
@@ -118,7 +119,7 @@ inductive SumField where
 
 inductive Command where
   | alias (name : Token) (target : Expr)
-  | initBits (cap member : Token) (init : BitsInit)
+  | installBits (cap member : Token) (source : BitsSource)
   | installRecord (cap member source : Token)
   | installExit (cap member value : Token)
   | exit (cap member : Token)

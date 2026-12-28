@@ -373,9 +373,32 @@ This step supports qualified `val` members with nongeneric scalar-field
 products. A block writes each field once in straight-line statements.
 It may reorder fields and call helpers in operands. General control flow
 and deferred actions inside the initializer remain open. The seed still
-needs independent coverage of free symbols, bits transfer,
+needs independent coverage of free symbols, scalar symbols,
 reference installations and procedure-handler replay. The grammar's own
 recursive use is a separate [integration result](Bootstrap.md#maintaining-the-compiler-in-cod).
+
+### Transfer a snapshot into a new binding
+
+[Restoration](../examples/projects/writers/Restoration.cod) reads the
+active item, clears `closed` on that installation and then writes
+`effect init::@item <- prior` inside a full scope. Here `init` names
+the cap. The inner item has the saved `closed` bit. Clearing its
+`changed` bit leaves both the saved value and the outer installation
+unchanged. See CoD v0.8.9 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#installing-a-declared-symbol).
+
+Prepare the whole value once under the preceding supplies. A read of
+the active slot still needs its binding, even on the right of its own
+installation. A rejecting source can edit that binding before it exits.
+Only a successful transfer publishes a fresh payload. Check its nominal
+type and use the destination layout to store each projected field.
+Copying a reference would share future edits. Copying the C representation
+would assume the same padding on both sides.
+
+[Completed value projections](../Seed/Code.lean) cover Boolean fields
+alongside UInt64, branded words and enum tags. The comparison includes
+a Boolean on either side of a word and a distinct product with the same
+fields. Ordinary product inputs and lexical product loans retain their
+word layout restriction. Reading a snapshot grants no loan of the slot.
 
 ### Reach one installation through several cap names
 

@@ -311,12 +311,18 @@ private def embedded (base : Loan) (shape : RecordShape) (offset : Measure) : Bu
 
 -- Read the entire bits value now. A later actual can overwrite the
 -- containing record or grow its region before the callee starts.
-private def readProduct (base : Loan) (shape : RecordShape) (name : Token) : Build Value := do
-  let some (kind, slots) := shape.flatStorage?
-    | throw (name.error "expected a flat product of UInt64, branded words or enum tags")
+private def readProduct (base : Loan) (name : Token) : Build Value := do
+  let .record shape := base.layout | throw (name.error "expected a product")
+  let some (kind, slots) := shape.scalarStorage?
+    | throw (name.error "expected a product of Boolean, UInt64, branded word or enum fields")
   let parts ← slots.zipIdx.mapM fun ((element, offset), i) => do
     return (i, ← load ⟨element, base, .field offset⟩)
   return ⟨kind, .temporary (← fresh fun i => .product i shape.link parts)⟩
+
+private def storeProduct (dest : Loan) (slots : List (Element × Measure)) (saved : Value) : Build Unit := do
+  for ((element, offset), i) in slots.zipIdx do
+    let id ← fresh fun j => .project j saved i element.valueType
+    emit (.store ⟨element, dest, .field offset⟩ ⟨element.valueType, .temporary id⟩)
 
 -- A ready action is still an action. Describe the selected contract
 -- without loading the receiver or implicitly invoking it.
@@ -365,7 +371,7 @@ private def readField (view : View X) (base : Loan) (name : Token)
         return .loan { base with writable := false }
   match f.kind with
   | .bits kind _ => load ⟨kind, base, .field f.offset⟩
-  | .embedded shape => readProduct (← embedded base shape f.offset) shape name
+  | .embedded shape => readProduct (← embedded base shape f.offset) name
   | .action shape => throw (actionMismatch view name expected shape)
   | _ => throw (name.error "expected a bits field")
 
@@ -381,12 +387,12 @@ private def requireSymbol (name : Token) (symbol : SymbolRef) : Build Unit := do
   unless (← get).supplied.contains symbol.link do
     modify fun s => { s with demands := .read name symbol :: s.demands }
 
-private def payloadField (view : View X) (cap sym label : Token) : Build Place := do
+private def activePayload (view : View X) (cap sym : Token) : Build Loan := do
   let slot ← capSlot view cap sym
   let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
   requireSymbol sym slot.toSymbolRef
   let id ← fresh fun i => .readBits i slot.link
-  field ⟨.record shape, .payload id, true, .temporary id⟩ label
+  return ⟨.record shape, .payload id, true, .temporary id⟩
 
 private def activeComponent (view : View X) (cap sym label : Token) :
     Build (CapSlot × ViewTarget String × Nat × Owner) := do
@@ -1521,7 +1527,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .placedRecord ty .. => throw (ty.error "expected a reference result")
     | .spread t => throw (t.error "unsupported argument pack")
     | .nullAt t _ => throw (t.error "expected a pointer context")
-    | .active _ sym => throw (sym.error "expected a view component")
+    | .active cap sym => readProduct (← activePayload view cap sym) sym
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
     | .cast t arg => do
       let kind ← match t.text with
@@ -1702,14 +1708,14 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           | some (.bits v) => pure v
           | some (.loan l) =>
             match l.layout with
-            | .record shape => readProduct l shape t
+            | .record _ => readProduct l t
             | _ => throw (t.error "expected a scalar or flat product")
           | some (.slot k target) =>
             -- A later argument can write this same slot through a loan.
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | some (.action action) => throw (actionMismatch view t expected action.shape)
           | _ => throw (t.error "expected a scalar")
-    | .field (.active cap sym) f => load (← payloadField view cap sym f)
+    | .field (.active cap sym) f => load (← field (← activePayload view cap sym) f)
     | .field n f => do
       if let some v ← localValue? view env e (fun arg => value view env arg) then return ← requireKind e v expected
       let l ← object view env n (fun e k => value view env e (some k))
@@ -1779,7 +1785,7 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
       return
   -- Select and bounds-check before evaluating the right operand.
   let p ← match dest with
-    | .field (.active cap sym) f => payloadField view cap sym f
+    | .field (.active cap sym) f => field (← activePayload view cap sym) f
     | .field n f => field (← object view env n (fun e k => value view env e (some k))) f
     | .index n idx =>
       element (exprSite n).site (← container view env n) (fun axis => value view env idx (some axis))
@@ -1884,9 +1890,7 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
       -- Prepare the value once, before projecting its fields into the destination.
       let saved ← value view env arg (some kind)
       let part ← embedded l child f.offset
-      for ((element, offset), i) in slots.zipIdx do
-        let id ← fresh fun j => .project j saved i element.valueType
-        emit (.store ⟨element, part, .field offset⟩ ⟨element.valueType, .temporary id⟩)
+      storeProduct part slots saved
     | .action .., .bind arg | .edge .., .bind arg => linkField view env l label f arg true
     | _, _ => throw (label.error "unsupported field initializer")
 
@@ -2056,21 +2060,34 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let p ← field (← container view env base) label
       unless p.base.writable && (p.kind matches .word) do throw (label.error "expected a writable UInt64 field")
       env ← bind env n (.alias p)
-    | .initBits cap sym init =>
+    | .installBits cap sym source =>
       unless site matches .callable | .full do throw (sym.error "expected a full installation scope")
       let slot ← capSlot view cap sym
       let .bits shape := slot.contract | throw (sym.error "expected a bits symbol")
       -- The executing frame owns this private destination even in a full
       -- callback. Only publication changes the supply seen by helpers.
-      let id ← fresh fun i => .record i sym.site .here shape.size
-      let dest : Loan := ⟨.record shape, .payload id, true, .temporary id⟩
-      match init with
-      | .fields writes => initializeRecord view env dest sym shape writes
-      | .ctor args =>
-        let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
-        let .type _ { ctor := some ctor, .. } := view.read row
-          | throw (sym.error "no visible product constructor")
-        runConstructor view env sym dest ctor args
+      let reserve : Build Loan := do
+        let id ← fresh fun i => .record i sym.site .here shape.size
+        return ⟨.record shape, .payload id, true, .temporary id⟩
+      let dest ← match source with
+        | .transfer rhs => do
+          let some (kind, slots) := shape.scalarStorage?
+            | throw (sym.error "unsupported bits transfer")
+          let saved ← value view env rhs (some kind)
+          let dest ← reserve
+          storeProduct dest slots saved
+          pure dest
+        | .fields writes => do
+          let dest ← reserve
+          initializeRecord view env dest sym shape writes
+          pure dest
+        | .ctor args => do
+          let dest ← reserve
+          let some row := view.receiver dest.layout | throw (sym.error "no visible product constructor")
+          let .type _ { ctor := some ctor, .. } := view.read row
+            | throw (sym.error "no visible product constructor")
+          runConstructor view env sym dest ctor args
+          pure dest
       emit (.installBits slot.link dest.operand)
       modify fun s => { s with supplied := slot.link :: s.supplied }
     | .installRecord cap sym source =>

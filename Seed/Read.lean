@@ -775,10 +775,11 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
         let target ← identifier
         expect "::"
         let sym ← symbolName
-        if (← peek).text == "(" then return .initBits target sym (.ctor (← ctorInputs ops))
-        return .initBits target sym (.fields (← recordFields ops))
+        if (← peek).text == "(" then return .installBits target sym (.ctor (← ctorInputs ops))
+        return .installBits target sym (.fields (← recordFields ops))
       expect "::"
       let member ← symbolName
+      if ← accept "<-" then return .installBits cap member (.transfer (← expression ops))
       expect "="
       if ← accept "(" then
         expect ")"
@@ -1030,7 +1031,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
     let cmd ← statement ops (block ops) scope
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
-      let borrowed := cmd matches .initBits .. | .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
+      let borrowed := cmd matches .installBits .. | .installRecord .. | .installExit .. | .exit .. | .receiveRef ..
         | .invoke .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
       unless (if loopScope then restrictedStatement false cmd else
           simple || borrowed || (restricted && restrictedStatement callback cmd)) do
