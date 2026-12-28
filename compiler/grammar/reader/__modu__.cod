@@ -1,10 +1,11 @@
 """Assemble the lexical reader, its factories and token operations from the private implementation."""
 default {}
 
-using "./Reader.cod" { Reader, reader, current_reader, saved, type_name, leading_doclet }
+using "./Reader.cod" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span }
 export Reader
 export reader
 export current_reader
 export saved
 export type_name
 export leading_doclet
+export reject_span

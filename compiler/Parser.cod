@@ -4,8 +4,8 @@ default {}
 using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" (==)
 using "pcl" {
-    SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, ParseOutcome, Diagnostic, Expectation,
-    Parsing, during, cut, GrammarMark, end_of_input,
+    SourceBytes, SourceLines, ByteSpan, Associativity, ParseSession, Diagnostic, Expectation,
+    during, cut, GrammarMark, end_of_input,
 }
 using "pcl/Parsing.cod" { item, recover_committed, choose, described, separated, FirstItem }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells, invalid_escape }
@@ -15,7 +15,7 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./formation" unsupported_cap_input
-using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet }
+using "./grammar" { Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span }
 using "./grammar/heads" { followed_by_name, named_head, parameter_mark, quantifier, owner_clause_start, term_name, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -912,14 +912,6 @@ proc call_clause(edge:Edge, draft:Draft in N, args:Arguments in N, source:const 
     clause.past <- brackets.past
     args.clause = clause
     return brackets.past
-}
-
-proc reject_span(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    first:ByteOffset, past:ByteOffset, label:const String in T) -> ⊥ ∀[const owner I, owner P, const owner T] {
-    issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
-    run.error.offset <- first
-    run.outcome <- EmptyFailure:ParseOutcome
-    behave Parsing::@reject()
 }
 
 func labeled_argument(args:Arguments in N, value:const Expression in N, arrow:ByteSpan, label:ByteSpan)

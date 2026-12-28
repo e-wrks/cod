@@ -48,6 +48,13 @@ endpoints and computes `token.byte_length` when a finding needs a width.
 a fresh scratch lexeme in the requested owner at each lookahead site. A recovered node can have zero length
 while its unexpected token occupies several bytes.
 
+[Reader.cod](grammar/reader/Reader.cod) also defines `reject_span`.
+A rule that already read beyond a bad callback binding can still reject
+its written extent. The operation reports an expected label at the
+saved start with the full byte width and leaves the cursor where the
+rule stopped. [TokenReader.fail_at](TokenReader.cod) reports a custom
+failure at a single position.
+
 For a [type name](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names)
 already known to have that role, `type_name` checks the span
 returned by `name`, even if the next token is also forbidden or malformed.
