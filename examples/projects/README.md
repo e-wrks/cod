@@ -316,6 +316,20 @@ The [formation step](../../compiler/Formation.cod) uses the defining key
 within this project. The [vocabulary](../../compiler/Vocabulary.cod)
 receives only operator spellings, ranks and associativities.
 
+### Read an applied brand backing
+
+[Brand.cod](types/Brand.cod) keeps the public numeric brand `Cursor`.
+The private `Ends` and `Bounds` declarations use the same product family.
+After the run, the [declaration visitor](../declarations/Check.cod)
+reads `Pair` from the backing name and follows the arguments of
+`Pair[UInt64]` and `Pair[Pair[UInt64,],]`. Each application ends just
+after its own closing bracket. The trailing commas belong to separate
+lists. The two brands remain distinct declarations.
+
+CoD v0.10.0 [Nominal brands of bits products](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Storage.md#nominal-brands-of-bits-products)
+requires checking the representation after substitution. Reading the
+arguments does not perform that check.
+
 ## Locate an indexing method
 
 [Dense.cod](types/Dense.cod) declares the readonly indexing method from

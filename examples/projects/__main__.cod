@@ -54,6 +54,7 @@ reports("shadow-tree", "Standard.cod", true,
     "Standard.cod: warning: project/cod/operators/__modu__.cod shadows bundled/cod/operators/__modu__.cod\n")
 
 reports("types", "Use.cod", true, "")
+storage("Brand.cod", "brand Cursor:UInt64\nprivate data Pair type E left:E right:E\nprivate brand Ends:Pair[UInt64]\nprivate brand Bounds:Pair[Pair[UInt64]]\n")
 reports("types", "Conflict.cod", false,
     "Conflict.cod:2:46: error\n  using \\\"os/path/PathStorage.cod\\\" PathBytes as Content\n  conflicting type Content from bytes/Storage.cod Bytes and os/path/PathStorage.cod PathBytes\n")
 reports("types", "Marks.cod", false,
