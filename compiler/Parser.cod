@@ -1268,7 +1268,7 @@ proc primary(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in
 }
 
 # A destination or a qualified name may start the next statement.
-# None of these suffixes starts an operand after a Boolean word.
+# None of these suffixes starts an operand after a word operator.
 func name_suffix(source:const SourceBytes in I, next:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, next, ".") || spells(source, next, "[") ||
@@ -1309,7 +1309,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, draft:Draft in N
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- start
     while (kind != (Ungrouped:ExpressionKind)) {
-        append_operator(chain, kind, token.first, token.past)
+        append_operator(chain, kind, token.first, token.past, null in N)
         advance(source, run, token)
         kind <- prefix(source, token)
     }
@@ -1343,11 +1343,20 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, draft:Draft in N, sou
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
         range || transfer_marker(source, token)) {
-        append_operator(chain, Binary:ExpressionKind, token.first, token.past)
+        val identity <- spells(source, token, "is")
+        val first <- token.first
+        val past <- token.past
         advance(source, run, token)
+        ptr negation:const ByteSpan in N = null
+        # A qualified name such as not::@reject still starts the operand.
+        if (identity && spells(source, token, "not") && prefix(source, token) == (Not:ExpressionKind)) {
+            negation = make ByteSpan in N { first <- token.first; past <- token.past }
+            advance(source, run, token)
+        }
+        append_operator(chain, Binary:ExpressionKind, first, past, negation)
     } else {
         val spelling <- operator_span(source, run, issue, token)
-        append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past)
+        append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past, null in N)
     }
     operand(prefix(source, token), chain, host, draft, source, run, issue, token)
 }
@@ -1367,7 +1376,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         return !spells(source, token, "->") && (edge == (Parenthesized:Edge) || !transfer_marker(source, token))
     }
     if (token.kind == (Word:TokenKind)) {
-        if (!spells(source, token, "and") && !spells(source, token, "or")) return false
+        if (!spells(source, token, "and") && !spells(source, token, "or") && !spells(source, token, "is")) return false
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         # A guard, named return value or supplied argument can precede

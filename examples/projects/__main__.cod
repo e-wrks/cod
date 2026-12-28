@@ -767,7 +767,7 @@ grouping.append("return table.rows[step.row].rank:RankOrdinal\n}\npush\nhandler_
 grouping.append("fits edge:Edge step:const Step in N table:const InfixTable in G ranks:const Ranks in R -> bool const owner N const owner G const owner R\n{\n")
 grouping.append("if ([((edge!=[Destination:Edge])&&(edge!=[Source:Edge]))]||(step.kind!=[Binary:ExpressionKind]))\nsingle return true\n")
 grouping.append("val rank rank_of(table,step)\nif !{[(rank<ranks.tighter)]}\nsingle return true\n")
-grouping.append("return (((edge==[Source:Edge])&&!{[(rank<ranks.transfer)]})&&(table.rows[step.row].associativity==[Rightward:Associativity]))\n}\noperator_row here blocked(first:ByteOffset,past:ByteOffset)->bool first:ByteOffset past:ByteOffset table:const InfixTable in G source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> UInt64 const owner G const owner I owner P\n")
+grouping.append("return (((edge==[Source:Edge])&&!{[(rank<ranks.transfer)]})&&(table.rows[step.row].associativity==[Rightward:Associativity]))\n}\noperator_end\noperator_row here blocked(first:ByteOffset,past:ByteOffset)->bool first:ByteOffset past:ByteOffset table:const InfixTable in G source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> UInt64 const owner G const owner I owner P\n")
 grouping.append("visible_operand here selected(ref spelling:const ByteSpan in N)->bool here blocked(first:ByteOffset,past:ByteOffset)->bool value:const Expression in N table:const InfixTable in G source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> bool const owner N const owner G const owner I owner P\n")
 grouping.append("group_chain here selected(ref spelling:const ByteSpan in N)->bool here blocked(first:ByteOffset,past:ByteOffset)->bool chain:Chain in N table:const InfixTable in G ranks:const Ranks in R source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> void owner N const owner G const owner R const owner I owner P\n")
 const ref grouping_text = make String(grouping)
@@ -854,6 +854,8 @@ installed_client("original-reader", "TakeNode.cod", 1, 0, 1,
     "take ref slot:ResultSlot[T] in N -> ptr const T in N T const owner N\n{\nptr node:const T in N slot.node\nslot.node=null in N\nreturn node\n}\n")
 
 assert !verdict()
+installed_client(".", "examples/bundles/Snapshots.cod", 1, 0, 1,
+    "original saved:const Diagnostic in P current:const Diagnostic in P copy:const Diagnostic in P -> bool const owner P\n{\nreturn ((savediscurrent)and(savedis [not]copy))\n}\n")
 installed_client("types", "Logic.cod", 2, 0, 2,
     "and b:bool -> void\n{\n}\nverdict -> bool\n{\nval flag (trueand[false])\nreturn (flagor(true&&not{[true]}))\n}\n")
 constructor_source()

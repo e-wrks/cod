@@ -809,7 +809,16 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             val at <- operation(value)
             out.append("(")
             show(out, text, op.left)
-            append_written(out, text, at, op.past)
+            case op.negation of {
+                null -> { append_written(out, text, at, op.past) };
+                ref word:const ByteSpan in N -> {
+                    assert at + 2:ByteLength < word.first && word.past == op.past
+                    append_written(out, text, at, word.first)
+                    out.append("[")
+                    append_written(out, text, word.first, word.past)
+                    out.append("]")
+                }
+            }
             show(out, text, op.right)
             out.append(")")
             return
