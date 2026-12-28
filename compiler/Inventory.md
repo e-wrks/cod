@@ -210,10 +210,10 @@ production owns both delimiters, its draft and any missing node.
   from the declaration. It uses that same reader for [knowhow names](grammar/binders/knowhow/Names.cod)
   and [applied bounds](grammar/types/Applications.cod). A pack in an
   abstract type or array head fails on its written span through `...`,
-  even when the current token is a later close. An immediate `]` fails
-  in `binder`. In a [routine declaration clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers) a
+  even when the current token is a later close. In a [routine declaration clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers) a
   [missing binder](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
-  at a comma keeps its position without using a slot. This covers
+  at a comma or the immediate close of an empty clause keeps its
+  position without using a slot. The clause still fails. This covers
   `RoutineClause` and `ModeRoutineClause`, including owned callables,
   receivers and free bracket families. A written `const owner` or a closed
   routine mode group can retain a missing name at a comma or close. The
@@ -1722,6 +1722,8 @@ It does not isolate the cost of inserting a close.
 
 These observations are pinned to 025a5d6. The subsequent
 [nested list change](#change-a-list-rule) handles the first pair.
+The [routine binder change](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
+also preserves the next declaration after `forall[]`.
 
 * In `return g(m[x;` the inner bracket lacks a direct statement boundary.
   The missing `]` is terminal. Restoring either close lets the other

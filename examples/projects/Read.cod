@@ -2071,12 +2071,13 @@ proc binder_gaps() -> void {
     messages.append("BinderGaps.cod:4:5: error\n      ,, I, const owner # 界\n  unexpected \",\"\n  expected label \"identifier\"\n")
     messages.append("BinderGaps.cod:4:6: error\n      ,, I, const owner # 界\n  unexpected \",\"\n  expected label \"declaration binder\"\n")
     messages.append("BinderGaps.cod:5:1: error\n  ] { return 7 }\n  unexpected \"]\"\n  expected label \"identifier\"\n")
-    messages.append("BinderGaps.cod:6:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("BinderGaps.cod:7:1: error\n  ] { return 19 }\n  unexpected \"]\"\n  expected label \"declaration binder\"\n")
+    messages.append("BinderGaps.cod:8:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "BinderGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 3, 0, 3,
-        "pick x:E -> E ? ? (val) E I ? Eq[I]\n{\nreturn x\n}\nnext -> T (ptr) ? ? I const owner ?\n{\nreturn 7\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    compiler_routines(tree.root, 4, 0, 4,
+        "pick x:E -> E ? ? (val) E I ? Eq[I]\n{\nreturn x\n}\nnext -> T (ptr) ? ? I const owner ?\n{\nreturn 7\n}\nempty -> T ?\n{\nreturn 19\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
 proc misplaced_clause() -> void {

@@ -880,7 +880,10 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
                 }
                 if (role.kind == (MissingBinder:BinderKind)) {
                     assert role.first == role.past && role.name.first == role.first && role.name.past == role.first
-                    assert byte_at(text, role.first) == 44
+                    if (byte_at(text, role.first) == 93) {
+                        assert role.first == first.first
+                        case role.next of { null -> {}; _ -> { assert false } }
+                    } else { assert byte_at(text, role.first) == 44 }
                     out.append("?")
                 } else {
                     if (role.name.first == role.name.past) {
