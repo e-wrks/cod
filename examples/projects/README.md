@@ -287,6 +287,20 @@ The [formation step](../../compiler/Formation.cod) uses the defining key
 within this project. The [vocabulary](../../compiler/Vocabulary.cod)
 receives only operator spellings, ranks and associativities.
 
+## Locate an indexing method
+
+[Dense.cod](types/Dense.cod) declares the readonly indexing method from
+CoD v0.8.8 [Short and explicit instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers).
+The observer reads the receiver `Dense`, the whole method name `([])`
+and the input `index` separately. In `read` it sees the head `table`
+and one index. Selection of the operation for this use remains open.
+
+The declaration reader uses the inner spelling to distinguish `[]`,
+`[]<-` and `[]=` from the call operator `()`. This permits a mode
+binder on each indexed method even with trivia inside the outer
+parentheses. The receiver needs its own extension grant. Declaring the
+method gives no [free bracket family](#select-the-free-bracket-families).
+
 ## Locate a readonly accessor
 
 [Accessor.cod](types/Accessor.cod) adds `const func ByteSpan.@empty()` to

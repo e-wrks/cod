@@ -196,6 +196,8 @@ const ref syntax = make StringBuilder()
 syntax_types(syntax)
 const ref tree_text = make String(syntax)
 storage("compiler/Syntax.cod", tree_text)
+declarations_and_routines("Dense.cod", "private data Dense item:UInt64\n",
+    "const (Dense).([]) index:UInt64 -> UInt64\n{\nreturn self.item\n}\nread table:const Dense in O index:UInt64 -> UInt64 const owner O\n{\nreturn table[index]\n}\n")
 routines("Accessor.cod", "export const (ByteSpan).@empty -> bool\n{\nreturn (self.first==self.past)\n}\nempty -> bool\n{\nreturn false\n}\n")
 routines("NamePosition.cod", "locate_name source:const SourceBytes in S lines:const SourceLines in S routine:const Routine in S start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n{\ncall locate_span(source,lines,routine.name.first,routine.name.past,start,finish)\n}\n")
 reports("types", "compiler/BadSyntax.cod", false,
