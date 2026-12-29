@@ -8,8 +8,8 @@ using "./Field.cod" detail
 using "std:text-storage" { utf8_byte, utf8_size }
 symbol from "./Field.cod" @sout
 
-proc compose(field:StringBuilder in F) -> void ∀[owner F] {
-    emit("name: ");
+proc compose(field:StringBuilder in F, heading:const CString in S) -> void ∀[owner F, const owner S] {
+    emit(heading);
     {{
         effect @sout = field
         detail("界")
@@ -23,7 +23,7 @@ export proc message() -> { outer:UInt64, inner:UInt64 } {
     const ref field = make StringBuilder()
     {{
         effect @sout = result
-        compose(field)
+        compose(field, "name: ")
     }}
     const ref line = make String(result)
     const ref value = make String(field)
