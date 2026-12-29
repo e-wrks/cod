@@ -77,9 +77,9 @@ def check(project, binary):
     visit(SWAP, [0, 2, 1])
 
 
-def downstream(project, host, seed):
-    # Read the sample revisions with the earlier translator. It supplies
-    # only the index for the executable and the positional comparison.
+def downstream(project, host, seed, *, snapshot=False):
+    # The earlier observer supplies the index and optionally the source
+    # from the same revision. It makes no binding or search decisions.
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT))
     from workloads.booter.lookup import check as lookup
@@ -95,7 +95,7 @@ def downstream(project, host, seed):
         prior = work / "prior"
         lookup.build(seed, ROOT, "workloads/booter/lookup/__main__.cod", prior, True)
         (project / STORAGE).write_text(original)
-        fixtures = list(lookup.samples(prior, project))
+        fixtures = list(lookup.samples(prior, project, snapshot=snapshot))
         receipt = "val line <-, val byte_column <-"
         mixed = lookup.edit(original, POSITIONAL, SWAP)
         cycle = "lines[low] -> line_start, offset -> offset, low -> line_index"
@@ -138,6 +138,11 @@ def downstream(project, host, seed):
             with open("/dev/full", "wb") as sink:
                 if run(command, cwd=project, stdout=sink).returncode != 74:
                     raise SystemExit("failed output must disqualify the unit")
+        if snapshot:
+            # Equal size and start count, different second line.
+            other = lookup.sample(prior, project, b"# 012345\r\n#abcdef\n", snapshot=True)
+            (project / "Sample.cod").write_bytes(lookup.SAMPLE)
+            return fixtures, other
     return fixtures
 
 

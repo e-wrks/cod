@@ -11,7 +11,7 @@ export type FieldIndex =: UInt64
 # The caller retains the backing through the synchronous call.
 export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
-    LineLoan, Coordinates, Unsigned, PointLoan, Unit
+    LineLoan, Coordinates, Unsigned, PointLoan, Unit, NestedView, LoanPair
 }
 
 export data Value { shape:Shape }
@@ -19,10 +19,10 @@ export data Formal {
     position:InputIndex, const ref value:const Value, ptr next:const Formal,
 }
 
-# Each program has one projectable pair. Layout identity matters even
-# when the machine uses two 64-bit integers in both cases.
-export data PairField { position:FieldIndex, result:Shape }
-export data PairLayout { kind:Shape, const ref first:const PairField, const ref second:const PairField }
+# A base role selects one layout in this program. Field identity and
+# declaration order survive even where the physical types coincide.
+export data LayoutField { position:FieldIndex, result:Shape }
+export data Layout { kind:Shape, const ref first:const LayoutField, ptr second:const LayoutField, ptr next:const Layout }
 
 # For a call, position counts written operands. The formal link
 # identifies the destination, whose own position counts declarations.
@@ -39,7 +39,7 @@ export enum Opcode:UInt8 {
 
 export data Instruction {
     opcode:Opcode, ptr output:const Value, ptr inputs:const Operand,
-    ptr field:const PairField, ptr target:const Method, ptr next:const Instruction,
+    ptr field:const LayoutField, ptr target:const Method, ptr next:const Instruction,
 }
 
 export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure }
@@ -60,41 +60,75 @@ export data Family {
 }
 export data Program {
     const ref families:const Family, const ref entry:const Method,
-    const ref layout:const PairLayout,
+    const ref layout:const Layout,
 }
 
-export func check_field(layout:const PairLayout in G, field:const PairField in G)
+func check_pair(layout:const Layout in G, field:const LayoutField in G)
     -> void ∀[const owner G] {
-    if (field is layout.first) {
-        assert field.position == 0:FieldIndex
-    } else {
-        assert field is layout.second
-        assert field.position == 1:FieldIndex
-    }
-    case layout.kind of {
-        SpanBits -> { assert field.result == (Offset:Shape) }
-        Coordinates -> { assert field.result == (Unsigned:Shape) }
-        _ -> { assert false }
+    case layout.second of {
+        null -> { assert false }
+        ref second:const LayoutField in G -> {
+            assert second.position == 1:FieldIndex
+            assert (field is layout.first) || (field is second)
+        }
     }
 }
 
-export func check_projection(layout:const PairLayout in G, op:const Instruction in G)
+export func check_field(layouts:const Layout in G, base:Shape, field:const LayoutField in G)
+    -> void ∀[const owner G] {
+    ptr cursor:const Layout in G = layouts
+    val found <- false
+    while (true) {
+        case cursor of {
+            null -> { assert found; return }
+            ref layout:const Layout in G -> {
+                if (layout.kind == base) {
+                    assert !found
+                    found <- true
+                    assert layout.first.position == 0:FieldIndex
+                    case base of {
+                        NestedView -> {
+                            case layout.second of { null -> {}; _ -> { assert false } }
+                            assert field is layout.first
+                            assert field.result == (LoanPair:Shape)
+                        }
+                        SpanBits -> {
+                            check_pair(layout, field)
+                            assert field.result == (Offset:Shape)
+                        }
+                        Coordinates -> {
+                            check_pair(layout, field)
+                            assert field.result == (Unsigned:Shape)
+                        }
+                        LoanPair -> {
+                            check_pair(layout, field)
+                            assert field.result == (SourceLoan:Shape) || field.result == (LineLoan:Shape)
+                        }
+                        _ -> { assert false }
+                    }
+                }
+                cursor = layout.next
+            }
+        }
+    }
+}
+
+export func check_projection(layouts:const Layout in G, op:const Instruction in G)
     -> void ∀[const owner G] {
     case op.inputs of {
         null -> { assert false }
         ref base:const Operand in G -> {
             assert base.position == 0:InputIndex
-            assert base.source.shape == layout.kind
             case base.next of { null -> {}; _ -> { assert false } }
-        }
-    }
-    case op.field of {
-        null -> { assert false }
-        ref field:const PairField in G -> {
-            check_field(layout, field)
-            case op.output of {
+            case op.field of {
                 null -> { assert false }
-                ref output:const Value in G -> { assert output.shape == field.result }
+                ref field:const LayoutField in G -> {
+                    check_field(layouts, base.source.shape, field)
+                    case op.output of {
+                        null -> { assert false }
+                        ref output:const Value in G -> { assert output.shape == field.result }
+                    }
+                }
             }
         }
     }

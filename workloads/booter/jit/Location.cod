@@ -1,0 +1,175 @@
+"""Select each forwarding call using its saved first argument.
+The two supported wrappers have disjoint first inputs and positional arguments.
+"""
+default {}
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "compiler/Syntax.cod" { Routine, Statement, StatementKind, Argument, Expression, ExpressionKind }
+using "compiler/core" { Family, Method, Formal, Shape, InputIndex, Sequence, Arguments, Value, Block,
+    argument, invoke_void }
+using "workloads/booter/lookup/Methods.cod" { Methods, Method as Definition, Shape as Kind, word, select_method }
+using "./Expressions.cod" { Views, Frame, plain, supply, expression, bind }
+using "./Procedures.cod" { statements, inputs, parameter, evaluate, returning }
+
+func selected(methods:const Methods in N, frame:const Frame in N, name:ByteSpan,
+    input:Shape) -> ptr const Definition in N ∀[const owner N] {
+    case input of {
+        SourceLoan -> { return select_method(methods, frame.text, name, Bytes:Kind) }
+        LoanPair -> { return select_method(methods, frame.text, name, Body:Kind) }
+        NestedView -> { return select_method(methods, frame.text, name, Provider:Kind) }
+        _ -> { return null in N }
+    }
+    return null in N
+}
+
+# The trial supports the chain from provider to revision to locate_span.
+# A selected declaration outside that chain cannot use its prepared body.
+func forward(code:Sequence in N, frame:const Frame in N, methods:const Methods in N, name:ByteSpan,
+    first:const Argument in N, expected:const Definition in N, target:const Method in N)
+    -> bool ∀[owner N] {
+    if (!plain(first)) return false
+    case expression(code, frame, first.value) of {
+        null -> { return false }
+        ref saved:const Value in N -> {
+            case selected(methods, frame, name, saved.shape) of {
+                null -> { return false }
+                ref def:const Definition in N -> { if (def is not expected) return false }
+            }
+            const ref args = make Arguments in N { first = null; last = null; count <- 0:InputIndex }
+            if (!argument(args, saved, target.inputs)) return false
+            if (!supply(code, frame, args, first.next, target.inputs.next)) return false
+            invoke_void(code, target, args)
+            return true
+        }
+    }
+    return false
+}
+
+func call(code:Sequence in N, frame:const Frame in N, methods:const Methods in N, expr:const Expression in N,
+    expected:const Definition in N, target:const Method in N) -> bool ∀[owner N] {
+    if (expr.kind != (Call:ExpressionKind)) return false
+    case expr.literal of { null -> {}; _ -> { return false } }
+    case expr.clause of { null -> {}; _ -> { return false } }
+    case expr.child of {
+        null -> { return false }
+        ref head:const Expression in N -> {
+            if (head.kind != (Name:ExpressionKind)) return false
+            val name <- make ByteSpan { first <- head.first; past <- head.past }
+            case expr.arguments of {
+                null -> { return false }
+                ref first:const Argument in N -> {
+                    return forward(code, frame, methods, name, first, expected, target)
+                }
+            }
+        }
+    }
+    return false
+}
+
+func loan(frame:Frame in N, code:Sequence in N, stmt:const Statement in N)
+    -> bool ∀[owner N] {
+    case stmt.target of { null -> {}; _ -> { return false } }
+    case stmt.binding of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            case evaluate(code, frame, stmt) of {
+                null -> { return false }
+                ref saved:const Value in N -> {
+                    if (saved.shape != (LoanPair:Shape)) return false
+                    return bind(frame, name, saved)
+                }
+            }
+        }
+    }
+    return false
+}
+
+func body(frame:Frame in N, methods:const Methods in N, def:const Definition in N,
+    expected:const Definition in N, target:const Method in N) -> ptr const Block in N ∀[owner N] {
+    const ref code = make Sequence in N { first = null; last = null }
+    ptr cursor:const Statement in N = statements(def)
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref stmt:const Statement in N -> {
+                if (stmt.kind == (FixedReference:StatementKind)) {
+                    if (!loan(frame, code, stmt)) return null in N
+                } else {
+                    if (stmt.kind != (ExpressionStatement:StatementKind)) return null in N
+                    case stmt.next of { null -> {}; _ -> { return null in N } }
+                    case stmt.value of {
+                        null -> { return null in N }
+                        ref expr:const Expression in N -> {
+                            if (!call(code, frame, methods, expr, expected, target)) return null in N
+                            return returning(code, null in N)
+                        }
+                    }
+                }
+                cursor = stmt.next
+            }
+        }
+    }
+    return null in N
+}
+
+func wrapper(views:const Views in N, methods:const Methods in N, def:const Definition in N, input:Shape,
+    expected:const Definition in N, tail:const Family in N) -> ptr const Family in N ∀[owner N] {
+    if (def.result != (UnitResult:Kind)) return null in N
+    const ref finish = parameter(PointLoan:Shape, 4:InputIndex, null in N)
+    const ref start = parameter(PointLoan:Shape, 3:InputIndex, finish)
+    const ref past = parameter(Offset:Shape, 2:InputIndex, start)
+    const ref first = parameter(Offset:Shape, 1:InputIndex, past)
+    const ref source = parameter(input, 0:InputIndex, first)
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null; views = views }
+    if (!inputs(frame, def, source)) return null in N
+    case body(frame, methods, def, expected, tail.method) of {
+        null -> { return null in N }
+        ref entry:const Block in N -> {
+            const ref method = make Method in N { inputs = source; result <- Unit:Shape; entry = entry }
+            return make Family in N { method = method; next = tail }
+        }
+    }
+    return null in N
+}
+
+func single(methods:const Methods in N, input:Kind) -> ptr const Definition in N ∀[const owner N] {
+    ptr cursor:const Definition in N = methods.first
+    ptr found:const Definition in N = null
+    while (true) {
+        case cursor of {
+            null -> { return found }
+            ref def:const Definition in N -> {
+                if (def.input == input) {
+                    case found of { null -> { found = def }; _ -> { return null in N } }
+                }
+                cursor = def.next
+            }
+        }
+    }
+    return null in N
+}
+
+func provider_entry(views:const Views in N, methods:const Methods in N, inner:const Definition in N, tail:const Family in N)
+    -> ptr const Family in N ∀[owner N] {
+    case single(methods, Provider:Kind) of {
+        null -> { return null in N }
+        ref outer:const Definition in N -> {
+            if (!word(outer.text, outer.routine.name, "locate")) return null in N
+            return wrapper(views, methods, outer, NestedView:Shape, inner, tail)
+        }
+    }
+}
+
+export func location(views:const Views in N, methods:const Methods in N, span:const Definition in N, tail:const Family in N)
+    -> ptr const Family in N ∀[owner N] {
+    case single(methods, Body:Kind) of {
+        null -> { return null in N }
+        ref inner:const Definition in N -> {
+            case wrapper(views, methods, inner, LoanPair:Shape, span, tail) of {
+                null -> { return null in N }
+                ref endpoints:const Family in N -> { return provider_entry(views, methods, inner, endpoints) }
+            }
+        }
+    }
+    return null in N
+}

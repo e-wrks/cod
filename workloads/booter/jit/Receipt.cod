@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" { Statement, StatementKind, Parameter, Routine, Argument, Expression, ExpressionKind,
     Receipt, Receiver, Transfer }
 using "compiler/core" { Method, Formal, Shape, InputIndex, Arguments, Sequence, Block, Exit, Transfer as Edge,
-    Value, PairLayout, PairField, argument, invoke, project, store_field }
+    Value, Layout, LayoutField, argument, invoke, project, store_field }
 using "workloads/booter/lookup/Methods.cod" { Method as Definition, Link, Plan, word, Shape as Kind }
 using "./Expressions.cod" { Frame, expression, bind }
 using "./Search.cod" { initialize, search }
@@ -63,14 +63,14 @@ func prepare(frame:const Frame in N, code:Sequence in N, args:Arguments in N,
 }
 
 # Both names have a fixed position in the private two-word layout.
-func coordinate(text:const SourceBytes in N, fields:const PairLayout in N, name:ByteSpan)
-    -> ptr const PairField in N ∀[const owner N] {
+func coordinate(text:const SourceBytes in N, fields:const Layout in N, name:ByteSpan)
+    -> ptr const LayoutField in N ∀[const owner N] {
     if (word(text, name, "line")) return fields.first
     if (word(text, name, "byte_column")) return fields.second
     return null in N
 }
 
-func receive(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
+func receive(frame:Frame in N, code:Sequence in N, fields:const Layout in N,
     pair:const Value in N, item:const Receiver in N) -> bool ∀[owner N] {
     case item.mode of {
         null -> { return false }
@@ -86,14 +86,14 @@ func receive(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
     case item.label of { null -> {}; ref label:const ByteSpan in N -> { name <- label } }
     case coordinate(frame.text, fields, name) of {
         null -> { return false }
-        ref field:const PairField in N -> {
+        ref field:const LayoutField in N -> {
             const ref value = project(code, pair, field)
             return bind(frame, item.name, value)
         }
     }
 }
 
-func read_pair(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
+func read_pair(frame:Frame in N, code:Sequence in N, fields:const Layout in N,
     pair:const Value in N, receipt:const Receipt in N) -> bool ∀[owner N] {
     case receipt.outer of { null -> {}; _ -> { return false } }
     case receipt.items of {
@@ -124,8 +124,8 @@ func destination_point(frame:const Frame in N, code:Sequence in N, dst:const Tra
     }
 }
 
-func write(frame:const Frame in N, code:Sequence in N, point:const Value in N, field:const PairField in N,
-    stmt:const Statement in N) -> ptr const PairField in N ∀[owner N] {
+func write(frame:const Frame in N, code:Sequence in N, point:const Value in N, field:const LayoutField in N,
+    stmt:const Statement in N) -> ptr const LayoutField in N ∀[owner N] {
     if (point.shape != (PointLoan:Shape)) return null in N
     case evaluate(code, frame, stmt) of {
         null -> { return null in N }
@@ -139,8 +139,8 @@ func write(frame:const Frame in N, code:Sequence in N, point:const Value in N, f
 
 # Resolve the field from this transfer independently of the received name.
 # Return its identity to check this workload's two distinct writes.
-func output(frame:const Frame in N, code:Sequence in N, fields:const PairLayout in N,
-    stmt:const Statement in N) -> ptr const PairField in N ∀[owner N] {
+func output(frame:const Frame in N, code:Sequence in N, fields:const Layout in N,
+    stmt:const Statement in N) -> ptr const LayoutField in N ∀[owner N] {
     if (stmt.kind != (ValueTransfer:StatementKind)) return null in N
     case stmt.transfer of {
         null -> { return null in N }
@@ -150,7 +150,7 @@ func output(frame:const Frame in N, code:Sequence in N, fields:const PairLayout 
                 ref name:const ByteSpan in N -> {
                     case coordinate(frame.text, fields, name) of {
                         null -> { return null in N }
-                        ref field:const PairField in N -> {
+                        ref field:const LayoutField in N -> {
                             case destination_point(frame, code, dst) of {
                                 null -> { return null in N }
                                 ref point:const Value in N -> { return write(frame, code, point, field, stmt) }
@@ -165,7 +165,7 @@ func output(frame:const Frame in N, code:Sequence in N, fields:const PairLayout 
 }
 
 func continuation(frame:Frame in N, code:Sequence in N, stmt:const Statement in N,
-    fields:const PairLayout in N, pair:const Value in N)
+    fields:const Layout in N, pair:const Value in N)
     -> ptr const Block in N ∀[owner N] {
     if (stmt.kind != (Reception:StatementKind)) return null in N
     case stmt.receipt of {
@@ -174,7 +174,7 @@ func continuation(frame:Frame in N, code:Sequence in N, stmt:const Statement in 
             if (!read_pair(frame, code, fields, pair, receipt)) return null in N
         }
     }
-    ptr previous:const PairField in N = null
+    ptr previous:const LayoutField in N = null
     ptr cursor:const Statement in N = stmt.next
     while (true) {
         case cursor of {
@@ -182,10 +182,10 @@ func continuation(frame:Frame in N, code:Sequence in N, stmt:const Statement in 
             ref write:const Statement in N -> {
                 case output(frame, code, fields, write) of {
                     null -> { return null in N }
-                    ref field:const PairField in N -> {
+                    ref field:const LayoutField in N -> {
                         case previous of {
                             null -> { previous = field }
-                            ref first:const PairField in N -> {
+                            ref first:const LayoutField in N -> {
                                 if (first is field) return null in N
                                 case write.next of { null -> {}; _ -> { return null in N } }
                                 return returning(code, null in N)
@@ -201,7 +201,7 @@ func continuation(frame:Frame in N, code:Sequence in N, stmt:const Statement in 
 }
 
 func call(frame:Frame in N, plan:const Plan in N, target:const Method in N,
-    fields:const PairLayout in N, stmt:const Statement in N) -> ptr const Block in N ∀[owner N] {
+    fields:const Layout in N, stmt:const Statement in N) -> ptr const Block in N ∀[owner N] {
     case stmt.value of {
         null -> { return null in N }
         ref expr:const Expression in N -> { if (expr is not plan.call) return null in N }
@@ -213,7 +213,7 @@ func call(frame:Frame in N, plan:const Plan in N, target:const Method in N,
     return continuation(frame, code, stmt, fields, pair)
 }
 
-func start(frame:Frame in N, init:const Sequence in N, loop:const Statement in N, fields:const PairLayout in N,
+func start(frame:Frame in N, init:const Sequence in N, loop:const Statement in N, fields:const Layout in N,
     target:const Method in N, plan:const Plan in N) -> ptr const Block in N ∀[owner N] {
     case loop.next of {
         null -> { return null in N }
@@ -237,7 +237,7 @@ func start(frame:Frame in N, init:const Sequence in N, loop:const Statement in N
     return null in N
 }
 
-func begin(frame:Frame in N, check:const Statement in N, fields:const PairLayout in N,
+func begin(frame:Frame in N, check:const Statement in N, fields:const Layout in N,
     target:const Method in N, plan:const Plan in N) -> ptr const Block in N ∀[owner N] {
     if (check.kind != (Assertion:StatementKind)) return null in N
     const ref gate = make Sequence in N { first = null; last = null }
@@ -260,14 +260,14 @@ func begin(frame:Frame in N, check:const Statement in N, fields:const PairLayout
     return null in N
 }
 
-export func locate(def:const Definition in N, plan:const Plan in N, fields:const PairLayout in N,
+export func locate(def:const Definition in N, plan:const Plan in N, fields:const Layout in N,
     target:const Method in N) -> ptr const Method in N ∀[owner N] {
     if (def.result != (UnitResult:Kind)) return null in N
     const ref result = parameter(PointLoan:Shape, 3:InputIndex, null in N)
     const ref offset = parameter(Offset:Shape, 2:InputIndex, result)
     const ref table = parameter(LineLoan:Shape, 1:InputIndex, offset)
     const ref source = parameter(SourceLoan:Shape, 0:InputIndex, table)
-    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null }
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null; views = null }
     if (!inputs(frame, def, source)) return null in N
     case statements(def) of {
         null -> { return null in N }

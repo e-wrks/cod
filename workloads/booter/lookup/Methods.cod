@@ -3,7 +3,7 @@ The surrounding declarations and imports are fixed by the workload.
 Keep only callable syntax and its source bytes at the call boundary.
 """
 default {}
-using "bytes" ByteOffset
+using "bytes" { ByteOffset, ByteLength, (+), byte_distance }
 using "cod/operators" { (==), (+) }
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler" { Document, ReachedText, Revision, Unit }
@@ -177,4 +177,36 @@ export func gather(methods:Methods in N, doc:const Document in N) -> bool ∀[ow
         }
     }
     return false
+}
+
+func matches(text:const SourceBytes in N, name:ByteSpan, method:const Method in N)
+    -> bool ∀[const owner N] {
+    val other <- method.routine.name
+    val count <- byte_distance(name.first, name.past)
+    if (count != byte_distance(other.first, other.past)) return false
+    for (i in 0:ByteLength .. count) {
+        if (text[name.first + i] != method.text[other.first + i]) return false
+    }
+    return true
+}
+
+# The two locating methods differ in the nominal type of their first input.
+# Reject two viable heads. Remaining parameters must match the chosen head.
+export func select_method(methods:const Methods in N, text:const SourceBytes in N, name:ByteSpan, input:Shape)
+    -> ptr const Method in N ∀[const owner N] {
+    ptr choice:const Method in N = null
+    ptr cursor:const Method in N = methods.first
+    while (true) {
+        case cursor of {
+            null -> { return choice };
+            ref method:const Method in N -> {
+                if (method.input == input && matches(text, name, method)) {
+                    case choice of { null -> {}; _ -> { return null in N } }
+                    choice = method
+                }
+                cursor = method.next
+            }
+        }
+    }
+    return null in N
 }

@@ -94,7 +94,7 @@ export func span(def:const Definition in N, target:const Method in N)
     const ref first = parameter(Offset:Shape, 2:InputIndex, past)
     const ref lines = parameter(LineLoan:Shape, 1:InputIndex, first)
     const ref source = parameter(SourceLoan:Shape, 0:InputIndex, lines)
-    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null }
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null; views = null }
     if (!inputs(frame, def, source)) return null in N
     case checks(frame, target, statements(def), 2) of {
         null -> { return null in N }

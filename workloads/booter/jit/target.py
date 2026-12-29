@@ -5,7 +5,7 @@ from subprocess import check_output, run
 from tempfile import TemporaryDirectory
 
 from check import ROOT, STORAGE, POSITIONAL, SWAP
-from workloads.booter.lookup.check import edit, expected, SAMPLE, run as execute
+from workloads.booter.lookup.check import edit, expected, SAMPLE, LOCATION, variants, run as execute
 
 CALLER = Path(__file__).with_name("Caller.c")
 STRICT = ["-std=c11", "-Wall", "-Wextra", "-Werror"]
@@ -64,7 +64,7 @@ def check_effects(binary, project, sample, *, inverted, strict, bad_index, shift
         observe((18, 18), b"3 %d 201 202\n" % (1 + shift), alias=True)
 
 
-def compare(project, host, fixtures, tools):
+def compare(project, host, fixtures, other, tools):
     clang = tools / "clang"
     abi = signature(check_output([clang, *STRICT, "-S", "-emit-llvm", CALLER, "-o", "-"], text=True))
     command = [host, "--bitcode"]
@@ -75,6 +75,8 @@ def compare(project, host, fixtures, tools):
     sample = next(item for item in fixtures if item[0] == SAMPLE)
     if sample[1] != b"18 3\n0\n7\n18\n":
         raise SystemExit("unexpected reader index")
+    if other[1] != b"18 3\n0\n10\n18\n":
+        raise SystemExit("wrong starts in the second revision")
     spans = sum(len(data) + 1 for data, _ in fixtures)
 
     def trial(name, source, *, shift=0, inverted=False, strict=False, bad_index=None, redirected=False):
@@ -93,12 +95,36 @@ def compare(project, host, fixtures, tools):
                               bad_index=bad_index, shift=shift, redirected=redirected)
                 if not (inverted or strict or bad_index is not None or redirected):
                     check_spans(binary, project, fixtures, shift)
+                    changed = execute([binary], project, data=request(other, [(7, 9)]))
+                    if changed != b"1 %d 1 %d\n" % (8 + shift, 10 + shift):
+                        raise SystemExit("wrong revision at the same size and line count")
         coverage = "focused" if bad_index or inverted or strict or redirected else f"{spans} spans"
         print("LLVM target", name, len(unit), "bytes, -O0/-O2", coverage)
         return unit
 
     trial("original", original)
     normal = trial("mixed", mixed)
+    location = project / LOCATION
+    saved = location.read_text()
+    for name, caller, _ in variants():
+        if name in ("loan", "overload", "both", "reversed"):
+            location.write_text(caller)
+            trial(name, mixed)
+        if name == "overload":
+            a = caller.index("func locate(")
+            b = caller.index("export func locate(")
+            location.write_text(caller[:a] + caller[b:] + "\n" + caller[a:b])
+            trial("reversed overload", mixed)
+    for name, caller, _ in variants():
+        if name in ("bad-field", "bad-argument", "extra"):
+            location.write_text(caller)
+            execute(command, project, status=4)
+    location.write_text(edit(saved, "provider.revision", "provider.path"))
+    execute(command, project, status=4)
+    location.write_text(edit(saved, "provider.revision, first, past, start, finish)",
+                             "provider.revision, first, past, start, start)"))
+    trial("outer destination", mixed, redirected=True)
+    location.write_text(saved)
     trial("strict", edit(mixed, "lines[middle] <= offset", "lines[middle] < offset"), strict=True)
     trial("high", edit(mixed, "lines[middle]", "lines[high]"), bad_index=9)
     trial("last load", edit(mixed, "lines[low]", "lines[high]"), bad_index=18)

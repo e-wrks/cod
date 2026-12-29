@@ -3,7 +3,7 @@ Each body supplies its own operators, names, operands and result expressions.
 """
 default {}
 using "cod/operators" (==)
-using "compiler/Syntax.cod" { Routine, Statement, StatementKind, Block as Body, Argument, Parameter, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Routine, Statement, StatementKind, Block as RoutineBody, Argument, Parameter, Expression, ExpressionKind }
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/core" { Method, Shape, Opcode, Value, Formal, InputIndex,
     Block, Exit, Transfer, Sequence, binary }
@@ -13,7 +13,7 @@ using "./Expressions.cod" { Frame, bind, expression }
 export func statements(def:const Definition in N) -> ptr const Statement in N ∀[const owner N] {
     case def.routine.block of {
         null -> { return null in N }
-        ref body:const Body in N -> { return body.body }
+        ref body:const RoutineBody in N -> { return body.body }
     }
 }
 
@@ -41,6 +41,8 @@ export func inputs(frame:Frame in N, def:const Definition in N, first:const Form
                         case arg.value.shape of {
                             Unsigned -> { if (kind != (Word:Kind)) return false }
                             Offset -> { if (kind != (Offset:Kind)) return false }
+                            NestedView -> { if (kind != (Provider:Kind)) return false }
+                            LoanPair -> { if (kind != (Body:Kind)) return false }
                             SourceLoan -> { if (kind != (Bytes:Kind)) return false }
                             LineLoan -> { if (kind != (Lines:Kind)) return false }
                             PointLoan -> { if (kind != (Point:Kind)) return false }
@@ -110,7 +112,7 @@ export func distance(def:const Definition in N) -> ptr const Method in N ∀[own
     if (def.result != (Distance:Kind)) return null in N
     const ref past = parameter(Offset:Shape, 1:InputIndex, null in N)
     const ref first = parameter(Offset:Shape, 0:InputIndex, past)
-    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null }
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null; views = null }
     if (!inputs(frame, def, first)) return null in N
     case statements(def) of {
         null -> { return null in N }
@@ -201,7 +203,7 @@ export func position(def:const Definition in N, measure:const Method in N)
     const ref offset = parameter(Offset:Shape, 2:InputIndex, null in N)
     const ref start = parameter(Offset:Shape, 1:InputIndex, offset)
     const ref index = parameter(Unsigned:Shape, 0:InputIndex, start)
-    const ref frame = make Frame in N { text = def.text; bindings = null; distance = measure }
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = measure; views = null }
     if (!inputs(frame, def, index)) return null in N
     const ref code = make Sequence in N { first = null; last = null }
     const ref values = make Results in N { line = null; column = null }

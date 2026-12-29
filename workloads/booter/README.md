@@ -23,8 +23,8 @@ measures a temporary link and an in-process JIT. The next
 bind the arguments of the same edited library call. Each can
 [emit the lookup comparison](labels/README.md#run-the-prepared-call)
 using the links from that read. MCJIT can also [emit a separate LLVM
-target](jit/README.md#write-both-ends-of-a-span) for the same call,
-including the search and writes to two caller-owned points. Keep only
+target](jit/README.md#follow-the-provider) for the same call,
+including the provider's selected revision, search and writes to two caller-owned points. Keep only
 entries that help with real changes.
 
 The [projection caller](projection/README.md) sends two dynamic offsets
@@ -97,7 +97,8 @@ the test creates the target project. The resulting program has two uses.
 
 - With a root it reads `trial/Location.cod` through [read_project](../../compiler/Project.cod).
   [Methods](lookup/Methods.cod) collects ordinary callable bodies in
-  the fixed project and installed roles. [Scope](lookup/Scope.cod) looks
+  the fixed project and installed roles and selects methods for both
+  targets. [Scope](lookup/Scope.cod) looks
   up local bindings by spelling and gives each declaration a C name
   from its byte offset. [Values](lookup/Values.cod) determines the first
   operand's nominal type before choosing a method and checks the rest of
@@ -106,7 +107,9 @@ the test creates the target project. The resulting program has two uses.
   caller's position. The [sink](Sink.cod) sends the unit only after success.
 - With a root and sample filename, [Inputs](lookup/Inputs.cod) separately
   reads the sample and sends its byte size and the complete retained line
-  index. The generated functions accept new data without recompilation.
+  index. For the [LLVM probe](jit/README.md#follow-the-provider),
+  appending `--snapshot` includes that revision's bytes after its index.
+  The generated functions accept new data without recompilation.
   The [C boundary](lookup/Boundary.h) projects just these fields and the
   links between them. The [visitor](lookup/Visit.c) supplies inputs,
   iterates spans and prints four results. It has no line splitter or

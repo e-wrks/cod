@@ -135,15 +135,26 @@ def direct_control(seed, project, work, name):
     print("direct", name, size, "C bytes, 3 lines")
 
 
-def samples(translator, project):
+def sample(translator, project, data, *, snapshot=False):
+    (project / "Sample.cod").write_bytes(data)
+    encoded = run([translator, ".", "Sample.cod"], project)
+    if not encoded:
+        raise SystemExit("no input from the source reader")
+    if not snapshot:
+        return data, encoded
+    # The ordinary observation is only a control. Use the header
+    # and bytes from the same successful read for the linked target.
+    stream = run([translator, ".", "Sample.cod", "--snapshot"], project)
+    if stream != encoded + data:
+        raise SystemExit("inconsistent sample revision or source bytes")
+    return stream[len(encoded):], stream[:len(encoded)]
+
+
+def samples(translator, project, *, snapshot=False):
     fixtures = [b"", SAMPLE, b"\n\n# tail", b"# " + "账单".encode() * 90 + b"\r\n",
                 (ROOT / "compiler/SourcePosition.cod").read_bytes()]
     for data in fixtures:
-        (project / "Sample.cod").write_bytes(data)
-        encoded = run([translator, ".", "Sample.cod"], project)
-        if not encoded:
-            raise SystemExit("no input from the source reader")
-        yield data, encoded
+        yield sample(translator, project, data, snapshot=snapshot)
     (project / "Sample.cod").write_bytes(SAMPLE)
 
 

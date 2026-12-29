@@ -4,12 +4,14 @@ using "std:exceptions" IOException
 using "cod/operators" (==)
 using "compiler" Document
 using "compiler/Syntax.cod" Routine
-using "compiler/core" { Program, Family, Method, PairLayout, PairField, Shape, FieldIndex, new_places }
+using "compiler/core" { Program, Family, Method, Layout, LayoutField, Shape, FieldIndex, new_places }
 using "compiler/core/Emission.cod" emit
 using "workloads/booter/lookup/Methods.cod" { Methods, Method as Definition, Plan, gather, word }
 using "./Procedures.cod" { distance, position }
 using "./Receipt.cod" locate
 using "./Span.cod" span
+using "./Location.cod" location
+using "./Expressions.cod" Views
 
 func unique(methods:const Methods in N, name:const String in T)
     -> ptr const Definition in N ∀[const owner N, const owner T] {
@@ -29,11 +31,17 @@ func unique(methods:const Methods in N, name:const String in T)
     return null in N
 }
 
-func lower(wrapper:const Definition in N, caller:const Definition in N, plan:const Plan in N, callee:const Method in N,
-    measure:const Method in N) -> ptr const Program in N ∀[owner N] {
-    const ref line = make PairField in N { position <- 0:FieldIndex; result <- Unsigned:Shape }
-    const ref column = make PairField in N { position <- 1:FieldIndex; result <- Unsigned:Shape }
-    const ref pair = make PairLayout in N { kind <- Coordinates:Shape; first = line; second = column }
+func lower(methods:const Methods in N, wrapper:const Definition in N, caller:const Definition in N,
+    plan:const Plan in N, callee:const Method in N, measure:const Method in N) -> ptr const Program in N ∀[owner N] {
+    const ref line = make LayoutField in N { position <- 0:FieldIndex; result <- Unsigned:Shape }
+    const ref column = make LayoutField in N { position <- 1:FieldIndex; result <- Unsigned:Shape }
+    const ref source = make LayoutField in N { position <- 0:FieldIndex; result <- SourceLoan:Shape }
+    const ref lines = make LayoutField in N { position <- 1:FieldIndex; result <- LineLoan:Shape }
+    const ref revision = make LayoutField in N { position <- 0:FieldIndex; result <- LoanPair:Shape }
+    const ref views = make Views in N { revision = revision; source = source; lines = lines }
+    const ref inner = make Layout in N { kind <- LoanPair:Shape; first = source; second = lines; next = null }
+    const ref outer = make Layout in N { kind <- NestedView:Shape; first = revision; second = null; next = inner }
+    const ref pair = make Layout in N { kind <- Coordinates:Shape; first = line; second = column; next = outer }
     case locate(caller, plan, pair, callee) of {
         null -> { return null in N }
         ref lookup:const Method in N -> {
@@ -43,8 +51,13 @@ func lower(wrapper:const Definition in N, caller:const Definition in N, plan:con
                     const ref bytes = make Family in N { method = measure; next = null }
                     const ref position = make Family in N { method = callee; next = bytes }
                     const ref endpoint = make Family in N { method = lookup; next = position }
-                    const ref main = make Family in N { method = entry; next = endpoint }
-                    return make Program in N { families = main; entry = entry; layout = pair }
+                    const ref tail = make Family in N { method = entry; next = endpoint }
+                    case location(views, methods, wrapper, tail) of {
+                        null -> { return null in N }
+                        ref main:const Family in N -> {
+                            return make Program in N { families = main; entry = main.method; layout = pair }
+                        }
+                    }
                 }
             }
         }
@@ -67,7 +80,7 @@ func prepare(methods:const Methods in N, plan:const Plan in N, measure:const Met
                             case unique(methods, "locate_span") of {
                                 null -> { return null in N }
                                 ref wrapper:const Definition in N -> {
-                                    return lower(wrapper, caller, plan, callee, measure)
+                                    return lower(methods, wrapper, caller, plan, callee, measure)
                                 }
                             }
                         }

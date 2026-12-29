@@ -523,6 +523,18 @@ specific edits and failures. The seven frontend groups included 205
 direct reads with the verified seed `aa86d1ce`. Translation opened
 62 compiler sources and 38 bundled files including all 25 pcl sources.
 
+At [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3)
+the [verification scripts](https://github.com/e-wrks/cod/pull/880#issuecomment-8191980825)
+reported all 50 comparisons, 47 direct runs and three separate LLVM
+19.1.7 runs complete after two clean Lean 4.37.1 builds. All seven
+frontend groups passed, including 206 direct reads. The open trace
+again reached 62 compiler files and 38 bundled files including 25 pcl.
+The [outer collector reported 143](https://github.com/e-wrks/cod/pull/880#issuecomment-8191996632)
+despite both scripts recording success. The separate native check also
+exited successfully. Eleven [provider variants](../workloads/booter/jit/README.md#follow-the-provider)
+matched 4,206 spans each at both levels. This exercises the target.
+The reader still depends on the original pcl.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

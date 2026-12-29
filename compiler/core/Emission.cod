@@ -7,7 +7,7 @@ using "std:exceptions" IOException
 using "bytes" { Bytes, ByteOffset }
 using "./Requests.cod" { Actual, Invocation, Positions, ArgumentCount }
 using "cod/operators" { (==), (+) }
-using "./Prepared.cod" { Program, Family, Method, Formal, Value, PairField, PairLayout, Shape, check_projection, check_field,
+using "./Prepared.cod" { Program, Family, Method, Formal, Value, LayoutField, Shape, check_projection, check_field,
     InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, FunctionNumber, BlockNumber, reserve_block,
     add_function, add_block, add_value, function_number, block_number, value_number, input_number, argument_number }
@@ -56,6 +56,8 @@ proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOExcep
 proc "C" ir_load(handle m:NativeModule in S, dst:UInt64, slot:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_store(handle m:NativeModule in S, slot:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_pointer(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_views(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_nested(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_void_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_call_void(handle m:NativeModule in S, fn:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_return_void(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
@@ -91,7 +93,7 @@ proc projection(p:const Places in G, program:const Program in G, op:const Instru
     -> void throws IOException ∀[const owner G] {
     case op.field of {
         null -> { assert false }
-        ref field:const PairField in G -> {
+        ref field:const LayoutField in G -> {
             check_projection(program.layout, op)
             val base <- input_number(p, op, 0:InputIndex)
             ir_extract(@module, result:UInt64, base:UInt64, field.position:UInt64)
@@ -167,11 +169,10 @@ proc write(p:const Places in G, program:const Program in G, op:const Instruction
                             assert source.source.shape == (Unsigned:Shape) || source.source.shape == (Length:Shape)
                             ir_store(@module, slot:UInt64, value:UInt64)
                         }
-                        ref field:const PairField in G -> {
+                        ref field:const LayoutField in G -> {
                             assert op.opcode == (StoreField:Opcode)
                             assert base.source.shape == (PointLoan:Shape)
-                            assert program.layout.kind == (Coordinates:Shape)
-                            check_field(program.layout, field)
+                            check_field(program.layout, Coordinates:Shape, field)
                             assert source.source.shape == field.result
                             ir_store_field(@module, slot:UInt64, field.position:UInt64, value:UInt64)
                         }
@@ -298,6 +299,8 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     TextLoan -> { ir_bytes(@module) }
                     LineLoan -> { ir_bytes(@module) }
                     PointLoan -> { ir_pointer(@module) }
+                    NestedView -> { ir_nested(@module) }
+                    LoanPair -> { ir_views(@module) }
                     Unsigned -> { ir_word(@module) }
                     SpanBits -> { ir_span(@module) }
                     Offset -> { ir_word(@module) }

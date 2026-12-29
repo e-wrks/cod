@@ -8,8 +8,8 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Spelling.cod" named
 using "compiler/Syntax.cod" { Routine, Parameter, Expression, ExpressionKind, Operation, Argument }
 using "string/Builder.cod" StringBuilder
-using "./Methods.cod" { Method, Shape, formal, scalar, word }
-using "./Scope.cod" { Scope, Local, variable, number, find, function_name, select_method }
+using "./Methods.cod" { select_method, Method, Shape, formal, scalar, word }
+using "./Scope.cod" { Scope, Local, variable, number, find, function_name }
 
 proc literal(out:StringBuilder in D, text:const SourceBytes in N, expr:const Expression in N)
     -> Shape ∀[owner D, const owner N] {
@@ -125,7 +125,7 @@ proc invoke(out:StringBuilder in D, scope:const Scope in N, callee:const Express
     const ref initial = make StringBuilder()
     val input <- expression(initial, scope, first.value)
     val name <- make ByteSpan { first <- callee.first; past <- callee.past }
-    case select_method(scope, name, input) of {
+    case select_method(scope.methods, scope.method.text, name, input) of {
         null -> { return Unsupported:Shape };
         ref method:const Method in N -> { return arguments(out, scope, method, first, initial) }
     }
