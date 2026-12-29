@@ -1,13 +1,13 @@
 """Construct the spelling methods and the optional three-input binder."""
 default {}
 
-using "compiler/core" { Program, Family, Method, Formal, Value, PairField, PairLayout,
+using "compiler/core" { Program, Family, Method, Formal, Value, LayoutField, Layout,
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 
 export func build(labels:bool) -> ref const Program in G ∀[owner G] {
-    const ref first = make PairField in G { position <- 0:FieldIndex; result <- Offset:Shape }
-    const ref past = make PairField in G { position <- 1:FieldIndex; result <- Offset:Shape }
-    const ref span = make PairLayout in G { kind <- SpanBits:Shape; first = first; second = past }
+    const ref first = make LayoutField in G { position <- 0:FieldIndex; result <- Offset:Shape }
+    const ref past = make LayoutField in G { position <- 1:FieldIndex; result <- Offset:Shape }
+    const ref span = make Layout in G { kind <- SpanBits:Shape; first = first; second = past; next = null }
 
     # word(text, site, name)
     const ref text = make Value in G { shape <- SourceLoan:Shape }

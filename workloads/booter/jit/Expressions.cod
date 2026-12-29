@@ -7,12 +7,16 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Spelling.cod" { named, same_word }
 using "compiler/Syntax.cod" { Expression, ExpressionKind, Operation, Argument }
 using "compiler/core" { Method, Shape, Opcode, Value, Formal, Arguments, InputIndex,
-    Sequence, argument, invoke, zero, one, binary, unary }
+    Sequence, argument, invoke, zero, one, binary, unary, LayoutField, project }
 using "workloads/booter/lookup/Methods.cod" { word }
 
 export data Binding { name:ByteSpan, const ref value:const Value, ptr next:const Binding }
+export data Views {
+    const ref revision:const LayoutField, const ref source:const LayoutField, const ref lines:const LayoutField,
+}
 export data Frame {
     const ref text:const SourceBytes, ptr bindings:const Binding, ptr distance:const Method,
+    ptr views:const Views,
 }
 
 export func resolve(frame:const Frame in N, name:ByteSpan) -> ptr const Value in N ∀[const owner N] {
@@ -133,12 +137,17 @@ func postfix(code:Sequence in N, frame:const Frame in N, expr:const Expression i
                 case expr.label of {
                     null -> { return null in N }
                     ref field:const ByteSpan in N -> {
-                        if (source.shape == (ReachedView:Shape) && word(frame.text, field, "revision")) {
-                            return unary(code, RevisionOf:Opcode, source, RevisionView:Shape)
-                        }
-                        if (source.shape == (RevisionView:Shape)) {
-                            if (word(frame.text, field, "source")) return unary(code, SourceOf:Opcode, source, SourceLoan:Shape)
-                            if (word(frame.text, field, "lines")) return unary(code, LinesOf:Opcode, source, LineLoan:Shape)
+                        case frame.views of {
+                            null -> {}
+                            ref views:const Views in N -> {
+                                if (source.shape == (NestedView:Shape) && word(frame.text, field, "revision")) {
+                                    return project(code, source, views.revision)
+                                }
+                                if (source.shape == (LoanPair:Shape)) {
+                                    if (word(frame.text, field, "source")) return project(code, source, views.source)
+                                    if (word(frame.text, field, "lines")) return project(code, source, views.lines)
+                                }
+                            }
                         }
                         if (!word(frame.text, field, "size")) return null in N
                         if (source.shape == (SourceLoan:Shape)) return unary(code, Count:Opcode, source, Offset:Shape)

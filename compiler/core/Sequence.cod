@@ -3,7 +3,7 @@ evaluation order. A call keeps the separate selected formal on each input.
 """
 default {}
 using "cod/operators" { (+), (==) }
-using "./Prepared.cod" { Operand, InputIndex, Value, Formal, Shape, Method, PairField, Instruction, Opcode }
+using "./Prepared.cod" { Operand, InputIndex, Value, Formal, Shape, Method, LayoutField, Instruction, Opcode }
 
 export data Sequence { ptr first:Instruction, ptr last:Instruction }
 export data Arguments { ptr first:Operand, ptr last:Operand, count:InputIndex }
@@ -32,7 +32,7 @@ func record(code:Sequence in G, op:Instruction in G) -> void ∀[owner G] {
 }
 
 func append(code:Sequence in G, operation:Opcode, shape:Shape, ptr inputs:const Operand in G,
-    ptr field:const PairField in G, ptr target:const Method in G)
+    ptr field:const LayoutField in G, ptr target:const Method in G)
     -> ref const Value in G ∀[owner G] {
     const ref output = make Value in G { shape <- shape }
     const ref op = make Instruction in G {
@@ -57,7 +57,7 @@ export func invoke_void(code:Sequence in G, method:const Method in G, args:const
     record(code, op)
 }
 
-export func project(code:Sequence in G, base:const Value in G, field:const PairField in G)
+export func project(code:Sequence in G, base:const Value in G, field:const LayoutField in G)
     -> ref const Value in G ∀[owner G] {
     const ref input = make Operand in G { position <- 0:InputIndex; source = base; formal = null; next = null }
     return append(code, Project:Opcode, field.result, input, field, null in G)
@@ -84,7 +84,7 @@ export func unary(code:Sequence in G, operation:Opcode, value:const Value in G, 
     return append(code, operation, result, input, null in G, null in G)
 }
 
-func write(code:Sequence in G, operation:Opcode, slot:const Value in G, ptr field:const PairField in G,
+func write(code:Sequence in G, operation:Opcode, slot:const Value in G, ptr field:const LayoutField in G,
     value:const Value in G) -> void ∀[owner G] {
     const ref b = make Operand in G { position <- 1:InputIndex; source = value; formal = null; next = null }
     const ref a = make Operand in G { position <- 0:InputIndex; source = slot; formal = null; next = b }
@@ -100,7 +100,7 @@ export func store(code:Sequence in G, slot:const Value in G, value:const Value i
     write(code, Store:Opcode, slot, null in G, value)
 }
 
-export func store_field(code:Sequence in G, destination:const Value in G, field:const PairField in G,
+export func store_field(code:Sequence in G, destination:const Value in G, field:const LayoutField in G,
     value:const Value in G) -> void ∀[owner G] {
     assert destination.shape == (PointLoan:Shape)
     assert value.shape == field.result

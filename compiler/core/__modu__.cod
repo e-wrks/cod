@@ -3,7 +3,7 @@ default {}
 
 using "./Values.cod" { ValueNumber, ValueNumbers }
 
-using "./Prepared.cod" { Program, Family, Method, Formal, Value, PairField, PairLayout,
+using "./Prepared.cod" { Program, Family, Method, Formal, Value, LayoutField, Layout,
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, new_places }
 using "./Sequence.cod" { Sequence, Arguments, argument, invoke, invoke_void, project, zero, one,
@@ -15,8 +15,8 @@ export Family
 export Method
 export Formal
 export Value
-export PairField
-export PairLayout
+export LayoutField
+export Layout
 export Shape
 export InputIndex
 export FieldIndex

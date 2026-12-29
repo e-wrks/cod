@@ -8,15 +8,15 @@ using "compiler/Syntax.cod" { Routine, Statement, StatementKind, Argument, Expre
 using "compiler/core" { Family, Method, Formal, Shape, InputIndex, Sequence, Arguments, Value, Block,
     argument, invoke_void }
 using "workloads/booter/lookup/Methods.cod" { Methods, Method as Definition, Shape as Kind, word, select_method }
-using "./Expressions.cod" { Frame, plain, supply, expression, bind }
+using "./Expressions.cod" { Views, Frame, plain, supply, expression, bind }
 using "./Procedures.cod" { statements, inputs, parameter, evaluate, returning }
 
 func selected(methods:const Methods in N, frame:const Frame in N, name:ByteSpan,
     input:Shape) -> ptr const Definition in N ∀[const owner N] {
     case input of {
         SourceLoan -> { return select_method(methods, frame.text, name, Bytes:Kind) }
-        RevisionView -> { return select_method(methods, frame.text, name, Body:Kind) }
-        ReachedView -> { return select_method(methods, frame.text, name, Provider:Kind) }
+        LoanPair -> { return select_method(methods, frame.text, name, Body:Kind) }
+        NestedView -> { return select_method(methods, frame.text, name, Provider:Kind) }
         _ -> { return null in N }
     }
     return null in N
@@ -75,7 +75,7 @@ func loan(frame:Frame in N, code:Sequence in N, stmt:const Statement in N)
             case evaluate(code, frame, stmt) of {
                 null -> { return false }
                 ref saved:const Value in N -> {
-                    if (saved.shape != (RevisionView:Shape)) return false
+                    if (saved.shape != (LoanPair:Shape)) return false
                     return bind(frame, name, saved)
                 }
             }
@@ -112,7 +112,7 @@ func body(frame:Frame in N, methods:const Methods in N, def:const Definition in 
     return null in N
 }
 
-func wrapper(methods:const Methods in N, def:const Definition in N, input:Shape,
+func wrapper(views:const Views in N, methods:const Methods in N, def:const Definition in N, input:Shape,
     expected:const Definition in N, tail:const Family in N) -> ptr const Family in N ∀[owner N] {
     if (def.result != (UnitResult:Kind)) return null in N
     const ref finish = parameter(PointLoan:Shape, 4:InputIndex, null in N)
@@ -120,7 +120,7 @@ func wrapper(methods:const Methods in N, def:const Definition in N, input:Shape,
     const ref past = parameter(Offset:Shape, 2:InputIndex, start)
     const ref first = parameter(Offset:Shape, 1:InputIndex, past)
     const ref source = parameter(input, 0:InputIndex, first)
-    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null }
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null; views = views }
     if (!inputs(frame, def, source)) return null in N
     case body(frame, methods, def, expected, tail.method) of {
         null -> { return null in N }
@@ -149,25 +149,25 @@ func single(methods:const Methods in N, input:Kind) -> ptr const Definition in N
     return null in N
 }
 
-func provider_entry(methods:const Methods in N, inner:const Definition in N, tail:const Family in N)
+func provider_entry(views:const Views in N, methods:const Methods in N, inner:const Definition in N, tail:const Family in N)
     -> ptr const Family in N ∀[owner N] {
     case single(methods, Provider:Kind) of {
         null -> { return null in N }
         ref outer:const Definition in N -> {
             if (!word(outer.text, outer.routine.name, "locate")) return null in N
-            return wrapper(methods, outer, ReachedView:Shape, inner, tail)
+            return wrapper(views, methods, outer, NestedView:Shape, inner, tail)
         }
     }
 }
 
-export func location(methods:const Methods in N, span:const Definition in N, tail:const Family in N)
+export func location(views:const Views in N, methods:const Methods in N, span:const Definition in N, tail:const Family in N)
     -> ptr const Family in N ∀[owner N] {
     case single(methods, Body:Kind) of {
         null -> { return null in N }
         ref inner:const Definition in N -> {
-            case wrapper(methods, inner, RevisionView:Shape, span, tail) of {
+            case wrapper(views, methods, inner, LoanPair:Shape, span, tail) of {
                 null -> { return null in N }
-                ref endpoints:const Family in N -> { return provider_entry(methods, inner, endpoints) }
+                ref endpoints:const Family in N -> { return provider_entry(views, methods, inner, endpoints) }
             }
         }
     }

@@ -8,7 +8,7 @@ using "bytes" { Bytes, ByteOffset }
 using "cod/operators" { (==), (+), (-), (<), (<=) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "./Prepared.cod" { Program, Method, Family, Block, Instruction, Formal, Value,
-    Shape, PairField, PairLayout, check_projection, Opcode, Operand, InputIndex, Transfer, Exit }
+    Shape, LayoutField, Layout, check_projection, Opcode, Operand, InputIndex, Transfer, Exit }
 using "./Places.cod" { Places, add_value, value_number, input_number, argument_number }
 using "./Requests.cod" { Invocation, Actual, Positions }
 using "./Values.cod" { ValueNumber, ValueNumbers }
@@ -34,7 +34,7 @@ proc number_inputs(p:Places in G, method:const Method in G) -> void ∀[owner G]
     }
 }
 
-proc number_body(p:Places in G, layout:const PairLayout in G, method:const Method in G) -> void ∀[owner G] {
+proc number_body(p:Places in G, layout:const Layout in G, method:const Method in G) -> void ∀[owner G] {
     ptr cursor:const Block in G = method.entry
     ptr item:const Instruction in G = null
     while (true) {
@@ -63,6 +63,7 @@ proc number_body(p:Places in G, layout:const PairLayout in G, method:const Metho
 export proc number(p:Places in G, root:const Program in G) -> void ∀[owner G] {
     # This entry executes the binder. Its pair inputs are byte spans.
     assert root.layout.kind == (SpanBits:Shape)
+    case root.layout.next of { null -> {}; _ -> { assert false } }
     ptr cursor:const Family in G = root.families
     while (true) {
         case cursor of {
@@ -106,7 +107,7 @@ func bit(test:bool) -> UInt64 {
     return 0
 }
 
-func endpoint(actual:const Actual in N, field:const PairField in G) -> UInt64 ∀[const owner N, const owner G] {
+func endpoint(actual:const Actual in N, field:const LayoutField in G) -> UInt64 ∀[const owner N, const owner G] {
     assert actual.labelled
     if (field.position:UInt64 == 0) return actual.first:UInt64
     assert field.position:UInt64 == 1
@@ -140,7 +141,7 @@ func compute(p:const Places in G, op:const Instruction in G, slots:Registers in 
         Project -> {
             case op.field of {
                 null -> { assert false }
-                ref field:const PairField in G -> {
+                ref field:const LayoutField in G -> {
                     if (a == 7) return endpoint(args.a, field)
                     if (a == 10) return endpoint(args.b, field)
                     assert a == 13
