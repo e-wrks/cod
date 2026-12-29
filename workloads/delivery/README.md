@@ -45,6 +45,14 @@ A missing entry (observer status 2) and a checked failure reading a
 directory (3) never start this delivery. These codes distinguish the
 inputs in the workload. They set no command policy.
 
+Before the checked write of each project finding, `send_finding`
+passes the result of the renamed [location intrinsic](../../design/LeanSeed.md#preserve-real-source-locations)
+to `check_origin`. It checks both words of the loose package marker,
+the filename `workloads/delivery/Answer.cod` and the position of the
+first byte of `origin()` at 110:18. If the call moves, check its new
+position against the written bytes. The independently expected user
+messages still start with their own paths.
+
 ## Two requesting sites and one declaration
 
 The observer also stages [Private.cod](../projects/writers/Private.cod),

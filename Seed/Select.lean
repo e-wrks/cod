@@ -402,7 +402,7 @@ private def loan (env : Env) (name : Token) : Build Loan := do
   return l
 
 private def member (base : Loan) (name : Token) : Build Field := do
-  unless base.layout matches .record _ do throw (name.error "expected a record")
+  unless base.layout matches .record _ | .location .. do throw (name.error "expected a record")
   let some f := base.layout.field? name.text | throw (name.error "unknown field")
   return f
 
@@ -694,6 +694,9 @@ private def edgeLayout (view : View X) (label : Token) (target : Target)
   nodeType view label target.head
 
 private def projectLoan (view : View X) (base : Loan) (label : Token) : Build Loan := do
+  if (base.layout matches .location ..) && label.text == "filename" then
+    let id ← fresh fun i => .embedded i base (.field ⟨32, 32⟩)
+    return ⟨.text, base.owner, false, .temporary id⟩
   let f ← member base label
   match f.kind with
   | .embedded shape => embedded base shape f.offset
@@ -745,7 +748,9 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
   | .atom n => loan env n
   | .field base name =>
     if let some l ← component? view env base name then return l
-    let ref ← edge (← container view env base) name
+    let parent ← container view env base
+    if parent.layout matches .location .. then return ← projectLoan view parent name
+    let ref ← edge parent name
     if ref.nullable then throw (name.error "expected a required reference")
     -- Recover the edge's actual application before matching the call's
     -- flexible parameters. A repeated argument must agree at every position.
@@ -1833,12 +1838,20 @@ private def finishVoid (site : Token) : Build Unit := do
   | _ => throw (site.error "expected a void callable")
 
 mutual
--- The enclosing call already bound the result role. No placement
--- clause on the observation can redirect it.
-private partial def suppliedLoan? (view : View X) (env : Env) (e : Expr) : Build (Option Loan) := do
+-- The result owner is already determined by the supplied body or
+-- the selected intrinsic. No placement clause can redirect either.
+private partial def boundLoan? (view : View X) (env : Env) (e : Expr) : Build (Option Loan) := do
   let .call name args := e | return none
-  let some (.observer cb contract) ← localBinding env name | return none
-  return some (← observeLoan (transferValue view env) (reference view env) name cb contract (args.map .expression))
+  match ← localBinding env name with
+  | some (.observer cb contract) =>
+    return some (← observeLoan (transferValue view env) (reference view env) name cb contract (args.map .expression))
+  | some _ => return none
+  | none =>
+    let some (.sourceLocation uuid) := lookup view name.text | return none
+    unless args.isEmpty do throw (name.error "source_location takes no arguments")
+    let some file := name.site.loose | throw (name.error "seed needs a loose source for source_location")
+    let id ← fresh fun i => .location i file name.site.line (name.site.offset - name.site.start + 1)
+    return some ⟨.location uuid, .image, false, .temporary id⟩
 
 private partial def textInput (view : View X) (env : Env) (e : Expr) : Build Loan := do
   if let .index .. := operandOf e then
@@ -1870,7 +1883,7 @@ private partial def reference (view : View X) (env : Env)
     let id ← fresh fun i => .chooseText i cond left right a b
     return ⟨a.layout, .image, false, .temporary id⟩
   | .call name args =>
-    if let some ref ← suppliedLoan? view env e then return ref
+    if let some ref ← boundLoan? view env e then return ref
     if (env.lookup name.text).isSome then throw (name.error "expected a declared callable")
     match ← ofExcept (resolve view name) with
     | .utf8Slice =>
@@ -2287,7 +2300,7 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
       | _ => throw (n.error "expected a reference")
     | .call .. | .invocation .. => do
       let name := exprSite e
-      if let some ref ← suppliedLoan? view env e then return some (← asStored name ref)
+      if let some ref ← boundLoan? view env e then return some (← asStored name ref)
       let (sig, res) ← invokeResult view env e
       if let some (.pointer layout binder access) := sig.single then
         let role ← pointerOwner name res.2 binder
@@ -2804,7 +2817,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
           unless launchVector view env parent do throw ((exprSite e).error "expected a call returning a reference")
           object view env e (fun input k => value view env input (some k))
         | _ => do
-          if let some ref ← suppliedLoan? view env e then pure ref
+          if let some ref ← boundLoan? view env e then pure ref
           else
             let (sig, res) ← invokeResult view env e
             returned (exprSite e) sig res

@@ -12,11 +12,14 @@ inductive Use where
   | output (names : List Selector)
   deriving Inhabited
 
+inductive Intrinsics where
+  | none | host | language
+
 structure Library where
   uses : List Use
   declarations : List Declaration
   initializers : List Command
-  intrinsic : List (String × Fact)
+  intrinsic : Intrinsics
 
 private abbrev Bindings := List (String × Fact)
 private abbrev Build (σ : Type) := ExceptT String (ST σ)
@@ -642,6 +645,7 @@ private def extendOperator (fn : Function) (sig : Signature)
 -- forwarding. A plain product can contain managed edges.
 private def namedType (ty : Layout) : Bool :=
   match ty with
+  | .location _ => true
   | .enumeration .. => true
   | .record shape => shape.arguments.isEmpty && !shape.ownerParameterized
   | _ => false
@@ -788,8 +792,11 @@ private def handleHeads (next : ST.Ref σ Nat) (incoming : Bindings)
   return types
 
 private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration)
-    (intrinsic : Bindings) (initializers : List Command) :
+    (catalog : Intrinsics) (initializers : List Command) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
+  let mut intrinsic : Bindings := match catalog with
+    | .host => [("argv", .arguments), ("exit", .hostExit)]
+    | _ => []
   for (name, _) in intrinsic do
     if (selected.visible.lookup name).isSome then throw s!"duplicate builtin name '{name}'"
   let mut types := intrinsic ++ selected.visible
@@ -1066,6 +1073,21 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     unless region do
       if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
+
+  if catalog matches .language then
+    -- The completed types include imports. Only a link issued to this
+    -- catalog's own public record can identify the embedded UUID.
+    let some (.type (.record uuid) _) := types.lookup "UUID"
+      | throw "seed needs the builtin UUID for SourceLocation"
+    unless heads.lookup "UUID" == some uuid.link && publish.any (·.text == "UUID") do
+      throw "seed needs UUID defined and published by cod/lang for SourceLocation"
+    unless !uuid.ownerParameterized && uuid.fields.map (·.name) == ["high", "low"] &&
+        uuid.fields.all (fun f => f.kind matches .bits .word _) do
+      throw "seed needs the two-word UUID layout"
+    intrinsic := [("SourceLocation", .type (.location uuid) {}), ("source_location", .sourceLocation uuid)]
+    for (key, _) in intrinsic do
+      if (types.lookup key).isSome then throw s!"duplicate builtin name '{key}'"
+    types := intrinsic ++ types
 
   -- A record can already link to the sum. Resolve the payloads only once
   -- their records and arrays are available, including forward references.
@@ -1514,6 +1536,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .constructor a i, .constructor b j => a.link == b.link && i == j
   | .storedConstructor a i, .storedConstructor b j => a.link == b.link && i == j
   | .hostPrint x, .hostPrint y => x.link == y.link
+  | .sourceLocation x, .sourceLocation y => x.link == y.link
   | .arguments, .arguments | .hostExit, .hostExit => true
   | .exceptionType a, .exceptionType b => a == b
   | .utf8Slice, .utf8Slice | .appendSpan, .appendSpan
@@ -1605,7 +1628,7 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
       -- Receiving a named type by another name preserves its published
       -- requirements. It changes no parent's private selection rights.
       let named ← match fact with
-        | .exceptionType _ | .unaryContract _ | .type (.contract _) _
+        | .exceptionType _ | .unaryContract _ | .type (.contract _) _ | .type (.location _) _
         | .type (.record { backing := some _, .. }) _ => do
           checkTypeSpelling item.binding
           pure true
@@ -1619,10 +1642,10 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         -- Changing the receiving spelling introduces no new symbols.
         unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
-        unless fact matches .arguments | .hostExit | .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
+        unless fact matches .arguments | .sourceLocation _ | .hostExit | .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
           throw (item.binding.error "seed renames only globals, symbols, caps, ordinary routine families, abstract types, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .arguments | .hostExit | .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
+        unless named || (fact matches .arguments | .sourceLocation _ | .hostExit | .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
           throw (t.error "seed forwards only globals, symbols, caps, ordinary routines, view operation heads, abstract types, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue

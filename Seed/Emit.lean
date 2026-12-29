@@ -187,6 +187,17 @@ private def image (i : Nat) (bytes : List UInt8) : String :=
   s!"image{i} = \{UINT64_C(0x436f44696d616765), {count}, \{{elements}}};\n" ++
   s!"Ref v{i} = \{NULL, (const unsigned char *)&image{i}, 8};\n"
 
+-- Like a literal, the filename starts with its byte count. It shares
+-- this immutable image with the loose package UUID and both coordinates.
+private def locationImage (i : Nat) (file : String) (line column : Nat) : String :=
+  let bytes := file.toUTF8
+  let elements := String.intercalate ", " (bytes.data.toList.map toString)
+  s!"struct Site{i} \{ uint64_t magic, high, low, line, column, count; uint8_t data[{bytes.size}]; };\n" ++
+  s!"_Static_assert(offsetof(struct Site{i}, data) == 48, \"source location layout\");\n" ++
+  s!"static const struct Site{i} site{i} = \{UINT64_C(0x436f44696d616765), 0, 0, " ++
+  s!"{line}, {column}, {bytes.size}, \{{elements}}};\n" ++
+  s!"Ref v{i} = \{NULL, (const unsigned char *)&site{i}, 8};\n(void)v{i};\n"
+
 private def resultType (sig : Signature) : Option String :=
   match sig.single with
   | some .bottom => none
@@ -498,6 +509,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         | .direct place => s!"{place} = {scalar v};\n"
         | .receipt k t => s!"store_{slotField k}({t}, {scalar v});\n"
       | .image i bytes => image i bytes
+      | .location i name line column => locationImage i name line column
       | .slice i site storage text first past =>
         let args := s!"{operand text.operand}, {scalar first}, {scalar past}"
         s!"Ref v{i};\n" ++ failure pending s!"!text_bounds({args})" site "invalid text slice" ++

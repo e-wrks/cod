@@ -258,6 +258,7 @@ inductive Layout where
   | storedSum (shape : StoredSum)
   | text
   | arguments
+  | location (uuid : RecordShape)
   | cstring  -- NUL-free text, with the same managed representation
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (shape : ArrayShape)
@@ -266,8 +267,15 @@ inductive Layout where
   deriving Inhabited
 
 def Layout.field? (ty : Layout) (name : String) : Option Field := do
-  let .record shape := ty | none
-  shape.fields.find? (·.name == name)
+  match ty with
+  | .record shape => shape.fields.find? (·.name == name)
+  | .location uuid =>
+    match name with
+    | "pkg_uuid" => some ⟨name, .embedded uuid, ⟨0, 0⟩⟩
+    | "line" => some ⟨name, .bits .word false, ⟨16, 16⟩⟩
+    | "byte_column" => some ⟨name, .bits .word false, ⟨24, 24⟩⟩
+    | _ => none
+  | _ => none
 
 def Layout.target? : Layout → Option Target
   | .record shape => some shape.target
@@ -276,6 +284,7 @@ def Layout.target? : Layout → Option Target
   | _ => none
 
 def Layout.sameType : Layout → Layout → Bool
+  | .location a, .location b => a.link == b.link
   | .arguments, .arguments | .word, .word => true
   | .builder a, .builder b | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
@@ -581,6 +590,7 @@ inductive Fact where
   /-- The global occupies its name before startup. No readable storage in this subset. -/
   | prefixValue
   | arguments
+  | sourceLocation (uuid : RecordShape)
   | hostExit
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
@@ -1011,6 +1021,7 @@ inductive Step where
   | assign (target : Slot) (value : Value)
   | writeLocalField (localId index : Nat) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
+  | location (id : Nat) (filename : String) (line column : Nat)
   | array (id : Nat) (site : Site) (backing : Backing) (element : ArrayElement) (size : Value) (fill : List Cell)
   | record (id : Nat) (site : Site) (backing : Backing) (size : Measure)
   | size (id : Nat) (base : Loan)
