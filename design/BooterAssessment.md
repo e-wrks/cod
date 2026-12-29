@@ -9,8 +9,10 @@ without changing Lean? How often would a CoD booter itself need a new
 operation in Lean?
 
 **In progress.** The [CoD IR Core pilot](CorePilot.md) starts with
-a manually wired graph for operations inside the translator. The
-[first source edit](CorePilot.md#what-the-two-entries-still-share)
+a [manually wired graph of a separate trusted-source booter](CorePilot.md#what-should-the-authored-graph-look-like).
+Its reference is the Core program the production compiler would emit
+for that booter. Lean still builds the [reader used on a damaged input](CorePilot.md#why-does-the-reader-need-this-call).
+The [first source edit](CorePilot.md#what-the-two-entries-still-share)
 works through both entries. It also breaks their build
 when applied to their own reader.
 
