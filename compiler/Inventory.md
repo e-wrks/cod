@@ -38,6 +38,24 @@ of cod/operators, containers/interfaces, string/Output.cod and string.
 An outline reads one file without resolving its dependencies. A copy
 read as project code has no installed privileges.
 
+### Checked callback results
+
+At [73cdd6de](https://github.com/e-wrks/cod/tree/73cdd6de72ec406f7d911125bb52a1f3348f37be)
+the same survey reached EOF with 286 clean outlines and 282 clean
+project reads. The same four bundled copies failed in the project
+role. The compiler inputs now contain 962,507 bytes and the selected
+workload files 1,529,235. The bundled inputs are unchanged. The
+verified seed `aa86d1ce` built all seven frontend groups, including
+218 direct reads. The [project observer](../workloads/projects/README.md#whose-throws-clause-is-it)
+also reads two writer fixtures outside that root list.
+
+The [callback rule](grammar/signatures/Parameters.cod#L79-L118)
+keeps the keyword and type on [HereInput](Syntax.cod#L306-L311).
+The routine still has its own clause. The complete `retry_once` and
+`send_order` example reached byte 404 in a separate read with final LF.
+This closes the first production grammar gap in the baseline below.
+Building the parser itself needed no new seed feature for this change.
+
 ### What still fails on that reader
 
 Use [read_revision](Revision.cod) on fresh byte arrays with a 32-bit
@@ -45,7 +63,7 @@ pcl run as in the [syntax caller](../workloads/syntax/Check.cod).
 Offsets below are zero-based UTF-8 byte positions. The inputs use LF
 between lines and no final LF.
 
-* **Checked callback.** In [retry_once](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableStorageAndHereAccess.md#single-brace-bodies-for-a-here-callable)
+* **Checked callback, since [resolved](#checked-callback-results).** In [retry_once](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableStorageAndHereAccess.md#single-brace-bodies-for-a-here-callable)
   the inner `throws` starts at 39 with the parameter named `attempt`.
   Collection stopped there. Removing only that clause let it finish.
   [HereInput](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/compiler/Syntax.cod#L306-L309)
@@ -105,6 +123,39 @@ callback support.
 Track the [five public library checks](../design/Bootstrap.md#open-caller-checks)
 against actual uses. An unused library operation can need grammar
 coverage without occurring in the parser build.
+
+### Keep the outline run in its full scope
+
+One further implementation edit on 73cdd6de isolates a different
+seed limit. In [the source observer](../workloads/sources/Read.cod#L56-L70)
+select `Outline` and `read_outline` from `compiler/Parser.cod`. In
+`outline` initialize `val size <- 0:ByteLength` before the case,
+return `size` after it and use this present-source arm. The semicolon
+keeps the full scope separate from the preceding call.
+
+```cod
+ref source:const SourceBytes in here -> {
+    const ref lines = source_lines(source) where [here -> B];
+    {{
+        own region run:ParseRun <- fresh_run(64)
+        const ref result = read_outline(source, lines, run.session, run.issue)
+        const ref reports = run.session.finish_diagnostics(run.issue)
+        assert reports.size == 0 && run.session.state.offset == source.size
+        check_outline(result, expected)
+    }}
+    size <- source.byte_length
+}
+```
+
+Both production reads reached byte 5,932 with no finding. Translating
+`workloads/sources/__main__.cod` stopped at `own`, 65:17, with zero C
+at the [seed's scope restriction](../Seed/Read.lean#L940-L941).
+Moving only the run before the case gave 478 and 31630. That control
+acquires the run even before learning whether the source is present.
+To close this check, acquire only in the full scope, drain while the
+run is live and release it once on normal and failed departure. Keep
+the source and index usable in the caller. See CoD v0.11.0
+[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
 
 ## What a successful read means
 

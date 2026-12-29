@@ -2816,6 +2816,23 @@ proc here_results() -> void {
         "produce here first()->ref Request in N -> ref Request in N owner N\n{\nreturn first()\n}\ninspect here next(here read()->ref const Request in N)->ref Request in M here fallback()->ref ? in M here retry()->ref const Request in ? -> void const owner N owner M\n{\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc checked_delivery() -> void {
+    installed_client("writers", "RetryOnce.cod", 4, 0, 0,
+        "retry_once here attempt()->void throws RetryableException -> void throws RetryableException\nproc send_order throws RetryableException\ninspect here request()->ref const R in S throws Inner here next()->throws -> void throws Outer\nnested here run(here read()->ref T in throws)->void throws Failure -> void throws Receiver\n")
+    installed_client("writers", "CheckedDelivery.cod", 2, 0, 2,
+        "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws IOException -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws IOException -> void throws IOException\n{\ncall with_stderr(send)\n}\n")
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("UncheckedName.cod:5:47: error\n  proc with_stderr(here deliver() -> bool throws) -> void throws IOException {\n  unexpected \")\"\n  expected label \"type name\"\n")
+    messages.append("UncheckedName.cod:10:38: error\n  proc relay(here send() -> bool throws,) -> void throws IOException {\n  unexpected \",\"\n  expected label \"type name\"\n")
+    messages.append("UncheckedName.cod:13:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "UncheckedName.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 3, 0, 3,
+        "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws ? -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws ? -> void throws IOException\n{\ncall with_stderr(send)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+}
+
 proc here_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -3164,6 +3181,7 @@ export proc missing_signature_parts() -> void {
     callback_gaps()
     here_results()
     here_gaps()
+    checked_delivery()
     exit_result()
     quote_result()
     result_gaps()

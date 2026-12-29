@@ -4247,6 +4247,34 @@ and [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.8.5
 This observation covers grouping and written ownership. It leaves
 invocation and lifetime checking to later consumers.
 
+## Whose throws clause is it?
+
+[RetryOnce](writers/RetryOnce.cod) starts with the CoD v0.11.0
+[retry example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableStorageAndHereAccess.md#single-brace-bodies-for-a-here-callable).
+Both clauses name `RetryableException`. Keeping just the outer one
+could still print the right spelling twice. The [observer](Results.cod#L449-L475)
+requires the inner type to end within its own input list and before
+the next parameter. It checks the [outer clause](Results.cod#L615-L635)
+after the routine result. A second pair uses distinct names and a
+readonly reference result. The nested case keeps an owner named
+`throws`. These checks inspect syntax after the parse run ends.
+
+In [CheckedDelivery](writers/CheckedDelivery.cod) the callback returns
+a Boolean and can fail independently of the receiver's flush. Delete
+just its exception name before `)` or a trailing comma. The [reader
+client](Read.cod#L2819-L2835) expects missing type names at 5:47 and
+10:38, two intact outer clauses and the independent bad initializer at
+13:40. The damaged read fails. The repaired file reads cleanly.
+
+The [production grammar](../../compiler/grammar/signatures/Parameters.cod#L79-L118)
+uses the same named clause as a routine. At a formal delimiter it
+registers the missing type without advancing past that delimiter.
+The cap member reader continues to retain its own result form. These
+checks leave [callback execution](../../compiler/Inventory.md#what-still-fails-when-building-the-reader)
+to the seed and subsequent compiler stages. See CoD v0.11.0
+[direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#direct-lexical-access)
+and [checked departures](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#incoming-bindings-and-checked-departures).
+
 ## Locate the bindings in callback headers
 
 The [control observer](Returns.cod) follows the calls in four unchanged

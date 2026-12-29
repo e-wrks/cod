@@ -14,7 +14,7 @@ using "./../../Spelling.cod" check_type_name
 enum ClauseSite:UInt8 {
     ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField,
     ActionFormal, ActionField, ActionOperation, NestedInput, NestedOutput,
-    RoutineTerms, MethodTerms, DeclarationTerms, PlainFunction
+    RoutineTerms, MethodTerms, DeclarationTerms, PlainFunction, CallbackTerms
 }
 
 # The same boundary applies when probing past in and after consuming it.

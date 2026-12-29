@@ -443,9 +443,10 @@ func callback_result(out:StringBuilder in D, text:const String in S, callback:co
         assert byte_at(text, last.first) == 44 || byte_at(text, last.first) == 41
         out.append("?")
     } else { append_written(out, text, last.first, last.past) }
+    throws_clause(out, text, last.past, callback.failure)
 }
 
-func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N)
+func parameter(out:StringBuilder in D, text:const String in S, item:const Parameter in N, extent:ByteSpan)
     -> void ∀[owner D, const owner S, const owner N] {
     case item.callback of {
         null -> {};
@@ -459,6 +460,16 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             } else { append_written(out, text, item.name.first, item.name.past) }
             assert item.name.past <= callback.parentheses.first
             callback_inputs(out, text, callback)
+            case callback.failure of {
+                null -> {}
+                ref inner:const ThrowsClause in N -> {
+                    assert inner.name.past < extent.past
+                    case item.next of {
+                        null -> {}
+                        ref later:const Parameter in N -> { assert inner.name.past < later.name.first }
+                    }
+                }
+            }
             callback_result(out, text, callback)
             return
         }
@@ -602,16 +613,22 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     }
 }
 
-func throws_clause(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
+func throws_clause(out:StringBuilder in D, text:const String in S, after:ByteOffset, ptr failure:const ThrowsClause in N)
     -> void ∀[owner D, const owner S, const owner N] {
-    case routine.failure of {
+    case failure of {
         null -> {};
         ref clause:const ThrowsClause in N -> {
-            assert routine.result.past <= clause.keyword.first && clause.keyword.past < clause.name.first
+            assert after <= clause.keyword.first && clause.keyword.past <= clause.name.first
             out.append(" ")
             append_written(out, text, clause.keyword.first, clause.keyword.past)
             out.append(" ")
-            append_written(out, text, clause.name.first, clause.name.past)
+            if (clause.name.first == clause.name.past) {
+                assert byte_at(text, clause.name.first) == 44 || byte_at(text, clause.name.first) == 41
+                out.append("?")
+            } else {
+                assert clause.keyword.past < clause.name.first
+                append_written(out, text, clause.name.first, clause.name.past)
+            }
         }
     }
 }
@@ -762,7 +779,7 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
                 assert routine.inputs.past == routine.result.first && routine.result.first == routine.result.past && !routine.procedure
                 append_written(out, text, routine.name.first, routine.name.past)
                 append_written(out, text, routine.inputs.first, routine.inputs.past)
-                throws_clause(out, text, routine)
+                throws_clause(out, text, routine.result.past, routine.failure)
                 out.append("\n")
                 return
             }
@@ -849,13 +866,13 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             null -> { more <- false };
             ref item:const Parameter in N -> {
                 out.append(" ")
-                parameter(out, text, item)
+                parameter(out, text, item, routine.inputs)
                 input = item.next
             }
         }
     }
     written_result(out, text, routine)
-    throws_clause(out, text, routine)
+    throws_clause(out, text, routine.result.past, routine.failure)
     val past <- routine.result.past
     case routine.exits of {
         null -> {};
@@ -1034,7 +1051,7 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
             ref item:const Parameter in N -> {
                 assert op.inputs.first < item.name.first && item.name.past < op.inputs.past
                 out.append(" ")
-                parameter(out, text, item)
+                parameter(out, text, item, op.inputs)
                 cursor = item.next
             }
         }
@@ -1221,7 +1238,7 @@ func input_items(out:StringBuilder in D, text:const String in S, extent:ByteSpan
             null -> { return };
             ref item:const Parameter in N -> {
                 assert past < item.name.first && item.name.past < extent.past
-                parameter(out, text, item)
+                parameter(out, text, item, extent)
                 past <- item.name.past
                 cursor = item.next
                 case cursor of { null -> {}; _ -> { out.append(",") } }
@@ -1422,6 +1439,7 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                     assert member.name.past <= cb.parentheses.first
                     callback_inputs(out, text, cb)
                     case cb.reference of { null -> {}; _ -> { assert false } }
+                    case cb.failure of { null -> {}; _ -> { assert false } }
                     cap_result(out, text, member, cb.arrow, cb.result)
                 }
             }
@@ -2463,7 +2481,7 @@ func constructor_inputs(out:StringBuilder in D, text:const String in S, extent:B
             ref item:const Parameter in N -> {
                 assert extent.first < item.name.first && item.name.past < extent.past
                 out.append(" ")
-                parameter(out, text, item)
+                parameter(out, text, item, extent)
                 cursor = item.next
             }
         }
