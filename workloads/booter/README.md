@@ -6,7 +6,9 @@
 
 Run [the interpreter](labels/README.md) or [MCJIT](jit/README.md) on the same labelled call in the edited pcl supplier.
 
-Build the graph and invoke its owned callables in one CoD process.
+Write the [separate booter's graph](../../design/CorePilot.md#what-should-the-authored-graph-look-like)
+as the production compiler would lower it to Core. Build the graph
+and invoke its owned callables in one CoD process.
 Start with the [translator’s own call](lookup/Methods.cod) to
 [`named`](../../compiler/Spelling.cod). Run the [hand-wired call and loop](word/README.md).
 Change the end projection to the start in a disposable copy and
