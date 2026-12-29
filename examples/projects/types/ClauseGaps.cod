@@ -5,4 +5,12 @@ proc pair() -> T {
     f(-> S, t) where [N -> A, -> S,]
     return f(-> S, t) where [N -> A, -> , T]
 }
+proc apply() -> void {
+    g() where [N -> A;
+    g() where [N -> A, T;
+    g() where [N -> A,;
+    g() where [N -> ;
+    inspect(g() where [N -> A;
+    audit()
+}
 proc later() -> T { val x <- ; return 42 }

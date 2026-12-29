@@ -496,11 +496,16 @@ func show_clause(out:StringBuilder in D, text:const String in T, clause:const Ca
                     null -> { assert false };
                     ref last:const ClauseActual in N -> { assert last.actual.past == final_name }
                 }
-                out.append("]")
+                if (previous < clause.past && byte_at(text, clause.past - 1:ByteLength) == 93) {
+                    out.append("]")
+                } else {
+                    assert statement_boundary(text, clause.past)
+                    out.append("<missing ]>")
+                }
                 return
             };
             ref item:const ClauseActual in N -> {
-                assert previous < item.actual.first && item.actual.past < clause.past
+                assert previous < item.actual.first && item.actual.past <= clause.past
                 if (clause.first < previous) { out.append(",") }
                 assert item.actual.first <= item.actual.past
                 if (item.actual.first == item.actual.past) {
@@ -516,10 +521,11 @@ func show_clause(out:StringBuilder in D, text:const String in T, clause:const Ca
                     ref binding:const ClauseLabel in N -> {
                         if (item.actual.first == final_name) { assert final_name == binding.arrow.first }
                         assert final_name <= binding.arrow.first
-                        assert binding.arrow.past <= binding.label.first && binding.label.past < clause.past
+                        assert binding.arrow.past <= binding.label.first && binding.label.past <= clause.past
                         append_written(out, text, binding.arrow.first, binding.arrow.past)
                         if (binding.label.first == binding.label.past) {
-                            assert byte_at(text, binding.label.first) == 44 || byte_at(text, binding.label.first) == 93
+                            assert byte_at(text, binding.label.first) == 44 || byte_at(text, binding.label.first) == 93 ||
+                                binding.label.first == clause.past
                             out.append("?")
                         } else { append_written(out, text, binding.label.first, binding.label.past) }
                         previous <- binding.label.past
