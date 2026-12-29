@@ -2042,6 +2042,19 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
       unless record.writable do throw (f.error "readonly view slot")
       emit (.writeView record.place i (← transferValue view env e kind))
       return
+    -- localValue? would read a copy. Select the actual automatic slot
+    -- and keep the declared field permission even on a mutable val.
+    if let .atom key := n then
+      if let some (.slot (.product _ fields _) target) := env.lookup key.text then
+        let i ← match target with
+          | .localVal i _ | .scoped i .. => pure i
+          | _ => throw (key.error "expected an automatic product")
+        let some (field, j) := fields.zipIdx.find? (·.1.name == f.text)
+          | throw (f.error "unknown product field")
+        unless field.writable do throw (f.error "readonly product field")
+        if field.kind matches .product .. then throw (f.error "expected a scalar field")
+        emit (.writeLocalField i j (← transferValue view env e field.kind))
+        return
   -- Select and bounds-check before evaluating the right operand.
   let write := fun (p : Place) => do
     unless p.base.writable do throw ((exprSite dest).error "readonly destination")

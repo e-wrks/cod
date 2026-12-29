@@ -32,6 +32,9 @@ export func check_issued() -> void {
     assert typed.low == 13 && raw.low == 5
 
     key <- typed
+    val copy <- typed
+    typed.low <- typed.high
+    assert typed.low == 11 && copy.low == 13 && raw.low == 5
     typed <- raw:TypeId
     assert typed.low == 5
     assert first_word(key) == 11 && key.low == 13

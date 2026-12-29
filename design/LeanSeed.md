@@ -183,8 +183,19 @@ the read fails before delivery.
 This seed path requires a writable target with writable scalar fields
 supported by `RecordShape.scalarStorage?`. It excludes fixed payload
 fields, unchecked nullable targets and whole region holders. It does
-not add a transfer expression result, user-defined transfer overloads
-or writes to individual fields of an automatic product value. See
+not add a transfer expression result or user-defined transfer overloads.
+
+In [Issued.cod](../examples/projects/types/Issued.cod), `typed.low <- typed.high`
+writes one scalar field of a local `val`. Reading `typed` as an operand
+would project a copy. Select its automatic slot and field index first,
+check the field permission retained by `RecordShape.place`, then store
+the prepared value there. A fixed `high` field in a copied product stays
+readable and cannot be written individually, even beside a writable
+`low`. This applies to a local in the routine or a nested full scope.
+Captured products and writes through nested automatic fields are still
+unsupported. The older whole-slot assignment can replace a local
+product containing fixed fields. Its acceptance establishes no permission
+to write those fields individually. See
 CoD v0.11.0 [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation)
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement).
 
