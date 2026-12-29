@@ -969,8 +969,7 @@ private def captureBacking (role : Owner) (source : Backing) : Build Backing := 
 private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
   | .frame => captureBacking .frame .here
-  -- Read admits owning bindings only at callable scope. Even a full
-  -- observer must reach the controller through its immediate supplier.
+  -- An observer reaches an enclosing controller through its supplier.
   | .region i => captureBacking owner (.region i)
   | .scope id => captureBacking owner (.scope id)
   | .reference _ _ id => captureBacking owner (.selected id)
@@ -2066,8 +2065,8 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let b ← identityTarget view env right
       unless a.owner.shares b.owner do throw (site.error "reference identity needs a proven shared owner")
       -- A record and its first embedded field can start at the same offset.
-      unless a.target == b.target do throw (site.error "seed compares only records of the same type")
-      let id ← fresh fun i => .sameRecord i a.operand b.operand
+      unless a.layout.sameType b.layout do throw (site.error "seed compares only targets of the same type")
+      let id ← fresh fun i => .sameTarget i a.operand b.operand
       pure ⟨.boolean, .temporary id⟩
     | .logical _ conjunction left right => do
       let a ← value view env left (some .boolean)
@@ -2383,19 +2382,28 @@ private partial def presence (view : View X) (env : Env) (subject : Expr) (bindi
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
--- Retain each selection before preparing the next. Required references to
--- one nonempty concrete record type cannot nest inline within themselves.
-private partial def identityTarget (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
+-- Keep the layout of the selected loan. Converting it to a stored edge
+-- loses the named array shape, which a record lookup cannot recover.
+private partial def identityTarget (view : View X) (env : Env) (e : Expr) : Build Loan := do
+  let e := operandOf e
   let site := exprSite e
-  let some src ← storedSource view env (operandOf e)
-    | throw (site.error "seed needs a required record reference")
-  if src.nullable || !src.target.arguments.isEmpty then
-    throw (site.error "seed needs a required plain record reference")
-  let .record shape ← nodeType view site src.target.head
-    | throw (site.error "seed needs a concrete record reference")
-  unless shape.target == src.target && shape.size.narrow > 0 && shape.size.wide > 0 do
-    throw (site.error "seed needs a nonempty concrete record")
-  return src
+  let src ← match e with
+    | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
+    | .call .. | .invocation .. => do
+      if let some ref ← boundLoan? view env e then pure ref
+      else
+        let (sig, res) ← invokeResult view env e
+        returned site sig res
+    | _ => container view env e
+  -- Distinct arrays reserve separate headers even at length zero.
+  -- A nonempty record cannot nest inline within its own type.
+  match src.layout with
+  | .array .. => return src
+  | .record shape =>
+    unless shape.target.arguments.isEmpty && shape.size.narrow > 0 && shape.size.wide > 0 do
+      throw (site.error "seed needs a nonempty plain record")
+    return src
+  | _ => throw (site.error "seed needs a required record or named array reference")
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
     (nullable writable : Bool) : Build (Option StoredRef) := do
@@ -2882,6 +2890,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
             returned (exprSite e) sig res
       env ← bindReference env n fixed ref
     | .ownRegion n schema callee args =>
+      -- A grouping block can end the controller's C lifetime before the
+      -- enclosing full scope drains. Only accept direct declarations.
+      unless (site matches .callable | .full) && !(← get).inObserver do
+        throw (n.error "seed needs a direct region binding in the callable or an explicit full scope")
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
       let actuals := args.map Actual.expression
@@ -2889,7 +2901,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some (.region actual) := sig.single | throw (callee.error "expected an owning result")
       unless roots.link == actual.link do throw (schema.error "different region schema")
       let (_, region, _) ← invoke view env callee sig actuals
-      let id ← fresh fun i => .receiveRegion i region
+      let home ← localHome
+      let id ← fresh fun i => .receiveRegion i region home
       env ← bind env n (.ownedRegion region roots id)
     | .returnRegion site width initializers =>
       let some (.region roots) := result | throw (site.error "expected an owning region return")

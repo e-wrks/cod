@@ -431,16 +431,87 @@ one target still compare equal, independently of allocation authority.
 Prepare the two stored references once, in order. For example, the
 right operand can replace the left field and grow its region. The first
 selection keeps its relative offset. Require the same concrete, nonempty
-plain record type. A record and its first embedded field could start
-at the same byte, but the same record type cannot nest inline inside
-itself. In this subset the selected offsets distinguish the targets.
-Comparing them needs neither the backing address nor a payload read.
+plain record type for this comparison. A record and its first embedded
+field could start at the same byte, but the same record type cannot
+nest inline inside itself. Within one managed region the selected
+offsets distinguish those targets without reading any payload.
 
-The seed accepts required record references here. Nullable operands,
+The seed accepts required record references here and named arrays
+[in the outline observer](#compare-the-arrays-kept-by-an-outline). Nullable operands,
 mixed types, independent scalar places, applied records and comparisons
 of owner names remain outside this cut. An owner test can establish a
 new branch fact in the language. The seed requires sharing to be known
 already and rejects an unproved comparison at the operator.
+
+### Compare the arrays kept by an outline
+
+[Read.cod](../workloads/sources/Read.cod#L57-L85) checks both
+`outline.source is source` and `outline.lines is lines` after releasing
+the parse run. Supplying a byte-for-byte copy or building the line
+index again preserves every declaration span and line start. Either
+change loses a selected target.
+
+[Selection](../Seed/Select.lean#L2385-L2407) keeps each required loan's actual
+layout. A stored reference keeps a target link, but a record lookup
+on that link cannot recover a named array layout. Select the left
+target before evaluating the right. A later call can move the backing
+and rebind the original field. Its old offset remains the left operand.
+Only compare after proving that both selected targets have one actual
+owner, as required by CoD v0.11.0 [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#reference-identity).
+
+The seed additionally requires the same nominal type. `SourceBytes`
+aliases `Bytes`. A separately declared array with identical axes and
+elements fails this restriction. [Reservation](../Seed/Runtime.lean)
+gives even a zero-length array its own eight-byte header. Under those
+conditions two array offsets in the owner coincide exactly when the
+targets do. `same_target` accepts two already prepared references. No
+effect depends on C argument order. The helper also lets the
+[bundle client](../workloads/bundles/Snapshots.cod) compare
+`saved is saved` under strict GCC warnings, which previously rejected
+the direct comparison of the same C expression.
+
+In a disposable caller `box.selected is switch(box, y)`, the right
+operand saved the old selection, grew its owner, rebound the field
+and returned the saved loan. The comparison was true and the field
+then selected `y`. This held at both owner widths with the ordinary
+allocator and in a separate copy forcing every growth to move. Two
+fresh empty arrays and two equal three-byte arrays compared distinct.
+Independent owner parameters, two different live owners, unrelated
+array declarations with matching shapes and a nullable input each
+stopped translation with zero C.
+
+The [earlier C++ seed](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_seed_bodies.hh#L10117-L10147)
+prepared borrowed operands in order. The [old booter](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/OperandChecking.cod#L37825-L37837)
+examined regional loan owners but could fold a mismatch to a constant.
+Here a mismatch or insufficient evidence must stop translation.
+Nullable targets and new owner equality facts remain open.
+
+### Distinguish two images and recognize one borrowed slot
+
+The same owner can have several [source location images](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#source-locations).
+In a loose file bind `const ref a = source_location()` on line 7 and
+`const ref b = source_location()` on line 8. Different immutable lines
+require distinct containing records here. Both embedded UUIDs have
+offset 8 and equal contents. At `c2367140` comparing offsets alone made
+`a.pkg_uuid is not b.pkg_uuid` fail. Passing those two fields to
+`same(a:const UUID in O, b:const UUID in O)` with one shared owner
+and body `return a is b` also gave the wrong answer.
+
+[Emission](../Seed/Emit.lean) preserves the stable base of each image
+through projection and forwarding. A product field lent from a lexical
+view has a stable automatic base for the synchronous call. A writable
+loan also takes a temporary controller for writes. Comparing controllers
+would make two writable loans to `p.point` appear different. Keeping
+the base only on readonly loans would lose identity between writable
+and readonly paths. Neither loan may escape this slot.
+
+After the static owner check, [same_target](../Seed/Runtime.lean)
+compares the stable base and offset. A managed reference always leaves
+that base null, so moving a region does not change the answer.
+At `dd758f6b` both UUID comparisons passed at `-O0` and `-O2`.
+Two loans of one point agreed with either input writable, both writable
+and both readonly, directly and through another call. A write of 19
+through either writable input was visible through the other.
 
 ### Keep the record when a loop binding ends
 
@@ -603,8 +674,9 @@ or target inference for a bare null.
 checks an expected item `in run` during a visit. An owning declaration
 identifies the region for placement. An ordinary use lends its root.
 A loan into the region does not make the loan's name an owner argument.
-The seed admits owning declarations at callable scope only. Its existing
-sequence of temporary identities spans the callable and its observers.
+The seed admits direct region bindings at callable scope and in an
+[explicit full scope](#release-the-run-in-its-declaring-full-scope).
+Temporary identities span the callable and its observers.
 Owner parameters still need the corresponding grant for allocation.
 Forwarded lexical placement through `there` remains separate.
 [CoD v0.9.0 declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#declaration-and-call-clauses)
@@ -637,6 +709,41 @@ callback frames. Giving every full body a new controller required 78.
 Both had the same allocation counts and peaks. The seed still rejects
 a `var` declaration directly inside an explicit full scope. Capturing
 an alias declared earlier is a separate operation.
+
+### Release the run in its declaring full scope
+
+In [outline](../workloads/sources/Read.cod#L57-L86) the source, line
+index and outline must outlive the parser session. Only the present
+arm needs a run. In its `{{ ... }}` block, `fresh_run` returns an owned
+region. The block must drain that region while its controller is live,
+even when no other local needs backing. Attaching it to the procedure
+frame would leave a pointer to a controller whose C lifetime ends at
+the closing braces.
+
+[Selection](../Seed/Select.lean) keeps the fresh owner distinct from
+the frame responsible for releasing it. `localHome` requests that frame
+at the declaration and `receiveRegion` carries it to
+[emission](../Seed/Emit.lean). Only a successful call attaches the
+received controller. Construction still uses `beginRegion` in the
+factory's own frame. Each visit enters a fresh block frame. Its existing
+cleanup runs on normal exit and before an enclosing catch resumes.
+See CoD v0.11.0 [Loop body scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+The earlier [C++ binding](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_seed_bodies.hh#L6623-L6638)
+paired the holder with [scope cleanup](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_llvm.hh#L5010-L5020).
+The [old booter](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/NameResolution.cod#L4344-L4383)
+resolved the initializer before introducing the name. Both restricted
+repeated acquisition. Here the block frame makes a second visit safe.
+A disposable two-visit caller at `53af51d7` printed 23 at `-O0` and
+`-O2`. Tracing attachment and release in a separate generated copy
+showed one release per receipt, cleanup before a checked catch, no
+receipt on a failed factory call and the earlier outer owner last.
+
+The seed still refuses acquisition inside a supplied body or a grouping
+branch. A group inside a full scope could end its controller's lifetime
+before that scope drains. Lending an already live outer region to a
+supplier remains possible. The owning handle restriction is unchanged.
 
 ### Keep a loan on its selected installation
 

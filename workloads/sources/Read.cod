@@ -6,11 +6,12 @@ using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
 using "std:exceptions" IOException
 using "pcl" { SourceBytes, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
+using "compiler/Parser.cod" { Outline, read_outline }
 using "compiler/Files.cod" { read_bytes, read_file }
 using "compiler/SourcePosition.cod" { SourcePosition, source_lines, locate_span }
 using "compiler/Revision.cod" { Document, SyntaxTree, new_tree }
 using "compiler/Discovery.cod" { Sources, SourceRole }
-using "workloads/declarations/Check.cod" { retained_size, discover, check_outline }
+using "workloads/declarations/Check.cod" { retained_size, check_outline }
 
 proc checkpoint(filename:const String in F, doc:Document in N, run:ParseSession in P, issue:Diagnostic in P,
     damaged:bool) -> void throws IOException ∀[const owner F, owner N, owner P] {
@@ -55,16 +56,31 @@ export proc check_edits() -> ByteLength {
 
 proc outline(expected:const String in E) -> ByteLength throws IOException ∀[const owner E] {
     ptr input:const SourceBytes in here = read_bytes("compiler/Syntax.cod") where [here -> N]
+    val size <- 0:ByteLength
     case input of {
         null -> { assert false };
         ref source:const SourceBytes in here -> {
             const ref lines = source_lines(source) where [here -> B]
-            const ref result = discover(source, lines)
-            check_outline(result, expected)
-            return source.byte_length
+            ptr saved:const Outline in here = null
+            {{
+                own region run:ParseRun <- fresh_run(64)
+                const ref result = read_outline(source, lines, run.session, run.issue)
+                const ref reports = run.session.finish_diagnostics(run.issue)
+                assert reports.size == 0 && run.session.state.offset == source.size
+                saved = result
+            }}
+            case saved of {
+                null -> { assert false }
+                ref outline:const Outline in here -> {
+                    assert outline.source is source && outline.lines is lines
+                    assert outline.lines[1] == lines[1]
+                    check_outline(outline, expected)
+                }
+            }
+            size <- source.byte_length
         }
     }
-    return 0:ByteLength
+    return size
 }
 
 export proc check_syntax(expected:const String in E) -> ByteLength ∀[const owner E] {
