@@ -478,7 +478,11 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
             if (base.first == base.past) {
                 assert decl.form == (Product:TypeForm) && source[base.first] == 91
                 out.append("?")
-            } else { append(out, source, base.first, base.past) }
+            } else {
+                append(out, source, base.first, base.past)
+                val past <- exact_unit(out, source, base, decl.quantity)
+                if (past != base.past) { assert past == decl.past }
+            }
             case decl.arguments of {
                 null -> {};
                 ref first:const Argument in N -> {

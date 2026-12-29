@@ -384,7 +384,8 @@ func call()->UInt64 { return 10u64(); }
 func later()->T { val bad <- ; return x }
 END
 cat > "$work/writers/Quantities.cod" <<'END'
-export array Rates[UInt32(Neuron)]:Float32
+export array Rates[UInt32(Neuron)]:Float32(Value)
+export type Mass =: Float32(kg)
 export data Cell { row:UInt32(Row), column:UInt32(Col) }
 func measure(a:Float64(m), b:Float64(s*), c:Float64(m* <- cm <- mm))->UInt32(Row) {
     val i:UInt32(Row) <- row()
@@ -397,6 +398,17 @@ func axis()->T { return case s of {
     (.. by val d:UInt32(Step)) -> step;
     _ -> other
 } }
+END
+cat > "$work/writers/QuantityBases.cod" <<'END'
+array A[UInt32]:Float32; (Value)(read)()
+array B[UInt32]:Float32(Value); (read)()
+array C[UInt32]:Float32(Value)(read)()
+func later()->T { val bad <- ; return x }
+END
+cat > "$work/writers/UnitAlias.cod" <<'END'
+export type Rep =: Float32
+export type Length = Rep(m)
+export type Next = Length
 END
 cat > "$work/writers/Mirror.cod" <<'END'
 using "cod/operators" { (==) }

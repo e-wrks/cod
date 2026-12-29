@@ -164,6 +164,26 @@ export func group_input(args:const Arguments in N) -> ptr const Expression in N 
     }
 }
 
+# In (unit)(value) the second pair can start a statement only
+# if something follows the group, such as a call or a transfer.
+export func initial_group_input(chain:const Chain in N, item:const Statement in N)
+    -> ptr const Expression in N ∀[const owner N] {
+    case chain.first of {
+        null -> { return null in N }
+        ref step:const Step in N -> {
+            if (step.kind != (Call:ExpressionKind)) return null in N
+            case step.next of {
+                null -> { case item.transfer of { null -> { return null in N }; _ -> {} } }
+                _ -> {}
+            }
+            case step.suffix of {
+                null -> { return null in N }
+                ref args:const Arguments in N -> { return group_input(args) }
+            }
+        }
+    }
+}
+
 # A final comma prevents the first call after either candidate
 # from grouping a single operand. Later calls keep their own commas.
 func call_comma(chain:Chain in N) -> void ∀[const owner N] {

@@ -32,7 +32,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, grouped, array_value, prefer_advance }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, initial_group_input, grouped, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -3865,6 +3865,20 @@ proc variants(decl:TypeDeclaration in N, source:const SourceBytes in I, run:Pars
     }
 }
 
+# At the end of a declaration, (p) can also begin the next
+# destination or call. Leave its suffixes to the statement rule.
+func base_quantity(source:const SourceBytes in I, open:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, open, "(")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, open.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return !continues(source, next, Destination:Edge) && !transfer_marker(source, next)
+}
+
 proc type_declaration(source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L, first:ByteOffset, published:bool, default_past:ByteOffset)
     -> ref TypeDeclaration in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -3887,7 +3901,7 @@ proc type_declaration(source:const SourceBytes in I,
         operator_name <- symbolic; doclet = null; default_export = mark
         form <- Product:TypeForm; first <- first; past <- label.past; published <- published
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        axis = null; relation = null; base = null; arguments = null; binders = null; members = null; variants = null; next = null
+        axis = null; relation = null; base = null; quantity = null; arguments = null; binders = null; members = null; variants = null; next = null
     }
     if (lexical) { decl.form <- LexicalRecord:TypeForm }
     val abstract <- named && (spells(source, token, ";") || spells(source, token, "[") || spells(source, token, "<:"))
@@ -3961,6 +3975,12 @@ proc type_declaration(source:const SourceBytes in I,
         const ref base = make ByteSpan in N { first <- ty.first; past <- ty.past }
         decl.base = base
         decl.past <- ty.past
+        if (!enumeration && base_quantity(source, token)) {
+            view r := current_reader(source, run, issue, token)
+            const ref suffix = quantity(r, PlainType:TypeSite) where [N -> N]
+            decl.quantity = suffix
+            decl.past <- suffix.parentheses.past
+        }
     }
     if (product && spells(source, token, "=")) {
         decl.form <- Sum:TypeForm
@@ -4857,6 +4877,64 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     return !spells(source, token, "data") || !symbolic_head(source, next, false)
 }
 
+# A nested argument can have a later chain than its containing call.
+# Stay inside this one statement, including a transfer's destination.
+func opening_chain(draft:const Draft in N, first:ByteOffset) -> ptr const Chain in N ∀[const owner N] {
+    ptr cursor:const Chain in N = draft.latest
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref chain:const Chain in N -> {
+                if (chain.result.first < first) return null in N
+                if (chain.result.first == first) return chain
+                cursor = chain.previous
+            }
+        }
+    }
+    return null in N
+}
+
+# After a bare type, distinguish (unit)(value)() from (p)(k,)().
+# A separator on either side of (unit) already decided the boundary.
+proc after_base(decl:const TypeDeclaration in N, current:const Statement in N, draft:const Draft in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner N, const owner I, owner P] {
+    if (decl.form != (NamedArray:TypeForm) && decl.form != (Brand:TypeForm) && decl.form != (Synonym:TypeForm)) { return }
+    case decl.base of {
+        null -> { return }
+        ref base:const ByteSpan in N -> { if (base.past != decl.past) { return } }
+    }
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, decl.past, source.size, next)
+    if (next.first != current.first || !spells(source, next, "(")) { return }
+    case opening_chain(draft, current.first) of {
+        null -> {}
+        ref chain:const Chain in N -> {
+            case initial_group_input(chain, current) of {
+                null -> { return }
+                ref input:const Expression in N -> {
+                    # A single argument with a trailing comma cannot group.
+                    scan(source, input.past, source.size, next)
+                    if (!spells(source, next, ")")) { return }
+                }
+            }
+            case chain.value of {
+                null -> {}
+                ref group:const Expression in N -> {
+                    if (group.kind != (Group:ExpressionKind)) { return }
+                    case group.child of {
+                        null -> { return }
+                        ref name:const Expression in N -> { if (name.kind != (Name:ExpressionKind)) { return } }
+                    }
+                    issue.custom_failure(group.first, "This reader needs a semicolon before or after the parenthesized name to separate the type and statement.")
+                    issue.unexpected_at(source, group.first, byte_distance(group.first, group.past))
+                    run.register_diagnostic(issue)
+                }
+            }
+        }
+    }
+}
+
 proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -4864,6 +4942,16 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
     draft.indexed_where <- pending.indexed_where
     const ref current = read_statement(ModulePrefix:StatementSite, draft, source, run, issue, token)
     statement_end(draft, current, null in N)
+    case pending.last_type of {
+        null -> {};
+        ref decl:const TypeDeclaration in N -> {
+            val adjacent <- case pending.last_statement of {
+                null -> true
+                ref prior:const Statement in N -> (prior.first < decl.first)
+            }
+            if (adjacent) { after_base(decl, current, draft, source, run, issue) }
+        }
+    }
     if (spells(source, token, ";")) { current.past <- token.past }
     case pending.last_statement of {
         null -> { unit.statements = current };
