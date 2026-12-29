@@ -6461,6 +6461,21 @@ level, in a CodeBlock, in the value of a full-scope statement and after
 standalone `behave`. See CoD v0.11.0
 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
 
+In `init(res_var)() where [Item] where[i].p <- next` the first
+`where` belongs to the final invocation. The second starts an indexed
+destination. Replacing the write with `where [N -> W]` instead gives
+a second clause on that same invocation, so the reader stops at the
+second `where`. In `init(res_var) where [N -> W]() where [Item];` each
+invocation has one clause. Reversing these clauses works in the
+argument of `inspect(init(res_var) where [Item]() where [N -> W])`.
+Outside a single expression the positional clause before `()` can
+still stop the read at the first `where`.
+The reader uses the same following `where [`
+in groups, at module level, in a CodeBlock and after standalone `behave`.
+A separate `where(x)` after a positional clause can still stop the
+read at the first `where`, and `where[i]()` at the second. An explicit
+semicolon after the clause separates either call.
+
 The same project keeps `where [Item]` on `prepare(items)` before
 the semicolon. The next statement writes through the independent
 destination `where[i]`. Inside `fetch`, the adjacent `'}` closes the

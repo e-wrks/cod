@@ -581,6 +581,19 @@ func single_value(edge:Edge) -> bool {
         edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
 }
 
+# After the first clause the next where [ may be a second clause
+# on that call or the start of an independent indexed write.
+proc clause_follower(site:Edge, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (clause_end(site, source, next)) return true
+    if (spells(source, next, "where")) {
+        scan(source, next.past, source.size, next)
+        return spells(source, next, "[")
+    }
+    # A plain (x) can extend an indexed destination. (x) => cannot.
+    return literal_head(source, next, false)
+}
+
 # Inside an expression list the next statement cannot start here.
 # In an ordinary group a dot or call can extend an indexed destination.
 # In a value block even a bare index can supply the final expression.
@@ -597,7 +610,7 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
         scan(source, next.past, source.size, next)
         val site <- if (standalone_behave || edge == (Destination:Edge)) { host } else { edge }
         return (!standalone_behave && case_head(source, next)) ||
-            (written && (spells(source, next, "{") || clause_end(site, source, next) || literal_head(source, next, false)))
+            (written && (spells(source, next, "{") || clause_follower(site, source, next)))
     }
     val payload <- edge == (TailValue:Edge) || edge == (Source:Edge)
     if (!payload && edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
@@ -611,13 +624,7 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
     # An indexed forall[i] can still be a separate final value.
     val tail <- payload || edge == (TailItem:Edge)
     if (tail && !written) return false
-    if (ends_statement(GroupItem:StatementSite, source, next)) return true
-    if (spells(source, next, "where")) {
-        scan(source, next.past, source.size, next)
-        return spells(source, next, "[")
-    }
-    # A plain (x) can extend an indexed destination. (x) => cannot.
-    return literal_head(source, next, false)
+    return clause_follower(edge, source, next)
 }
 
 # The bracket contents may instead start an indexed destination.
