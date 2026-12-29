@@ -193,6 +193,37 @@ for example in grammar indexed revisions runes contracts predicates unicode line
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
+# The Rune head cannot hide the nominal distinction at the first input.
+# Only the second input distinguishes that head from both callbacks.
+mkdir "$work/mixed"
+cat >"$work/mixed/Inputs.cod" <<'COD'
+default {}
+using "cod/operators" (==)
+data Left { value:UInt64 }
+data Right { value:UInt64 }
+proc visit(item:const Left in S, here run() -> void) -> void ∀[const owner S] {
+    assert item.value == 13
+    run()
+}
+proc visit(a:Rune, b:Rune) -> void { assert false }
+proc visit(item:const Right in S, here run() -> void) -> void ∀[const owner S] {
+    assert item.value == 17
+    run()
+}
+export proc check() -> void {
+    const ref left = make Left { value <- 13:UInt64 }
+    const ref right = make Right { value <- 17:UInt64 }
+    val called <- false
+    visit(left, () => { called <- true })
+    assert called
+    visit(right, () => { called <- false })
+    assert !called
+}
+COD
+printf '%s\n' 'using "./Inputs.cod" check' 'check()' > "$work/mixed/__main__.cod"
+: > "$work/expected"
+run_case mixed_inputs mixed/__main__.cod
+
 # A nested here body writes the live signed slot only on successful
 # preparation. On failure the outer cleanup must still observe 55.
 mkdir "$work/status"

@@ -131,7 +131,7 @@ same `Hashable` declaration blocks both dictionary lookup and formatting.
 
 | CoD the seed must support | Estimated effort relative to those eight changes | What drives the range |
 | --- | ---: | --- |
-| Reader and command control flow | 1–2× | Distinct record overloads, scoped locals, the [logger](Diagnostics.md#delivery) and source locations. The high end includes new interactions among callbacks, cleanup and checked exits. |
+| Reader and command control flow | 1–2× | Further overloads, scoped locals, the [logger](Diagnostics.md#delivery) and source locations. The high end includes new interactions among callbacks, cleanup and checked exits. |
 | Public UUID and formatted identifiers | 1–2× | [Defining identities](CoDIR.md#start-at-publication) through the library, defaults, derived operations, parsing and formatting. Shared interface work is counted below. |
 | Shared container and text dependencies | 2–4× | Method requirements, generic element modes, indexed access and growth. More work if the compiler needs several distinct ownership and reuse policies. |
 | Paths and file operations | 1–2× | Component construction, typed failures and host calls beyond today's [file input](Native.md#reading-compiler-source-files). |
@@ -223,7 +223,7 @@ The reader, libraries and seed stayed unchanged.
 Putting both [readonly visitors](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Check.cod#L23-L56)
 under `prints_rate` stopped the seed at 23:6. The second parameter
 is a readonly `Argument` in one and a readonly `Statement` in the other.
-Count this once with the [open overload check](#open-caller-checks).
+This was another instance of the [grouping visitor check](#open-caller-checks).
 
 The direct build already supported [full project snapshots](https://github.com/e-wrks/cod/pull/840)
 across five production modules without a Lean edit. Earlier, six of
@@ -344,9 +344,19 @@ one targeted check within the existing reader and command estimate.
 The six remaining cases below and the two retained syntax edits still
 stopped before C on this revision.
 
+At [a0724830](https://github.com/e-wrks/cod/tree/a072483003cc13edea36b177f77d5665d897c9a5),
+the [grouping visitor](../workloads/worlds/Score.cod) delegates
+`result(Document)` to `result(Revision)`. The earlier seed stopped at
+58:13 with overlapping inputs. Two clean builds (`e1fcb497`) translated
+both [readonly record inputs](LeanSeed.md#select-a-readonly-record-input).
+Worlds printed 14 and 10. Projects printed 10, also with the heads
+reversed and the name forwarded and renamed. The [direct lookup](../workloads/booter/README.md#direct-lookup-with-both-heads)
+and the combined billing visitor passed as well. The five checks below
+still refused the same inputs before C. The estimate still covers the
+many other input combinations in compiler dependencies.
+
 | Caller | Observed boundary | Result needed |
 | --- | --- | --- |
-| [Grouping visitor](../workloads/worlds/Score.cod) | Delegate `result(Document)` to a second `result(Revision)` with a readonly input. The seed reports overlapping inputs. The [recursive project visitor](../workloads/projects/Read.cod) can compare 14 and 10 with `score(Revision)`. It still needs distinct names for this pair of inputs. | Both overloads select by their actual inputs and preserve 14 and 10. |
 | [Compiler IDs](../compiler/Identities.cod) | Replace `using "cod/lang" UUID` with `using "uuid" UUID`. The library default group fails at 2:11. | Keep the two words and all five nominal roles through the public route. |
 | [Text](../bundled/string/__modu__.cod) | `using "string" str` reaches the unsupported `Hashable` requirement at 12:19 in the interfaces module. | Format a request ID and recover it through [the public operations](../workloads/projects/types/RequestId.cod). |
 | [Dictionary](../bundled/containers/dict/__modu__.cod) | `using "containers/dict" dict` reaches the same requirement. | Find a declaration by name after growth and distinguish a missing key. |
@@ -386,8 +396,7 @@ both sites against the old and shifted declarations. Projects printed
 10. The preceding seed `a8cb9331` refused the same edit at its current
 location, 253:39. The [direct lookup](../workloads/booter/README.md#direct-lookup-after-field-selection)
 also passes the field edit on its own. All six earlier cases still
-stop at their recorded sites before emission. Closing this check leaves
-six open. It does not change the rough range for the first serial build.
+stop at their recorded sites before emission. This left six checks open on that revision. It does not change the rough range for the first serial build.
 
 ## What the seed needs
 
