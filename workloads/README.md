@@ -138,8 +138,8 @@ workloads/verify.sh HEAD milestone
   region widths, edits, failure and cleanup. Also inspect the specific
   layouts and lifetimes affected by the change.
 * `milestone` runs [independent acceptance](positions/check.sh)
-  in the archive, bypassing the cache. The [LLVM projection](booter/projection/README.md)
-  and [hand-wired caller](booter/word/README.md) always participate
+  in the archive, bypassing the cache. The [LLVM projection](booter/projection/README.md),
+  [hand-wired caller](booter/word/README.md) and [native lookup](booter/jit/README.md) always participate
   in the translation comparison. Without LLVM the script reports those
   entries as translated only. Set `LLVM_CONFIG` for the provider runs. Run the stage's end-to-end callers too.
 
