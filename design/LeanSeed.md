@@ -723,8 +723,16 @@ selection on every exit after the installing scope's cleanup.
 [Restoration.cod](../examples/projects/writers/Restoration.cod) checks
 three entries on a cap literally named `init`. An item changes module
 progress and its deferred helper observes the item before it disappears.
-Both normal return and rejection preserve those module edits and leave
-the outsider alone. The next installation's first written argument edits
+On success the grouping callback in `check_item` receives
+`const val saved <- item(reject)`. Its copy shows a changed, open
+module. The active installation is already closed. The [value
+return](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#scalar-result-reception)
+prepares the bits before cleanup and delivers them afterwards. The
+ordinary constant binding stays local to that body. A rejection
+skips reception. Both paths keep the module edits and leave the
+outsider alone.
+
+The next installation's first written argument edits
 the previous item. Its second observes the edit and rejects. The old
 item still carries that edit. Without the earlier supply either a direct
 read or an incoming requirement from a helper must fail.

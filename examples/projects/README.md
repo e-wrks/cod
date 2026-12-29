@@ -2204,6 +2204,9 @@ both flags. The child observes only the first set. On return the parent
 sees both again. [Restoration.cod](writers/Restoration.cod) adds a second
 installation that edits a different slot, cleanup on normal return and
 rejection, and a failed constructor argument after an earlier edit.
+On success the supplied body receives the open progress snapshot in
+`saved` and sees the actual module closed by the time it resumes.
+Rejection runs the same cleanup without reaching the next assertion.
 It also installs an [independent copy](../../design/LeanSeed.md#transfer-a-snapshot-into-a-new-binding)
 of an earlier item under the cap literally named `init`.
 The item helper and cleanup also edit a [private free checkpoint](../../design/LeanSeed.md#reach-free-and-qualified-bits-through-the-same-operation).
