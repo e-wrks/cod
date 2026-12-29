@@ -5800,6 +5800,20 @@ semicolon gets an independent initializer finding. All nine routines
 remain available, including the arithmetic and call comparisons after
 both errors.
 
+## Keep the next argument after a step
+
+[SavedSteps.cod](prepare.sh) puts three ranges inside a call. In
+`f(lo .. by(k,), j)` the call supplies the stop. In
+`f(lo .. hi by(k), j)` the stop is `hi` and the step groups `k`.
+The [statement split](../syntax/README.md#a-following-statement)
+is unavailable inside this list. In `f(lo .. hi by(k,), j)` the comma
+prevents grouping and `hi` already fills the stop.
+
+[Read.saved_steps](Read.cod) checks a failed read with the whole
+`(k,)` at 3:37 retained as the damaged step, followed by `j` in the
+outer call. The independent initializer error remains at 4:28.
+The visitor also sees the later loop over `1 ..= 5 by 2` and its body.
+
 ## Resume an open list at the result arrow
 
 In [InputClose.cod](prepare.sh#L358-L367) the callback in
@@ -6822,7 +6836,7 @@ The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
 and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Vocabulary
 selects `Ranks` and `RankOrdinal` from Grouping and the operators from Formation.
 
-The [visitor](Results.cod) follows the [selected bodies](Read.cod) and compares four routine names in Vocabulary and 34 in Grouping
+The [visitor](Results.cod) follows the [selected bodies](Read.cod) and compares four routine names in Vocabulary and 40 in Grouping
 in source order. In `Arguments.append` it checks both insertion paths
 and the common tail update. A prepared argument already contains its
 mode, ellipsis or written label and marker. Linking it needs only

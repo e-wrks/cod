@@ -1,5 +1,5 @@
 using "bytes" { ByteOffset, ByteLength, (+) }
-using "./Infix.cod" { grouped_at, rejected_at, mixed }
+using "./Infix.cod" { grouped_at, rejected_at, mixed, saved_range }
 using "cod/operators" (==)
 using "./Calls.cod" score_call
 using "./Check.cod" { both, edited, suffix, unclosed_call, spellings, dot_tokens, damaged_quote }
@@ -213,8 +213,31 @@ rejected_at("using \"./Base.cod\" E { ... }", 23:ByteOffset, 26:ByteOffset)
 mixed("1400", "(a ..= b) .. c", "([(a..=b)]..c)")
 rejected_at("func f()->T { return a .. b ..= c }", 28:ByteOffset, 31:ByteOffset)
 rejected_at("func f()->T { return a ..= b .. c }", 29:ByteOffset, 31:ByteOffset)
-rejected_at("val odd <- 1 ..= 5 by (2)", 19:ByteOffset, 21:ByteOffset)
-rejected_at("proc f()->void { val odd <- lo .. hi ⊗ d by(step()) } infix left 1401 (⊗) func (⊗)(a:T,b:T)->T { return a }", 43:ByteOffset, 45:ByteOffset)
+mixed("1400", "m[lo .. by(k .. d by 2),j]", "m[(lo..<open> by [(k..d by 2)]),j]")
+mixed("1400", "f(.., ..= hi, lo .., .. by -1)", "f((<open>..<open>),(<open>..=hi),(lo..<open>),(<open>..<open> by -1))")
+mixed("1400", "(lo ..= by(k))", "[(lo..=<open> by [k])]")
+saved_range("val odd <- 1 ..= 5 by (2)", "val odd <- 1 ..= 5 by (2)|(1..=5 by [2])\n")
+saved_range("val s <- lo .. hi by(k,) next()", "val s <- lo .. hi|(lo..hi)\nby(k,)|by(k)\nnext()|next()\n")
+saved_range("proc f()->void { val r <- lo .. hi by.run() by <- k by = other }",
+    "val r <- lo .. hi|(lo..hi)\nby.run()|by.run()\nby <- k|k\nby = other|other\n")
+saved_range("proc f()->void { val r <- lo .. hi by(k,).run(); next() }",
+    "val r <- lo .. hi|(lo..hi)\nby(k,).run();|by(k).run()\nnext()|next()\n")
+saved_range("val r <- lo .. hi by()(x)", "val r <- lo .. hi|(lo..hi)\nby()(x)|by()(x)\n")
+saved_range("val r <- lo .. hi by[1].run()", "val r <- lo .. hi by[1].run()|(lo..hi by <array>[1].run())\n")
+saved_range("proc f()->void { val odd <- lo .. hi ⊗ d by(step()) } infix left 1401 (⊗) func (⊗)(a:T,b:T)->T { return a }",
+    "val odd <- lo .. hi ⊗ d by(step())|(lo..(hi⊗d) by [step()])\n")
+saved_range("proc f()->void { val odd <- lo .. hi ⊗ d by(step()); } infix left 1399 (⊗) func (⊗)(a:T,b:T)->T { return a }",
+    "val odd <- lo .. hi ⊗ d|((lo..hi)⊗d)\nby(step());|by(step())\n")
+saved_range("func f()->T { val odd <- 1 ..= 5 # 界\r\n by (2); return odd }",
+    "val odd <- 1 ..= 5 # 界\r\n by (2);|(1..=5 by [2])\nreturn odd|odd\n")
+saved_range("func f()->T { val odd <- 1 ..= 5; by (2); return odd }",
+    "val odd <- 1 ..= 5;|(1..=5)\nby (2);|by(2)\nreturn odd|odd\n")
+saved_range("func f()->T { val odd <- lo .. by(k,); return odd }",
+    "val odd <- lo .. by(k,);|(lo..by(k))\nreturn odd|odd\n")
+saved_range("func f(a:bool)->T { if (a) return lo .. hi by(k,); return b }",
+    "if (a) return lo .. hi|return lo .. hi|(lo..hi)\nby(k,);|by(k)\nreturn b|b\n")
+saved_range("func f(a:bool)->T { if (a) return lo .. hi by(k); return b }",
+    "if (a) return lo .. hi by(k);|return lo .. hi by(k);|(lo..hi by [k])\nreturn b|b\n")
 assert grouped_at("proc f()->void { val odd <- lo .. hi; by(2) }") == 31:ByteOffset
 assert grouped_at("proc f()->void { val odd <- lo ..= hi ⊗ d by(2) } infix left 1399 (⊗) func (⊗)(a:T,b:T)->T { return a }") == 38:ByteOffset
 assert grouped_at("proc f()->void { val odd <- lo .. by(2) }") == 31:ByteOffset

@@ -367,6 +367,13 @@ func signed()->T { return m[lo .. by -1 * 2, j] }
 func grouped()->T { return m[lo .. by(k), lo .. (by(k)), j] }
 func words()->T { return m[lo .. by and -1, lo .. by or +2, lo .. by is -3, lo .. by and x, lo .. by (-)(k,j)] }
 END
+cat > "$work/writers/SavedSteps.cod" <<'END'
+func stop()->T { return f(lo .. by(k,), j) }
+func step()->T { return f(lo .. hi by(k), j) }
+func bad()->T { return f(lo .. hi by(k,), j) }
+func later()->T { val x <- ; return 9 }
+proc loop()->void { for (i in 1 ..= 5 by 2) { show(i) } }
+END
 cat > "$work/writers/InputClose.cod" <<'END'
 func f(x:UInt64 -> UInt64 { return x }
 proc check(here body() -> void throws Inner-> void throws Outer { body() }

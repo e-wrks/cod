@@ -1361,9 +1361,83 @@ export proc mixed(rank:const String in R, input:const String in I, expected:cons
     read(unit, text, 0, 0:ByteOffset, 0:ByteOffset)
     const ref out = make StringBuilder()
     show_first(out, text, unit)
+    match_text(out, expected)
+}
+
+func match_text(out:const StringBuilder in D, expected:const String in E)
+    -> void ∀[const owner D, const owner E] {
     const ref actual = make String(out)
     assert utf8_size(actual) == utf8_size(expected)
     for (i in 0:UInt64 .. utf8_size(actual)) {
         assert utf8_byte(actual, i) == utf8_byte(expected, i)
     }
+}
+
+# Observe both the written statement and its grouped payload. The
+# separator belongs to the statement alone. A guarded return ends
+# with its branch and cannot own the next statement.
+func saved_items(out:StringBuilder in D, text:const String in T, ptr first:const Statement in N,
+    ptr last:const Statement in N) -> void ∀[owner D, const owner T, const owner N] {
+    ptr cursor:const Statement in N = first
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const Statement in N -> {
+                append_written(out, text, item.first, item.past)
+                out.append("|")
+                case item.group of {
+                    null -> {
+                        case item.value of {
+                            null -> { assert false };
+                            ref value:const Expression in N -> {
+                                assert value.past <= item.past
+                                show(out, text, value)
+                                out.append("\n")
+                            }
+                        }
+                    };
+                    ref guard:const Block in N -> {
+                        assert guard.form == (SingleReturn:BlockForm) && guard.past == item.past
+                        case guard.body of {
+                            null -> { assert false };
+                            ref one:const Statement in N -> {
+                                assert one.kind == (Return:StatementKind) && one.past == guard.past
+                                case one.next of { null -> {}; _ -> { assert false } }
+                            }
+                        }
+                        saved_items(out, text, guard.body, guard.last)
+                    }
+                }
+                case last of {
+                    null -> {};
+                    ref tail:const Statement in N -> {
+                        case item.next of {
+                            null -> { assert item is tail };
+                            _ -> { assert item is not tail }
+                        }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export proc saved_range(text:const String in T, expected:const String in E) -> void ∀[const owner T, const owner E] {
+    const ref unit = new_unit() where [here -> N]
+    read(unit, text, 0, 0:ByteOffset, 0:ByteOffset)
+    const ref out = make StringBuilder()
+    case unit.first of {
+        null -> { saved_items(out, text, unit.statements, null in here) };
+        ref routine:const Routine in here -> {
+            case routine.block of {
+                null -> { assert false };
+                ref block:const Block in here -> {
+                    case block.last of { null -> { assert false }; _ -> {} }
+                    saved_items(out, text, block.body, block.last)
+                }
+            }
+        }
+    }
+    match_text(out, expected)
 }

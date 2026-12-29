@@ -1339,10 +1339,10 @@ export proc source_routines(path:const String in T, count:UInt64, first:UInt64, 
 export proc grouping_source(expected:const String in E) -> void ∀[const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
     try { read("types", "compiler/Grouping.cod", tree.root) } catch (failure:const IOException) { assert false }
-    const ref fits = make BodyRange { first <- 28; past <- 29; next = null }
-    const ref rank = make BodyRange { first <- 22; past <- 23; next = fits }
+    const ref fits = make BodyRange { first <- 32; past <- 33; next = null }
+    const ref rank = make BodyRange { first <- 24; past <- 25; next = fits }
     const ref arguments = make BodyRange { first <- 0; past <- 1; next = rank }
-    selected_routines(tree.root, 34, arguments, expected)
+    selected_routines(tree.root, 40, arguments, expected)
 }
 
 export proc installed_sites(path:const String in T, size:ByteOffset, expected:const String in E)
@@ -2833,6 +2833,18 @@ proc checked_delivery() -> void {
         "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws ? -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws ? -> void throws IOException\n{\ncall with_stderr(send)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc saved_steps() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("SavedSteps.cod:3:37: error\n  func bad()->T { return f(lo .. hi by(k,), j) }\n  unexpected \"(k,)\"\n  expected label \"grouped step operand\"\n")
+    messages.append("SavedSteps.cod:4:28: error\n  func later()->T { val x <- ; return 9 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "SavedSteps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 5, 0, 5,
+        "stop -> T\n{\nreturn f((lo..by(k)),j)\n}\nstep -> T\n{\nreturn f((lo..hi by [k]),j)\n}\nbad -> T\n{\nreturn f((lo..hi by <ungrouped (k,)>),j)\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\nloop -> void\n{\nfor i (1..=5 by 2)\n{\ncall show(i)\n}\n}\n")
+}
+
 proc selector_steps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -3213,6 +3225,7 @@ export proc missing_signature_parts() -> void {
     checked_delivery()
     input_close()
     selector_steps()
+    saved_steps()
     exit_result()
     quote_result()
     result_gaps()

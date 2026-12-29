@@ -228,12 +228,30 @@ also observes arithmetic from the selected vocabulary.
 
 ### A following statement
 
-Outside the bracket case, `val odd <- 1 ..= 5 by (2)` can still read
-as an initializer and a call. Grouping reports the unsupported step
-at `by` if the range is still pending. A weaker infix after the stop
-or a semicolon can leave a separate call. The direct `by 2` case can
-stop before grouping. These sites, nested ordinary ranges and execution
-remain open.
+In `val odd <- 1 ..= 5 by (2)`, the initializer ends after the
+grouped step. A comment and CRLF before `by` give the same tree.
+A semicolon before `by` ends the initializer's statement. A trailing
+comma in `by(2,)` requires a call, so it too starts a second statement
+when the stop is already present. With an open stop, `lo .. by(2,)`
+can take the call as its stop. See the [step rule](#choose-the-step-in-a-selector)
+and the [nested list comparison](../projects/README.md#keep-the-next-argument-after-a-step).
+
+The [reader](../../compiler/Parser.cod) keeps the enclosing statement
+and block on the chain that can end the statement. A projection or
+transfer in `by.run()`, `by <- k` or `by = other` needs the name.
+In `by[1].run()`, the array literal can start an advance.
+[Grouping](../../compiler/Grouping.cod) uses the argument list already
+read and the ranks from formation. In `lo .. hi ⊗ d by(step())`, rank
+1401 leaves the range open for a step. Rank 1399 closes it before
+`⊗`, leaving a call after the initializer.
+
+For a separate call, finish the first expression and group the call
+with its own suffixes on an empty operator stack. Thus `by(k,).run();`
+keeps both calls in one statement. Its semicolon belongs to the
+statement alone. After `if (a) return lo .. hi by(k,)`, the separate
+call follows the guard in the enclosing sequence. The [observer](Infix.cod)
+checks source extents, payloads, the following sibling and the final
+block link after the parse run has ended.
 
 The seed now permits a required `const ref result:Expression` in a chain.
 The fixed edge keeps the same destination across growth. The writable
