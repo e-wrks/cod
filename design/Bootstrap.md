@@ -562,7 +562,7 @@ At [84de7627](https://github.com/e-wrks/cod/tree/84de76273f2dcefb642b2690636d781
 translations across two clean builds. The 47 direct entries and six separate
 LLVM provider checks passed. The frontend passed seven groups with 215/215
 project reads. Translating all entries opened 62/62 compiler and 38/68 bundled
-files including 25/25 pcl. Building the [connected diagnostic prefix](../workloads/booter/header/README.md#count-the-work)
+files including 25/25 pcl. Building the [connected diagnostic prefix](https://github.com/e-wrks/cod/blob/2c889e1bc28defb9a103053c03ec40611a4ada81/workloads/booter/header/README.md#count-the-work)
 alone opened 14 CoD files with the reader and pcl absent.
 
 ## Open caller checks

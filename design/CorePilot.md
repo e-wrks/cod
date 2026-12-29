@@ -152,13 +152,20 @@ all completed appends. The [independent Lean check](https://github.com/e-wrks/co
 uses whole-append outcomes and makes no claim about backing movement.
 
 The [connected component](../workloads/booter/header/README.md)
-runs [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L222)
-up to the first excerpt call. It allocates the actual local point
+runs [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L223)
+through the excerpt newline. It allocates the actual local point
 and scalar, then uses a readonly loan of the point after success.
 A failed lookup can leave the point written without appending a position.
 A refused header must skip the excerpt index. A later failure at that
-index must preserve the header. Reaching the four prepared arguments
-still leaves visible-byte rendering and the rest of the report to do.
+index must preserve the header.
+
+The [excerpt loop](../workloads/booter/header/README.md#which-bytes-are-tried)
+advances one byte when validation fails. Refusing a valid write stops
+immediately, with the previous bytes still visible. The prepared graph
+supplies the width, checks, escapes and cursor updates. Two storage
+operations validate the selected span and append it on success.
+The component ends after the caller appends LF. The same builder must
+next receive the custom message or the ordinary report.
 
 ## Keep construction boring
 

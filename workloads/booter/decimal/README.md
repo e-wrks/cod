@@ -10,8 +10,8 @@ leaves `file.cod:184467440`. The next attempted byte is 55, the digit 7.
 
 This [component of G₀](../../../design/CorePilot.md#what-should-the-authored-graph-look-like)
 wires three actual methods by hand. It takes a supplied point. The [connected prefix](../header/README.md)
-adds the [preceding lookup](../line/README.md) and header and reaches
-the excerpt arguments.
+adds the [preceding lookup](../line/README.md), header and visible
+excerpt through its newline.
 The executable exercises this one component. A standalone booter still
 needs the reader, lowering and its own emission logic.
 
