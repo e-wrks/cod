@@ -1419,7 +1419,10 @@ The [callables entry](grammar/heads/callables/__modu__.cod) supplies
 the shared declaration, receiver and method probes. Their definitions
 moved from Parser to [Callables.cod](grammar/heads/callables/Callables.cod).
 That file selects the heads entry for name runs, symbolic suffixes and
-callable symbols. Its `receiver_suffix` and `past_inputs` stay private.
+callable symbols. Its `receiver_suffix` stays private. Publication also uses
+`past_inputs` to find a complete `in region (` after a positional
+exception constructor. Without that prefix, a call can still follow
+a selector named `throw`.
 After `receiver_arguments`, scratch still holds the follower
 if there was no bracket. At a module statement, `named_continuation` looks
 past a selected name and any parenthesized list. An exact result arrow
