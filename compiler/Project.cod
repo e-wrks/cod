@@ -10,8 +10,8 @@ using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, re
     ParseSession, UnexpectedKind, SourcePosition, locate_source_position, render_position }
 using "pcl/Session.cod" RegisteredDiagnostic
 using "./Files.cod" { read_bytes, file_present }
-using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, SyntaxTree, new_tree, read_module, parsed_cleanly, copy_bytes, copy_sites }
-using "./SourcePosition.cod" { source_lines, SourceLines }
+using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, read_module, parsed_cleanly }
+using "./SourcePosition.cod" source_lines
 using "./Discovery.cod" { Sources, SourceRole, Demand, probing, project_request, FileRequest, FileOrigin, FileRoute, file_requests, note_source }
 using "./Formation.cod" { DeniedAccess, Package, file_package, report_path }
 using "./formation" { append_filename, append }
@@ -48,10 +48,8 @@ proc request(query:const FileRequest in K, root:const String in R, bundled:const
     }
     val role <- ProjectFile:SourceRole
     if (query.demand == (ReadBundled:Demand)) { role <- installed_role(path) }
-    own region child:SyntaxTree <- new_tree(32)
-    val ready <- load((rev) => {
-        keep_dependency(reached, path, role, rev.source, rev.lines, rev.denied)
-    }, root, bundled, path, role, child.root, sources, reached, messages)
+    const ref child = make Document in S { revision = null; texts = null; conflicts = null }
+    val ready <- load(root, bundled, path, role, child, sources, reached, messages)
 }
 
 func same_path(path:const String in T, expected:const String in C)
@@ -73,10 +71,10 @@ func installed_role(path:const String in T) -> SourceRole ∀[const owner T] {
     return BundledFile:SourceRole
 }
 
-proc analyze(here keep(ref revision:const Revision in N) -> void, source:const SourceBytes in N, dest:Document in N,
+proc analyze(source:const SourceBytes in N, dest:Document in N,
     path:const String in T, role:SourceRole, root:const String in R, bundled:const String in B,
-    sources:Sources in D, reached:Reached in S, messages:StringBuilder in M)
-    -> bool throws IOException ∀[owner N, const owner T, const owner R, const owner B, owner D, owner S, owner M] {
+    sources:Sources in D, reached:Reached in N, messages:StringBuilder in M)
+    -> bool throws IOException ∀[owner N, const owner T, const owner R, const owner B, owner D, owner M] {
     own region run:ParseRun <- fresh_run(64)
     const ref lines = source_lines(source) where [N -> B]
     const ref reports = read_module((query) => { request(query, root, bundled, sources, reached, messages) },
@@ -86,7 +84,7 @@ proc analyze(here keep(ref revision:const Revision in N) -> void, source:const S
     case dest.revision of {
         null -> { assert false };
         ref revision:const Revision in N -> {
-            keep(revision)
+            keep_text(reached, path, role, revision)
             reports.visit() (error) => {
                 report_path(messages, path, installed)
                 messages.append(":")
@@ -100,9 +98,9 @@ proc analyze(here keep(ref revision:const Revision in N) -> void, source:const S
     return false
 }
 
-proc load(here keep(ref revision:const Revision in N) -> void, root:const String in R, bundled:const String in B, path:const String in T,
-    role:SourceRole, dest:Document in N, sources:Sources in D, reached:Reached in S, messages:StringBuilder in M)
-    -> bool throws IOException ∀[const owner R, const owner B, const owner T, owner N, owner D, owner S, owner M] {
+proc load(root:const String in R, bundled:const String in B, path:const String in T,
+    role:SourceRole, dest:Document in N, sources:Sources in D, reached:Reached in N, messages:StringBuilder in M)
+    -> bool throws IOException ∀[const owner R, const owner B, const owner T, owner N, owner D, owner M] {
     val demand <- if (role == (ProjectFile:SourceRole)) { ReadProject:Demand } else { ReadBundled:Demand }
     const ref joined = make StringBuilder()
     host_file(joined, root, bundled, path, demand)
@@ -115,7 +113,7 @@ proc load(here keep(ref revision:const Revision in N) -> void, root:const String
         };
         ref source:const SourceBytes in N -> {
             note_source(sources, path, demand, true)
-            return analyze(keep, source, dest, path, role,
+            return analyze(source, dest, path, role,
                 root, bundled, sources, reached, messages)
         }
     }
@@ -128,10 +126,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
     -> bool throws IOException ∀[const owner R, const owner T, const owner B, owner N, owner M] {
     const ref sources = make Sources { first = null }
     const ref reached = make Reached in N { first = null; conflicts = null }
-    val clean <- load((rev) => {
-        keep_text(reached, entry, ProjectFile:SourceRole, rev.source, rev.lines, rev.denied)
-        dest.texts = reached.first
-    }, root, bundled, entry, ProjectFile:SourceRole, dest, sources, reached, messages)
+    val clean <- load(root, bundled, entry, ProjectFile:SourceRole, dest, sources, reached, messages)
     case dest.revision of {
         null -> {
             report_path(messages, entry, false)
@@ -139,6 +134,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
         };
         _ -> {
             link_texts(reached, sources)
+            dest.texts = reached.first
             dest.conflicts = reached.conflicts
             report_conflicts(dest.conflicts, messages)
         }
@@ -148,25 +144,14 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
 
 data Reached { ptr first:ReachedText, ptr conflicts:DeclarationConflict }
 
-# The entry revision already owns its text and line starts.
-func keep_text(reached:Reached in S, path:const String in T, role:SourceRole,
-    source:const SourceBytes in S, lines:const SourceLines in S, ptr denied:const DeniedAccess in S)
-    -> void ∀[owner S, const owner T] {
-    reached.first = make ReachedText in S {
-        role <- role; path = text_bytes(path) where [S -> W]
-        source = source; lines = lines; denied = denied; requests = null; next = reached.first
+# A completed child is already in the read owner. A repeated request
+# reaches the same revision through the stored route.
+func keep_text(reached:Reached in N, path:const String in T, role:SourceRole, revision:const Revision in N)
+    -> void ∀[owner N, const owner T] {
+    reached.first = make ReachedText in N {
+        role <- role; path = text_bytes(path) where [N -> W]
+        revision = revision; requests = null; next = reached.first
     }
-}
-
-# The child owns its revision only until the recursive request returns.
-# Copy its actual line starts along with the bytes, even on a rejected read.
-func keep_dependency(reached:Reached in S, path:const String in T, role:SourceRole,
-    source:const SourceBytes in N, lines:const SourceLines in N, ptr denied:const DeniedAccess in N)
-    -> void ∀[owner S, const owner T, const owner N] {
-    const ref bytes = copy_bytes(source) where [S -> S]
-    const ref starts = make SourceLines(lines.size, 0:ByteOffset) in S
-    for (i in 0:UInt64 .. lines.size) { starts[i] <- lines[i] }
-    keep_text(reached, path, role, bytes, starts, copy_sites(denied) where [S -> S])
 }
 
 # The denial and the reached texts must come from the same read.
@@ -259,7 +244,7 @@ func write_location(messages:StringBuilder in M, text:const ReachedText in S, fi
     append_filename(messages, text.path, file_package(text.role))
     messages.append(":")
     const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
-    locate_source_position(text.source, text.lines, first, position)
+    locate_source_position(text.revision.source, text.revision.lines, first, position)
     render_position(messages, position)
 }
 
@@ -272,11 +257,11 @@ func write_declaration(reached:Reached in S, client:const ReachedText in S,
             record_conflict(reached, provider, client, access)
             val name <- access.declaration
             messages.append("  ")
-            if (!matches(access.head, provider.source, name.first, name.past)) {
+            if (!matches(access.head, provider.revision.source, name.first, name.past)) {
                 append(messages, access.head)
                 messages.append("::")
             }
-            val written <- try_append_utf8_span(messages, provider.source, name.first, name.past)
+            val written <- try_append_utf8_span(messages, provider.revision.source, name.first, name.past)
             assert written
             messages.append(" defined at ")
             write_location(messages, provider, name.first)
@@ -292,7 +277,7 @@ func link_declaration(reached:Reached in S, session:const ParseSession in P,
     case reached.first of {
         null -> { assert false };
         ref client:const ReachedText in S -> {
-            cursor = client.denied
+            cursor = client.revision.denied
             while (true) {
                 case cursor of {
                     null -> { return };
@@ -372,7 +357,7 @@ func report_definition(row:const DeclarationConflict in S, messages:StringBuilde
     issue.custom_failure(row.declaration.first, text)
     append_filename(messages, row.provider.path, file_package(row.provider.role))
     messages.append(":")
-    val rendered <- render_diagnostic(messages, issue, row.provider.source, row.provider.lines)
+    val rendered <- render_diagnostic(messages, issue, row.provider.revision.source, row.provider.revision.lines)
     assert rendered
     ptr cursor:const AccessRequest in S = row.first.next
     while (true) {

@@ -110,9 +110,10 @@ The caller groups once using the completed vocabulary.
 
 Start at `Document.texts` for the entry. In each [ReachedText](../../compiler/Revision.cod),
 follow `requests` and `FileUse.next` in written order. Slice the client's
-`source` at `site` for the spelling inside the quotes. Follow `provider`
-for the resolved role, path, bytes and line starts, including a failed
-read. [Discovery](../../compiler/Discovery.cod) records the outcome
+`revision.source` at `site` for the spelling inside the quotes. Follow
+`provider` for the resolved role and path. Its `revision` holds the
+bytes, line starts, syntax, completion, error count, cursor and denials,
+including on a failed read. [Discovery](../../compiler/Discovery.cod) records the outcome
 at acquisition. [Project](../../compiler/Project.cod) connects those
 observations to the actual texts when all reads have finished.
 
@@ -128,12 +129,17 @@ observations to the actual texts when all reads have finished.
 
 A presence probe adds no request or text. Catalog resources such as
 `std:exceptions` have no file request. A route confers no permissions.
-The entry still owns the only retained syntax tree in this client.
+Start a new read in a fresh tree. Keep each tree through its last use.
 
 [Read.math_routes](Read.cod) follows the direct and forwarded requests
 after a fresh repair. In each document the two spellings `low/Math.cod`
-and `./Math.cod` lead to one text. The visitor compares reference
-identity inside each document and checks the saved bytes across reads.
+and `./Math.cod` lead to one revision. The entry revision is also the
+one on the first reached text. The visitor checks the written rank in
+the provider and finds `helper` at 4:6 in the unchanged intermediary.
+[Scoring its saved expression](../worlds/Score.cod) gives 14 at rank
+1450 and 10 at 1550. With both initializers damaged in the provider,
+the visitor still finds the final return there. Neither client got the
+operator. Both saved expressions are `Ungrouped`.
 
 For inputs 2, 3 and 4, rank 1450 gives `2 * (3 + 4) = 14`.
 [High.cod](graph/High.cod) selects rank 1550 and gives `(2 * 3) + 4 = 10`.
@@ -4187,8 +4193,10 @@ has its own parser. Selection uses copied publication facts. For diagnostics,
 [the caller](../../compiler/Project.cod) also keeps one text and line index
 for each reached file, including the failed TokenReader. After repair the
 observer follows all three denied uses back to the one reached Parsing text.
-The [child syntax](../../design/CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
-still retires on return from its request.
+From the [retained child revision](../../design/CompilerState.md#keep-full-syntax-for-each-project-read)
+the same visitor that checks a standalone TokenReader now reads
+`fail_at` and `take` in all three graphs. It distinguishes the original
+`Parsing::@reject`, edited `not::@active` and repaired `not::@reject`.
 
 The client repeats the entry read after the [TokenReader edit](#read-the-compilers-parser)
 and its repair. Three private-member findings precede the failed
