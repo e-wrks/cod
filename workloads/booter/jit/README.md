@@ -53,8 +53,9 @@ With the tools and project above, run from the repository root
 ```
 
 Expect `2 3`. The host prepares LLVM bitcode only on request. The
-subshell links and runs only after success. A failed host write returns
-74 and invalidates the entire output. The check command above also
+subshell links and runs only after success. A write to `/dev/full`
+returned 74. A closed pipe can instead terminate the host with
+`SIGPIPE`. Any nonzero exit invalidates the entire output. The check command above also
 compares the Clang and LLVM signatures and runs the programs at
 `-O0` and `-O2` on x86-64 Linux.
 

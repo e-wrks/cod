@@ -505,6 +505,14 @@ the earlier C emitter. The verified seed `aa86d1ce` passed all seven
 frontend groups with 198 direct reads. The translation trace reached
 61 compiler and 38 bundled files, including all 25 pcl files.
 
+At [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339) the [two clean builds](https://github.com/e-wrks/cod/pull/876#issuecomment-8190526002) matched all 50 C
+units. All 47 direct workloads ran. The three providers ran with LLVM
+and Clang 19.1.7, including [seven linked lookup targets](../workloads/booter/jit/README.md#emit-the-call-after-the-search)
+at both optimization levels with the predecessor supplied. The
+verified seed `aa86d1ce` passed 198 direct reads across the seven
+frontend groups. The translation trace reached 62 compiler sources and
+38 bundled files including all 25 pcl sources.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

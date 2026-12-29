@@ -17,7 +17,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **In progress** `cod-ir` — Trace the [line search](bundled/pcl/SourceStorage.cod#L25-L36) through equality at the next line start.
+- **Verified** `cod-ir` — In the [independent Lean search](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-line-owns-an-exact-start), the exact start belongs to the next line. A strict comparison keeps the prior line.
 - **Verified** `cod-ir` — On the [independent Lean graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-a-prepared-line-reach-its-receiver), reversing 7 and 9 raises `AssertionFailedError` before receipt.
 - **Delivered** `cod-ir` — The [result views](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-two-trees-share-an-owner) retain shared or independent owner bindings. The [selected reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-reader-supplies-the-tree) can supply one tree or choose among three owners.
 - **Delivered** `cod-ir` — The [reader contracts](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-does-the-reader-supply-h) distinguish choosing an owner once from choosing one on each call. The [combined reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-owners-can-abc-supply) retains all three possible owners. The data types represent these facts. Inferring them remains open.
@@ -42,9 +42,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **7/7** groups passed, including **198/198** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **61/61** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339) | **7/7** groups passed, including **198/198** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
