@@ -6,7 +6,7 @@ selects `rate` and prints its result. Change the precedence exported by
 then give a different answer. Now teach the compiler about a discount
 and repeat both readings.
 
-This is an assessment of the [bootstrap work](../../design/Bootstrap.md).
+This is an assessment of the [bootstrap work](../../design/Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter).
 It adds no bootstrap stage. Neither production command exists yet.
 
 ## Run both versions
@@ -102,7 +102,7 @@ partial C file must be discarded.
 
 ## What changed
 
-Each version translated all 43 workload entries on the same seed. The
+The same Lean seed translated all 43 workload entries at each revision. The
 billing driver alone opened 53 compiler files, 33 bundled files and
 eight workload sources. Its entry and seven neighboring CoD modules
 bring the [frontend](../README.md#verify-a-committed-frontend-change)
