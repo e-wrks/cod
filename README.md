@@ -9,10 +9,10 @@
 ### Dev
 
 - **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. Rebuilding against the edited pcl required extending Lean. A translator built with [earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) could process the edited target.
-- **In progress** `prod-compiler` — Trace the [logging origin](design/Diagnostics.md#which-source-location) from the caller separately from the user’s diagnostic span.
+- **In progress** `lean-seed` — Trace a helper’s [logging origin](design/Diagnostics.md#which-source-location) through a default argument, separately from the user’s diagnostic span.
+- **Delivered** `prod-compiler` — Read the [source location helper](workloads/projects/types/ReportSite.cod) with both builtin names selected in its own file. Callers can request the default through a rename.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery of the third leaves the same read available for replay.
 - **Delivered** `lean-seed` — [Distinguish a line table from its index](design/LeanSeed.md#distinguish-a-line-table-from-an-index). Both direct callers print 3. [Saved and rebuilt translators](workloads/booter/README.md#rebuild-with-the-same-line-table-edit) match 4,206 spans each per caller.
-- **Delivered** `lean-seed` — [One name for both record inputs](design/LeanSeed.md#select-a-readonly-record-input). The grouping visitor keeps 14 and 10. The direct lookup prints 3 in both declaration orders.
 
 ### Proof
 

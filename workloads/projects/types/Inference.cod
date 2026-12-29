@@ -1,0 +1,7 @@
+using "cod/operators" (==)
+using "./ReportSite.cod" report as warn
+
+proc check(label:const String in S) -> void ∀[const owner S] {
+    if (label == "界🚀") { warn() }
+    warn(-> site)
+}

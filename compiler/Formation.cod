@@ -6378,9 +6378,11 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
         resource_head(scope, file, "argv", Global:Head)
         resource_head(scope, file, "exit", Family:Head)
     }
-    # Only the checked transfer entry can supply this borrowed session.
-    # Publish its name with the catalog, without inventing a source type.
     if (role == (LanguageCatalog:SourceRole)) {
+        # A helper may select the intrinsic for a default on behalf of its caller.
+        resource_head(scope, file, "SourceLocation", Nominal:Head)
+        resource_head(scope, file, "source_location", Family:Head)
+        # Only the checked transfer entry can supply this borrowed session.
         resource_head(scope, file, "@transfer", Variable:Head)
     }
     const ref pending = make PendingUses in W { operations = null; caps = null; inclusions = null }
