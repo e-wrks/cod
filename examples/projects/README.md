@@ -2181,7 +2181,10 @@ In [Delivery.cod](writers/Delivery.cod), one provider session covers
 The reader records `ByOwnedHandle` and the individual sites of the colon,
 `own` and `handle` on the variable symbol. The target names just
 `StandardError`. Deleting that name leaves a missing handle type at the
-semicolon. Either word alone can still name an ordinary type.
+semicolon. In [MissingHandle.cod](writers/MissingHandle.cod) the
+semicolon immediately follows `handle`. The empty target starts there,
+and the reader reports the independent initializer in `later`. Either
+word alone can still name an ordinary type.
 
 [NativeLLVM.cod](writers/NativeLLVM.cod) has the published spelling from
 [CoD v0.11.0 NativeInterop](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NativeInterop.md#L222-L242).

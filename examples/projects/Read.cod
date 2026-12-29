@@ -2172,6 +2172,18 @@ proc routine_after_alias() -> void {
     check_request(tree.root, 840:ByteLength, 12, "using ./ReadResult.cod Missing as func\n")
 }
 
+proc missing_handle() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("MissingHandle.cod:1:31: error\n  symbol @destination:own handle;\n  unexpected \";\"\n  expected label \"handle type\"\n")
+    messages.append("MissingHandle.cod:2:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "MissingHandle.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "\nsymbol @destination:own handle ;\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc symbol_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
@@ -3042,6 +3054,7 @@ export proc missing_signature_parts() -> void {
     available()
     call_operand()
     binder_gaps()
+    missing_handle()
     symbol_gaps()
     progress()
     suppliers()

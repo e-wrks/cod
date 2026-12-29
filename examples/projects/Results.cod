@@ -2661,7 +2661,11 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                     ref words:const HandleResource in N -> {
                         assert resource && symbol.name.past <= words.colon.first
                         assert words.colon.past <= words.own.first && words.own.past < words.keyword.first
-                        assert words.keyword.past < symbol.target.type_name.first
+                        val name <- symbol.target.type_name
+                        if (name.first == name.past) {
+                            assert words.keyword.past <= name.first && name.past + 1:ByteLength == symbol.past
+                            assert byte_at(text, name.first) == 59
+                        } else { assert words.keyword.past < name.first }
                         append_written(out, text, words.colon.first, words.colon.past)
                         append_written(out, text, words.own.first, words.own.past)
                         out.append(" ")
