@@ -517,9 +517,11 @@ an owner named `throws` and a missing inner type.
 
 ### What still fails when building the reader
 
-Use the same revision and seed. Each row changes one file in a clean
+At `c0251270` with seed `aa86d1ce`, each row changed one file in a clean
 tree. Each original translated. Each edit stopped before any C output.
-Restoring the source restored the original C bytes.
+Restoring the source restored the original C bytes. The
+[two labelled calls](#build-the-reader-with-labelled-inputs) now build.
+The checked callback in the third row remains open.
 
 | Author's edit | First refusal and the required check |
 | --- | --- |
@@ -567,6 +569,41 @@ and a lexical function holder. All five stopped with zero C.
 The original and restored input produced identical 534,535-byte
 translations. These edits probe the seed. The shipped byte loop
 already invokes its parameter directly.
+
+### Build the reader with labelled inputs
+
+At [44906ef0](https://github.com/e-wrks/cod/tree/44906ef08537065b164d76e5ee9092e4b38e2274)
+the Lean 4.37.1 seed `be5ab45d` translated both edits above, separately
+and together. The [binder](../design/LeanSeed.md#bind-written-operands-to-a-selected-signature)
+keeps the written evaluation order. The checked-in calls remain positional
+for the earlier [bootstrap comparisons](../design/CorePilot.md#why-does-the-reader-need-this-call).
+
+In fresh reader builds vary the call on line 37 of
+[SourceStorage](../bundled/pcl/SourceStorage.cod) from the mixed order
+to fully reversed, a three-cycle, an in-position first or last label
+and all labels in order. A final comma on the mixed call preserves the
+answers. In [Parameters](grammar/signatures/Parameters.cod) edit only
+`method_inputs` on line 53. Compare both written orders and leave the
+second `parameter_list` call in `here_signature` intact.
+
+With both edits the linked `read_project` client reported the comma
+at byte 9 on a line starting at 7 as 2:3 under LF and CRLF. A constructor
+arm `(x:UInt64, y:UInt64)` retained the input extent and both names
+after parsing. For LF the extent was [82,102) and the names started at
+83 and 93. Deleting just the first `UInt64` gave [82,96), names at 83
+and 87 and an error at 2:46. CRLF shifted each absolute site by one.
+Another damaged file reached both 2:10 and 3:29 and retained the later
+routine. The unedited, mixed and three-cycle builds agreed at `-O0`
+and `-O2`. Restoring the inputs restored all 3,172,650 generated C bytes.
+
+For the [projects workload](../workloads/projects/prepare.sh) prepare
+the original runtime fixtures first. Rebuild the host with the mixed
+call and the two in-position labels. It printed 10 and exited zero.
+Preparing `Interrupted.cod` from the edited supplier instead misses the
+positional call used to create that damage. The independent survey
+used the committed inputs. All 286 outlines were clean. All 286
+project reads reached EOF, with 282 clean and the same four bundled
+files failing as project copies.
 
 ### Pass the selected span by value
 

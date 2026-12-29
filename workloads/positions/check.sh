@@ -405,6 +405,32 @@ behave @print(calls)
 COD
 printf '%s\n' 9 1 9 2 1 > "$work/expected"
 run_case repeated
+
+# Input preparation visits the three writes in source order. The
+# received coordinates use saved arguments 3, 1, 2 in formal order.
+cat >> "$work/workloads/positions/Receipt.cod" <<'COD'
+export func take(ref calls:UInt64 in R) -> UInt64 ∀[const owner R] {
+    calls <-:+ 1
+    return calls
+}
+COD
+cat > "$work/$entry" <<'COD'
+using "./Receipt.cod" take
+using "bytes" ByteOffset
+using "compiler/SourcePosition.cod" source_position as locate
+symbol from "std:io" @print
+val calls <- 0:UInt64
+{ val line <-, val byte_column <- } := locate(
+    take(calls):ByteOffset -> line_start,
+    take(calls):ByteOffset -> offset,
+    take(calls -> calls) -> line_index,
+)
+behave @print(line)
+behave @print(byte_column)
+behave @print(calls)
+COD
+printf '%s\n' 4 2 3 > "$work/expected"
+run_case labelled
 cp "$entry" "$work/$entry"
 
 # An identifier consumes input but its callback withholds the promised node.

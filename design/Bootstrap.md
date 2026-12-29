@@ -646,6 +646,17 @@ Tracing the 54 translations opened 62/62 compiler and 38/68 bundled
 files, including 25/25 pcl. The [reader survey](../compiler/Inventory.md#pass-the-selected-span-by-value)
 also reads the remaining bundled files as project entries.
 
+At [44906ef0](https://github.com/e-wrks/cod/tree/44906ef08537065b164d76e5ee9092e4b38e2274)
+the seed [bound labelled inputs](LeanSeed.md#bind-written-operands-to-a-selected-signature)
+for the [two reader edits](../compiler/Inventory.md#build-the-reader-with-labelled-inputs).
+Two clean Lean 4.37.1 frontend builds matched at SHA-256 prefix
+`be5ab45d`. All seven groups passed, including 218 direct project
+reads. Independent acceptance compared 54 matching C pairs, ran
+47 direct entries and passed seven separate LLVM 19.1.7 checks.
+Tracing successful opens during the 54 translations counted 62/62
+compiler and 38/68 bundled sources, including 25/25 pcl. Those
+counts describe translation inputs. The edits used disposable trees.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

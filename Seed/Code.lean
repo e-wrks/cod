@@ -452,6 +452,8 @@ structure Signature where
   /-- A qualified direct call needs the full ceiling even if the body reads less. -/
   rule : Option (FunctorHead (Token × Capability)) := none
   implements : Option ViewContract := none
+  /-- Written input names for binding direct calls, independent of overload identity. -/
+  inputNames : List String := []
 
 def Signature.locationDefault? (sig : Signature) : Option LocationDefault := do
   let .staticInput (.locationDefault source) ← sig.params.getLast? | none

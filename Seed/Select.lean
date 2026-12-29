@@ -264,7 +264,7 @@ private def operandOf : Expr → Expr
 -- Inspect only the syntax and the lexical binding. Looking up a
 -- capture through localBinding here would already prepare part of a call.
 private def hereActual (env : Env) : Actual → Bool
-  | .request _ => false
+  | .request _ | .labelled .. => false
   | .callback .. => true
   | .expression e => match operandOf e with
     | .atom t => (env.lookup t.text matches some (.observer ..) | some (.outerCallback ..))
@@ -308,29 +308,88 @@ private def arrayActual? (env : Env) (arg : Actual) : Option Bool := do
   | .slot .word _ | .outer (.lent (.word none _)) _ => some false
   | _ => none
 
-private def candidates (env : Env) (heads : List Signature) (args : List Actual)
-    (inputs : Signature → List Formal := Signature.params) : List Signature := Id.run do
+/-- Each entry names the formal occupied by that written operand.
+    The caller supplies the unique parameter names of one fixed head. -/
+def bindFixedInputs (site : Token) (names : List String) (labels : List (Option Token))
+    (defaultName : Option String := none) : Except String (List Nat) := do
+  let mut used := []
+  let mut displaced := false
+  for label in labels, position in [:labels.length] do
+    let slot ← match label with
+      | some n => do
+        let some i := names.findIdx? (· == n.text) | throw (n.error "unknown parameter")
+        pure i
+      | none => do
+        if displaced then throw (site.error "expected an argument label")
+        if position >= names.length then throw (site.error "extra argument")
+        pure position
+    if used.contains slot then throw ((label.getD site).error "duplicate argument")
+    displaced := displaced || slot != position
+    used := slot :: used
+  if labels.length != names.length then
+    for (name, i) in names.zipIdx do
+      unless used.contains i || defaultName == some name do
+        throw (site.error s!"missing argument '{name}'")
+  return used.reverse
+
+-- A permutation is needed only for labelled inputs. Always reorder after
+-- preparation, including when a constructor supplies a hidden destination.
+private def inFormalOrder (slots : List Nat) (saved : List α) : List α :=
+  if slots.isEmpty then saved else
+    ((slots.zip saved).mergeSort (fun a b => a.1 <= b.1)).map Prod.snd
+
+private structure BoundCall where
+  sig : Signature
+  args : List Actual
+  /-- Empty for a positional call. Otherwise index by written position. -/
+  slots : List Nat := []
+
+private def candidates (env : Env) (site : Token) (heads : List Signature) (args : List Actual)
+    (inputs : Signature → List Formal := Signature.params) : Build (List BoundCall) := do
   let arity := args.length
-  let choices := heads.filter fun h =>
-    let count := (inputs h).length
-    count == arity || (count == arity + 1 && h.locationDefault?.isSome)
-  unless choices matches _ :: _ :: _ do return choices
-  -- Only competing heads need positional access. Keep the original
-  -- signatures for checking the actual types, owners and callback bodies.
-  let mut rows := choices.map fun h => (h, (inputs h).toArray)
-  for arg in args, i in [:arity] do
-    let expects := fun (row : Signature × Array Formal) => row.2[i]?.bind Formal.expectsHere
+  let labelled := args.any (· matches .labelled ..)
+  let mut choices := []
+  if labelled then
+    -- A request occupies its named slot and participates in displacement,
+    -- but supplies no operand. Only the trailing location has a default.
+    let some supplied := args.mapM (fun
+      | .expression e => some (Actual.expression e, none)
+      | .labelled e name => some (.expression e, some name)
+      | .request name => some (.request name, some name)
+      | .callback .. => none) | return []
+    let (written, labels) := supplied.unzip
+    for head in heads do
+      if head.inputNames.length != head.params.length then continue
+      let location := head.locationDefault?.map (·.label)
+      match bindFixedInputs site head.inputNames labels location with
+      | .error reason => if heads.length == 1 then throw reason
+      | .ok slots =>
+        if written.any (fun a => match a with
+            | .request n => location != some n.text
+            | _ => false) then continue
+        let (actuals, order) := ((written.zip slots).filter fun (a, _) => !(a matches .request _)).unzip
+        choices := ({sig := head, args := actuals, slots := order} : BoundCall) :: choices
+  else
+    choices := heads.filterMap fun h => do
+      let count := (inputs h).length
+      guard (count == arity || (count == arity + 1 && h.locationDefault?.isSome))
+      return { sig := h, args }
+    unless choices matches _ :: _ :: _ do return choices
+  let first :: _ := choices | return []
+  -- Probe each candidate's own formal without evaluating any operand.
+  let mut rows := choices.map fun choice => (choice, (inputs choice.sig).toArray)
+  for arg in first.args, i in [:arity] do
+    let formal := fun (row : BoundCall × Array Formal) => row.2[row.1.slots[i]?.getD i]?
+    let expects := fun row => (formal row).bind Formal.expectsHere
     if rows.any (fun r => expects r == some true) &&
         rows.any (fun r => expects r == some false) then
       let body := hereActual env arg
       rows := rows.filter fun r => (expects r).all (· == body)
-    -- A Rune sibling may be distinguished only by a later here input.
-    -- Reject known mismatches independently of the other columns.
     if let some actual := recordInput? env arg then
-      rows := rows.filter fun r => (r.2[i]?.bind Formal.readonlyRecord?).all (· == actual)
+      rows := rows.filter fun r => ((formal r).bind Formal.readonlyRecord?).all (· == actual)
     if let some actual := arrayActual? env arg then
-      rows := rows.filter fun r => (r.2[i]?.bind Formal.expectsArray).all (· == actual)
-    if rows.length <= 1 then break
+      rows := rows.filter fun r => ((formal r).bind Formal.expectsArray).all (· == actual)
+    if !labelled && rows.length <= 1 then break
   return rows.map Prod.fst
 
 private def nulFree (text : String) : Bool := !text.contains '\x00'
@@ -369,18 +428,22 @@ private def uniqueInput (name : Token) (role : String) (heads : List Signature)
   | _ => throw (name.error s!"seed needs a unique {role} input")
 
 private def applicable (env : Env) (name : Token) (heads : List Signature) (args : List Actual)
-    (unary : Option (Expr → Build (List Layout)) := none) : Build Signature := do
-  let head ← match candidates env heads args, unary with
-    | [head], _ => pure head
-    | choices@(_ :: _ :: _), some input => do
-      let [.expression arg] := args | throw (name.error "expected one input")
-      uniqueInput name "callable" choices Signature.unaryInput (← input arg)
-    | _, _ => throw (name.error "no unique callable with this argument count")
+    (unary : Option (Expr → Build (List Layout)) := none) : Build BoundCall := do
+  let call ← match ← candidates env name heads args, unary with
+    | [call], _ => pure call
+    | choices@(first :: _ :: _), some input => do
+      let [.expression arg] := first.args | throw (name.error "expected one input")
+      let head ← uniqueInput name "callable" (choices.map (·.sig)) Signature.unaryInput (← input arg)
+      pure { first with sig := head } -- Unary input has just one possible slot.
+    | _, _ =>
+      if let some (.labelled _ t) := args.find? (· matches .labelled ..) then
+        throw (t.error "no unique callable for these labelled inputs")
+      throw (name.error "no unique callable with this argument count")
   -- The chosen body receives the actuals. Every visible sibling still
   -- contributes incoming requirements in Supply.
-  return { head with family := heads.map (·.link) }
+  return { call with sig := { call.sig with family := heads.map (·.link) } }
 
-private def signature (view : View X) (env : Env) (name : Token) (args : List Actual) : Build Signature := do
+private def directCall (view : View X) (env : Env) (name : Token) (args : List Actual) : Build BoundCall := do
   if (← localBinding env name).isSome then throw (name.error "expected a declared callable")
   let some heads := (← ofExcept (resolve view name)).direct? | throw (name.error "expected a declared callable")
   applicable env name heads args
@@ -593,7 +656,7 @@ private def procedureSymbol (view : View X) (name : Token) : Build ProcedureSymb
   return symbol
 
 private def requireFamily (env : Env) (name : Token) (symbol : ProcedureSymbol) : Build Signature := do
-  let method ← applicable env name symbol.method.toList []
+  let method := (← applicable env name symbol.method.toList []).sig
   modify fun s => { s with demands := .call name method.family s.supplied none :: s.demands }
   return method
 
@@ -1132,6 +1195,7 @@ private def actionInputs (name : Token) (args : List Actual) : Build (List Expr)
   args.mapM fun
     | .expression e => pure e
     | .request t => throw (t.error "unexpected default request")
+    | .labelled _ t => throw (t.error "seed needs positional action inputs")
     | .callback .. => throw (name.error "unexpected here argument")
 
 private def invokeAction (t : Token) (action : Action) (args : List Expr)
@@ -1304,10 +1368,11 @@ private def bindTrailingSite (callee : Token) (sig : Signature) (args : List Act
 private def prepareCall (view : View X) (env : Env)
     (transfer : Expr → ValueType → Build Value) (lend : Expr → LentSlot → Build Slot)
     (borrow : Expr → Layout → Build Loan) (stored : Expr → Build (Option StoredRef))
-    (callee : Token) (sig : Signature) (args : List Actual)
+    (callee : Token) (call : BoundCall)
     (prepare : List Token → List Command → HereContract → List (String × Owner) → Build Argument)
     (clause : Option CallClause) :
     Build (Signature × Nat × List (String × Owner)) := do
+  let sig := call.sig
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
   let ctx ← get
@@ -1319,14 +1384,17 @@ private def prepareCall (view : View X) (env : Env)
       | .unavailable => throw (callee.error "IOException requires a handler or a throws clause")
       | .deferred => throw (callee.error "seed needs IOException handled within deferred work")
       | .caller => pure (if ctx.inObserver then .supplier else .propagate)
-  let (args, requested) ← bindTrailingSite callee sig args
+  let (args, requested) ← bindTrailingSite callee sig call.args
   let mut owners : List (String × Owner) := []
   let flexible := sig.parameters.map Prod.snd
   let mut equations := []
   -- Evaluate ordinary arguments in order. Here inputs can depend on
   -- types and owner roles supplied by later ordinary arguments.
   let mut inputs : List (Formal → List (String × Owner) → Build Argument) := []
-  for actual in args, param in sig.params, i in [:args.length] do
+  let params := sig.params.toArray
+  for actual in args, pos in [:args.length] do
+    let i := call.slots[pos]?.getD pos
+    let some param := params[i]? | throw (callee.error "missing call input")
     if let .callback names body := actual then
       unless param matches .observer _ do throw (callee.error "unexpected here argument")
       inputs := (fun formal roles => do
@@ -1417,6 +1485,9 @@ private def prepareCall (view : View X) (env : Env)
         owners ← bindOwner owners binder l.owner e
         pure (.loan { l with writable })
     inputs := (fun _ _ => pure arg) :: inputs
+  -- Reorder only saved inputs. Each delayed use receives its own
+  -- instantiated formal. A default has no written operand to permute.
+  let mut saved := inFormalOrder call.slots inputs.reverse
   if let some source := requested then
     -- Only this intrinsic has an immutable answer with no callee-entry
     -- computation. General definition defaults belong in the callee.
@@ -1427,7 +1498,7 @@ private def prepareCall (view : View X) (env : Env)
         let .expression base :: _ := args | throw (callee.error "expected a receiver")
         pure (receiverStart base)
     let site ← locationLoan source.uuid start
-    inputs := (fun _ _ => pure (.loan site)) :: inputs
+    saved := saved.concat fun _ _ => pure (.loan site)
   -- Merge with all ordinary evidence before checking the supplied
   -- bodies. Naming an owner does not supply an allocation grant.
   let explicit ← explicitArguments sig clause
@@ -1452,7 +1523,7 @@ private def prepareCall (view : View X) (env : Env)
     if (slot matches .owner) && (owners.lookup name).isNone then
       throw (callee.error s!"unbound owner '{name}'")
   let sig ← instantiate view callee sig equations
-  let prepared ← (inputs.reverse.zip sig.params).mapM fun (build, formal) => build formal owners
+  let prepared ← (saved.zip sig.params).mapM fun (build, formal) => build formal owners
   -- The receipt and the emitted invocation share the same instantiation.
   return (sig, ← invokePrepared callee sig prepared destination handler, owners)
 
@@ -1489,7 +1560,7 @@ private def pieceInputs (view : View X) (env : Env) (arg : Expr) : Build (List L
       | .utf8Slice => pure Layout.text
       | fact =>
         let some heads := fact.direct? | throw (t.error "expected a reference result")
-        let some (.borrow ty ..) := (← applicable env t heads (actuals.map .expression)).single
+        let some (.borrow ty ..) := (← applicable env t heads (actuals.map .expression)).sig.single
           | throw (t.error "expected a reference result")
         pure ty
     | _ => throw ((exprSite arg).error "unsupported method input")
@@ -1505,9 +1576,9 @@ private def selectMember (view : View X) (env : Env) (name : Token) (methods : M
   if first.params matches .lexical .. :: _ then
     -- Compare the written actuals only. Keep the receiver in the
     -- selected signature and every visible sibling in the family.
-    let [sig] := candidates env heads args (fun h => h.params.drop 1)
+    let [candidate] ← candidates env name heads args (fun h => h.params.drop 1)
       | throw (name.error "no matching view method inputs")
-    return { sig with family := heads.map (·.link) }
+    return { candidate.sig with family := heads.map (·.link) }
   let [.expression arg] := args | throw (name.error "expected one method input")
   let sig ← uniqueInput name "method" heads Signature.pieceType (← pieceInputs view env arg)
   return { sig with family := heads.map (·.link) }
@@ -1949,8 +2020,8 @@ private partial def reference (view : View X) (env : Env)
     | fact =>
       let some heads := fact.direct? | throw (name.error "expected a reference result")
       let actuals := args.map Actual.expression
-      let sig ← applicable env name heads actuals
-      let (actual, result) ← invoke view env name sig actuals
+      let call ← applicable env name heads actuals
+      let (actual, result) ← invoke view env name call
       returned name actual result
   | .invocation .. =>
     -- The inner call supplies its own owner and access. The receiving
@@ -1960,12 +2031,12 @@ private partial def reference (view : View X) (env : Env)
   | .index .. => object view env e read
   | _ => directLoan view env e expected
 
-private partial def invoke (view : View X) (env : Env) (callee : Token) (sig : Signature)
-    (args : List Actual) (clause : Option CallClause := none) :
+private partial def invoke (view : View X) (env : Env) (callee : Token) (call : BoundCall)
+    (clause : Option CallClause := none) :
     Build (Signature × Nat × List (String × Owner)) :=
   let lend := scalarArgument view env (fun e k => value view env e (some k))
   prepareCall view env (transferValue view env) lend (reference view env) (storedSource view env)
-    callee sig args (prepareObserver view env callee) clause
+    callee call (prepareObserver view env callee) clause
 
 -- The destination is already selected. Convert its source once, without
 -- changing how an index, a loan or an operator operand is checked.
@@ -2102,12 +2173,12 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       else
         let sig ← method view env receiver name args
         let some (.bits kind) := sig.single | throw (name.error "expected a single value result")
-        let (_, id, _) ← invoke view env name sig (.expression receiver :: args) clause
+        let (_, id, _) ← invoke view env name {sig, args := .expression receiver :: args} clause
         pure ⟨kind, .temporary id⟩
     | .invocation none t args clause => do
-      let sig ← signature view env t args
-      let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
-      let (_, id, _) ← invoke view env t sig args clause
+      let call ← directCall view env t args
+      let some (.bits kind) := call.sig.single | throw (t.error "expected a single value result")
+      let (_, id, _) ← invoke view env t call clause
       pure ⟨kind, .temporary id⟩
     | .call t args => do
       let read := fun a k => value view env a (some k)
@@ -2174,9 +2245,9 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | fact =>
           let some heads := fact.direct? | throw (t.error "expected a function")
           let actuals := args.map Actual.expression
-          let sig ← applicable env t heads actuals
-          let some (.bits kind) := sig.single | throw (t.error "expected a single value result")
-          let (_, id, _) ← invoke view env t sig actuals
+          let call ← applicable env t heads actuals
+          let some (.bits kind) := call.sig.single | throw (t.error "expected a single value result")
+          let (_, id, _) ← invoke view env t call
           pure ⟨kind, .temporary id⟩
     | .atom t => do
       if t.text.toInt?.isSome then
@@ -2250,13 +2321,12 @@ private partial def caseSubject (view : View X) (env : Env) (e : Expr) : Build C
   | _ => pure ()
   return .value (← value view env e)
 
-private partial def call (view : View X) (env : Env) (callee : Token) (args : List Expr) :
+private partial def call (view : View X) (env : Env) (callee : Token) (args : List Actual) :
     Build (Nat × Signature) := do
-  let actuals := args.map Actual.expression
-  let sig ← signature view env callee actuals
-  if sig.single.isSome then throw (callee.error "expected a void or named result")
-  let (_, id, _) ← invoke view env callee sig actuals
-  return (id, sig)
+  let selected ← directCall view env callee args
+  if selected.sig.single.isSome then throw (callee.error "expected a void or named result")
+  let (_, id, _) ← invoke view env callee selected
+  return (id, selected.sig)
 
 private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Unit := do
   if let .active cap sym := dest then
@@ -2326,15 +2396,14 @@ private partial def invokeResult (view : View X) (env : Env) (e : Expr)
     (missing := "expected a call returning a reference") :
     Build (Signature × Nat × List (String × Owner)) := do
   let name := exprSite e
-  let (sig, actuals, clause) ← match e with
+  let (call, clause) ← match e with
     | .invocation (some receiver) _ args clause => do
-      pure (← method view env receiver name args, .expression receiver :: args, clause)
-    | .invocation none _ args clause => do pure (← signature view env name args, args, clause)
-    | .call _ args => do
-      let inputs := args.map Actual.expression
-      pure (← signature view env name inputs, inputs, none)
+      let sig ← method view env receiver name args
+      pure (({sig, args := .expression receiver :: args} : BoundCall), clause)
+    | .invocation none _ args clause => do pure (← directCall view env name args, clause)
+    | .call _ args => do pure (← directCall view env name (args.map Actual.expression), none)
     | _ => throw (name.error missing)
-  invoke view env name sig actuals clause
+  invoke view env name call clause
 
 private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build (Option StoredRef) := do
   if e matches .nullAt .. then return none
@@ -2466,26 +2535,12 @@ private partial def initializeRecord (view : View X) (env : Env) (l : Loan) (ty 
 -- source order. Only the resulting operands move into signature order.
 private partial def runConstructor (view : View X) (env : Env) (ty : Token) (dest : Loan)
     (ctor : ProductConstructor) (args : List (Expr × Option Token)) : Build Unit := do
-  let mut prepared := []
-  let mut named := false
-  for ((arg, label), i) in args.zipIdx do
-    let slot ← match label with
-      | some n => do
-        let some j := ctor.labels.findIdx? (· == n.text)
-          | throw (n.error "unknown constructor parameter")
-        pure j
-      | none => do
-        if named then throw (ty.error "expected a constructor argument label")
-        pure i
-    if i != slot then named := true
-    if (prepared.lookup slot).isSome then throw ((label.getD ty).error "duplicate constructor argument")
+  let slots ← ofExcept (bindFixedInputs ty ctor.labels (args.map Prod.snd))
+  let prepared ← (args.zip slots).mapM fun ((arg, _), slot) => do
     let some (.bits kind) := ctor.signature.params[slot]?
-      | throw (ty.error "extra constructor argument")
-    let v ← transferValue view env arg kind
-    prepared := (slot, Argument.bits v) :: prepared
-  let ordered ← ctor.labels.zipIdx.mapM fun (name, i) => do
-    let some arg := prepared.lookup i | throw (ty.error s!"missing constructor argument '{name}'")
-    pure arg
+      | throw (ty.error "expected a value parameter")
+    return Argument.bits (← transferValue view env arg kind)
+  let ordered := inFormalOrder slots prepared
   discard (invokePrepared ty ctor.signature (ordered ++ [.loan dest]) none .propagate)
 
 private partial def makeByCtor (view : View X) (env : Env) (ty : Token)
@@ -2585,11 +2640,11 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
     (callee : Token) (args : List Actual) (clause : Option CallClause)
     (use : VoidUse) : Build Unit := do
   let transfer := transferValue view env
-  let (sig, actuals) ← if let some base := receiver then do
+  let call ← if let some base := receiver then do
     if let some _ ← fieldCall? env base callee args transfer clause then
       if use matches .returned then throw (callee.error "expected a void result")
       return
-    pure (← method view env base callee args, .expression base :: args)
+    pure ({sig := ← method view env base callee args, args := .expression base :: args} : BoundCall)
   else do
     let binding ← localBinding env callee
     if binding.any Binding.dataReceiver then
@@ -2629,7 +2684,8 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
       emit (.append callee.site out (← textPiece view env input))
       return
     let some heads := fact.direct? | throw (callee.error "expected a declared callable")
-    pure (← applicable env callee heads args (some (pieceInputs view env)), args)
+    applicable env callee heads args (some (pieceInputs view env))
+  let sig := call.sig
   unless sig.fields.isEmpty do throw (callee.error "unexpected named results")
   match sig.single, use with
   | none, _ | some .bottom, _ => pure ()
@@ -2639,7 +2695,7 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
     unless kind matches .word | .byte | .boolean | .rune | .u32 | .i32 | .brand _ | .enumeration _ | .product .. do
       throw (callee.error "expected a scalar or flat product")
   | _, _ => throw (callee.error "unsupported discarded result")
-  let (sig, res) ← invoke view env callee sig actuals clause
+  let (sig, res) ← invoke view env callee call clause
   -- Discard needs no target access, but the call must still determine its result owner.
   match sig.single with
   | some (.borrow ..) => discard (returned callee sig res)
@@ -2844,7 +2900,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some sig := family.implementations.lookup record.identity
         | throw (callee.error "missing implementation for this view")
       discard (invoke view env callee
-        { sig with family := [sig.link] } args)
+        { sig := { sig with family := [sig.link] }, args })
     | .invoke receiver callee args clause =>
       voidCall view env receiver callee args clause .statement
     | .localVal n e =>
@@ -2869,9 +2925,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       env ← bind env n (.action (← compose view env source placement (fun e k => value view env e (some k))))
     | .receiveView n callee args =>
       let actuals := args.map Actual.expression
-      let sig ← signature view env callee actuals
+      let selected ← directCall view env callee actuals
+      let sig := selected.sig
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
-      let (_, result) ← invoke view env callee sig actuals
+      let (_, result) ← invoke view env callee selected
       env ← bind env n (.lexical (← receivedView callee shape result))
     | .receiveRef fixed n e =>
       let ref ← match e with
@@ -2895,10 +2952,11 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
       let actuals := args.map Actual.expression
-      let sig ← signature view env callee actuals
+      let selected ← directCall view env callee actuals
+      let sig := selected.sig
       let some (.region actual) := sig.single | throw (callee.error "expected an owning result")
       unless roots.link == actual.link do throw (schema.error "different region schema")
-      let (_, region, _) ← invoke view env callee sig actuals
+      let (_, region, _) ← invoke view env callee selected
       let home ← localHome
       let id ← fresh fun i => .receiveRegion i region home
       env ← bind env n (.ownedRegion region roots id)
