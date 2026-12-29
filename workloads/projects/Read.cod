@@ -3055,6 +3055,27 @@ proc quantity_arguments() -> void {
     } catch (failure:const IOException) { assert false }
 }
 
+proc declaration_arguments() -> void {
+    own region aliases:SyntaxTree <- new_tree(32)
+    own region owners:SyntaxTree <- new_tree(64)
+    const ref nested = make StringBuilder()
+    nested.append("NestedAlias.cod:3:16: error\n  type One = Box[Rep[UInt32(Row),],]\n  This reader cannot yet resolve an applied type argument.\n")
+    nested.append("NestedAlias.cod:4:13: error\n  type Copy = One\n  unexpected \"One\"\n  expected label \"declared or selected nominal type\"\n")
+    nested.append("NestedAlias.cod:6:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref nested_report = make String(nested)
+    const ref wrong = make StringBuilder()
+    wrong.append("OwnerArgument.cod:3:8: error\n  proc V[Cell[Rep]].step() -> void;\n  unexpected \"Cell[Rep]\"\n  expected label \"owner name\"\n")
+    wrong.append("OwnerArgument.cod:4:15: error\n  proc Pair[Rep,Cell[UInt32(Row)]].step() -> void;\n  unexpected \"Cell[UInt32(Row)]\"\n  expected label \"owner name\"\n")
+    wrong.append("OwnerArgument.cod:6:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref wrong_report = make String(wrong)
+    try {
+        observe("writers", "NestedAlias.cod", "bundled", false, nested_report, aliases.root)
+        observe("writers", "OwnerArgument.cod", "bundled", false, wrong_report, owners.root)
+    } catch (failure:const IOException) { assert false }
+    retained_declarations(aliases.root,
+        "private data Rep bits:UInt32\nprivate data Box type T val x:T\nprivate type One:Box[Rep[UInt32(Row)]]\nprivate type Copy:One\nprivate abstract Child<:Parent[Cell[UInt32(Row)]]\n", 3)
+}
+
 proc quantity_bases() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
@@ -3485,6 +3506,7 @@ export proc missing_signature_parts() -> void {
     func_type_name()
     local_applications()
     quantity_arguments()
+    declaration_arguments()
     quantity_bases()
     measure_sites()
     measure_gaps()

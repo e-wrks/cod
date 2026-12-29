@@ -3996,8 +3996,7 @@ proc type_declaration(source:const SourceBytes in I,
         if (applied && (parent_clause || brand || decl.form == (Synonym:TypeForm))) {
             const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
             view r := current_reader(source, run, issue, token)
-            val site <- if (brand) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
-            val span <- type_arguments(r, site, args)
+            val span <- type_arguments(r, NestedArgument:ArgumentSite, args)
             decl.arguments = args.first
             decl.past <- span.past
         }

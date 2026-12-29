@@ -519,6 +519,22 @@ type One = Box[Rep]
 type Copy = One
 END
 sed 's/Box\[Rep\]/Box[Rep(m)]/' "$work/writers/ProductAlias.cod" > "$work/writers/QuantityArgument.cod"
+cat > "$work/writers/NestedAlias.cod" <<'END'
+data Rep { bits:UInt32 }
+data Box[T] { val x:T }
+type One = Box[Rep[UInt32(Row),],]
+type Copy = One
+type Child <: Parent[Cell[UInt32(Row),],],;
+func later()->T { val bad <- ; return 1 }
+END
+cat > "$work/writers/OwnerArgument.cod" <<'END'
+view V[owner O] { val i:UInt64 }
+view Pair[T, owner O] { val j:UInt64 }
+proc V[Cell[Rep]].step() -> void;
+proc Pair[Rep,Cell[UInt32(Row)]].step() -> void;
+proc Pair[Cell[UInt32(Row)],O].read() -> void;
+func later()->T { val bad <- ; return 1 }
+END
 cat > "$work/writers/QuantityBases.cod" <<'END'
 array A[UInt32]:Float32; (Value)(read)()
 array B[UInt32]:Float32(Value); (read)()

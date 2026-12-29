@@ -5864,6 +5864,32 @@ resolve `One` at 4:13 in `type Copy = One`. This probes lost
 syntax. It establishes no permission to use a product as the
 representation of a quantity.
 
+## Which argument needs an owner name?
+
+In [OwnerArgument.cod](prepare.sh), `V` has one owner slot.
+`Pair` has a type slot then an owner slot. The same
+[formation check](../../compiler/Formation.cod) reports
+`Cell[Rep]` in `V[Cell[Rep]]` and the entire `Cell[UInt32(Row)]` in
+`Pair[Rep,Cell[UInt32(Row)]]`. In `Pair[Cell[UInt32(Row)],O]`
+the application occupies the type slot. Only the first two receivers
+contribute findings before the later broken initializer.
+
+In 88 disposable reads across LF and CRLF, both direct selections
+and renamed re-exports retained the defining slots. An `import`
+allowed the receiver check. With only `using`, the reader first
+reported missing permission to extend the receiver. Both selection
+forms supplied the ordinary type names used in the alias controls.
+
+In [NestedAlias.cod](prepare.sh) the deliberately plain product
+`Rep` would let `Box[Rep]` resolve if the reader dropped the inner
+application. The [observer](Read.cod) instead expects a reader
+limitation at `Rep[UInt32(Row),]` and a failed use of `One` in
+`type Copy = One`. This follows the identity requirement for
+[transparent synonyms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-and-opaque-brands).
+After the session ends the declaration visitor follows the inner
+unit and the later parent in `type Child <: Parent[Cell[UInt32(Row),],],;`.
+The inner list, the outer list and the parent each have a trailing comma.
+
 ## Does make start the returned value?
 
 The [Applications.cod fixture](prepare.sh) and [saved routine check](Read.cod)
