@@ -78,9 +78,14 @@ private inductive Association where
   | view (roles : List (String × Owner))
   | payload (owner : PayloadOwner)
 
+-- A throws clause lets an ordinary failure escape to the caller.
+-- It cannot cover a checked failure left by the deferred pass.
+private inductive IOPropagation where
+  | unavailable | caller | deferred
+
 private structure Context where
   caller : CallableKind := .procedure
-  throwsIO : Bool := false
+  propagation : IOPropagation := .unavailable
   handler : Option Nat := none
   ownsHandle : Bool := false
   supplied : List Link := []
@@ -1128,8 +1133,10 @@ private def prepareCall (view : View X) (env : Env)
     for sym in cap.ceiling do requireSymbol callee sym
   let handler ← if !sig.throwsIO then pure IOExit.propagate
     else if let some label := ctx.handler then pure (.caught label)
-    else if !ctx.throwsIO then throw (callee.error "IOException requires a handler or a throws clause")
-    else pure (if ctx.inObserver then .supplier else .propagate)
+    else match ctx.propagation with
+      | .unavailable => throw (callee.error "IOException requires a handler or a throws clause")
+      | .deferred => throw (callee.error "seed needs IOException handled within deferred work")
+      | .caller => pure (if ctx.inObserver then .supplier else .propagate)
   if args.length != sig.params.length then
     throw (callee.error s!"expected {sig.params.length} arguments")
   let mut owners : List (String × Owner) := []
@@ -2390,14 +2397,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         | .callable => true
         | .group n => n == env.length
       let ctx ← get
-      unless valid && (ctx.destination matches .localVoid) && ctx.drain.isNone do
-        throw (token.error "seed supports one nonrepeated defer in a void callable with function locals")
-      modify fun s => { s with destination := .unavailable }
+      let product := result matches some (.bits (.product ..))
+      unless valid && ((ctx.destination matches .localVoid) || product) && ctx.drain.isNone do
+        throw (token.error "seed needs one nonrepeated defer with function locals and a void or bits product result")
+      modify fun s => { s with destination := .unavailable, propagation := .deferred }
       let (_, drain) ← nested do
         -- A later installation may be current when this action runs.
         modify fun s => { s with associations := [], depth := ctx.depth + 1 }
         commands view env body none
-      modify fun s => { s with destination := .localVoid, drain := some drain }
+      modify fun s => { s with destination := ctx.destination, propagation := ctx.propagation, drain := some drain }
       emit .registerDrain
     | .alias n target =>
       unless target matches .field .. do throw (n.error "seed expects a field alias")
@@ -2806,8 +2814,10 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .localVoid => Destination.outwardVoid
     | .localValue kind => .outwardValue kind
     | other => other
-  let throwsIO := ctx.throwsIO && ctx.handler.isNone && ctx.scopeId.isNone && !full
-  let target := if full || ((destination matches .unavailable) && !throwsIO) then ReturnTarget.unavailable
+  let propagation := match ctx.propagation with
+    | .caller => if ctx.handler.isNone && ctx.scopeId.isNone && !full then .caller else .unavailable
+    | other => other
+  let target := if full || ((destination matches .unavailable) && !(propagation matches .caller)) then ReturnTarget.unavailable
     else if !ctx.inObserver || (ctx.destination matches .localVoid | .localValue _) then .localFrame
     else .enclosing
   -- A captured slot and a local may meet at a repeated owner parameter.
@@ -2828,7 +2838,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     { caller := ctx.caller, depth := ctx.depth + 1, next := ctx.next, scopeId := ctx.scopeId,
       ownerParameters := ctx.ownerParameters, allocators := ctx.allocators,
       supplier := some supplier, observers := ctx.observers,
-      destination, throwsIO, inObserver := true })
+      destination, propagation, inObserver := true })
   -- Form children first. Only the bindings a child actually uses need a
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
@@ -2948,7 +2958,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
       | _ => .unavailable
     | _ => .unavailable
   let (outputs, state) ← (body { view with slots := sig.slots } sig fn).run {
-    caller := sig.kind, throwsIO := sig.throwsIO, supplier := some sig.link,
+    caller := sig.kind, propagation := if sig.throwsIO then .caller else .unavailable, supplier := some sig.link,
     ownerParameters := fn.owners, allocators, destination }
   if sig.single.isSome && !completes state.steps then
     throw (fn.name.error "seed needs a final value return or bottom call")

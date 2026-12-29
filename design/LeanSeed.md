@@ -667,6 +667,35 @@ saves and the signature distinction above measured 163–164 ms beside
 allocation counts. These are reader CPU observations on one host.
 That comparison covers writers, lexical views and rejection destinations.
 
+### Keep constructor findings through a product return
+
+The [constructor input reader](../compiler/Parser.cod) returns the byte
+span of a parenthesized list. Its deferred action reports missing
+arguments even when a later input or the closing parenthesis rejects.
+In [the checkpoint edit](../examples/syntax/__main__.cod), returning
+the span directly past that action would silently accept the empty
+first slot in `effect init @checkpoint(, false)`.
+
+For a plain bits product, prepare the result once in the invocation's
+private result slot. The caller reads the slot only on success. Run
+registered work before completing the call, keeping its own
+installations live as on an ordinary void exit. Editing a source
+field during cleanup cannot change the prepared copy. If preparation
+fails there is no new result. An assertion failure in cleanup also
+prevents reception in the seed. This path supports a single
+nonrepeated registration with function locals. It does not implement
+the general [deferred failure queue](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-failures-and-return-state).
+
+A procedure's `throws IOException` cannot discharge a failure left
+by its [deferred pass](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L926-L960).
+With no deferred handler in this subset, refuse a checked call in
+that work, including in a `here` body supplied there. A helper that
+handles its own failure has no such outward requirement. The ordinary
+call to `body()` in [forward](../examples/projects/Read.cod) still
+routes an I/O failure to its supplier and runs the deferred trace edit.
+This check covers the supported lexical uses. It does not establish
+general coverage across registrations and deferred handlers.
+
 ### Install progress for one read
 
 [Progress.cod](../examples/projects/writers/Progress.cod) needs one live
