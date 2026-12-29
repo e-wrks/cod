@@ -72,16 +72,12 @@ NativeStatus cod_native_ir_compile(void *handle, uint64_t id) {
     m->module = NULL;
     char *message = NULL;
     if (LLVMCreateJITCompilerForModule(&s->engine, module, 1, &message)) {
-        if (message) {
-            fputs(message, stderr);
-            LLVMDisposeMessage(message);
-        }
+        finish_message(message, true);
         return failed;
     }
     uint64_t address = LLVMGetFunctionAddress(s->engine, "choose");
     if (LLVMExecutionEngineGetErrMsg(s->engine, &message)) {
-        fputs(message, stderr);
-        LLVMDisposeMessage(message);
+        finish_message(message, true);
         return failed;
     }
     if (!address) return failed;

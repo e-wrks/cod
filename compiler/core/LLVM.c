@@ -293,10 +293,17 @@ NativeStatus cod_native_ir_store(void *handle, uint64_t dest, uint64_t source) {
     return ok;
 }
 
+/* Failure is reported by the LLVM status even when the diagnostic
+   allocation fails. Keep cleanup independent of the message. */
+static void finish_message(char *message, bool error) {
+    if (!message) return;
+    if (error) fputs(message, stderr);
+    LLVMDisposeMessage(message);
+}
+
 static bool verified(NativeModule *m) {
     char *message = NULL;
     LLVMBool error = LLVMVerifyModule(m->module, LLVMReturnStatusAction, &message);
-    if (error) fputs(message, stderr);
-    LLVMDisposeMessage(message);
+    finish_message(message, error);
     return !error;
 }
