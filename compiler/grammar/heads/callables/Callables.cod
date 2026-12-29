@@ -75,6 +75,7 @@ func bracket_family(source:const SourceBytes in I, token:const Lexeme in L, mark
     return spells(source, next, "(") || spells(source, next, "->")
 }
 
+enum Inputs:UInt8 { Incomplete, Empty, Unseparated, Separated }
 enum Enclosure:UInt8 { Round, Square, Braced }
 data Surrounding { opening:Enclosure, ptr next:Surrounding }
 
@@ -82,17 +83,21 @@ data Surrounding { opening:Enclosure, ptr next:Surrounding }
 # arrows and allowing statement separators inside braced defaults.
 # Keep the current opening in a local. Each additional live level needs
 # one link. On closing it, reuse that link for the next sibling.
-func past_inputs(source:const SourceBytes in I, next:Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
+func inputs(source:const SourceBytes in I, next:Lexeme in L)
+    -> Inputs ∀[const owner I, const owner L] {
     val opening <- Round:Enclosure
     ptr outer:Surrounding in here = null
     ptr spare:Surrounding in here = null
     scan(source, next.past, source.size, next)
+    val content <- if (spells(source, next, ")")) { Empty:Inputs } else { Unseparated:Inputs }
     while (next.kind != (End:TokenKind)) {
         if (next.kind == (Malformed:TokenKind) || next.kind == (Unexpected:TokenKind) ||
-            next.kind == (Unclosed:TokenKind)) return false
+            next.kind == (Unclosed:TokenKind)) return Incomplete:Inputs
         if (next.kind == (Delimiter:TokenKind)) {
-            if (spells(source, next, ";") && opening != (Braced:Enclosure)) return false
+            if (spells(source, next, ",")) {
+                case outer of { null -> { content <- Separated:Inputs }; _ -> {} }
+            }
+            if (spells(source, next, ";") && opening != (Braced:Enclosure)) return Incomplete:Inputs
             if (spells(source, next, "(") || spells(source, next, "[") || spells(source, next, "{")) {
                 case spare of {
                     null -> { outer = make Surrounding in here { opening <- opening; next = outer } };
@@ -107,13 +112,13 @@ func past_inputs(source:const SourceBytes in I, next:Lexeme in L)
                     else { if (spells(source, next, "[")) { Square:Enclosure } else { Braced:Enclosure } }
             }
             if (spells(source, next, ")") || spells(source, next, "]") || spells(source, next, "}")) {
-                if (spells(source, next, ")") && opening != (Round:Enclosure)) return false
-                if (spells(source, next, "]") && opening != (Square:Enclosure)) return false
-                if (spells(source, next, "}") && opening != (Braced:Enclosure)) return false
+                if (spells(source, next, ")") && opening != (Round:Enclosure)) return Incomplete:Inputs
+                if (spells(source, next, "]") && opening != (Square:Enclosure)) return Incomplete:Inputs
+                if (spells(source, next, "}") && opening != (Braced:Enclosure)) return Incomplete:Inputs
                 case outer of {
                     null -> {
                         scan(source, next.past, source.size, next)
-                        return true
+                        return content
                     };
                     ref enclosing:Surrounding in here -> {
                         opening <- enclosing.opening
@@ -126,7 +131,20 @@ func past_inputs(source:const SourceBytes in I, next:Lexeme in L)
         }
         scan(source, next.past, source.size, next)
     }
-    return false
+    return Incomplete:Inputs
+}
+
+func past_inputs(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return !(inputs(source, next) == (Incomplete:Inputs))
+}
+
+# An empty pair or a direct comma rules out a grouped operand. A
+# following callback arrow can still make this an expression.
+func requires_input_list(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val content <- inputs(source, next)
+    return (content == (Empty:Inputs) || content == (Separated:Inputs)) && !spells(source, next, "=>")
 }
 
 # Look past a possible receiver application on scratch. An indexed

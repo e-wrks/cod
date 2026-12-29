@@ -3058,6 +3058,7 @@ export proc missing_signature_parts() -> void {
 }
 
 proc tie_nodes() -> void {
+    own region renamed:SyntaxTree <- new_tree(32)
     own region labels:SyntaxTree <- new_tree(32)
     own region unclosed:SyntaxTree <- new_tree(32)
     const ref close = "UnclosedPeer.cod:13:14: error\n      init a(f(;\n  unexpected \";\"\n  expected \")\"\n"
@@ -3070,6 +3071,7 @@ proc tie_nodes() -> void {
     own region damaged:SyntaxTree <- new_tree(32)
     try {
         observe("types", "Peer.cod", "bundled", true, "", ready.root)
+        observe("types", "WordPeer.cod", "bundled", true, "", renamed.root)
         observe("types", "PeerLabels.cod", "bundled", false,
             "PeerLabels.cod:13:18: error\n      init a(f(b ->;\n  unexpected \";\"\n  expected \")\"\nPeerLabels.cod:13:18: error\n      init a(f(b ->;\n  unexpected \";\"\n  expected label \"identifier\"\nPeerLabels.cod:13:18: error\n      init a(f(b ->;\n  unexpected \";\"\n  expected \")\"\nPeerLabels.cod:15:1: error\n  }\n  unexpected \"}\"\n  expected label \"identifier\"\nPeerLabels.cod:15:1: error\n  }\n  unexpected \"}\"\n  expected \")\"\nPeerLabels.cod:16:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", labels.root)
         observe("types", "UnclosedPeer.cod", "bundled", false, errors, unclosed.root)
@@ -3081,6 +3083,8 @@ proc tie_nodes() -> void {
         "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(b->?<missing )><missing )>;\ninit b(->?<missing )>\n}\nval later ?\n", 6, true)
     executable_prefix(unclosed.root,
         "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(<missing )><missing )>;\ninit b(2:UInt64,a)\n}\nval later ?\n", 3, true)
+    executable_prefix(renamed.root,
+        "ref and:Node, b:Node,\n{\nand=make Link in graph\nb=make Link in graph\ninit and(1:UInt64,b);\ninit b(2:UInt64,and)\n}\n", 0, true)
     executable_prefix(ready.root,
         "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,b);\ninit b(2:UInt64,a)\n}\n", 0, true)
     executable_prefix(damaged.root,

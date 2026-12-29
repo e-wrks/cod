@@ -106,6 +106,9 @@ sed '
 
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+# Keep the same two-node graph with a contextual name for its first slot.
+sed 's/ref a:Node/ref and:Node/; s/^    a =/    and =/; s/init a(/init and(/; s/2:UInt64, a)/2:UInt64, and)/' \
+    "$work/types/Peer.cod" > "$work/types/WordPeer.cod"
 {
     sed 's/init a(1:UInt64, b)/init a(1:UInt64,, b)/' "$work/types/Peer.cod"
     echo 'val later <- ;'
