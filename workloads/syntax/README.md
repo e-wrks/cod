@@ -185,18 +185,55 @@ takes the first equals sign. Four dots split into three and one.
 ranks and rejects a decimal rank, enum code or dot-bearing alias at
 its original byte span.
 
-In `val odd <- 1 ..= 5 by (2)`, the step would otherwise read cleanly
-as a second statement. The draft retains the word and the last range
-operator's position. Only a range still pending when grouping finishes
-can own that step. A weaker operator after the stop has already closed
-the range. A written semicolon also leaves a following call separate.
+### Choose the step in a selector
 
-This reader reports the unsupported step at `by` for the clean split.
-An unfinished routine with `by 2` can still stop at `2` expecting a
-transfer marker before grouping. A parenthesized loop header can expect
-`)` at `by`. Step syntax, open bounds and evaluation remain open. See
-CoD v0.8.6 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary)
-and [Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Iteration.md#range-and-slice-values).
+CoD v0.11.0 gives the [range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values),
+[operator ranks](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and [list rules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists).
+The [clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+settles the [contextual word](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947).
+When both readings fit, the first possible marker wins. The
+[client](__main__.cod) compares trees after the parse session ends.
+
+| Written selector | Stop | Step |
+| --- | --- | --- |
+| `.. by -1` | Omitted | Signed numeral |
+| `lo .. by` | Name `by` | Absent |
+| `lo .. by(k)` | Omitted | Grouped `k` |
+| `lo .. (by(k))` | Grouped call | Absent |
+| `lo .. by(k,)` | Call | Absent |
+| `lo .. by(k) by 2` | Call | `2` |
+| `lo .. by[1][0]` | Omitted | Index on the array literal `[1]` |
+| `lo .. by[1] by 2` | Index on `by` | `2` |
+
+[Parser](../../compiler/Parser.cod) uses the ordinary argument reader.
+The outside comma in `by(k,)` requires a call. A comma inside
+`by(f(k,j))` belongs to `f`. A call clause or supplied body also
+belongs to the call. A callback header can itself start the step.
+
+[Grouping](../../compiler/Grouping.cod) keeps the pending range in its
+own chain. Before another range starts or that chain ends, a candidate
+can reuse a single unmarked argument as a grouped operand, an index list
+as an array literal, or a sign as a prefix. The same distinction after
+two words matters in `lo .. by by and(k)`. The step is the name `by`
+and the weaker `and` takes grouped `k` on its right. A final comma in
+`and(k,)` requires the second marker and a call step. No operand is
+parsed twice or chosen by lookup.
+
+The step reduces with its range. An operator of rank 1401 can join the
+step. At 1399 it closes the range, so in
+`m[lo .. by(k) ⊗ c .. d by j]` the last `by` belongs to the second
+range. The [project reader](../projects/README.md#keep-the-next-axis-after-a-step)
+also observes arithmetic from the selected vocabulary.
+
+### A following statement
+
+Outside the bracket case, `val odd <- 1 ..= 5 by (2)` can still read
+as an initializer and a call. Grouping reports the unsupported step
+at `by` if the range is still pending. A weaker infix after the stop
+or a semicolon can leave a separate call. The direct `by 2` case can
+stop before grouping. These sites, nested ordinary ranges and execution
+remain open.
 
 The seed now permits a required `const ref result:Expression` in a chain.
 The fixed edge keeps the same destination across growth. The writable

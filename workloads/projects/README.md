@@ -5778,6 +5778,28 @@ An input name after a missing opening parenthesis can still stop the
 read. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state).
 
+## Keep the next axis after a step
+
+[Steps.cod](prepare.sh) imports arithmetic from `cod/operators`.
+In `m[lo + 1 .. hi - 1 by k * 2, j]` the visitor sees three different
+arithmetic operations on the first axis, followed by `j`. The range
+token ends before the stop. The whole selector ends after `2`.
+[Infix](../syntax/Infix.cod) checks these spans and rereads the actual
+operator and step keyword from the retained source.
+
+In `lo .. by -1` the step is signed. In `lo .. by -1 by 2` only the
+second word can introduce the step, leaving subtraction in the stop.
+In `lo .. by and -1` the advance subtracts from the name `and`.
+In `lo .. by and x` the connective follows a range ending in the
+name `by`. See [the step and list controls](../syntax/README.md#choose-the-step-in-a-selector).
+
+[Read.selector_steps](Read.cod) expects the project read to fail.
+At 5:37 the comma after `hi by` gets an operand finding. The tree
+retains a missing operand followed by the next selector. At 6:33 the
+semicolon gets an independent initializer finding. All nine routines
+remain available, including the arithmetic and call comparisons after
+both errors.
+
 ## Resume an open list at the result arrow
 
 In [InputClose.cod](prepare.sh#L358-L367) the callback in
@@ -6800,7 +6822,7 @@ The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
 and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Vocabulary
 selects `Ranks` and `RankOrdinal` from Grouping and the operators from Formation.
 
-The [observer](Results.cod) compares the four and twenty routine names
+The [visitor](Results.cod) follows the [selected bodies](Read.cod) and compares four routine names in Vocabulary and 34 in Grouping
 in source order. In `Arguments.append` it checks both insertion paths
 and the common tail update. A prepared argument already contains its
 mode, ellipsis or written label and marker. Linking it needs only
