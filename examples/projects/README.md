@@ -5703,6 +5703,35 @@ opening brace and keeps the body. Determining which object the caller
 hands over and when the helper relinquishes ownership requires checking
 and execution.
 
+## Construct an exception for return
+
+The prepared sources keep three [CoD v0.11.0 factory bodies](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
+The visitor reads the owning result and follows the return expression
+after the parser finishes.
+
+* [Diagnostic.cod](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L125-L131)
+  supplies a fresh budget before the field initializer. The target
+  occupies [140,153), the budget expression [165,171) and the braced
+  fields [185,214).
+* [Translate.cod](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L147-L154)
+  selects `original` as the cause before the fields. The cause ends
+  at 229. The braced list starts at 230.
+* [Failure.cod](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L239-L243)
+  uses the default placement. The field list follows the type directly.
+
+An extra routine in `Translate.cod` calls
+`record(make exception SaveException(f()) from g(), audit)`.
+The inner constructor ends before `from`. Deleting `g()` leaves an
+empty cause at the comma while `audit` remains a separate argument.
+Deleting the constructor list as well leaves both gaps at that comma.
+A written `()` or `{}` still has its own pair of delimiters in the tree.
+
+The reader keeps `make exception(x)` available for an ordinary type
+named `exception`. To construct an exception of type `from`, write
+[`make exception from(x)`](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2183).
+These are syntax examples. They do not supply implementations of
+`record`, `f` and `g` or verify placement, transfer or cleanup.
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

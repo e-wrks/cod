@@ -2080,8 +2080,17 @@ An outer cause call with a trailing single-brace body still needs
 grouping before the fields. A [fresh exception budget](../examples/projects/README.md#locate-a-fresh-exception-budget)
 follows the positional arguments or precedes the fields. Its arrow
 and label belong to the allocator. The verb and a preceding cause
-remain available for the placement check. The reader still needs
-`make exception` and more general propagation operands.
+remain available for the placement check.
+
+[Exception factories](../examples/projects/README.md#construct-an-exception-for-return)
+keep a `make exception` expression distinct from an ordinary construction
+of a type named `exception`. An extra type name introduces the holder.
+Its site includes the target through any type arguments and the actual
+input list. An intact delimiter in place of the list gives
+`MissingExceptionInputs`. A nested call can keep a missing cause and
+missing inputs at the same comma. The reader still needs local holder
+receipt and more general propagation operands, including direct
+`throw make exception`.
 Checking the catch lifetime, validating placement and
 choosing the standard wrapper type remain open.
 
@@ -2091,7 +2100,10 @@ The same distinction applies to the first parameter after a selector.
 In [take_tip](../examples/projects/README.md#return-an-exception-holder),
 the owning result mode runs through the colon, as in `own region :`.
 An absent type after either mode stays empty at a body opener or a
-symbol declaration terminator. The mode and arrow remain available.
+procedural symbol family terminator. The mode and arrow remain available.
+A [function-valued variable](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#L453)
+declared with `func symbol` uses a different type reader. Its result
+still stops at the owning colon or the opening bracket of an applied type.
 This adds no ownership checks and does not widen the supported defaults
 or capability contracts.
 

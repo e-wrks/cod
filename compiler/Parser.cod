@@ -29,7 +29,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, ArmAnnotation, CaseArm, CatchClause, CauseClause, FreshRegion, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, ArmAnnotation, CaseArm, CatchClause, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -349,7 +349,7 @@ proc branches(first:ByteOffset, test:const Expression in N, draft:Draft in N,
     }
     const ref node = make Expression in N {
         kind <- Conditional:ExpressionKind; first <- first; past <- past
-        child = test; alternatives = arms; arms = null; options = null; type_arguments = null; qualification = null; literal = null; label = null; placement = null; manager = null; access = null
+        child = test; alternatives = arms; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null; label = null; placement = null; manager = null; access = null
         arguments = null; clause = null; operation = null
     }
     return node
@@ -1166,7 +1166,7 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
     }
     const ref node = make Expression in N {
         kind <- kind; first <- first; past <- past
-        label = head; arguments = args.first; placement = placement; manager = manager; access = null; child = null; clause = null; operation = null; alternatives = null; arms = null; options = options; type_arguments = types; qualification = null; literal = null
+        label = head; arguments = args.first; placement = placement; manager = manager; access = null; child = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = options; type_arguments = types; qualification = null; literal = null
     }
     return node
 }
@@ -1301,7 +1301,7 @@ func retired_number(view r:Reader[I,P,L], number:const Expression in N, target:c
     return make Expression in N {
         kind <- RetiredSuffix:ExpressionKind; first <- number.first; past <- word.past
         label = word; child = number; placement = null; manager = null; access = null; arguments = null; clause = null
-        operation = null; alternatives = null; arms = null; options = null; qualification = null; literal = null; type_arguments = null
+        operation = null; alternatives = null; arms = null; made = null; options = null; qualification = null; literal = null; type_arguments = null
     }
 }
 
@@ -1316,7 +1316,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         return make Expression in N {
             kind <- ArrayLiteral:ExpressionKind; first <- span.first; past <- span.past; arguments = args.first
             label = null; placement = null; manager = null; access = null; child = null; clause = null
-            operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+            operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
         }
     }
     if (opens_scope(source, token)) {
@@ -1328,7 +1328,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         const ref node = make Expression in N {
             kind <- Immediate:ExpressionKind; first <- first; past <- body.past; literal = literal
             label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-            operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null
+            operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null
         }
         return node
     }
@@ -1338,7 +1338,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
             const ref node = make Expression in N {
                 kind <- Callback:ExpressionKind; first <- first; past <- literal.body.past
                 label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-                operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = literal
+                operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = literal
             }
             return node
         }
@@ -1351,7 +1351,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
             return make Expression in N {
                 kind <- OperatorName:ExpressionKind; first <- first; past <- past; label = label
                 placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-                operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+                operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
             }
         }
         const ref inner = expression(draft, source, run, issue, token, Parenthesized:Edge)
@@ -1365,7 +1365,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         }
         report_operand(inner, 1:ByteLength, source, run, issue)
         const ref group = make Expression in N {
-            kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; manager = null; access = null; child = inner; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+            kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; manager = null; access = null; child = inner; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return group
     }
@@ -1380,7 +1380,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         const ref matched = make Expression in N {
             kind <- CaseValue:ExpressionKind; first <- first; past <- past
             label = null; placement = null; manager = null; access = null; child = subject; arguments = null; clause = null
-            operation = null; alternatives = null; arms = list.first; options = null; type_arguments = null; qualification = null; literal = null
+            operation = null; alternatives = null; arms = list.first; made = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return matched
     }
@@ -1398,7 +1398,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
             kind <- if (symbol) { SymbolRead:ExpressionKind } else { QualifiedName:ExpressionKind }
             first <- first; past <- past
             label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-            operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = use; literal = null
+            operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = use; literal = null
         }
         return read
     }
@@ -1431,7 +1431,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         const ref owner_name = make ByteSpan in N { first <- role.first; past <- role.past }
         const ref placed = make Expression in N {
             kind <- PlacedNull:ExpressionKind; first <- first; past <- role.past
-            label = null; placement = owner_name; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+            label = null; placement = owner_name; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return placed
     }
@@ -1441,6 +1441,13 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
     if (maybe_make && identifier(source, token)) {
         const ref open = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, open)
+        # Keep make exception(x), make exception { ... } and the
+        # ordinary placement in r available for a type named exception.
+        if (spells(source, token, "exception") && identifier(source, open) &&
+            !named_placement(source, open)) {
+            view r := current_reader(source, run, issue, token)
+            return make_exception(first, edge, r, draft)
+        }
         # In "val x <- make table[i] <- x" the indexed destination
         # begins a new statement. A type list alone cannot claim it.
         if (spells(source, open, "[")) {
@@ -1592,7 +1599,7 @@ func begin_chain(draft:Draft in N, first:ByteOffset, edge:Edge, ptr initial:cons
     -> ref Chain in N ∀[owner N] {
     const ref result = make Expression in N {
         kind <- Ungrouped:ExpressionKind; first <- first; past <- first
-        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     const ref chain = make Chain in N {
         edge <- edge; split = null; following = null; result = result; value = initial; first = null; last = null; top = null; previous = draft.latest
@@ -1767,13 +1774,26 @@ proc return_item(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     labeled_argument(args, value, arrow, label)
 }
 
-proc exception_cause(edge:Edge, draft:Draft in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc exception_cause(keyword:ByteSpan, edge:Edge, view r:Reader[I,P,L], draft:Draft in N)
     -> ref const CauseClause in N ∀[owner N, const owner I, owner P, const owner L] {
-    val keyword <- take(source, run, token)
     const ref value = required_expression(edge, MissingOperand:ExpressionKind, "exception cause",
-        draft, source, run, issue, token)
+        draft, r.source, r.run, r.issue, r.token)
     return make CauseClause in N { keyword <- keyword; value = value }
+}
+
+# In record(make exception E() from , audit), the call owns the comma.
+# Even before a missing field list the cause has its own position.
+proc make_cause(edge:Edge, view r:Reader[I,P,L], draft:Draft in N)
+    -> ref const CauseClause in N ∀[owner N, const owner I, owner P, const owner L] {
+    val keyword <- r.take()
+    if (ends_make(r.source, r.token) || r.at("->")) {
+        const ref gap = missing_expression(MissingOperand:ExpressionKind, "exception cause",
+            r.source, r.run, r.issue, r.token) where [N -> N]
+        return make CauseClause in N { keyword <- keyword; value = gap }
+    }
+    const ref cause = exception_cause(keyword, edge, r, draft)
+    report_operand(cause.value, r.token.byte_length, r.source, r.run, r.issue)
+    return cause
 }
 
 # Exception placement has a required budget. An arrow without its
@@ -1824,7 +1844,7 @@ proc fresh_region(view r:Reader[I,P,L], draft:Draft in N)
 proc exception_placement(view r:Reader[I,P,L], stmt:Statement in N, edge:Edge, draft:Draft in N)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     if (r.at("from")) {
-        const ref cause = exception_cause(edge, draft, r.source, r.run, r.issue, r.token)
+        const ref cause = exception_cause(r.take(), edge, r, draft)
         stmt.cause = cause
         stmt.past <- cause.value.past
     }
@@ -1832,6 +1852,67 @@ proc exception_placement(view r:Reader[I,P,L], stmt:Statement in N, edge:Edge, d
         const ref budget = fresh_region(r, draft)
         stmt.fresh = budget
         stmt.past <- budget.options.past
+    }
+}
+
+proc exception_fields(view r:Reader[I,P,L], draft:Draft in N, args:Arguments in N)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
+    val opening <- r.expect("{")
+    while (!r.at("}")) {
+        initializer(args, draft, r.source, r.run, r.issue, r.token)
+    }
+    return make ByteSpan { first <- opening.first; past <- r.expect("}").past }
+}
+
+proc make_exception(first:ByteOffset, edge:Edge, view r:Reader[I,P,L], draft:Draft in N)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    val keyword <- r.expect("exception")
+    val ty <- r.type_name()
+    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+    ptr types:const Argument in N = null
+    val target <- ty
+    if (r.at("[")) {
+        val span <- type_arguments(r, NestedArgument:ArgumentSite, args)
+        types = args.first
+        args.first = null
+        args.last = null
+        target.past <- span.past
+    }
+    val positional <- r.at("(")
+    val kind <- if (positional) { PositionalException:ExpressionKind } else { ExceptionConstruction:ExpressionKind }
+    val inputs <- make ByteSpan { first <- target.past; past <- target.past }
+    if (positional) { inputs <- constructor_inputs(r, draft, args) }
+    val past <- inputs.past
+    ptr cause:const CauseClause in N = null
+    ptr fresh:const FreshRegion in N = null
+    if (r.at("from")) {
+        val boundary <- if (positional) { edge } else { BeforeFields:Edge }
+        const ref clause = make_cause(boundary, r, draft)
+        cause = clause
+        past <- clause.value.past
+    }
+    if (fresh_head(r.source, r.token)) {
+        const ref budget = fresh_region(r, draft)
+        fresh = budget
+        past <- budget.options.past
+    }
+    if (!positional) {
+        if (ends_make(r.source, r.token) || r.at("->")) {
+            kind <- MissingExceptionInputs:ExpressionKind
+            inputs <- r.missing("exception constructor arguments or fields")
+        } else {
+            inputs <- exception_fields(r, draft, args)
+        }
+        past <- inputs.past
+    }
+    const ref site = make ExceptionMake in N {
+        keyword <- keyword; target <- target; inputs <- inputs; cause = cause; fresh = fresh
+    }
+    return make Expression in N {
+        kind <- kind; first <- first; past <- past; label = saved(ty) where [N -> N]
+        arguments = args.first; type_arguments = types; made = site
+        placement = null; manager = null; access = null; child = null; clause = null; operation = null
+        alternatives = null; arms = null; options = null; qualification = null; literal = null
     }
 }
 
@@ -1856,19 +1937,14 @@ proc exception_operand(stmt:Statement in N, draft:Draft in N, source:const Sourc
     } else {
         view r := current_reader(source, run, issue, token)
         exception_placement(r, stmt, BeforeFields:Edge, draft)
-        val opening <- token.first
-        expect("{", source, run, issue, token)
-        while (!spells(source, token, "}")) {
-            initializer(args, draft, source, run, issue, token)
-        }
-        past <- token.past
-        expect("}", source, run, issue, token)
-        stmt.fields = make ByteSpan in N { first <- opening; past <- past }
+        val extent <- exception_fields(r, draft, args)
+        past <- extent.past
+        stmt.fields = saved(extent) where [N -> N]
     }
     const ref exception = make Expression in N {
         kind <- form; first <- word.first; past <- past
         label = head; arguments = args.first; placement = null; manager = null; access = null; child = null; clause = null; operation = null
-        alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     return exception
 }
@@ -1913,7 +1989,7 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, draft:Draft in N
     }}
     const ref result = make Expression in N {
         kind <- NamedReturn:ExpressionKind; first <- first; past <- token.past
-        label = null; placement = null; manager = null; access = null; child = null; arguments = args.first; clause = null; operation = null; alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        label = null; placement = null; manager = null; access = null; child = null; arguments = args.first; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     expect("}", source, run, issue, token)
     return result
@@ -2534,7 +2610,7 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     const ref guard = make Expression in N {
         kind <- OptionGuard:ExpressionKind; first <- first; past <- past; label = word; child = option
         placement = null; manager = null; access = null; arguments = null; clause = null; operation = null
-        alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+        alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     return make Statement in N {
         kind <- UnlessOption:StatementKind; first <- first; past <- past; group = block; value = guard
