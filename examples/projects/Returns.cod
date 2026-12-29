@@ -2,10 +2,10 @@
 default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
-using "cod/operators" { (<=), (==) }
+using "cod/operators" { (<), (<=), (==) }
 using "pcl" ByteSpan
 using "compiler/Revision.cod" { Document, Revision }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CatchClause, TypeAnnotation, CauseClause, ExceptionMake, FreshRegion, RegionOptions, TypeUse, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CatchClause, FinallyClause, HandlerList, TypeAnnotation, CauseClause, ExceptionMake, FreshRegion, RegionOptions, TypeUse, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "string/Output.cod" { UInt64, var @sout }
@@ -212,6 +212,37 @@ proc catch_site(out:StringBuilder in D, clause:const CatchClause in N) -> void �
     sites(out, clause.body)
 }
 
+proc handler_sites(out:StringBuilder in D, list:const HandlerList in N, first:ByteOffset, past:ByteOffset)
+    -> void ∀[owner D, const owner N] {
+    val end <- first
+    ptr cursor:const CatchClause in N = list.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref clause:const CatchClause in N -> {
+                assert end <= clause.keyword.first
+                catch_site(out, clause)
+                end <- clause.body.past
+                cursor = clause.next
+            }
+        }
+    }
+    case list.finalizer of {
+        null -> { assert first < end };
+        ref cleanup:const FinallyClause in N -> {
+            assert end <= cleanup.keyword.first && cleanup.keyword.first + 7:ByteLength == cleanup.keyword.past
+            assert cleanup.keyword.past <= cleanup.body.first
+            out.append(" finally")
+            position(cleanup.keyword.first)
+            block_site(out, cleanup.body)
+            sites(out, cleanup.body)
+            end <- cleanup.body.past
+        }
+    }
+    assert end <= past
+}
+
 proc throw_site(out:StringBuilder in D, kind:const String in S, first:ByteOffset, past:ByteOffset)
     -> void ∀[owner D, const owner S] {
     out.append(kind)
@@ -366,12 +397,11 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                             block_site(out, body)
                         }
                         sites(out, body)
-                        case stmt.handler of {
+                        case stmt.handlers of {
                             null -> { assert stmt.kind != (Try:StatementKind) };
-                            ref clause:const CatchClause in N -> {
-                                assert stmt.kind == (Try:StatementKind) && body.past <= clause.keyword.first
-                                assert clause.body.past <= stmt.past
-                                catch_site(out, clause)
+                            ref list:const HandlerList in N -> {
+                                assert stmt.kind == (Try:StatementKind)
+                                handler_sites(out, list, body.past, stmt.past)
                             }
                         }
                     }

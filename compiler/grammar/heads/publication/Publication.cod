@@ -349,7 +349,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     return !type_continuation(source, token, next)
 }
 
-# Scratch holds the close of a possible handler input. A receiving
+# Scratch holds the input close or finally keyword. A receiving
 # list after an ordinary call still belongs to the next statement.
 func handler_block(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -362,9 +362,10 @@ func handler_block(source:const SourceBytes in I, next:Lexeme in L)
 
 # After try { return }, both catch(x) and catch(x:T) can be calls
 # without a block. A readonly target needs a handler of its own.
-func catch_after_try(source:const SourceBytes in I, next:Lexeme in L)
+func clause_after_try(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
+    if (spells(source, next, "finally")) return handler_block(source, next)
     if (!spells(source, next, "catch")) return false
     scan(source, next.past, source.size, next)
     if (!spells(source, next, "(")) return false
@@ -397,7 +398,9 @@ func catch_after_try(source:const SourceBytes in I, next:Lexeme in L)
     } else {
         if (spells(source, next, "[")) {
             const ref word = new_lexeme() where [here -> L]
-            if (!name_run(NestedTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return true
+            if (!name_run(CatchTypes:NameRun, source, next.past, word, next)) return true
+            if (spells(source, next, ")")) return handler_block(source, next)
+            if (!spells(source, next, "]")) return true
             scan(source, next.past, source.size, next)
         }
     }
@@ -443,7 +446,7 @@ func operation_mark(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         if (spells(source, next, "}")) {
             if (spells(source, head, "defer")) return false
-            return !catch_after_try(source, next)
+            return !clause_after_try(source, next)
         }
         if (!spells(source, next, ",")) return false
         scan(source, next.past, source.size, next)

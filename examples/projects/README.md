@@ -5951,15 +5951,27 @@ After `log as export try { return }`, a following
 list follows the call instead, as in `catch(e) {{ result <- value }} := f()`,
 the alias is interrupted. That request never opens the provider.
 
-This stage covers one handler on a statement. Another handler
-after that one, or one attached to a deferred block, stops at `catch`.
-The call `catch(e)` can stand alone or precede a receiving list.
-A semicolon before `catch(e) { touch() }` starts a separate call with
-a supplier. Multiple handlers, `finally`, deferred catches,
-exception matching and cleanup remain outside the observed scope. See CoD v0.8.5
-[Public module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/UUID.md#public-module)
-and the examples in
-[Exception declarations and catch bindings](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ExceptionControl.md#exception-declarations-and-catch-bindings).
+## Follow a second handler and finally
+
+[AttemptHandlers.cod](prepare.sh) places the complete
+[CoD v0.11.0 E2 example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L1313-L1330)
+inside `proc retry()`. The [visitor](Returns.cod) reads the protected
+group at [19,36), a readonly target at the first catch, and the binding
+with omitted annotation in the next. The finalizer keyword starts at
+142 and its block ends at 172. The same list can hold only a finalizer.
+A try requires at least one catch or a finalizer.
+
+In the original excerpt without the procedure wrapper, change only
+the second header to `catch (error:BatchError[Batch[)`. The two missing
+closes and the empty argument are at 5:33. The second body and
+`finish_attempt()` remain reachable. Appending `val later <- ;` on
+its own line still gives 10:14. A header without a following block
+or before a real receipt can instead be a call. A semicolon before
+`catch(e) { touch() }` keeps a separate call with a supplier. A call
+to `finally()` stays independent after a handler too.
+
+This covers statements. Value-producing try expressions, deferred
+handlers, category checks, exception matching and cleanup remain open.
 
 ## Read the generic expression drafts
 

@@ -577,6 +577,19 @@ proc recover_batch(id:UInt64) {
     catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
 }
 END
+cat > "$work/types/AttemptHandlers.cod" <<'END'
+proc retry() {
+try {
+  operation()
+} catch (error : const OutOfMemoryError) {
+  recover(error)
+} catch (error) {
+  report_or_rethrow(error)
+} finally {
+  finish_attempt()
+}
+}
+END
 cat > "$work/types/Attempt.cod" <<'END'
 proc attempt() {
     try { operation() }
