@@ -191,9 +191,9 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
     | some .boolean => return .scalarSlot (← owner o) (.boolean w)
     | _ => pure ()
     let (target, _) ← concreteType (fun key => types.lookup key) t
-    if target matches .text then
-      if w then throw (t.error "expected a readonly String")
-      return .borrow .text (← owner o) false
+    if target matches .text | .cstring then
+      if w then throw (t.error s!"expected a readonly {t.text}")
+      return .borrow target (← owner o) false
     if let .enumeration id _ := target then
       if explicitRef then return .scalarSlot (← owner o) (.enumeration id w)
     if let .brand id := target then

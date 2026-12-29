@@ -124,6 +124,35 @@ retains its full byte length through interior zeros. This covers the
 literal itself. A grouped producer, array literal, text rebinding and
 general static-owner result annotations remain separate.
 
+### Pass a readonly entry operand to the project reader
+
+[The billing client](../examples/projects/Read.cod) receives
+`entry:const CString in T` and supplies it to a `const String in T`
+input for both reads. The [reader](../compiler/Project.cod) still
+takes the project root, relative entry and bundled root separately.
+CoD v0.11.0 [Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/String.md#immutable-text)
+allows this widening. It preserves the original owner and byte count.
+
+[Formation](../Seed/Form.lean) keeps the two intrinsic types distinct
+on readonly parameters. [Selection](../Seed/Select.lean) checks a
+literal at the receiving type after [escape decoding](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#numeric-inference-and-text-literals).
+Both `"a\0b"` and `"a\u{0}b"` can supply String but fail at a
+CString input. `"a\\0b"` contains a backslash and a digit and can
+supply both. A String binding initialized from a NUL-free literal
+still cannot directly supply CString. The seed implements no general
+runtime refinement check here.
+
+For overloaded procedures and methods, a NUL-free literal can supply
+either readonly text input. A choice between literals must qualify on
+both branches, including a branch skipped at execution. When both
+inputs compete for that literal use, the seed refuses the call. This
+subset does not settle general [member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
+A bound value keeps its known type for this comparison.
+
+The caller uses [a literal operand](../examples/projects/__main__.cod).
+Reading host arguments, supplying a stable trailing zero for native
+borrowing and delivering command status are separate operations.
+
 ### Deliver a file request once
 
 [Discovery.deliver](../compiler/Discovery.cod) consumes the recorded

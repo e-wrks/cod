@@ -255,6 +255,7 @@ inductive Layout where
   | sum (shape : SumShape)
   | storedSum (shape : StoredSum)
   | text
+  | cstring  -- NUL-free text, with the same managed representation
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (shape : ArrayShape)
   | region (roots : RecordShape)
@@ -276,7 +277,7 @@ def Layout.sameType : Layout → Layout → Bool
   | .builder a, .builder b | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
   | .storedSum a, .storedSum b => a.link == b.link
-  | .text, .text | .bytes, .bytes => true
+  | .text, .text | .cstring, .cstring | .bytes, .bytes => true
   | .parameter a, .parameter b => a == b
   | .region a, .region b | .record a, .record b => a.target == b.target
   | .array a _, .array b _
@@ -356,11 +357,11 @@ inductive Formal where
   | predicate (input : ValueType)
   | borrow (layout : Layout) (owner : String) (writable : Bool)
 
-/-- A Rune or a String loan cannot supply a synchronous body.
+/-- A Rune or a text loan cannot supply a synchronous body.
     Other formals give no evidence for this particular distinction. -/
 def Formal.expectsHere : Formal → Option Bool
   | .observer _ => some true
-  | .bits .rune | .borrow .text .. => some false
+  | .bits .rune | .borrow .text .. | .borrow .cstring .. => some false
   | _ => none
 
 inductive Single (Role : Type) where
@@ -666,13 +667,15 @@ def resolveScalar? (find : String → Option Fact) (t : Token) : Option ValueTyp
     | "bool" => some .boolean
     | _ => none
 
-/-- A declared type can itself be named String. Intrinsic text is the
+/-- A selected type can itself be named String or CString. Text is the
     fallback only when ordinary lookup supplied no binding. -/
 def concreteType (find : String → Option Fact) (name : Token) : Except String (Layout × TypeView) := do
   match find name.text with
   | some (.type ty members) => return (ty, members)
-  | none => if name.text == "String" then return (.text, {})
-            else throw (name.error "expected a declared type")
+  | none => match name.text with
+    | "String" => return (.text, {})
+    | "CString" => return (.cstring, {})
+    | _ => throw (name.error "expected a declared type")
   | _ => throw (name.error "expected a declared type")
 
 def resolveType (find : String → Option Fact) (name : Token) (args : List Token) :

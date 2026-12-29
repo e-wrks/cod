@@ -278,16 +278,24 @@ private def candidates (env : Env) (heads : List Signature) (args : List Actual)
     if rows.length <= 1 then break
   return rows.map Prod.fst
 
+private def nulFree (text : String) : Bool := !text.contains '\x00'
+
+-- A literal may satisfy two distinct inputs. Refuse an unresolved
+-- competition before preparing either call, regardless of source order.
+private def uniqueInput (name : Token) (role : String) (heads : List Signature)
+    (input : Signature → Option Layout) (accepts : Layout → Bool) : Build Signature := do
+  match heads.filter (fun head => (input head).any accepts) with
+  | [sig] => return sig
+  | [] => throw (name.error s!"no matching {role} input")
+  | _ => throw (name.error s!"seed needs a unique {role} input")
+
 private def applicable (env : Env) (name : Token) (heads : List Signature) (args : List Actual)
-    (unary : Option (Expr → Build Layout) := none) : Build Signature := do
+    (unary : Option (Expr → Build (Layout → Bool)) := none) : Build Signature := do
   let head ← match candidates env heads args, unary with
     | [head], _ => pure head
     | choices@(_ :: _ :: _), some input => do
       let [.expression arg] := args | throw (name.error "expected one input")
-      let ty ← input arg
-      let some head := choices.find? (fun head => head.unaryInput.any (·.sameType ty))
-        | throw (name.error "no matching callable input")
-      pure head
+      uniqueInput name "callable" choices Signature.unaryInput (← input arg)
     | _, _ => throw (name.error "no unique callable with this argument count")
   -- The chosen body receives the actuals. Every visible sibling still
   -- contributes incoming requirements in Supply.
@@ -661,10 +669,16 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
       throw (name.error "expected a matching required reference")
     return ⟨actual, ref.owner, ref.writable, ref.operand⟩
   | .text t contents =>
+    -- Only the literal at this use can acquire the refinement.
+    let layout ← match expected with
+      | .cstring => do
+        unless nulFree contents do throw (t.error "CString literal contains NUL")
+        pure Layout.cstring
+      | _ => pure Layout.text
     let bytes := contents.toUTF8
     if bytes.size > 2^32 - 16 then throw (t.error "String exceeds the seed image limit")
     let id ← fresh fun i => .image i bytes.data.toList
-    return ⟨.text, .image, false, .temporary id⟩
+    return ⟨layout, .image, false, .temporary id⟩
   | .bytes _ items =>
     if items.length > 2^32 - 16 then
       throw ((exprSite e).error "byte literal exceeds the seed image limit")
@@ -906,6 +920,8 @@ private def matchLoan (site : Token) (params : List Link) (known : Equations)
   let wrong := site.error "wrong target type"
   let mut equations := known
   let pairs ← match formal, actual with
+    -- Widen at the borrower only. The loan still carries its original owner.
+    | .text, .cstring => pure []
     | .parameter t, .parameter u => pure [(t, u)]
     | .parameter t, .record row =>
       unless row.arguments.isEmpty do throw (site.error "nested type argument is unsupported")
@@ -1284,10 +1300,15 @@ private def prepareCall (view : View X) (env : Env)
   -- The receipt and the emitted invocation share the same instantiation.
   return (sig, ← invokePrepared callee sig prepared destination handler, owners)
 
+private def textLoan (view : View X) (env : Env) (e : Expr) : Build Loan := do
+  let input ← directLoan view env e .text
+  unless input.layout matches .text | .cstring do throw ((exprSite e).error "expected a String")
+  return input
+
 private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece := do
   let input ← directLoan view env e .text
   match input.layout with
-  | .text => return .immutable input
+  | .text | .cstring => return .immutable input
   | .builder .. => return .builder input
   | _ => throw ((exprSite e).error "expected a String or builder")
 
@@ -1300,8 +1321,14 @@ private def bindingLayout (env : Env) (name : Token) : Build Layout := do
   | some (.bits ⟨.word, _⟩ _) | some (.slot .word _) => return .word
   | _ => throw (name.error "unsupported receiver or argument type")
 
-private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout := do
-  match operandOf arg with
+private def pieceInputs (view : View X) (env : Env) (arg : Expr) : Build (Layout → Bool) := do
+  let operand := operandOf arg
+  match operand with
+  | .text _ s => return fun ty => ty.sameType .text || (ty.sameType .cstring && nulFree s)
+  | .choice _ _ (.text _ yes) (.text _ no) =>
+    return fun ty => ty.sameType .text || (ty.sameType .cstring && nulFree yes && nulFree no)
+  | _ => pure ()
+  let actual ← match operand with
     | .atom t => bindingLayout env t
     | .cast t _ => do
       if t.text != "UInt64" then throw (t.error "expected a UInt64")
@@ -1309,7 +1336,6 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
     | .binary op family .. => do
       unless family.result == .word do throw (op.error "expected an integer")
       pure .word
-    | .text .. | .choice _ _ (.text ..) (.text ..) => pure Layout.text
     | .call t actuals => do
       if (← localBinding env t).isSome then throw (t.error "expected a declared callable")
       match ← ofExcept (resolve view t) with
@@ -1320,6 +1346,7 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
           | throw (t.error "expected a reference result")
         pure ty
     | _ => throw ((exprSite arg).error "unsupported method input")
+  return (·.sameType actual)
 
 -- Look up the member family by name before checking the supported
 -- overloads. A missing name and incompatible inputs are separate errors.
@@ -1335,10 +1362,7 @@ private def selectMember (view : View X) (env : Env) (name : Token) (methods : M
       | throw (name.error "no matching view method inputs")
     return { sig with family := heads.map (·.link) }
   let [.expression arg] := args | throw (name.error "expected one method input")
-  let ty ← pieceLayout view env arg
-  let some sig := heads.find? (fun sig => match sig.params with
-      | [_, .borrow input ..] => input.sameType ty
-      | _ => false) | throw (name.error "no matching method input")
+  let sig ← uniqueInput name "method" heads Signature.pieceType (← pieceInputs view env arg)
   return { sig with family := heads.map (·.link) }
 
 private def method (view : View X) (env : Env) (base : Expr) (name : Token)
@@ -1720,10 +1744,10 @@ private partial def reference (view : View X) (env : Env)
   | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
   | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
     let cond ← read test .boolean
-    let (a, left) ← nested (directLoan view env yes .text)
-    let (b, right) ← nested (directLoan view env no .text)
+    let (a, left) ← nested (directLoan view env yes expected)
+    let (b, right) ← nested (directLoan view env no expected)
     let id ← fresh fun i => .chooseText i cond left right a b
-    return ⟨.text, .image, false, .temporary id⟩
+    return ⟨a.layout, .image, false, .temporary id⟩
   | .call name args =>
     if let some ref ← suppliedLoan? view env e then return ref
     if (env.lookup name.text).isSome then throw (name.error "expected a declared callable")
@@ -1731,8 +1755,7 @@ private partial def reference (view : View X) (env : Env)
     | .utf8Slice =>
       if (← get).scopeId.isSome then throw (name.error "seed needs a callable scope for a text slice")
       let [source, first, past] := args | throw (name.error "expected text and byte bounds")
-      let text ← directLoan view env source .text
-      unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+      let text ← textLoan view env source
       let start ← read first .word
       let stop ← read past .word
       let storage ← backing name .frame
@@ -1925,13 +1948,11 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           throw (t.error "unsupported generic instantiation")
         | .utf8Size =>
           let [source] := args | throw (t.error "expected one String")
-          let text ← directLoan view env source .text
-          unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+          let text ← textLoan view env source
           pure ⟨.word, .temporary (← fresh fun i => .size i text)⟩
         | .utf8Byte =>
           let [source, index] := args | throw (t.error "expected a String and an offset")
-          let text ← directLoan view env source .text
-          unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+          let text ← textLoan view env source
           let atByte ← read index .word
           let id ← fresh fun i => .index i t.site text atByte (.scalar .byte)
           load ⟨.byte, text, .element id⟩
@@ -2395,7 +2416,7 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
       emit (.append callee.site out (← textPiece view env input))
       return
     let some heads := fact.direct? | throw (callee.error "expected a declared callable")
-    pure (← applicable env callee heads args (some (pieceLayout view env)), args)
+    pure (← applicable env callee heads args (some (pieceInputs view env)), args)
   unless sig.fields.isEmpty do throw (callee.error "unexpected named results")
   match sig.single, use with
   | none, _ | some .bottom, _ => pure ()
