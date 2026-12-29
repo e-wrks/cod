@@ -1,4 +1,4 @@
-"""Emit production diagnostic rendering to the two list entries."""
+"""Emit production diagnostic rendering through custom output or expected entry."""
 default {}
 using "std:exceptions" IOException
 using "compiler/core" new_places

@@ -1,4 +1,4 @@
-/* Pack the supplied loans and observe the arguments at each stopping
+/* Pack the supplied loans and observe the arguments at the expected
    entry. The emitted call and its formals determine what arrives. */
 #include "PublishIR.h"
 
@@ -28,12 +28,14 @@ static bool observe(NativeModule *m) {
         ++entries;
     }
     LLVMDeleteFunction(marker);
-    return entries == 2;
+    return entries == 1;
 }
 
 static bool expose(NativeModule *m, LLVMValueRef entry) {
     LLVMTypeRef fields[] = {m->word, m->byte, m->word, m->pointer, m->pointer};
-    if (m->record != LLVMStructTypeInContext(m->context, fields, 5, false) || !observe(m)) return false;
+    LLVMTypeRef node[] = {m->bytes, m->pointer};
+    if (m->records[0] != LLVMStructTypeInContext(m->context, fields, 5, false) ||
+        m->records[1] != LLVMStructTypeInContext(m->context, node, 2, false) || !observe(m)) return false;
     LLVMTypeRef expected[] = {m->bytes, m->pointer, m->bytes, m->bytes};
     if (LLVMGetReturnType(LLVMGlobalGetValueType(entry)) != m->bit || LLVMCountParams(entry) != 4)
         return false;
