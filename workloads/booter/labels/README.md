@@ -116,3 +116,19 @@ damaged construction source, and a repair. The two successful calls
 reported the same 60 bytes. The faulty graph returned 2. Translation
 of the damaged file stopped at 1:1. Neither failure produced any links.
 No temporary executable remained after any run.
+
+### Rebuild after changing the shared dependency
+
+An independent trace on the same revision and seed used
+`strace -f -s 2048 -qq -e trace=openat` to count distinct successfully
+opened CoD files. With the tool and target in one disposable project,
+translation opened 94 files (58 compiler, 33 bundled, 3 workload).
+The earlier lookup translator also opened 94 files, with different
+membership. The resulting interpreter at `-O0` read the same 80 files
+before and after swapping the two labelled offsets. It shared 79 with
+its build. Only `trial/Location.cod` was unique to the target.
+
+That binary reported 0/2/1 on the edit. Rebuilding it from the edited
+tree stopped at 37:72 after 11 opens and produced no C. Repair restored
+the original 94 opens and byte-identical C. Processing the change with
+an existing reader leaves the cold rebuild open.

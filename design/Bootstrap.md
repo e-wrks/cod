@@ -435,6 +435,17 @@ The verified seed `aa86d1ce` passed all seven frontend groups including
 189 direct reads. A trace across the 48 entries reached all 59 compiler
 files and 38 of 68 bundled files including all 25 pcl files.
 
+At [83831e3d](https://github.com/e-wrks/cod/tree/83831e3d2c23f0b1b93b81e30f3181c624a037e0)
+the [independent milestone](https://github.com/e-wrks/cod/pull/869#issuecomment-8187812905) matched all 49 generated C units
+across two clean Lean builds. The 47 direct entries ran. With LLVM and
+Clang 19.1.7, separate provider runs linked and exercised the
+[projection](../workloads/booter/projection/README.md) and the
+[hand-wired call and loop](../workloads/booter/word/README.md).
+Without LLVM these two entries participate only in translation and comparison.
+The verified seed `aa86d1ce` passed all seven frontend groups including
+193 direct reads. A trace across the 49 entries reached all 60 compiler
+files and 38 of 68 bundled files including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
