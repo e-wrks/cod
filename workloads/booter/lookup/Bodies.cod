@@ -1,0 +1,206 @@
+"""Emit the location bodies from their retained statements, including the
+binary search, the named pair and both writes to the caller's output.
+"""
+default {}
+using "bytes" ByteOffset
+using "cod/operators" { (==), (+) }
+using "compiler/Syntax.cod" { Routine, Parameter, Statement, StatementKind, Block, Transfer,
+    Expression, ExpressionKind, Receiver, Receipt }
+using "pcl" { ByteSpan, SourceBytes }
+using "string/Builder.cod" StringBuilder
+using "./Methods.cod" { Shape, Method, Methods, word, formal }
+using "./Scope.cod" { Scope, Local, bind, function_name, write_type }
+using "./Values.cod" { expression, numeric }
+
+proc binding(out:StringBuilder in D, scope:Scope in N, stmt:const Statement in N, value:const Expression in N)
+    -> bool ∀[owner D, owner N] {
+    case stmt.target of { null -> {}; _ -> { return false } }
+    const ref initial = make StringBuilder()
+    val shape <- expression(initial, scope, value)
+    if (stmt.kind == (FixedReference:StatementKind)) {
+        if (shape != (Body:Shape)) return false
+    } else {
+        if (!numeric(shape)) return false
+    }
+    case stmt.binding of {
+        null -> { return false };
+        ref name:const ByteSpan in N -> {
+            if (!bind(out, scope, name, shape)) return false
+            out.append(" = ")
+            out.append(initial)
+            out.append(";\n")
+        }
+    }
+    return true
+}
+
+proc receive(out:StringBuilder in D, scope:Scope in N, receipt:const Receipt in N, value:const Expression in N)
+    -> bool ∀[owner D, owner N] {
+    case receipt.outer of { null -> {}; _ -> { return false } }
+    out.append("Coordinates pair = ")
+    if (expression(out, scope, value) != (Pair:Shape)) return false
+    out.append(";\n")
+    val count <- 0:UInt64
+    ptr cursor:const Receiver in N = receipt.items
+    while (true) {
+        case cursor of {
+            null -> { return count == 2 };
+            ref item:const Receiver in N -> {
+                case item.label of { null -> {}; _ -> { return false } }
+                case item.mode of {
+                    null -> { return false };
+                    ref mode:const ByteSpan in N -> {
+                        if (!word(scope.method.text, mode, "val")) return false
+                    }
+                }
+                if (!bind(out, scope, item.name, Word:Shape)) return false
+                if (count == 0) { out.append(" = pair.line;\n") }
+                else { out.append(" = pair.byte_column;\n") }
+                count <-:+ 1
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+proc write(out:StringBuilder in D, scope:Scope in N, dst:const Transfer in N, value:const Expression in N)
+    -> bool ∀[owner D, owner N] {
+    if (!word(scope.method.text, dst.marker, "<-")) return false
+    if (dst.destination.kind != (Name:ExpressionKind) && dst.destination.kind != (Field:ExpressionKind)) return false
+    val shape <- expression(out, scope, dst.destination)
+    if (!numeric(shape)) return false
+    out.append(" = ")
+    if (expression(out, scope, value) != shape) return false
+    out.append(";\n")
+    return true
+}
+
+proc control(out:StringBuilder in D, scope:Scope in N, stmt:const Statement in N, value:const Expression in N)
+    -> bool ∀[owner D, owner N] {
+    if (stmt.kind == (Loop:StatementKind)) { out.append("while (") }
+    else { out.append("if (") }
+    if (expression(out, scope, value) != (Truth:Shape)) return false
+    out.append(") ")
+    case stmt.group of {
+        null -> { return false };
+        ref body:const Block in N -> {
+            if (!block(out, scope, body)) return false
+        }
+    }
+    case stmt.alternative of {
+        null -> {};
+        ref other:const Block in N -> {
+            out.append("else ")
+            if (!block(out, scope, other)) return false
+        }
+    }
+    return true
+}
+
+proc statement(out:StringBuilder in D, scope:Scope in N, stmt:const Statement in N, value:const Expression in N)
+    -> bool ∀[owner D, owner N] {
+    case stmt.kind of {
+        Assertion -> {
+            out.append("assert(")
+            if (expression(out, scope, value) != (Truth:Shape)) return false
+            out.append(");\n")
+        };
+        Return -> {
+            out.append("return ")
+            if (expression(out, scope, value) != scope.method.result) return false
+            out.append(";\n")
+        };
+        ExpressionStatement -> {
+            if (expression(out, scope, value) != (UnitResult:Shape)) return false
+            out.append(";\n")
+        };
+        ValueBinding -> { return binding(out, scope, stmt, value) };
+        FixedReference -> { return binding(out, scope, stmt, value) };
+        ValueTransfer -> {
+            case stmt.transfer of {
+                null -> { return false };
+                ref dst:const Transfer in N -> { return write(out, scope, dst, value) }
+            }
+        };
+        Reception -> {
+            case stmt.receipt of {
+                null -> { return false };
+                ref receipt:const Receipt in N -> { return receive(out, scope, receipt, value) }
+            }
+        };
+        Branch -> { return control(out, scope, stmt, value) };
+        Loop -> { return control(out, scope, stmt, value) };
+        _ -> { return false }
+    }
+    return true
+}
+
+proc block(out:StringBuilder in D, scope:Scope in N, body:const Block in N)
+    -> bool ∀[owner D, owner N] {
+    ptr outer:const Local in N = scope.bindings
+    ptr cursor:const Statement in N = body.body
+    out.append("{\n")
+    while (true) {
+        case cursor of {
+            null -> {
+                scope.bindings = outer
+                out.append("}\n")
+                return true
+            };
+            ref item:const Statement in N -> {
+                case item.value of {
+                    null -> { return false };
+                    ref value:const Expression in N -> {
+                        if (!statement(out, scope, item, value)) return false
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+proc definition(out:StringBuilder in D, methods:Methods in N, method:const Method in N, header:bool)
+    -> bool ∀[owner D, owner N] {
+    const ref scope = make Scope in N { methods = methods; method = method; bindings = null }
+    if (!write_type(out, method.result)) return false
+    function_name(out, method)
+    out.append("(")
+    ptr cursor:const Parameter in N = method.routine.parameters
+    val first <- true
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arg:const Parameter in N -> {
+                if (!first) { out.append(", ") }
+                if (!bind(out, scope, arg.name, formal(method.text, arg))) return false
+                first <- false
+                cursor = arg.next
+            }
+        }
+    }
+    out.append(")")
+    if (header) { out.append(";\n"); return true }
+    case method.routine.block of {
+        null -> { return false };
+        ref body:const Block in N -> { return block(out, scope, body) }
+    }
+}
+
+export proc emit_methods(out:StringBuilder in D, methods:Methods in N, header:bool)
+    -> bool ∀[owner D, owner N] {
+    ptr cursor:const Method in N = methods.first
+    while (true) {
+        case cursor of {
+            null -> { return true };
+            ref method:const Method in N -> {
+                if (!definition(out, methods, method, header)) return false
+                cursor = method.next
+            }
+        }
+    }
+    return false
+}

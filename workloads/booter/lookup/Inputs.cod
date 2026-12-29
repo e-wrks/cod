@@ -1,0 +1,48 @@
+"""Export just the input fields read by the translated code.
+Keep acquisition and line indexing in the production CoD reader.
+"""
+default {}
+using "std:exceptions" IOException
+using "bytes" ByteOffset
+using "compiler" { SyntaxTree, Document, Revision, ReachedText, new_tree, read_project }
+using "pcl" { SourceBytes, SourceLines }
+using "string/Builder.cod" StringBuilder
+using "string/Output.cod" { emit, UInt64, var @sout }
+using "workloads/booter/Sink.cod" send
+
+proc show_start(offset:ByteOffset) -> void {
+    val start <- offset:UInt64
+    start.emitStr()
+}
+
+proc describe(out:StringBuilder in D, body:const Revision in N)
+    -> void ∀[owner D, const owner N] {
+    effect @sout = out
+    val size <- body.source.size:UInt64
+    size.emitStr()
+    emit(" ")
+    val count <- body.lines.size
+    count.emitStr()
+    emit("\n")
+    for (i in 0:UInt64 .. body.lines.size) {
+        show_start(body.lines[i])
+        emit("\n")
+    }
+}
+
+export proc inputs(root:const String in T, file:const String in F)
+    -> Int32 ∀[const owner T, const owner F] {
+    own region sample:SyntaxTree <- new_tree(32)
+    const ref text = make StringBuilder()
+    const ref messages = make StringBuilder()
+    try {
+        if (!read_project(root, file, "bundled", sample.root, messages)) { return 1 }
+        case sample.root.texts of {
+            null -> { return 2 };
+            ref reached:const ReachedText in sample -> { describe(text, reached.revision) }
+        }
+        const ref result = make String(text)
+        send(result)
+    } catch (failure:const IOException) { return 74 }
+    return 0
+}

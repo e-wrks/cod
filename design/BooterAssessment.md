@@ -8,10 +8,13 @@ that **changed compiler**, including the library code it calls, from source
 without changing Lean? How often would a CoD booter itself need a new
 operation in Lean?
 
-**Under assessment.** The direct build remains in effect. Billing is a
-smoke test. Teaching a translator about an application operator says
-little about building a checker written with generic tables, borrowed
-records and nested cleanup.
+**[Recommendation for discussion](#should-we-add-a-cod-booter)** — Keep
+the direct build for now. The standalone translator handled two caller
+edits beyond the seed's coverage. [Changing a shared library](#change-a-library-on-both-sides)
+then prevented Lean from rebuilding that translator. Billing remains
+a smoke test.
+
+[Released scope](#start-from-the-released-language) · [Lookup results](#a-saved-translator-and-a-clean-rebuild) · [Bounds](#where-lean-might-stabilize) · [Costs](#compare-the-remaining-effort)
 
 ## Compare the same sources
 
@@ -114,6 +117,112 @@ selection does not exercise a method. These probes neither add fifteen
 tickets to the [seven open caller checks](Bootstrap.md#open-caller-checks)
 nor imply that a compiler must use every container.
 
+## A saved translator and a clean rebuild
+
+The [lookup experiment](../workloads/booter/README.md#compare-the-same-caller)
+at [21a4e9ac](https://github.com/e-wrks/cod/tree/21a4e9ace4f6570659d1a9042f3f273f64911e77)
+starts with a real compiler operation. A diagnostic needs both endpoints
+of a spelling in the revision reached by a request. Lean built a CoD
+translator **before** we edited the inputs. That translator emitted C
+from the caller, `locate_span` and the actual pcl and bytes bodies.
+The standalone path never sent the edited target back to Lean.
+
+| Edit | Direct seed `a8cb9331` | Already built CoD translator |
+| --- | --- | --- |
+| Name both routines `locate`, on readonly `Revision` and `ReachedText` | Stops at 7:6 | Correct endpoints, including when the combined edit reverses declaration order. |
+| Give `provider.revision` its own fixed reference | Stops at 16:31 | Correct alone and with the overload. |
+| Extract the line search in pcl | Passes on its own | Passes alone and with both caller edits. Increasing the column by one in pcl moves both reported columns by one. |
+| Add an overload inside pcl as described below | Stops at 9:13 | Passes alone and with both caller edits. **Rebuilding this translator with that pcl fails at the same 9:13.** |
+
+Each successful generated lookup matched a separate byte walk over
+**4,206 spans** in five inputs, including EOF. The standard run exercised
+eight variants and refused four damaged or unsupported ones before
+producing C. The last row adds two separately replayed variants.
+The harness fixes imports and layouts and obtains the line index
+from the CoD reader.
+The target code searches that index. It does not build the reader,
+check an application or implement a general managed representation.
+[Boundary and costs](../workloads/booter/README.md#measured-work)
+
+### Change a library on both sides
+
+In a disposable copy of [SourceStorage.cod](https://github.com/e-wrks/cod/blob/21a4e9ace4f6570659d1a9042f3f273f64911e77/bundled/pcl/SourceStorage.cod),
+put this overload before the comment starting `# Find the last`.
+
+```cod
+func source_position(lines:const SourceLines in S, line_index:UInt64, offset:ByteOffset)
+    -> { line:UInt64, byte_column:UInt64 } ∀[const owner S] {
+    { val line <-, val byte_column <- } := source_position(line_index, lines[line_index], offset)
+    return { line -> line, byte_column -> byte_column }
+}
+```
+
+In `locate_source_position` replace `source_position(low, lines[low], offset)`
+with `source_position(lines, low, offset)`. Both overloads take three arguments.
+The first input type distinguishes the table from its numeric index.
+
+1. Keep the translator’s CoD sources unchanged. Use the edited file's text as
+   `supplier` in [variants](https://github.com/e-wrks/cod/blob/21a4e9ace4f6570659d1a9042f3f273f64911e77/workloads/booter/lookup/check.py#L59-L82).
+   Add `yield "library", base, supplier` and
+   `yield "library-both", both, supplier` alongside the other cases.
+   The [driver](../workloads/booter/README.md) accepted both results.
+2. For the direct control, run the seed on `__main__.cod` in the staging
+   directory after `admitted` succeeds for `library`. Separately put
+   that supplier in the translator checkout and run the seed there on
+   `workloads/booter/lookup/__main__.cod`. Both rejected overlapping
+   inputs in `SourceStorage.cod` without emitting C. The reader itself
+   depends on pcl.
+
+### Change the translator itself
+
+Two checks show how seed work returns even when the compiler operation
+can move to CoD.
+
+* **A maintainer's edit.** In [Inputs.cod](https://github.com/e-wrks/cod/blob/21a4e9ace4f6570659d1a9042f3f273f64911e77/workloads/booter/lookup/Inputs.cod),
+  insert this helper just before `inputs` and replace
+  `describe(text, reached.revision)` with `describe_file(text, reached)`.
+
+  ```cod
+  proc describe_file(out:StringBuilder in D, file:const ReachedText in N)
+      -> void ∀[owner D, const owner N] {
+      describe(out, file.revision)
+  }
+  ```
+
+  Lean emitted C. Rename that helper and its call to `describe` and Lean
+  stops at 18:6. Independently, keep the distinct name and bind
+  `const ref body = file.revision` before `describe(out, body)`.
+  Lean stops at 35:27. These are the same two idioms as in the caller.
+* **An actual reader update.** Keep the lookup entry at 21a4e9ac and
+  use `compiler/Revision.cod` and `bundled/pcl/DiagnosticStorage.cod`
+  from [#846](https://github.com/e-wrks/cod/tree/734120b7cb98e90083b4522844974f02a6255354).
+  The seeds [6f15ed01](https://github.com/e-wrks/cod/tree/334596980f11e20fa31f0805488138d924447cca)
+  and [a8cb9331](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f)
+  (executable digest prefixes) emitted identical C (3,122,124 bytes).
+  Replace only `Revision.cod` with the [loop scope change](LeanSeed.md#keep-the-record-when-a-loop-binding-ends)
+  at 2a9d3e74. The earlier seed stopped at 88:17 without C. The newer
+  one emitted 3,122,194 bytes. This isolates translation of the shared
+  reader from subsequent changes to diagnostic storage.
+
+### Pin the translator dependencies independently
+
+This alternative worked for one upgrade. Start with a clean #846
+checkout, copy in `workloads/booter/` from 21a4e9ac and build the lookup
+entry using seed `6f15ed01` and the [driver's `build` function](https://github.com/e-wrks/cod/blob/21a4e9ace4f6570659d1a9042f3f273f64911e77/workloads/booter/lookup/check.py#L100-L110).
+Pass `sink=True` and the older checkout as `project`. Keep the
+**target** compiler and bundled tree at 21a4e9ac. Run both
+library variants above using that freshly built executable. Each matched
+all 4,206 spans, even with both caller edits. The older seed never had
+to translate the newer reader.
+
+Using the 21a4e9ac dependencies to build the translator instead stopped
+the same seed at [DiagnosticStorage.cod:60:17](https://github.com/e-wrks/cod/blob/21a4e9ace4f6570659d1a9042f3f273f64911e77/bundled/pcl/DiagnosticStorage.cod#L56-L66)
+before any target edit. The older reader could parse the new source,
+including that loop. The workload only emitted the lookup routines.
+A complete booter would have to translate the loop as well. This trial
+measures how a version pin isolates one change. It leaves the cost of
+the next reader upgrade unknown.
+
 ## Where Lean might stabilize
 
 **Lower bound for the route under study.** Follow the construction
@@ -121,10 +230,11 @@ of the booter itself, including its transitive library bodies. With
 the production reader this already reaches recursive module reads,
 isolated formation, pattern matching, owner parameters, borrowing,
 lexical allocation, symbol installations, supplied bodies and checked
-native I/O. The [billing smoke test](Bootstrap.md#lower-bound-for-a-translator-sharing-this-reader)
-shows that those mechanisms run. A useful translator must additionally
-implement symbol lookup, specialization, control flow, lifetime-aware
-preparation, representation and code emission in maintainable CoD.
+native I/O. Building the [lookup entry](../workloads/booter/README.md#measured-work)
+alone opened 53 compiler and 33 bundled files. Its own method table uses
+a linked list and selection on one nominal operand. A useful translator
+must also handle general symbol lookup, specialization, control flow,
+storage lifetimes, representation and code emission in idiomatic CoD.
 Lean needs the forms **used to implement** those operations. For example,
 a booter written with `dict` needs support for the actual dictionary bodies
 even if its first input never uses a dictionary. No minimal set is known.
@@ -140,9 +250,18 @@ forces another seed feature, the proposed stopping point failed. Freezing
 a fork of pcl would add the cost of keeping two grammars and recovery
 paths consistent. No restricted dialect is assumed.
 
+The most plausible saving is in operations a serial C emitter can
+implement without using them in its own code. It could emit calls for
+production worker launch, image publication or LLVM without starting a
+swarm, mapping a package cache or linking LLVM itself. Conversely, if
+both builders adopt the same generic tables, stored actions, graph
+transfers and native wrappers, their demands on Lean can converge.
+The [pinned reader](#pin-the-translator-dependencies-independently)
+separated two revisions. It gives no upper bound on future source forms.
+
 | Change to carry beyond direct coverage | Independent observation that could refute the proposed separation |
 | --- | --- |
-| Readonly overloads and a selected revision field in [source lookup](../compiler/SourcePosition.cod) | Check each endpoint of edited UTF-8, including LF and EOF. A hardwired choice could give the correct line on the wrong revision. Rebuild after changing the library search. |
+| Readonly overloads and a selected revision field in [source lookup](../compiler/SourcePosition.cod) | The [edited caller](#a-saved-translator-and-a-clean-rebuild) passed through EOF. Rebuilding with the shared overload failed. A future test with two live revisions could also detect a lookup in the wrong one. |
 | Change a checker from a linear list to a generic name table | Rehash while two aliases refer to one declaration. Distinct local definitions still conflict. Losing a missing-key result or choosing by spelling fails the change. Check whether the booter uses the same table. |
 | Add a checked exit while preparing an operation for native lowering | Force a second write to fail. Preserve both diagnostics, restore the previous installation, and block publication. The [live delivery caller](../workloads/delivery/README.md) supplies the expected behavior. Its direct success alone establishes no intermediate build. |
 | Evolve package storage and parallel processing | Reopen an old image after a refresh fails. Run two world interpretations concurrently without exchanging methods. A compiled but unreadable cache or a lost worker result fails the route. |
@@ -188,8 +307,36 @@ and the same commands on both sides.
   elapsed build time. Two compilers can agree because they share a bug.
   Keep an independent expected result for each edit.
 
-**Decision pending.** Evidence of one displaced operation is useful.
-It cannot establish a stable upper bound or a net saving. Compare the
-[standalone experiments](../workloads/booter/README.md), remaining
-assumptions and costs with the human maintainer before selecting a
-different build. The historical C++ bootstrap is outside either route.
+## Should we add a CoD booter?
+
+**Recommendation for human review — keep the direct Lean build for now.**
+Implement the [readonly overload and field binding](Bootstrap.md#open-caller-checks)
+in the seed. Both occur in a small translator's own maintenance path.
+Pinning dependencies let the older seed build this translator. We have
+no evidence yet that maintaining it saves work over repeated upgrades.
+
+| Option | Benefit | Cost or unresolved risk |
+| --- | --- | --- |
+| Keep the direct build | One trusted translation path. A shared improvement benefits the reader, checker and driver. | Changes to idiomatic compiler and library sources can continue to reach Lean. |
+| Add a booter sharing current libraries | Production-only changes can move into CoD, as both caller edits did. | Maintain another translator. The shared pcl overload broke its clean build. |
+| Version the booter and its dependencies separately | Rebuild the translator with known inputs even as production moves ahead. | Keep an older reader and libraries usable, teach the booter the newer forms, and verify compatibility at upgrades. The [older dependency build](#pin-the-translator-dependencies-independently) exercised one revision gap. |
+
+For scale, the [lookup workload](../workloads/booter/README.md#measured-work)
+added 803 CoD lines for translation and input, besides the sink, target
+caller and verification. One local rebuild of the translator took about
+6.4 seconds after Lean was built. Running the entire comparison took
+about 32 seconds. The direct client also acquires the sample. These
+timings cannot predict a speedup or price a complete extra translator.
+
+Evidence that would change the recommendation is a sustained saving
+on both sides of the build. For example, carry a generic name table
+through a real checker and a checked failure through native preparation.
+Change the compiler and a shared library, rebuild the booter from source
+on unchanged Lean, then rerun the commands and their failure cases.
+Compare the seed changes avoided with the cost of maintaining and
+verifying the extra translator across those edits. Neither finished
+command exists yet. How often an upgrade would reach Lean is unknown.
+
+The decision remains open. No additional build stage or permanent
+language subset has been adopted. The historical C++ bootstrap is
+outside both routes.

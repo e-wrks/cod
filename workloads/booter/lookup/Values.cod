@@ -1,0 +1,236 @@
+"""Translate pure operands. A call must select by the types of its actual inputs.
+Only the read-only record projections used by the location caller have a layout.
+"""
+default {}
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" { (==), (+), (-), (<), (*), (<=) }
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/Spelling.cod" named
+using "compiler/Syntax.cod" { Routine, Parameter, Expression, ExpressionKind, Operation, Argument }
+using "string/Builder.cod" StringBuilder
+using "./Methods.cod" { Method, Shape, formal, scalar, word }
+using "./Scope.cod" { Scope, Local, variable, number, find, function_name, select_method }
+
+proc literal(out:StringBuilder in D, text:const SourceBytes in N, expr:const Expression in N)
+    -> Shape ∀[owner D, const owner N] {
+    val n <- 0:UInt64
+    val digit <- 0:UInt64
+    for (i in expr.first .. expr.past) {
+        digit <- text[i]:UInt64
+        if (digit < 48 || 57 < digit || 999999 < n) return Unsupported:Shape
+        n <- n * 10 + (digit - 48)
+    }
+    out.append("UINT64_C(")
+    number(out, n)
+    out.append(")")
+    return Word:Shape
+}
+
+func member(out:StringBuilder in D, text:const SourceBytes in N, owner_type:Shape, name:ByteSpan)
+    -> Shape ∀[owner D, const owner N] {
+    if (owner_type == (Provider:Shape) && word(text, name, "revision")) {
+        out.append("->revision")
+        return Body:Shape
+    }
+    if (owner_type == (Body:Shape)) {
+        if (word(text, name, "source")) { out.append("->source"); return Bytes:Shape }
+        if (word(text, name, "lines")) { out.append("->lines"); return Lines:Shape }
+    }
+    if (owner_type == (Point:Shape)) {
+        if (word(text, name, "line")) { out.append("->line"); return Word:Shape }
+        if (word(text, name, "byte_column")) { out.append("->byte_column"); return Word:Shape }
+    }
+    if (word(text, name, "size")) {
+        if (owner_type == (Bytes:Shape)) { out.append("->size"); return Offset:Shape }
+        if (owner_type == (Lines:Shape)) { out.append("->size"); return Word:Shape }
+    }
+    return Unsupported:Shape
+}
+
+export func numeric(shape:Shape) -> bool {
+    return shape == (Word:Shape) || shape == (Offset:Shape) || shape == (Distance:Shape)
+}
+
+func write_operator(out:StringBuilder in D, text:const SourceBytes in N, op:const Operation in N)
+    -> bool ∀[owner D, const owner N] {
+    if (named(text, op.first, op.past, "<")) { out.append(" < "); return true }
+    if (named(text, op.first, op.past, "<=")) { out.append(" <= "); return true }
+    if (named(text, op.first, op.past, "+")) { out.append(" + "); return true }
+    if (named(text, op.first, op.past, "-")) { out.append(" - "); return true }
+    if (named(text, op.first, op.past, "/")) { out.append(" / "); return true }
+    return false
+}
+
+proc binary(out:StringBuilder in D, scope:const Scope in N, op:const Operation in N)
+    -> Shape ∀[owner D, const owner N] {
+    out.append("(")
+    val left <- expression(out, scope, op.left)
+    if (!numeric(left)) return Unsupported:Shape
+    val test <- named(scope.method.text, op.first, op.past, "<") || named(scope.method.text, op.first, op.past, "<=")
+    if (!write_operator(out, scope.method.text, op)) return Unsupported:Shape
+    val right <- expression(out, scope, op.right)
+    if (right != left) return Unsupported:Shape
+    out.append(")")
+    if (test) return Truth:Shape
+    return left
+}
+
+func plain(arg:const Argument in N) -> bool ∀[const owner N] {
+    case arg.mode of { null -> {}; _ -> { return false } }
+    case arg.ellipsis of { null -> {}; _ -> { return false } }
+    case arg.label of { null -> {}; _ -> { return false } }
+    return true
+}
+
+proc arguments(out:StringBuilder in D, scope:const Scope in N, method:const Method in N,
+    first:const Argument in N, initial:const StringBuilder in B)
+    -> Shape ∀[owner D, const owner N, const owner B] {
+    function_name(out, method)
+    out.append("(")
+    out.append(initial)
+    ptr parameter:const Parameter in N = method.routine.parameters
+    val input <- Unsupported:Shape
+    ptr actual:const Argument in N = first.next
+    while (true) {
+        case parameter of {
+            null -> { return Unsupported:Shape };
+            ref previous:const Parameter in N -> { parameter = previous.next }
+        }
+        case actual of {
+            null -> {
+                case parameter of { null -> {}; _ -> { return Unsupported:Shape } }
+                out.append(")")
+                return method.result
+            };
+            ref item:const Argument in N -> {
+                if (!plain(item)) return Unsupported:Shape
+                out.append(", ")
+                input <- expression(out, scope, item.value)
+                case parameter of {
+                    null -> { return Unsupported:Shape };
+                    ref arg:const Parameter in N -> {
+                        if (input == (Unsupported:Shape) || input != formal(method.text, arg)) return Unsupported:Shape
+                    }
+                }
+                actual = item.next
+            }
+        }
+    }
+    return Unsupported:Shape
+}
+
+proc invoke(out:StringBuilder in D, scope:const Scope in N, callee:const Expression in N,
+    first:const Argument in N) -> Shape ∀[owner D, const owner N] {
+    if (callee.kind != (Name:ExpressionKind) || !plain(first)) return Unsupported:Shape
+    const ref initial = make StringBuilder()
+    val input <- expression(initial, scope, first.value)
+    val name <- make ByteSpan { first <- callee.first; past <- callee.past }
+    case select_method(scope, name, input) of {
+        null -> { return Unsupported:Shape };
+        ref method:const Method in N -> { return arguments(out, scope, method, first, initial) }
+    }
+}
+
+proc pair(out:StringBuilder in D, scope:const Scope in N, first:const Argument in N)
+    -> Shape ∀[owner D, const owner N] {
+    out.append("(Coordinates){")
+    ptr cursor:const Argument in N = first
+    val line <- false
+    val column <- false
+    while (true) {
+        case cursor of {
+            null -> {
+                if (!line || !column) return Unsupported:Shape
+                out.append("}")
+                return Pair:Shape
+            };
+            ref item:const Argument in N -> {
+                case item.label of {
+                    null -> { return Unsupported:Shape };
+                    ref label:const ByteSpan in N -> {
+                        if (!line && word(scope.method.text, label, "line")) {
+                            out.append(".line = ")
+                            line <- true
+                        } else {
+                            if (column || !word(scope.method.text, label, "byte_column")) return Unsupported:Shape
+                            out.append(".byte_column = ")
+                            column <- true
+                        }
+                    }
+                }
+                if (expression(out, scope, item.value) != (Word:Shape)) return Unsupported:Shape
+                out.append(", ")
+                cursor = item.next
+            }
+        }
+    }
+    return Unsupported:Shape
+}
+
+proc postfix(out:StringBuilder in D, scope:const Scope in N, expr:const Expression in N,
+    base:const Expression in N) -> Shape ∀[owner D, const owner N] {
+    if (expr.kind == (Call:ExpressionKind)) {
+        case expr.clause of { null -> {}; _ -> { return Unsupported:Shape } }
+        case expr.literal of { null -> {}; _ -> { return Unsupported:Shape } }
+        case expr.arguments of {
+            null -> { return Unsupported:Shape };
+            ref arg:const Argument in N -> { return invoke(out, scope, base, arg) }
+        }
+    }
+    val shape <- expression(out, scope, base)
+    if (expr.kind == (Group:ExpressionKind)) return shape
+    if (expr.kind == (Brackets:ExpressionKind) && shape == (Lines:Shape)) {
+        case expr.arguments of {
+            null -> { return Unsupported:Shape };
+            ref index:const Argument in N -> {
+                case index.next of { null -> {}; _ -> { return Unsupported:Shape } }
+                if (!plain(index)) return Unsupported:Shape
+                out.append("->starts[")
+                if (expression(out, scope, index.value) != (Word:Shape)) return Unsupported:Shape
+                out.append("]")
+                return Offset:Shape
+            }
+        }
+    }
+    case expr.label of {
+        null -> {};
+        ref name:const ByteSpan in N -> {
+            if (expr.kind == (Field:ExpressionKind)) return member(out, scope.method.text, shape, name)
+            if (expr.kind == (Annotation:ExpressionKind) && name.past == expr.past && numeric(shape)) {
+                return scalar(scope.method.text, name)
+            }
+        }
+    }
+    return Unsupported:Shape
+}
+
+export proc expression(out:StringBuilder in D, scope:const Scope in N, expr:const Expression in N)
+    -> Shape ∀[owner D, const owner N] {
+    if (expr.kind == (Integer:ExpressionKind)) return literal(out, scope.method.text, expr)
+    if (expr.kind == (Name:ExpressionKind)) {
+        val site <- make ByteSpan { first <- expr.first; past <- expr.past }
+        case find(scope, site) of {
+            null -> { return Unsupported:Shape };
+            ref local:const Local in N -> {
+                variable(out, local.name)
+                return local.shape
+            }
+        }
+    }
+    if (expr.kind == (Binary:ExpressionKind)) {
+        case expr.operation of {
+            null -> { return Unsupported:Shape };
+            ref op:const Operation in N -> { return binary(out, scope, op) }
+        }
+    }
+    if (expr.kind == (NamedReturn:ExpressionKind)) {
+        case expr.arguments of {
+            null -> { return Unsupported:Shape };
+            ref first:const Argument in N -> { return pair(out, scope, first) }
+        }
+    }
+    case expr.child of {
+        null -> { return Unsupported:Shape };
+        ref base:const Expression in N -> { return postfix(out, scope, expr, base) }
+    }
+}

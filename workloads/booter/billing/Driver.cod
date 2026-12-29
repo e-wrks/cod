@@ -5,7 +5,7 @@ using "compiler" { SyntaxTree, new_tree, read_project }
 using "string/Builder.cod" StringBuilder
 using "./Select.cod" select_program
 using "./Rate.cod" Print
-using "./Sink.cod" send
+using "workloads/booter/Sink.cod" send
 using "./Prepare.cod" { Schedule, Step, prepare_print }
 using "./Emit.cod" emit_print
 

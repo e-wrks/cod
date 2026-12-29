@@ -1,0 +1,105 @@
+"""Use declaration offsets for C locals within one method.
+A saved local for a reference carries the same readonly view as its initializer.
+"""
+default {}
+using "bytes" { ByteOffset, ByteLength, (+), byte_distance }
+using "cod/operators" (==)
+using "pcl" { ByteSpan, SourceBytes }
+using "compiler/Spelling.cod" same_word
+using "compiler/Syntax.cod" Routine
+using "string/Builder.cod" StringBuilder
+using "string/Output.cod" { UInt64, var @sout }
+using "./Methods.cod" { Methods, Method, MethodNumber, Shape }
+
+export data Local { name:ByteSpan, shape:Shape, ptr next:const Local }
+export data Scope { const ref methods:const Methods, const ref method:const Method, ptr bindings:const Local }
+
+export func find(scope:const Scope in N, name:ByteSpan) -> ptr const Local in N ∀[const owner N] {
+    ptr cursor:const Local in N = scope.bindings
+    while (true) {
+        case cursor of {
+            null -> { return null in N };
+            ref local:const Local in N -> {
+                if (same_word(scope.method.text, name.first, name.past, local.name.first, local.name.past)) return local
+                cursor = local.next
+            }
+        }
+    }
+    return null in N
+}
+
+export proc number(out:StringBuilder in D, n:UInt64) -> void ∀[owner D] {
+    effect @sout = out
+    n.emitStr()
+}
+
+export proc variable(out:StringBuilder in D, name:ByteSpan) -> void ∀[owner D] {
+    out.append("v")
+    number(out, name.first:UInt64)
+}
+
+export proc function_name(out:StringBuilder in D, method:const Method in N)
+    -> void ∀[owner D, const owner N] {
+    if (method.input == (Provider:Shape)) { out.append("lookup") }
+    else {
+        out.append("f")
+        number(out, method.number:UInt64)
+    }
+}
+
+export func write_type(out:StringBuilder in D, shape:Shape) -> bool ∀[owner D] {
+    case shape of {
+        Unsupported -> { return false };
+        UnitResult -> { out.append("void ") };
+        Pair -> { out.append("Coordinates ") };
+        Point -> { out.append("Point *") };
+        Provider -> { out.append("const Provider *") };
+        Body -> { out.append("const Revision *") };
+        Bytes -> { out.append("const Bytes *") };
+        Lines -> { out.append("const Lines *") };
+        Truth -> { out.append("bool ") };
+        _ -> { out.append("uint64_t ") }
+    }
+    return true
+}
+
+export proc bind(out:StringBuilder in D, scope:Scope in N, name:ByteSpan, shape:Shape)
+    -> bool ∀[owner D, owner N] {
+    case find(scope, name) of { null -> {}; _ -> { return false } }
+    if (!write_type(out, shape)) return false
+    variable(out, name)
+    scope.bindings = make Local in N { name <- name; shape <- shape; next = scope.bindings }
+    return true
+}
+
+func matches(text:const SourceBytes in N, name:ByteSpan, method:const Method in N)
+    -> bool ∀[const owner N] {
+    val other <- method.routine.name
+    val count <- byte_distance(name.first, name.past)
+    if (count != byte_distance(other.first, other.past)) return false
+    for (i in 0:ByteLength .. count) {
+        if (text[name.first + i] != method.text[other.first + i]) return false
+    }
+    return true
+}
+
+# The two locating methods differ in the nominal type of their first input.
+# Reject two viable heads. Remaining parameters must match the chosen head.
+export func select_method(scope:const Scope in N, name:ByteSpan, input:Shape)
+    -> ptr const Method in N ∀[const owner N] {
+    ptr choice:const Method in N = null
+    ptr cursor:const Method in N = scope.methods.first
+    while (true) {
+        case cursor of {
+            null -> { return choice };
+            ref method:const Method in N -> {
+                if (method.input == input && matches(scope.method.text, name, method)) {
+                    case choice of { null -> {}; _ -> { return null in N } }
+                    choice = method
+                }
+                cursor = method.next
+            }
+        }
+    }
+    return null in N
+}

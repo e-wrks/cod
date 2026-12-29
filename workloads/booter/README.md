@@ -1,143 +1,169 @@
-# Change the billing compiler on the same Lean seed
+# How much compiler work can move past a fixed Lean seed?
 
-The [billing entry](../../design/Building.md#one-compiler-two-entries)
-selects `rate` and prints its result. Change the precedence exported by
-[Math.cod](../projects/graph/low/Math.cod). The same rate expression must
-then give a different answer. Now teach the compiler about a discount
-and repeat both readings.
+[Assessment of all 19 specification areas](../../design/BooterAssessment.md) · [Current bootstrap](../../design/Bootstrap.md) · [Billing smoke test](billing/README.md)
 
-This is an assessment of the [bootstrap work](../../design/Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter).
-It adds no bootstrap stage. Neither production command exists yet.
+The [lookup trial](lookup/Location.cod) changes the compiler's caller and
+a library dependency after building the experimental translator. Compare
+that with passing the same inputs straight to the seed. Neither route
+here builds a finished command or changes the bootstrap decision.
 
-## Run both versions
-
-From a clean checkout with the [build tools](../README.md#run-the-first-caller),
-run the [workload](check.sh) on a POSIX host.
+From the repository root with the [build tools](../README.md#run-the-first-caller)
+and a POSIX host, run the following.
 
 ```sh
 lake build
-workloads/booter/check.sh
+python3 workloads/booter/lookup/check.py .lake/build/bin/cod-lean --direct
+workloads/booter/check.sh .lake/build/bin/cod-lean
 ```
 
-Success prints one verification line. The script uses a temporary directory,
-builds the CoD driver with the seed and a C11 compiler, and runs the driver
-on each edit. For a success it compiles the emitted C and compares the
-program's output byte for byte, including the newline. For a refusal it
-requires the expected nonzero status and an empty C file. It never runs a
-previous executable after a refusal.
+The [driver](lookup/check.py) prepares a fresh private tree and builds
+the CoD translator once. It accepts only the prescribed edits to
+`trial/Location.cod` and `bundled/pcl/SourceStorage.cod` over the checkout's
+trusted sources. Run the driver, since the binary alone assumes those
+interfaces and imports. The optional `--direct` builds separate controls.
+The second command above preserves the billing comparison.
 
-To compare the [first version](https://github.com/e-wrks/cod/tree/9049ba12cfd0eb20bcb3ff851c16e66812482f7c)
-and [the discount edit](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74)
-with the same seed, use a checkout containing both commits. After the build
-above, run the following from the repository root.
+## Compare the same caller
 
-```sh
-(
-    set -eu
-    seed="$PWD/.lake/build/bin/cod-lean"
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-    for revision in 9049ba12 ccfcddbc; do
-        mkdir "$work/$revision"
-        git archive -o "$work/source.tar" "$revision"
-        tar xf "$work/source.tar" -C "$work/$revision"
-        (cd "$work/$revision" && workloads/booter/check.sh "$seed")
-    done
-)
-```
+A diagnostic refers to a spelling in a provider's revision. Starting
+with that `ReachedText`, locate both ends using the retained bytes and
+line starts. Day-to-day changes to this caller should still let us
+rebuild the compiler. These two changes draw on the [open compiler
+checks](../../design/Bootstrap.md#open-caller-checks).
 
-## Follow the selected rate
+1. Introduce `const ref body = provider.revision` and pass `body` onward.
+   The new binding borrows the existing revision under [CoD v0.11.0
+   Storage § Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement).
+2. Name both operations `locate`. Select the five-input overload on the
+   actual readonly `Revision` or `ReachedText` under [Calls § Overload
+   resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution).
+   Swap their declaration order. A first-match shortcut can recurse
+   into the provider method or pass the wrong reference.
 
-The script installs the same entry for every run. The imported billing
-module selects `(⊗)` from `./Math.cod` and `(+)` from `cod/operators`.
-The discount version can also select `(-)` alongside `(+)`.
+Both routes receive the same [caller](lookup/Location.cod) in
+`trial/Location.cod`, with the same imports and parameter types.
+The [direct client](lookup/Direct.cod) reads an 18-byte sample, visits
+each byte and EOF, and checks both positions. The first line contains
+界 and ends with CRLF. The final LF leaves an empty third line.
+The client's own byte walk expects line starts at 0, 7 and 18.
 
-```cod
-export func rate() -> UInt64 {
-    return 3:UInt64 ⊗ 4:UInt64 + 10:UInt64 - 2:UInt64
-}
-```
+For the dependency edit, extract the existing binary search into
+`line_index(lines:const SourceLines in S, offset:ByteOffset) -> UInt64`
+in [pcl](../../bundled/pcl/SourceStorage.cod). This keeps the
+zero-based index distinct from the byte offset and makes the search
+available without constructing a position. Both translations can
+handle this edit on its own. As a sensitivity check, change the
+column calculation from distance plus one to distance plus two in
+that same library. The check expects every column, including EOF, to
+move one byte. This deliberate perturbation would fail normal lookup.
 
-| Math rank | Without discount | With discount of 2 | With discount of 15 |
-| --- | --- | --- | --- |
-| 1450 | 3 × (4 + 10) = 42 | 3 × (4 + 10 − 2) = 36 | 14 − 15 would underflow, so preparation refuses |
-| 1550 | (3 × 4) + 10 = 22 | (3 × 4) + 10 − 2 = 20 | (3 × 4) + 10 − 15 = 7 |
+## What the fixed translator does
 
-[CoD v0.11.0 Modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-user-defined-infix-operators)
-places fixity on the selected family. The explicit literal types follow
-[Source § Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#numeric-inference-and-text-literals).
+Lean builds the [entry](lookup/__main__.cod) and its dependencies **before**
+the test creates the target project. The resulting program has two uses.
 
-1. [Driver](Driver.cod) calls the shared [project reader](../../compiler/__modu__.cod)
-   with the supplied root, `__main__.cod` and `bundled`. It requires a clean
-   project. [Select](Select.cod) follows each project request to the reached
-   revision and checks the catalog role for arithmetic. The provider may
-   implement `⊗` by `x * y` or by `x + y` with its corresponding import.
-   Changing that body and import while retaining the glyph gives 17 before
-   the discount.
-2. [Check](Check.cod) sees the actual parameter, operand and return sites.
-   It admits two plain UInt64 formals used in order. It consumes the
-   reader's binary operations without reading ranks or choosing a provider.
-   It inlines this one pure operation into the closed [UInt64 expression](Rate.cod).
-   The print root owns the connection to the value to print.
-3. [Prepare](Prepare.cod) schedules dependencies before uses. A `Local`
-   names a temporary and cannot be confused with the UInt64 held in it.
-   Literals have one or two decimal digits. Each intermediate must be
-   between 0 and 9999, so even the product of two admitted operands fits
-   UInt64. Subtraction checks the order before computing a difference.
-4. [Emit](Emit.cod) emits literal leaves, scheduled computations and the
-   print of the selected temporary. It never substitutes the prepared
-   result for the computation. A private [byte sink](Sink.cod) hands
-   the completed C unit to [stdout](Sink.c). The shell supplies files,
-   compilation and observations. All program operations come from CoD.
+- With a root it reads `trial/Location.cod` through [read_project](../../compiler/Project.cod).
+  [Methods](lookup/Methods.cod) collects ordinary callable bodies in
+  the fixed project and installed roles. [Scope](lookup/Scope.cod) looks
+  up local bindings by spelling and gives each declaration a C name
+  from its byte offset. [Values](lookup/Values.cod) determines the first
+  operand's nominal type before choosing a method and checks the rest of
+  its arguments against that declaration. [Bodies](lookup/Bodies.cod)
+  writes declarations then definitions, including both assignments to the
+  caller's position. The [sink](Sink.cod) sends the unit only after success.
+- With a root and sample filename, [Inputs](lookup/Inputs.cod) separately
+  reads the sample and sends its byte size and the complete retained line
+  index. The generated functions accept new data without recompilation.
+  The [C boundary](lookup/Boundary.h) projects just these fields and the
+  links between them. The [visitor](lookup/Visit.c) supplies inputs,
+  iterates spans and prints four results. It has no line splitter or
+  search. The independent Python oracle counts LF and bytes directly in
+  the original input and compares every printed endpoint.
 
-This caller assumes the prepared declaration and import shapes and the
-repository's installed operators. It has one candidate for each selection.
-It excludes extra executable statements, local type declarations, changed
-parameter modes, a repeated operand, applied annotations and a second print.
-It does not establish general name resolution, overload selection, effects,
-runtime arithmetic policy, diagnostic delivery or a production IR.
-Status 1 is a failed read, 2 an unsupported shape or type, 3 a rejected
-intermediate and 74 a checked I/O failure. On an output failure even a
-partial C file must be discarded.
+The two caller bodies reach [locate_span](../../compiler/SourcePosition.cod),
+`locate_source_position`, `source_position` and
+[byte_distance](../../bundled/bytes/Storage.cod). The generated C
+includes the actual comparisons, loop, typed calls, named pair and field
+writes from these six or seven definitions. No residual Lean translation
+takes place. The smoke test has its own [selected rate](billing/README.md#follow-the-selected-rate)
+and [compiler edit](billing/README.md#what-changed).
 
-## What changed
+### Assumptions and refusals
 
-The same Lean seed translated all 43 workload entries at each revision. The
-billing driver alone opened 53 compiler files, 33 bundled files and
-eight workload sources. Its entry and seven neighboring CoD modules
-bring the [frontend](../README.md#verify-a-committed-frontend-change)
-to 168 direct reads. [Independent acceptance](../positions/check.sh)
-compares generated C for 42 checked-in entries and the assembled
-dependency initializer. A separate run covers the argument-order entry.
+The trusted inputs are the checkout's compiler, bundled files, caller and
+[listed edits](lookup/check.py). In the private tree the driver checks file
+membership and fixed file contents and permits only the prepared caller
+and supplier texts. This excludes another provider, changed imports and
+unrelated local definitions. An arbitrary edited checkout or a raw
+invocation of the translator outside this harness has no such guarantee.
 
-The compiler edit added 58 lines and removed 20 across five CoD files.
-The selection and checks account for 51 additions. Preparation gained a
-range check and the backend gained one arithmetic case. The driver, native
-sink, production reader, libraries and Lean stayed fixed. The observer
-changed by 34 additions and three removals. In separate runs both versions
-processed 16 discount edits across the two ranks. The first refused all
-16 before preparation. The second ran 12 and refused four underflows.
+Assume the declared owners, visibility, named array layouts, builtins
+and arithmetic domains of these sources. The small table suffices because
+every call in the fixed graph has one eligible definition by spelling and
+first input type. Remaining arguments can invalidate it. Methods do not
+need a choice between two different applicable requirements. An indexed
+read consumes a valid line index. The location code neither grows storage
+nor retains an address across movement. The transient C pointers belong
+to this single immutable input and its stack outputs. This says nothing
+about a general managed layout or production ABI.
 
-| One local measurement | 9049ba12 | ccfcddbc |
-| --- | ---: | ---: |
-| Seed translation, process CPU time | 485 ms | 504 ms |
-| C for the driver, bytes | 3,068,060 | 3,075,445 |
-| Build driver with GCC 14.2 at -O1, process CPU time | 16.32 s | 15.85 s |
-| Read project through C output, median process CPU time | 1.08 ms | 1.08 ms |
+A failed read returns 1, unsupported formation 2, a refused header 3
+and a refused body 4. The driver requires empty output for tested
+refusals. A checked I/O failure returns 74 and any partial output must be
+discarded. General application checking, diagnostics, full module-world
+composition, other storage, overflow and unwinding remain outside the
+experiment. Rebuilding the translator itself still requires the seed to
+handle every operation used by its reader and dependencies.
 
-The last row uses 20 fresh driver processes per revision on the same
-undiscounted inputs, ten for each rank. It includes startup, file reads
-and output, excluding compilation and execution of the resulting rate
-program. The build rows are single observations with the verified Lean
-4.37.1 seed (executable digest prefix `f57f599c`). The two archived checks together
-used 33 seconds of elapsed time on that host. These figures describe
-the work exercised here. They cannot predict the cost of either complete
-production command.
+## Measured work
 
-For a different compiler edit, in a disposable copy of ccfcddbc rename
-both occurrences of `invokes_rate` in [Check.cod](Check.cod) to
-`prints_rate`. The two visitors then differ by their second readonly input,
-`Argument` or `Statement`. The production reader accepted Check, Driver and
-the entry as separate roots. The same seed stopped at Check.cod:23:6 on
-overlapping inputs without emitting C. The current [family check](../../Seed/Form.lean)
-does not distinguish this pair. This remains an [open caller check](../../design/Bootstrap.md#open-caller-checks).
+Measured at [21a4e9ac](https://github.com/e-wrks/cod/tree/21a4e9ace4f6570659d1a9042f3f273f64911e77)
+using the matching Lean 4.37.1 seed (input digest prefix `040117b1`,
+executable SHA-256 prefix `a8cb9331`), GCC 14.2 and Python 3.13 on Linux.
+Each generated executable visited **4,206 spans** including EOF across
+five samples. The other four samples were an empty file, blank lines and
+an unterminated comment line, a UTF-8 comment with CRLF, and the actual
+[compiler source](../../compiler/SourcePosition.cod).
+
+| Source change | Direct control | Standalone result |
+| --- | --- | --- |
+| Original | 3 lines | 1,765 C bytes, all positions matched |
+| Loan | No C at 16:31 on `revision` | 1,794 bytes, matched |
+| Overloads | No C at 7:6 on `locate` | 1,765 bytes, matched |
+| Both | Same 7:6 refusal | 1,794 bytes, matched in either order |
+| Extract search | 3 lines | 1,908 bytes, matched |
+| Both and extract | Same 7:6 refusal | 1,937 bytes, matched |
+| Also shift columns | Untested directly | 1,937 bytes, all columns shifted |
+| Delete the initializer, borrow `provider.path`, swap an offset for an output record, or add an unsupported defer | Untested directly | Status 1 for deletion and 4 for the other three, zero C bytes |
+
+A successful `openat` trace of the seed translating the lookup entry
+found eight workload sources, 53 compiler and 33 bundled sources
+including 24 pcl files. The already-built translator reading the combined
+edit opened the caller, 50 compiler and 29 bundled sources including
+24 pcl files. These are distinct paths, not counts of emitted bodies.
+The original sources of the reader and line library are themselves
+among Lean's inputs. The edited ones are supplied later in a separate
+tree. Keeping the translator fixed for this experiment leaves open how
+frequently that shared code would have to change.
+
+The seven new translator and input modules took 803 CoD lines including
+comments and spacing, besides the shared sink. Another 61 CoD lines
+cover the caller and direct control, 41 C lines the boundary and visitor,
+and 214 Python lines the driver. Maintaining the intermediate route
+requires updating the admitted shapes and checking both boundaries
+when representation or interfaces change. For example the record
+views here expose only six fields across four readonly types.
+
+One timed rebuild took 0.48 s to produce 3,128,089 bytes of translator
+C and 5.89 s to compile at `-O0`. Three original and three combined
+translations took 0.908–0.952 s each with peak RSS 18,280–18,376 KiB
+per process (`wait4`). GCC took 0.056–0.065 s per generated unit with
+the visitor at `-O2`. The complete `--direct` comparison took 32.08 s
+including control builds. These are local observations. The direct
+client also builds the project reader and acquires its own sample, so
+its size and runtime do not measure equivalent work.
+
+For the [independent run](../positions/check.sh), each clean seed builds
+and runs the translator without the extra direct controls. The two
+translator C units must match. The [frontend](../verify.py) includes
+both nested entries and their neighboring CoD sources.

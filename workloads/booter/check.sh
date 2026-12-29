@@ -5,7 +5,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 seed=${1:-.lake/build/bin/cod-lean}
 unit=${2:-$work/driver.c}
-"$seed" . workloads/booter/__main__.cod >"$unit"
+"$seed" . workloads/booter/billing/__main__.cod >"$unit"
 cc=${CC:-cc}
 "$cc" -std=c11 -Wall -Wextra -Werror -O1 -D_POSIX_C_SOURCE=200809L \
     -include "$unit" -include bundled/os/file/InputPosix.c workloads/booter/Sink.c -o "$work/driver"
