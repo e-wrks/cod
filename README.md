@@ -2,12 +2,7 @@
 
 ## Needs human decision
 
-**[Editor navigation after a dependency edit · #829](https://github.com/e-wrks/cod/issues/829)**
-
-After an operator precedence change in `Math.cod`, the editor must still show
-`2 ⊗ (3 + 4)` (14) in the earlier read and `(2 ⊗ 3) + 4` (10) in the new one.
-Should we keep each dependency’s full syntax tree and measure the cost first,
-or compact each tree before retaining it? [Recommendation and trade-offs](https://github.com/e-wrks/cod/issues/829#issuecomment-8179252150).
+None pending.
 
 ## Milestones
 
@@ -21,6 +16,6 @@ or compact each tree before retaining it? [Recommendation and trade-offs](https:
 
 ## Current work
 
-- **Delivered** — The seed [restores a borrowed session](design/LeanSeed.md#borrow-one-installed-handle-across-diagnostic-writes) after a nested call succeeds or fails. In a private trial the host could still write to stderr afterward.
-- **In progress** — Choose the file provider for [diagnostic delivery](design/Diagnostics.md#delivery). A partial write or failed final flush must stop delivery without a retry and return status 74 through cleanup.
-- **Next** — Connect both commands to the same reader and delivery path. Keep both findings available to tools if writing the second fails.
+- **Delivered in [#833](https://github.com/e-wrks/cod/pull/833)** — The seed [restores a borrowed session](design/LeanSeed.md#borrow-one-installed-handle-across-diagnostic-writes) after a nested call succeeds or fails. In a private trial the host could still write to stderr afterward.
+- **In progress** — Implement [full syntax snapshots for editor navigation](https://github.com/e-wrks/cod/issues/829#issuecomment-8179792480). A fresh read after editing `Math.cod` should show 10 while the earlier read still shows 14.
+- **Next** — Check navigation after a failed dependency, repair and release of either read. [Diagnostic delivery](design/Diagnostics.md#delivery) still needs a file provider and command integration.
