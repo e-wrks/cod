@@ -6784,6 +6784,14 @@ it can still start a separate indexed write.
 
 Compare the following sites in [Placements.cod](types/Placements.cod).
 
+* In `place`, `where(placed)` follows a labelled clause. The call
+  `where(next)` follows the positional `where [N]` on `outer(placed)`.
+  Both start a separate statement. Under CoD v0.11.0
+  [Source § Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+  both readings survive a horizontal join. The word must not continue
+  the expression. In `outer() where [N] and(y) <- 1` the reader keeps
+  `where[N] and(y)` together as a provisional destination. The example
+  makes no claim that the result can be written.
 * In `place`, `if[i] <- first` writes to an indexed destination.
   The next `if (ok) {}` ends at its own closing brace. The following
   `else[i] = placed` is a separate assignment. Neither branch word
@@ -6868,9 +6876,9 @@ Outside a single expression the positional clause before `()` can
 still stop the read at the first `where`.
 The reader uses the same following `where [`
 in groups, at module level, in a CodeBlock and after standalone `behave`.
-A separate `where(x)` after a positional clause can still stop the
-read at the first `where`, and `where[i]()` at the second. An explicit
-semicolon after the clause separates either call.
+A separate `where(x)` can follow a written positional clause.
+An indexed call `where[i]()` can still stop the read at the second
+`where`. An explicit semicolon after the clause separates that call.
 
 The same project keeps `where [Item]` on `prepare(items)` before
 the semicolon. The next statement writes through the independent

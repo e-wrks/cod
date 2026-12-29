@@ -10,6 +10,8 @@ proc place() -> void {
     const ref placed = outer(inner() where [here -> W, S -> T,]) where # named actual
         [N -> D]
     where(placed)
+    const ref next = outer(placed) where [N]
+    where(next)
     where[i] <- first
     if[i] <- first
     if (ok) {} else[i] = placed

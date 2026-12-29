@@ -591,14 +591,17 @@ func single_value(edge:Edge) -> bool {
         edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
 }
 
-# After the first clause the next where [ may be a second clause
-# on that call or the start of an independent indexed write.
-proc clause_follower(site:Edge, source:const SourceBytes in I, next:Lexeme in L)
+# A separate name and ( can start a call after a written clause.
+# Keep word operators such as and (enabled) in the expression.
+proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (clause_end(site, source, next)) return true
-    if (spells(source, next, "where")) {
+    if (identifier(source, next)) {
+        if (continues(source, next, site)) return false
+        # A second where [ can also begin an independent indexed write.
+        val clause <- spells(source, next, "where")
         scan(source, next.past, source.size, next)
-        return spells(source, next, "[")
+        return (clause && spells(source, next, "[")) || (written && spells(source, next, "("))
     }
     # A plain (x) can extend an indexed destination. (x) => cannot.
     return literal_head(source, next, false)
@@ -620,7 +623,7 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
         scan(source, next.past, source.size, next)
         val site <- if (standalone_behave || edge == (Destination:Edge)) { host } else { edge }
         return (!standalone_behave && case_head(source, next)) ||
-            (written && (spells(source, next, "{") || clause_follower(site, source, next)))
+            (written && (spells(source, next, "{") || clause_follower(site, written, source, next)))
     }
     val payload <- edge == (TailValue:Edge) || edge == (Source:Edge)
     if (!payload && edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
@@ -634,7 +637,7 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
     # An indexed forall[i] can still be a separate final value.
     val tail <- payload || edge == (TailItem:Edge)
     if (tail && !written) return false
-    return clause_follower(edge, source, next)
+    return clause_follower(edge, written, source, next)
 }
 
 # The bracket contents may instead start an indexed destination.
