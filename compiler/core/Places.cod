@@ -1,11 +1,11 @@
-"""Assign positions in one emission. Keys are the selected objects.
+"""Assign positions in one execution or emission. Keys are the selected objects.
 Only this scratch table links a graph object to a position.
 """
 default {}
 
-using "cod/operators" (+)
+using "cod/operators" { (+), (==) }
 using "./Values.cod" { ValueNumber, ValueNumbers }
-using "./Prepared.cod" { Method, Block, Value }
+using "./Prepared.cod" { Method, Block, Value, Formal, Operand, InputIndex, Instruction, Shape }
 
 export type FunctionNumber =: UInt64
 export type BlockNumber =: UInt64
@@ -103,4 +103,34 @@ export func value_number(p:const Places in G, key:const Value in G)
         }
     }
     return 0:ValueNumber
+}
+
+export func input_number(p:const Places in G, op:const Instruction in G, position:InputIndex)
+    -> ValueNumber ∀[const owner G] {
+    ptr cursor:const Operand in G = op.inputs
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:ValueNumber }
+            ref arg:const Operand in G -> {
+                if (arg.position == position) return value_number(p, arg.source)
+                cursor = arg.next
+            }
+        }
+    }
+    return 0:ValueNumber
+}
+
+# Both consumers follow the actual formal link. A slot with an equal
+# representation in another method is not the required formal.
+export func argument_number(p:const Places in G, arg:const Operand in G, target:const Formal in G)
+    -> ValueNumber ∀[const owner G] {
+    case arg.formal of {
+        null -> { assert false }
+        ref link:const Formal in G -> {
+            assert link is target
+            assert arg.position == target.position
+            assert arg.source.shape == target.value.shape
+        }
+    }
+    return value_number(p, arg.source)
 }

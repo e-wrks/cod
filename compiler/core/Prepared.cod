@@ -9,7 +9,7 @@ export type FieldIndex =: UInt64
 # Each readonly loan formal introduces its own owner for this invocation.
 # The caller retains the backing through the synchronous call.
 export enum Shape:UInt8 {
-    SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex
+    SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot
 }
 
 export data Value { shape:Shape }
