@@ -7,7 +7,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Spelling.cod" { named, same_word }
 using "compiler/Syntax.cod" { Expression, ExpressionKind, Operation, Argument }
 using "compiler/core" { Method, Shape, Opcode, Value, Formal, Arguments, InputIndex,
-    Sequence, argument, invoke, one, binary, rebrand }
+    Sequence, argument, invoke, zero, one, binary, unary }
 using "workloads/booter/lookup/Methods.cod" { word }
 
 export data Binding { name:ByteSpan, const ref value:const Value, ptr next:const Binding }
@@ -83,7 +83,15 @@ func combine(code:Sequence in N, text:const SourceBytes in N, op:const Operation
     if (a.shape == (Unsigned:Shape) && named(text, op.first, op.past, "+")) {
         return binary(code, Sum:Opcode, a, b, Unsigned:Shape)
     }
+    if (a.shape == (Unsigned:Shape)) {
+        if (named(text, op.first, op.past, "-")) return binary(code, Distance:Opcode, b, a, Unsigned:Shape)
+        if (named(text, op.first, op.past, "/") && named(text, op.right.first, op.right.past, "2")) {
+            return binary(code, Divide:Opcode, a, b, Unsigned:Shape)
+        }
+        if (named(text, op.first, op.past, "<")) return binary(code, Below:Opcode, a, b, Truth:Shape)
+    }
     if (a.shape != (Offset:Shape)) return null in N
+    if (named(text, op.first, op.past, "<")) return binary(code, Below:Opcode, a, b, Truth:Shape)
     if (named(text, op.first, op.past, "<=")) return binary(code, AtMost:Opcode, a, b, Truth:Shape)
     # Distance receives start and limit. Both values have already been evaluated.
     if (named(text, op.first, op.past, "-")) return binary(code, Distance:Opcode, b, a, Offset:Shape)
@@ -110,17 +118,28 @@ func postfix(code:Sequence in N, frame:const Frame in N, expr:const Expression i
         null -> { return null in N }
         ref source:const Value in N -> {
             if (expr.kind == (Group:ExpressionKind)) return source
+            if (expr.kind == (Field:ExpressionKind)) {
+                case expr.label of {
+                    null -> { return null in N }
+                    ref field:const ByteSpan in N -> {
+                        if (!word(frame.text, field, "size")) return null in N
+                        if (source.shape == (SourceLoan:Shape)) return unary(code, Count:Opcode, source, Offset:Shape)
+                        if (source.shape == (LineLoan:Shape)) return unary(code, Count:Opcode, source, Unsigned:Shape)
+                    }
+                }
+            }
             if (expr.kind == (Annotation:ExpressionKind)) {
                 case expr.label of {
                     null -> { return null in N }
                     ref name:const ByteSpan in N -> {
                         if (expr.past != name.past) return null in N
+                        if (word(frame.text, name, "UInt64") && source.shape == (Unsigned:Shape)) return source
                         if (word(frame.text, name, "UInt64") &&
                             (source.shape == (Offset:Shape) || source.shape == (Length:Shape))) {
-                            return rebrand(code, source, Unsigned:Shape)
+                            return unary(code, Rebrand:Opcode, source, Unsigned:Shape)
                         }
                         if (word(frame.text, name, "ByteLength") && source.shape == (Unsigned:Shape)) {
-                            return rebrand(code, source, Length:Shape)
+                            return unary(code, Rebrand:Opcode, source, Length:Shape)
                         }
                     }
                 }
@@ -152,9 +171,16 @@ export func expression(code:Sequence in N, frame:const Frame in N, expr:const Ex
     case expr.kind of {
         Name -> {
             val name <- make ByteSpan { first <- expr.first; past <- expr.past }
-            return resolve(frame, name)
+            case resolve(frame, name) of {
+                null -> { return null in N }
+                ref value:const Value in N -> {
+                    if (value.shape == (LocalIndex:Shape)) return unary(code, Load:Opcode, value, Unsigned:Shape)
+                    return value
+                }
+            }
         }
         Integer -> {
+            if (named(frame.text, expr.first, expr.past, "0")) return zero(code)
             if (named(frame.text, expr.first, expr.past, "1")) return one(code)
             if (named(frame.text, expr.first, expr.past, "2")) {
                 const ref unit = one(code)

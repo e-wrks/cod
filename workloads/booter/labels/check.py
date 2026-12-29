@@ -138,6 +138,7 @@ def downstream(project, host, seed):
             with open("/dev/full", "wb") as sink:
                 if run(command, cwd=project, stdout=sink).returncode != 74:
                     raise SystemExit("failed output must disqualify the unit")
+    return fixtures
 
 
 def main():

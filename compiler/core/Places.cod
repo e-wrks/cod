@@ -22,12 +22,12 @@ data ValueEntry {
 
 export data Places {
     ptr functions:const FunctionEntry, ptr blocks:const BlockEntry, ptr values:const ValueEntry,
-    const ref numbers:ValueNumbers,
+    const ref numbers:ValueNumbers, next_block:BlockNumber,
 }
 
 export func new_places() -> ref Places in G ∀[owner G] {
     const ref numbers = make ValueNumbers in G { next <- 0:ValueNumber }
-    return make Places in G { functions = null; blocks = null; values = null; numbers = numbers }
+    return make Places in G { functions = null; blocks = null; values = null; numbers = numbers; next_block <- 0:BlockNumber }
 }
 
 export func add_function(p:Places in G, key:const Method in G)
@@ -41,13 +41,17 @@ export func add_function(p:Places in G, key:const Method in G)
     return index
 }
 
+# A checked operation can split one prepared block into several machine
+# blocks. Only the prepared entry needs a reverse lookup by identity.
+export func reserve_block(p:Places in G) -> BlockNumber ∀[owner G] {
+    val index <- p.next_block
+    p.next_block <- (index:UInt64 + 1):BlockNumber
+    return index
+}
+
 export func add_block(p:Places in G, key:const Block in G)
     -> BlockNumber ∀[owner G] {
-    val index <- 0:BlockNumber
-    case p.blocks of {
-        null -> {}
-        ref last:const BlockEntry in G -> { index <- (last.number:UInt64 + 1):BlockNumber }
-    }
+    val index <- reserve_block(p)
     p.blocks = make BlockEntry in G { key = key; number <- index; next = p.blocks }
     return index
 }

@@ -36,7 +36,7 @@ def main():
     parser.add_argument("seed", type=Path)
     parser.add_argument("project", type=Path, nargs="?")
     output = parser.add_mutually_exclusive_group()
-    output.add_argument("--bitcode", action="store_true", help="emit the LLVM target after the search")
+    output.add_argument("--bitcode", action="store_true", help="emit the LLVM target including the search")
     output.add_argument("--emit", action="store_true", help="emit C for the fixed trusted lookup trial")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--unit", type=Path, help="already compared C for --check")
@@ -70,9 +70,9 @@ def main():
         (home / "trial").mkdir()
         copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
         check(home, host)
-        downstream(home, host, args.seed.resolve())
+        fixtures = downstream(home, host, args.seed.resolve())
         from target import compare
-        compare(home, host, Path(check_output([config, "--bindir"], text=True).strip()))
+        compare(home, host, fixtures, Path(check_output([config, "--bindir"], text=True).strip()))
         print("verified in-process native binding, refusals and repair")
     return 0
 

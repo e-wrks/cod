@@ -159,8 +159,8 @@ NativeStatus cod_native_ir_result(void *handle, uint64_t index, uint64_t *out) {
 
 #include "../Bitcode.h"
 
-/* A separate session can publish the target. Clang splits the borrowed
-   table and returns the two words directly on this private boundary. */
+/* A separate session can publish the target. Clang splits the source
+   and line table and returns the two words directly on this private boundary. */
 NativeStatus cod_native_ir_publish(void *handle, uint64_t id) {
     NativeModule *m = handle;
     LLVMValueRef entry = at(&m->methods, id);
@@ -168,16 +168,19 @@ NativeStatus cod_native_ir_publish(void *handle, uint64_t id) {
         LLVMGetReturnType(LLVMGlobalGetValueType(entry)) != m->span ||
         LLVMCountParams(entry) != 3 ||
         LLVMTypeOf(LLVMGetParam(entry, 0)) != m->bytes ||
-        LLVMTypeOf(LLVMGetParam(entry, 1)) != m->word ||
+        LLVMTypeOf(LLVMGetParam(entry, 1)) != m->bytes ||
         LLVMTypeOf(LLVMGetParam(entry, 2)) != m->word) return invalid;
-    LLVMTypeRef parts[] = {m->pointer, m->word, m->word, m->word};
-    LLVMTypeRef type = LLVMFunctionType(m->span, parts, 4, false);
+    LLVMTypeRef parts[] = {m->pointer, m->word, m->pointer, m->word, m->word};
+    LLVMTypeRef type = LLVMFunctionType(m->span, parts, 5, false);
     LLVMValueRef boundary = LLVMAddFunction(m->module, "locate", type);
     LLVMPositionBuilderAtEnd(m->builder, LLVMAppendBasicBlockInContext(m->context, boundary, ""));
-    LLVMValueRef view = LLVMGetUndef(m->bytes);
-    view = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 0), 0, "");
-    view = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 1), 1, "");
-    LLVMValueRef inputs[] = {view, LLVMGetParam(boundary, 2), LLVMGetParam(boundary, 3)};
+    LLVMValueRef inputs[3];
+    for (unsigned i = 0; i < 2; ++i) {
+        LLVMValueRef view = LLVMGetUndef(m->bytes);
+        view = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 2*i), 0, "");
+        inputs[i] = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 2*i+1), 1, "");
+    }
+    inputs[2] = LLVMGetParam(boundary, 4);
     LLVMValueRef result = LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(entry), entry, inputs, 3, "");
     LLVMBuildRet(m->builder, result);
     return publish_bitcode(m);

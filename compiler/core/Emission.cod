@@ -9,7 +9,7 @@ using "./Requests.cod" { Actual, Invocation, Positions, ArgumentCount }
 using "cod/operators" { (==), (+) }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, PairField, Shape, check_projection,
     InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
-using "./Places.cod" { Places, FunctionNumber, BlockNumber,
+using "./Places.cod" { Places, FunctionNumber, BlockNumber, reserve_block,
     add_function, add_block, add_value, function_number, block_number, value_number, input_number, argument_number }
 using "./Values.cod" { ValueNumber, ValueNumbers }
 
@@ -29,6 +29,8 @@ proc "C" ir_product(handle m:NativeModule in S, id:UInt64, success:UInt64, a:UIn
     -> void throws IOException ∀[const owner S];
 proc "C" ir_function(handle m:NativeModule in S, id:UInt64, width:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_block(handle m:NativeModule in S, id:UInt64, fn:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_fragment(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_bounds_error(handle m:NativeModule in S, index:UInt64, count:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_position(handle m:NativeModule in S, block:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_parameter(handle m:NativeModule in S, dst:UInt64, fn:UInt64, input:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_extract(handle m:NativeModule in S, dst:UInt64, source:UInt64, field:UInt64) -> void throws IOException ∀[const owner S];
@@ -41,6 +43,7 @@ proc "C" ir_publish(handle m:NativeModule in S, entry:UInt64) -> void throws IOE
 
 proc "C" ir_subtract(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_add(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_divide(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_equal(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_less(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_at_most(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
@@ -120,6 +123,24 @@ func check_index(op:const Instruction in G, result:Shape) -> void ∀[const owne
     }
 }
 
+# Keep the actual index and the logical element count on failure.
+# Subsequent operations continue only in the successful fragment.
+proc bounds(p:Places in G, loan:ValueNumber, index:ValueNumber) -> void throws IOException ∀[owner G] {
+    const ref numbers = p.numbers
+    val count <- numbers()
+    val inside <- numbers()
+    ir_extract(@module, count:UInt64, loan:UInt64, 1)
+    ir_less(@module, inside:UInt64, index:UInt64, count:UInt64)
+    val valid <- reserve_block(p)
+    val failed <- reserve_block(p)
+    ir_fragment(@module, valid:UInt64)
+    ir_fragment(@module, failed:UInt64)
+    ir_branch(@module, inside:UInt64, valid:UInt64, failed:UInt64)
+    ir_position(@module, failed:UInt64)
+    ir_bounds_error(@module, index:UInt64, count:UInt64)
+    ir_position(@module, valid:UInt64)
+}
+
 proc instruction(p:Places in G, program:const Program in G, op:const Instruction in G)
     -> void throws IOException ∀[owner G] {
     case op.output of {
@@ -134,6 +155,7 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                 check_index(op, output.shape)
                 val loan <- input_number(p, op, 0:InputIndex)
                 val index <- input_number(p, op, 1:InputIndex)
+                if (op.opcode == (OffsetAt:Opcode)) { bounds(p, loan, index) }
                 const ref numbers = p.numbers
                 val address <- numbers()
                 ir_extract(@module, address:UInt64, loan:UInt64, 0)
@@ -186,6 +208,7 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     case op.opcode of {
                         Distance -> { ir_subtract(@module, id:UInt64, b:UInt64, a:UInt64) }
                         Sum -> { ir_add(@module, id:UInt64, a:UInt64, b:UInt64) }
+                        Divide -> { ir_divide(@module, id:UInt64, a:UInt64, b:UInt64) }
                         Equal -> { ir_equal(@module, id:UInt64, a:UInt64, b:UInt64) }
                         Below -> { ir_less(@module, id:UInt64, a:UInt64, b:UInt64) }
                         AtMost -> { ir_at_most(@module, id:UInt64, a:UInt64, b:UInt64) }
