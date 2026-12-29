@@ -3852,9 +3852,24 @@ In `fresh = make Link in D`
 the right side ends at `D`. The symbol in `@transfer.register(child, fresh)`
 starts the next statement. The recursive transfer and final assignment
 follow in that order. No statement separator or line break is needed
-before the symbol. This exercises syntax only. Selection of the
+before the symbol. This isolated routine exercises syntax only.
+
+[LinkGraph.cod](types/LinkGraph.cod) reads the complete v0.11.0
+[cycle example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md#tying-a-required-cycle)
+through the installed catalog. Its explicit selection of the
 [intrinsic session](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#transfer-session-access)
-and checking who may supply it are separate obligations.
+now succeeds. Only a bundled read of `cod/lang/__modu__.cod` contributes
+the public variable symbol `@transfer`. It has no default mark. A written
+declaration of the same name collides during formation. A failed catalog
+publishes nothing. [MissingLink.cod](prepare.sh) adds an empty argument
+at 12:42 in the registration and a separate empty initializer at 19:14.
+Both findings survive.
+
+The reader compares the builtin package, catalog file and original
+lookup spelling through renames. For [stable UUID derivation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#stable-uuid-derivation)
+the original identifier is `transfer` without the marker. That derivation,
+checking `lookup` and `register`, and enforcing that only the checked
+transfer entry supplies the session remain separate work.
 
 The two reservations in `reserve` adapt the opening of v0.11.0
 [In-place construction in a ref group](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#in-place-construction-in-a-ref-group)
