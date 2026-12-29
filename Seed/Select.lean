@@ -278,16 +278,24 @@ private def candidates (env : Env) (heads : List Signature) (args : List Actual)
     if rows.length <= 1 then break
   return rows.map Prod.fst
 
+private def nulFree (text : String) : Bool := !text.contains '\x00'
+
+-- A literal may satisfy two distinct inputs. Refuse an unresolved
+-- competition before preparing either call, regardless of source order.
+private def uniqueInput (name : Token) (role : String) (heads : List Signature)
+    (input : Signature → Option Layout) (accepts : Layout → Bool) : Build Signature := do
+  match heads.filter (fun head => (input head).any accepts) with
+  | [sig] => return sig
+  | [] => throw (name.error s!"no matching {role} input")
+  | _ => throw (name.error s!"seed needs a unique {role} input")
+
 private def applicable (env : Env) (name : Token) (heads : List Signature) (args : List Actual)
-    (unary : Option (Expr → Build Layout) := none) : Build Signature := do
+    (unary : Option (Expr → Build (Layout → Bool)) := none) : Build Signature := do
   let head ← match candidates env heads args, unary with
     | [head], _ => pure head
     | choices@(_ :: _ :: _), some input => do
       let [.expression arg] := args | throw (name.error "expected one input")
-      let ty ← input arg
-      let some head := choices.find? (fun head => head.unaryInput.any (·.sameType ty))
-        | throw (name.error "no matching callable input")
-      pure head
+      uniqueInput name "callable" choices Signature.unaryInput (← input arg)
     | _, _ => throw (name.error "no unique callable with this argument count")
   -- The chosen body receives the actuals. Every visible sibling still
   -- contributes incoming requirements in Supply.
@@ -664,7 +672,7 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
     -- Only the literal at this use can acquire the refinement.
     let layout ← match expected with
       | .cstring => do
-        if contents.contains '\x00' then throw (t.error "CString literal contains NUL")
+        unless nulFree contents do throw (t.error "CString literal contains NUL")
         pure Layout.cstring
       | _ => pure Layout.text
     let bytes := contents.toUTF8
@@ -1313,8 +1321,14 @@ private def bindingLayout (env : Env) (name : Token) : Build Layout := do
   | some (.bits ⟨.word, _⟩ _) | some (.slot .word _) => return .word
   | _ => throw (name.error "unsupported receiver or argument type")
 
-private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout := do
-  match operandOf arg with
+private def pieceInputs (view : View X) (env : Env) (arg : Expr) : Build (Layout → Bool) := do
+  let operand := operandOf arg
+  match operand with
+  | .text _ s => return fun ty => ty.sameType .text || (ty.sameType .cstring && nulFree s)
+  | .choice _ _ (.text _ yes) (.text _ no) =>
+    return fun ty => ty.sameType .text || (ty.sameType .cstring && nulFree yes && nulFree no)
+  | _ => pure ()
+  let actual ← match operand with
     | .atom t => bindingLayout env t
     | .cast t _ => do
       if t.text != "UInt64" then throw (t.error "expected a UInt64")
@@ -1322,7 +1336,6 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
     | .binary op family .. => do
       unless family.result == .word do throw (op.error "expected an integer")
       pure .word
-    | .text .. | .choice _ _ (.text ..) (.text ..) => pure Layout.text
     | .call t actuals => do
       if (← localBinding env t).isSome then throw (t.error "expected a declared callable")
       match ← ofExcept (resolve view t) with
@@ -1333,6 +1346,7 @@ private def pieceLayout (view : View X) (env : Env) (arg : Expr) : Build Layout 
           | throw (t.error "expected a reference result")
         pure ty
     | _ => throw ((exprSite arg).error "unsupported method input")
+  return (·.sameType actual)
 
 -- Look up the member family by name before checking the supported
 -- overloads. A missing name and incompatible inputs are separate errors.
@@ -1348,10 +1362,7 @@ private def selectMember (view : View X) (env : Env) (name : Token) (methods : M
       | throw (name.error "no matching view method inputs")
     return { sig with family := heads.map (·.link) }
   let [.expression arg] := args | throw (name.error "expected one method input")
-  let ty ← pieceLayout view env arg
-  let some sig := heads.find? (fun sig => match sig.params with
-      | [_, .borrow input ..] => input.sameType ty
-      | _ => false) | throw (name.error "no matching method input")
+  let sig ← uniqueInput name "method" heads Signature.pieceType (← pieceInputs view env arg)
   return { sig with family := heads.map (·.link) }
 
 private def method (view : View X) (env : Env) (base : Expr) (name : Token)
@@ -2405,7 +2416,7 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
       emit (.append callee.site out (← textPiece view env input))
       return
     let some heads := fact.direct? | throw (callee.error "expected a declared callable")
-    pure (← applicable env callee heads args (some (pieceLayout view env)), args)
+    pure (← applicable env callee heads args (some (pieceInputs view env)), args)
   unless sig.fields.isEmpty do throw (callee.error "unexpected named results")
   match sig.single, use with
   | none, _ | some .bottom, _ => pure ()

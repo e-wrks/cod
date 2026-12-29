@@ -142,6 +142,13 @@ supply both. A String binding initialized from a NUL-free literal
 still cannot directly supply CString. The seed implements no general
 runtime refinement check here.
 
+For overloaded procedures and methods, a NUL-free literal can supply
+either readonly text input. A choice between literals must qualify on
+both branches, including a branch skipped at execution. When both
+inputs compete for that literal use, the seed refuses the call. This
+subset does not settle general [member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
+A bound value keeps its known type for this comparison.
+
 The caller uses [a literal operand](../examples/projects/__main__.cod).
 Reading host arguments, supplying a stable trailing zero for native
 borrowing and delivering command status are separate operations.
