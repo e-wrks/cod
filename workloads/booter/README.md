@@ -12,16 +12,18 @@ and a POSIX host, run the following.
 
 ```sh
 lake build
-python3 workloads/booter/lookup/check.py .lake/build/bin/cod-lean --direct
+python3 workloads/booter/lookup/check.py .lake/build/bin/cod-lean --direct --rebuild
 workloads/booter/check.sh .lake/build/bin/cod-lean
 ```
 
 The [driver](lookup/check.py) prepares a fresh private tree and builds
-the CoD translator once. It accepts only the prescribed edits to
+the initial CoD translator. It accepts only the prescribed edits to
 `trial/Location.cod` and `bundled/pcl/SourceStorage.cod` over the checkout's
 trusted sources. Run the driver, since the binary alone assumes those
 interfaces and imports. The optional `--direct` builds separate controls.
-The second command above preserves the billing comparison.
+The optional `--rebuild` adds the shared library comparison below,
+including its own two direct controls. Omit it to repeat just the earlier
+experiment. The last command preserves the billing comparison.
 
 ## Compare the same caller
 
@@ -114,6 +116,30 @@ discarded. General application checking, diagnostics, full module-world
 composition, other storage, overflow and unwinding remain outside the
 experiment. Rebuilding the translator itself still requires the seed to
 handle every operation used by its reader and dependencies.
+
+## Rebuild with the same line table edit
+
+At [16c7bbb3](https://github.com/e-wrks/cod/tree/16c7bbb3124038d3b980c08ebdddfa31edd137c9)
+two clean Lean builds produced executable `1267795a` (receipt `c08baed2`).
+The driver stages the [same overload](../../design/BooterAssessment.md#change-a-library-on-both-sides)
+in disposable copies of pcl. The checked-in library stays unchanged.
+`library-original` uses the original caller. `library-both` also overloads
+`locate` and binds `provider.revision` once.
+
+| Route | Original caller | Both caller edits |
+| --- | --- | --- |
+| Direct seed | 3,019,789 C bytes, printed 3 | 3,019,789 C bytes, printed 3 |
+| Translator built before the library edit | 2,074 C bytes, 4,206 spans | 2,103 C bytes, 4,206 spans |
+| Translator rebuilt against the edited pcl | 2,074 C bytes, 4,206 spans | 2,103 C bytes, 4,206 spans |
+
+Each translator read all five samples and built its own line indexes.
+The compiled output for each caller matched both endpoints through EOF
+against the independent byte walk. The direct controls use the separate
+three-line sample. On this run the initial translator took 6.90 s to build
+(3,132,272 C bytes). The extra build from fresh sources took 6.79 s
+(3,132,945 C bytes). The full command with both flags took 92.17 s
+alongside other verification. It includes compilation of each direct
+control. The earlier timings below cover less work.
 
 ## Direct lookup with both heads
 

@@ -363,6 +363,13 @@ and the combined billing visitor passed as well. The five checks below
 still refused the same inputs before C. The estimate still covers the
 many other input combinations in compiler dependencies.
 
+At [16c7bbb3](https://github.com/e-wrks/cod/tree/16c7bbb3124038d3b980c08ebdddfa31edd137c9) the
+[shared pcl edit](BooterAssessment.md#change-a-library-on-both-sides)
+also built with the [table and index inputs](LeanSeed.md#distinguish-a-line-table-from-an-index).
+The same seed built both direct callers and a fresh translator using
+the edited library. This comparison is separate from the five public
+library checks below.
+
 | Caller | Observed boundary | Result needed |
 | --- | --- | --- |
 | [Compiler IDs](../compiler/Identities.cod) | Replace `using "cod/lang" UUID` with `using "uuid" UUID`. The library default group fails at 2:11. | Keep the two words and all five nominal roles through the public route. |

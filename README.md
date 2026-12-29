@@ -8,8 +8,9 @@
 
 ### Dev
 
-- **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. A fixed CoD translator handled two compiler edits across 4,206 spans each. A [shared pcl edit](design/BooterAssessment.md#change-a-library-on-both-sides) blocked its rebuild. [Pinning older dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) worked for one upgrade.
-- **In progress** `lean-seed` — Distinguish the [pcl line table and its numeric index](design/BooterAssessment.md#change-a-library-on-both-sides) in the same family.
+- **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. A saved translator handled two compiler edits. Rebuilding it with a shared pcl edit required extending Lean or [pinning earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently).
+- **In progress** `prod-compiler` — Deliver the declaration report alongside both [retained client findings](workloads/delivery/README.md) in one checked session.
+- **Delivered** `lean-seed` — [Distinguish a line table from its index](design/LeanSeed.md#distinguish-a-line-table-from-an-index). Both direct callers print 3. [Saved and rebuilt translators](workloads/booter/README.md#rebuild-with-the-same-line-table-edit) match 4,206 spans each per caller.
 - **Delivered** `lean-seed` — [One name for both record inputs](design/LeanSeed.md#select-a-readonly-record-input). The grouping visitor keeps 14 and 10. The direct lookup prints 3 in both declaration orders.
 - **Delivered** `prod-compiler` — [Send two retained reports](workloads/delivery/README.md) through one checked session. A failed second write leaves the first visible once and both findings readable.
 
