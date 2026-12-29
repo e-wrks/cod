@@ -114,6 +114,14 @@ cp workloads/projects/types/*.cod "$work/types/"
     echo 'using "./Operand.cod" { arguments, stop };'
     echo 'using "os/__modu__.cod" { argv as arguments, exit as stop };'
 } > "$work/types/Launch.cod"
+# The same builtin heads reach both the forwarding file and the caller.
+echo 'export from "cod/lang" { SourceLocation as Origin, source_location as origin }' > "$work/types/Origins.cod"
+{
+    echo 'using "./Origins.cod" { Origin, origin }'
+    echo 'using "cod/lang/__modu__.cod" { SourceLocation as Origin, source_location as origin }'
+    echo 'using "./ReportSite.cod" report'
+    echo 'report(origin())'
+} > "$work/types/ForwardSite.cod"
 # Join both reservations to their successors on the same line.
 sed '/^    a = make Link in graph;$/ {
     N

@@ -3951,6 +3951,19 @@ the original identifier is `transfer` without the marker. That derivation,
 checking `lookup` and `register`, and enforcing that only the checked
 transfer entry supplies the session remain separate work.
 
+The same installed catalog publishes the nominal `SourceLocation` and
+the callable family `source_location` for CoD v0.11.0 [Source locations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#source-locations).
+[ReportSite.cod](types/ReportSite.cod) takes the helper from
+[Source locations in helpers](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ModuleWorlds.md#source-locations-in-helpers).
+It selects both names for the caller-context default.
+[Inference.cod](types/Inference.cod) selects only the renamed helper
+and the equality operator. It omits the argument and explicitly
+requests its default. [ForwardSite.cod](prepare.sh) supplies a value
+through a renamed intrinsic selected both directly and through a
+forwarder. The reader forms those selections. These inputs do not
+check the helper’s body, evaluate a default or assign a position
+to the [compiler's log](../../design/Diagnostics.md#which-source-location).
+
 The two reservations in `reserve` adapt the opening of v0.11.0
 [In-place construction in a ref group](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#in-place-construction-in-a-ref-group)
 with an explicit owner on each target. Each slot retains its name,
