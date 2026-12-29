@@ -299,11 +299,11 @@ proc bracket_argument(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in 
     args.append_value(value)
 }
 
-# An ordinary call or value bracket can leave a nearer enclosing
-# delimiter. Only the host knows whether a semicolon or the adjacent
-# quote and brace of a code block ends the enclosing statement.
+# A constructor keeps its own host boundary. An ordinary call or
+# value bracket can also leave a nearer delimiter to its enclosing list.
 func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
+    if (edge == (ConstructorArgument:Edge)) return operand_boundary(host, source, token)
     if (edge == (BracketArgument:Edge) && spells(source, token, "]")) return true
     if (edge == (BracketInRound:Edge) && spells(source, token, ")")) return true
     if (spells(source, token, ";") || spells(source, token, "'")) return operand_boundary(host, source, token)
@@ -721,26 +721,25 @@ proc delivery_arrow(source:const SourceBytes in I, run:ParseSession in P, issue:
     return take(source, run, token)
 }
 
-# Leave a comma or close for the list reader. Its role determines
-# whether the missing label becomes an identifier finding.
-proc argument_label(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+# Leave the list delimiter or its insertion site to the list reader.
+# Its role determines whether the missing label becomes a finding.
+proc argument_label(edge:Edge, host:Edge, view r:Reader[I,P,L])
     -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (spells(source, token, ",") || spells(source, token, ")")) {
-        return make ByteSpan { first <- token.first; past <- token.first }
+    if (r.at(",") || r.at(")") || list_boundary(edge, host, r.source, r.token)) {
+        return make ByteSpan { first <- r.token.first; past <- r.token.first }
     }
-    return name(source, run, issue, token)
+    return r.name()
 }
 
 # Report a missing label to the caller so it can decide the list's role.
-proc supplied(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc supplied(edge:Edge, host:Edge, args:Arguments in N, value:const Expression in N, view r:Reader[I,P,L])
     -> bool ∀[owner N, const owner I, owner P, const owner L] {
-    if (!spells(source, token, "->")) {
+    if (!r.at("->")) {
         args.append_value(value)
         return false
     }
-    val arrow <- take(source, run, token)
-    val label <- argument_label(source, run, issue, token)
+    val arrow <- r.take()
+    val label <- argument_label(edge, host, r)
     labeled_argument(args, value, arrow, label)
     return label.first == label.past
 }
@@ -751,43 +750,40 @@ func report_label_gap(at:ByteOffset, source:const SourceBytes in I, run:ParseSes
     run.register_diagnostic(issue)
 }
 
-proc incomplete_argument(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc incomplete_argument(edge:Edge, host:Edge, args:Arguments in N, value:const Expression in N, view r:Reader[I,P,L])
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     # A rejected label can leave this value outside the list. Once linked,
     # the enclosing suffix decides whether to report the operand gap.
-    val width <- token.byte_length
+    val width <- r.token.byte_length
     val linked <- false
     defer {
-        if (!linked) { report_operand(value, width, source, run, diagnostic_scratch(issue)) }
+        if (!linked) { report_operand(value, width, r.source, r.run, diagnostic_scratch(r.issue)) }
     }
-    supplied(args, value, source, run, issue, token):void
+    supplied(edge, host, args, value, r):void
     linked <- true
 }
 
-proc call_argument(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc call_argument(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, view r:Reader[I,P,L])
     -> bool ∀[owner N, const owner I, owner P, const owner L] {
-    if (spells(source, token, ",")) {
-        const ref gap = missing_node(MissingArgument:ExpressionKind, token.first) where [N -> N]
+    if (r.at(",")) {
+        const ref gap = missing_node(MissingArgument:ExpressionKind, r.token.first) where [N -> N]
         args.append_value(gap)
         return true
     }
     # A request occupies a slot without starting an operand chain.
-    if (spells(source, token, "->")) {
-        val arrow <- take(source, run, token)
-        val label <- argument_label(source, run, issue, token)
+    if (r.at("->")) {
+        val arrow <- r.take()
+        val label <- argument_label(edge, host, r)
         val missing <- label.first == label.past
         val past <- if (missing) { arrow.past } else { label.past }
         const ref request = leaf(DefaultRequest:ExpressionKind, arrow.first, past) where [N -> N]
         labeled_argument(args, request, arrow, label)
         return missing
     }
-    view r := current_reader(source, run, issue, token)
     if (forward_name(r, args)) return false
-    const ref value = expression(draft, source, run, issue, token, edge, host)
-    if (!operand_gap(value)) return supplied(args, value, source, run, issue, token)
-    incomplete_argument(args, value, source, run, issue, token)
+    const ref value = expression(draft, r.source, r.run, r.issue, r.token, edge, host)
+    if (!operand_gap(value)) return supplied(edge, host, args, value, r)
+    incomplete_argument(edge, host, args, value, r)
     return true
 }
 
@@ -902,7 +898,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         val extent <- value_list(r, ")", AllowEmpty:FirstItem, () => {{
             return list_boundary(input, host, source, token)
         }}) {{
-            if (call_argument(input, host, args, draft, source, run, issue, token)) { gaps <- true }
+            if (call_argument(input, host, args, draft, r)) { gaps <- true }
             trailing <- r.at(",")
         }}
         val past <- extent.past
@@ -1106,7 +1102,7 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
                     labeled_argument(args, value, arrow, name(source, run, issue, token))
                 } else {
                     ordinary <- true
-                    if (supplied(args, value, source, run, issue, token)) {
+                    if (supplied(ConstructorArgument:Edge, ConstructorArgument:Edge, args, value, r)) {
                         report_label_gap(token.first, source, run, issue)
                     }
                 }
@@ -1517,8 +1513,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
             (spells(source, token, ",") || spells(source, token, ")"))) ||
         (bracket_item(chain.edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
         (chain.edge == (Parenthesized:Edge) && spells(source, token, ")")) ||
-        (chain.edge == (ConstructorArgument:Edge) && operand_boundary(host, source, token)) ||
-        ((call_input(chain.edge) || bracket_item(chain.edge)) && list_boundary(chain.edge, host, source, token))) {
+        ((supplied_item(chain.edge) || bracket_item(chain.edge)) && list_boundary(chain.edge, host, source, token))) {
         const ref gap = missing_node(MissingOperand:ExpressionKind, token.first) where [N -> N]
         set_operand(chain, gap)
         # The enclosing list might still be a callback header. Retain
@@ -2847,9 +2842,9 @@ proc constructor_inputs(view r:Reader[I,P,L], draft:Draft in N, args:Arguments i
     defer { if (gaps) { report_gaps(args, r.source, r.run, r.issue) } }
     require("(", r.source, r.run, r.issue, r.token)
     return value_list(r, ")", AllowEmpty:FirstItem, () => {{
-        return operand_boundary(host, r.source, r.token)
+        return list_boundary(ConstructorArgument:Edge, host, r.source, r.token)
     }}) {{
-        if (call_argument(ConstructorArgument:Edge, host, args, draft, r.source, r.run, r.issue, r.token)) { gaps <- true }
+        if (call_argument(ConstructorArgument:Edge, host, args, draft, r)) { gaps <- true }
     }}
 }
 

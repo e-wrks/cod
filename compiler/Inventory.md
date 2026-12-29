@@ -191,6 +191,9 @@ production owns both delimiters, its draft and any missing node.
   optional label. Both `supplied` and a call’s [default request](../examples/syntax/README.md#visit-the-operands-around-a-default-request)
   keep the written arrow and use `argument_label` for the name or
   [an empty label at a comma or close](../examples/projects/README.md#keep-the-supplied-value-and-arrow).
+  Where the list admits an inserted close, the same boundary can
+  locate an empty label. A default request then ends at its arrow.
+  The missing label and missing close each have their own finding.
   Named returns and region options use `delivery_arrow` and require the
   label. Only the [named return](../examples/projects/README.md#keep-each-result-list-in-source-order)
   can retain an empty label at a comma or closing brace. An initial
@@ -2173,7 +2176,7 @@ retains both `init a(...)` and `init b(...)` as in-place constructions
 with simple named destinations. They share constructor inputs with
 `effect init`. An extra comma or a missing close at a semicolon
 retains both calls. A label deleted after `->` together with the
-close still stops at the semicolon. A destination named `and`, `or` or `is`
+close leaves two gaps at the semicolon. A destination named `and`, `or` or `is`
 still takes the infix path even with empty or multiple arguments.
 A bare argument named `not` in `f(not)` gets a prefix operand finding.
 

@@ -114,6 +114,10 @@ cp examples/projects/types/*.cod "$work/types/"
     sed 's/init a(1:UInt64, b)/init a(f(/' "$work/types/Peer.cod"
     echo 'val later <- ;'
 } > "$work/types/UnclosedPeer.cod"
+{
+    sed 's/init a(1:UInt64, b)/init a(f(b ->/; s/init b(2:UInt64, a)/init b(->/' "$work/types/Peer.cod"
+    echo 'val later <- ;'
+} > "$work/types/PeerLabels.cod"
 sed 's/ref node:Node in arena;/ref node:Node in arena = ;/' "$work/types/CreateNode.cod" > "$work/types/UnfinishedNode.cod"
 sed '/^ref node:Node in arena;$/ {
     N

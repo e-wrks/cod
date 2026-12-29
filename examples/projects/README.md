@@ -3948,8 +3948,8 @@ written close of its own.
 
 A direct list and a nested ordinary call can also end at a block close
 or the [closing delimiter of a quoted block](#keep-the-quoted-bounds-guards).
-A missing label after `->` together with the missing close still stops
-at a semicolon.
+[An unfinished delivery](#keep-the-supplied-value-and-arrow) can leave
+both its label and the list close at that boundary.
 
 [Preparation](prepare.sh) also removes the first target and the
 second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps
@@ -5165,10 +5165,22 @@ is at the comma at byte 70 after a UTF-8 comment. [Read.cod](Read.cod)
 checks both findings, the following `and -> flag` with a bare name
 as its value, the last argument `t` and the later routine.
 
-If a label stops the list before its item is linked, the reader
-still reports that item's missing operand. In
-`f(a + -> ok, b and -> ;)` both arrows get operand findings before
-the identifier finding at the semicolon.
+In [PeerLabels.cod](prepare.sh), `init a(f(b ->;` keeps the supplied
+`b`, the arrow and an empty label at 13:18. The missing close of `f`,
+the identifier finding and the missing close of `init a` share that
+semicolon in the report. In `init b(->` the request ends at the arrow.
+Its empty label and missing close are at 15:1 on the group brace.
+The observer checks both statements, the group and the independent
+initializer at 16:14 after the read. See CoD v0.11.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+
+The list's own boundary also leaves the `]` of `cache[f(x -> ]` for
+the index. In a procedure, `f(a + -> ok, b and -> ;` retains both
+operand findings at the arrows, then the identifier and close findings
+at the semicolon. An extra `)` after that semicolon still stops the
+next statement. If a label rejects before its item is linked, as in
+`f(a + -> ok, b and -> @bad)`, the reader still reports both missing
+operands before the identifier finding.
 
 A call can also [request a default](../syntax/README.md#visit-the-operands-around-a-default-request)
 without supplying a value. In `RequestGap.cod`, [prepare.sh](prepare.sh)
