@@ -146,6 +146,10 @@ sed '/^ref node:Node in arena;$/ {
     sed 's/register(child, fresh)/register(child,, fresh)/' "$work/types/LinkGraph.cod"
     echo 'val later <- ;'
 } > "$work/types/MissingLink.cod"
+sed -n '/^proc connect(/,/^}$/ {
+    s/fresh = make Link in D/fresh = reserve() where [D]/
+    p
+}' "$work/types/LinkTarget.cod" > "$work/types/ReservedLink.cod"
 sed -n '/^proc reserve()/,/^}$/ {
     s/ref a:Node in graph, b:Node in graph,/ref a:, b:Node in ,/
     /^}$/i\

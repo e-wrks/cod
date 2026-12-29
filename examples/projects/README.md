@@ -6792,6 +6792,13 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   the expression. In `outer() where [N] and(y) <- 1` the reader keeps
   `where[N] and(y)` together as a provisional destination. The example
   makes no claim that the result can be written.
+* The [prepared](prepare.sh) `ReservedLink.cod` changes the reservation
+  in [connect](types/LinkTarget.cod) to `fresh = reserve() where [D]`.
+  The clause ends at the bracket. The next symbol starts the independent
+  call `@transfer.register(child, fresh)`, even on the same line. The
+  transfer and final assignment follow in the same group. This checks
+  syntax only. It supplies no transfer session. A qualified call such
+  as `Log::@record()` still needs a separate check at this boundary.
 * In `place`, `if[i] <- first` writes to an indexed destination.
   The next `if (ok) {}` ends at its own closing brace. The following
   `else[i] = placed` is a separate assignment. Neither branch word
