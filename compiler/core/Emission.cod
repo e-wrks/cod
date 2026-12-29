@@ -90,6 +90,36 @@ proc projection(p:const Places in G, program:const Program in G, op:const Instru
     }
 }
 
+# The three loans lower to the same pointer and count. Choose the
+# address stride only after checking both the loan and its index.
+func check_index(op:const Instruction in G, result:Shape) -> void ∀[const owner G] {
+    case op.inputs of {
+        null -> { assert false }
+        ref base:const Operand in G -> {
+            assert base.position == 0:InputIndex
+            case base.next of {
+                null -> { assert false }
+                ref at:const Operand in G -> {
+                    assert at.position == 1:InputIndex
+                    case at.next of { null -> {}; _ -> { assert false } }
+                    if (op.opcode == (OffsetAt:Opcode)) {
+                        assert base.source.shape == (LineLoan:Shape)
+                        assert at.source.shape == (Unsigned:Shape)
+                        assert result == (Offset:Shape)
+                        return
+                    }
+                    assert result == (Byte:Shape)
+                    case base.source.shape of {
+                        SourceLoan -> { assert at.source.shape == (Offset:Shape) }
+                        TextLoan -> { assert at.source.shape == (Length:Shape) }
+                        _ -> { assert false }
+                    }
+                }
+            }
+        }
+    }
+}
+
 proc instruction(p:Places in G, program:const Program in G, op:const Instruction in G)
     -> void throws IOException ∀[owner G] {
     case op.output of {
@@ -101,17 +131,16 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
         }
         ref output:const Value in G -> {
             if (op.opcode == (Element:Opcode) || op.opcode == (OffsetAt:Opcode)) {
-                val bytes <- input_number(p, op, 0:InputIndex)
+                check_index(op, output.shape)
+                val loan <- input_number(p, op, 0:InputIndex)
                 val index <- input_number(p, op, 1:InputIndex)
                 const ref numbers = p.numbers
                 val address <- numbers()
-                ir_extract(@module, address:UInt64, bytes:UInt64, 0)
+                ir_extract(@module, address:UInt64, loan:UInt64, 0)
                 val loaded <- add_value(p, output)
                 if (op.opcode == (OffsetAt:Opcode)) {
-                    assert output.shape == (Offset:Shape)
                     ir_word_at(@module, loaded:UInt64, address:UInt64, index:UInt64)
                 } else {
-                    assert output.shape == (Byte:Shape)
                     ir_byte_at(@module, loaded:UInt64, address:UInt64, index:UInt64)
                 }
                 return

@@ -61,6 +61,8 @@ proc number_body(p:Places in G, layout:const PairLayout in G, method:const Metho
 }
 
 export proc number(p:Places in G, root:const Program in G) -> void ∀[owner G] {
+    # This entry executes the binder. Its pair inputs are byte spans.
+    assert root.layout.kind == (SpanBits:Shape)
     ptr cursor:const Family in G = root.families
     while (true) {
         case cursor of {
