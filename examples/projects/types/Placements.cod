@@ -31,6 +31,7 @@ proc place() -> void {
     }}, true) where [Request, B]
     case branch of { null -> {}; _ -> {} }
     if (visit(items) where [Item] (item) => { observe(item) }) {}
+    outer(placed) where [N]
     while (ready() where [N]) {}
     for (row in pick(useA, left, right) where [g] (two) where [n2, s2]) {}
     return f() where [X -> A, Z -> C](second) where [Y -> B, K -> D]
