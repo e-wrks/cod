@@ -5603,6 +5603,33 @@ propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#excep
 examples for the reader. The edit supplies neither the implementation
 of `echo` nor a definition of `DomainError`.
 
+In `Save.cod`, the [published wrap helper](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2188-L2190)
+uses `from` both as the keyword at [87,91) and as the supplied
+exception at [92,96). The example uses `7:UInt64` in place of the
+[retired suffix](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#L28)
+in `7u64`. The [retry example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L105-L107)
+sits inside a procedure so the same visitor can follow both statements.
+The call `take_failure()` ends at 185. The field list occupies [186,254)
+and the statement ends at 255, after its semicolon.
+
+Deleting the cause leaves an empty operand at the opening brace and
+keeps the fields. A full scope such as `{{ return take_failure() }}`
+can itself supply the cause. A call inside an argument can still
+take a trailing body in `take_failure(read() { supply() })`.
+At the outer call the reader takes a single brace as the start of
+the fields. It can read `(take_failure() { supply() })` before the
+fields, but cannot yet separate two successive single-brace lists
+there without the grouping.
+
+After a defaulted selection, `throw SaveException from original`
+begins a statement. After an unfinished alias it leaves a missing
+name at `throw`. A selector can still finish in `throw as from` or
+`log as throw` before `rethrow from failure;` or `val from <- 3`.
+In `log as throw` followed by `assert from()`, the assertion owns the
+call. The reader uses the ordinary statement and prefix probes here.
+End the selection explicitly if a contextual type name can start
+a separate item there.
+
 ## Keep an omitted routine result
 
 In `Upload.cod`, the [published upload example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L450-L461)

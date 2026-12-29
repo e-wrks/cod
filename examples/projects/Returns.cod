@@ -212,6 +212,20 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                                 throw_site(out, " throw", stmt.first, stmt.past)
                                 throw_site(out, " name", operand.first, operand.past)
                             }
+                            if (operand.kind == (ExceptionConstruction:ExpressionKind)) {
+                                throw_site(out, " throw", stmt.first, stmt.past)
+                                case operand.label of {
+                                    null -> { assert false };
+                                    ref ty:const ByteSpan in N -> { throw_site(out, " type", ty.first, ty.past) }
+                                }
+                                case stmt.fields of {
+                                    null -> { assert false };
+                                    ref fields:const ByteSpan in N -> {
+                                        assert fields.past == operand.past
+                                        throw_site(out, " fields", fields.first, fields.past)
+                                    }
+                                }
+                            }
                             if (operand.kind == (PositionalException:ExpressionKind)) {
                                 if (stmt.kind == (Rethrow:StatementKind)) {
                                     throw_site(out, " rethrow", stmt.first, stmt.past)

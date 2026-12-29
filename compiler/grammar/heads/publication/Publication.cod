@@ -5,10 +5,10 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Families.cod" { NameSite, operator_call }
-using "./../../../Syntax.cod" { StatementKind, SelectionKind }
+using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind }
 using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, declaration_after_as }
-using "./../bindings" { HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
+using "./../bindings" { statement_head, prefix, HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
 
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
@@ -234,11 +234,31 @@ func declares_as(source:const SourceBytes in I, head:const Lexeme in L, next:Lex
     return type_start(source, head) && type_continuation(source, head, next)
 }
 
+# After a path or an unfinished alias, throw T from cause starts a
+# statement. Keep throw as the selector in throw as from, or before
+# a separate item such as rethrow from e, val from <- n or proc from().
+func throw_boundary(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (throw_head(BesideSelector:HeadSite, source, token)) return true
+    if (!spells(source, token, "throw")) return false
+    const ref head = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, head)
+    if (!identifier(source, head) || spells(source, head, "as")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, head.past, source.size, next)
+    if (!spells(source, next, "from") || declaration_start(source, head)) return false
+    # A statement or a prefix can take from as its operand. The primary
+    # forms case from ... and make from ... can also start here.
+    return statement_head(source, head) == (ValueTransfer:StatementKind) &&
+        prefix(source, head) == (Ungrouped:ExpressionKind) &&
+        !spells(source, head, "case") && !spells(source, head, "make")
+}
+
 # A member named using can end at a comma or closing brace. A following
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
     -> bool ∀[const owner I, const owner L] {
-    if (behavior_head(source, token) || view_head(source, token, false) || throw_head(BesideSelector:HeadSite, source, token)) return true
+    if (behavior_head(source, token) || view_head(source, token, false) || throw_boundary(source, token)) return true
     if (symbol_definition(source, token) || symbol_method_head(source, token) || begins_binding(source, token) ||
         installation_or_transfer(source, token) != (ValueTransfer:StatementKind)) return true
     if (rule_or_qualified_call(source, token)) return true
@@ -441,7 +461,7 @@ func operation_mark(source:const SourceBytes in I, token:const Lexeme in L)
 func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return (!spells(source, token, "val") && begins_binding(source, token)) ||
-        throw_head(BesideSelector:HeadSite, source, token) || rule_or_qualified_call(source, token) ||
+        throw_boundary(source, token) || rule_or_qualified_call(source, token) ||
         public_selection(source, token) || installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
         accessor_head(source, token) || declaration_after_as(source, token) || default_after_as(source, token) ||
         operation_mark(source, token) ||
@@ -472,7 +492,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     # A following binding or using request cannot supply the name of
     # a declaration here. Keep the preceding singleton, even export.
     if (name_form(source, next) == (CallHead:NameForm) || public_selection(source, next)) return false
-    if (view_head(source, next, false) || begins_binding(source, next) || throw_head(BesideSelector:HeadSite, source, next) ||
+    if (view_head(source, next, false) || begins_binding(source, next) || throw_boundary(source, next) ||
         installation_or_transfer(source, next) != (ValueTransfer:StatementKind)) return false
     if (symbol_definition(source, next)) return spells(source, token, "export")
     if (spells(source, next, "using") || spells(source, next, "behave")) {
