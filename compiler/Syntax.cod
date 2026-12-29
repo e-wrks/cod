@@ -241,7 +241,9 @@ export data ArgumentDemand {
     source:ByteSpan, arrow:ByteSpan, target:ByteSpan,
 }
 
-export data InitialPlace { keyword:ByteSpan, mode:ByteSpan, variable:ByteSpan }
+# The ordinary mode, if written, stays on Parameter. Only a written
+# var marks the caller's slot. init alone does not imply one.
+export data InitialPlace { keyword:ByteSpan, ptr variable:const ByteSpan }
 
 # A second brace pair marks a niladic invocation in the caller.
 # Its explicit return is local to that invocation.

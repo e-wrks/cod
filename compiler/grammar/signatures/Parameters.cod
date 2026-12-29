@@ -10,7 +10,7 @@ using "./../../Lexer.cod" { Lexeme, TokenKind, scan }
 using "./../../TokenReader.cod" { new_lexeme, identifier, reject }
 using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, HereReference, ActionContract, TypeUse, SymbolHead }
 using "./../reader" { Reader, saved }
-using "./../heads" { named_head, parameter_mark, followed_by_name, formal_delimiter }
+using "./../heads" { named_head, place_mode, parameter_mark, followed_by_name, formal_delimiter }
 using "./../types" ClauseSite
 using "./../targets" { TypeSite, named_type, plain_type_use }
 using "./actions" action_contract
@@ -121,13 +121,19 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
             reject(r.source, r.run, r.issue, r.token, Label:Expectation, "action input")
         }
     }
-    val initial <- named_head(r.source, r.token, "init", "val")
+    val initial <- r.at("init") && followed_by_name(r.source, r.token)
     ptr place:const InitialPlace in N = null
+    ptr reference:const ByteSpan in N = null
     if (initial) {
         val keyword <- r.take()
-        val mode <- r.take()
-        val variable <- r.expect("var")
-        place = make InitialPlace in N { keyword <- keyword; mode <- mode; variable <- variable }
+        ptr variable:const ByteSpan in N = null
+        if (place_mode(r.source, r.token) && followed_by_name(r.source, r.token)) {
+            reference = saved(r.take()) where [N -> N]
+            if (r.at("var") && followed_by_name(r.source, r.token)) {
+                variable = saved(r.take()) where [N -> N]
+            }
+        }
+        place = make InitialPlace in N { keyword <- keyword; variable = variable }
     }
     ptr raw:const ByteSpan in N = null
     if (!initial && named_head(r.source, r.token, "raw", "ptr")) {
@@ -143,7 +149,6 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
         if (unnamed) { r.missing("identifier") }
         else { r.name() }
     }
-    ptr reference:const ByteSpan in N = null
     if (marked && identifier(r.source, r.token)) {
         reference = saved(label) where [N -> N]
         label <- r.name()

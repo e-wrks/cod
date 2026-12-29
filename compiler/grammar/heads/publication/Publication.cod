@@ -6,7 +6,7 @@ using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind }
-using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
+using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, past_inputs, declaration_after_as }
 using "./../bindings" { statement_head, catch_input, prefix, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
@@ -185,7 +185,14 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 # Inside an opening parenthesis, inspect the first name on disposable
 # lookahead. A marker followed by a colon is itself the parameter name.
 func formal_head(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
-    if (named_head(source, next, "raw", "ptr") || named_head(source, next, "init", "val")) return true
+    if (named_head(source, next, "raw", "ptr")) return true
+    # init in O can still be the receiver of a following method.
+    if (spells(source, next, "init") && followed_by_name(source, next)) {
+        scan(source, next.past, source.size, next)
+        if (place_mode(source, next) && followed_by_name(source, next)) return true
+        scan(source, next.past, source.size, next)
+        return spells(source, next, ":")
+    }
     val callback <- spells(source, next, "here")
     val marked <- parameter_mark(source, next)
     scan(source, next.past, source.size, next)

@@ -332,6 +332,8 @@ interfaces()
 in_roots("writers", "Interfaces.cod", "bundled", true, "")
 path_primitives()
 path_components()
+routines("LinkTarget.cod",
+    "proc <- init dst:Link in D src:const Link in S -> void owner D const owner S\n{\ndst.key<-src.key\n}\nexport proc proc init ref var dst:Link in D init:UInt64 owner D\n{\ndst=make Link in D{key<-init}\n}\nproc clear init ptr var output:Link in O owner O\n{\noutput=null\n}\n")
 routines("Initialize.cod",
     "func init val var out:String in D input:const String in S -> void owner D const owner S\n{\nout=make String(input) in D\nreturn\n}\n")
 root_policy()

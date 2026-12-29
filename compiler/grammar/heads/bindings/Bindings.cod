@@ -5,7 +5,7 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind }
-using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, transfer_marker, named_head, target_follows, followed_by_name, following_symbol, behavior_head }
+using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, transfer_marker, place_mode, named_head, target_follows, followed_by_name, following_symbol, behavior_head }
 using "./../callables" method_arrow
 using "cod/operators" (==)
 
@@ -76,12 +76,10 @@ func alias_target(source:const SourceBytes in I, token:const Lexeme in L)
 # or rename to its caller when var can start a separate alias.
 func alias_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "var") && !spells(source, token, "const") &&
-        !spells(source, token, "val") && !spells(source, token, "ref") && !spells(source, token, "ptr")) return false
+    if (!spells(source, token, "var") && !spells(source, token, "const") && !place_mode(source, token)) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (spells(source, token, "const") &&
-        (spells(source, next, "val") || spells(source, next, "ref") || spells(source, next, "ptr"))) {
+    if (spells(source, token, "const") && place_mode(source, next)) {
         scan(source, next.past, source.size, next)
     }
     if (!spells(source, token, "var")) {

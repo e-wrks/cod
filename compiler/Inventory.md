@@ -472,7 +472,7 @@ a contextual word, a quantifier spelling and a quantifier followed by
 `[`. The [implementation](grammar/heads/Heads.cod) scans any follower
 on independent scratch. It borrows only the source and current lexeme.
 `named_head` needs a third token that can name something after a pair
-such as `raw ptr` or `init val`. In `ref in in O` it sees the owner `O`
+such as `raw ptr` or `own exception`. In `ref in in O` it sees the owner `O`
 and preserves the first `in` as the target. `parameter_mark` identifies
 a possible mode. The formal reader and the declaration probe still
 distinguish a label like `ref:` from a marked input such as `ref x:`.
@@ -1990,8 +1990,10 @@ earlier extent walks a list.
 The [syntax client](../examples/syntax/__main__.cod) isolates
 `case @transfer.lookup(child) of` from the v0.11.0
 [handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md).
-The complete example still stops before the case. The catalog selection
-of `@transfer` fails at 1:22 and the `init dst:Link in D` formal at 3:16.
+The complete example reads the [initialization formal](../examples/projects/README.md#read-an-initialization-destination)
+and reaches the miss arm. The catalog selection of `@transfer` still
+fails at 1:22. The comma in `ref fresh:Link, {` stops the read at
+10:27. A symbol operand alone supplies no session or readiness proof.
 
 In a [case pattern](../examples/projects/README.md#match-the-installed-level),
 digits and an adjacent minus have one head span. The digits, a written
@@ -2140,7 +2142,11 @@ The formal marker also works on a published routine named `func` or `proc`.
 A parameter named `val` followed by a colon stays unmarked. An
 [initialized place](../examples/projects/README.md#read-a-path-component-and-its-rejection)
 has separate `init`, `val` and `var` sites, including on a published
-routine whose name could start another declaration.
+routine whose name could start another declaration. In
+[`init dst:Link in D`](../examples/projects/types/LinkTarget.cod)
+both the ordinary mode and the slot marker are absent. The mode
+in `init ref var:Link in D` is `ref` and the name is `var`.
+Reading the signature does not check initialization duties.
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
 selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)

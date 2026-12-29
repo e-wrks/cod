@@ -500,16 +500,18 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             out.append("] ")
         }
     }
+    ptr slot:const ByteSpan in N = null
     case item.place of {
         null -> {};
         ref place:const InitialPlace in N -> {
-            assert place.keyword.past < place.mode.first && place.mode.past < place.variable.first && place.variable.past < item.name.first
+            assert place.keyword.past < item.name.first
             append_written(out, text, place.keyword.first, place.keyword.past)
             out.append(" ")
-            append_written(out, text, place.mode.first, place.mode.past)
-            out.append(" ")
-            append_written(out, text, place.variable.first, place.variable.past)
-            out.append(" ")
+            slot = place.variable
+            case item.mode of {
+                null -> { case slot of { null -> {}; _ -> { assert false } } };
+                ref mode:const ByteSpan in N -> { assert place.keyword.past < mode.first }
+            }
         }
     }
     case item.raw of {
@@ -529,6 +531,14 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             assert mode.past < item.name.first
             append_written(out, text, mode.first, mode.past)
             out.append(" ")
+            case slot of {
+                null -> {};
+                ref marker:const ByteSpan in N -> {
+                    assert mode.past < marker.first && marker.past < item.name.first
+                    append_written(out, text, marker.first, marker.past)
+                    out.append(" ")
+                }
+            }
         }
     }
     append_written(out, text, item.name.first, item.name.past)

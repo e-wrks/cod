@@ -1,0 +1,12 @@
+proc (<-)(init dst:Link in D, src:const Link in S) -> void
+    ∀[owner D, const owner S] {
+    dst.key <- src.key
+}
+
+export proc proc(init ref var dst:Link in D, init:UInt64) ∀[owner D] {
+    dst = make Link in D { key <- init }
+}
+
+proc clear(init ptr var output:Link in O) ∀[owner O] {
+    output = null
+}
