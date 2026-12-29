@@ -33,7 +33,7 @@ empty name at [2, 2) and rejected `SourceLines` there. Only the original
 matched `SourceLines` at [2, 13). This establishes the expected behavior
 before either graph experiment.
 
-The pilot puts `word` **in the booter**. The [compiler's lookup](../compiler/SourcePosition.cod)
+The first trial puts `word` **in the booter**. The [compiler's lookup](../compiler/SourcePosition.cod)
 is code **translated by the booter**. Emitting a hand-wired version of the
 latter could exercise a backend without translating a single line of CoD.
 
@@ -57,6 +57,60 @@ dependency resolution and parsing of the program it directly describes.
 No authored DBMR, persistent format or editor is required. Its trusted inputs
 still have to translate faithfully or stop at an unsupported form. The
 production compiler is responsible for checking applications.
+
+## What should the authored graph look like?
+
+**Pilot decision.** The authored graph represents a **separate booter**
+that translates trusted CoD sources. Write the graph exactly as the
+production compiler would lower that booter to Core after
+[selection and preparation](CoDIR.md#carry-the-checked-program-to-both-commands).
+A cold build has no production compiler available. Follow its lowering
+rules by hand in the construction program.
+
+| Stage | What it builds |
+| --- | --- |
+| Lean seed | The explicit CoD construction program, reusable Core operations, emitter and their dependencies. |
+| Construction program | The booter's own prepared graph in memory. The agent writes every allocation and edge by hand. |
+| Booter | A different graph derived from the actual sources of the production compiler and its dependencies. The same Core operations must mean the same thing in both graphs. |
+| Production compiler | Checked applications, including the compiler's own subsequent builds. |
+
+For each booter operation, start with its ordinary CoD caller.
+Which interpretation and method did preparation select? Which values
+were saved, in which order, and where do they go? Which owner keeps a
+borrow alive on each exit? For a field read, retain the selected base
+and member. A special instruction for a particular file's line table
+would bypass the field selection the production compiler has to express.
+
+Consider the booter's own [project read](../workloads/booter/jit/Run.cod).
+In the proposed graph the call to `read_project` has a selected method.
+The files reached, their revisions and the methods selected **in the
+input program** depend on that read. Only a clean read can reach the
+argument selection and target emission in this caller.
+
+Delete a label in the [mixed call](#why-does-the-reader-need-this-call).
+The visit in [analyze](../compiler/Project.cod) retains a finding in
+the read owner while the parse run is live. Follow its rendering to
+[`try_locate_line`](../bundled/pcl/IndexedSource.cod) and
+[`locate_source_position`](../bundled/pcl/SourceStorage.cod).
+Carry the two readonly loans from the same revision, the offset and
+the writable point. On success, `try_locate_line` reads the line
+from that point, validates the next start if present and writes the
+end offset through a separate loan. Preserve the paths that reject a
+bad position or fail an indexed read. Keep the parse run's cleanup
+distinct from the lifetime of the read owner. In the current host a
+damaged read returns 1 after reporting. An I/O exception reaches 74.
+The booter must be able to run this path before any code from the
+damaged project can run. A host callback that computes the
+location would hide the operation we want to measure.
+
+[The five hand-wired methods](../workloads/booter/word/Wire.cod)
+exercise spelling and argument selection. The [LLVM span trial](../workloads/booter/jit/README.md#write-both-ends-of-a-span)
+shows how the same Core emitter handles a search and two writes in
+a program translated **by** the host. The reader, surrounding control
+flow and target construction still come from CoD translated by Lean.
+The [Core representation at this stage](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/compiler/core/Prepared.cod)
+has one prepared method per family and one projectable pair layout.
+These limits describe the experiment.
 
 ## Keep construction boring
 
@@ -234,6 +288,60 @@ Reconsider the C comparison and its eight dependencies once the shared
 emitter can run the same source edits, refusals and span checks. Even
 then, a successful clean rebuild with the changed reader is a separate
 question.
+
+## Why does the reader need this call?
+
+Delete `line_start` after the last arrow in the [mixed call](../workloads/booter/labels/README.md#try-an-edit).
+The reader now needs a position for the syntax error in the very routine
+whose call changed. [Project finding delivery](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/compiler/Project.cod#L314-L320)
+uses [pcl diagnostics](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/bundled/pcl/Diagnostics.cod#L218)
+and [the indexed source](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/bundled/pcl/IndexedSource.cod#L21-L25).
+That path calls `locate_source_position` and then `source_position`.
+
+[Two disposable builds](https://github.com/e-wrks/cod/pull/878#pullrequestreview-6547463762)
+put `assert false` immediately before the return in the **host's**
+`source_position`. Deleting the label in the **target** reached this
+assertion in both hosts. The original hosts returned 1 silently.
+An unknown label instead gave status 2 in all four builds. Neither
+the good edit nor its repair reached the assertion. A successful lookup
+alone would miss this dependency.
+
+There is also a build dependency. A file containing only
+`using "pcl/SourceStorage.cod" SourceBytes` reached five CoD files.
+[The seed](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/Main.lean#L167)
+reads the [library body](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/Seed/Read.lean#L1926)
+even for this one type. The unedited translation emitted 20,773 C bytes.
+Applying the mixed edit stopped it at 37:72 before any C.
+
+At [9f091f98](https://github.com/e-wrks/cod/tree/9f091f988197b72d90954f92e71281c3339ace2f)
+with Lean 4.37.1 and seed `aa86d1ce`, the same edit split the six
+`workloads/booter` entries into two groups. Counts are distinct CoD
+files opened successfully during translation, including the entry.
+
+| Entry | Before the edit | After the edit |
+| --- | --- | --- |
+| Counter, projection, word | 7, 9, 14 respectively, none in pcl | Identical inputs by path and byte-identical C for each |
+| Lookup, interpreter, MCJIT | 95, 105, 111 respectively, each including 24 pcl files | Each stopped after 13 files at 37:72 with no C |
+
+**Implication for the pilot.** The mixed edit is inside
+`locate_source_position`. Replacing only its callee `source_position`
+would leave Lean reading the edited call.
+A [private JIT entry](../workloads/booter/jit/Entry.c) for one more
+operation would also face a [seed restriction](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/Seed/Form.lean#L1343-L1345).
+The C call requires a private checked procedure. The reader calls a
+function. Either adaptation would leave the surrounding reader in
+the Lean build.
+
+Extending the seed for the [released argument rules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
+would measure the direct cost. [Pinning the host reader separately](BooterAssessment.md#pin-the-translator-dependencies-independently)
+would measure the cost of supporting two revisions. Neither shows a
+clean build from the same changed sources with Lean held fixed.
+
+At the next review, trace which reader operations the booter graph
+performs and which still run as seed-built support. Count both the
+hand wiring and the support code. Check the damaged read and repair
+alongside the span results before crediting any saving in the
+[bootstrap estimate](BooterAssessment.md#compare-the-remaining-effort).
 
 ## Compare cold builds
 
