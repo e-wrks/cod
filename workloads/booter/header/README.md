@@ -10,12 +10,12 @@ of the excerpt.
 
 This [G₀ component](../../../design/CorePilot.md#derive-the-next-rendering-call)
 combines the lookup, position and excerpt in one [handwritten graph](Wire.cod).
-Next the graph checks the custom link. If absent, the ordinary report
-may traverse **[11,14)** with a fresh cursor. The [observer](Caller.c)
-records the builder and readonly object received by `render_custom` or
-`render_expected` and ends the process there. Earlier normal false
-gets its own `false` observation. Neither list body nor a successful
-diagnostic return is included.
+With a supplied custom head, it selects each distinct spelling in
+unsigned byte order. Only after the last line finishes can this arm
+return true. With no head, the ordinary report may traverse **[11,14)**
+with a fresh cursor. The [observer](Caller.c) stops that route at
+`render_expected` with the original builder and issue. An earlier
+normal false gets its own `false` observation.
 
 ## Run the comparison
 
@@ -44,7 +44,7 @@ final link adds the observer, [builder storage](../Builder.h) and
     set -eu
     tmp=$(mktemp -d)
     trap 'rm -r -- "$tmp"' EXIT
-    git archive 7a61a7ab -- compiler/core/{__modu__,Values,Prepared,Places,Sequence,Emission,Requests}.cod \
+    git archive 5d23196d -- compiler/core/{__modu__,Values,Prepared,Places,Sequence,Emission,Requests}.cod \
         compiler/core/LLVM.c bundled/os/__modu__.cod bundled/cod/operators/__modu__.cod \
         bundled/bytes/{__modu__,Storage}.cod workloads/booter/{isolated.py,PublishIR.h} \
         workloads/booter/header/{__main__.cod,Publish.cod,Wire.cod,Entry.c,check.py} >"$tmp/in.tar"
@@ -54,6 +54,7 @@ final link adds the observer, [builder storage](../Builder.h) and
     "$tools/opt" -passes=verify -disable-output "$tmp/report.ll"
     "$tools/clang" -std=c11 -O2 workloads/booter/header/Caller.c "$tmp/report.ll" -o "$tmp/probe"
     printf '18 3 9 10 24 128 4 0 7 18\n# 界\r\nval x <- 3\n界:' | "$tmp/probe" --bytes --expected
+    printf '0 1 0 0 24 128 0 0 4 7 7 3 7\nbad\nendbad\tendbadbad\nend' | "$tmp/probe" --end --messages
 )
 ```
 
@@ -65,13 +66,17 @@ Standard output is the exact builder content. Standard error records
 validation attempts, the `expected` entry, calls and moves.
 
 Use `--bytes` or `--end` for the two unexpected tags. Omitting both
-supplies NoUnexpected. Independently add `--custom` or `--expected`
-or both for non-null links to distinct live objects. The caller
-supplies matching buffers except for deliberate miss controls.
+supplies NoUnexpected. Add `--expected` for a non-null expected
+link. With `--messages`, append the node count and one size per node
+to the numeric row. Between the source and prefix put those payloads
+in link order with no delimiters. The second command supplies four
+nodes. After the empty excerpt it prints three lines, each indented
+by two spaces, in order `bad`, `bad\tend`, `bad\nend`. The observer
+reports `true`. Its private limits are 32 nodes and 256 bytes per node.
 
 ## Which writes survive?
 
-[The prefix](Wire.cod#L905-L1232) lays out all five fields of
+[The prefix](Wire.cod#L905-L1237) lays out all five fields of
 [Diagnostic](../../../bundled/pcl/DiagnosticStorage.cod#L22-L29) in
 declaration order. Execution reads `unexpected_past` before `offset`.
 It reads `custom` after the excerpt LF and checks the tag only when
@@ -97,7 +102,7 @@ enter G₀. The private packing establishes no production layout.
    first and past in that order. The [adapter](Entry.c) packs the
    incoming loans at the private C boundary. All rendering decisions
    stay inside the emitted methods.
-5. The [loop](Wire.cod#L1799-L2233) visits every index but processes
+5. The [loop](Wire.cod#L1804-L2238) visits every index but processes
    a byte only when its index reaches the cursor. A successful span
    advances the cursor by its width. After a rejected encoding, escape
    one byte and advance by one. Only normal completion returns to the
@@ -128,20 +133,20 @@ give the same status, bytes and other observations.
 
 ## Which object reaches the next call?
 
-At [7a61a7ab](https://github.com/e-wrks/cod/tree/7a61a7abc30a293cd544acd63008346e457f3033)
-the [continuation](Wire.cod#L2234-L2485) follows the selected fields.
+The [continuation](Wire.cod#L2239-L2498) follows the selected fields.
 Both list links occupy pointers. Only the untagged node link can
 supply the custom head. On the other route the second formal receives
 the **whole issue** even if its expected link is absent. The private
-[adapter](Entry.c) expands the actual arguments at each stopping entry.
-The caller checks the builder owner and slot and reports which object
-arrived, by identity.
+[adapter](Entry.c) expands the actual arguments at the expected entry.
+The caller checks the builder owner and slot and the issue identity.
+The [previous probe](https://github.com/e-wrks/cod/blob/18c10c6eec67966999c8b67dcfcdb9cf7df9c3bf/workloads/booter/header/README.md#which-object-reaches-the-next-call)
+also stopped at custom entry, at 56 and 14 bytes in the two custom cases.
 
-| Visit with an empty builder | Observed entry | Bytes |
+| Visit with an empty builder | Observed outcome | Bytes |
 | --- | --- | ---: |
 | [11,14), `--bytes --expected` | Expected after the quoted range | 82 |
-| Same with `--custom` | Custom immediately after the excerpt LF | 56 |
-| [22,22), `--end --custom` | Custom with no ordinary EOF line | 14 |
+| Same with one `bad\tend` message | True after the custom line | 67 |
+| [22,22), `--end` with one `bad\nend` message | True without the ordinary EOF line | 25 |
 | [22,22), `--end` | Expected after the ordinary EOF line | 40 |
 
 On the [detail report](../../render/Report.cod#L21-L32) the second call
@@ -167,8 +172,8 @@ govern the source. Three bounded checks support this call.
 
 1. The [field list](../../../compiler/core/Prepared.cod) keeps declaration
    identity, ordinal and result role. Each role has one selected layout
-   in a program. The emitter currently admits one general readonly
-   record alongside the existing fixed shapes. It checks every ordinal
+   in a program. The emitter admits separate layouts for the issue and
+   untagged node alongside the existing fixed shapes. It checks every ordinal
    before using the LLVM type. A foreign field with identical position
    and role, the expected link in place of custom, and a repeated
    ordinal all stopped before publication.
@@ -187,11 +192,63 @@ govern the source. Three bounded checks support this call.
    Reads, stores and back edges reuse their selected slots.
    The unedited graph emitted byte-identical IR before and after.
 
-At each optimization level both copies matched a separate byte
+At 7a61a7ab both copies at each optimization level matched a separate byte
 scan across 1,606 cases, including 1,294 capacity refusals. This covers
 all 276 spans of the report and all byte limits at three visits with
 twelve combinations of tag and link presence. The [Lean check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-message-follows-the-excerpt)
 uses its own graph and supplied inputs.
+
+## Which custom message comes next?
+
+The [Report caller](../../render/Report.cod#L15-L34) reaches EOF with
+249 bytes already written. A supplied `bad\nend` payload contains seven
+bytes including an actual LF. At [5d23196d](https://github.com/e-wrks/cod/tree/5d23196d4a9a454b6e513dec435b4dca287c814d)
+the [selected visitor](../../../bundled/pcl/Diagnostics.cod#L153-L202)
+receives the refined head in the issue owner. Each visit keeps the same
+writable builder through growth.
+
+1. [Count](Wire.cod#L2499-L2623) follows `next` until null or the
+   exclusive UInt64 bound 18,446,744,073,709,551,615. The caller uses
+   this result for both loops. The fixture count only packs the chain.
+   See CoD v0.11.0 [range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values).
+2. [Selection](Wire.cod#L2825-L3145) starts again at the head each
+   pass. Skip every item at or below the previous spelling. Replace
+   the current best only on strict improvement. The first equal node
+   survives. If no candidate remains, the call returns immediately.
+   The [byte comparison](Wire.cod#L2624-L2824) checks both indices
+   before the reads and orders proper prefixes first. Its result has
+   a separate role from the issue tag even though both lower to i8.
+3. [Output](Wire.cod#L3146-L3292) appends indentation, walks the actual
+   selected bytes from zero to their size and appends LF before storing
+   the winner in `previous`. A non-null empty message still adds three
+   bytes. Each counted view stays live with its node during this
+   synchronous call. [Storage](Span.h) checks that a supplied view is
+   live and validates the requested range. The emitted code selects
+   which node, range and builder to use. These stable inputs establish
+   no relocation rule for production records.
+
+The position, header and empty excerpt LF bring the builder to 263.
+The check refuses each of nine subsequent appends. Refusing indentation
+leaves 263 bytes. Refusing the embedded LF escape leaves 268, ending in
+`bad`. Refusing the terminating LF leaves 273, ending in `bad\nend`.
+All depart with status 88. Completion returns true with 274 bytes.
+The [independent Lean visitor](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-completes-the-custom-line)
+uses supplied responses.
+
+In separate copies, changing only `payload_base` from `winner` to
+`custom_head` printed `z` twice for the chain `z`, `a`. Changing only
+`size_base` on `ab`, `a` stopped at index 1 against count 1 with the
+indented `a` intact and no LF. Setting the count limit to one printed
+only `z` on the first chain. Repair restored byte-identical IR.
+A foreign link field, wrong ordinal, tag in place of the order,
+wrong saved link, wrong builder role and repeated producer each
+gave zero IR.
+
+A separate oracle ordered distinct byte strings and decoded them
+with Python, preserving malformed bytes individually. Both builds at
+each of `-O0` and `-O2` matched 609 visits including 224 capacity
+refusals. Inputs covered every single byte, empty and duplicate nodes,
+32-node lists and 255-byte common prefixes.
 
 ## Which bytes are tried?
 
@@ -290,35 +347,37 @@ The fixed seed `aa86d1ce` opened 14 distinct CoD files with the same
 and three local sources. The production reader and pcl were physically
 absent.
 
-| Component | First excerpt entry at 84de7627 | LF at 49092cf4 | List entries at 7a61a7ab |
-| --- | ---: | ---: | ---: |
-| Handwritten construction lines | 1,214 | 2,225 | 2,485 |
-| Construction bytes | 75,029 | 137,491 | 152,958 |
-| Explicit allocations including the program | 559 | 1,013 | 1,111 |
-| Later field links | 238 | 486 | 538 |
-| Separate payload byte writes | 16 | 36 | 69 |
-| Instructions / operands | 121 / 165 | 224 / 287 | 244 / 312 |
-| Construction host C bytes | 426,554 | 645,850 | 716,425 |
-| Emitted LLVM IR bytes | 12,589 | 22,244 | 24,631 |
+| Component | First excerpt entry at 84de7627 | LF at 49092cf4 | List entries at 7a61a7ab | Custom at 5d23196d |
+| --- | ---: | ---: | ---: | ---: |
+| Handwritten construction lines | 1,214 | 2,225 | 2,485 | 3,292 |
+| Construction bytes | 75,029 | 137,491 | 152,958 | 205,205 |
+| Explicit allocations including the program | 559 | 1,013 | 1,111 | 1,487 |
+| Later field links | 238 | 486 | 538 | 724 |
+| Separate payload byte writes | 16 | 36 | 69 | 69 |
+| Instructions / operands | 121 / 165 | 224 / 287 | 244 / 312 | 340 / 425 |
+| Construction host C bytes | 426,554 | 645,850 | 716,425 | 903,921 |
+| Emitted LLVM IR bytes | 12,589 | 22,244 | 24,631 | 31,609 |
 
-The 16 methods include the five lookups and three position methods
+The 18 methods include the five lookups and three position methods
 once, the diagnostic prefix, two escapes, width, checked addition,
-excerpt traversal and two stopping entries. [Line](../line/README.md)
+excerpt traversal, message count, comparison, custom rendering and
+one stopping entry. [Line](../line/README.md)
 and [decimal](../decimal/README.md) remain separate controls.
-Hand wiring belongs to G₀. Field lists, presence, refinement and
-unique numbering are reusable. The adapter, storage and fixture
+Hand wiring belongs to G₀. Field lists, nullable slots, presence,
+refinement and unique numbering are reusable. The adapter, storage and fixture
 are comparison costs.
 
 During other verification on x86-64 Linux with LLVM and Clang 19.1.7,
-five isolated translations took a median 107 ms. Three host links
-at `-O0` took 1,141 ms, 21 host runs 14.9 ms, five probe links
-at `-O2` 162 ms and 21 supplied byte-9 visits without a tag 0.70 ms.
+five isolated translations took a median 142 ms. Three host links
+at `-O0` took 1,502 ms, 21 host runs 17.5 ms, five probe links
+at `-O2` 214 ms and 21 supplied byte-9 visits without a tag 0.60 ms.
+These visits stop at expected entry.
 Each interval runs from launch through exit, including output capture
 and excluding staging and tracing. The host run includes verification
 and disposal. A separate monotonic timer around `build()` before
-numbering and emission gave a median 151 µs over 51 launches, with
-20,504 bytes used in the construction frame. All 51 emitted units matched.
-[Earlier timings](https://github.com/e-wrks/cod/blob/9fb5f691b61b8cf7a23c542c4023daf25ce48397/workloads/booter/header/README.md#count-the-work)
+numbering and emission gave a median 207 µs over 51 launches, with
+27,568 bytes used in the construction frame. All 51 emitted units matched.
+[Earlier timings](https://github.com/e-wrks/cod/blob/18c10c6eec67966999c8b67dcfcdb9cf7df9c3bf/workloads/booter/header/README.md#count-the-work)
 cover less work.
 
 The numbering fix scans already assigned values on insertion.
@@ -328,7 +387,9 @@ of `bodies` gave medians of 520 µs at eb77eb69 and 929 µs at
 7a61a7ab. Both used `-O0`, excluding session setup, publication
 and disposal. All 102 units matched. The linear scan per insertion
 is quadratic in total. Revisit indexing in production scratch when
-larger programs make this cost significant.
+larger programs make this cost significant. Repeating the same timing
+interval for 51 alternating pairs gave 881 µs on 7a61a7ab and 1,306 µs
+on the larger 331-value graph at 5d23196d. Each matched its own IR.
 
 The linked component receives the finding, source and line starts.
 Acquiring the revision, building its index, reading and retaining the

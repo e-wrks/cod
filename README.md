@@ -8,8 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Follow [custom messages](bundled/pcl/Diagnostics.cod#L153-L202) through byte ordering, duplicate selection and the final LF.
-- **Delivered** `core-pilot` — The [two list entries](workloads/booter/header/README.md#which-object-reaches-the-next-call) receive the custom head or the original issue. A fresh [11,14) traversal brings the detail output to 82 bytes.
+- **In progress** `core-pilot` — Follow the [expected list](bundled/pcl/Diagnostics.cod#L76-L151) through kind ordering, duplicate exhaustion and final LF.
+- **Delivered** `core-pilot` — The [custom visitor](workloads/booter/header/README.md#which-custom-message-comes-next) prints distinct messages in byte order. Refusing the embedded escape or final LF leaves 268 or 273 bytes.
 - **Delivered** `core-pilot` — The [linked excerpt](workloads/booter/header/README.md#which-bytes-are-tried) renders [2,21) through LF. Malformed UTF-8 escapes one byte at a time. A refused rocket write leaves 17 bytes and stops.
 - **Delivered** `core-pilot` — The [linked renderer](workloads/booter/decimal/README.md) prints both fields across four backing moves. With room for nine more bytes, refusal of digit 7 preserves `file.cod:184467440`.
 - **Delivered** `core-pilot` — The [isolated G₀ component](workloads/booter/line/README.md) emits five production line lookup methods. The linked probe distinguishes early false, a miss after writing 2:3 and a failed index.
@@ -45,7 +45,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 | Evidence | Result |
 | --- | --- |
 | [Isolated construction](workloads/booter/line/README.md#count-the-construction-work) | The line probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 6,847 bytes of LLVM IR. The linked probe receives its inputs. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
-| [Connected prefix](workloads/booter/header/README.md#count-the-work) | 1,111 explicit allocations cover 16 methods including two stopping entries. The 14-file host emits 24,631 bytes of IR. The observer still supplies the finding and revision. |
+| [Connected renderer](workloads/booter/header/README.md#count-the-work) | 1,487 explicit allocations cover 18 methods including one stopping entry. The 14-file host emits 31,609 bytes of IR. The observer still supplies the finding, links and revision. |
 | [Position rendering](workloads/booter/decimal/README.md#count-the-work) | A separate 14-file host with the same isolation emits three recursive and ordinary methods in 3,344 bytes of LLVM IR. The linked observer supplies a point and storage. |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
 | [Maintaining G₀](design/CorePilot.md#when-to-revisit-a-dbmr) | Rebuild from explicit CoD source in memory. Compare versioned DBMRs only once Core ADTs are sufficiently stable. Every required step must work without a production compiler. |
