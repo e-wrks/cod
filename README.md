@@ -33,9 +33,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [6c082eac](https://github.com/e-wrks/cod/tree/6c082eac55234bdf943ec87f2032dd8b24924015) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [6c082eac](https://github.com/e-wrks/cod/tree/6c082eac55234bdf943ec87f2032dd8b24924015) | **7/7** groups passed, including **179/179** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [6c082eac](https://github.com/e-wrks/cod/tree/6c082eac55234bdf943ec87f2032dd8b24924015) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2513559c](https://github.com/e-wrks/cod/tree/2513559ce1f4faa4eb9b46800d86672e717d9b81) | **2/2** Lean builds. **46/46** generated C comparisons matched. All **46/46** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2513559c](https://github.com/e-wrks/cod/tree/2513559ce1f4faa4eb9b46800d86672e717d9b81) | **7/7** groups passed, including **182/182** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2513559c](https://github.com/e-wrks/cod/tree/2513559ce1f4faa4eb9b46800d86672e717d9b81) | **56/56** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler

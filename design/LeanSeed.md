@@ -805,6 +805,8 @@ Use the same path when discarding the result.
 
 This covers ordinary positional calls returning bits or void on named
 record references. A readonly path cannot supply the writable receiver.
+The seed still counts implicit `self` in its arity diagnostic. For example,
+`left(1:UInt64)` reports one expected argument although the caller supplies none for `left()`.
 Packing a receiver as an action still requires the action contract and
 a readonly call operator. A value number is local to one emission.
 It gives no identity to a graph node and supplies no graph wiring.
