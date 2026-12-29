@@ -6220,8 +6220,13 @@ in `log as ref`. In either reading a following `var selected -> current`
 has an inferred mode. A terminator immediately after the path allows
 the next statement to begin at `ref`. This reader covers the
 unannotated form. Alias target and owner annotations and checking of
-slot kind, access and lifetime remain separate. A damaged arrow after
-`var cuts` can still stop the read.
+slot kind, access and lifetime remain separate.
+
+In `visit`, deleting the place from `var cuts ->` before a semicolon
+leaves an empty `MissingOperand` at the semicolon. The reader keeps
+the actual arrow, the update of `cuts` and the later initializer
+error. The same gap at a group or code block end leaves that close
+with the enclosing block. A damaged arrow can still stop the read.
 
 ## Keep the byte reader's guard with its case arm
 

@@ -2001,8 +2001,13 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, draft:Draft in N
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
     val install <- kind == (Installation:StatementKind)
-    if ((initialized_binding(kind) || write || install) &&
+    val alias <- kind == (PlaceAlias:StatementKind)
+    if ((initialized_binding(kind) || write || install || alias) &&
         ends_statement(site, source, token)) {
+        if (alias) {
+            const ref gap = missing_expression(MissingOperand:ExpressionKind, "alias place", source, run, issue, token) where [N -> N]
+            return gap
+        }
         if (install) {
             const ref gap = missing_expression(MissingInstallation:ExpressionKind, "installation payload", source, run, issue, token) where [N -> N]
             return gap

@@ -2032,6 +2032,8 @@ An unannotated [place alias](../examples/projects/README.md#distinguish-a-slot-a
 retains its optional slot qualifier and mode, `var` and arrow in
 `Statement.alias`. Only the extra name before the arrow distinguishes
 `ref var selected -> current` from the short receiving head `ref var ->`.
+The written arrow followed by a statement terminator or enclosing
+close keeps a zero-width `MissingOperand` for the absent place.
 The optional target and owner, other expression starts, further
 declarations and an extra separator before another misplaced call
 remain open.

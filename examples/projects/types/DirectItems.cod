@@ -9,6 +9,7 @@ proc visit(flag:bool) -> void {
     case flag of { ref item:const Node in O = source; ref var -> handle(var) }
     val level <- case flag of { val n:UInt8 <- ; val n:UInt8 -> n }
     case flag of { ref var selected -> current; ref var -> handle(var) }
+    var cuts -> ; cuts <-:+ 1
     val later <- ;
 }
 proc stock() -> void {
