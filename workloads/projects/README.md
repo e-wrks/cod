@@ -5778,6 +5778,30 @@ An input name after a missing opening parenthesis can still stop the
 read. See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#transactional-parsing-state).
 
+## Resume an open list at the result arrow
+
+In [InputClose.cod](prepare.sh#L358-L367) the callback in
+`proc check(here body() -> void throws Inner-> void throws Outer`
+owns the first arrow. The [ordinary routine](../../compiler/Parser.cod#L4468-L4490)
+calls [through_close](../../compiler/grammar/reader/Reader.cod#L158-L174)
+after consuming the opener. The list uses the enclosing arrow as a
+boundary at the start, after an item or after a comma. The item itself
+still consumes any arrow inside a callback or function type. This
+keeps a trailing comma from requesting a spurious parameter. See
+CoD v0.11.0 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists).
+
+The [observer](Results.cod#L762-L784) checks that a written close ends
+the input span. With no close, the nonempty span ends at the result
+arrow and `Routine.missing_input_close` records the insertion there,
+even after a comment and line break. The observer prints `<)>` for
+that insertion and `(?)` for a wholly absent list.
+
+Deleting `Inner` as well leaves a missing exception type at the same
+arrow. In `relay` the [project client](Read.cod#L2836-L2852) expects
+both findings at 3:39. The outer `throws Outer` survives. The project
+fails and reports the bad initializer at 7:10. Its retained syntax
+still includes the last routine returning 42.
+
 ## Keep a missing parameter in its list
 
 [ParameterGaps](types/ParameterGaps.cod) leaves a position between
