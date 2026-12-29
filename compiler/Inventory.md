@@ -273,6 +273,39 @@ stops at the bracket at byte 23 even without a quantity. In
 [head check](grammar/heads/Heads.cod) misses the construction.
 The read stops at `Rows` at byte 30. The plain argument reaches EOF.
 
+### Nested arguments in declarations
+
+At [44906ef0](https://github.com/e-wrks/cod/tree/44906ef08537065b164d76e5ee9092e4b38e2274)
+`type One = Box[Cell[Rep]]` and `type Child <: Parent[Cell[Rep]];`
+stop at the second opening bracket. In a view method receiver the
+same reader can already read `V[Cell[Rep]]` but silently accepts it
+when the sole slot requires an owner.
+
+At [f0063325](https://github.com/e-wrks/cod/tree/f00633251a40716f791d7c0e5f27ca0e49de16c3)
+[synonyms and parents](Parser.cod) share the [nested argument rule](grammar/types/Applications.cod)
+with brands. Each application owns its argument list. A written
+`ptr` before a name can supply a mode here. A quantity still belongs
+to its own argument. [Formation](Formation.cod) requires a name
+in a known view owner slot, including when the slots mix types and
+owners. See v0.11.0 Storage §§ [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#values-and-member-types)
+and [Lexical records, Owner roles](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#lexical-records).
+
+The [project controls](../workloads/projects/README.md#which-argument-needs-an-owner-name)
+separate retaining an application from resolving a synonym to a
+concrete member. A unary product synonym still requires a plain
+named product argument. Resolving nested applications, general
+specialization and checking which live owner a name denotes remain
+open. Binder bounds and implementation patterns still use their
+existing flat argument reader.
+
+With seed `be5ab45d` the two revisions reached the later initializer
+in 26 and 39 of 40 disposable cases respectively. The remaining
+`Box[Cell[UInt32(Row*)]]` stops on the star. Permission belongs on a
+formal. Recovery to the next item is still missing for this misplaced
+permission, also in a parent. The [survey](#baseline-before-the-checked-callback)
+at `f0063325` reached EOF on all 286 files with 286 clean outlines,
+282 clean project reads and the same four bundled project-copy failures.
+
 ### Local applications and construction heads
 
 The two earlier stops above reach EOF at
