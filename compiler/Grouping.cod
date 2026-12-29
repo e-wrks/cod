@@ -89,7 +89,14 @@ export func append_operator(chain:Chain in N, kind:ExpressionKind, first:ByteOff
 }
 
 export func append_stride(chain:Chain in N, marker:ByteOffset, first:ByteOffset, past:ByteOffset) -> void ∀[owner N] {
-    chain.stop = null
+    # In by(k) by 2 the call must be the stop. In by by and(k)
+    # both words can still introduce the step until the list closes.
+    case chain.stop of {
+        null -> {};
+        ref range:Step in N -> {
+            case range.next of { null -> {}; _ -> { chain.stop = null } }
+        }
+    }
     const ref step = append(chain, Binary:ExpressionKind, first, past)
     step.stride = make PossibleStep in N { range <- marker; first <- first; past <- past }
 }
@@ -149,19 +156,30 @@ export func group_input(args:const Arguments in N) -> ptr const Expression in N 
     }
 }
 
-# Even one argument with a final comma requires a call. Only the
-# parentheses immediately after the candidate name can force that reading.
+# A final comma prevents the first call after either candidate
+# from grouping a single operand. Later calls keep their own commas.
 export func call_comma(chain:Chain in N) -> void ∀[const owner N] {
     case chain.stop of {
         null -> {};
         ref marker:Step in N -> {
-            case marker.next of { null -> { chain.stop = null }; _ -> {} }
+            case marker.next of {
+                null -> { chain.stop = null };
+                ref second:Step in N -> {
+                    case second.stride of {
+                        null -> {};
+                        _ -> { case second.next of { null -> { chain.stop = null }; _ -> {} } }
+                    }
+                }
+            }
         }
     }
 }
 
-func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, source:const SourceBytes in I)
-    -> void ∀[owner N, const owner I] {
+# Reuse a word's suffix as a right operand. A step keyword retains
+# its range. A connective takes its ordinary binary rank instead.
+func right_operand(left:Step in N, word:const Expression in N, next:Step in N,
+    ptr stride:const PossibleStep in N, source:const SourceBytes in I)
+    -> bool ∀[owner N, const owner I] {
     if (next.kind == (Call:ExpressionKind) || next.kind == (Brackets:ExpressionKind)) {
         case next.suffix of {
             null -> { assert false };
@@ -170,7 +188,7 @@ func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, 
                     next.operand = array_value(next.first, next.past, args)
                 } else {
                     case group_input(args) of {
-                        null -> { return };
+                        null -> { return false };
                         ref inner:const Expression in N -> { next.operand = grouped(next.first, next.past, inner) }
                     }
                 }
@@ -180,25 +198,60 @@ func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, 
         next.first <- word.first
         next.past <- word.past
         next.suffix = null
-        next.stride = make PossibleStep in N { range <- marker.first; first <- word.first; past <- word.past }
+        next.stride = stride
     } else {
-        if (next.kind != (Binary:ExpressionKind)) { return }
+        if (next.kind != (Binary:ExpressionKind)) { return false }
         if (named(source, next.first, next.past, "-")) { next.kind <- Negative:ExpressionKind }
         else {
-            if (!named(source, next.first, next.past, "+")) { return }
+            if (!named(source, next.first, next.past, "+")) { return false }
             next.kind <- Positive:ExpressionKind
         }
-        const ref stride = make PossibleStep in N { range <- marker.first; first <- word.first; past <- word.past }
-        marker.next = make Step in N {
+        left.next = make Step in N {
             kind <- Binary:ExpressionKind; first <- word.first; past <- word.past; next = next
             operand = null; suffix = null; negation = null; row <- 0; left = null; below = null; stride = stride
+        }
+    }
+    return true
+}
+
+# In by by and(k), and can become the infix after the second name.
+# In by by and(k,) the second by must stay the marker for a call.
+func connective(step:Step in N, source:const SourceBytes in I) -> bool ∀[owner N, const owner I] {
+    case step.operand of {
+        null -> { return false };
+        ref word:const Expression in N -> {
+            if (word.kind != (Name:ExpressionKind)) { return false }
+            if (!named(source, word.first, word.past, "and") && !named(source, word.first, word.past, "or") &&
+                !named(source, word.first, word.past, "is")) { return false }
+            case step.next of {
+                null -> { return false };
+                ref next:Step in N -> {
+                    if (next.kind == (Brackets:ExpressionKind)) { return false }
+                    return right_operand(step, word, next, null in N, source)
+                }
+            }
+        }
+    }
+}
+
+func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, source:const SourceBytes in I)
+    -> void ∀[owner N, const owner I] {
+    const ref stride = make PossibleStep in N { range <- marker.first; first <- word.first; past <- word.past }
+    case next.stride of {
+        null -> { if (!right_operand(marker, word, next, stride, source)) { return } };
+        _ -> {
+            if (!connective(next, source)) { return }
+            next.operand = leaf(Name:ExpressionKind, next.first, next.past) where [N -> N]
+            next.first <- word.first
+            next.past <- word.past
+            next.stride = stride
         }
     }
     marker.operand = leaf(OmittedBound:ExpressionKind, marker.past, marker.past) where [N -> N]
 }
 
-# An explicit later step has already claimed its range. Otherwise by(k)
-# and by - k prefer the step reading. Reuse the operand and its suffixes.
+# Resolve the remaining candidate before another range starts, or
+# at the end of this chain. Nested lists have their own chains.
 export func prefer_advance(chain:Chain in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
     case chain.stop of {
         null -> {};
