@@ -11,7 +11,13 @@ The construction host must emit LLVM IR for that graph (G₀) with **no
 production reader or pcl source dependencies**. Link a native booter
 (B₀). Only B₀ gets the production sources to read, lower into G₁ and emit.
 The [first reader operation](../../design/CorePilot.md#derive-a-reader-operation)
-is a component of that work. A complete B₀ remains open.
+runs in a [linked probe](line/README.md) with supplied inputs. A complete B₀ remains open.
+
+From the root, run the five production methods with
+`python3 workloads/booter/line/check.py .lake/build/bin/cod-lean`.
+Set `LLVM_CONFIG` to the matching LLVM development installation's
+`llvm-config` executable. The [isolated replay](line/README.md#run-the-component)
+shows when the input fixture becomes available.
 
 ### Isolate the construction inputs
 
@@ -55,8 +61,8 @@ matches. Failed publication to `/dev/full` returned 74.
 The [emitter](https://github.com/e-wrks/cod/blob/828ca58f778bd9f3c8aa5af3ec33e349cab87de3/compiler/core/Emission.cod#L476) at that revision also
 declares the older `bind_call` route. Count its `Requests.cod` and
 `bytes` imports even though this probe never invokes it.
-`bytes/Storage.cod` contains `byte_distance`. The next probe must show
-where that operation actually runs.
+`bytes/Storage.cod` contains `byte_distance`. The [line probe](line/README.md#count-the-construction-work)
+traces where that operation actually runs.
 
 ### Compare the existing entries
 

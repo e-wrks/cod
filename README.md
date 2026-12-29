@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — [Hand-wire the production operations in G₀](design/CorePilot.md#what-should-the-authored-graph-look-like). Start with the [reader’s own line lookup](design/CorePilot.md#derive-a-reader-operation). Emit LLVM IR and link the probe with the reader and pcl sources absent from the construction build. Standalone B₀ must eventually read both and emit the production compiler.
+- **In progress** `core-pilot` — Trace [render_position](bundled/pcl/Diagnostics.cod#L205-L210) through recursive decimal rendering, the selected string append and growth of the caller's builder.
+- **Delivered** `core-pilot` — The [isolated G₀ component](workloads/booter/line/README.md) emits five production line lookup methods. The linked probe distinguishes early false, a miss after writing 2:3 and a failed index.
 - **Delivered** `core-pilot` — The [LLVM target](workloads/booter/jit/README.md#follow-the-provider) follows the provider's revision through either overload order. Two equal-size files give different coordinates at the same offsets.
 - **Delivered** `core-pilot` — [LLVM span lookup](workloads/booter/jit/README.md#write-both-ends-of-a-span) computes both predecessors. Failure in the second call leaves the first point written. Passing one point twice lets the later call overwrite it.
 - **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
@@ -35,7 +36,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 | Evidence | Result |
 | --- | --- |
-| [Isolated construction](workloads/booter/README.md#isolate-the-construction-inputs) | The spelling probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 1,684 bytes of bitcode. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
+| [Isolated construction](workloads/booter/line/README.md#count-the-construction-work) | The line probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 6,847 bytes of LLVM IR. The linked probe receives its inputs. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
 | [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. Eleven LLVM variants each matched **4,206 spans** through the provider. Rebuilding either entry with the edited pcl [fails at 37:72](design/CorePilot.md#why-does-the-reader-need-this-call). The reader uses that routine to report a missing label. |
 | [Lean reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) | Checks cover operand origins, a byte loop and argument order on native Lean graphs in memory. They never inspect a CoD process or DBMR. The [coverage map](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks the ADTs separately. |

@@ -109,7 +109,7 @@ borrows the client's own source and line table and supplies an offset,
 a writable point and a separate writable byte offset. A precomputed line
 table or selected plan passed into B₀ would bypass the read we need to test.
 
-The first reader probe follows five production methods. Start at [try_locate_line](../bundled/pcl/IndexedSource.cod).
+The [isolated reader probe](../workloads/booter/line/README.md) follows five production methods. Start at [try_locate_line](../bundled/pcl/IndexedSource.cod).
 Follow [locate_source_position and source_position](../bundled/pcl/SourceStorage.cod)
 through the search, the argument and result links and both point writes.
 Read the line just stored to select the next start. Keep both uses of
