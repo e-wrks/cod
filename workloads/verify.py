@@ -35,6 +35,7 @@ def prepare(clients):
     if "roots" in clients:
         roots = set(Path("workloads").rglob("__main__.cod"))
         roots.update(Path("workloads").glob("*/*.cod"))
+        roots.update(Path("workloads/booter").rglob("*.cod"))
         roots.update(Path("compiler").rglob("*.cod"))
         print("direct project reads", len(roots))
         with Path("__main__.cod").open("w") as f:

@@ -106,8 +106,9 @@ The [file-backed compiler client](sources/README.md) reads revisions
 of the checkpoint definitions and the actual compiler syntax declarations.
 The [project reader](projects/README.md) follows operator selections
 from disk and prints `10` after a dependency edit.
-The [billing workload](booter/README.md) follows selected operations through
-a compiler edit, C output and a separate program run.
+The [bootstrap assessment](booter/README.md) changes the source lookup
+caller and a library helper on a fixed translator. The [billing smoke
+test](booter/billing/README.md) separately checks the selected arithmetic.
 The [delivery workload](delivery/README.md) reads two damaged initializers
 and checks both findings after the second diagnostic write fails. Run
 `workloads/positions/check.sh` for two independent builds, edits and failure cases.

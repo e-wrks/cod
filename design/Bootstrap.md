@@ -272,7 +272,7 @@ files and all 25 pcl files. Adding a workload can change both the
 entry set and the [roots enumerated by the frontend](../workloads/verify.py).
 
 At [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74)
-adding the [billing driver](../workloads/booter/__main__.cod)
+adding the [billing driver](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/__main__.cod)
 brought the paired translations to 43. They include 42 checked-in
 entries and the assembled dependency client. The separate argument-order
 run brought executed checked-in entries to 43 as well. Two clean builds

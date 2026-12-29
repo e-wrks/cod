@@ -1,0 +1,4 @@
+using "os" exit
+using "./Translate.cod" run
+val status <- run()
+exit(status)

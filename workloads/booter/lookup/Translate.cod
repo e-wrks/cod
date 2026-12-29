@@ -1,0 +1,33 @@
+"""Translate the location caller and its reachable compiler and library operations."""
+default {}
+using "cod/operators" (==)
+using "os" argv
+using "./Inputs.cod" inputs
+using "std:exceptions" IOException
+using "compiler" { SyntaxTree, new_tree, read_project }
+using "string/Builder.cod" StringBuilder
+using "workloads/booter/Sink.cod" send
+using "./Methods.cod" { Methods, gather }
+using "./Bodies.cod" emit_methods
+
+export proc translate(root:const String in T) -> Int32 ∀[const owner T] {
+    own region read:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    const ref unit = make StringBuilder()
+    try {
+        if (!read_project(root, "trial/Location.cod", "bundled", read.root, messages)) { return 1 }
+        const ref methods = make Methods in read { first = null; count <- 0 }
+        if (!gather(methods, read.root)) { return 2 }
+        if (!emit_methods(unit, methods, true)) { return 3 }
+        if (!emit_methods(unit, methods, false)) { return 4 }
+        const ref source = make String(unit)
+        send(source)
+    } catch (failure:const IOException) { return 74 }
+    return 0
+}
+
+export proc run() -> Int32 {
+    if (argv.size == 2) { return translate(argv[1]) }
+    if (argv.size == 3) { return inputs(argv[1], argv[2]) }
+    return 64
+}
