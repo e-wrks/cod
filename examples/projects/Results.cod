@@ -11,9 +11,9 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
-using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
+using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
 func function_signature(out:StringBuilder in D, text:const String in S, fn:const FunctionType in N,
     first:ByteOffset, past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
@@ -1524,12 +1524,22 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
     show(out, text, expr)
     out.append("\n")
     val past <- expr.past
-    ptr cursor:const CaseArm in N = item.arms
+    ptr cursor:const CaseArm in N = null
+    ptr misplaced:const Statement in N = null
+    case item.arms of {
+        null -> { assert false };
+        ref list:const CaseItems in N -> { cursor = list.first misplaced = list.misplaced }
+    }
     val more <- true
     while (more) {
         case cursor of {
-            null -> { more <- false };
+            null -> {
+                misplaced = show_misplaced(out, text, misplaced, item.past)
+                assert case misplaced of { null -> true; _ -> false }
+                more <- false
+            };
             ref arm:const CaseArm in N -> {
+                misplaced = show_misplaced(out, text, misplaced, arm.head.first)
                 show_arm_prefix(out, text, arm, past)
                 case arm.annotation of {
                     null -> {};
