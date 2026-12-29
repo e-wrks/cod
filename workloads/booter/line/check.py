@@ -37,6 +37,7 @@ def emit(home, unit, config):
     includes = shlex.split(query("--cflags"))
     libs = shlex.split(query("--ldflags", "--libs", "core", "analysis", "target", "--system-libs"))
     (home / "host.c").write_bytes(unit)
+    (home / "compiler/core").mkdir(parents=True, exist_ok=True)
     copyfile(ROOT / "compiler/core/LLVM.c", home / "compiler/core/LLVM.c")
     copyfile(HERE / "Entry.c", home / "Entry.c")
     run([clang, *includes, "-I.", "-include", "host.c", *STRICT, "-O0", "Entry.c",
