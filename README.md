@@ -2,25 +2,26 @@
 
 ## Needs human decision
 
-**Should we add a CoD booter?** [Review the evidence and alternatives](design/BooterAssessment.md#should-we-add-a-cod-booter). The recommendation is to keep the direct Lean build for now.
+**Which [emitter boundary](design/CorePilot.md#where-can-the-emitter-live) should the pilot try?** CoD booter adoption is deferred pending the [Core pilot](design/CorePilot.md). The [direct Lean build](design/BooterAssessment.md#should-we-add-a-cod-booter) remains in use.
 
 ## Current work
 
 ### Dev
 
-- **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. Rebuilding against the edited pcl required extending Lean. A translator built with [earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) could process the edited target.
-- **In progress** `lean-seed` — Carry the checked [delivery failure](design/Diagnostics.md#delivery) through a Boolean callback with a declared exception.
-- **Delivered** `lean-seed` — A [location default](design/LeanSeed.md#supply-the-requested-logging-site) can select the written receiver or the declaring intrinsic. An explicit value preserves its site.
-- **Delivered** `prod-compiler` — Read the [source location helper](workloads/projects/types/ReportSite.cod) with both builtin names selected in its own file. Callers can request the default through a rename.
-- **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery of the third leaves the same read available for replay.
+- **In progress** `core-pilot` — [Construct the translator’s own graph](design/CorePilot.md#start-inside-the-translator) by hand, starting with the call that recognizes `SourceLines`. Trace the cold build and reuse of the CoD emitter.
+- **Delivered** `lean-seed` — A [location default](design/LeanSeed.md#supply-the-requested-logging-site) selects the receiver or the declaring intrinsic. Explicit supply preserves the original site.
+- **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery leaves the same read available for replay.
 
 ### Proof
 
-- **In progress** `cod-ir` — Represent zip with unequal input lengths.
-- **Delivered** `cod-ir` — [Direct array iteration](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-cursor-for-two-names) retains the selected Iterable contract, one cursor per opening and repeated literal slots.
-- **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
+- **In progress** `cod-ir` — [Check a native Lean graph in memory](design/CorePilot.md#one-mistake-in-two-independent-graphs). The first counterexample wires the end of a name to its start. Both operands still have type `ByteOffset`.
+- **Delivered** `cod-ir` — [Direct iteration](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-cursor-for-two-names) keeps one cursor per opening. [Zip](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-complete-pair) keeps both prepared inputs even when the body receives only one.
 
 ## Milestones
+
+### CoD IR Core pilot
+
+In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. A [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) and independent mutation checks in Lean and CoD are still open.
 
 ### Lean seed acceptance
 

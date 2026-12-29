@@ -8,6 +8,11 @@ that **changed compiler**, including the library code it calls, from source
 without changing Lean? How often would a CoD booter itself need a new
 operation in Lean?
 
+**Next experiment.** The [CoD IR Core pilot](CorePilot.md) starts with
+a manually wired, prepared graph of the translator itself. Recount
+the sources Lean must translate, including the reusable emitter and its
+dependencies. The estimates below describe the earlier routes.
+
 **[Recommendation for discussion](#should-we-add-a-cod-booter)** — Keep
 the direct build for now. The standalone translator handled two caller
 edits beyond the seed's coverage. [Changing a shared library](#change-a-library-on-both-sides)
@@ -349,6 +354,12 @@ on unchanged Lean, then rerun the commands and their failure cases.
 Compare the seed changes avoided with the cost of maintaining and
 verifying the extra translator across those edits. Neither finished
 command exists yet. How often an upgrade would reach Lean is unknown.
+
+The [pilot comparison](CorePilot.md#compare-cold-builds) will charge
+manual wiring and independent verification to the new route. It must demonstrate
+a rebuild after a change beyond the fixed seed. The previous 40–80
+shared changes assumed that Lean built the ordinary translator's reader
+and libraries. Check that assumption afresh for Core.
 
 The decision remains open. No additional build stage or permanent
 language subset has been adopted. The historical C++ bootstrap is

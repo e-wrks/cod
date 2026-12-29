@@ -2,6 +2,18 @@
 
 [Assessment of all 19 specification areas](../../design/BooterAssessment.md) · [Current bootstrap](../../design/Bootstrap.md) · [Billing smoke test](billing/README.md)
 
+## CoD IR Core pilot
+
+Start with the [translator’s own call](lookup/Methods.cod) to
+[`named`](../../compiler/Spelling.cod). Wire its operands explicitly in
+the booter graph. Change the end projection to the start in a disposable copy and
+compare recognition of a nonempty name. The
+[pilot plan](../../design/CorePilot.md) separates this native result
+from the independent in-memory Lean example and from translating an
+edited compiler dependency.
+
+## Earlier comparisons
+
 The [lookup trial](lookup/Location.cod) changes the compiler's caller and
 a library dependency after building the experimental translator. Compare
 that with passing the same inputs straight to the seed. Neither route

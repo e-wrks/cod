@@ -8,6 +8,8 @@ A maintainer has the sources and Lean 4, with no working CoD compiler. How can t
 
 The initial [seed toolchain](../lean-toolchain) is [Lean 4.37.1](https://github.com/leanprover/lean4/releases/tag/v4.37.1). Pin the exact version so a new stable release leaves existing builds unchanged. Upgrade deliberately when the seed benefits.
 
+The [CoD IR Core pilot](CorePilot.md) compares a hand-wired translator with this build. It changes no bootstrap prerequisite.
+
 ## Maintaining the compiler in CoD
 
 **Optimize for the people and agents who read, write and maintain large CoD
