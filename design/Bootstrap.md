@@ -547,6 +547,16 @@ groups passed, including 209 direct reads. The combined trace reached
 [isolated line construction](../workloads/booter/line/README.md) alone
 used 14 CoD files with the reader and pcl absent.
 
+At [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4)
+[both clean builds](https://github.com/e-wrks/cod/pull/883#issuecomment-8193125550)
+matched on 52 generated C units with Lean 4.37.1. The 47 direct
+workloads and five additional LLVM 19.1.7 checks ran. The seven
+frontend groups included 212 direct reads. Translation reached
+62 compiler and 38 bundled files including 25 pcl. The separate
+[position renderer](../workloads/booter/decimal/README.md#count-the-work)
+built in a 14-file tree without the reader or pcl. Its explicit image
+bytes leave the direct String field limitation open.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

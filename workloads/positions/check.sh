@@ -203,7 +203,7 @@ done
 
 python3 workloads/booter/labels/check.py "$seed" --unit "$work/second-labels.c"
 
-# Both seeds translated all four LLVM callers. Each provider run
+# Both seeds translated all LLVM callers. Each provider run
 # is reported separately so the direct build still needs only the C tools.
 python3 workloads/booter/projection/check.py "$seed" --if-available --unit "$work/second-projection.c"
 python3 workloads/booter/jit/run.py "$seed" --check --if-available --unit "$work/second-jit.c"

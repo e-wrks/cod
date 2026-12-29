@@ -20,6 +20,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Verified** `cod-ir` — The [Lean excerpt loop](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#how-many-bytes-did-the-append-consume) retries the remaining bytes after failed UTF-8 validation. Validation and escape responses are supplied.
 - **Verified** `cod-ir` — The [Lean decimal call](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#what-survives-a-refused-digit) preserves the prefix at a refused append. The [header graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#when-can-the-excerpt-start) distinguishes a refused header from a later index failure.
 - **Verified** `cod-ir` — The [independent Lean rendering call](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-bytes-reach-the-builder) prepares the excerpt [2,21) and unexpected bytes [11,14) separately. An edited EOF index fails after the position and header, before the excerpt.
 - **Verified** `cod-ir` — The [independent Lean line lookup](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-writes-survive-a-failed-line-lookup) returns false before any write for a past-end offset. A bad next start leaves the point written and the end offset unchanged. Inputs are supplied.
@@ -53,9 +54,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **2/2** Lean builds. **51/51** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md) and [line lookup](workloads/booter/line/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **7/7** groups passed, including **209/209** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **2/2** Lean builds. **52/52** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md) and [position rendering](workloads/booter/decimal/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **7/7** groups passed, including **212/212** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
