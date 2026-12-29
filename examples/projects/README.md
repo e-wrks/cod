@@ -3719,8 +3719,8 @@ Its entry loses the selection and all four names.
 Caps loses TokenReader and the reader, heads, types, targets, signatures,
 qualifications and binders entries.
 [Callables](../../compiler/grammar/heads/callables/Callables.cod)
-loses TokenReader and the heads entry. Its own entry loses the
-selection and all nine names.
+loses TokenReader and the heads entry. Its own entry loses
+the selection. Each publication mark lacks a binding.
 [Bindings](../../compiler/grammar/heads/bindings/Bindings.cod) loses
 TokenReader and the heads and callables entries. Its interface loses
 the selection. All its publication marks lack a binding.
@@ -3952,8 +3952,8 @@ a matching close also lacks the evidence used here.
 [NotPeer.cod](prepare.sh) renames the first slot to `not`. In
 `init b(2:UInt64, not)`, the second argument is the peer's name.
 The argument reader also keeps that name before a comma or a delivery
-arrow, as in `f(not -> peer)`. In `f(not ready)` the prefix still
-applies to `ready`. A [reference identity comparison](#recognize-a-saved-diagnosis)
+arrow, as in `f(not -> k)`. In `f(not(x) -> k)` the value is a
+negation with a grouped operand. A [reference identity comparison](#recognize-a-saved-diagnosis)
 has a separate probe for the second word of `is not`. See CoD v0.11.0
 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
 
