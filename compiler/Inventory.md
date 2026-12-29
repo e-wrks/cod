@@ -2176,8 +2176,11 @@ retains both `init a(...)` and `init b(...)` as in-place constructions
 with simple named destinations. They share constructor inputs with
 `effect init`. An extra comma or a missing close at a semicolon
 retains both calls. A label deleted after `->` together with the
-close leaves two gaps at the semicolon. A destination named `and`, `or` or `is`
-still takes the infix path even with empty or multiple arguments.
+close leaves two gaps at the semicolon. For a destination named
+`and`, `or` or `is`, the reader recognizes an empty pair or a direct
+comma in a closed list unless a callback arrow follows. A single
+grouped operand keeps the infix reading. A lone labelled argument
+without a comma still stops at the arrow.
 A bare argument named `not` in `f(not)` gets a prefix operand finding.
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)

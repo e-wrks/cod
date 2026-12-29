@@ -18,7 +18,7 @@ using "./TokenReader.cod" {
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
-using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
+using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, requires_input_list, named_continuation }
 using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
@@ -2535,9 +2535,11 @@ func in_place_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, token, "init")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!identifier(source, next) || continues(source, next, Destination:Edge)) return false
+    if (!identifier(source, next)) return false
+    val infix_word <- continues(source, next, Destination:Edge)
     scan(source, next.past, source.size, next)
-    return spells(source, next, "(")
+    if (!spells(source, next, "(")) return false
+    return !infix_word || requires_input_list(source, next)
 }
 
 # A short pattern can receive a name or fields. It cannot continue

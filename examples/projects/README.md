@@ -3931,10 +3931,23 @@ authority to install a symbol, matching constructor or payload readiness.
 
 At a selection boundary `log as init a(x)` still selects the alias
 before a call of `a`. A terminator after the alias allows a subsequent
-`init a(x)` statement. In expression position the reader keeps
-`init and(b)` as an infix expression. It currently also takes this
-path for `init and()` and `init and(1:UInt64, b)`, losing the following
-statement. The latter forms need separate handling.
+`init a(x)` statement.
+
+[WordPeer.cod](prepare.sh) renames the first slot to `and`. The returned
+group contains `init and(1:UInt64, b)` and then `init b(2:UInt64, and)`.
+At a statement start, `and`, `or` and `is` could also continue the name
+`init`. Under CoD v0.11.0 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
+an empty pair or an outer comma rules out a grouped operand. Thus
+`init and()` and `init and(x,)` take constructor inputs. A following
+`=>` keeps the callback as the right operand, even after a comment.
+The [callable head reader](../../compiler/grammar/heads/callables/Callables.cod)
+looks through the matching pair on scratch. A comma in `f(x,y)`
+inside `init or(f(x,y))` belongs to the inner call.
+
+A single possible operand retains the infix reading in `init and(b)`
+and `init is(b) <- value`. A single labelled argument such as
+`init and(x -> key)` still stops at the arrow. A damaged pair without
+a matching close also lacks the evidence used here.
 
 In [UnclosedPeer.cod](prepare.sh) the first invocation ends in
 `init a(f(;`. Both lists end at the semicolon with missing `)` at
