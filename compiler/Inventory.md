@@ -329,11 +329,13 @@ production owns both delimiters, its draft and any missing node.
   as a single expression. The transfer decisions remain those of `Free`.
   `BracketInRound` carries it through nested bracket elements. A call
   in such an element can still leave a nearer `]` for its own caller.
-  A written `]` still ends the list at its own past. The reader needs a
-  real first element or `]` in the absence of a comma. In `m[x + }`
-  the written operator leaves an operand gap before the missing
-  bracket. In `m[}` the expression never starts. Annotation brackets still
-  require a written close.
+  A written `]` still ends the list at its own past. Since
+  [#812](https://github.com/e-wrks/cod/pull/812) the list can also be
+  empty at a confirmed enclosing delimiter. In `return m[}` the missing
+  bracket leaves the brace to the block. In `m[x + }` the written
+  operator also needs an operand. An annotation can leave a missing
+  bracket before an enclosing `)`. In `return x:Box[Item}` the missing
+  close still stops collection.
   At a statement boundary `g() where []` supplies no actual for a
   [call clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
   The possible indexed statement now reaches the missing-transfer check
@@ -1672,6 +1674,95 @@ and then inspect the earlier read after repair? The shared reader can
 still show the entry tree and navigate to the child's text. It cannot
 yet return the child's grouped tree after the request has ended.
 
+### Recheck the compiler after the call and list changes
+
+Use [3495a94](https://github.com/e-wrks/cod/tree/3495a946f8f661c791b0e4fdefd345d619ed1037)
+for both reader and inputs in this coverage check. The earlier
+[5f3e534 survey](#separate-source-reads-from-publication) defines the
+file sets and distinguishes a clean outline from a clean project.
+The disposable caller again used [read_bytes](Files.cod), a fresh
+pcl session per outline and a fresh 32-bit tree per project.
+
+| Inputs at 3495a94 | Files | Source bytes | Clean outlines | Clean project entries |
+| --- | ---: | ---: | ---: | ---: |
+| Compiler | 54 | 868,369 | 54 | 54 |
+| Example entries at any depth | 41 | 161,578 | 41 | 41 |
+| Other `examples/*/*.cod` | 63 | 814,576 | 63 | 63 |
+| Below `bundled/` | 67 | 296,199 | 67 | 63 |
+
+All 225 project entries reached the source end. The four exceptions
+remain the project copies of cod/operators, containers/interfaces,
+string/Output.cod and string, with 10, 9, 10 and 13 findings respectively.
+In another 67 entries each installed selector failed only at the
+deliberately absent public name. Neither observation establishes
+execution of a library, access by filename or coverage of every export.
+
+The [compiler edit](#follow-a-damaged-compiler-dependency) now reaches
+420 file requests among 84 texts in each tree. After all three reads,
+the caller followed each link, checked the written path between the
+quotes against the requesting revision and located the provider
+in that same document. All 420 requests succeeded before damage and
+after repair. The damaged read has 318 available and 102 failed
+requests. Its 40 errors in 38 files still identify the three uses,
+the shared declaration and 36 dependency paths described below.
+
+### Compare the readers on the same inputs
+
+Translate [24ee906](https://github.com/e-wrks/cod/tree/24ee906147733bf9e4854310bc5e7ee94c5ae456)
+and 3495a94 with the same independently verified Lean 4.37.1 seed
+from [3052201](https://github.com/e-wrks/cod/tree/30522016b69e9f11a0f28937a90990b2b9cb58df)
+(executable SHA-256 prefix `42992668`). Run each reader on both sets
+of prepared compiler edits. Compare the two CPU columns **within each
+row**. Input sizes, source positions and the work of reading the graph
+differ between sets.
+
+| Inputs | Read | Bytes read | CPU ms 24ee906 | CPU ms 3495a94 | Peak bytes | Live after call |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [839b0a5](https://github.com/e-wrks/cod/tree/839b0a589d1802f4def1a0692bf4dc408bfdd769) | Original | 944,509 | 181.866 | 183.367 | 4,722,138 | 1,251,164 |
+| 839b0a5 | Damaged | 944,640 | 179.636 | 179.154 | 5,746,271 | 2,600,996 |
+| 839b0a5 | Repaired | 944,640 | 183.867 | 184.850 | 7,323,278 | 3,852,144 |
+| 3495a94 | Original | 1,055,465 | 202.398 | 204.131 | 5,591,618 | 1,477,900 |
+| 3495a94 | Damaged | 1,055,596 | 198.368 | 199.181 | 6,804,127 | 3,111,116 |
+| 3495a94 | Repaired | 1,055,596 | 200.771 | 206.457 | 8,702,878 | 4,589,000 |
+
+The reader reuses compiled CoD rules across fresh sessions. There is
+no separate runtime grammar construction. The same [three-result
+workload and accounting](#cost-with-three-results-live) below used
+GCC 14.2 at `-O1`. Here each CPU figure is the median of three means
+of five sequences, alternating which reader ran first. The two readers
+agreed on tracked backing in every row and returned to zero after each
+sequence. Both made 96 open attempts on each older read and 97 on
+each newer one, with 84 bodies read. Separate captures of the three
+message buffers matched byte for byte between readers on each input set
+(0, 8,760 and 0 bytes). These measurements include prior live trees and
+messages. They give no bound for retaining every dependency's syntax.
+
+### What an editor or command still needs
+
+* The editor can inspect the entry again after repair, follow the
+  recorded request and locate a denial in the earlier provider text.
+  The child tree and its full structured findings expire.
+  [Child syntax retention](../design/CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
+  remains open. Reopening a changed file cannot supply the earlier tree.
+* [List recovery](#where-collection-still-stops) has improved since the
+  initial inventory. A damaged positional clause and a committed
+  delivery have different evidence. At 3495a94 a missing `]`
+  before the `)` in `inspect(g() where [N -> A)` stopped collection.
+  [The next change](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+  leaves that close with its caller. A bare EOF still differs. In a
+  statement, `init(res_var) where [Item]() where [N -> W]` can still
+  stop at the first `where`. The same two calls inside `inspect(...)`
+  read through. The reader cannot use lookup to retry an ambiguous
+  parse.
+* Both [command entries](../design/Building.md#one-compiler-two-entries)
+  still need integration. On 3495a94, selecting `argv` or `exit` alone
+  with `using "os"` opens the installed file but fails at 1:12. The
+  matching seed refuses those selections too. See CoD v0.11.0
+  [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules).
+  A [clean project read](../examples/projects/README.md#distinguish-read-failures)
+  permits checking. A damaged entry, failed dependency or I/O failure
+  must stop both commands before launch or publication.
+
 ### Separate source reads from publication
 
 The [5f3e534 survey](https://github.com/e-wrks/cod/tree/5f3e534000c6a6e3c11829dec3674995c64202d0)
@@ -2410,6 +2501,11 @@ the reader could not commit a generic clause. It stopped with “call
 clause or indexed transfer” at 1:24 and a missing `]` at 1:31.
 [Recovery at that outer bracket](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
 now keeps both findings, `audit()` and the next declaration.
+
+At 3495a94, `return g(m[x;` and `return m[g(x;` both retained the
+next declaration. Each list reported its own missing close. With
+`(+)` selected, `return g(x + }` kept the operand and closing gaps.
+`return m[}` retained an empty index with one missing close.
 
 The following list records the earlier behavior at 025a5d6.
 
