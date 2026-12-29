@@ -191,6 +191,43 @@ for example in grammar indexed revisions runes contracts predicates unicode line
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
+# A nested here body writes the live signed slot only on successful
+# preparation. On failure the outer cleanup must still observe 55.
+mkdir "$work/status"
+cat >"$work/status/Capture.cod" <<'COD'
+using "cod/operators" (==)
+symbol from "std:io" @print
+
+proc during(here run() -> void) -> void { run() }
+
+proc command_status(complete:bool) -> Int32 {
+    defer { assert complete }
+    return 74
+}
+
+export proc answer(complete:bool) -> Int32 {
+    val status <- 55:Int32
+    defer {
+        if (status == 55:Int32) { behave @print(55) }
+        status <- 1:Int32
+    }
+    during() { during() { status <- command_status(complete) } }
+    return status
+}
+COD
+cat >"$work/status/__main__.cod" <<'COD'
+using "cod/operators" (==)
+using "./Capture.cod" answer
+assert answer(true) == 74:Int32
+assert answer(false) == 74:Int32
+COD
+compile_case capture status/__main__.cod
+expect_status 1 "$work/capture" >"$work/actual" 2>"$work/error"
+echo 55 >"$work/expected"
+diff -u "$work/expected" "$work/actual"
+echo 'status/Capture.cod:7:13: assertion failed' >"$work/expected"
+diff -u "$work/expected" "$work/error"
+
 # Keep every throws clause and catch in the real file observer on the
 # selected IOException. A different type under that alias has no seed ABI.
 reader=workloads/files/Read.cod

@@ -14,10 +14,10 @@ Confidence is low until the checker and backend have real callers.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74) | **2/2** Lean builds. **43/43** generated C comparisons matched. All **43/43** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74) | **7/7** groups passed, including **168/168** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74) | **54/54** current compiler files and **37/67** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
-| [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **9 open checks** for signed capture, record overloads, five public library routes and [two edits to the project reader and visitor](design/Bootstrap.md#two-more-checks-from-the-retained-syntax). |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [33459698](https://github.com/e-wrks/cod/tree/334596980f11e20fa31f0805488138d924447cca) | **2/2** Lean builds. **43/43** generated C comparisons matched. All **43/43** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [33459698](https://github.com/e-wrks/cod/tree/334596980f11e20fa31f0805488138d924447cca) | **7/7** groups passed, including **168/168** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [33459698](https://github.com/e-wrks/cod/tree/334596980f11e20fa31f0805488138d924447cca) | **54/54** current compiler files and **37/67** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **8 open checks** for record overloads, five public library routes and [two edits to the project reader and visitor](design/Bootstrap.md#two-more-checks-from-the-retained-syntax). |
 
 ### Production compiler
 
@@ -33,5 +33,5 @@ Confidence is low until the checker and backend have real callers.
 - **In progress** `cod-ir` — Proofing is modeling [billing in the executable CoD¹ reference](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#executable-semantic-reference). Check that both aliases reach one lexical family and that a local handler can select a different method at the same price.
 - **Delivered** `prod-compiler` — Follow either request to the same [Math.cod revision](workloads/projects/README.md#follow-a-file-request-after-the-read). An edit gives 10 in the new helper and leaves 14 in the earlier one.
 - **Assessed** `lean-seed` — [Billing rates](workloads/booter/README.md) changed from 42 and 22 to 36 and 20 with the discount. The [assessment](design/Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter) leaves the booter decision open.
-- **In progress** `lean-seed` — Let a [diagnostic callback](design/Bootstrap.md#open-caller-checks) update the caller’s signed status. Check that a failed call preserves the previous value.
+- **Delivered** `lean-seed` — A nested [diagnostic callback](design/LeanSeed.md#write-the-command-status-in-a-synchronous-callback) writes 74 on success. A failed right operand leaves 55 visible during cleanup.
 - **Next** `prod-compiler` — Keep both selected reports available when the second [diagnostic write](design/Diagnostics.md#delivery) fails. Return through cleanup before exit.

@@ -232,6 +232,30 @@ for the status comparison using `!=`. A caller that keeps the earlier
 discarding the successful scalar result under [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 Signed arithmetic and general conversions remain outside this path.
 
+### Write the command status in a synchronous callback
+
+A diagnostic caller starts with `val status <- 55:Int32`. In
+`during() { status <- command_status() }` the writer must reach that
+activation’s live local. Saving the value 55 in the callback would lose
+the write on return. See CoD v0.11.0 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#direct-lexical-access).
+
+Select the signed slot in [prepareObserver](../Seed/Select.lean).
+The [emitter](../Seed/Emit.lean) lends the address of the automatic
+`int32_t` local for the synchronous call. A nested callback passes the
+same slot on. No managed address is saved. This adds no callback input
+or result mode, and does not make an immutable value writable.
+
+The [nested caller](../workloads/positions/check.sh) prepares 74 and
+then overwrites its local in cleanup. Its caller still receives 74.
+When the inner procedure prepares 74 but its own cleanup fails, the
+assignment never commits. The outer cleanup prints 55 once. This uses
+the existing [scalar return path](#return-a-signed-status-through-cleanup).
+The seed still requires a supported checked departure in the supplied
+body. In the checked file comparison, the supplying procedure declares
+`throws IOException` and its caller catches the failure. Moving that
+catch immediately around the supplying call in a nonthrowing procedure
+still fails selection.
+
 ### Terminate only after preparing the status
 
 The [dependency example](../workloads/projects/types/RequireOperand.cod)

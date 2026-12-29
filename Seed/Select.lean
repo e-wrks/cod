@@ -2984,6 +2984,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .slot (.brand id) target => (key, Binding.outer (.lent (.word (some id) target.writable)) target)
     | .slot .boolean target => (key, Binding.outer (.lent (.boolean target.writable)) target)
     | .slot .rune target => (key, Binding.outer .rune target)
+    | .slot .i32 target => (key, Binding.outer .i32 target)
     | .observer cb ty => (key, Binding.outerCallback cb ty)
     | .bits v home => match v.kind with
       | .word | .brand _ | .boolean | .rune | .enumeration _ | .variable _ | .product .. =>

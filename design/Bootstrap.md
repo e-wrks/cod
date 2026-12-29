@@ -126,7 +126,7 @@ same `Hashable` declaration blocks both dictionary lookup and formatting.
 
 | CoD the seed must support | Estimated effort relative to those eight changes | What drives the range |
 | --- | ---: | --- |
-| Reader and command control flow | 1–2× | Distinct record overloads, scoped locals, signed capture, the [logger](Diagnostics.md#delivery) and source locations. The high end includes new interactions among callbacks, cleanup and checked exits. |
+| Reader and command control flow | 1–2× | Distinct record overloads, scoped locals, the [logger](Diagnostics.md#delivery) and source locations. The high end includes new interactions among callbacks, cleanup and checked exits. |
 | Public UUID and formatted identifiers | 1–2× | [Defining identities](CoDIR.md#start-at-publication) through the library, defaults, derived operations, parsing and formatting. Shared interface work is counted below. |
 | Shared container and text dependencies | 2–4× | Method requirements, generic element modes, indexed access and growth. More work if the compiler needs several distinct ownership and reuse policies. |
 | Paths and file operations | 1–2× | Component construction, typed failures and host calls beyond today's [file input](Native.md#reading-compiler-source-files). |
@@ -280,19 +280,34 @@ agreed and all seven frontend groups passed. The eight new workload
 sources brought direct project reads to 168. The compiler, bundled
 and pcl source counts above stayed unchanged.
 
+At [33459698](https://github.com/e-wrks/cod/tree/334596980f11e20fa31f0805488138d924447cca)
+the signed callback ran in the independent acceptance script. Two
+clean builds again agreed on the 43 paired translations. All 43
+checked-in entries ran. Tracing successful source opens per entry
+reached 54 compiler files and 37 bundled files, including all 25 pcl
+files. The seven frontend groups passed, including 168 project reads.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
 [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff),
 the verified seed
-(SHA-256 prefix `f57f599c`) stopped before emitting C on all seven cases below. These
+(SHA-256 prefix `f57f599c`) stopped before emitting C on seven cases, including the signed callback. These
 targeted checks identify specific gaps. Clear each one by running the
 intended operation with its original types and checking the result.
 Passing the first failing token alone leaves the caller open.
 
+At [33459698](https://github.com/e-wrks/cod/tree/334596980f11e20fa31f0805488138d924447cca)
+the [signed callback](LeanSeed.md#write-the-command-status-in-a-synchronous-callback)
+writes 74 through two nested supplied bodies. Failure during preparation
+leaves the previous 55 intact. A checked file read through one to three
+supplied bodies also left 55 visible to cleanup on failure. This closes
+one targeted check within the existing reader and command estimate.
+The six remaining cases below and the two retained syntax edits still
+stopped before C on this revision.
+
 | Caller | Observed boundary | Result needed |
 | --- | --- | --- |
-| [Command status](Diagnostics.md#delivery) | A direct assignment of 74 to an `Int32` local originally holding 55 works. Writing the same local inside `during() { status <- command_status() }` fails at the capture. The UInt64 control runs. | The caller sees 74 on return. A failed right operand leaves the previous status intact. |
 | [Grouping visitor](../workloads/worlds/Score.cod) | Delegate `result(Document)` to a second `result(Revision)` with a readonly input. The seed reports overlapping inputs. The [recursive project visitor](../workloads/projects/Read.cod) can compare 14 and 10 with `score(Revision)`. It still needs distinct names for this pair of inputs. | Both overloads select by their actual inputs and preserve 14 and 10. |
 | [Compiler IDs](../compiler/Identities.cod) | Replace `using "cod/lang" UUID` with `using "uuid" UUID`. The library default group fails at 2:11. | Keep the two words and all five nominal roles through the public route. |
 | [Text](../bundled/string/__modu__.cod) | `using "string" str` reaches the unsupported `Hashable` requirement at 12:19 in the interfaces module. | Format a request ID and recover it through [the public operations](../workloads/projects/types/RequestId.cod). |

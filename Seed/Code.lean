@@ -798,12 +798,13 @@ inductive Predicate where
 
 /-- Scalar slots available to a synchronous here body. -/
 inductive SlotKind where
-  | lent (kind : LentSlot) | rune
+  | lent (kind : LentSlot) | rune | i32
   deriving Inhabited
 
 def SlotKind.valueType : SlotKind → ValueType
   | .lent kind => kind.valueType
   | .rune => .rune
+  | .i32 => .i32
 
 inductive Backing where
   | destination
