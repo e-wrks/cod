@@ -112,6 +112,18 @@ This covers inferred local references to targets with a stored
 identity. Explicitly typed reference declarations, rebinding scalar
 cells, and declaring a local inside an ordinary loop remain separate.
 
+The [empty-call observer](../examples/projects/Read.cod) names one
+diagnostic line and appends it once for each call missing its close.
+For an inferred local `const ref close = "..."`, [selection](../Seed/Select.lean)
+uses the same readonly String loan as a literal argument. The [static
+literal owner](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#static-literal-owner)
+survives callbacks and supplies no allocation authority. Binding
+the literal does not copy it into the observer's region. The
+[decoded text](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#numeric-inference-and-text-literals)
+retains its full byte length through interior zeros. This covers the
+literal itself. A grouped producer, array literal, text rebinding and
+general static-owner result annotations remain separate.
+
 ### Deliver a file request once
 
 [Discovery.deliver](../compiler/Discovery.cod) consumes the recorded

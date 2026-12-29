@@ -2870,9 +2870,9 @@ proc missing_call_closes() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
     messages.append("EmptyCalls.cod:3:9: error\n          ;\n  unexpected \";\"\n  expected \")\"\n")
-    for (i in 0:UInt64 .. 2:UInt64) {
-        messages.append("EmptyCalls.cod:4:15: error\n      defer f(g(;\n  unexpected \";\"\n  expected \")\"\n")
-    }
+    const ref close = "EmptyCalls.cod:4:15: error\n      defer f(g(;\n  unexpected \";\"\n  expected \")\"\n"
+    messages.append(close)
+    messages.append(close)
     messages.append("EmptyCalls.cod:6:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "EmptyCalls.cod", "bundled", false, expected, tree.root) }
