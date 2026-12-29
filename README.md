@@ -2,13 +2,13 @@
 
 ## Needs human decision
 
-None pending.
+**Should we add a CoD booter?** [Review the evidence and alternatives](design/BooterAssessment.md#should-we-add-a-cod-booter). The recommendation is to keep the direct Lean build for now.
 
 ## Current work
 
 ### Dev
 
-- **Assessing** `lean-seed` — [Compare direct and intermediate builds](design/BooterAssessment.md) across all 11 language chapters and eight library chapters. A fixed [lookup translator](workloads/booter/README.md) ran both caller edits over 4,206 spans. Rebuilding it still depends on shared library coverage. The CoD booter decision remains open.
+- **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. A fixed CoD translator handled two compiler edits across 4,206 spans each. A [shared pcl edit](design/BooterAssessment.md#change-a-library-on-both-sides) blocked its rebuild. [Pinning older dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) worked for one upgrade.
 - **In progress** `prod-compiler` — Replay project findings after each parse run ends, preserving request and declaration sites.
 - **Delivered** `pcl` — The [failure client](workloads/failures/README.md) reads both ordered lists and their bytes after the original runs end.
 - **Delivered** `lean-seed` — A [loop-local binding](design/LeanSeed.md#keep-the-record-when-a-loop-binding-ends) builds each declaration link in the read owner. Both sites survive the iteration.
@@ -16,8 +16,8 @@ None pending.
 
 ### Proof
 
-- **In progress** `cod-ir` — Extend [ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) to module startup and cleanup. [Semantics and proofs](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work) follow just ahead of each production feature.
-- **Delivered** `cod-ir` — The [graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#copying-the-two-byte-arrays) distinguishes the indexed destination from the read that follows its bounds check.
+- **In progress** `cod-ir` — Extend [ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) to [embedded regions](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NestedRegions.md). [Semantics and proofs](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work) follow just ahead of each production feature.
+- **Delivered** `cod-ir` — The graph distinguishes [three live regions](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#three-live-regions), [saved readers and active sessions](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-pair-of-readers-in-two-sessions), [selected result fields](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#receiving-selected-fields) and [module startup](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#an-initializer-with-an-unused-result).
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
@@ -31,9 +31,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f) | **2/2** Lean builds. **44/44** generated C comparisons matched. All **44/44** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f) | **7/7** groups passed, including **170/170** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [736c4fa4](https://github.com/e-wrks/cod/tree/736c4fa41def296cd71fb3847b49fdf7b054de59) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [736c4fa4](https://github.com/e-wrks/cod/tree/736c4fa41def296cd71fb3847b49fdf7b054de59) | **7/7** groups passed, including **179/179** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [736c4fa4](https://github.com/e-wrks/cod/tree/736c4fa41def296cd71fb3847b49fdf7b054de59) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **7 open checks** for record overloads, five public library routes and [a selected field in the project visitor](design/Bootstrap.md#two-more-checks-from-the-retained-syntax). |
 
 ### Production compiler
