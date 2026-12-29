@@ -106,13 +106,15 @@ func check_filename(name:const String in static, expected:const String in static
 func check_origin(site:const SourceLocation in static, finding:const ProjectFinding in N)
     -> void ∀[const owner N] {
     assert site.pkg_uuid.high == 0 && site.pkg_uuid.low == 0
-    assert site.line == 115 && site.byte_column == 18
+    assert site.line == 148 && site.byte_column == 17
     check_filename(site.filename, "workloads/delivery/Answer.cod", finding)
 }
 
-proc send_finding(finding:const ProjectFinding in N) -> void throws IOException ∀[const owner N] {
+proc send_finding(finding:const ProjectFinding in N,
+    site:const SourceLocation in static {{ return origin() }})
+    -> void throws IOException ∀[const owner N] {
     const ref message = make StringBuilder()
-    check_origin(origin(), finding)
+    check_origin(site, finding)
     val rendered <- render_finding(message, finding)
     assert rendered
     send_record(message)

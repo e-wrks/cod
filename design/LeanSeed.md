@@ -1721,7 +1721,7 @@ Supply real [CoD v0.11.0 source locations](https://github.com/e-wrks/cod-lang/bl
 Retain original UTF-8 offsets and the selected source's package UUID and logical filename. Number lines from one. Compute the byte column as one plus the distance in bytes from the start of that line. After the prefix `界🚀`, the next character starts at byte column 8. Counting characters would give 3.
 
 The [delivery caller](../workloads/delivery/Answer.cod) selects
-`source_location as origin` and passes `origin()` explicitly.
+`source_location as origin` and declares `{{ return origin() }}` on its last input.
 The installed language catalog supplies the nominal type and the
 function. A rename preserves the selected fact. A user routine of
 the same name still uses its own body. To project `pkg_uuid`, require
@@ -1743,8 +1743,7 @@ The filename starts at offset 32 from the record with its byte count
 and then exactly that many UTF-8 bytes. An ordinary readonly `String`
 loan can select it. No stored edge, regional allocation or cleanup is
 needed. This representation is private to trusted translation.
-Construction of a `SourceLocation` by user code and location defaults
-remain outside this step.
+Construction of a `SourceLocation` by user code remains outside this step.
 
 The [delivery observer](../workloads/delivery/Answer.cod) asks for
 `site:const SourceLocation in static` and passes its filename alongside
@@ -1757,3 +1756,25 @@ allocation permission to pass. A restriction on a view component
 preserves the identity of the image. An abstract owner, even one
 spelled `static`, gives no such evidence. An equally spelled runtime
 `String` or launch argument cannot satisfy the input by its bytes.
+
+### Supply the requested logging site
+
+Follow v0.11.0 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
+and [Source locations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#source-locations).
+Resolve the direct intrinsic in the procedure’s declaration. Keep its
+nominal location input and parameter name on the signature through
+renaming and forwarding. A client can lack that intrinsic or have an
+unrelated same-spelled routine. Resolving the name again in the client
+would change the answer.
+
+The seed admits this default on one trailing static input of a single
+free procedure. Prepare the preceding arguments once in order. For
+omission or a matching `-> site`, select the first token of the written
+call. A wrapper calling the helper without a location therefore reports
+the wrapper’s own call. Forwarding a value instead preserves the
+selected image and skips the default entirely. Even a file without
+a supported package identity can forward an existing site.
+
+Definition-context defaults, methods and competing heads still require
+separate work. The single-head restriction says nothing about language
+[overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution).

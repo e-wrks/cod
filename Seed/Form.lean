@@ -136,6 +136,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure o.text
   match ty with
+  | .callerSite _ call => throw (call.error "expected a trailing procedure default")
   | .pointer p fixed =>
     let ty ← resolveType (fun key => types.lookup key) p.ty p.arguments
     let some target := ty.target? | throw (p.ty.error "expected a stored target")
@@ -192,7 +193,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
       let (target, _) ← concreteType (fun key => types.lookup key) t
       unless args.isEmpty && (target matches .location _ | .text) do
         throw (t.error "seed needs a SourceLocation or String in static")
-      return .staticInput target
+      return .staticInput (.required target)
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
     match scalarType? types t with
     | some .word =>
@@ -1308,8 +1309,18 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | some (.brand id) => return (label.text, ValueType.brand id)
       | _ => throw (ty.error "expected UInt64 or a numeric brand on UInt64")
     let params ← if fn.demands.isEmpty then
-        ofExcept (fn.params.zipIdx.mapM fun ((_, ty), i) =>
-          formal localTypes owners ty (fn.receiver.isSome && i == 0))
+        ofExcept (fn.params.zipIdx.mapM fun ((label, ty), i) => do
+          let .callerSite t call := ty
+            | return ← formal localTypes owners ty (fn.receiver.isSome && i == 0)
+          unless fn.kind == .procedure && fn.receiver.isNone && fn.rule.isNone &&
+              !fn.native && !fn.requirement && i + 1 == fn.params.length do
+            throw (call.error "seed needs a trailing default on a free procedure")
+          if owners.any (·.text == "static") then throw (t.error "expected the static image owner")
+          let some (.sourceLocation uuid) := localTypes.lookup call.text
+            | throw (call.error "seed needs the source_location intrinsic")
+          unless (← layout localTypes t).sameType (.location uuid) do
+            throw (t.error "expected SourceLocation")
+          return .staticInput (.callerSite label.text uuid))
       else pure [← ofExcept (constrainedFormal localTypes fn parameters)]
     for (n, input) in fn.params do
       if fn.native && (input matches .lexical ..) then
@@ -1442,6 +1453,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | some (visible, prior) => do
           if publicHead && !visible then publish := fn.name :: publish
           for head in prior do
+            if head.callerSite?.isSome || sig.callerSite?.isSome then
+              throw (fn.name.error "seed needs a single head for a location default")
             if head.params.length != sig.params.length then continue
             if distinguishedByHere head.params sig.params then continue
             if (head.params.zip sig.params).any (fun (a, b) =>

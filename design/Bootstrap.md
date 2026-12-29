@@ -371,6 +371,21 @@ including the separate argument-order check. With the verified seed
 reads. A separate trace of the 45 entries reached all 54 compiler
 sources and 38 of 68 bundled files, including all 25 pcl files.
 
+The [caller-context origin](LeanSeed.md#supply-the-requested-logging-site)
+at [3de08f26](https://github.com/e-wrks/cod/tree/3de08f269489338be8920d75cf20cf84639ce1d3)
+moved selection to the call of `send_finding`. The previous seed
+stopped at the first brace of the default at Answer.cod 114:41.
+The new seed matched the requested sites in two separate loose files
+and kept a forwarded location intact through an installed helper.
+
+At [84e3153f](https://github.com/e-wrks/cod/tree/84e3153fb3522553e859d0b2ac721b8b6b23a026)
+the [independent milestone](https://github.com/e-wrks/cod/pull/861#issuecomment-8185523368) matched 45 generated C units
+across two clean builds. All 45 checked-in workload entries ran,
+including the separate argument-order check. With the verified seed
+`95870b5e`, all seven frontend groups passed, including 179 direct project
+reads. A separate trace of the 45 entries reached all 54 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
