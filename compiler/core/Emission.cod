@@ -76,8 +76,6 @@ proc "C" ir_bit(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void th
 proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_pair_slot(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_readonly(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
-proc "C" ir_stop(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
-proc "C" ir_unreachable(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_validate(handle m:NativeModule in S, dst:UInt64, source:UInt64, first:UInt64, past:UInt64)
     -> void throws IOException ∀[const owner S];
 proc "C" ir_append_span(handle m:NativeModule in S, dst:UInt64, builder:UInt64,
@@ -206,8 +204,8 @@ proc write(p:const Places in G, program:const Program in G, op:const Instruction
                     case op.field of {
                         null -> {
                             assert op.opcode == (Store:Opcode)
-                            if (base.source.shape == (NodeSlot:Shape)) {
-                                assert source.source.shape == (OptionalNode:Shape)
+                            if (base.source.shape == (NodeSlot:Shape) || base.source.shape == (TaggedSlot:Shape)) {
+                                assert source.source.shape == slot_contents(base.source.shape)
                                 ir_save_link(@module, slot:UInt64, value:UInt64)
                                 return
                             }
@@ -236,10 +234,37 @@ proc write(p:const Places in G, program:const Program in G, op:const Instruction
 
 type LayoutNumber =: UInt64
 
+func record_loan(role:Shape) -> bool {
+    return role == (ReadRecord:Shape) || role == (ReadNode:Shape) || role == (ReadTaggedNode:Shape)
+}
+
 func record_number(role:Shape) -> LayoutNumber {
     if (role == (ReadRecord:Shape)) return 0:LayoutNumber
-    assert role == (ReadNode:Shape)
-    return 1:LayoutNumber
+    if (role == (ReadNode:Shape)) return 1:LayoutNumber
+    assert role == (ReadTaggedNode:Shape)
+    return 2:LayoutNumber
+}
+
+func slot_contents(slot:Shape) -> Shape {
+    if (slot == (NodeSlot:Shape)) return OptionalNode:Shape
+    assert slot == (TaggedSlot:Shape)
+    return OptionalTaggedNode:Shape
+}
+
+func optional_link(shape:Shape) -> bool {
+    return shape == (OptionalNode:Shape) || shape == (OptionalTaggedNode:Shape)
+}
+
+func slot_for(link:Shape) -> Shape {
+    if (link == (OptionalNode:Shape)) return NodeSlot:Shape
+    assert link == (OptionalTaggedNode:Shape)
+    return TaggedSlot:Shape
+}
+
+func link_for(required_node:Shape) -> Shape {
+    if (required_node == (ReadNode:Shape)) return OptionalNode:Shape
+    assert required_node == (ReadTaggedNode:Shape)
+    return OptionalTaggedNode:Shape
 }
 
 proc read_field(p:const Places in G, program:const Program in G, op:const Instruction in G,
@@ -254,7 +279,7 @@ proc read_field(p:const Places in G, program:const Program in G, op:const Instru
                 ref field:const LayoutField in G -> {
                     assert result == field.result
                     val slot <- value_number(p, base.source)
-                    if (base.source.shape == (ReadRecord:Shape) || base.source.shape == (ReadNode:Shape)) {
+                    if (record_loan(base.source.shape)) {
                         check_field(program.layout, base.source.shape, field)
                         val role <- record_number(base.source.shape)
                         ir_member(@module, id:UInt64, slot:UInt64, role:UInt64, field.position:UInt64)
@@ -291,7 +316,8 @@ proc constant(program:const Program in G, output:const Value in G, id:ValueNumbe
                     found <- true
                     case literal.text of {
                         null -> {
-                            if (output.shape == (Byte:Shape) || output.shape == (Tag:Shape) || output.shape == (Order:Shape)) {
+                            if (output.shape == (Byte:Shape) || output.shape == (Tag:Shape) ||
+                                output.shape == (Order:Shape) || output.shape == (ItemKind:Shape)) {
                                 assert literal.bits <= 255:UInt64
                                 ir_byte_constant(@module, id:UInt64, literal.bits)
                             } else {
@@ -444,23 +470,33 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     }
                 }
                 Absent -> {
-                    assert output.shape == (OptionalNode:Shape)
+                    assert optional_link(output.shape)
                     case op.inputs of { null -> {}; _ -> { assert false } }
                     ir_absent(@module, id:UInt64)
                 }
                 Optional -> {
-                    assert output.shape == (OptionalNode:Shape)
-                    val link <- required(p, op.inputs, 0:InputIndex, ReadNode:Shape, true)
-                    ir_reborrow(@module, id:UInt64, link:UInt64)
+                    case op.inputs of {
+                        null -> { assert false }
+                        ref node:const Operand in G -> {
+                            assert output.shape == link_for(node.source.shape)
+                            val link <- required(p, op.inputs, 0:InputIndex, node.source.shape, true)
+                            ir_reborrow(@module, id:UInt64, link:UInt64)
+                        }
+                    }
                 }
                 Present -> {
                     assert output.shape == (Truth:Shape)
-                    val link <- required(p, op.inputs, 0:InputIndex, OptionalNode:Shape, true)
-                    ir_present(@module, id:UInt64, link:UInt64)
+                    case op.inputs of {
+                        null -> { assert false }
+                        ref pointer:const Operand in G -> {
+                            assert optional_link(pointer.source.shape)
+                            val link <- required(p, op.inputs, 0:InputIndex, pointer.source.shape, true)
+                            ir_present(@module, id:UInt64, link:UInt64)
+                        }
+                    }
                 }
                 Refine -> {
-                    assert output.shape == (ReadNode:Shape)
-                    val link <- required(p, op.inputs, 0:InputIndex, OptionalNode:Shape, true)
+                    val link <- required(p, op.inputs, 0:InputIndex, link_for(output.shape), true)
                     ir_reborrow(@module, id:UInt64, link:UInt64)
                 }
                 WidenByte -> {
@@ -505,8 +541,8 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     ir_readonly(@module, id:UInt64, original:UInt64)
                 }
                 Local -> {
-                    if (output.shape == (NodeSlot:Shape)) {
-                        val link <- required(p, op.inputs, 0:InputIndex, OptionalNode:Shape, true)
+                    if (output.shape == (NodeSlot:Shape) || output.shape == (TaggedSlot:Shape)) {
+                        val link <- required(p, op.inputs, 0:InputIndex, slot_contents(output.shape), true)
                         ir_link_slot(@module, id:UInt64)
                         ir_save_link(@module, id:UInt64, link:UInt64)
                         return
@@ -521,8 +557,8 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     }
                 }
                 Load -> {
-                    if (output.shape == (OptionalNode:Shape)) {
-                        val local_link <- required(p, op.inputs, 0:InputIndex, NodeSlot:Shape, true)
+                    if (optional_link(output.shape)) {
+                        val local_link <- required(p, op.inputs, 0:InputIndex, slot_for(output.shape), true)
                         ir_load_link(@module, id:UInt64, local_link:UInt64)
                         return
                     }
@@ -602,6 +638,8 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     ReadPoint -> { ir_pointer(@module) }
                     ReadRecord -> { ir_pointer(@module) }
                     ReadNode -> { ir_pointer(@module) }
+                    ReadTaggedNode -> { ir_pointer(@module) }
+                    ItemKind -> { ir_byte(@module) }
                     BuilderLoan -> { ir_bytes(@module) }
                     StringLoan -> { ir_bytes(@module) }
                     OffsetLoan -> { ir_pointer(@module) }
@@ -667,6 +705,7 @@ proc declare_record(first:const LayoutField in G, role:LayoutNumber) -> void thr
                 case field.result of {
                     Offset -> { ir_word(@module) }
                     Tag -> { ir_byte(@module) }
+                    ItemKind -> { ir_byte(@module) }
                     SourceLoan -> { ir_bytes(@module) }
                     OptionalNode -> { ir_pointer(@module) }
                     OptionalTaggedNode -> { ir_pointer(@module) }
@@ -685,7 +724,7 @@ proc records(first:const Layout in G) -> void throws IOException ∀[const owner
         case cursor of {
             null -> { return }
             ref layout:const Layout in G -> {
-                if (layout.kind == (ReadRecord:Shape) || layout.kind == (ReadNode:Shape)) {
+                if (record_loan(layout.kind)) {
                     declare_record(layout.first, record_number(layout.kind))
                 }
                 cursor = layout.next
@@ -748,14 +787,6 @@ proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
             }
             if (exit.transfer == (StorageFailure:Transfer)) {
                 ir_storage_failed(@module)
-                return
-            }
-            if (exit.transfer == (Stop:Transfer)) {
-                ir_stop(@module)
-                return
-            }
-            if (exit.transfer == (Unreachable:Transfer)) {
-                ir_unreachable(@module)
                 return
             }
             if (exit.transfer == (Return:Transfer)) {
