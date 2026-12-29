@@ -239,10 +239,11 @@ production owns both delimiters, its draft and any missing node.
   The immediate edge still determines the nearer closer. After a prefix or infix the operand reader uses
   the same boundary as its ordinary call or value bracket list. Both
   the missing operand and missing delimiter can then end at that byte.
-  A constructor still requires its own written close. An ordinary call
-  inside a constructor has its own argument list and can recover there.
-  A new expression in a group, constructor input,
-  guard or callee default starts with its own position.
+  The statement forms `init a(...)` and `effect init @a(...)` can
+  insert a close at their statement end, including after the opener
+  or a comma. A nested call keeps that enclosing position too.
+  `make` and `throw` constructors still require their own written
+  close. A group, guard or callee default starts a new expression.
   At EOF the same missing close stops the read.
   With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block
@@ -2169,8 +2170,9 @@ the signature does not check initialization duties or payload access.
 The [two-node construction](../examples/projects/README.md#reserve-the-slots-of-a-reference-group)
 retains both `init a(...)` and `init b(...)` as in-place constructions
 with simple named destinations. They share constructor inputs with
-`effect init`. An inserted comma retains both calls. A missing close
-can still stop either list. A destination named `and`, `or` or `is`
+`effect init`. An extra comma or a missing close at a semicolon
+retains both calls. A label deleted after `->` together with the
+close still stops at the semicolon. A destination named `and`, `or` or `is`
 still takes the infix path even with empty or multiple arguments.
 A bare argument named `not` in `f(not)` gets a prefix operand finding.
 

@@ -3058,14 +3058,24 @@ export proc missing_signature_parts() -> void {
 }
 
 proc tie_nodes() -> void {
+    own region unclosed:SyntaxTree <- new_tree(32)
+    const ref close = "UnclosedPeer.cod:13:14: error\n      init a(f(;\n  unexpected \";\"\n  expected \")\"\n"
+    const ref messages = make StringBuilder()
+    messages.append(close)
+    messages.append(close)
+    messages.append("UnclosedPeer.cod:16:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref errors = make String(messages)
     own region ready:SyntaxTree <- new_tree(32)
     own region damaged:SyntaxTree <- new_tree(32)
     try {
         observe("types", "Peer.cod", "bundled", true, "", ready.root)
+        observe("types", "UnclosedPeer.cod", "bundled", false, errors, unclosed.root)
         observe("types", "MissingPeerInput.cod", "bundled", false,
             "MissingPeerInput.cod:13:21: error\n      init a(1:UInt64,, b);\n  unexpected \",\"\n  expected label \"expression\"\nMissingPeerInput.cod:16:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
     } catch (failure:const IOException) { assert false }
     results(ready.root, "func Link k:UInt64 not init ref peer:Node in O owner O\n{\nassert (k!=0:UInt64)\nkey<-k\nnext=peer\n}\n")
+    executable_prefix(unclosed.root,
+        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(<missing )><missing )>;\ninit b(2:UInt64,a)\n}\nval later ?\n", 3, true)
     executable_prefix(ready.root,
         "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,b);\ninit b(2:UInt64,a)\n}\n", 0, true)
     executable_prefix(damaged.root,

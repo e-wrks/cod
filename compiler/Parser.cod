@@ -310,7 +310,7 @@ func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:co
 }
 
 # A written close admits an empty list. At an enclosing delimiter
-# only a call may end before any element or separator.
+# a call or direct constructor can also end before the first input.
 proc value_list(here element() -> void, view r:Reader[I,P,L],
     close:const String in S, at_boundary:FirstItem, here outside() -> bool)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
@@ -408,8 +408,8 @@ func call_input(edge:Edge) -> bool {
     return edge == (SuppliedItem:Edge) || edge == (BracketArgument:Edge)
 }
 
-# Ordinary constructor arguments also admit delivery arrows. Their
-# list still requires its own written closing parenthesis.
+# Constructor arguments also admit delivery arrows. The enclosing
+# site decides whether a missing close can leave a statement end.
 func supplied_item(edge:Edge) -> bool {
     return call_input(edge) || edge == (ConstructorArgument:Edge)
 }
@@ -1516,6 +1516,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
             (spells(source, token, ",") || spells(source, token, ")"))) ||
         (bracket_item(chain.edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
         (chain.edge == (Parenthesized:Edge) && spells(source, token, ")")) ||
+        (chain.edge == (ConstructorArgument:Edge) && operand_boundary(host, source, token)) ||
         ((call_input(chain.edge) || bracket_item(chain.edge)) && list_boundary(chain.edge, host, source, token))) {
         const ref gap = missing_node(MissingOperand:ExpressionKind, token.first) where [N -> N]
         set_operand(chain, gap)
@@ -1906,7 +1907,7 @@ proc make_exception(first:ByteOffset, edge:Edge, view r:Reader[I,P,L], draft:Dra
     val positional <- r.at("(")
     val kind <- if (positional) { PositionalException:ExpressionKind } else { ExceptionConstruction:ExpressionKind }
     val inputs <- make ByteSpan { first <- target.past; past <- target.past }
-    if (positional) { inputs <- constructor_inputs(r, draft, args) }
+    if (positional) { inputs <- constructor_inputs(r, draft, args, ConstructorArgument:Edge) }
     val past <- inputs.past
     ptr cause:const CauseClause in N = null
     ptr fresh:const FreshRegion in N = null
@@ -1983,7 +1984,7 @@ proc exception_operand(stmt:Statement in N, draft:Draft in N, source:const Sourc
     if (spells(source, token, "(")) {
         form <- PositionalException:ExpressionKind
         view r := current_reader(source, run, issue, token)
-        val extent <- constructor_inputs(r, draft, args)
+        val extent <- constructor_inputs(r, draft, args, ConstructorArgument:Edge)
         past <- extent.past
     } else {
         view r := current_reader(source, run, issue, token)
@@ -2839,28 +2840,30 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
 
 # Unlike a postfix list this cannot become a callback header. Finish
 # its own gaps here even when a later argument or the close rejects.
-proc constructor_inputs(view r:Reader[I,P,L], draft:Draft in N, args:Arguments in N)
+proc constructor_inputs(view r:Reader[I,P,L], draft:Draft in N, args:Arguments in N, host:Edge)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
     val gaps <- false
     defer { if (gaps) { report_gaps(args, r.source, r.run, r.issue) } }
-    val input <- ConstructorArgument:Edge
-    return r.round() {{
-        if (call_argument(input, input, args, draft, r.source, r.run, r.issue, r.token)) { gaps <- true }
+    require("(", r.source, r.run, r.issue, r.token)
+    return value_list(r, ")", AllowEmpty:FirstItem, () => {{
+        return operand_boundary(host, r.source, r.token)
+    }}) {{
+        if (call_argument(ConstructorArgument:Edge, host, args, draft, r.source, r.run, r.issue, r.token)) { gaps <- true }
     }}
 }
 
-proc installation_inputs(view r:Reader[I,P,L], draft:Draft in N, selected:Statement in N, site:InstallationSite in N)
+proc installation_inputs(context:StatementSite, view r:Reader[I,P,L], draft:Draft in N, selected:Statement in N, site:InstallationSite in N)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
-    val span <- constructor_inputs(r, draft, args)
+    val span <- constructor_inputs(r, draft, args, payload_edge(context, false))
     site.inputs = make InstallationInputs in N { parentheses <- span; first = args.first }
     selected.past <- span.past
 }
 
 # A reserved reference and an effect symbol both take constructor
 # arguments. Only effect init also admits an installation block.
-proc direct_construction(kind:StatementKind, view r:Reader[I,P,L], draft:Draft in N, first:ByteOffset, site:InstallationSite in N,
-    ptr binding:const ByteSpan in N, ptr qualification:const Qualification in N)
+proc direct_construction(context:StatementSite, kind:StatementKind, view r:Reader[I,P,L], draft:Draft in N,
+    first:ByteOffset, site:InstallationSite in N, ptr binding:const ByteSpan in N, ptr qualification:const Qualification in N)
     -> ref Statement in N ∀[const owner I, owner P, const owner L, owner N] {
     const ref selected = make Statement in N {
         kind <- kind; first <- first; past <- first
@@ -2873,7 +2876,7 @@ proc direct_construction(kind:StatementKind, view r:Reader[I,P,L], draft:Draft i
         selected.group = body
         selected.past <- body.past
     } else {
-        installation_inputs(r, draft, selected, site)
+        installation_inputs(context, r, draft, selected, site)
     }
     return selected
 }
@@ -3118,7 +3121,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         const ref keyword = saved(r.take()) where [N -> N]
         binding = saved(r.name()) where [N -> N]
         const ref site = make InstallationSite in N { marker = keyword; signature = null; inputs = null }
-        return direct_construction(kind, r, draft, first, site, binding, null)
+        return direct_construction(context, kind, r, draft, first, site, binding, null)
     }
     if (kind == (Installation:StatementKind) || kind == (DirectInstallation:StatementKind)) {
         view r := current_reader(source, run, issue, token)
@@ -3134,7 +3137,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         if (kind == (DirectInstallation:StatementKind)) {
             const ref site = make InstallationSite in N { marker = keyword; signature = null; inputs = null }
-            return direct_construction(kind, r, draft, first, site, binding, qualification)
+            return direct_construction(context, kind, r, draft, first, site, binding, qualification)
         }
         const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
         const ref site = make InstallationSite in N { marker = marker; signature = null; inputs = null }
