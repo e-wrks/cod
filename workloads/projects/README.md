@@ -7219,7 +7219,7 @@ each read all 41 example entries, including the nested predicate entry,
 all 62 other modules at `examples/*/*.cod` and all 50 compiler files
 cleanly as separate entries, 153 sources in each survey.
 The [frontend run](../verify.py) translates and runs the reader clients.
-Its roots client enumerates example entries, direct example modules
+Its roots client enumerates workload entries, direct workload modules
 matching `workloads/*/*.cod` and all compiler sources in the candidate,
 including [Progress.cod](../../compiler/grammar/Progress.cod). It reads
 these files without executing the programs they contain.

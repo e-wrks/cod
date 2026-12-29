@@ -128,13 +128,21 @@ workloads/verify.sh HEAD milestone
   those clients. Add the relevant focused regressions for the change.
 * `frontend` runs `syntax`, `worlds`, `declarations`, `files`, `sources`,
   `projects` and `roots`. The last uses the bundled reader on each
-  compiler module, example entry and adjacent example module as a
+  compiler module, workload entry and adjacent workload module as a
   project root. The clients above exercise live revisions, varying
   region widths, edits, failure and cleanup. Also inspect the specific
   layouts and lifetimes affected by the change.
 * `milestone` runs [independent acceptance](positions/check.sh)
   in the archive, bypassing the cache. Run the stage's end-to-end callers
   as well.
+
+For a revision from before the move, run its own launcher. It expects
+the scripts inside that revision at their original paths. For example,
+from the current checkout run this command for [#840](https://github.com/e-wrks/cod/pull/840).
+
+```sh
+git show 0432f619:examples/verify.sh | sh -s -- 0432f619 routine worlds
+```
 
 Every selected client is translated again, compiled as strict C11 and
 run with fresh inputs. Only the Lean seed can be reused. The

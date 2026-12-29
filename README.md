@@ -14,10 +14,10 @@ Confidence is low until the checker and backend have real callers.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [#837](https://github.com/e-wrks/cod/pull/837) | **2/2** Lean builds. **42/42** generated C comparisons matched. All **42/42** checked-in example entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [#838](https://github.com/e-wrks/cod/pull/838) | **7/7** groups passed, including **160/160** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [#838](https://github.com/e-wrks/cod/pull/838) | **54/54** current compiler files and **37/67** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
-| [Idiomatic callers](design/Bootstrap.md#open-caller-checks) · [#838](https://github.com/e-wrks/cod/pull/838) | **7 open checks** for signed capture, overloads and five public library routes. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **2/2** Lean builds. **42/42** generated C comparisons matched. All **42/42** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **7/7** groups passed, including **160/160** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **54/54** current compiler files and **37/67** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Idiomatic callers](design/Bootstrap.md#open-caller-checks) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **7 open checks** for signed capture, overloads and five public library routes. |
 
 ### Production compiler
 

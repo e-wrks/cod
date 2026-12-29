@@ -171,9 +171,21 @@ produces the actual command with its dependencies.
   Count no runtime fixture reads here. Unused bodies may remain untranslated,
   and the final command dependency set is still growing.
 
+On [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff)
+independent acceptance repeated both clean builds, the same 42 C
+comparisons and the separate argument-order check under `workloads/`.
+All seven frontend groups passed, including 160 direct reads. Comparing
+the 42 checked-in entries individually with [#840](https://github.com/e-wrks/cod/pull/840)
+gave the same sets of files opened during translation after changing
+the directory prefix. Coverage remained 54 compiler files, 37 bundled
+files and all 25 pcl files. Adding a workload can change both the
+entry set and the [roots enumerated by the frontend](../workloads/verify.py).
+
 ## Open caller checks
 
-At [#838](https://github.com/e-wrks/cod/pull/838), the verified seed
+At [#838](https://github.com/e-wrks/cod/pull/838) and again at
+[69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff),
+the verified seed
 (SHA-256 prefix `f57f599c`) stopped before emitting C on all seven cases below. These
 targeted checks identify specific gaps. Clear each one by running the
 intended operation with its original types and checking the result.
