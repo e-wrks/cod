@@ -186,7 +186,7 @@ These are source inputs to the running parser. They establish no
 seed requirement for executing quantity arithmetic.
 
 At [7e2bd551](https://github.com/e-wrks/cod/tree/7e2bd5515067c332480a7bfd3ea589534c34d4f9)
-the [quantity reader](grammar/targets/Targets.cod) keeps the unit
+the [quantity reader](grammar/types/Applications.cod) keeps the unit
 name and parentheses separately from the representation name.
 `TypeUse.past` includes the suffix, so a quantity cannot pass the
 bare-name test. Only a formal can supply the star and a route.
@@ -224,15 +224,8 @@ reported the unsupported resolution at their own right-hand side.
 Two providers spelling `Rep(m)` each reported their own site.
 The other provider's plain synonym still worked when only one
 used a quantity. These observations establish no unit identity.
-Resolving units inside quantities, resolving quantity aliases and
-reading quantities inside nested applications remain open.
-Brand backing eligibility belongs to checking.
-
-In `func read(x:Rows[UInt32(Row)]) -> T { return x }` the reader stops
-at the inner opener at byte 23. A nested `Rows[Cell[UInt32(Row)]]`
-stops at 28. The plain `Rows[UInt32]` reaches the following routine.
-A typed local `val x:Rows[UInt32] <- m` already stops at the bracket,
-a separate boundary before the argument reader.
+Resolving units inside quantities and resolving quantity aliases
+remain open. Brand backing eligibility belongs to checking.
 
 The first frontend run on the bracket correction caught a stale
 expected signature. The [grouping visitor](../workloads/projects/__main__.cod)
@@ -244,6 +237,41 @@ seed `2248594a`, the seven frontend groups passed, including 218
 direct project reads. The [survey](#baseline-before-the-checked-callback)
 reached EOF on all 286 project reads. All outlines and 282 projects
 were clean. The same four bundled copies failed.
+
+### Quantities in type arguments
+
+At [ba47f236](https://github.com/e-wrks/cod/tree/ba47f23658272498594b808d0c551f05094198e1)
+the reader stops at byte 23 on the inner opener in
+`func read(x:Rows[UInt32(Row)]) -> T { return x }`. Replacing the
+parameter type with `Rows[Cell[UInt32(Row)]]` moves the stop to
+28. At [eefa80e3](https://github.com/e-wrks/cod/tree/eefa80e3d937fc5623f5fededcf58e24227d0b32)
+both reach EOF cleanly, as does the plain `Rows[UInt32]` control.
+
+The [application reader](grammar/types/Applications.cod) now shares the
+[exact unit](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#units-and-nominal-scalar-domains)
+rule with direct annotations. The argument owns the suffix link.
+A value call in `rows[UInt32(Row)]` still goes through expression
+grammar. The [project observer](../workloads/projects/README.md#which-argument-names-the-unit)
+checks the retained distinction. [Formation](Formation.cod) refuses
+unsupported quantity resolution before looking up a plain argument.
+
+In 16 reads with a following bad initializer, four spellings each
+in a formal, result, field and expression annotation reached that
+error alone. Six missing unit names also reported the inner close.
+Six attempts to give an argument conversion permission stopped at
+the star. In 12 direct and renamed reads with both declaration
+orders, only plain arguments supplied the target of a chained alias.
+With verified seed `f31393c1` the seven frontend groups passed and
+the [survey](#baseline-before-the-checked-callback) reached EOF on
+all 286 inputs. All outlines and 282 projects were clean. The
+same four bundled copies failed.
+
+Two earlier decisions can still prevent entry to the argument rule.
+In `func f()->T {val x:Rows[UInt32] <- m return x}` the local type
+stops at the bracket at byte 23 even without a quantity. In
+`func f()->T {return pass(make Rows[UInt32(Row)]())}` the
+[head check](grammar/heads/Heads.cod) misses the construction.
+The read stops at `Rows` at byte 30. The plain argument reaches EOF.
 
 ### Selecting a measurement unit
 

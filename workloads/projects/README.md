@@ -5823,7 +5823,7 @@ representation names and each unit between its own parentheses.
 The axis ends after `(Neuron)`. The element ends after `(Value)`.
 The same observer visits a brand backing and two record fields.
 
-[Read.quantities](Read.cod) then reads three formals from the same
+[Read.quantities](Read.cod) reads the three formals of `measure` from the same
 revision. Under CoD v0.11.0 [Units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#units-and-nominal-scalar-domains),
 `Float64(m)` names an exact unit. In `Float64(s*)` the star permits
 conversion. In `Float64(m* <- cm <- mm)` the arrows describe a route
@@ -5841,6 +5841,28 @@ the unit in the result, the typed local and the ordinary and
 in a parameter still has a type argument. The fixture supplies
 names for reading. Resolving a unit and checking any conversions
 remain separate work.
+
+## Which argument names the unit?
+
+In [Quantities.cod](prepare.sh), `Grid.rows` has type
+`Rows[Cell[UInt32(Row)],Float64(m)]`. The [field visitor](../declarations/Check.cod)
+descends through the first argument to find `Row`, then visits the
+sibling carrying `m`. In the formal of `read`, a comment
+separates the representation from its unit. The [routine visitor](../syntax/Infix.cod)
+checks the representation span, both delimiters and
+the end of the argument after the parse session has ended.
+The result uses `Col`. In the body, `rows[UInt32(Row)]` indexes
+with a call. Only the formal itself can carry the conversion
+permission described in [Units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#units-and-nominal-scalar-domains).
+
+[ProductAlias.cod and QuantityArgument.cod](prepare.sh) differ by
+`(m)` in `type One = Box[Rep(m)]`. A known product `Rep` makes
+dropping the suffix observable. In the plain file both `One`
+and `Copy` resolve. In the edited file [the reader](Read.cod)
+reports its limitation at 3:16 on the argument and fails to
+resolve `One` at 4:13 in `type Copy = One`. This probes lost
+syntax. It establishes no permission to use a product as the
+representation of a quantity.
 
 ## Where does the element type end?
 
