@@ -29,7 +29,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -448,10 +448,15 @@ proc case_head(source:const SourceBytes in I, token:const Lexeme in L)
 # Leave both significant tokens for read_arms.
 func arm_opener(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "of")) return false
+    return token_pair(source, token, "of", "{")
+}
+
+func token_pair(source:const SourceBytes in I, token:const Lexeme in L, first:const String in A, second:const String in B)
+    -> bool ∀[const owner I, const owner L, const owner A, const owner B] {
+    if (!spells(source, token, first)) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    return spells(source, next, "{")
+    return spells(source, next, second)
 }
 
 # Each open subject still needs one arm list at this expression level.
@@ -4150,8 +4155,11 @@ proc variable_type(form:SymbolForm, leading:ByteSpan, source:const SourceBytes i
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
+    if (form == (ByOwnedHandle:SymbolForm)) {
+        val head <- if (r.at(";")) { r.missing("handle type") } else { r.type_name() }
+        return plain_type_use(head) where [N -> N]
+    }
     if (form != (ByFunction:SymbolForm)) {
-        expect(":", source, run, issue, token)
         val borrowed <- form == (ByReference:SymbolForm) || form == (ByPointer:SymbolForm)
         val site <- if (borrowed) { BorrowedSymbol:TypeSite } else { PlainType:TypeSite }
         if (form == (ByType:SymbolForm)) { site <- SymbolType:TypeSite }
@@ -4343,6 +4351,16 @@ proc declaration(here committed(ref request:Request in N) -> void,
         }
         val keyword <- r.name()
         val symbol <- r.symbol_name()
+        ptr resource:const HandleResource in N = null
+        if (form != (ByFunction:SymbolForm)) {
+            val colon <- r.expect(":")
+            if (form == (ByType:SymbolForm) && token_pair(r.source, r.token, "own", "handle")) {
+                form <- ByOwnedHandle:SymbolForm
+                val own <- r.take()
+                val handle_word <- r.take()
+                resource = make HandleResource in N { colon <- colon; own <- own; keyword <- handle_word }
+            }
+        }
         const ref target = variable_type(form, leading, r.source, r.run, r.issue, r.token) where [N -> N]
         if (quantifier(r.source, r.token) && symbol_owners(form, target)) {
             binder_clause(r, SymbolOwners:BinderSite, draft)
@@ -4354,7 +4372,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
             doclet = doclet; default_export = prefix; mode = mode
             keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
             name <- make ByteSpan { first <- symbol.first; past <- symbol.past }
-            target = target; owners = draft.binders; next = null
+            resource = resource; target = target; owners = draft.binders; next = null
         }
         case pending.last_symbol of {
             null -> { unit.symbols = declared };

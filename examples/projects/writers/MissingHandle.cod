@@ -1,0 +1,2 @@
+symbol @destination:own handle;
+proc later() -> T { val x <- ; return 42 }

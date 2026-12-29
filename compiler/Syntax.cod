@@ -485,13 +485,16 @@ export data Cap {
     ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
-export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, ByFunction }
+export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, ByFunction, ByOwnedHandle }
+export data HandleResource { colon:ByteSpan, own:ByteSpan, keyword:ByteSpan }
 # For a leading func, mode and target.type_name both locate the word
 # before symbol. The function input list follows the symbol name.
+# ByOwnedHandle has no leading mode. Its resource records the colon
+# and both words of own handle. target names the handle type alone.
 export data VariableSymbol {
     first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm,
     ptr doclet:const ByteSpan, ptr default_export:const ByteSpan,
-    ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan,
+    ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan, ptr resource:const HandleResource,
     const ref target:const TypeUse, ptr owners:Binder, ptr next:VariableSymbol,
 }
 
