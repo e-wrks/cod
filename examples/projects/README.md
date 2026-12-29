@@ -2645,6 +2645,22 @@ own finding. No complete function contract can be copied from a mode
 alone. These reads exercise the written contract. They do not check
 whether a function returns an exception or install one.
 
+## Trace a failed symbol selection through Rating
+
+Delete the target after `exception :` in the [prepared](prepare.sh)
+`score-gap` project. [Rating](writers/Rating.cod) explicitly selects
+`var @score`. Its [inclusion](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#cap-declarations-and-parameters)
+at 8:11 cannot find that symbol because Score failed. [ScoreOnly](writers/ScoreOnly.cod)
+reports the path through Rating to Score, where 1:43 identifies the
+missing function result. No membership or contract follows from a failed
+request. Restoring the target lets the same cap supply `@points`.
+
+In `Typo.cod` the cap includes `@scorx`. The selection of `@score`
+cannot explain this spelling, so 8:11 and the independent initializer
+at 13:14 remain visible. Only an explicit request for the receiving
+name counts here. A path selecting defaults, `{..}` or a publication
+without a local binding supplies no such evidence.
+
 ## Keep the receiver owner on a functor-valued variable
 
 [Adjust.cod](writers/Adjust.cod) declares

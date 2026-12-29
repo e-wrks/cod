@@ -1605,6 +1605,11 @@ request, follow `discover` in [Discovery](Discovery.cod). A confirmed
 project candidate can conflict with the distribution. Only a failed
 child adds a dependency path. Either outcome can explain an absent
 explicit selection under its written receiving name.
+For [a free inclusion](../examples/projects/README.md#trace-a-failed-symbol-selection-through-rating),
+`include_free` checks actual bindings first. On a miss, either symbol
+selector can account for the name, including `symbol from` and a
+written short member selection. This diagnostic use never inserts a
+member. An available provider with a rejected group is separate.
 The project driver supplies reads and presence checks. Discovery owns
 the acquisition records. Each collecting read has its own sequence of
 answers, including failures. At formation, `deliver` checks the path

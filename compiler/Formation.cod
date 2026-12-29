@@ -5267,13 +5267,18 @@ func pending_target(pending:PendingUses in N, base:CapLayer in N) -> bool ∀[ow
     return false
 }
 
-func include_free(item:PendingInclusion in N, scope:Bindings in N, source:const SourceBytes in I,
+func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in N,
+    scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     val first <- item.entry.name.first
     val past <- item.entry.name.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
         null -> {
+            # An inclusion names the symbol without a selector kind. A
+            # failed request can explain this spelling but adds no member.
+            if (blocked_name(failed, Variable:SelectionKind, item.entry.name, source) ||
+                blocked_name(failed, Procedure:SelectionKind, item.entry.name, source)) { return }
             issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "free symbol")
             run.register_diagnostic(issue)
         };
@@ -5334,7 +5339,8 @@ func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, use:const 
     }
 }
 
-func resolve_inclusions(pending:PendingUses in N, scope:Bindings in N, file:const SourceBytes in N,
+func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses in N,
+    scope:Bindings in N, file:const SourceBytes in N,
     package:Package, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:PendingInclusion in N = pending.inclusions
@@ -5345,7 +5351,7 @@ func resolve_inclusions(pending:PendingUses in N, scope:Bindings in N, file:cons
         case cursor of {
             null -> { more <- false };
             ref item:PendingInclusion in N -> {
-                if (item.entry.free_inclusion) { include_free(item, scope, source, run, issue) }
+                if (item.entry.free_inclusion) { include_free(failed, item, scope, source, run, issue) }
                 cursor = item.next
             }
         }
@@ -6467,7 +6473,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     # The declaring spelling now has its original visibility, including
     # a standalone mark. Finish inclusions before publication or uses.
     symbol_contracts(scope, pending, unit, source)
-    resolve_inclusions(pending, scope, file, package, source, run, issue)
+    resolve_inclusions(failed, pending, scope, file, package, source, run, issue)
     complete_public_caps(pending)
     check_forwarded(scope, source, run, issue)
     publish_operations(scope)

@@ -520,6 +520,10 @@ installed_client("writers", "Quote.cod", 2, 0, 2,
 in_roots("writers", "Rated.cod", "bundled", true, "")
 in_roots("writers", "ScoreOnly.cod", "bundled", true, "")
 in_roots("score-results", "ScoreOnly.cod", "bundled", true, "")
+in_roots("score-gap", "ScoreOnly.cod", "bundled", false,
+    "Score.cod:1:43: error\n  export symbol @score:func() -> exception :;\n  unexpected \";\"\n  expected label \"function result\"\nRating.cod:1:1: error\n  using \\\"./Adjust.cod\\\" var @adjust\n  Dependency failed through Score.cod\nScoreOnly.cod:1:1: error\n  using \\\"./Rating.cod\\\" Rating { @score as @points }\n  Dependency failed through Rating.cod -> Score.cod\n")
+in_roots("score-gap", "Typo.cod", "bundled", false,
+    "Score.cod:1:43: error\n  export symbol @score:func() -> exception :;\n  unexpected \";\"\n  expected label \"function result\"\nTypo.cod:1:1: error\n  using \\\"./Adjust.cod\\\" var @adjust\n  Dependency failed through Score.cod\nTypo.cod:8:11: error\n      using @scorx,\n  unexpected \"@scorx\"\n  expected label \"free symbol\"\nTypo.cod:13:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 installed_client("score-results", "Score.cod", 0, 0, 0,
     "\nexport symbol @score:func()->exception : SaveError[Batch[UInt64]];\n")
 installed_client("score-results", "OtherScore.cod", 0, 0, 0,
