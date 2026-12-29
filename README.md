@@ -16,8 +16,8 @@
 
 ### Proof
 
-- **In progress** `cod-ir` — Track a saved offset and a live tree loan through cleanup in [`scoreParts`](https://github.com/e-wrks/cod-lang/blob/main/design/ActionReceiverConstraints.md#one-offset-as-bits-and-as-a-loan).
-- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) distinguishes [a visit to the deferred queue](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-visit-to-the-queue) from local recovery and [a pending tail transfer](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#a-callback-after-cleanup) from a ready result.
+- **In progress** `cod-ir` — Share the selected traversal between a [loop and a trailing here body](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#generator-and-loop-body). Feedback from one yield is separate from the generator’s final `void`.
+- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks [a saved offset and a live tree loan](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-offset-and-one-live-tree) through cleanup.
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
