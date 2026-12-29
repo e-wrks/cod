@@ -578,6 +578,17 @@ func call_boundary(text:const String in T, at:ByteOffset) -> bool ∀[const owne
     return statement_boundary(text, at) || byte_at(text, at) == 93
 }
 
+# A written closing token follows the empty label. An inserted close
+# shares the label's position at the enclosing delimiter.
+export func show_argument_name(out:StringBuilder in D, text:const String in T, name:const ByteSpan in N, end:ByteOffset)
+    -> void ∀[owner D, const owner T, const owner N] {
+    if (name.first == name.past) {
+        val delimiter <- byte_at(text, name.first)
+        assert delimiter == 44 || delimiter == 41 || name.first == end
+        out.append("?")
+    } else { append_written(out, text, name.first, name.past) }
+}
+
 func show_label(out:StringBuilder in D, text:const String in T, value:const Expression in N, arg:const Argument in N)
     -> void ∀[owner D, const owner T, const owner N] {
     val request <- arg.value.kind == (DefaultRequest:ExpressionKind)
@@ -602,11 +613,7 @@ func show_label(out:StringBuilder in D, text:const String in T, value:const Expr
                         else { assert arg.value.past == name.past }
                     } else { assert arg.value.past <= arrow.first }
                     append_written(out, text, arrow.first, arrow.past)
-                    if (name.first == name.past) {
-                        val delimiter <- byte_at(text, name.first)
-                        assert delimiter == 44 || delimiter == 41
-                        out.append("?")
-                    } else { append_written(out, text, name.first, name.past) }
+                    show_argument_name(out, text, name, value.past)
                 }
             }
         }

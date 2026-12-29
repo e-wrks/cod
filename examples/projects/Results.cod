@@ -13,7 +13,7 @@ using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
     positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
-using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
+using "examples/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
 func function_signature(out:StringBuilder in D, text:const String in S, fn:const FunctionType in N,
     first:ByteOffset, past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
@@ -2089,7 +2089,10 @@ func show_installation_inputs(out:StringBuilder in D, text:const String in S, in
                             null -> { assert false };
                             ref label:const ByteSpan in N -> {
                                 assert arrow.past <= label.first && label.past <= extent.past
-                                append_written(out, text, label.first, label.past)
+                                if (label.first == label.past && arg.value.kind == (DefaultRequest:ExpressionKind)) {
+                                    assert arg.value.past == arrow.past
+                                }
+                                show_argument_name(out, text, label, extent.past)
                                 past <- label.past
                             }
                         }
