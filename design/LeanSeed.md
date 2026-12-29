@@ -149,6 +149,14 @@ The [production reader](../examples/projects/README.md#keep-the-byte-readers-gua
 also retains the written bar for source consumers. The seed's separate
 nullable and expression cases do not yet accept that punctuation.
 
+In [read_statement](../compiler/Parser.cod), two expression boundaries
+need a different host. The final `_ -> site` keeps every other boundary,
+including future members. An enum expression prepares one subject and
+checks the wildcard result against the same result type as the named
+arms. Only the selected body runs, with the surrounding departure path.
+A sole wildcard also works. The seed requires a wildcard to be last
+and does not yet read expression guards.
+
 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#typed-enum-domains)
 counts canonical values for coverage. The seed accepts one to 256
 distinct labels with consecutive implicit UInt8 codes from zero. Only

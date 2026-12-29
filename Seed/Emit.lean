@@ -462,11 +462,14 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         s!"Ref v{i};\nif ({scalar cond}) \{\n" ++
         indent (steps left pending ++ s!"v{i} = {operand a.operand};\n") ++ "} else {\n" ++
         indent (steps right pending ++ s!"v{i} = {operand b.operand};\n") ++ "}\n"
-      | .enumCase i subject kind arms =>
-        let cases := arms.map fun (tag, body, result) =>
-          s!"case {tag}: \{\n" ++ indent (steps body pending ++ s!"v{i} = {scalar result};\nbreak;\n") ++ "}\n"
-        s!"{cType kind} v{i};\nswitch ({scalar subject}) \{\n" ++
-        String.join cases ++ s!"default: {failed pending}\n" ++ "}\n"
+      | .enumCase i subject kind arms fallback =>
+        let branch := fun body result =>
+          "{\n" ++ indent (steps body pending ++ s!"v{i} = {scalar result};\nbreak;\n") ++ "}\n"
+        let cases := arms.map fun (tag, body, result) => s!"case {tag}: " ++ branch body result
+        let rest := match fallback with
+          | none => s!"default: {failed pending}\n"
+          | some (body, result) => "default: " ++ branch body result
+        s!"{cType kind} v{i};\nswitch ({scalar subject}) \{\n" ++ String.join cases ++ rest ++ "}\n"
       | .cases subject arms fallback =>
         let cases := arms.map fun (tag, body) =>
           s!"case {tag}: \{\n" ++ indent (steps body pending ++ "break;\n") ++ "}\n"
