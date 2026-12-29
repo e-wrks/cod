@@ -300,13 +300,14 @@ proc bracket_argument(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in 
 }
 
 # An ordinary call or value bracket can leave a nearer enclosing
-# delimiter. A statement separator needs the enclosing expression site.
+# delimiter. Only the host knows whether a semicolon or the adjacent
+# quote and brace of a code block ends the enclosing statement.
 func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (edge == (BracketArgument:Edge) && spells(source, token, "]")) return true
     if (edge == (BracketInRound:Edge) && spells(source, token, ")")) return true
-    if (!spells(source, token, ";")) return spells(source, token, "}")
-    return operand_boundary(host, source, token)
+    if (spells(source, token, ";") || spells(source, token, "'")) return operand_boundary(host, source, token)
+    return spells(source, token, "}")
 }
 
 # A written close admits an empty list. At an enclosing delimiter

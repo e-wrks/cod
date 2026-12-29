@@ -614,8 +614,9 @@ sessions end. See CoD v0.11.0 [Indexed storage and traversal](https://github.com
 and [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
 
 The call and index pass on the enclosing expression's position to
-`list_boundary` in [Parser](../../compiler/Parser.cod). Only the
-semicolon decision needs it. Each element still uses its own position
+`list_boundary` in [Parser](../../compiler/Parser.cod). The host decides
+whether a semicolon or a quoted block close can end that statement.
+Each element still uses its own position
 for operands, clauses and a nearer `)` or `]`. An explicit group or an input of a
 `make` expression starts a new expression. A [direct construction](#reserve-the-slots-of-a-reference-group)
 instead keeps the enclosing statement end. A callback body has its own
@@ -1129,8 +1130,15 @@ semicolon. The missing initializer, the missing right operand of
 apostrophe of its own `'}`. The two returns in `first`, the later
 initializer error and the final return remain available.
 
-CoD v0.8.8 [selects ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#compile-time-selection-of-ordinary-statements)
-by default when the option is absent. [An omitted block](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/TypeLevelProgramming.md#selecting-ordinary-statements-with-an-option)
+In `retry`, the call `f(` and its enclosing `init a(` each lack their
+own `)` at 17:40. The index in the next block lacks `]` at 18:43.
+The [readback](Read.cod) checks the two block closes, the initializer
+finding at 19:18 and the final return. A written `cache[]` reads.
+With only `cache[` before the block close the reader still asks for
+the first element and stops there.
+
+CoD v0.11.0 [selects ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#compile-time-selection-of-ordinary-statements)
+by default when the option is absent. [An omitted block](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/TypeLevelProgramming.md#selecting-ordinary-statements-with-an-option)
 must retain syntax findings without requiring ordinary names used only
 inside it. This reader retains every occurrence and currently checks
 visibility in all of them. It makes no option decision. The specified
@@ -3938,10 +3946,10 @@ they coincide, so the final written `)` belongs to `f`. In `init a(f());`
 the list extends past the last argument. Only the second list has a
 written close of its own.
 
-A direct list can also end at a block close or a quoted code block's
-closing delimiter. Inside quoted code, a nested ordinary call missing
-its close still stops at that delimiter. A missing label after `->`
-together with the missing close still stops at a semicolon.
+A direct list and a nested ordinary call can also end at a block close
+or the [closing delimiter of a quoted block](#keep-the-quoted-bounds-guards).
+A missing label after `->` together with the missing close still stops
+at a semicolon.
 
 [Preparation](prepare.sh) also removes the first target and the
 second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps
