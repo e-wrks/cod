@@ -30,10 +30,10 @@ Confidence is low until the checker and backend have real callers.
 
 ## Current work
 
-- **In progress** `cod-ir` — Proofing prioritizes [full ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work), starting with two paths to one Parcel definition. Semantics and proofs follow just ahead of each production feature. The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
+- **In progress** `cod-ir` — Proofing prioritizes [full ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work), including [two paths to one Parcel definition and the diagnostic session](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md). Semantics and proofs follow just ahead of each production feature. The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 - **Delivered** `prod-compiler` — Follow either request to the same [Math.cod revision](workloads/projects/README.md#follow-a-file-request-after-the-read). An edit gives 10 in the new helper and leaves 14 in the earlier one.
 - **Assessed** `lean-seed` — [Billing rates](workloads/booter/README.md) changed from 42 and 22 to 36 and 20 with the discount. The [assessment](design/Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter) leaves the booter decision open.
 - **Delivered** `lean-seed` — A nested [diagnostic callback](design/LeanSeed.md#write-the-command-status-in-a-synchronous-callback) writes 74 on success. A failed right operand leaves 55 visible during cleanup.
 - **Delivered** `prod-compiler` — After the second [diagnostic write](workloads/delivery/README.md) fails, the caller sees both findings and writes through its earlier session.
-- **Next** `lean-seed` — Keep the [original declaration links](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) when a loop builds each link in an explicit scope.
+- **In progress** `lean-seed` — Verify the [original declaration links](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) when a loop builds each link in an explicit scope.
 - **Next** `prod-compiler` — Keep diagnostic details after each file’s parse run ends so a project reader can render them again.

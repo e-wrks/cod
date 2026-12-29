@@ -490,14 +490,18 @@ private def placedRecord : Command → Bool
   | .makeRecord _ _ _ _ (some _) _ => true
   | _ => false
 
-private partial def restrictedStatement (callback : Bool) : Command → Bool
+-- An explicit loop scope can build a node in the list owner and update
+-- links through present pointers. It has no supplier-directed exits.
+private partial def restrictedStatement (scope : Scope) : Command → Bool
   | .localVal .. | .store .. | .check .. | .invoke .. | .handler .. | .qualifiedCall .. | .discardCall .. => true
-  | .branch _ yes no => yes.all (restrictedStatement callback) && no.all (restrictedStatement callback)
+  | .branch _ yes no => yes.all (restrictedStatement scope) && no.all (restrictedStatement scope)
   | .presence _ _ absent present =>
-    callback && absent.all (restrictedStatement true) && present.all (restrictedStatement true)
-  | .rebind .. | .exit .. | .finish .. | .deliver .. | .receiveRef .. | .receiveView ..
-  | .bindView _ (.invocation ..) => callback
-  | cmd => callback && placedRecord cmd
+    (scope matches .observer | .loop) &&
+      absent.all (restrictedStatement scope) && present.all (restrictedStatement scope)
+  | .rebind .. => (scope matches .observer | .loop)
+  | .exit .. | .finish .. | .deliver .. | .receiveRef .. | .receiveView ..
+  | .bindView _ (.invocation ..) => (scope matches .observer)
+  | cmd => (scope matches .observer | .loop) && placedRecord cmd
 
 -- A label belongs to a clause. Without one, leave a following
 -- where[i] transfer to the statement reader, including through a field.
@@ -1101,20 +1105,19 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
   expect "{"
   let full ← if ← receiptAhead then pure false else accept "{"
   let loopScope := scope matches .loop
-  let callback := scope matches .observer
   let restricted := scope matches .observer | .deferred
-  let scope := if (full && (loopScope || restricted)) || (scope matches .ordinary) then Scope.group else scope
+  let bodyScope := if (full && (loopScope || restricted)) || (scope matches .ordinary) then Scope.group else scope
   let mut body := []
   while !(← accept "}") do
     let site ← peek
-    let cmd ← statement ops (block ops) scope
+    let cmd ← statement ops (block ops) bodyScope
     if full then
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .installBits .. | .bindMember .. | .installExit .. | .exit .. | .receiveRef ..
         | .activate .. | .handler ..
         | .invoke .. | .discardCall .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
-      unless (if loopScope then restrictedStatement false cmd else
-          simple || borrowed || (restricted && restrictedStatement callback cmd)) do
+      unless (if loopScope then restrictedStatement scope cmd else
+          simple || borrowed || (restricted && restrictedStatement scope cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body
     discard (accept ";")
