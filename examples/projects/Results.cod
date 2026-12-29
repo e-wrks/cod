@@ -2046,34 +2046,48 @@ func method_inputs(out:StringBuilder in D, text:const String in S, method:const 
     append_written(out, text, method.inputs.past - 1:ByteLength, method.inputs.past)
 }
 
+# A final nested call can end exactly at an inserted close.
+func constructor_close(out:StringBuilder in D, text:const String in S, past:ByteOffset, end:ByteOffset)
+    -> void ∀[owner D, const owner S] {
+    if (past < end && byte_at(text, end - 1:ByteLength) == 41) { out.append(")") }
+    else {
+        val boundary <- byte_at(text, end)
+        assert boundary == 59 || boundary == 125 || boundary == 39
+        out.append("<missing )>")
+    }
+}
+
 func show_installation_inputs(out:StringBuilder in D, text:const String in S, inputs:const InstallationInputs in N)
     -> void ∀[owner D, const owner S, const owner N] {
     val extent <- inputs.parentheses
-    assert byte_at(text, extent.first) == 40 && byte_at(text, extent.past - 1:ByteLength) == 41
+    assert byte_at(text, extent.first) == 40
     out.append("(")
     ptr cursor:const Argument in N = inputs.first
     val past <- extent.first
     while (true) {
         case cursor of {
-            null -> { out.append(")"); return };
+            null -> { constructor_close(out, text, past, extent.past); return };
             ref arg:const Argument in N -> {
-                assert past < arg.value.first && arg.value.past < extent.past
+                assert past < arg.value.first && arg.value.past <= extent.past
                 case arg.ellipsis of { null -> {}; _ -> { assert false } }
                 if (past != extent.first) { out.append(",") }
                 if (arg.value.kind == (MissingArgument:ExpressionKind)) {
                     assert arg.value.first == arg.value.past && byte_at(text, arg.value.first) == 44
                     out.append("?")
-                } else { show(out, text, arg.value) }
+                } else {
+                    if (arg.value.kind != (DefaultRequest:ExpressionKind)) { show(out, text, arg.value) }
+                }
                 past <- arg.value.past
                 case arg.marker of {
                     null -> { case arg.label of { null -> {}; _ -> { assert false } } };
                     ref arrow:const ByteSpan in N -> {
-                        assert past <= arrow.first
+                        if (arg.value.kind == (DefaultRequest:ExpressionKind)) { assert arrow.first == arg.value.first }
+                        else { assert past <= arrow.first }
                         append_written(out, text, arrow.first, arrow.past)
                         case arg.label of {
                             null -> { assert false };
                             ref label:const ByteSpan in N -> {
-                                assert arrow.past <= label.first && label.past < extent.past
+                                assert arrow.past <= label.first && label.past <= extent.past
                                 append_written(out, text, label.first, label.past)
                                 past <- label.past
                             }

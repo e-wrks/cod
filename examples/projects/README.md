@@ -616,8 +616,9 @@ and [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/sp
 The call and index pass on the enclosing expression's position to
 `list_boundary` in [Parser](../../compiler/Parser.cod). Only the
 semicolon decision needs it. Each element still uses its own position
-for operands, clauses and a nearer `)` or `]`. An explicit group or
-constructor input starts a new expression. A callback body has its own
+for operands, clauses and a nearer `)` or `]`. An explicit group or an input of a
+`make` expression starts a new expression. A [direct construction](#reserve-the-slots-of-a-reference-group)
+instead keeps the enclosing statement end. A callback body has its own
 statements and separators.
 
 See CoD v0.8.5 [declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses)
@@ -3925,8 +3926,22 @@ before a call of `a`. A terminator after the alias allows a subsequent
 `init a(x)` statement. In expression position the reader keeps
 `init and(b)` as an infix expression. It currently also takes this
 path for `init and()` and `init and(1:UInt64, b)`, losing the following
-statement. The latter forms need separate handling. A missing closing
-parenthesis before a semicolon also stops either construction list.
+statement. The latter forms need separate handling.
+
+In [UnclosedPeer.cod](prepare.sh) the first invocation ends in
+`init a(f(;`. Both lists end at the semicolon with missing `)` at
+13:14. The semicolon ends the statement. Its sibling `init b` survives,
+followed by the independent initializer finding at 16:14. The same
+rule applies to `effect init @checkpoint(f(;`. The [observer](Results.cod)
+compares the last argument end with the list end. In `init a(f();`
+they coincide, so the final written `)` belongs to `f`. In `init a(f());`
+the list extends past the last argument. Only the second list has a
+written close of its own.
+
+A direct list can also end at a block close or a quoted code block's
+closing delimiter. Inside quoted code, a nested ordinary call missing
+its close still stops at that delimiter. A missing label after `->`
+together with the missing close still stops at a semicolon.
 
 [Preparation](prepare.sh) also removes the first target and the
 second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps
