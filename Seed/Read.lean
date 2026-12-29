@@ -713,11 +713,13 @@ private partial def recordFields (ops : Vocabulary) : Parser (List (Token × Ini
     expect "<-"
     return Initializer.transfer (← expression ops)
 
+private partial def suppliedInput (ops : Vocabulary) : Parser (Expr × Option Token) := do
+  let arg ← expression ops (inList := true)
+  let label ← if ← accept "->" then pure (some (← identifier)) else pure none
+  return (arg, label)
+
 private partial def ctorInputs (ops : Vocabulary) : Parser (List (Expr × Option Token)) :=
-  commaList "(" ")" do
-    let arg ← expression ops (inList := true)
-    let label ← if ← accept "->" then pure (some (← identifier)) else pure none
-    return (arg, label)
+  commaList "(" ")" (suppliedInput ops)
 
 private partial def construct (ops : Vocabulary) (fixed : Bool) : Parser Command := do
   expect "ref"
@@ -754,8 +756,11 @@ private partial def inlineArguments (ops : Vocabulary) (block : Scope → Parser
     Parser (List Actual) :=
   commaList "(" ")" do
     if ← accept "->" then return .request (← name)
-    if ← callbackAhead then callbackArgument block
-    else pure (.expression (← expression ops (inList := true)))
+    if ← callbackAhead then return ← callbackArgument block
+    let (arg, label) ← suppliedInput ops
+    return match label with
+      | none => .expression arg
+      | some n => .labelled arg n
 
 -- A clause belongs to this argument list, before any trailing callback.
 private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (callee : Token) (inList : Bool) :
@@ -764,7 +769,7 @@ private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (call
   if receiver.isNone && clause.isNone then
     let ordinary := args.filterMap fun
       | .expression e => some e
-      | .callback .. | .request _ => none
+      | .callback .. | .request _ | .labelled .. => none
     if ordinary.length == args.length then return .call callee ordinary
   return .invocation receiver callee args clause
 
@@ -915,7 +920,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let bindings ← commaList "{" "}" (binding scope)
     expect ":="
     let fn ← name
-    return .receive bindings fn (← commaList "(" ")" (expression ops (inList := true)))
+    return .receive bindings fn (← inlineArguments ops block)
   if ← accept "defer" then
     unless scope matches .ordinary | .group do throw (t.error "unsupported defer scope")
     return .onExit t (← block .deferred)

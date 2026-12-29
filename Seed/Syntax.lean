@@ -113,6 +113,7 @@ structure RootInit where
   fields : List (Token × Initializer)
 
 inductive Actual where
+  | labelled (value : Expr) (label : Token)
   | request (label : Token)
   | expression (value : Expr)
   | callback (inputs : List Token) (body : List Command)
@@ -146,7 +147,7 @@ inductive Command where
   | protectedCall (error ty : Token) (body handler : List Command)
   | ownRegion (name schema callee : Token) (args : List Expr)
   | returnRegion (site : Token) (width : Expr) (roots : List RootInit)
-  | receive (bindings : List (Token × Token)) (callee : Token) (args : List Expr)
+  | receive (bindings : List (Token × Token)) (callee : Token) (args : List Actual)
   | qualifiedCall (head callee : Token) (args : List Actual)
   | invoke (receiver : Option Expr) (callee : Token) (args : List Actual) (clause : Option CallClause)
   | localVal (name : Token) (init : Expr)

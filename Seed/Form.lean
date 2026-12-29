@@ -563,7 +563,7 @@ private def buildReceiver (next : ST.Ref σ Nat) (cap : Capability) (matchesCap 
   let fn : Function := ⟨.procedure, app.receiver, [(self,.borrow ty owner false [] false)], some ty,
     [.receiverOwner owner], [], some (.named app.result []), app.body, [], false, false, none, none, none⟩
   let sig : Signature := ⟨.procedure, target, [.borrow (.record row) owner.text false], [],
-    some (.bits last), [], [], [], false, none, none⟩
+    some (.bits last), [], [], [], false, none, none, []⟩
   return (⟨cap, target, row, writes⟩, fn, sig)
 
 /-- Retain uninstantiated declarations in their own completed environment.
@@ -675,7 +675,7 @@ private def productConstructor (types : Bindings) (ty : Layout) (link : Link) (f
     if (ty.field? localName.text).isSome then throw (localName.error "arm parameter shadows an initialization place")
     params := Formal.bits kind :: params
   let inputs := params.reverse ++ [destination ty]
-  let sig := Signature.mk .function link inputs [] none [] [link] [] false none none
+  let sig := Signature.mk .function link inputs [] none [] [link] [] false none none []
   return ⟨header.map (·.1.text), sig⟩
 
 /-- Keep the selected constructor family and method. Only the hidden
@@ -1236,7 +1236,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     unless fn.name.text == family.name && writable == family.writable && input.sameType family.input do
       throw (fn.name.error "incompatible view operation")
     let params := [Formal.lexical shape writable, .borrow input role false, .bits .word]
-    let sig := Signature.mk .function (← fresh next) params [] none [] [] [] false none (some family.toViewContract)
+    let sig := Signature.mk .function (← fresh next) params [] none [] [] [] false none (some family.toViewContract) []
     definitions := (fn, sig) :: definitions
     bindings ← ofExcept (combineViews head { family with implementations := [(shape.link, sig)] } bindings)
   ofExcept (unique (receivers.map (·.name)))
@@ -1380,8 +1380,9 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
           unless kind.actionScalar?.isSome do
             throw (fn.name.error "expected bool, UInt64 or a UInt64 brand")
         pure (.qualified (fn.name, cap))
+    let inputNames := if fn.receiver.isNone && !symbolic then fn.params.map (·.1.text) else []
     let sig := Signature.mk fn.kind (← fresh next) params fields single
-      allocators [] slots fn.raises.isSome rule none
+      allocators [] slots fn.raises.isSome rule none inputNames
     if fn.requirement then
       if fn.receiver.isNone || (!sig.rendererRequirement && sig.pieceType.isNone) then
         throw (fn.name.error "unsupported bodyless declaration")
