@@ -5574,6 +5574,14 @@ exception, or whether the wrapper is `RethrownException` or
 `RethrownError`. See CoD v0.11.0
 [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
 
+After an unfinished `using "./Actions.cod" log as`, the separate
+name in `rethrow from failure;` leaves the alias missing at `rethrow`.
+The statement keeps its cause. Deleting `failure` leaves a second
+finding at the semicolon. In contrast, `log as rethrow` can finish
+before a separate `from(failure)` call or `from <- value` transfer.
+To start a grouped-cause statement beside such a selector, close
+the selection first. Line breaks alone have no effect.
+
 ## Construct an exception with a cause
 
 In `Domain.cod`, change the wrapper in `retry_layer` to

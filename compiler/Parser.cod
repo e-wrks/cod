@@ -2371,15 +2371,9 @@ proc statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     if (form == (LocalAction:NameForm) || action_head(source, token) != (NoAction:ActionHead)) return ActionBinding:StatementKind
     if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
     if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
-    if (throw_head(InStatement:HeadSite, source, token)) return Throw:StatementKind
-    if (spells(source, token, "rethrow")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (spells(source, next, ";") || spells(source, next, "from")) return Rethrow:StatementKind
-        if (identifier(source, next)) {
-            scan(source, next.past, source.size, next)
-            if (spells(source, next, "(")) return Rethrow:StatementKind
-        }
+    if (throw_head(InStatement:HeadSite, source, token)) {
+        if (spells(source, token, "rethrow")) return Rethrow:StatementKind
+        return Throw:StatementKind
     }
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
