@@ -589,12 +589,12 @@ func single_value(edge:Edge) -> bool {
         edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
 }
 
-# A separate name and ( can start a call after a written clause.
-# Keep word operators such as and (enabled) in the expression.
+# A name or the reserved while followed by ( can start the next
+# statement. Keep word operators such as and (enabled) in the expression.
 proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (clause_end(site, source, next)) return true
-    if (identifier(source, next)) {
+    if (identifier(source, next) || spells(source, next, "while")) {
         if (continues(source, next, site)) return false
         # A second where [ can also begin an independent indexed write.
         val clause <- spells(source, next, "where")

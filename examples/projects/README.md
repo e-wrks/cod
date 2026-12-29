@@ -6798,7 +6798,9 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   can introduce an array operand here. See the separate
   [return and assertion question](../../design/Parsing.md#an-indexed-destination-beside-a-return-or-assertion).
 * In the `if` test, `visit(items)` takes both `where [Item]` and
-  `(item) => { observe(item) }`. In the `while` test, `ready()` takes
+  `(item) => { observe(item) }`. The call `outer(placed) where [N]`
+  ends before the [reserved word `while`](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L125)
+  and its test opener. In that test, `ready()` takes its own
   `where [N]` immediately before the closing parenthesis. The source
   of the `for` loop invokes `pick` with `where [g]`, then calls its
   result with `(two) where [n2, s2]`. Each test requires one expression.
