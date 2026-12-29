@@ -330,10 +330,12 @@ private def boundaryFailure := "native_failure((NativeStatus){COD_NATIVE_BOUNDAR
 
 -- A provider never writes the caller's result directly. A failed transport
 -- makes even a previously filled temporary unavailable.
-private def nativeAdapter (name : String) (bytes : Option Bool) (result : NativeResult) : String :=
-  let (loan, part, input) := match bytes with
-    | none => ("", "", "")
-    | some writable =>
+private def nativeAdapter (name : String) (inputs : NativeInputs) (result : NativeResult) : String :=
+  let (loan, part, input) := match inputs with
+    | .words count =>
+      let params := (List.range count).map fun i => s!", p{i+1}"
+      ("", String.join (List.replicate count ", uint64_t"), String.join params)
+    | .bytes writable =>
       let ty := if writable then "NativeOutput" else "NativeInput"
       ("uint64_t size;\n" ++ s!"if (!byte_extent(p1, &size)) return finish(&frame, {boundaryFailure});\n",
        ", " ++ ty, s!", ({ty})\{p1.frame, p1.offset + 8, size}")
@@ -391,7 +393,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         s!"if (acquired{i}.code != COD_NATIVE_OK) {leave pending s!"native_failure(acquired{i})"}\n" ++
         s!"if (!v{i}) {leave pending boundaryFailure}\n" ++
         s!"frame.handle = v{i};\nframe.dispose = cod_dispose_{name};\n"
-      | .native name bytes result => nativeAdapter name bytes result
+      | .native name inputs result => nativeAdapter name inputs result
       | .protect id body handler =>
         -- The initializer of a region return can raise before delivery.
         -- Its controller lives in the try block, unlike earlier receipts.

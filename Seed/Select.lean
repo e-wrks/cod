@@ -3249,19 +3249,22 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
 
 def definition (view : View X) (fn : Function) (sig : Signature) : Except String Definition := do
   if fn.native then
-    let bytes ← match sig.params with
-      | [.handle ..] => pure none
+    let inputs ← match sig.params with
       | [.handle _ lender, .borrow (.array _ ⟨_, .scalar .byte⟩) role writable] =>
         if lender == role then throw (fn.name.error "expected independent native loans")
-        pure (some writable)
-      | _ => throw (fn.name.error "expected a native handle with an optional byte array")
+        pure (NativeInputs.bytes writable)
+      | .handle .. :: rest =>
+        unless rest.all (· matches .bits .word) do
+          throw (fn.name.error "expected UInt64 inputs or one byte array after the native handle")
+        pure (.words rest.length)
+      | _ => throw (fn.name.error "expected a native handle")
     unless sig.fields.isEmpty do throw (fn.name.error "expected a scalar or void native result")
     let result ← match sig.single with
       | none => pure NativeResult.unit
       | some (.bits .boolean) => pure .boolean
       | some (.bits .word) => pure .word
       | _ => throw (fn.name.error "unsupported native result")
-    return ⟨sig, [], #[.native fn.name.text bytes result], [], #[], none, false⟩
+    return ⟨sig, [], #[.native fn.name.text inputs result], [], #[], none, false⟩
   let allocators := sig.allocators.map fun (role, source) =>
     let backing := match source with
       | .destination => Backing.destination
