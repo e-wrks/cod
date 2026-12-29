@@ -1,7 +1,7 @@
 """Probe contextual words, type targets, symbolic heads and enclosing delimiters."""
 default {}
 
-using "./Heads.cod" { followed_by_name, named_head, place_mode, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows, borrow_target_follows, borrow_owner_boundary, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition }
+using "./Heads.cod" { followed_by_name, named_head, place_mode, parameter_mark, quantifier, owner_clause_start, term_name, formal_delimiter, member_delimiter, NameRun, name_run, element_mode, symbolic_head, symbolic_suffix, target_follows, reference_target_follows, borrow_target_follows, borrow_owner_boundary, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition }
 using "./Names.cod" { ActionHead, action_head, NameForm, name_form, transfer_marker, owned_rule, following_symbol, behavior_head }
 export followed_by_name
 export quantifier
@@ -15,6 +15,7 @@ export element_mode
 export symbolic_head
 export symbolic_suffix
 export target_follows
+export reference_target_follows
 export borrow_target_follows
 export borrow_owner_boundary
 export named_head

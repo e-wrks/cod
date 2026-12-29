@@ -106,6 +106,12 @@ sed '
 
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+sed -n '/^proc reserve()/,/^}$/ {
+    s/ref a:Node in graph, b:Node in graph,/ref a:, b:Node in ,/
+    /^}$/i\
+    val later <- ;
+    p
+}' "$work/types/LinkTarget.cod" > "$work/types/MissingSlots.cod"
 sed 's/return out <- input/return out <- ;/
      s/out <- input -> target/out <- -> target/
      /    out <- input/a\

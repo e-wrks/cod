@@ -3843,9 +3843,10 @@ In [LinkTarget.cod](types/LinkTarget.cod), `connect` keeps the
 miss arm's `ref fresh:Link, {` and the four following statements.
 The comma commits the typed slot to the group. In contrast,
 `ref fresh:Link = child` binds a reference and `ref fresh:Link ->`
-can start a case arm. Deleting just the initializer from an ordinary
-binding leaves `ref fresh:Link;` expecting `=`. There is no group
-without a comma.
+can start a case arm. Without a comma the reader still expects
+`=` after `ref fresh:Link` outside an arm. This leaves a coverage
+gap for a [standalone slot](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#sum-object-construction-and-reference-storage)
+such as `ref r:Node in graph;`.
 
 In `fresh = make Link in D`
 the right side ends at `D`. The symbol in `@transfer.register(child, fresh)`
@@ -3863,6 +3864,16 @@ Deleting the second comma before that brace leaves a zero-width
 comma site and a finding. The example stops before the initializing
 calls. The reader still needs `init a(...)` and `not init ref`.
 Both reservations together establish no evidence of readiness.
+
+[Preparation](prepare.sh) also removes the first target and the
+second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps
+the two comma sites at 2:11 and 2:23, both reservations and the
+independent initializer at 6:18. In a local reference annotation
+`throws`, `throwing` and `from` can name the target after `const`
+even when the owner is missing. Compare `ref a:const in , {`,
+where `in` names the type. In `ref a:const in in , {` the reader
+still takes the last `in` as the owner and diagnoses the forbidden
+type name `const`. These are observations of the written forms.
 
 ### Read a path component and its rejection
 

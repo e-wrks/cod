@@ -182,6 +182,15 @@ func target_follows(form:NameRun, source:const SourceBytes in I, token:const Lex
     return target_start(form, source, next)
 }
 
+# In a local ref annotation there is no throws clause. Keep the
+# target even when a later owner name is missing before a comma.
+func reference_target_follows(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return clause_word(source, next) || target_start(FlatTypes:NameRun, source, next)
+}
+
 # A ref or ptr can have a region symbol as owner. In "const in in @r"
 # the first in names the target. With just "const in @r" keep the
 # owner and let the type check report const at its own position.

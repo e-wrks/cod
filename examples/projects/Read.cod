@@ -3057,6 +3057,19 @@ export proc missing_signature_parts() -> void {
     compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
 }
 
+proc missing_slots() -> void {
+    own region damaged:SyntaxTree <- new_tree(32)
+    const ref errors = make StringBuilder()
+    errors.append("MissingSlots.cod:2:11: error\n      ref a:, b:Node in , {\n  unexpected \",\"\n  expected label \"binding type\"\n")
+    errors.append("MissingSlots.cod:2:23: error\n      ref a:, b:Node in , {\n  unexpected \",\"\n  expected label \"identifier\"\n")
+    errors.append("MissingSlots.cod:6:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(errors)
+    try { observe("types", "MissingSlots.cod", "bundled", false, expected, damaged.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(damaged.root, 1, 0, 1,
+        "proc reserve\n{\nref a:?, b:Node in ?,\n{\na=make Link in graph\nb=make Link in graph\n}\nval later ?\n}\n")
+}
+
 proc point_choices() -> void {
     own region clean:SyntaxTree <- new_tree(32)
     own region damaged:SyntaxTree <- new_tree(32)
@@ -3114,6 +3127,7 @@ proc operator_calls() -> void {
     point_transfer()
     point_argument()
     point_choices()
+    missing_slots()
     own region transfer:SyntaxTree <- new_tree(32)
     try { observe("adapter", "Transfer.cod", "bundled", true, "", transfer.root) }
     catch (failure:const IOException) { assert false }

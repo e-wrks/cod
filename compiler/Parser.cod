@@ -2876,7 +2876,7 @@ proc reference_group(context:StatementSite, keyword:ByteSpan, label:ByteSpan, co
     r.commas("{", AllowEmpty:FirstItem) {{
         val name <- r.name()
         val marker <- r.expect(":")
-        const ref target = named_type(r, LocalAnnotation:TypeSite) where [N -> N]
+        const ref target = named_type(r, ReferenceAnnotation:TypeSite) where [N -> N]
         # commas consumes the written separator after this element.
         if (!r.at("{")) { require(",", r.source, r.run, r.issue, r.token) }
         val comma <- if (r.at("{")) { r.missing_token(",") }
@@ -3021,6 +3021,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             view r := current_reader(source, run, issue, token)
             val colon <- r.expect(":")
             val site <- if (owned) { PlainType:TypeSite } else { LocalAnnotation:TypeSite }
+            if (kind == (ReferenceBinding:StatementKind)) { site <- ReferenceAnnotation:TypeSite }
             if (view_binding) { site <- ViewAnnotation:TypeSite }
             if (exception_binding) { site <- HolderAnnotation:TypeSite }
             const ref named = named_type(r, site) where [N -> N]
