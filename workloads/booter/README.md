@@ -28,7 +28,7 @@ The second command above preserves the billing comparison.
 A diagnostic refers to a spelling in a provider's revision. Starting
 with that `ReachedText`, locate both ends using the retained bytes and
 line starts. Day-to-day changes to this caller should still let us
-rebuild the compiler. These two changes draw on the [open compiler
+rebuild the compiler. These two changes draw on the [compiler
 checks](../../design/Bootstrap.md#open-caller-checks).
 
 1. Introduce `const ref body = provider.revision` and pass `body` onward.
@@ -114,6 +114,18 @@ discarded. General application checking, diagnostics, full module-world
 composition, other storage, overflow and unwinding remain outside the
 experiment. Rebuilding the translator itself still requires the seed to
 handle every operation used by its reader and dependencies.
+
+## Direct lookup after field selection
+
+At [59c5aa2b](https://github.com/e-wrks/cod/tree/59c5aa2bceb4bab925d5b7fdd52c5f14debfcde1),
+run the same `--direct` command with the updated seed (`5ed21c1d`,
+executable `869b5fb5`). The original and the fixed reference to
+`provider.revision` each produced 3,019,116 bytes of C and printed 3.
+Extracting the search alone also printed 3. All three direct variants
+with overloaded `locate` still stopped at 7:6 without C. The separate
+CoD translator passed the same eight sets of 4,206 spans and four
+no-output refusals. The earlier comparison below records what the
+previous seed could build.
 
 ## Measured work
 

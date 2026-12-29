@@ -250,10 +250,11 @@ func check_origin(doc:const Document in N, denial:const DeniedAccess in N, line:
     case found of {
         null -> { assert false };
         ref provider:const ReachedText in N -> {
+            const ref body = provider.revision
             val name <- denial.declaration
-            assert named(provider.revision.source, name.first, name.past, "@active")
+            assert named(body.source, name.first, name.past, "@active")
             const ref position = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
-            locate_source_position(provider.revision.source, provider.revision.lines, name.first, position)
+            locate_source_position(body.source, body.lines, name.first, position)
             assert position.line == line && position.byte_column == 10
         }
     }

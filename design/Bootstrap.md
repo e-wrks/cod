@@ -314,8 +314,16 @@ checked-in entries run to 45.
 All seven frontend groups passed with 179 direct reads. Tracing all
 45 entries reached all 54 compiler files and 38 of 68 bundled files,
 including all 25 pcl files. The [direct controls](BooterAssessment.md#a-saved-translator-and-a-clean-rebuild)
-still stopped at the overload and selected field. The seven checks
-below remain open.
+still stopped at the overload and selected field. Seven checks
+remained open on that revision.
+
+At [62dba408](https://github.com/e-wrks/cod/tree/62dba4085b50481c5cda7033c7a874d31cf09519)
+the [independent milestone](https://github.com/e-wrks/cod/pull/854#issuecomment-8183953073) matched 45 generated C units
+across two clean builds. All 45 checked-in workload entries ran,
+including the separate argument-order check. With the verified seed
+`869b5fb5`, all seven frontend groups passed, including 179 direct project
+reads. A separate trace of the 45 entries reached all 54 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
 
 ## Open caller checks
 
@@ -368,10 +376,18 @@ The second check passed at [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e7
 The [explicit loop scope](LeanSeed.md#keep-the-record-when-a-loop-binding-ends)
 keeps the new record in the read owner. The projects client followed
 the declarations at 33:10 and 34:10, including both independent sites
-and the other authorized client. The selected field in the first check
-still stops at 241:39 without C. So do the six earlier cases at their
-own recorded sites. This leaves seven open checks. The estimate still
-allows for the other scoped local uses the reader and commands expose.
+and the other authorized client. The first check still stopped
+at 241:39 there.
+
+At [4d00c718](https://github.com/e-wrks/cod/tree/4d00c7185ba2b69e9efb532e2be04edd45c6f5f5)
+two clean Lean builds agreed (`869b5fb5`). The visitor [binds the
+revision once](LeanSeed.md#bind-the-selected-revision-once) and checks
+both sites against the old and shifted declarations. Projects printed
+10. The preceding seed `a8cb9331` refused the same edit at its current
+location, 253:39. The [direct lookup](../workloads/booter/README.md#direct-lookup-after-field-selection)
+also passes the field edit on its own. All six earlier cases still
+stop at their recorded sites before emission. Closing this check leaves
+six open. It does not change the rough range for the first serial build.
 
 ## What the seed needs
 

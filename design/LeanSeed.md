@@ -124,6 +124,28 @@ retains its full byte length through interior zeros. This covers the
 literal itself. A grouped producer, array literal, text rebinding and
 general static-owner result annotations remain separate.
 
+### Bind the selected revision once
+
+In [check_origin](../workloads/projects/Read.cod),
+`const ref body = provider.revision` selects the same readonly revision for the spelling
+and the line lookup. Reuse [field selection](../Seed/Select.lean) at the
+initializer. Its loan carries the declared layout, the actual owner,
+effective access through that path and the selected offset. The ordinary
+local binding then fixes the selection or gives the local its own slot.
+See CoD v0.11.0 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement).
+
+A mutable field exposes the distinction. Select it into both a fixed
+reference and a rebindable one, redirect the field and grow the owner.
+Both locals still reach the earlier record. A write through the fixed
+reference changes that record when access permits it. Rebinding the
+other local changes neither the field nor the fixed selection.
+
+The same path includes embedded records and fixed view components,
+including those in an active installation. Selection still requires
+the active symbol and observes its owner roles. A nullable edge needs
+a separate presence check. This does not add scalar field loans to
+inferred initializers or expand the set of supported applications.
+
 ### Pass a readonly entry operand to the project reader
 
 [The billing client](../workloads/projects/Read.cod) receives
