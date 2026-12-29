@@ -43,8 +43,10 @@ The program prints `478` and the byte count of [Syntax.cod](../../compiler/Synta
   and their members in [written order](Expected.cod), including binding
   and target qualifiers. [The caller](Read.cod#L57-L86) keeps source
   and line index outside the full scope that owns the parse run. It
-  drains the findings inside that block and checks the outline, source
-  size and second line start after [block cleanup](../../design/LeanSeed.md#release-the-run-in-its-declaring-full-scope).
+  drains the findings inside that block. After [block cleanup](../../design/LeanSeed.md#release-the-run-in-its-declaring-full-scope)
+  it checks that the outline still refers to the
+  [original two arrays](../../design/LeanSeed.md#compare-the-arrays-kept-by-an-outline),
+  reads the second line start and uses the source to spell the declarations.
   The outline carries no publication or parser state.
 * For an absent file the compiler gets null. For a directory it gets a
   checked I/O failure. Neither path publishes a document or a selection,

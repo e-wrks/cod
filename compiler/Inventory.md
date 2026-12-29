@@ -173,7 +173,7 @@ Moving only the run before the case gave 478 and 31630. That control
 acquires the run even before learning whether the source is present.
 
 At [53af51d7](https://github.com/e-wrks/cod/tree/53af51d7cca1a87a8cebeb227beedd82e384fe5b)
-[the caller](../workloads/sources/Read.cod#L57-L86) keeps the outline
+[the caller](https://github.com/e-wrks/cod/blob/53af51d7cca1a87a8cebeb227beedd82e384fe5b/workloads/sources/Read.cod#L57-L86) keeps the outline
 in the source owner and checks it **after** the
 [run has been released](../design/LeanSeed.md#release-the-run-in-its-declaring-full-scope).
 The old seed stopped at 66:17. The updated seed ran 478 and 31750.
@@ -182,11 +182,17 @@ Repeating the [survey](#baseline-before-the-checked-callback) gave
 bundled files had project findings. All 62 compiler and 156 workload
 entries read cleanly.
 
-**Open.** At the first assertion on the saved outline, try
-`assert outline.source is source` or `assert outline.lines is lines`.
-Each stops at 75:36 with zero C. These fields select named arrays.
-Reading their contents after cleanup establishes lifetime. It cannot
-detect an equal copy. See CoD v0.11.0
+On that seed, replacing the size checks with `outline.source is source`
+or `outline.lines is lines` stopped at 75:36 with zero C. At
+[dd758f6b](https://github.com/e-wrks/cod/tree/dd758f6b977575d243fa411050eecffd686d02c1)
+the [two comparisons](../workloads/sources/Read.cod#L75-L77)
+verify the original arrays after cleanup. Giving `read_outline` a
+fresh copy of the bytes or a separately built line index passed the
+size, start and declaration checks but failed the corresponding
+[identity check](../design/LeanSeed.md#compare-the-arrays-kept-by-an-outline).
+Repair restored 478 and 31750. The [static image and lexical slot checks](../design/LeanSeed.md#distinguish-two-images-and-recognize-one-borrowed-slot)
+separate target identity from a coincident offset or temporary access controller.
+See CoD v0.11.0
 [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#reference-identity).
 
 ## What a successful read means
