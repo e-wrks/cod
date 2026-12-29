@@ -261,7 +261,7 @@ func throw_boundary(source:const SourceBytes in I, token:const Lexeme in L)
     # A statement or a prefix can take from as its operand. The primary
     # forms case from ... and make from ... can also start here.
     return statement_head(source, head) == (ValueTransfer:StatementKind) &&
-        prefix(source, head) == (Ungrouped:ExpressionKind) &&
+        prefix(source, head, false) == (Ungrouped:ExpressionKind) &&
         !spells(source, head, "case") && !spells(source, head, "make")
 }
 

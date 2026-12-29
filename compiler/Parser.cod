@@ -1497,7 +1497,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
     while (kind != (Ungrouped:ExpressionKind)) {
         append_operator(chain, kind, token.first, token.past, null in N)
         advance(source, run, token)
-        kind <- prefix(source, token)
+        kind <- prefix(source, token, supplied_item(chain.edge))
     }
     # An operator already owns this position. Leave the separator or
     # close to its enclosing production, even when the operand is absent.
@@ -1536,7 +1536,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         advance(source, run, token)
         ptr negation:const ByteSpan in N = null
         # A qualified name such as not::@reject still starts the operand.
-        if (identity && spells(source, token, "not") && prefix(source, token) == (Not:ExpressionKind)) {
+        if (identity && spells(source, token, "not") && prefix(source, token, false) == (Not:ExpressionKind)) {
             negation = make ByteSpan in N { first <- token.first; past <- token.past }
             advance(source, run, token)
         }
@@ -1545,7 +1545,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         val spelling <- operator_span(source, run, issue, token)
         append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past, null in N)
     }
-    operand(prefix(source, token), chain, host, pending, draft, source, run, issue, token)
+    operand(prefix(source, token, supplied_item(chain.edge)), chain, host, pending, draft, source, run, issue, token)
 }
 
 func transfer_source(edge:Edge) -> bool {
@@ -1662,7 +1662,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     val first <- token.first
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
-    val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token) }
+    val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token, supplied_item(edge)) }
     if (start == (Ungrouped:ExpressionKind)) {
         const ref atom = primary(edge, host, pending, draft, source, run, issue, token)
         if (!continues(source, token, edge)) return atom
