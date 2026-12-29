@@ -10,7 +10,7 @@ No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-w
 
 - **In progress** `core-pilot` — [Build and invoke the translator’s graph in one CoD process](design/CorePilot.md#build-and-invoke-in-one-cod-process). Wire the call that recognizes `SourceLines` by hand. No saved DBMR.
 - **Delivered** `lean-seed` — [Two emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
-- **Delivered** `lean-seed` — A [location default](design/LeanSeed.md#supply-the-requested-logging-site) selects the receiver or the declaring intrinsic. Explicit supply preserves the original site.
+- **Delivered** `core-pilot` — [Project either offset through LLVM](workloads/booter/projection/README.md). Invalid fields stop before publication. A failed write returns 74 after release.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery leaves the same read available for replay.
 
 ### Proof

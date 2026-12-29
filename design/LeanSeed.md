@@ -1549,8 +1549,15 @@ departure. A failed acquisition installs nothing.
 
 This seed path supports one acquisition per procedure activation at
 callable level. Keep the symbol private even on a separate publication.
-The only native input shapes here are one handle and optionally an
-independent byte array. Stored procedure captures of the session,
+After one handle the seed accepts either an independent byte array
+or zero or more UInt64 inputs. The [LLVM caller](../workloads/booter/projection/README.md)
+passes the actual output position, aggregate position and field ordinal
+in that order. Keep their nominal roles until the native call.
+The selected native step retains the number of words or the access of
+the byte loan. A mixed input list stays unsupported. The native status
+precedes any ordinary result in both cases.
+
+Stored procedure captures of the session,
 public handle symbols and owning children remain outside the subset.
 See CoD v0.11.0 [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#symbolic-storage-categories)
 and [Owning native handle effects](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NativeInterop.md#owning-native-handle-effects).
