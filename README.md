@@ -16,6 +16,6 @@ None pending.
 
 ## Current work
 
-- **Delivered** — [Formation](compiler/Formation.cod) keeps the names needed to check cap parents, inclusions and shared operators without keeping links to their syntax nodes.
-- **In progress** — Separate the remaining symbol and synonym checks from the syntax that [each project read will retain](design/CompilerState.md#keep-full-syntax-for-each-project-read). The reader still releases a child tree when its request returns.
+- **Delivered** — [Formation](design/CompilerState.md#keep-full-syntax-for-each-project-read) separates pending symbol declarations and type synonyms from bindings. A rejected duplicate cannot supply the first declaration’s contract.
+- **In progress** — Give each module’s bindings their own region while preparing to retain syntax for the whole project read. Child trees still expire when their requests return.
 - **Next** — Follow both routes to `Math.cod` after an edit. Verify 14 in the earlier read and 10 in the new one, then check failure, repair and release of either read.

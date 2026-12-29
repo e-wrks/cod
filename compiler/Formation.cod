@@ -1998,8 +1998,8 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
 data Synonyms { ptr first:SynonymHead }
 
 data SynonymHead {
-    const ref name:const SourceBytes, const ref decl:const TypeDeclaration,
-    const ref base:const ByteSpan, ptr next:SynonymHead, started:bool, ptr target:const Binding,
+    name:ByteSpan, published:bool, defaulted:bool, base:ByteSpan,
+    ptr argument:const UnaryInput, ptr next:SynonymHead, started:bool, ptr target:const Binding,
 }
 
 func named_head(file:const SourceBytes in N, package:Package, name:const SourceBytes in N,
@@ -2057,9 +2057,11 @@ func declare_name(scope:Bindings in N, file:const SourceBytes in N, package:Pack
 }
 
 # Wait for the original visibility and all local record heads.
-# Keep the written declaration through the later visibility check.
+# Queue only declarations which introduced a fresh binding. Another
+# declaration of the same symbol cannot supply that binding's contract.
+data SymbolDeclarations { ptr first:PendingSymbol }
 data PendingSymbol {
-    const ref head:Binding, ptr variable:const VariableSymbol,
+    name:ByteSpan, ptr variable:const VariableSymbol,
     ptr callable:const Routine, ptr next:PendingSymbol,
 }
 
@@ -2199,30 +2201,30 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
     }
 }
 
-func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
+func symbol_contract(scope:Bindings in N, head:Binding in N, symbol:const PendingSymbol in N,
     unit:const Unit in N, source:const SourceBytes in I)
     -> void ∀[owner N, const owner I] {
     case symbol.variable of {
         null -> {};
         ref variable:const VariableSymbol in N -> {
-            variable_contract(scope, symbol.head, variable, unit, source)
+            variable_contract(scope, head, variable, unit, source)
             return
         }
     }
     case symbol.callable of {
         null -> { assert false };
         ref routine:const Routine in N -> {
-            if (symbol.head.kind == (HereSymbol:Head)) {
+            if (head.kind == (HereSymbol:Head)) {
                 case routine.parameters of {
                     null -> {
                         const ref exit = make EmptyExit in N {}
-                        attach_symbol(symbol.head, routine.name, exit)
+                        attach_symbol(head, routine.name, exit)
                         return
                     };
                     _ -> {}
                 }
             }
-            val kind <- if (symbol.head.kind == (ProcedureSymbol:Head)) {
+            val kind <- if (head.kind == (ProcedureSymbol:Head)) {
                 ProcedureFamily:SymbolKind
             } else { HereExit:SymbolKind }
             const ref signature = new_signature(kind) where [N -> W]
@@ -2234,20 +2236,27 @@ func symbol_contract(scope:Bindings in N, symbol:PendingSymbol in N,
                 ref start:const Parameter in N -> { record_inputs(scope, signature, start, source) }
             }
             const ref contract = make Callable in N { signature = signature }
-            attach_symbol(symbol.head, routine.name, contract)
+            attach_symbol(head, routine.name, contract)
         }
     }
 }
 
-func symbol_contracts(scope:Bindings in N, pending:PendingUses in N,
+func symbol_contracts(scope:Bindings in N, symbols:const SymbolDeclarations in N,
     unit:const Unit in N, source:const SourceBytes in I)
     -> void ∀[owner N, const owner I] {
-    ptr cursor:PendingSymbol in N = pending.symbols
+    ptr cursor:const PendingSymbol in N = symbols.first
+    ptr found:Binding in N = null
     while (true) {
         case cursor of {
             null -> { return };
-            ref symbol:PendingSymbol in N -> {
-                symbol_contract(scope, symbol, unit, source)
+            ref symbol:const PendingSymbol in N -> {
+                # Selection can merge authority into an existing spelling
+                # or reject a conflict. It cannot replace the declaration.
+                found = local_entry(scope, source, symbol.name.first, symbol.name.past)
+                case found of {
+                    null -> { assert false };
+                    ref head:Binding in N -> { symbol_contract(scope, head, symbol, unit, source) }
+                }
                 cursor = symbol.next
             }
         }
@@ -2480,7 +2489,7 @@ data PendingInclusion {
     const ref layer:CapLayer, name:ByteSpan, ptr qualifier:const ByteSpan, ptr next:PendingInclusion,
 }
 
-data PendingUses { ptr operations:SharedUse, ptr caps:PendingCap, ptr inclusions:PendingInclusion, ptr symbols:PendingSymbol }
+data PendingUses { ptr operations:SharedUse, ptr caps:PendingCap, ptr inclusions:PendingInclusion }
 
 # Keep one family per declaring head and original operation name.
 func collect_operation(scope:Bindings in W, pending:PendingUses in W, head:Binding in W, source:const SourceBytes in I,
@@ -2878,9 +2887,14 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
     case decl.base of {
         null -> { assert false };
         ref base:const ByteSpan in N -> {
-            const ref name = copy(scope, source, decl.name.first, decl.name.past)
             const ref head = make SynonymHead in N {
-                name = name; decl = decl; base = base; next = aliases.first; started <- false; target = null
+                name <- decl.name; base <- base; published <- decl.published; defaulted <- false
+                argument = null; next = aliases.first; started <- false; target = null
+            }
+            case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
+            case decl.arguments of {
+                null -> {};
+                ref first:const Argument in N -> { head.argument = unary_input(first) where [N -> W] }
             }
             aliases.first = head
         }
@@ -2895,7 +2909,7 @@ func synonym_named(aliases:Synonyms in N, source:const SourceBytes in I, first:B
         case cursor of {
             null -> { more <- false };
             ref other:SynonymHead in N -> {
-                if (matches(other.name, source, first, past)) return other
+                if (same_word(source, other.name.first, other.name.past, first, past)) return other
                 cursor = other.next
             }
         }
@@ -2941,28 +2955,49 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
     return member
 }
 
-func plain_argument(argument:const Argument in N, label:const String in T, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P)
-    -> bool ∀[const owner N, const owner T, const owner I, owner P] {
+# A product can refer to a later declaration. Record the site needed
+# only if its head resolves to a unary family. The parser already
+# reported a missing argument. A second gap still leaves the first
+# argument present for the family shape check.
+enum InputForm:UInt8 { NamedInput, MissingInput, MissingExtra, ExtraInput, MarkedInput }
+data UnaryInput { form:InputForm, site:ByteSpan }
+
+func unary_input(argument:const Argument in N) -> ref const UnaryInput in W ∀[const owner N, owner W] {
+    val site <- make ByteSpan { first <- argument.value.first; past <- argument.value.past }
+    if (argument.value.kind == (MissingTypeArgument:ExpressionKind)) {
+        return make UnaryInput in W { form <- MissingInput:InputForm; site <- site }
+    }
     case argument.next of {
         null -> {};
         ref extra:const Argument in N -> {
-            if (extra.value.kind == (MissingTypeArgument:ExpressionKind)) return false;
-            issue.expected_failure(source, extra.value.first, byte_distance(extra.value.first, extra.value.past),
-                Label:Expectation, label)
-            run.register_diagnostic(issue)
-            return false
+            val form <- if (extra.value.kind == (MissingTypeArgument:ExpressionKind)) {
+                MissingExtra:InputForm
+            } else { ExtraInput:InputForm }
+            return make UnaryInput in W {
+                form <- form; site <- make ByteSpan { first <- extra.value.first; past <- extra.value.past }
+            }
         }
     }
     case argument.mode of {
-        null -> {};
-        ref mode:const ByteSpan in N -> {
-            issue.expected_failure(source, mode.first, byte_distance(mode.first, mode.past), Label:Expectation, "plain type argument")
-            run.register_diagnostic(issue)
-            return false
-        }
+        null -> { return make UnaryInput in W { form <- NamedInput:InputForm; site <- site } };
+        ref mode:const ByteSpan in N -> { return make UnaryInput in W { form <- MarkedInput:InputForm; site <- mode } }
     }
-    return true
+}
+
+func plain_argument(input:const UnaryInput in W, label:const String in T, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> bool ∀[const owner W, const owner T, const owner I, owner P] {
+    val first <- input.site.first
+    val length <- byte_distance(first, input.site.past)
+    case input.form of {
+        NamedInput -> { return true };
+        MissingInput -> { return false };
+        MissingExtra -> { return false };
+        ExtraInput -> { issue.expected_failure(source, first, length, Label:Expectation, label) };
+        MarkedInput -> { issue.expected_failure(source, first, length, Label:Expectation, "plain type argument") }
+    }
+    run.register_diagnostic(issue)
+    return false
 }
 
 # An unfinished or failed synonym supplies no identity. Follow both
@@ -2984,17 +3019,17 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
             run.register_diagnostic(issue)
         };
         ref family:const Binding in N -> {
-            case head.decl.arguments of {
+            case head.argument of {
                 null -> { head.target = family };
-                ref argument:const Argument in N -> {
-                    if (argument.value.kind == (MissingTypeArgument:ExpressionKind)) return null in N;
+                ref argument:const UnaryInput in N -> {
+                    if (argument.form == (MissingInput:InputForm)) return null in N;
                     if (family.shape != (Unary:ProductShape)) {
                         type_denial("single-parameter product", family, source, first, past, run, issue)
                         return null in N
                     }
                     if (!plain_argument(argument, "one product argument", source, run, issue)) return null in N;
-                    first <- argument.value.first
-                    past <- argument.value.past
+                    first <- argument.site.first
+                    past <- argument.site.past
                     if (forbidden_type(source, first, past)) {
                         check_type_name(source, first, past, run, issue)
                         return null in N
@@ -3037,13 +3072,13 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
                     ref origin:const Binding in N -> {
                         # A synonym of a local declaration keeps its authority.
                         # An import grant is specific to its selected spelling.
-                        alias = merge(scope, source, head.decl.name.first, head.decl.name.past,
-                            source, head.decl.name.first, head.decl.name.past, head.decl.published,
+                        alias = merge(scope, source, head.name.first, head.name.past,
+                            source, head.name.first, head.name.past, head.published,
                             origin.package == package && same(origin.filename, file), origin, run, issue)
                         case alias of {
                             null -> {};
                             ref entry:Binding in N -> {
-                                case head.decl.default_export of { null -> {}; _ -> { entry.defaulted <- true } }
+                                if (head.defaulted) { entry.defaulted <- true }
                             }
                         }
                     }
@@ -3096,8 +3131,8 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
     -> void ∀[owner N, const owner I, owner P] {
     val first <- argument.value.first
     val past <- argument.value.past
-    if (argument.value.kind == (MissingTypeArgument:ExpressionKind)) return;
-    if (!plain_argument(argument, "one traversal argument", source, run, issue)) return;
+    const ref input = unary_input(argument) where [here -> W]
+    if (!plain_argument(input, "one traversal argument", source, run, issue)) return;
     if (forbidden_type(source, first, past)) {
         check_type_name(source, first, past, run, issue)
         return
@@ -4785,26 +4820,26 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     }
 }
 
-func need_contract(pending:PendingUses in N, head:Binding in N)
+func need_contract(symbols:SymbolDeclarations in N, name:ByteSpan)
     -> ref PendingSymbol in N ∀[owner N] {
     const ref needed = make PendingSymbol in N {
-        head = head; variable = null; callable = null; next = pending.symbols
+        name <- name; variable = null; callable = null; next = symbols.first
     }
-    pending.symbols = needed
+    symbols.first = needed
     return needed
 }
 
-func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const SourceBytes in N,
+func declare_variable(scope:Bindings in N, symbols:SymbolDeclarations in N, file:const SourceBytes in N,
     package:Package, symbol:const VariableSymbol in N, defaulted:bool, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr declared:Binding in N = declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
         Variable:Head, symbol.published, defaulted, run, issue)
     case declared of {
         null -> {};
-        ref head:Binding in N -> {
+        _ -> {
             if (plain_value(symbol) || symbol.form == (ByView:SymbolForm) ||
                 function_value(symbol, source) || borrowed_symbol(symbol, source)) {
-                const ref needed = need_contract(pending, head)
+                const ref needed = need_contract(symbols, symbol.name)
                 needed.variable = symbol
             }
         }
@@ -6209,7 +6244,7 @@ func constructor_prefix(routine:const Routine in N, source:const SourceBytes in 
     }
 }
 
-func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const SourceBytes in N, package:Package,
+func collect_routine(scope:Bindings in N, pending:PendingUses in N, symbols:SymbolDeclarations in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, routine:const Routine in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     val first <- routine.name.first
@@ -6278,9 +6313,9 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
                 routine.published, defaulted, run, issue)
             case declared of {
                 null -> {};
-                ref symbol:Binding in N -> {
+                _ -> {
                     if (plain_signature(routine, head, source)) {
-                        const ref needed = need_contract(pending, symbol)
+                        const ref needed = need_contract(symbols, routine.name)
                         needed.callable = routine
                     }
                 }
@@ -6336,7 +6371,8 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     if (role == (LanguageCatalog:SourceRole)) {
         resource_head(scope, file, "@transfer", Variable:Head)
     }
-    const ref pending = make PendingUses in N { operations = null; caps = null; inclusions = null; symbols = null }
+    const ref pending = make PendingUses in N { operations = null; caps = null; inclusions = null }
+    const ref contracts = make SymbolDeclarations in N { first = null }
     ptr heads:const Knowhow in N = unit.heads
     val more <- true
     while (more) {
@@ -6407,7 +6443,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
             null -> { more <- false };
             ref symbol:const VariableSymbol in N -> {
                 case symbol.default_export of { null -> { defaulted <- false }; _ -> { defaulted <- true } }
-                declare_variable(scope, pending, file, package, symbol, defaulted, source, run, issue)
+                declare_variable(scope, contracts, file, package, symbol, defaulted, source, run, issue)
                 symbols = symbol.next
             }
         }
@@ -6418,7 +6454,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
         case routines of {
             null -> { more <- false };
             ref routine:const Routine in N -> {
-                collect_routine(scope, pending, file, package, source, routine, run, issue)
+                collect_routine(scope, pending, contracts, file, package, source, routine, run, issue)
                 routines = routine.next
             }
         }
@@ -6526,7 +6562,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     mark_exports(failed, unit, scope, file, package, source, run, issue)
     # The declaring spelling now has its original visibility, including
     # a standalone mark. Finish inclusions before publication or uses.
-    symbol_contracts(scope, pending, unit, source)
+    symbol_contracts(scope, contracts, unit, source)
     resolve_inclusions(failed, pending, scope, file, package, source, run, issue)
     complete_public_caps(pending)
     check_forwarded(scope, source, run, issue)
