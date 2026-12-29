@@ -3897,8 +3897,17 @@ with an explicit owner on each target. Each slot retains its name,
 colon, target and comma. The opening brace starts the shared body.
 Deleting the second comma before that brace leaves a zero-width
 comma site and a finding. The example stops before the initializing
-calls. The reader still needs `init a(...)` and `not init ref`.
-Both reservations together establish no evidence of readiness.
+calls. Both reservations together establish no evidence of readiness.
+
+[Peer.cod](types/Peer.cod) reads the constructor from the same example
+with current `UInt64` and literal spellings. Its second input records
+`not`, `init`, `ref` and `peer` separately. In `not init ref var:Node in O`
+the name is `var`. Compare `init ref var n:Node in O`, which names a
+caller slot. The peer supplies an established identity. Its formal
+confers neither permission to read the payload nor a duty to initialize
+it. The observer checks the written contract and the edge assignment.
+Checking access and reading the separate `init a(...)` statements
+remain open.
 
 [Preparation](prepare.sh) also removes the first target and the
 second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps

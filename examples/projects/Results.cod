@@ -504,6 +504,16 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
     case item.place of {
         null -> {};
         ref place:const InitialPlace in N -> {
+            case place.negation of {
+                null -> {};
+                ref word:const ByteSpan in N -> {
+                    assert word.past < place.keyword.first
+                    append_written(out, text, word.first, word.past)
+                    out.append(" ")
+                    case place.variable of { null -> {}; _ -> { assert false } }
+                    case item.mode of { null -> { assert false }; _ -> {} }
+                }
+            }
             assert place.keyword.past < item.name.first
             append_written(out, text, place.keyword.first, place.keyword.past)
             out.append(" ")

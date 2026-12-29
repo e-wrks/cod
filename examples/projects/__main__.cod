@@ -335,6 +335,8 @@ path_components()
 in_roots("types", "LinkGraph.cod", "bundled", true, "")
 in_roots("types", "MissingLink.cod", "bundled", false,
     "MissingLink.cod:12:42: error\n                  @transfer.register(child,, fresh)\n  unexpected \",\"\n  expected label \"expression\"\nMissingLink.cod:19:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+routines("Peer.cod",
+    "func Link k:UInt64 not init ref peer:Node in O owner O\n{\nassert (k!=0:UInt64)\nkey<-k\nnext=peer\n}\n")
 routines("LinkTarget.cod",
     "proc <- init dst:Link in D src:const Link in S -> void owner D const owner S\n{\ndst.key<-src.key\n}\nexport proc proc init ref var dst:Link in D init:UInt64 owner D\n{\ndst=make Link in D{key<-init}\n}\nproc clear init ptr var output:Link in O owner O\n{\noutput=null\n}\nproc connect dst:Link in D child:const Link in S owner D const owner S\n{\nref fresh:Link,\n{\nfresh=make Link in D\ncall @transfer.register(child,fresh)\nfresh<-child\ndst.next=fresh\n}\n}\nproc reserve\n{\nref a:Node in graph, b:Node in graph,\n{\na=make Link in graph\nb=make Link in graph\n}\n}\n")
 routines("Initialize.cod",
