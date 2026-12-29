@@ -1915,6 +1915,40 @@ buys access to 83 dependency trees per read. The earlier readers
 delivered less, so this comparison cannot establish performance against
 a hand-optimized implementation delivering the same result.
 
+### Keeping the selected issues after parsing
+
+Fix all **inputs** at [3ad08698](https://github.com/e-wrks/cod/tree/3ad086987aca649055bd35071601230611410b8d)
+and prepare its [edits](../workloads/projects/prepare.sh). Compare that
+reader with [093f6a54](https://github.com/e-wrks/cod/tree/093f6a54425471e04773812bd44f0dcf8829a8a6).
+Both append the same reports during the read. The second also leaves
+enough structured evidence to [render them again](../workloads/projects/README.md#replay-a-completed-read)
+after the builder and parse runs retire. These reads are independent,
+unlike the earlier three live results.
+
+| Input | Owner bits | Peak bytes before → after | Live bytes before → after | CPU ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| `compiler/__modu__.cod` | 32 | 14,842,197 → 14,842,205 | 14,240,504 → 14,240,512 | 997 → 1,026 |
+| Same | 64 | 22,594,053 → 22,594,749 | 21,992,360 → 21,993,056 | 1,027 → 1,028 |
+| `damaged-reader/compiler/Project.cod` | 32 | 14,567,383 → 14,572,887 | 14,239,216 → 14,244,888 | 959 → 1,021 |
+| Same | 64 | 22,319,285 → 22,326,909 | 21,991,784 → 21,999,408 | 972 → 1,004 |
+
+For each width also read the original and broken Math graphs, the two
+private clients together, the bracket edits and an absent entry. Across
+the 14 calls, the two output streams matched byte for byte (28,146
+bytes, 164 error headings plus the two missing-entry messages). On the
+32-bit broken graph retention added 392 live bytes. With two clients
+naming the private declaration it added 688.
+
+Linux x86-64, GCC 14.2 at `-O0`, matching seed `a8cb9331`. Count the
+requested bytes of generated frame and region backings at each resize
+and release, excluding allocator overhead, native buffers and stack
+locals. Peak includes rendering and sending the initial output. Live is
+after the sending helper returns with only the tree held. Each release
+returned the count to zero. CPU time is the median of three process
+clock samples through that first visit, starting at the first allocation.
+The timings include the measuring hooks and exclude replay. The earlier
+reader lacks that later operation.
+
 ### Released forms beyond the earlier survey
 
 - [Direct initialization](../workloads/projects/README.md#read-a-direct-bits-installation)
