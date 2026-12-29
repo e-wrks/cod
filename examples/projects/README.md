@@ -7028,6 +7028,28 @@ is checked separately.
 See CoD v0.8.6 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#owner-qualified-construction)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
 
+## Select the launch arguments in a dependency
+
+[RequireOperand.cod](types/RequireOperand.cod) reads the v0.11.0
+[command dependency](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ModuleWorlds.md#command-body-and-host-modules)
+with an explicit selection for `>` and `<=`. The [prepared project](prepare.sh)
+also forwards `argv` and `exit` from that dependency as `arguments`
+and `stop`. Its client selects both names again from `os/__modu__.cod`.
+Both routes reach the same original definitions.
+
+After a bundled read resolves that exact builtin file, [formation](../../compiler/Formation.cod)
+offers the global `argv` and the procedure family `exit` as public names
+without default marks. The caller needs no symbolic installation.
+A project copy conflicts even if the installed file is absent. A damaged
+catalog publishes neither name. The ordinary files in `os/path` and
+`os/file` have no such privilege.
+
+This read checks selection. Supplying the [host values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules),
+checking use of each global and executing the initializer are separate.
+The compiler process receives its own host arguments. With an explicit
+source selector, the launched program sees that written spelling at
+index zero when present. A deployed program receives its own host vector.
+
 ## Distinguish read failures
 
 The [project reader](../../compiler/Project.cod) has three outcomes for

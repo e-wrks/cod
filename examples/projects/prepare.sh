@@ -106,6 +106,14 @@ sed '
 
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+{
+    echo 'export from "os" { argv as arguments, exit as stop };'
+    cat "$work/types/RequireOperand.cod"
+} > "$work/types/Operand.cod"
+{
+    echo 'using "./Operand.cod" { arguments, stop };'
+    echo 'using "os/__modu__.cod" { argv as arguments, exit as stop };'
+} > "$work/types/Launch.cod"
 # Join both reservations to their successors on the same line.
 sed '/^    a = make Link in graph;$/ {
     N

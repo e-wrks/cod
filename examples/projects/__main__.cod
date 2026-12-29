@@ -332,6 +332,7 @@ interfaces()
 in_roots("writers", "Interfaces.cod", "bundled", true, "")
 path_primitives()
 path_components()
+in_roots("types", "Launch.cod", "bundled", true, "")
 in_roots("types", "LinkGraph.cod", "bundled", true, "")
 in_roots("types", "MissingLink.cod", "bundled", false,
     "MissingLink.cod:12:42: error\n                  @transfer.register(child,, fresh)\n  unexpected \",\"\n  expected label \"expression\"\nMissingLink.cod:19:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
