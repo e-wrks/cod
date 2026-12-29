@@ -2078,8 +2078,8 @@ grouping before the fields. A [fresh exception budget](../examples/projects/READ
 follows the positional arguments or precedes the fields. Its arrow
 and label belong to the allocator. The verb and a preceding cause
 remain available for the placement check. The reader still needs
-`make exception`, braced named rethrows and more general propagation
-operands. Checking the catch lifetime, validating placement and
+`make exception` and more general propagation operands.
+Checking the catch lifetime, validating placement and
 choosing the standard wrapper type remain open.
 
 The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
