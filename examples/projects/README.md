@@ -6202,6 +6202,21 @@ The following `=` assigns to the indexed slot. Its missing source
 is at the first semicolon. The second prefixes the wildcard arm.
 The later initializer still has its own error.
 
+In `pending`, the slot alias `if` appears alone before a semicolon.
+The reference `assert` appears alone after both Boolean arms. Each
+is a misplaced expression. Neither word introduces a complete
+control statement there. The last case has just the expression
+`42` and no arms. Its case list keeps that one misplaced item.
+By contrast, in `true -> selected; false -> 1` the name supplies
+the first arm's result.
+
+The ordinary statement reader still distinguishes `throw;` from
+the name `throw` before a closing brace. Both are misplaced here.
+Only the direct catch-all body in `_ -> throw;` supplies the
+[explicit throwing fallback](../syntax/README.md#distinguish-an-explicit-throwing-fallback).
+A receiving head, guard bar or wildcard stays on the arm path
+even when the arrow is missing.
+
 Two consecutive calls can each end with a semicolon. In
 `audit(); ; job.finish(); false -> 0` the extra separator precedes
 another misplaced item instead of an arm. This edit can still stop at

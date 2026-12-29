@@ -2524,9 +2524,14 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
 # with a call, projection, index or a write to that name.
 func direct_statement(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!identifier(source, token)) return false
+    val number <- token.kind == (Digits:TokenKind)
+    if (!number && !identifier(source, token)) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    # A complete atom at an item end has no arm guard or arrow.
+    # The wildcard by itself can only be a pattern.
+    if (ends_statement(DirectItem:StatementSite, source, next)) return !spells(source, token, "_")
+    if (number) return false
     if (transfer_marker(source, next) || spells(source, next, "(") ||
         spells(source, next, ".") || spells(source, next, "[")) return true
     return binding_or_transfer(BesideArm:HeadSite, source, token) != (ValueTransfer:StatementKind)
@@ -2855,6 +2860,14 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         return option_statement(draft, source, run, issue, token)
     }
     val kind <- statement_kind(source, token)
+    # A direct item may be an expression. Neither an assertion nor a
+    # branch is complete at a lone name, unlike a bare return.
+    if (context == (DirectItem:StatementSite) &&
+        (kind == (Branch:StatementKind) || kind == (Assertion:StatementKind))) {
+        const ref next = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, next)
+        if (ends_statement(context, source, next)) { kind <- ValueTransfer:StatementKind }
+    }
     if (in_arm(context) && spells(source, token, "fallthrough")) {
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
@@ -3136,7 +3149,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
                 }
             }
         }
-        if ((dest.kind == (Ungrouped:ExpressionKind) || last) && !transfer_marker(source, token)) {
+        if ((dest.kind == (Ungrouped:ExpressionKind) || last || site == (CaseItem:Edge)) &&
+            !transfer_marker(source, token)) {
             if (indexed) {
                 reject_span(source, run, issue, first, past, "call clause or indexed transfer")
             }
