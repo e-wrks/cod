@@ -5938,11 +5938,24 @@ close. Deleting the first argument and the close together gives
 `BatchError[)`. The missing close and argument are both at 3:39.
 A forbidden owner clause can still stop the reader.
 
-This stage covers one typed handler on a statement. Another handler
+In `Attempt.cod`, `catch (exception)` keeps its input at [51,62)
+and its binding at [52,61). The body starts at byte 63. A handler
+and a case binding use the same optional `TypeAnnotation` for a written
+colon and target. The omitted annotation has no colon or type site.
+CoD v0.11.0 [Exception declarations and catch bindings](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#exception-declarations-and-catch-bindings)
+gives that binding type `Exception` during checking. The source tree
+retains the omission.
+
+After `log as export try { return }`, a following
+`catch(e) { report(e) }` keeps `export` as the alias. If a receiving
+list follows the call instead, as in `catch(e) {{ result <- value }} := f()`,
+the alias is interrupted. That request never opens the provider.
+
+This stage covers one handler on a statement. Another handler
 after that one, or one attached to a deferred block, stops at `catch`.
 The call `catch(e)` can stand alone or precede a receiving list.
 A semicolon before `catch(e) { touch() }` starts a separate call with
-a supplier. Untyped and multiple handlers, `finally`, deferred catches,
+a supplier. Multiple handlers, `finally`, deferred catches,
 exception matching and cleanup remain outside the observed scope. See CoD v0.8.5
 [Public module](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/UUID.md#public-module)
 and the examples in
@@ -6593,8 +6606,8 @@ on a simple type. Optional owner placement precedes a braced initializer or
 follows a parenthesized one. Standalone expressions cover calls and explicit
 discard. Transfer expressions inside parentheses support `<-` and `<-:+`.
 [Formals, receivers and direct results](#distinguish-view-types-and-owners)
-can contain nested applications. Action inputs and catch types still
-use the flat list. Iteration covers one named variable, a source
+and [typed catches](#locate-a-typed-catch) can contain nested
+applications. Action inputs still use the flat list. Iteration covers one named variable, a source
 expression and a braced body. The optional
 range step and inclusive ranges remain open. Definition doclets are
 supported on routines, [named types, sum constructors and fields](#locate-a-type-doclet),

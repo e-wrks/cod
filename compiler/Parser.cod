@@ -29,7 +29,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, ArmAnnotation, CaseArm, CatchClause, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseArm, CatchClause, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -2404,7 +2404,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     }
     val receiving <- pointer || (mode && identifier(source, token))
     ptr binding:const ByteSpan in N = null
-    ptr declared:const ArmAnnotation in N = null
+    ptr declared:const TypeAnnotation in N = null
     if (receiving) {
         val local <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- local.first; past <- local.past }
@@ -2413,7 +2413,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
             val colon <- take(source, run, token)
             view r := current_reader(source, run, issue, token)
             const ref named = named_type(r, ArmType:TypeSite) where [N -> N]
-            declared = make ArmAnnotation in N { colon <- colon; target = named }
+            declared = make TypeAnnotation in N { colon <- colon; target = named }
         }
     }
     ptr fields:Receipt in N = null
@@ -2557,14 +2557,18 @@ proc catch_clause(context:StatementSite, draft:Draft in N, source:const SourceBy
     val opening <- token.first
     expect("(", source, run, issue, token)
     val binding <- name(source, run, issue, token)
-    expect(":", source, run, issue, token)
-    view r := current_reader(source, run, issue, token)
-    const ref ty = named_type(r, CatchTarget:TypeSite) where [N -> N]
-    case ty.owner_name of {
-        null -> {};
-        ref role:const ByteSpan in N -> {
-            reject_span(source, run, issue, role.first, role.past, "catch type without an owner clause")
+    ptr annotation:const TypeAnnotation in N = null
+    if (!spells(source, token, ")")) {
+        view r := current_reader(source, run, issue, token)
+        val colon <- r.expect(":")
+        const ref ty = named_type(r, CatchTarget:TypeSite) where [N -> N]
+        case ty.owner_name of {
+            null -> {};
+            ref role:const ByteSpan in N -> {
+                reject_span(source, run, issue, role.first, role.past, "catch type without an owner clause")
+            }
         }
+        annotation = make TypeAnnotation in N { colon <- colon; target = ty }
     }
     val closing <- token.past
     expect(")", source, run, issue, token)
@@ -2573,7 +2577,7 @@ proc catch_clause(context:StatementSite, draft:Draft in N, source:const SourceBy
         keyword <- make ByteSpan { first <- first; past <- past }
         input <- make ByteSpan { first <- opening; past <- closing }
         name <- make ByteSpan { first <- binding.first; past <- binding.past }
-        target = ty; body = body
+        annotation = annotation; body = body
     }
     return clause
 }
@@ -2747,7 +2751,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             nested.past <- handler.body.past
         }
         if (handler_follows(source, token)) {
-            reject(source, run, issue, token, Label:Expectation, "single typed catch on try")
+            reject(source, run, issue, token, Label:Expectation, "single catch on try")
         }
         return nested
     }

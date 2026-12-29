@@ -107,7 +107,7 @@ export data CaseGuard { bar:ByteSpan, ptr test:const Expression }
 export data IntegerAnnotation { colon:ByteSpan, type_name:ByteSpan }
 export data IntegerPattern { digits:ByteSpan, ptr annotation:const IntegerAnnotation }
 
-export data ArmAnnotation { colon:ByteSpan, const ref target:const TypeUse }
+export data TypeAnnotation { colon:ByteSpan, const ref target:const TypeUse }
 
 export data CaseArm {
     # A single semicolon between arms serves both roles. A second
@@ -122,7 +122,7 @@ export data CaseArm {
     ptr raw:const ByteSpan, head:ByteSpan, ptr integer:const IntegerPattern,
     # With a binding, head spans the mode. A written colon keeps its
     # annotation even when the target is missing.
-    ptr binding:const ByteSpan, ptr annotation:const ArmAnnotation, arrow:ByteSpan, ptr receipt:const Receipt,
+    ptr binding:const ByteSpan, ptr annotation:const TypeAnnotation, arrow:ByteSpan, ptr receipt:const Receipt,
     # A direct ThrowingFallback spans throw. Its semicolon stays on
     # the arm and can also prefix the next head.
     ptr guard:const CaseGuard, ptr body:const Block, ptr value:const Expression,
@@ -131,7 +131,8 @@ export data CaseArm {
 
 export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
-    const ref target:const TypeUse, const ref body:const Block,
+    # Only a written colon gives the binding an annotation.
+    ptr annotation:const TypeAnnotation, const ref body:const Block,
 }
 # A written from supplies a cause even if its operand still needs repair.
 export data CauseClause { keyword:ByteSpan, const ref value:const Expression }

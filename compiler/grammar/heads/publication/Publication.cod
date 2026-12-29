@@ -349,10 +349,20 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     return !type_continuation(source, token, next)
 }
 
-# Scratch holds the close in try { return }. A following catch(x)
-# is a call. Even catch(x:T) can be a call with an annotated argument,
-# whereas catch(x:const T) needs a handler body of its own.
-func typed_catch(source:const SourceBytes in I, next:Lexeme in L)
+# Scratch holds the close of a possible handler input. A receiving
+# list after an ordinary call still belongs to the next statement.
+func handler_block(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "{")) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "{")) return !temporary_list(source, next)
+    return !single_receipt(source, next)
+}
+
+# After try { return }, both catch(x) and catch(x:T) can be calls
+# without a block. A readonly target needs a handler of its own.
+func catch_after_try(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
     if (!spells(source, next, "catch")) return false
@@ -361,6 +371,7 @@ func typed_catch(source:const SourceBytes in I, next:Lexeme in L)
     scan(source, next.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
+    if (spells(source, next, ")")) return handler_block(source, next)
     if (!spells(source, next, ":")) return false
     scan(source, next.past, source.size, next)
     if (!identifier(source, next) || spells(source, next, "const")) return true
@@ -397,11 +408,7 @@ func typed_catch(source:const SourceBytes in I, next:Lexeme in L)
     if (next.kind == (Dot:TokenKind)) return spells(source, next, "...")
     if (next.kind == (Symbolic:TokenKind)) return transfer_marker(source, next)
     if (!spells(source, next, ")")) return true
-    scan(source, next.past, source.size, next)
-    if (!spells(source, next, "{")) return false
-    scan(source, next.past, source.size, next)
-    if (spells(source, next, "{")) return !temporary_list(source, next)
-    return !single_receipt(source, next)
+    return handler_block(source, next)
 }
 
 # After "as export", require a whole member list or evidence that
@@ -436,7 +443,7 @@ func operation_mark(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         if (spells(source, next, "}")) {
             if (spells(source, head, "defer")) return false
-            return !typed_catch(source, next)
+            return !catch_after_try(source, next)
         }
         if (!spells(source, next, ",")) return false
         scan(source, next.past, source.size, next)

@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, ArmAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, TypeAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -101,7 +101,7 @@ export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:
             assert byte_at(text, pair.first) == 40 && byte_at(text, pair.past - 1:ByteLength) == 41
             case arm.raw of { null -> {}; ref word:const ByteSpan in N -> { assert pair.first < word.first } }
             case arm.binding of { null -> {}; ref label:const ByteSpan in N -> { assert label.past < pair.past } }
-            case arm.annotation of { null -> {}; ref mark:const ArmAnnotation in N -> { assert mark.target.past < pair.past } }
+            case arm.annotation of { null -> {}; ref mark:const TypeAnnotation in N -> { assert mark.target.past < pair.past } }
             case arm.receipt of { null -> {}; ref list:const Receipt in N -> { assert list.past < pair.past } }
             case arm.guard of { null -> {}; ref test:const CaseGuard in N -> { assert pair.past <= test.bar.first } }
             out.append("(")
@@ -131,7 +131,7 @@ export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:
             append_written(out, text, name.first, name.past)
             case arm.annotation of {
                 null -> {};
-                ref mark:const ArmAnnotation in N -> {
+                ref mark:const TypeAnnotation in N -> {
                     assert name.past <= mark.colon.first && mark.colon.past <= mark.target.type_name.first
                     assert byte_at(text, mark.colon.first) == 58 && mark.colon.first + 1:ByteLength == mark.colon.past
                     assert mark.target.past <= arm.arrow.first
@@ -1014,7 +1014,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                             show_arm_prefix(out, text, arm, past)
                             case arm.annotation of {
                                 null -> {};
-                                ref mark:const ArmAnnotation in N -> {
+                                ref mark:const TypeAnnotation in N -> {
                                     if (mark.target.type_name.first == mark.target.type_name.past) {
                                         out.append("?")
                                     } else { append_written(out, text, mark.colon.past, mark.target.past) }

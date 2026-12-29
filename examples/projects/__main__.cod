@@ -715,6 +715,8 @@ source_routines("RelayBatch.cod", 1, 0, 1,
     "relay -> void\n{\ncall inspect(failure:BatchError<Batch[UInt64]>->problem,audit)\ncall consume(failure:BatchError<Batch[UInt64]>[slot])\ncall log(failure:BatchError<ptr Batch>.tip)\n}\n")
 control_source("Catch.cod", 133:ByteOffset,
     "recover_batch try36{40-54 catch59(65:66-75 const76:82-92 list92-107 applied93-106)108{109-130\n")
+control_source("Attempt.cod", 98:ByteOffset,
+    "attempt try21{25-40 catch45(51:52-61 omitted)62{63-95\n")
 control_source("Wrapper.cod", 335:ByteOffset,
     "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-332 wrap310-330 from318-322 cause323-329\n")
 control_source("Domain.cod", 355:ByteOffset,
