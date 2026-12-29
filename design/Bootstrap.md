@@ -576,9 +576,18 @@ At [49092cf4](https://github.com/e-wrks/cod/tree/49092cf46517b42850bdcb0a31f8a31
 matched 53 translations in two clean builds. All 47 direct runs, six
 LLVM provider checks and seven frontend groups passed, including 215/215
 direct reads. The trace again covered 62/62 compiler, 38/68 bundled and
-25/25 pcl sources. The isolated [excerpt](../workloads/booter/header/README.md#count-the-work)
+25/25 pcl sources. The isolated [excerpt](https://github.com/e-wrks/cod/blob/9fb5f691b61b8cf7a23c542c4023daf25ce48397/workloads/booter/header/README.md#count-the-work)
 still builds with 14 CoD inputs and no reader or pcl. Its linked probe
 now completes the visible bytes and newline.
+
+At [7a61a7ab](https://github.com/e-wrks/cod/tree/7a61a7abc30a293cd544acd63008346e457f3033)
+[independent acceptance](https://github.com/e-wrks/cod/pull/887) again
+matched 53 translations in two clean builds. All 47 direct runs, six
+LLVM provider checks and seven frontend groups passed, including 215/215
+direct reads. The trace again covered 62/62 compiler, 38/68 bundled and
+25/25 pcl sources. The isolated [excerpt](../workloads/booter/header/README.md#count-the-work)
+still builds with 14 CoD inputs and no reader or pcl. Its linked probe
+now reaches the custom and expected renderer entries.
 
 ## Open caller checks
 

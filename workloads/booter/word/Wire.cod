@@ -5,9 +5,10 @@ using "compiler/core" { Program, Family, Method, Formal, Value, LayoutField, Lay
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 
 export func build(labels:bool) -> ref const Program in G ∀[owner G] {
-    const ref first = make LayoutField in G { position <- 0:FieldIndex; result <- Offset:Shape }
-    const ref past = make LayoutField in G { position <- 1:FieldIndex; result <- Offset:Shape }
-    const ref span = make Layout in G { kind <- SpanBits:Shape; first = first; second = past; next = null }
+    const ref first = make LayoutField in G { position <- 0:FieldIndex; result <- Offset:Shape; next = null }
+    const ref past = make LayoutField in G { position <- 1:FieldIndex; result <- Offset:Shape; next = null }
+    first.next = past
+    const ref span = make Layout in G { kind <- SpanBits:Shape; first = first; next = null }
 
     # word(text, site, name)
     const ref text = make Value in G { shape <- SourceLoan:Shape }

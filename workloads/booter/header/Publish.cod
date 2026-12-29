@@ -1,4 +1,4 @@
-"""Emit production diagnostic rendering through the excerpt's newline."""
+"""Emit production diagnostic rendering to the two list entries."""
 default {}
 using "std:exceptions" IOException
 using "compiler/core" new_places

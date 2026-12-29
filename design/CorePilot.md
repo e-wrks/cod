@@ -160,8 +160,8 @@ all completed appends. The [independent Lean check](https://github.com/e-wrks/co
 uses whole-append outcomes and makes no claim about backing movement.
 
 The [connected component](../workloads/booter/header/README.md)
-runs [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L223)
-through the excerpt newline. It allocates the actual local point
+runs [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L239)
+to the two list entries. It allocates the actual local point
 and scalar, then uses a readonly loan of the point after success.
 A failed lookup can leave the point written without appending a position.
 A refused header must skip the excerpt index. A later failure at that
@@ -172,8 +172,18 @@ advances one byte when validation fails. Refusing a valid write stops
 immediately, with the previous bytes still visible. The prepared graph
 supplies the width, checks, escapes and cursor updates. Two storage
 operations validate the selected span and append it on success.
-The component ends after the caller appends LF. The same builder must
-next receive the custom message or the ordinary report.
+After LF the [continuation](../workloads/booter/header/README.md#which-object-reaches-the-next-call)
+tests the saved custom link. Only the direct present arm can refine
+it to a required loan. The alternate route passes the whole issue to
+the expected list renderer. Either entry receives the original writable
+builder. Both bodies are still open.
+
+A duplicate result in the prepared graph once replaced the test of
+presence with true. [Place assignment](../compiler/core/Places.cod)
+now rejects a second producer of the same value, preserving ordinary
+reuse and stores. The [measured scan](../workloads/booter/header/README.md#count-the-work)
+is quadratic over all insertions. Revisit indexed lookup in session
+scratch when a larger caller warrants it.
 
 ## Keep construction boring
 

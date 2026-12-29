@@ -2,7 +2,7 @@
 operands refer to values by identity. Numbering belongs to the emitter.
 """
 default {}
-using "cod/operators" (==)
+using "cod/operators" { (==), (+) }
 using "bytes" Bytes
 
 export type InputIndex =: UInt64
@@ -10,10 +10,12 @@ export type FieldIndex =: UInt64
 
 # Each readonly loan formal introduces its own owner for this invocation.
 # The caller retains the backing through the synchronous call.
+# ReadRecord has one selected layout here. The two nullable list heads
+# use different node types. Only the untagged head is opened in this cut.
 export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
     LineLoan, Coordinates, Unsigned, PointLoan, Unit, NestedView, LoanPair, OffsetLoan,
-    ReadPoint, BuilderLoan, StringLoan, OffsetPair, ReadOffsets
+    ReadPoint, BuilderLoan, StringLoan, ReadRecord, Tag, OptionalNode, OptionalTaggedNode, ReadNode
 }
 
 export data Value { shape:Shape }
@@ -28,8 +30,8 @@ export data Formal {
 
 # A base role selects one layout in this program. Field identity and
 # declaration order survive even where the physical types coincide.
-export data LayoutField { position:FieldIndex, result:Shape }
-export data Layout { kind:Shape, const ref first:const LayoutField, ptr second:const LayoutField, ptr next:const Layout }
+export data LayoutField { position:FieldIndex, result:Shape, ptr next:const LayoutField }
+export data Layout { kind:Shape, const ref first:const LayoutField, ptr next:const Layout }
 
 # For a call, position counts written operands. The formal link
 # identifies the destination, whose own position counts declarations.
@@ -43,7 +45,7 @@ export enum Opcode:UInt8 {
     Project, Call, Count, Distance, Equal, Below, Sum, Element,
     Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField, LoadField,
     Constant, Remainder, Slice, AppendUtf8, AllocatePair, Readonly,
-    WidenByte, CheckedByte, TryAppendSpan
+    WidenByte, CheckedByte, TryAppendSpan, Present, Refine
 }
 
 export data Instruction {
@@ -51,7 +53,7 @@ export data Instruction {
     ptr field:const LayoutField, ptr target:const Method, ptr next:const Instruction,
 }
 
-export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure, StorageFailure, Stop }
+export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure, StorageFailure, Stop, Unreachable }
 export data Exit {
     transfer:Transfer, ptr value:const Value, ptr destination:const Block, ptr other:const Block,
 }
@@ -73,13 +75,94 @@ export data Program {
     ptr literals:const Literal,
 }
 
+# This first case form refines one saved link on the direct true
+# successor. A test of another link, or another way into the arm,
+# would let a null pointer stand for a required readonly argument.
+func tests_presence(block:const Block in G, link:const Value in G, condition:const Value in G)
+    -> bool ∀[const owner G] {
+    ptr cursor:const Instruction in G = block.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref op:const Instruction in G -> {
+                if (op.opcode == (Present:Opcode)) {
+                    case op.output of {
+                        null -> { return false }
+                        ref flag:const Value in G -> {
+                            if (flag is condition) {
+                                case op.inputs of {
+                                    null -> { return false }
+                                    ref arg:const Operand in G -> { return arg.source is link }
+                                }
+                            }
+                        }
+                    }
+                }
+                cursor = op.next
+            }
+        }
+    }
+    return false
+}
+
+export func check_refinement(method:const Method in G, arm:const Block in G, link:const Value in G)
+    -> void ∀[const owner G] {
+    assert method.entry is not arm
+    ptr cursor:const Block in G = method.entry
+    val found <- false
+    while (true) {
+        case cursor of {
+            null -> { assert found; return }
+            ref block:const Block in G -> {
+                case block.exit.other of {
+                    null -> {}
+                    ref no:const Block in G -> { assert no is not arm }
+                }
+                case block.exit.destination of {
+                    null -> {}
+                    ref yes:const Block in G -> {
+                        if (yes is arm) {
+                            assert !found
+                            assert block.exit.transfer == (Branch:Transfer)
+                            case block.exit.value of {
+                                null -> { assert false }
+                                ref flag:const Value in G -> { assert tests_presence(block, link, flag) }
+                            }
+                            found <- true
+                        }
+                    }
+                }
+                cursor = block.next
+            }
+        }
+    }
+}
+
 func check_pair(layout:const Layout in G, field:const LayoutField in G)
     -> void ∀[const owner G] {
-    case layout.second of {
+    case layout.first.next of {
         null -> { assert false }
         ref second:const LayoutField in G -> {
             assert second.position == 1:FieldIndex
+            case second.next of { null -> {}; _ -> { assert false } }
             assert (field is layout.first) || (field is second)
+        }
+    }
+}
+
+func check_member(layout:const Layout in G, field:const LayoutField in G)
+    -> void ∀[const owner G] {
+    ptr cursor:const LayoutField in G = layout.first
+    val index <- 0:FieldIndex
+    while (true) {
+        case cursor of {
+            null -> { assert false; return }
+            ref item:const LayoutField in G -> {
+                assert item.position == index
+                if (field is item) { return }
+                cursor = item.next
+                index <-:+ 1:FieldIndex
+            }
         }
     }
 }
@@ -98,7 +181,7 @@ export func check_field(layouts:const Layout in G, base:Shape, field:const Layou
                     assert layout.first.position == 0:FieldIndex
                     case base of {
                         NestedView -> {
-                            case layout.second of { null -> {}; _ -> { assert false } }
+                            case layout.first.next of { null -> {}; _ -> { assert false } }
                             assert field is layout.first
                             assert field.result == (LoanPair:Shape)
                         }
@@ -106,10 +189,7 @@ export func check_field(layouts:const Layout in G, base:Shape, field:const Layou
                             check_pair(layout, field)
                             assert field.result == (Offset:Shape)
                         }
-                        OffsetPair -> {
-                            check_pair(layout, field)
-                            assert field.result == (Offset:Shape)
-                        }
+                        ReadRecord -> { check_member(layout, field) }
                         Coordinates -> {
                             check_pair(layout, field)
                             assert field.result == (Unsigned:Shape)

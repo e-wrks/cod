@@ -5,9 +5,10 @@ using "compiler/core" { Program, Family, Method, Formal, Value, LayoutField, Lay
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 
 export func build() -> ref const Program in G ∀[owner G] {
-    const ref line = make LayoutField in G { position <- 0:FieldIndex; result <- Unsigned:Shape }
-    const ref column = make LayoutField in G { position <- 1:FieldIndex; result <- Unsigned:Shape }
-    const ref coordinates = make Layout in G { kind <- Coordinates:Shape; first = line; second = column; next = null }
+    const ref line = make LayoutField in G { position <- 0:FieldIndex; result <- Unsigned:Shape; next = null }
+    const ref column = make LayoutField in G { position <- 1:FieldIndex; result <- Unsigned:Shape; next = null }
+    line.next = column
+    const ref coordinates = make Layout in G { kind <- Coordinates:Shape; first = line; next = null }
 
     # byte_distance(first, past)
     const ref first = make Value in G { shape <- Offset:Shape }
