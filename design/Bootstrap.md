@@ -424,6 +424,17 @@ The separate provider check linked and ran the projection with LLVM and
 Clang 19.1.7. Without that installation the two builds still compare
 its C units and report translation only.
 
+At [3bd7115f](https://github.com/e-wrks/cod/tree/3bd7115f0b6fb568b9c662be1594e19e24803a47)
+the [independent milestone](https://github.com/e-wrks/cod/pull/867#issuecomment-8187105708) matched all 48 generated C units
+across two clean Lean builds. The 46 direct entries ran. With LLVM and
+Clang 19.1.7, separate provider runs linked and exercised the
+[projection](../workloads/booter/projection/README.md) and the
+[hand-wired call and loop](../workloads/booter/word/README.md).
+Without LLVM these two entries participate only in translation and comparison.
+The verified seed `aa86d1ce` passed all seven frontend groups including
+189 direct reads. A trace across the 48 entries reached all 59 compiler
+files and 38 of 68 bundled files including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

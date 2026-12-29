@@ -133,6 +133,12 @@ The second returns 0. Calling each again gives 2 and 1 respectively.
 These are positions in one emission. Neither counter wires graph edges.
 The workload exercises the counters independently of graph construction.
 
+The [two-operation trial](../workloads/booter/word/README.md) builds
+both methods in one CoD process and reaches the same counter through
+the actual emitter. Both versions pass LLVM verification. The wrong
+edge loses the nonempty matches at execution while retaining the empty
+match through EOF. The hand-wired program still has no source reader.
+
 This choice puts construction and invocation together. Separately,
 trace what the resulting native code can do. If the graph emits just
 `word` and a seed-built caller does the rest, the result exercises

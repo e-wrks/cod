@@ -2,5 +2,28 @@
 default {}
 
 using "./Values.cod" { ValueNumber, ValueNumbers }
+
+using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField,
+    Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
+using "./Places.cod" { Places, new_places }
+using "./Emission.cod" emit
 export ValueNumber
 export ValueNumbers
+export Program
+export Family
+export Method
+export Formal
+export Value
+export SpanField
+export Shape
+export InputIndex
+export FieldIndex
+export Operand
+export Opcode
+export Instruction
+export Block
+export Exit
+export Transfer
+export Places
+export new_places
+export emit

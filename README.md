@@ -2,13 +2,14 @@
 
 ## Needs human decision
 
-No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) stays open until the pilot results are available.
+For the [labelled source_position call](workloads/booter/word/README.md#next-translation-decision), should the native CoD process interpret the prepared operations, execute them through a JIT, or link emitted code? Interpretation adds an executor to maintain. The JIT and linked options need an interface for live loans and either runtime compilation or another build step. [Booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) stays open until the pilot results are available.
 
 ## Current work
 
 ### Dev
 
-- **In progress** `core-pilot` — [Build and invoke the translator’s graph in one CoD process](design/CorePilot.md#build-and-invoke-in-one-cod-process). Wire the call that recognizes `SourceLines` by hand. No saved DBMR.
+- **In progress** `core-pilot` — [Trace the cold build](design/CorePilot.md#compare-cold-builds) from the two operations to a translator that can rebuild changed sources on fixed Lean.
+- **Delivered** `core-pilot` — [Hand-wired word and named](workloads/booter/word/README.md) emit in one CoD process with no saved DBMR. Redirecting one operand loses two nonempty matches in the linked program.
 - **Delivered** `lean-seed` — [Two emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
 - **Delivered** `core-pilot` — [Project either offset through LLVM](workloads/booter/projection/README.md). Invalid fields stop before publication. A failed write returns 74 after release.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery leaves the same read available for replay.
@@ -17,13 +18,13 @@ No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-w
 
 - **Verified** `cod-ir` — [Four Lean proofs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover a native Lean graph in memory. Redirecting the past operand to the first projection is rejected even when both offsets are equal.
 - **Verified** `cod-ir` — The [Lean-only named loop](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) stops after 0, 1 or 11 byte pairs on a length, first-byte or last-byte mismatch. Resuming on a mismatch accepts both misspellings.
-- **Delivered** `cod-ir` — [Direct iteration](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-cursor-for-two-names) keeps one cursor per opening. [Zip](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-complete-pair) keeps both prepared inputs even when the body receives only one.
+- **Verified** `cod-ir` — [Byte origins in Lean](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-bytes-reached-the-comparison) distinguish the source at `first + i` from the name at `i`.
 
 ## Milestones
 
 ### CoD IR Core pilot
 
-In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. The [independent Lean checks](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover the miswired call and the loop’s mismatch edge. Running the actual CoD graph and its mutation and completing the [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remain open.
+In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. The [independent Lean checks](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover the miswired call and the loop’s mismatch edge. The [CoD graph](workloads/booter/word/README.md) and its mutation both emitted verified bitcode. The [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remains open.
 
 ### Lean seed acceptance
 
@@ -34,9 +35,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **2/2** Lean builds. **47/47** generated C comparisons matched. **46** direct entries ran. The separate [LLVM run](workloads/booter/projection/README.md) linked and exercised the **47th**. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **7/7** groups passed, including **184/184** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **56/56** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [3bd7115f](https://github.com/e-wrks/cod/tree/3bd7115f0b6fb568b9c662be1594e19e24803a47) | **2/2** Lean builds. **48/48** generated C comparisons matched. **46** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md) and [word](workloads/booter/word/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [3bd7115f](https://github.com/e-wrks/cod/tree/3bd7115f0b6fb568b9c662be1594e19e24803a47) | **7/7** groups passed, including **189/189** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [3bd7115f](https://github.com/e-wrks/cod/tree/3bd7115f0b6fb568b9c662be1594e19e24803a47) | **59/59** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
