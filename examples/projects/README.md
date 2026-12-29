@@ -3816,6 +3816,27 @@ Other native functions, public constructors and constructors with
 arguments remain unsupported. Checking loan, cleanup and exception
 obligations and preparing native calls are separate from this read.
 
+### Read an initialization destination
+
+[LinkTarget.cod](types/LinkTarget.cod) keeps the signature and first
+write from the v0.11.0 [handwritten transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md#tying-a-required-cycle).
+It isolates the reader from the unavailable session and the later
+construction group. It does not initialize a complete cyclic list.
+
+In `init dst:Link in D` the reader keeps the `init` keyword, name,
+type and owner. It leaves the mode absent. Writing `init ref dst`
+adds an ordinary `ref` site. Neither spelling has a caller-slot
+marker. Under [Init destinations and declared place aliasing](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#init-destinations-and-declared-place-aliasing)
+the duty concerns the original target. In `init ref var dst` the
+written `var` identifies the slot. Compare the nullable slot in
+`clear` and the direct text place below.
+
+The declaration probe must see the first formal of `export proc proc`.
+The second parameter `init:UInt64` is an ordinary input. A colon
+also ends the name in `init ref var:Link in D`, where the parameter
+is called `var`. The observer reads these sites from the returned
+signature. Checking which writes satisfy each obligation is separate.
+
 ### Read a path component and its rejection
 
 [PathClient.cod](types/PathClient.cod) selects the public functions, types
