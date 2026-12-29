@@ -1383,6 +1383,38 @@ constructor. Its first checked file operation is `input_open`.
 The seed trusts the provider's declared ceiling and supports one
 parameterless private constructor per handle type.
 
+### Borrow one installed handle across diagnostic writes
+
+In [Delivery.cod](../examples/projects/writers/Delivery.cod), the file
+library owns a session for one borrow of stderr. The supplied body can
+call a helper twice to write two selected reports. The final flush
+must use that same session. Disposing the session ends the borrow.
+It must never close stderr, flush or retry a failed write.
+
+Keep the private symbol's nominal handle identity in its slot. A
+native handle parameter reads the current binding for the duration of
+the call. It has the same type check as a local loan and the same
+supply check as other symbol reads, including reads in a supplied body.
+An unbound call cannot borrow a session just because another caller
+installed one.
+
+Reuse the local acquisition operation. A local and an installation in
+either order would otherwise overwrite the single disposal hook. The
+constructor runs under the previous binding. Save and replace that
+binding only on success. Registered work runs while the installation
+is live. On departure restore the prior binding and dispose the
+acquired session once. In a nested call, check that the outer helper
+can write again after an inner return, failed acquisition or checked
+departure. A failed acquisition installs nothing.
+
+This seed path supports one acquisition per procedure activation at
+callable level. Keep the symbol private even on a separate publication.
+The only native input shapes here are one handle and optionally an
+independent byte array. Stored procedure captures of the session,
+public handle symbols and owning children remain outside the subset.
+See CoD v0.11.0 [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#symbolic-storage-categories)
+and [Owning native handle effects](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NativeInterop.md#owning-native-handle-effects).
+
 ### Select a standard exception by its defining name
 
 The [file observer](../examples/files/Read.cod) passes a checked I/O

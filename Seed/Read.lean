@@ -540,6 +540,15 @@ private def handlerTarget : Parser Token := do
   expect ")"
   return symbol
 
+private def acquisition : Parser Token := do
+  expect "make"
+  expect "own"
+  expect "handle"
+  let ctor ← name
+  expect "("
+  expect ")"
+  return ctor
+
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
     (adjacent : Option (Nat × Bool) := none) (inList := false) : Parser Expr := do
@@ -852,7 +861,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
         return .installExit cap member v
       return .bindMember cap member (← expression ops)
     let symbol ← symbolName
-    if ← accept "<-" then return .installBits none symbol (.transfer (← expression ops))
+    if ← accept "<-" then
+      let c ← get
+      if (← peek).text == "make" && c.tokens[c.next+1]?.any (·.text == "own") &&
+          c.tokens[c.next+2]?.any (·.text == "handle") then
+        return .installHandle symbol (← acquisition)
+      return .installBits none symbol (.transfer (← expression ops))
     expect "="
     return .install symbol (← expression ops)
   let next := (← get).tokens[(← get).next + 1]?
@@ -905,13 +919,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       expect ":"
       let ty ← name
       expect "<-"
-      expect "make"
-      expect "own"
-      expect "handle"
-      let ctor ← name
-      expect "("
-      expect ")"
-      return .ownHandle n ty ctor
+      return .ownHandle n ty (← acquisition)
     expect "region"
     let n ← name
     expect ":"
@@ -1673,6 +1681,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     let symbol ← symbolName
     expect ":"
     let tail ← get
+    if !explicitBits && (← peek).text == "own" && tail.tokens[tail.next+1]?.any (·.text == "handle") then
+      discard pop
+      discard pop
+      return .handleSymbol symbol (← typeName)
     if !explicitBits && (← peek).text == "proc" && tail.tokens[tail.next+1]?.any (·.text == "(") then
       discard pop
       return ← procedureSymbol symbol

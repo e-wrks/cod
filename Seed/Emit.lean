@@ -335,7 +335,7 @@ private def nativeAdapter (name : String) (bytes : Option Bool) (result : Native
 
 private def installedSlot : Step → Option Link
   | .activate sym => some sym
-  | .installReference sym .. | .installScalar sym _ | .installBits sym _ | .installRecord sym _ | .installExit sym _ => some sym
+  | .installHandle sym _ | .installReference sym .. | .installScalar sym _ | .installBits sym _ | .installRecord sym _ | .installExit sym _ => some sym
   | .install writer .. => some writer.link
   | _ => none
 
@@ -563,6 +563,8 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         "{\n" ++ indent (enter ++ steps body exits ++ release ++ "\n") ++ "}\n"
       | .readComponent i sym index => s!"Ref v{i} = active->s{sym.index}[{index}];\n(void)v{i};\n"
       | .readReference i sym kind => s!"{slotType kind} v{i} = active->s{sym.index}; (void)v{i};\n"
+      | .installHandle sym i => s!"active->s{sym.index} = v{i};\n"
+      | .readHandle i sym => s!"void *v{i} = active->s{sym.index};\n"
       | .installReference sym kind target => s!"active->s{sym.index} = {slotTarget target kind};\n"
       | .readScalar i sym kind => s!"{cType kind.valueType} v{i} = active->s{sym.index};\n"
       | .activate sym =>
@@ -793,6 +795,7 @@ private def bindingType (usesArguments : Bool) (writers : List Writer) (slots : 
     let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
     "    struct { Ref receiver; " ++ String.join methods ++ s!"} s{writer.link.index};\n"
   let fixed := slots.map fun slot => match slot.contract with
+    | .handle _ => s!"    void *s{slot.link.index};\n"
     | .reference kind _ => s!"    {slotType kind} s{slot.link.index};\n"
     | .scalar kind => s!"    {cType kind.valueType} s{slot.link.index};\n"
     | .bits .. => s!"    Ref s{slot.link.index};\n"
