@@ -687,6 +687,7 @@ source_routines("Upload.cod", 2, 1, 2,
     "proc send_job id:u64 throws UploadInterrupted\nfunc pick u64:UInt64\n{\nval n 10\ntail u64;\n}\n")
 source_routines("Audit.cod", 2, 0, 1,
     "proc send_failure id:u64 exception failure:UploadInterrupted throws UploadInterrupted\n{\ncall audit_id(id)\nthrow failure\n}\nproc fail_job throws UploadInterrupted\n")
+source_routines("Take.cod", 1, 0, 1, "take_tip exception x:Exception -> exception : Exception\n{\nreturn x\n}\n")
 control_source("Wrapper.cod", 335:ByteOffset,
     "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-332 wrap310-330 from318-322 cause323-329\n")
 control_source("Domain.cod", 355:ByteOffset,
