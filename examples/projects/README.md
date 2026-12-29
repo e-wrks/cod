@@ -3837,15 +3837,32 @@ also ends the name in `init ref var:Link in D`, where the parameter
 is called `var`. The observer reads these sites from the returned
 signature. Checking which writes satisfy each obligation is separate.
 
-The last routine isolates the four statements from the miss arm.
-It takes `fresh` as a slot so the reader can reach the reservation
-independently of the original group header. In `fresh = make Link in D`
+### Reserve the slots of a reference group
+
+In [LinkTarget.cod](types/LinkTarget.cod), `connect` keeps the
+miss arm's `ref fresh:Link, {` and the four following statements.
+The comma commits the typed slot to the group. In contrast,
+`ref fresh:Link = child` binds a reference and `ref fresh:Link ->`
+can start a case arm. Deleting just the initializer from an ordinary
+binding leaves `ref fresh:Link;` expecting `=`. There is no group
+without a comma.
+
+In `fresh = make Link in D`
 the right side ends at `D`. The symbol in `@transfer.register(child, fresh)`
 starts the next statement. The recursive transfer and final assignment
 follow in that order. No statement separator or line break is needed
 before the symbol. This exercises syntax only. Selection of the
 [intrinsic session](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#transfer-session-access)
 and checking who may supply it are separate obligations.
+
+The two reservations in `reserve` adapt the opening of v0.11.0
+[In-place construction in a ref group](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#in-place-construction-in-a-ref-group)
+with an explicit owner on each target. Each slot retains its name,
+colon, target and comma. The opening brace starts the shared body.
+Deleting the second comma before that brace leaves a zero-width
+comma site and a finding. The example stops before the initializing
+calls. The reader still needs `init a(...)` and `not init ref`.
+Both reservations together establish no evidence of readiness.
 
 ### Read a path component and its rejection
 

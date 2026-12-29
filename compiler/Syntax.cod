@@ -161,7 +161,13 @@ export data ExceptionMake {
     keyword:ByteSpan, target:ByteSpan, inputs:ByteSpan,
     ptr cause:const CauseClause, ptr fresh:const FreshRegion,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow, OwnedException }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow, OwnedException, ReferenceGroup }
+# A reference group declares its slots together. Each comma belongs
+# to the preceding slot, including the one before Statement.group.
+export data ReferenceSlot {
+    name:ByteSpan, colon:ByteSpan, const ref target:const TypeUse, comma:ByteSpan, ptr next:ReferenceSlot,
+}
+export data ReferenceSlots { keyword:ByteSpan, const ref first:const ReferenceSlot }
 # The in clause names the slot owner, even for a reference to a
 # target in another owner. Statement.target holds only the written type.
 export data SlotOwner { keyword:ByteSpan, name:ByteSpan }
@@ -196,7 +202,7 @@ export data Statement {
     # A direct throwing fallback belongs to the arm instead.
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
-    ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr alias:const PlaceAliasSite, ptr borrow:const RegionBorrow, ptr holder:const ExceptionReceipt,
+    ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr alias:const PlaceAliasSite, ptr borrow:const RegionBorrow, ptr holder:const ExceptionReceipt, ptr slots:const ReferenceSlots,
     ptr group:const Block, ptr alternative:const Block, ptr arms:const CaseItems, ptr handlers:const HandlerList, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
 }
 

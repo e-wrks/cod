@@ -35,10 +35,11 @@ func past_target_arguments(form:NameRun, source:const SourceBytes in I, next:Lex
     return true
 }
 
-# A short arm can start with the same name and annotation. Only the
-# initializer marker after a local target distinguishes the binding.
-func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme in L)
+# A short arm can start with the same name and annotation. Look for
+# the initializer marker, or the comma after a typed ref slot.
+func binding_follows(kind:StatementKind, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
+    val bits <- value_binding(kind)
     if (spells(source, next, ":")) {
         scan(source, next.past, source.size, next)
         if (!bits && spells(source, next, "const") && target_follows(FlatTypes:NameRun, source, next)) {
@@ -52,6 +53,7 @@ func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme i
                 if (!identifier(source, next)) return false
                 scan(source, next.past, source.size, next)
             }
+            if (kind == (ReferenceBinding:StatementKind) && spells(source, next, ",")) return true
         }
     }
     if (bits) return spells(source, next, "<-")
@@ -148,7 +150,7 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
     if (site == (BesideArm:HeadSite)) {
         val bits <- value_binding(kind)
         if (!bits && kind != (ReferenceBinding:StatementKind) && kind != (FixedReference:StatementKind)) return ValueTransfer:StatementKind
-        if (initializer_follows(bits, source, next)) return kind
+        if (binding_follows(kind, source, next)) return kind
         return ValueTransfer:StatementKind
     }
     if (value_binding(kind)) {
