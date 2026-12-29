@@ -27,6 +27,11 @@ typedef struct {
     uint64_t offset;
 } Ref;
 
+/* Selection has proved one owner and a nonempty target representation. */
+static inline bool same_target(Ref left, Ref right) {
+    return left.offset == right.offset;
+}
+
 /* Detach each controller while its declaring C block is still live. */
 static inline void attach(Frame *frame, Frame *region) {
     region->next = frame->owned;

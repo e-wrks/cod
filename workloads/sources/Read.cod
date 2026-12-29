@@ -72,7 +72,7 @@ proc outline(expected:const String in E) -> ByteLength throws IOException ∀[co
             case saved of {
                 null -> { assert false }
                 ref outline:const Outline in here -> {
-                    assert outline.source.size == source.size && outline.lines.size == lines.size
+                    assert outline.source is source && outline.lines is lines
                     assert outline.lines[1] == lines[1]
                     check_outline(outline, expected)
                 }
