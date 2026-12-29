@@ -6192,6 +6192,16 @@ The reader recognizes named and dotted calls and ordinary local
 for the initializer marker beyond a simple target or a reference
 target with flat arguments and an optional owner. The ordinary
 statement reader retains the name, target and initializer.
+
+In `update`, the same two writes as in `stock` are misplaced. The
+reader keeps `selected = reserved;` before the first arm and
+`selected <- 4;` between the two arms. A call, field, index or
+write after a name rules out a short head. In the result case the
+transfer inside `choose(mid <- input)` belongs to the argument.
+The following `=` assigns to the indexed slot. Its missing source
+is at the first semicolon. The second prefixes the wildcard arm.
+The later initializer still has its own error.
+
 Two consecutive calls can each end with a semicolon. In
 `audit(); ; job.finish(); false -> 0` the extra separator precedes
 another misplaced item instead of an arm. This edit can still stop at

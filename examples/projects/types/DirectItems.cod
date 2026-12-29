@@ -32,3 +32,8 @@ proc slots(ref p:Node in O, box:Box in O) -> void ∀[const owner O] {
     var local: -> p
     val later <- ;
 }
+proc update(flag:bool) -> void {
+    case flag of { selected = reserved; true -> accept(); selected <- 4; _ -> skip() }
+    val next <- case flag of { slots[choose(mid <- input)] = ; ; _ -> 0 }
+    val later <- ;
+}

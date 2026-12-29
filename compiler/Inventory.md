@@ -2023,6 +2023,14 @@ starts the real arm chain and `misplaced` starts a separate statement
 chain in source order. A misplaced statement owns its first terminator.
 Only a further semicolon can prefix the following arm. The local check
 runs on committed items, independently of grouping and reachability.
+After an identifier, a call, field or index opener or an immediate
+write marker rules out a short pattern. The ordinary statement keeps
+`=`, `<-` or `<-:+` on the outer destination, separately from any
+transfer in an index or argument. A missing source retains its own
+finding. Ordinary statement recognition still takes a bare `if`,
+`return` or `assert` before a write marker as a statement keyword,
+including in this case position. A dotted destination works.
+
 A local `val` or `ref` binding with its initializer marker takes the
 same path. A short receiving arm can share everything up to that
 marker. The probe admits simple value targets and ordinary named
