@@ -31,6 +31,15 @@ func view_head(source:const SourceBytes in I, token:const Lexeme in L, declarati
 
 enum HeadSite:UInt8 { InStatement, BesideSelector, BesideArm }
 
+func past_target_arguments(form:NameRun, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, next, "[")) return true
+    const ref word = new_lexeme() where [here -> L]
+    if (!name_run(form, source, next.past, word, next) || !spells(source, next, "]")) return false
+    scan(source, next.past, source.size, next)
+    return true
+}
+
 # A short arm can start with the same name and annotation. Only the
 # initializer marker after a local target distinguishes the binding.
 func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme in L)
@@ -42,11 +51,7 @@ func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme i
         }
         if (identifier(source, next)) {
             scan(source, next.past, source.size, next)
-            if (!bits && spells(source, next, "[")) {
-                const ref word = new_lexeme() where [here -> L]
-                if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
-                scan(source, next.past, source.size, next)
-            }
+            if (!bits && !past_target_arguments(FlatTypes:NameRun, source, next)) return false
             if (!bits && spells(source, next, "in")) {
                 scan(source, next.past, source.size, next)
                 if (!identifier(source, next)) return false
@@ -77,6 +82,22 @@ func alias_head(source:const SourceBytes in I, token:const Lexeme in L)
     }
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
+    if (spells(source, next, ":")) {
+        scan(source, next.past, source.size, next)
+        val typed <- true
+        if (spells(source, next, "const")) {
+            typed <- target_follows(NestedTypes:NameRun, source, next)
+            scan(source, next.past, source.size, next)
+        }
+        if (typed && identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (!past_target_arguments(NestedTypes:NameRun, source, next)) return false
+        }
+    }
+    if (spells(source, next, "in")) {
+        scan(source, next.past, source.size, next)
+        if (identifier(source, next)) { scan(source, next.past, source.size, next) }
+    }
     return spells(source, next, "->")
 }
 

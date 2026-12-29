@@ -2028,15 +2028,19 @@ same path. A short receiving arm can share everything up to that
 marker. The probe admits simple value targets and ordinary named
 reference targets with flat arguments and an optional owner.
 
-An unannotated [place alias](../examples/projects/README.md#distinguish-a-slot-alias-from-a-receiving-arm)
+A [place alias](../examples/projects/README.md#distinguish-a-slot-alias-from-a-receiving-arm)
 retains its optional slot qualifier and mode, `var` and arrow in
 `Statement.alias`. Only the extra name before the arrow distinguishes
 `ref var selected -> current` from the short receiving head `ref var ->`.
 The written arrow followed by a statement terminator or enclosing
 close keeps a zero-width `MissingOperand` for the absent place.
-The optional target and owner, other expression starts, further
-declarations and an extra separator before another misplaced call
-remain open.
+The optional colon, target restriction and slot owner stay on the
+alias. A named target and its type arguments use `Statement.target`.
+An owner without a type and a target restriction alone are both
+valid spellings. Omitted syntax differs from a missing name at the
+arrow. The alias probe covers named targets with nested arguments.
+Other expression starts, further declarations and an extra separator
+before another misplaced call remain open.
 
 For the [explicit throwing fallback](../examples/syntax/README.md#distinguish-an-explicit-throwing-fallback)
 the direct arm keeps a `ThrowingFallback` leaf at the written `throw`

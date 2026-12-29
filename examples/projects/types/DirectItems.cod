@@ -24,3 +24,11 @@ proc stock() -> void {
     selected = reserved
     selected <- 4
 }
+proc slots(ref p:Node in O, box:Box in O) -> void ∀[const owner O] {
+    var a in O -> p
+    const ref var item:const Node in O -> box.item
+    var in:const in O -> box.item
+    val var count:UInt64 in -> box.count
+    var local: -> p
+    val later <- ;
+}
