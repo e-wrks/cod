@@ -56,6 +56,20 @@ def extract(storage):
     return changed[:start] + helper + changed[start:]
 
 
+def overload(storage):
+    # Keep the dependency edit in design/BooterAssessment.md reproducible.
+    method = """func source_position(lines:const SourceLines in S, line_index:UInt64, offset:ByteOffset)
+    -> { line:UInt64, byte_column:UInt64 } ∀[const owner S] {
+    { val line <-, val byte_column <- } := source_position(line_index, lines[line_index], offset)
+    return { line -> line, byte_column -> byte_column }
+}
+
+"""
+    changed = edit(storage, "source_position(low, lines[low], offset)",
+                   "source_position(lines, low, offset)")
+    return edit(changed, "# Find the last", method + "# Find the last")
+
+
 def variants():
     base = (HERE / LOCATION.name).read_text()
     loan = edit(base, "    endpoints(provider.revision,",
@@ -149,11 +163,65 @@ def admitted(project, original, caller, supplier):
             and (project / STORAGE).read_bytes() == supplier.encode())
 
 
+def verify_cases(seed, work, translator, project, cases, direct):
+    fixtures = list(samples(translator, project))
+    original = fixed_files(ROOT)
+    for name, caller, supplier in cases:
+        begin = monotonic()
+        (project / LOCATION).write_text(caller)
+        (project / STORAGE).write_text(supplier)
+        if not admitted(project, original, caller, supplier):
+            raise SystemExit(f"{name}: unexpected supplier or source edit")
+        status = {"damaged": 1, "bad-field": 4, "bad-argument": 4, "extra": 4}.get(name, 0)
+        generated = run([translator, "."], project, status=status)
+        if status:
+            print(name, "rejected", status, "no C")
+            continue
+        if not generated:
+            raise SystemExit(f"{name}: empty translation")
+        path = work / "lookup.c"
+        path.write_bytes(generated)
+        exe = work / "visit"
+        run(CC + ["-O2", "-include", HERE / "Boundary.h", "-include", path,
+                  HERE / "Visit.c", "-o", exe], work)
+        total = 0
+        for data, encoded in fixtures:
+            actual = run([exe], work, data=encoded)
+            if actual != expected(data, int(name == "shifted")):
+                raise SystemExit(f"{name}: wrong start/end for {data[:20]!r}")
+            total += len(data) + 1
+        print(translator.name, name, len(generated), "C bytes", total, "spans in %.2fs" %
+              (monotonic() - begin), flush=True)
+        if direct:
+            direct_control(seed, project, work, name)
+
+
+def compare_upgrade(seed, work, saved, project):
+    supplier = overload((ROOT / STORAGE).read_text())
+    cases = [("library-" + name, caller, supplier)
+             for name, caller, _ in variants() if name in ("original", "both")]
+    # The target dependency changes first. Keep the original reader executable.
+    verify_cases(seed, work, saved, project, cases, direct=True)
+
+    # Build the reader itself against the same edited library. Its sample
+    # inputs must be indexed afresh by this binary, too.
+    rebuilt = work / "rebuilt"
+    source = work / "reader"
+    for directory in ("compiler", "bundled", "workloads/booter"):
+        shutil.copytree(ROOT / directory, source / directory)
+    (source / STORAGE).write_text(supplier)
+    begin = monotonic()
+    size = build(seed, source, "workloads/booter/lookup/__main__.cod", rebuilt, True)
+    print("rebuilt", size, "C bytes in %.2fs" % (monotonic() - begin), flush=True)
+    verify_cases(seed, work, rebuilt, project, cases, direct=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("seed", type=Path, nargs="?", default=ROOT / ".lake/build/bin/cod-lean")
     parser.add_argument("--unit", type=Path, help="save the translator C for paired comparison")
     parser.add_argument("--direct", action="store_true", help="also run separate direct Lean controls")
+    parser.add_argument("--rebuild", action="store_true", help="compare both sides of the pcl upgrade")
     args = parser.parse_args()
     seed = args.seed.resolve()
     start = monotonic()
@@ -171,36 +239,9 @@ def main():
         (project / "trial").mkdir()
         shutil.copyfile(HERE / DIRECT.name, project / DIRECT)
         (project / "__main__.cod").write_bytes(ENTRY)
-        fixtures = list(samples(translator, project))
-        original = fixed_files(ROOT)
-        for name, caller, supplier in variants():
-            begin = monotonic()
-            (project / LOCATION).write_text(caller)
-            (project / STORAGE).write_text(supplier)
-            if not admitted(project, original, caller, supplier):
-                raise SystemExit(f"{name}: unexpected supplier or source edit")
-            status = {"damaged": 1, "bad-field": 4, "bad-argument": 4, "extra": 4}.get(name, 0)
-            generated = run([translator, "."], project, status=status)
-            if status:
-                print(name, "rejected", status, "no C")
-                continue
-            if not generated:
-                raise SystemExit(f"{name}: empty translation")
-            path = work / "lookup.c"
-            path.write_bytes(generated)
-            exe = work / "visit"
-            run(CC + ["-O2", "-include", HERE / "Boundary.h", "-include", path,
-                      HERE / "Visit.c", "-o", exe], work)
-            total = 0
-            for data, encoded in fixtures:
-                actual = run([exe], work, data=encoded)
-                if actual != expected(data, int(name == "shifted")):
-                    raise SystemExit(f"{name}: wrong start/end for {data[:20]!r}")
-                total += len(data) + 1
-            print(name, len(generated), "C bytes", total, "spans in %.2fs" %
-                  (monotonic() - begin), flush=True)
-            if args.direct:
-                direct_control(seed, project, work, name)
+        verify_cases(seed, work, translator, project, variants(), args.direct)
+        if args.rebuild:
+            compare_upgrade(seed, work, translator, project)
         print("verified source lookup in %.2fs" % (monotonic() - start))
 
 
