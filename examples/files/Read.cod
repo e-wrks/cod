@@ -77,6 +77,23 @@ export proc reload(name:const String in S, expected:const String in E)
         check_snapshot(file, expected)
     }
 
+    # Keep the last successful load selected until the replacement is ready.
+    const ref other = make Snapshot { content = null }
+    ref current = file
+    try {
+        current = other.load(".")
+        assert false
+    } catch (failure:const IOException) {
+        assert current is file
+        check_snapshot(current, expected)
+    }
+    try {
+        current = other.load("absent")
+        assert current is other
+        case current.content of { null -> {}; _ -> { assert false } }
+        check_snapshot(file, expected)
+    } catch (failure:const IOException) { assert false }
+
     try {
         const ref missing = file.load("absent")
         case missing.content of { null -> {}; _ -> { assert false } }

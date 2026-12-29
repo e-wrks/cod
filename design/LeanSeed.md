@@ -85,6 +85,33 @@ Follow the [indexed argument](Construction.md#borrowing-a-row) through a later a
 
 The concrete data structures remain open. Preparing these operations need not add another whole-program traversal.
 
+### Keep a live reference slot distinct from its selected target
+
+The [file observer](../examples/files/Read.cod) changes which snapshot
+`current` names only when the next load returns. It checks the earlier
+selection and its bytes after an I/O failure. The original binding
+remains fixed even when the selected object is writable. See CoD v0.11.0
+[Storage, Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement).
+
+For an inferred local `ref` with a stored target, carry the original
+layout alongside a required slot. Reuse the existing owner-relative
+reference operations. The binding accepts only a non-null source with
+the same target and owner and sufficient access. A presence arm can
+supply that evidence. The slot write follows successful preparation.
+A leading `const` keeps a fixed selection instead.
+
+In a nonempty run of [catch clauses](../compiler/Parser.cod), a local
+`ref last` can advance without redirecting the first clause. In
+`observe(last, read_after(edit, read))`, prepare the first loan
+before either callback runs. If the supplied edit rebinds `last`,
+a fresh read sees the new clause and `observe` still sees the first
+one. Capturing a prepared loan for both would hide the edit. Reading
+the live slot for both would lose the earlier argument.
+
+This covers inferred local references to targets with a stored
+identity. Explicitly typed reference declarations, rebinding scalar
+cells, and declaring a local inside an ordinary loop remain separate.
+
 ### Deliver a file request once
 
 [Discovery.deliver](../compiler/Discovery.cod) consumes the recorded
