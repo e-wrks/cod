@@ -3064,6 +3064,9 @@ proc point_choices() -> void {
     errors.append("MissingChoices.cod:4:31: error\n      return if (flag) { out <- } else { out <- b }\n  unexpected \"}\"\n  expected label \"operand\"\n")
     errors.append("MissingChoices.cod:8:35: error\n      case flag of { true -> out <- ; _ -> out <- }\n  unexpected \";\"\n  expected label \"operand\"\n")
     errors.append("MissingChoices.cod:8:49: error\n      case flag of { true -> out <- ; _ -> out <- }\n  unexpected \"}\"\n  expected label \"operand\"\n")
+    errors.append("MissingChoices.cod:9:28: error\n      case flag of { true -> ; _ -> }\n  unexpected \";\"\n  expected label \"case arm body\"\n")
+    errors.append("MissingChoices.cod:9:35: error\n      case flag of { true -> ; _ -> }\n  unexpected \"}\"\n  expected label \"case arm body\"\n")
+    errors.append("MissingChoices.cod:10:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(errors)
     try {
         observe("types", "ChoosePoint.cod", "bundled", true, "", clean.root)
@@ -3072,7 +3075,7 @@ proc point_choices() -> void {
     compiler_routines(clean.root, 2, 0, 2,
         "choose flag:bool out:Point in D a:const Point in S b:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn if(flag){(out<-a)}else{(out<-b)}\n}\nassign flag:bool out:Point in D a:const Point in S b:const Point in S -> void owner D const owner S\n{\ncase flag\ntrue ->\n(out<-a)\n_ ->\n(out<-b)\n}\n")
     compiler_routines(damaged.root, 2, 0, 2,
-        "choose flag:bool out:Point in D a:const Point in S b:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn if(flag){(out<-<operand>)}else{(out<-b)}\n}\nassign flag:bool out:Point in D a:const Point in S b:const Point in S -> void owner D const owner S\n{\ncase flag\ntrue ->\n(out<-<operand>)\n_ ->\n(out<-<operand>)\n}\n")
+        "choose flag:bool out:Point in D a:const Point in S b:const Point in S -> ref const Point in D owner D const owner S\n{\nreturn if(flag){(out<-<operand>)}else{(out<-b)}\n}\nassign flag:bool out:Point in D a:const Point in S b:const Point in S -> void owner D const owner S\n{\ncase flag\ntrue ->\n(out<-<operand>)\n_ ->\n(out<-<operand>)\ncase flag\ntrue ->\n<arm body>\n_ ->\n<arm body>\nval later ?\n}\n")
 }
 
 proc point_argument() -> void {

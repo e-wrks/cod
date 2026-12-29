@@ -150,7 +150,13 @@ proc assign(flag:bool, out:Point in D, a:const Point in S, b:const Point in S)
 COD
 sed 's/out <- a /out <- /
      s/out <- a;/out <- ;/
-     /case flag/s/out <- b }/out <- }/' "$work/types/ChoosePoint.cod" > "$work/types/MissingChoices.cod"
+     /case flag/ {
+         s/out <- b }/out <- }/
+         p
+         s/out <- //g
+         a\
+    val later <- ;
+     }' "$work/types/ChoosePoint.cod" > "$work/types/MissingChoices.cod"
 sed 's/transfer Entry { tree, next }/transfer Entry { tree, next,/
      s/region y = pkg <- source/region y = ;/' \
     "$work/types/NestedRegions.cod" > "$work/types/UnclosedPolicy.cod"
