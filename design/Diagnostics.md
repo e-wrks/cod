@@ -39,3 +39,14 @@ proc run() -> void {
     if (status != 0:Int32) { exit(status) }
 }
 ```
+
+### A checked delivery while the parse run lives
+
+The [answer workload](../workloads/delivery/README.md) keeps the selected
+issues in the caller’s parse run. It renders one record at a time and
+makes one checked file write per record. The preceding installation
+remains usable after the inner operation returns. The coordinated
+descriptor, signal and buffering limits belong to this private POSIX
+caller. It does not install a command logger or specify how an embedding
+host supplies a stream. Structured findings that must survive a whole
+project read need an owner that outlives each file’s parse run.

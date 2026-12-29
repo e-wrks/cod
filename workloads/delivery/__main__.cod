@@ -1,0 +1,6 @@
+using "os" { argv, exit }
+using "cod/operators" (==)
+using "./Answer.cod" { answer, observe }
+
+if (argv.size == 1) { exit(answer()) }
+exit(observe())

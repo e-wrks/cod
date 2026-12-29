@@ -1,0 +1,28 @@
+"""Borrow coordinated standard error for one synchronous delivery."""
+default {}
+
+using "std:exceptions" IOException
+using "./Storage.cod" FileBytes
+
+handle type StandardError
+func "C" StandardError() throws IOException;
+proc "C" error_write(handle stream:StandardError in S, data:const FileBytes in T)
+    -> void throws IOException ∀[const owner S, const owner T];
+proc "C" error_flush(handle stream:StandardError in S)
+    -> void throws IOException ∀[const owner S];
+
+symbol @destination:own handle StandardError;
+
+# Send one record under with_stderr. A failed write may have sent a prefix.
+export proc send(data:const FileBytes in T) -> void throws IOException ∀[const owner T] {
+    error_write(@destination, data)
+}
+
+# The host keeps the descriptor open and stable. Require exclusive access,
+# no outstanding stdio output and no independent SIGPIPE during delivery.
+# Flush only after successful delivery. Disposal only ends the borrow.
+export proc with_stderr(here deliver() -> void) -> void throws IOException {
+    effect @destination <- make own handle StandardError()
+    deliver()
+    error_flush(@destination)
+}

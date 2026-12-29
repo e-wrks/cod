@@ -107,7 +107,9 @@ of the checkpoint definitions and the actual compiler syntax declarations.
 The [project reader](projects/README.md) follows operator selections
 from disk and prints `10` after a dependency edit.
 The [billing workload](booter/README.md) follows selected operations through
-a compiler edit, C output and a separate program run. Run
+a compiler edit, C output and a separate program run.
+The [delivery workload](delivery/README.md) reads two damaged initializers
+and checks both findings after the second diagnostic write fails. Run
 `workloads/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Verify a committed frontend change
