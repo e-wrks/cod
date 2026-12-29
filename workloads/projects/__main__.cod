@@ -1,0 +1,972 @@
+using "bytes" ByteOffset
+using "./Reading.cod" check_reader
+using "./writers/Replay.cod" proc @initial_level
+using "./writers/Policy.cod" proc @reuse
+using "./Read.cod" { private_sites, rejected_transfer_paths, backing_source, vector_edits, string_source, format_bounds, interfaces, path_primitives, path_components, root_policy, path_source, claim_body, index_sources, maybe_family, exit_symbols, reuse_policy, constructor_source, equality_source, ordering_source, rune_order, enum_sources, text_literals, entry_sources, default_arguments, keyword_operands, missing_arms, missing_installations, missing_operators, missing_operands, missing_local_types, missing_parent, missing_signature_parts, monad_source, fields_source, rule_source, operation_contracts, frame_source, reader_source, regional_sources, input_sources, expression_sources, installed_sites, check, cycle_report, split_provider, reports, in_roots, check_io, storage, position_results, routines, character_data, control_source, source_routines, grouping_source, fixture_source, Fixture, word_guards, missing_history, declarations_and_routines, installed_output, installed_client }
+using "string/Builder.cod" StringBuilder
+using "./types/Logic.cod" verdict
+using "workloads/sources/Expected.cod" syntax_types
+symbol from "std:io" @print
+
+const ref out = make StringBuilder()
+out.append("low/Math.cod:5:14: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
+out.append("low/Math.cod:5:25: error\n      val a <- ; val b <- ; return x * y\n  unexpected \";\"\n  expected label \"initializer\"\n")
+out.append("low/__modu__.cod:1:1: error\n  export import \\\"./Math.cod\\\" { (⊗) as (⊙) }\n  Dependency failed through low/Math.cod\n")
+out.append("Main.cod:1:1: error\n  using \\\"low\\\" (⊙) as (⊗)\n  Dependency failed through low/Math.cod\n")
+const ref expected = make String(out)
+behave @print(check(expected))
+check_reader(32)
+check_reader(64)
+in_roots("fallback", "Direct.cod", "libraries", true, "")
+in_roots("fallback", "Conflict.cod", "libraries", false,
+    "Conflict.cod:2:28: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  conflicting type StringBuilder from project/bundled/string/Builder.cod StringBuilder and bundled/string/Builder.cod StringBuilder\n")
+split_provider("Use.cod:1:8: error\n  using \\\"pcl/Parsing.cod\\\" Parsing as Local\n  conflicting providers of pcl/Parsing.cod: project/pcl/Parsing.cod and bundled/pcl/Parsing.cod\nUse.cod:3:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\nUse.cod:5:8: error\n  export Parsing\n  unexpected \"Parsing\"\n  expected label \"bound export name\"\n")
+in_roots("local", "First.cod", "libraries", false,
+    "First.cod:1:8: error\n  using \\\"string/Builder.cod\\\" Local\n  conflicting providers of string/Builder.cod: project/string/Builder.cod and bundled/string/Builder.cod\n")
+in_roots("local", "Reverse.cod", "libraries", false,
+    "Reverse.cod:2:8: error\n  using \\\"string/Builder.cod\\\" Local\n  conflicting providers of string/Builder.cod: project/string/Builder.cod and bundled/string/Builder.cod\n")
+in_roots("failed", "Direct.cod", "installed", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nDirect.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder\n  Dependency failed through string/Builder.cod\n")
+in_roots("failed", "Marked.cod", "installed", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nMarked.cod:1:1: error\n  using \\\"string/Builder.cod\\\" StringBuilder as Builder\n  Dependency failed through string/Builder.cod\nMarked.cod:3:8: error\n  export StringBuilder\n  unexpected \"StringBuilder\"\n  expected label \"bound export name\"\n")
+in_roots("failed", "Short.cod", "installed", false,
+    "string/Builder.cod:1:24: error\n  export data Local { n: }\n  unexpected \"}\"\n  expected label \"field type\"\nShort.cod:1:1: error\n  using \\\"string/Builder.cod\\\" { C { @s as @slot }, H { op as mapped }, E { A } }\n  Dependency failed through string/Builder.cod\nShort.cod:4:8: error\n  export A\n  unexpected \"A\"\n  expected label \"bound export name\"\n")
+in_roots("local", "Hidden.cod", "libraries", false,
+    "Hidden.cod:1:8: error\n  using \\\"string/Hidden.cod\\\" Visible\n  conflicting providers of string/Hidden.cod: project/string/Hidden.cod and bundled/string/Hidden.cod\n")
+const ref hidden = make StringBuilder()
+hidden.append("bundled/string/Hidden.cod:1:25: error\n  export data Hidden { n: }\n  unexpected \"}\"\n  expected label \"field type\"\n")
+hidden.append("bundled/string/Inspect.cod:1:1: error\n  export import \\\"./Hidden.cod\\\" Hidden\n  Dependency failed through bundled/string/Hidden.cod\n")
+hidden.append("Inspect.cod:1:1: error\n  using \\\"string/Hidden.cod\\\" Visible\n  Dependency failed through bundled/string/Inspect.cod -> bundled/string/Hidden.cod\n")
+hidden.append("Inspect.cod:1:8: error\n  using \\\"string/Hidden.cod\\\" Visible\n  conflicting providers of string/Hidden.cod: project/string/Hidden.cod and bundled/string/Hidden.cod\n")
+const ref inspected = make String(hidden)
+in_roots("local", "Inspect.cod", "libraries", false, inspected)
+check_io()
+
+reports("workloads/projects/graph", "__main__.cod", true, "")
+reports("workloads/projects/graph", "Private.cod", false,
+    "Private.cod:2:39: error\n  using \\\"./grammar/signatures/Leaf.cod\\\" identify\n  unexpected \"identify\"\n  expected label \"published name\"\n")
+cycle_report("Again.cod:1:8: error\n  using \\\"./Loop.cod\\\" (+)\n  cyclic module selection is not yet supported\nLoop.cod:1:1: error\n  using \\\"Again.cod\\\" (+)\n  Dependency failed through Again.cod\n")
+reports("workloads/projects/graph", "Relative.cod", false,
+    "Relative.cod:2:8: error\n  using \\\"./cod/operators\\\" (+)\n  unexpected \"./cod/operators\"\n  expected label \"module path\"\n")
+reports("reserved", "Standard.cod", false,
+    "Standard.cod:1:8: error\n  using \\\"cod/operators\\\" { (⊗), (⊙) }\n  project/cod/operators/__modu__.cod conflicts with builtin cod/operators/__modu__.cod\n")
+
+reports("types", "Use.cod", true, "")
+storage("Brand.cod", "brand Cursor:UInt64\nprivate data Pair type E left:E right:E\nprivate brand Ends:Pair[UInt64]\nprivate brand Bounds:Pair[Pair[UInt64]]\n")
+reports("types", "Conflict.cod", false,
+    "Conflict.cod:2:46: error\n  using \\\"os/path/PathStorage.cod\\\" PathBytes as Content\n  conflicting type Content from bytes/Storage.cod Bytes and os/path/PathStorage.cod PathBytes\n")
+reports("types", "Marks.cod", false,
+    "Marks.cod:2:31: error\n  using \\\"./Brand.cod\\\" Cursor as Mark\n  conflicting type Mark from pcl/State.cod GrammarMark and Brand.cod Cursor\n")
+storage("bytes/Storage.cod", "brand ByteOffset:UInt64\nbrand ByteLength:UInt64\narray Bytes[ByteOffset]:UInt8\n")
+storage("Positions.cod", "type Position:ByteOffset\ndefault export type Cursor:Position\n")
+reports("types", "SelectPosition.cod", true, "")
+storage("SourceIndex.cod", "default export array SourceLines[UInt64]:ByteOffset\nprivate region IndexScratch\nhandle type IndexFile\n")
+reports("types", "SelectLines.cod", true, "")
+storage("os/file/Storage.cod", "type FileBytes:Bytes\n")
+storage("os/path/PathStorage.cod", "array PathBytes[UInt64]:UInt8\n")
+reports("types", "Reverse.cod", true, "")
+reports("types", "Other.cod", false,
+    "Other.cod:2:32: error\n  using \\\"./Expose.cod\\\" Octets as Content\n  conflicting type Content from os/path/PathStorage.cod PathBytes and bytes/Storage.cod Bytes\n")
+reports("types", "Unresolved.cod", false,
+    "Unresolved.cod:1:23: error\n  export type Content = Unknown\n  unexpected \"Unknown\"\n  expected label \"declared or selected nominal type\"\n")
+
+const ref order = make StringBuilder()
+order.append("source_position line_index:UInt64 line_start:ByteOffset offset:ByteOffset -> { line:UInt64 byte_column:UInt64 }\n{\n")
+order.append("(line_index+1) -> line\n(byte_distance(line_start,offset):UInt64+1) -> byte_column\n}\n")
+order.append("locate_source_position source:const SourceBytes in S lines:const SourceLines in S offset:ByteOffset result:SourcePosition in R -> void const owner S const owner R\n")
+order.append("{\nassert (offset<=source.size)\nval low 0:UInt64\nval high lines.size\nval middle low\n")
+order.append("while ((low+1)<high)\n{\n")
+const ref nested = make StringBuilder()
+nested.append(order)
+nested.append("if (lines[(middle<-(low+([(high-low)]/2)))]<=offset)\n{\nlow<-middle\n}\nelse\n{\nhigh<-middle\n}\n}\n")
+nested.append("val line<- val byte_column<- := source_position(low,lines[low],offset)\n")
+nested.append("result.line<-line\nresult.byte_column<-byte_column\n}\n")
+const ref midpoint = make String(nested)
+order.append("middle<-(low+([(high-low)]/2))\n")
+order.append("if (lines[middle]<=offset)\n{\nlow<-middle\n}\nelse\n{\nhigh<-middle\n}\n}\n")
+const ref partial = make StringBuilder()
+partial.append(order)
+partial.append("val line<- val byte_column<- := source_position(low,lines[low<missing ]><missing )>\n")
+partial.append("result.line<-line\nresult.byte_column<-byte_column\n}\n")
+const ref interrupted = make String(partial)
+order.append("val line<- val byte_column<- := source_position(low,lines[low],offset)\n")
+const ref edit = make StringBuilder()
+edit.append(order)
+edit.append("result.line<-?\nresult.byte_column<-byte_column\n}\n")
+const ref damaged = make String(edit)
+order.append("result.line<-line\nresult.byte_column<-byte_column\n}\n")
+const ref original = make String(order)
+order.append("format_mark -> { number:UInt64 column:UInt64 }\n{\n")
+order.append("val row:UInt64<-line val byte_column:UInt64<- := source_position(1,6:ByteOffset,13:ByteOffset)\n")
+order.append(":= source_position(0,0:ByteOffset,4:ByteOffset)\n")
+order.append("byte_column -> column\nrow -> number\n}\n")
+const ref written = make String(order)
+position_results(original, damaged, interrupted, written, midpoint)
+
+const ref compare = make StringBuilder()
+compare.append("borrow_revision source:const SourceBytes in S index:const SourceLines in S -> Revision[S] const owner S\n{\nindex -> lines\n")
+compare.append("source -> bytes\n}\n")
+compare.append("locate view revision:const Revision[S] first:ByteOffset past:ByteOffset start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n")
+compare.append("{\ncall locate_span(revision.bytes,revision.lines,first,past,start,finish)\n}\n")
+compare.append("compare_revisions original:const array[UInt8,UInt64] in A edited:const array[UInt8,UInt64] in B start:SourcePosition in R finish:SourcePosition in R later_start:SourcePosition in R later_finish:SourcePosition in R -> { first_line:LineNumber first_column:ByteColumn past_line:LineNumber past_column:ByteColumn } const owner A const owner B const owner R\n")
+compare.append("{\nconst ref source make SourceBytes(original.size:ByteOffset,0)\nval count<- := copy_source(original,source)\n")
+compare.append("const ref lines make SourceLines(count,0:ByteOffset)\ncall index_lines(source,lines)\n")
+compare.append("view revision := borrow_revision(source,lines)\ncall locate(revision,4:ByteOffset,13:ByteOffset,start,finish)\n")
+compare.append("val first_line<- val first_column<- val past_line<- val past_column<- := diagnostic_span(edited,4:ByteOffset,13:ByteOffset)\n")
+compare.append("call locate(revision,6:ByteOffset,revision.bytes.size,later_start,later_finish)\nfirst_line -> first_line\n")
+compare.append("first_column -> first_column\npast_line -> past_line\npast_column -> past_column\n}\n")
+const ref comparison = make String(compare)
+declarations_and_routines("workloads/revisions/Compare.cod",
+    "private view Revision owner Storage const ref bytes:const SourceBytes in Storage const ref lines:const SourceLines in Storage\n", comparison)
+
+const ref child = make StringBuilder()
+child.append("export [SourceBytes]\nexport [SourceLines]\nexport [SourcePosition]\nexport [locate_source_position]\n")
+child.append("export const (ByteSpan).@byte_length -> ByteLength\n{\nreturn byte_distance(self.first,self.past)\n}\n")
+child.append("try_locate_line source:const SourceBytes in S lines:const SourceLines in S offset:ByteOffset position:SourcePosition in P ref past:ByteOffset in R -> bool const owner S const owner P const owner R\n")
+child.append("{\nif (((source.size<offset)||(lines.size==0:UInt64))||(lines[0:UInt64]!=0:ByteOffset))\nsingle return false\n")
+child.append("call locate_source_position(source,lines,offset,position)\nif (position.line<lines.size)\n{\nval next lines[position.line]\n")
+child.append("if ((source.size<next)||!{[(offset<next)]})\nsingle return false\npast<-(next-1:ByteLength)\n}\nelse\n{\npast<-source.size\n}\n")
+child.append("return true\n}\n\"\"\"Write the offset of LF or EOF for the line covering offset.\n")
+child.append("An LF belongs to the line it terminates. A miss leaves past unchanged.\"\"\"\n")
+child.append("try_line_past source:const SourceBytes in S lines:const SourceLines in S offset:ByteOffset ref past:ByteOffset in R -> bool const owner S const owner R\n")
+child.append("{\nconst ref position make SourcePosition{line<-0:UInt64;byte_column<-0:UInt64}\n")
+child.append("return try_locate_line(source,lines,offset,position,past)\n}\n")
+const ref indexed_text = make String(child)
+routines("pcl/IndexedSource.cod", indexed_text)
+reports("types", "Direct.cod", true, "")
+reports("types", "Indirect.cod", true, "")
+reports("types", "Unrelated.cod", false,
+    "Unrelated.cod:2:56: error\n  using \\\"pcl/OtherStorage.cod\\\" locate_source_position as locate\n  conflicting family locate from pcl/SourceStorage.cod locate_source_position and pcl/OtherStorage.cod locate_source_position\n")
+reports("types", "NotType.cod", false,
+    "NotType.cod:2:17: error\n  type Position = locate\n  unexpected \"locate\"\n  expected label \"declared or selected nominal type\"\n")
+
+reports("types", "Public.cod", true, "")
+reports("types", "MissingProduct.cod", false,
+    "MissingProduct.cod:1:23: error\n  using \\\"./Product.cod\\\" data\n  unexpected \"data\"\n  expected label \"published name\"\n")
+reports("types", "MissingAlias.cod", false,
+    "MissingAlias.cod:1:21: error\n  using \\\"./Alias.cod\\\" default\n  unexpected \"default\"\n  expected label \"published name\"\n")
+
+reports("types", "Interrupted.cod", false,
+    "Interrupted.cod:1:27: error\n  using \\\"./Live.cod\\\" { E as , func as(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \",\"\n  expected label \"identifier\"\nInterrupted.cod:1:93: error\n  using \\\"./Live.cod\\\" { E as , func as(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \";\"\n  expected label \"initializer\"\nInterrupted.cod:2:9: error\n  missing(,)\n  unexpected \",\"\n  expected label \"expression\"\nInterrupted.cod:3:12: error\n  val end <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+
+# The same span routines that built and indexed this syntax revision.
+const ref compiler = make StringBuilder()
+compiler.append("export [source_position]\nexport [SourceBytes]\nexport [SourceLines]\nexport [SourcePosition]\nexport [locate_source_position]\n")
+compiler.append("copy_source input:const array[UInt8,UInt64] in B source:SourceBytes in S -> { count:UInt64 } const owner B const owner S\n{\n")
+compiler.append("assert (input.size:ByteOffset==source.size)\nval count 1:UInt64\nfor i (0:ByteOffset..source.size)\n{\n")
+compiler.append("source[i]<-input[i:UInt64]\nif (source[i]==10)\n{\ncount<-:+1\n}\n}\ncount -> count\n}\n")
+compiler.append("index_lines source:const SourceBytes in S lines:SourceLines in L -> void const owner S const owner L\n{\n")
+compiler.append("lines[0]<-0:ByteOffset\nval next 1:UInt64\nfor i (0:ByteOffset..source.size)\n{\nif (source[i]==10)\n{\n")
+compiler.append("lines[next]<-(i+1:ByteLength)\nnext<-:+1\n}\n}\nassert (next==lines.size)\n}\n")
+compiler.append("source_lines source:const SourceBytes in S -> ref const SourceLines in B const owner S owner B\n{\nval count 1:UInt64\n")
+compiler.append("for i (0:ByteOffset..source.size)\n{\nif (source[i]==10)\n{\ncount<-:+1\n}\n}\n")
+compiler.append("const ref lines make SourceLines(count,0:ByteOffset) in B\ncall index_lines(source,lines)\nreturn lines\n}\n")
+compiler.append("locate_span source:const SourceBytes in S lines:const SourceLines in S first:ByteOffset past:ByteOffset start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n")
+compiler.append("{\nassert (first<=past)\nassert (past<=source.size)\ncall locate_source_position(source,lines,first,start)\n")
+compiler.append("call locate_source_position(source,lines,past,finish)\n}\n")
+compiler.append("locate_input input:const array[UInt8,UInt64] in B first:ByteOffset past:ByteOffset start:SourcePosition in R finish:SourcePosition in R -> void const owner B const owner R\n")
+compiler.append("{\nconst ref source make SourceBytes(input.size:ByteOffset,0)\nval count<- := copy_source(input,source)\n")
+compiler.append("const ref lines make SourceLines(count,0:ByteOffset)\ncall index_lines(source,lines)\n")
+compiler.append("call locate_span(source,lines,first,past,start,finish)\n}\n")
+compiler.append("diagnostic_span input:const array[UInt8,UInt64] in B first:ByteOffset past:ByteOffset -> { first_line:LineNumber first_column:ByteColumn past_line:LineNumber past_column:ByteColumn } const owner B\n")
+compiler.append("{\nconst ref start make SourcePosition{line<-0;byte_column<-0}\nconst ref finish make SourcePosition{line<-0;byte_column<-0}\n")
+compiler.append("call locate_input(input,first,past,start,finish)\nstart.line:LineNumber -> first_line\n")
+compiler.append("start.byte_column:ByteColumn -> first_column\nfinish.line:LineNumber -> past_line\n")
+compiler.append("finish.byte_column:ByteColumn -> past_column\n}\n")
+const ref compiler_text = make String(compiler)
+routines("compiler/SourcePosition.cod", compiler_text)
+reports("types", "compiler/TwoRanges.cod", false,
+    "compiler/TwoRanges.cod:21:33: error\n      for (i in 0:ByteOffset .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\ncompiler/TwoRanges.cod:33:33: error\n      for (i in 0:ByteOffset .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\ncompiler/TwoRanges.cod:47:33: error\n      for (i in 0:ByteOffset .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\n")
+
+# The same words can still name owners, routines and fields.
+routines("ResultNames.cod", "status x:T in A -> ReadyCode const owner A\n{\nreturn Ready:ReadyCode\n}\nfinish x:T in A -> DoneCode const owner A\n{\nreturn Done:DoneCode\n}\nresult x:T in A -> val SomeCode const owner A\n{\nreturn Some:SomeCode\n}\nowner x:T in in -> ref T in in const owner in\n{\nreturn x\n}\nother x:T in val -> ref const T in val const owner val\n{\nreturn x\n}\nforall x:T -> T T\n{\nreturn x\n}\nrelay action x:[->val] in G -> val view val const owner G\n{\nreturn x()\n}\nforward h:func(UInt64)->val -> func(UInt64)->val view val\n{\nreturn h\n}\n")
+
+reports("types", "BadNames.cod", false,
+    "BadNames.cod:2:16: error\n  func f(x:T) -> val forall[T] { return x }\n  unexpected \"val\"\n  expected label \"type name\"\nBadNames.cod:3:14: error\n  type Alias = val\n  unexpected \"val\"\n  expected label \"type name\"\nBadNames.cod:4:14: error\n  type Other = Missing\n  unexpected \"Missing\"\n  expected label \"declared or selected nominal type\"\nBadNames.cod:5:35: error\n  func later() -> UInt64 { val a <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+
+# The table lookup is a member. It cannot be selected as a free routine.
+const ref fixities = make StringBuilder()
+fixities.append("infix_table ref spellings:const SourceBytes in G ref rows:const Fixities in G count:UInt64 -> ref const InfixTable in G owner G\n")
+fixities.append("{\nconst ref table make InfixTable in G{spellings=spellings;rows=rows;count<-count}\nreturn table\n}\n")
+fixities.append("same_spelling ref spellings:const SourceBytes in G start:ByteOffset ref source:const SourceBytes in S first:ByteOffset length:ByteLength -> bool const owner G const owner S\n")
+fixities.append("{\nfor delta (0:ByteLength..length)\n{\nif (spellings[(start+delta)]!=source[(first+delta)])\nsingle return false\n}\n")
+fixities.append("return true\n}\n")
+fixities.append("find_infix ref spellings:const SourceBytes in G ref rows:const Fixities in G count:UInt64 ref source:const SourceBytes in S first:ByteOffset past:ByteOffset -> UInt64 const owner G const owner S\n")
+fixities.append("{\nif (((count>rows.size)||(first>=past))||(past>source.size))\nsingle return count\nval length byte_distance(first,past)\n")
+fixities.append("val start 0:ByteOffset\nval end 0:ByteOffset\nfor index (0:UInt64..count)\n{\nstart<-rows[index].first\nend<-rows[index].past\n")
+fixities.append("if ((((start<end)&&(end<=spellings.size))&&(byte_distance(start,end)==length))&&same_spelling(spellings,start,source,first,length))\n")
+fixities.append("single return index\n}\nreturn count\n}\n")
+fixities.append("unique_fixities ref spellings:const SourceBytes in G ref rows:const Fixities in G count:UInt64 -> bool const owner G\n{\n")
+fixities.append("if (count>rows.size)\nsingle return false\nval unique true\nfor index (0:UInt64..count)\n{{\nval first rows[index].first\n")
+fixities.append("val past rows[index].past\ndiscard [(unique<-(unique&&(find_infix(spellings,rows,count,spellings,first,past)==index)))]:void\n")
+fixities.append("}}\nreturn unique\n}\n")
+fixities.append("(const InfixTable in G).infix_at ref source:const SourceBytes in S first:ByteOffset past:ByteOffset -> UInt64 const owner G const owner S\n")
+fixities.append("{\nreturn find_infix(self.spellings,self.rows,self.count,source,first,past)\n}\n")
+const ref table_text = make String(fixities)
+routines("pcl/Fixities.cod", table_text)
+reports("types", "Free.cod", false,
+    "Free.cod:1:26: error\n  using \\\"pcl/Fixities.cod\\\" infix_at\n  unexpected \"infix_at\"\n  expected label \"published name\"\n")
+
+const ref syntax = make StringBuilder()
+syntax_types(syntax)
+const ref tree_text = make String(syntax)
+storage("compiler/Syntax.cod", tree_text)
+declarations_and_routines("Dense.cod", "private data Dense item:UInt64\n",
+    "const (Dense).([]) index:UInt64 -> UInt64\n{\nreturn self.item\n}\nread table:const Dense in O index:UInt64 -> UInt64 const owner O\n{\nreturn table[index]\n}\n")
+routines("Accessor.cod", "export const (ByteSpan).@empty -> bool\n{\nreturn (self.first==self.past)\n}\nempty -> bool\n{\nreturn false\n}\n")
+routines("NamePosition.cod", "locate_name source:const SourceBytes in S lines:const SourceLines in S routine:const Routine in S start:SourcePosition in R finish:SourcePosition in R -> void const owner S const owner R\n{\ncall locate_span(source,lines,routine.name.first,routine.name.past,start,finish)\n}\n")
+reports("types", "compiler/BadSyntax.cod", false,
+    "compiler/BadSyntax.cod:6:25: error\n  using \\\"pcl\\\" { ByteSpan, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")
+
+routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S\n{\nval past utf8_size(text)\nreturn ((0:UInt64<past)&&(utf8_byte(text,(past-1))==10))\n}\n")
+routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read()\nreturn saved\n}\n")
+routines("ReferenceReceivers.cod", "follow -> void\n{\nref selected=node := inspect()\nref next= val total<-count := step(selected)\ncall visit() group { total <- count }\ncall visit()\ntotal<-count := read()\ntotal<-count selected= := refresh()\nselected=next\n}\n")
+routines("TemporaryReceipt.cod", "adjust -> void\n{\nref total:UInt64 0\n{{val count<- total<-count }} := inspect()\ncall visit() full {{ total <- count }}\ncall visit()\n{{total<-count }} := inspect()\ncall visit() group {{ val count <-, total <- count } := inspect() }\ncall use(total)\n}\nprepare -> void\n{{\ncall prep() where [N]\n{{}} := take()\ncall prep() where [N] group {{ val count <- } := inspect() }\ncall prep() where [N] full {{ visit() }}\n}}\n")
+routines("BracketMark.cod", "export [func]\nfunc i:T -> T\n{\nreturn i\n}\nfunc [] m:M i:T -> T\n{\nreturn i\n}\n")
+routines("FirstCallback.cod", "default export proc func here step()->void -> void\n{\ncall step()\n}\nproc here measure()->UInt64 -> UInt64\n{\nreturn measure()\n}\n")
+routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc action=callback := carry(test)\naction<-callback := carry(test)\nreturn action(42)\n}\nfunctor isEmpty n:UInt64 -> bool\n{\nreturn (n==0)\n}\nempty -> bool\n{\nfunc test isEmpty\nreturn test(0)\n}\ncarry test:func(UInt64)->bool -> { callback:func(UInt64)->bool }\n{\ntest -> callback\n}\ninvoke test:func()->UInt64 -> UInt64\n{\nreturn test()\n}\n")
+declarations_and_routines("NestedRegions.cod",
+    "private region Module number:UInt64\nprivate data Entry region tree:const Module ptr next:Entry\nprivate region Package ptr first:Entry ptr last:Entry\nprivate data Edition region package:const Package\nprivate region Archive ptr current:Edition\nprivate region Preview const region tree:const Module region:UInt64\nprivate sum Snapshot | Ready region tree:const Module | Pending\nprivate data Stored owner O region tree:const Module in O\ntransfer Entry{tree,next}\ntransfer Edition{package}\n",
+    "assemble region archive:Archive region pkg:Package region source:const Module -> void\n{\nregion x = (pkg<-source)\nregion y = (pkg<-source)\nref last make Entry in pkg{tree=x;next=null}\nref first make Entry in pkg{tree=x;next=last}\npkg.first=first\npkg.last=last\nregion saved = (archive<-pkg)\narchive.current=make Edition in archive{package=saved}\nassert (y.number==x.number)\n}\nstore region pkg:Package region source:const Module -> void\n{\nregion child:const Module in pkg = (pkg<-source)\nref entry make Entry in pkg{tree=child;next=null}\nentry.tree=(pkg<-source)\nregion alias = entry.tree\npkg.last=make Entry in pkg{tree=(pkg<-source);next=null}\nassert (alias.number==child.number)\n}\n")
+rejected_transfer_paths()
+in_roots("clients", "UnclosedPolicy.cod", "bundled", false,
+    "UnclosedPolicy.cod:6:1: error\n  region Package { ptr first:Entry, ptr last:Entry }\n  unexpected \"region\"\n  expected \"}\"\nUnclosedPolicy.cod:15:16: error\n      region y = ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+declarations_and_routines("StockRoots.cod", "private region StockRoots available:UInt64\n",
+    "root_count region s:const StockRoots -> UInt64\n{\ntail s.available\n}\nanswer -> UInt64\n{\ntail 42;\n}\nexplicit region s:const StockRoots -> UInt64\n{\nreturn s.available\n}\n")
+declarations_and_routines("Roots.cod", "private data Node value:UInt64\nprivate region State count:UInt64 ptr next:Node\n",
+    "update -> void\n{\nown region state:State make region(32->ptr_bits){count<-0;next=null}\nconst ref other make Node in state{value<-1}\nref n=count ptr p=next val old<-count := state\nn<-10\np=other\nstate.next=other\nstate.count<-11\np=null\n}\nroot_count region s:const State -> UInt64\n{\nreturn s.count\n}\nrebind region state:State other:Node in state -> void\n{\nstate.next=other\n}\n")
+reports("types", "ByteTypo.cod", false,
+    "ByteTypo.cod:1:26: error\n  using \\\"std:text-storage\\\" utf8_bytes\n  unexpected \"utf8_bytes\"\n  expected label \"published name\"\n")
+reports("types", "ResourceTypo.cod", false,
+    "ResourceTypo.cod:1:8: error\n  using \\\"std:text-storag\\\" utf8_byte\n  unexpected \"std:text-storag\"\n  expected label \"supported catalog resource\"\n")
+reports("types", "ByteConflict.cod", false,
+    "ByteConflict.cod:2:41: error\n  using \\\"./std:text-storage\\\" utf8_byte as read\n  conflicting family read from std:text-storage utf8_byte and std:text-storage/__modu__.cod utf8_byte\n")
+
+character_data()
+const ref predicates = make StringBuilder()
+predicates.append("initial r:Rune -> bool\n{\nreturn (character_class([r:UInt32]:UInt64)==2:UInt64)\n}\n")
+predicates.append("following r:Rune -> bool\n{\nval kind character_class([r:UInt32]:UInt64)\nreturn ((kind==1:UInt64)||(kind==2:UInt64))\n}\n")
+predicates.append("symbol r:Rune -> bool\n{\nreturn (character_class([r:UInt32]:UInt64)==3:UInt64)\n}\n")
+const ref characters = make String(predicates)
+routines("pcl/Characters.cod", characters)
+
+storage("pcl/RuneDecode.cod", "sum RuneRead | AtEnd | InvalidUtf8 | Decoded value:Rune past:ByteOffset\n")
+const ref decoder = make StringBuilder()
+decoder.append("read_rune ref source:const SourceBytes in S first:ByteOffset limit:ByteOffset -> val RuneRead const owner S\n{\n")
+decoder.append("assert ((first<=limit)&&(limit<=source.size))\nif (first==limit)\nsingle return make AtEnd\nval current \"\\u{0}\":Rune\n")
+decoder.append("val width try_decode_utf8(current,first,limit,source):ByteLength\nif (width==0:ByteLength)\nsingle return make InvalidUtf8\n")
+decoder.append("return make Decoded{value<-current;past<-(first+width)}\n}\n")
+const ref rune = make String(decoder)
+routines("pcl/RuneDecode.cod", rune)
+
+const ref unclosed = make StringBuilder()
+unclosed.append("CursorAlias.cod:3:1: error\n  \n  unexpected end of input\n  expected \"}\"\n")
+unclosed.append("SelectCursor.cod:1:1: error\n  using \\\"./CursorAlias.cod\\\" Scan\n  Dependency failed through CursorAlias.cod\n")
+const ref incomplete = make String(unclosed)
+reports("open-default", "SelectCursor.cod", false, incomplete)
+reports("types", "SelectCursor.cod", true, "")
+
+storage("Cursors.cod",
+    "\"\"\"Borrow the source in O while reading forward.\"\"\"\ndefault export view Cursor type C owner O const ref source:const C in O\nview Reverse owner O type C const ref source:const C in O\n")
+storage("ModeDefault.cod",
+    "data pure (val|ref) A\ndefault export data pure val A value:A\nprivate data pure ref A const ref target:A\n")
+reports("types", "SelectMode.cod", true, "")
+storage("FieldNames.cod", "data Cell n:UInt64\ndata Flags \"\"\"Mask for value fields.\"\"\" val:UInt64 ptr:UInt64 ref:UInt64 const:UInt64 forall:UInt64\n\"\"\"Keep both cells when a reply is present.\"\"\"\nsum Reply | \"\"\"No reply yet.\"\"\" Absent | \"\"\"Keep the current and previous cells.\"\"\" Some val ref:UInt64 ref current:Cell \"\"\"The cell before current.\"\"\" const ref previous:const Cell | Done const:UInt64\n")
+
+routines("FirstRune.cod", "first source:const SourceBytes in S -> val Result const owner S\n{\nreturn read_rune(source,0:UInt64,source.size)\n}\n")
+reports("types", "ReadConflict.cod", false,
+    "ReadConflict.cod:2:25: error\n  using \\\"./OtherRead.cod\\\" Result { Decoded }\n  conflicting type Result from pcl/RuneDecode.cod RuneRead and OtherRead.cod Result\n")
+reports("types", "ReadMissing.cod", false,
+    "ReadMissing.cod:1:46: error\n  using \\\"./ReadResult.cod\\\" { Missing, Result { Missing } }\n  expected a public constructor of Result from pcl/RuneDecode.cod RuneRead\n")
+reports("types", "ReadBroken.cod", false,
+    "ReadBroken.cod:1:54: error\n  using \\\"./AbsentFile.cod\\\" { Missing, Result { Decoded,, } }\n  unexpected \",\"\n  expected label \"identifier\"\n")
+reports("types", "ReadOpen.cod", false,
+    "ReadOpen.cod:1:50: error\n  using \\\"./AbsentFile.cod\\\" { Outer, Missing { Item ;\n  unexpected \";\"\n  expected \"}\"\nReadOpen.cod:2:24: error\n  using \\\"pcl\\\" RuneRead { Unknown }\n  expected a public constructor of RuneRead from pcl/RuneDecode.cod RuneRead\n")
+
+const ref input = make StringBuilder()
+input.append("export [RuneRead]\nexport [read_rune]\n")
+input.append("rune_end head:func(Rune)->bool tail:func(Rune)->bool source:const SourceBytes in S first:ByteOffset limit:ByteOffset -> ByteOffset const owner S\n")
+input.append("{\nval at first\nwhile (at<limit)\n{\ncase read_rune(source,at,limit)\nDecoded {val value<- val past<- }->\n{\n")
+input.append("if !{[if((at==first)){head(value)}else{tail(value)}]}\nsingle return at\ndiscard [(at<-past)]:void\n}\n_ ->\n{\nreturn at\n}\n")
+input.append("}\nreturn at\n}\n")
+const ref rune_input = make String(input)
+routines("pcl/RuneInput.cod", rune_input)
+in_roots("clients", "Queue.cod", "bundled", true, "")
+in_roots("clients", "Keyed.cod", "bundled", true, "")
+in_roots("clients", "Zip.cod", "bundled", true, "")
+backing_source()
+vector_edits()
+installed_client("vector", "Client.cod", 1, 0, 1,
+    "replace table:vector[E,I] in O value:const E in S id:I -> const E in O (val) E I owner O const owner S\n{\ncall ([]<-)(table,value,id)\nreturn ([])(table,id)\n}\n")
+in_roots("vector", "Private.cod", "bundled", false,
+    "Private.cod:1:28: error\n  using \\\"containers/vector\\\" (+)\n  unexpected \"+\"\n  expected label \"published operator\"\n")
+in_roots("clients", "PathProbe.cod", "bundled", true, "")
+in_roots("clients", "PathClient.cod", "bundled", true, "")
+in_roots("clients", "PathViews.cod", "bundled", true, "")
+in_roots("adapter", "Both.cod", "bundled", true, "")
+in_roots("adapter", "Denied.cod", "bundled", false,
+    "Denied.cod:3:14: error\n  export func (<-)(init val var out:PathText in D, input:const PathText in S) -> void\n  unexpected \"<-\"\n  expected label \"permission to extend (<-) from Published.cod (<-)\"\n")
+in_roots("adapter", "diagnostics/Damaged.cod", "bundled", false,
+    "diagnostics/Damaged.cod:1:96: error\n  import \\\"./../PathComponents.cod\\\" { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };\n  expected a public enum member of InvalidPathComponentReason from PathComponents.cod InvalidPathComponentReason\ndiagnostics/Damaged.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("adapter", "diagnostics/Parent.cod", "bundled", false,
+    "diagnostics/Parent.cod:1:96: error\n  import \\\"./../PathComponents.cod\\\" { InvalidPathComponentException, InvalidPathComponentReason { EmptyComponen } };\n  expected a public enum member of InvalidPathComponentReason from PathComponents.cod InvalidPathComponentReason\ndiagnostics/Parent.cod:7:39: error\n  data InvalidPathComponentException <: DiagnosticRenderabl;\n  unexpected \"DiagnosticRenderabl\"\n  expected label \"plain abstract parent\"\ndiagnostics/Parent.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("adapter", "diagnostics/Repaired.cod", "bundled", false,
+    "diagnostics/Repaired.cod:11:19: error\n      val reason <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("clients", "PathGraph.cod", "bundled", true, "")
+installed_client("types", "Report.cod", 1, 0, 1,
+    "export cap Reports\nusing @report\nexport symbol @report:here UInt64 Signal -> ⊥\n;\n")
+in_roots("clients", "ReportAt.cod", "bundled", true, "")
+installed_client("types", "Level.cod", 1, 0, 1,
+    "export cap Progress\nusing @level\n\nexport symbol @level:Signal;\ncurrent -> Signal\n{\nreturn Progress::@level\n}\n")
+installed_client("types", "ReadLevel.cod", 1, 0, 1,
+    "sample -> void\n{\nval state @level\n}\n")
+installed_client("types", "Combine.cod", 0, 0, 0,
+    "\"\"\"Combine two values of the same type.\"\"\"\nexport Combine T\n\"\"\"Return the combined word.\"\"\"\nexport proc <+> a:const T in L b:const T in R -> UInt64 const owner L const owner R\n")
+installed_client("types", "CombineValues.cod", 1, 0, 1,
+    "combine a:UInt64 b:UInt64 c:UInt64 -> UInt64\n{\nreturn (a⊕(b*c))\n}\n")
+installed_client("types", "PathJoin.cod", 1, 0, 1,
+    "join root:const FsRoot in R a:const SubPath in S b:const SubPath in S -> ref const FullPath in D const owner R const owner S owner D\n{\nreturn ((root⊘a)/b)\n}\n")
+string_source()
+format_bounds()
+interfaces()
+in_roots("writers", "Interfaces.cod", "bundled", true, "")
+path_primitives()
+path_components()
+in_roots("types", "Launch.cod", "bundled", true, "")
+in_roots("types", "LinkGraph.cod", "bundled", true, "")
+in_roots("types", "MissingLink.cod", "bundled", false,
+    "MissingLink.cod:12:42: error\n                  @transfer.register(child,, fresh)\n  unexpected \",\"\n  expected label \"expression\"\nMissingLink.cod:19:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+routines("LinkTarget.cod",
+    "proc <- init dst:Link in D src:const Link in S -> void owner D const owner S\n{\ndst.key<-src.key\n}\nexport proc proc init ref var dst:Link in D init:UInt64 owner D\n{\ndst=make Link in D{key<-init}\n}\nproc clear init ptr var output:Link in O owner O\n{\noutput=null\n}\nproc connect dst:Link in D child:const Link in S owner D const owner S\n{\nref fresh:Link,\n{\nfresh=make Link in D\ncall @transfer.register(child,fresh)\nfresh<-child\ndst.next=fresh\n}\n}\nproc reserve\n{\nref a:Node in graph, b:Node in graph,\n{\na=make Link in graph\nb=make Link in graph\n}\n}\n")
+routines("ReservedLink.cod",
+    "proc connect dst:Link in D child:const Link in S owner D const owner S\n{\nref fresh:Link,\n{\nfresh=reserve() where [D]\ncall @transfer.register(child,fresh)\nfresh<-child\ndst.next=fresh\n}\n}\n")
+routines("Initialize.cod",
+    "func init val var out:String in D input:const String in S -> void owner D const owner S\n{\nout=make String(input) in D\nreturn\n}\n")
+root_policy()
+in_roots("writers", "Traversal.cod", "bundled", true, "")
+in_roots("clients", "JoinPaths.cod", "bundled", true, "")
+const ref join = make StringBuilder()
+join.append("separator\ninvalid_path_length\nneeds_separator\npath_prefix_size\nparent_path_past\nmeasure_path_join\n")
+join.append("write_path_prefix output:PathBytes in O base:const PathBytes in B first:UInt64 past:UInt64 -> UInt64 owner O const owner B\n")
+join.append("{\nfor at (first..past)\n{\noutput[(at-first)]<-base[at]\n}\nval prefix (past-first)\nif needs_separator(base,first,past,1:UInt64)\n")
+join.append("{\noutput[prefix]<-separator()\ndiscard [(prefix<-(prefix+1:UInt64))]:void\n}\nreturn prefix\n}\n")
+join.append("write_path_tail output:PathBytes in O prefix:UInt64 tail:const PathBytes in T start:UInt64 end:UInt64 -> void owner O const owner T\n")
+join.append("{\nfor at (start..end)\n{\noutput[(prefix+[(at-start)])]<-tail[at]\n}\nreturn\n}\n")
+join.append("write_joined_path output:PathBytes in O base:const PathBytes in B first:UInt64 past:UInt64 tail:const PathBytes in T start:UInt64 end:UInt64 -> void owner O const owner B const owner T\n")
+join.append("{\nif (start==end)\n{\ncall write_path_tail(output,0:UInt64,base,first,past)\nreturn\n}\n")
+join.append("val prefix write_path_prefix(output,base,first,past)\ncall write_path_tail(output,prefix,tail,start,end)\nreturn\n}\n")
+const ref writes = make String(join)
+path_source(writes)
+
+const ref links = make StringBuilder()
+claim_body(links, "TreeNode")
+links.append("spelling_order\n")
+links.append("attach_child parent:TreeNode[K,V] in O ptr child:TreeNode[K,V] in O right:bool -> void K V const owner O\n{\n")
+links.append("if right\n{\ndiscard [(parent.right=child)]:void\n}\nelse\n{\ndiscard [(parent.left=child)]:void\n}\n")
+links.append("case child\nnull ->\n{\n}\nref node:TreeNode[K,V] in O ->\n{\ndiscard [(node.parent=parent)]:void\ndiscard [(node.right_child<-right)]:void\n}\n}\n")
+links.append("replace_node tree:TreeIndex[K,V] in O previous:TreeNode[K,V] in O ptr replacement:TreeNode[K,V] in O -> void K V const owner O\n{\n")
+links.append("case previous.parent\nnull ->\n{\ndiscard [(tree.root=replacement)]:void\ncase replacement\nnull ->\n{\n}\n")
+links.append("ref root:TreeNode[K,V] in O ->\n{\ndiscard [(root.parent=null)]:void\ndiscard [(root.right_child<-false)]:void\n}\n}\n")
+links.append("ref parent:TreeNode[K,V] in O ->\n{\ncall attach_child(parent,replacement,previous.right_child)\n}\n}\n")
+links.append("child_height\nupdate_height\nrotate\nrepair_node\nrepair_to_root\nsearch_parent\nlookup_tree\nwritable_tree\n")
+links.append("insert_node tree:TreeIndex[String,V] in O manager:Reuse in O ptr parent:TreeNode[String,V] in O right:bool key:const String in S value:V -> void V owner O const owner S\n{\n")
+links.append("val grown_length (tree.length+1:UInt64)\nconst ref stored make String(key) in O\nref added make TreeNode[String,V] in O by manager{key=stored;value<-value;left=null;right=null;parent=parent;height<-1:UInt64;right_child<-right}\n")
+links.append("case parent\nnull ->\n{\ndiscard [(tree.root=added)]:void\n}\nref selected:TreeNode[String,V] in O ->\n{\n")
+links.append("call attach_child(selected,added,right)\ncall repair_to_root(tree,selected)\n}\ndiscard [(tree.length<-grown_length)]:void\n}\n")
+links.append("update_tree\n")
+links.append("leftmost start:TreeNode[K,V] in O limit:UInt64 -> ref TreeNode[K,V] in O K V const owner O\n{\n")
+links.append("ref current:TreeNode[K,V] in O start\nfor step (0:UInt64..limit)\n{\ncase current.left\nnull ->\n{\nreturn current\n}\n")
+links.append("ref child:TreeNode[K,V] in O ->\n{\ndiscard [(current=child)]:void\n}\n}\nreturn current\n}\n")
+links.append("readonly_leftmost start:const TreeNode[K,V] in O limit:UInt64 -> ref const TreeNode[K,V] in O K V const owner O\n{\n")
+links.append("ref current:const TreeNode[K,V] in O start\nfor step (0:UInt64..limit)\n{\ncase current.left\nnull ->\n{\nreturn current\n}\n")
+links.append("ref child:const TreeNode[K,V] in O ->\n{\ndiscard [(current=child)]:void\n}\n}\nreturn current\n}\n")
+links.append("replace_with_child tree:TreeIndex[K,V] in O removed:TreeNode[K,V] in O ptr child:TreeNode[K,V] in O -> void K V const owner O\n{\n")
+links.append("ptr repair_from:TreeNode[K,V] in O removed.parent\ncall replace_node(tree,removed,child)\ncall repair_to_root(tree,repair_from)\n}\n")
+links.append("transplant_successor tree:TreeIndex[K,V] in O removed:TreeNode[K,V] in O left:TreeNode[K,V] in O right:TreeNode[K,V] in O -> void K V const owner O\n{\n")
+links.append("const ref successor:TreeNode[K,V] in O leftmost(right,tree.length)\nptr repair_from:TreeNode[K,V] in O successor\n")
+links.append("if !{successor.right_child}\n{\ndiscard [(repair_from=successor.parent)]:void\ncall replace_node(tree,successor,successor.right)\ncall attach_child(successor,right,true)\n}\n")
+links.append("call attach_child(successor,left,false)\ncall replace_node(tree,removed,successor)\ncall repair_to_root(tree,repair_from)\n}\n")
+links.append("remove_node\nremove_tree\nfirst_tree_node\nfirst_readonly_tree_node\n")
+links.append("next_tree_node\nnext_readonly_tree_node\ntree_length\n")
+const ref changes = make String(links)
+const ref slots = make StringBuilder()
+claim_body(slots, "Entry")
+slots.append("claim_counted\nequal_text\n")
+slots.append("find_slot buckets:const VectorCells[ptr Entry[K,V],UInt64] in O key:const K in S hash:UInt64 -> UInt64 K V const owner O const owner S Eq[K]\n{\n")
+slots.append("val capacity buckets.size\nval slot (hash%capacity)\nval vacant capacity\nfor probe (0:UInt64..capacity)\n{\n")
+slots.append("case buckets[slot]\nnull ->\n{\nreturn if((vacant==capacity)){slot}else{vacant}\n}\nref entry:const Entry[K,V] in O ->\n{\n")
+slots.append("if entry.linked\n{\nif ((entry.hash==hash)&&(entry.key==key))\nsingle return slot\n}\nelse\n{\n")
+slots.append("if (vacant==capacity)\n{\ndiscard [(vacant<-slot)]:void\n}\n}\n}\ndiscard [(slot<-([(slot+1:UInt64)]%capacity))]:void\n}\nreturn vacant\n}\n")
+slots.append("empty_slot buckets:const VectorCells[ptr Entry[K,V],UInt64] in O hash:UInt64 -> UInt64 K V const owner O\n{\n")
+slots.append("val capacity buckets.size\nval slot (hash%capacity)\nfor probe (0:UInt64..capacity)\n{\n")
+slots.append("case buckets[slot]\nnull ->\n{\nreturn slot\n}\n_ ->\n{\n}\ndiscard [(slot<-([(slot+1:UInt64)]%capacity))]:void\n}\nreturn capacity\n}\n")
+slots.append("index_entry buckets:VectorCells[ptr Entry[K,V],UInt64] in O entry:Entry[K,V] in O -> void K V owner O\n{\n")
+slots.append("val hash entry.hash\nval slot empty_slot(buckets,hash)\ndiscard [(buckets[slot]=entry)]:void\n}\n")
+slots.append("index_entries\npublish_entry\n")
+slots.append("install_first_entry table:HashIndex[K,V] in O manager:Reuse in O added:Entry[K,V] in O hash:UInt64 -> void K V owner O\n{\n")
+slots.append("val capacity 4:UInt64\nref buckets make VectorCells[ptr Entry[K,V],UInt64](capacity,null in O) in O by manager\n")
+slots.append("val slot (hash%capacity)\ncall publish_entry(table,buckets,added,slot)\n}\n")
+slots.append("grow_index table:HashIndex[K,V] in O manager:Reuse in O previous:VectorCells[ptr Entry[K,V],UInt64] in O added:Entry[K,V] in O hash:UInt64 -> void K V owner O\n{\n")
+slots.append("ptr staged:FreeExtent in O null in O\ncase manager\nref offered:SizeClassReuse in O ->\n{\ndiscard [(staged=reserve_release(offered))]:void\n")
+slots.append("case staged\nnull ->\n{\n}\nref ready:FreeExtent in O ->\n{\ndiscard [(ready.span=erase{previous}:raw ptr void in O)]:void\n")
+slots.append("call classify_release(offered,ready)\n}\n}\n_ ->\n{\n}\nval capacity (previous.size*2:UInt64)\n")
+slots.append("ref replacement make VectorCells[ptr Entry[K,V],UInt64](capacity,null in O) in O by manager\ncall index_entries(table,replacement)\n")
+slots.append("val slot empty_slot(replacement,hash)\ncall publish_entry(table,replacement,added,slot)\ncase staged\nnull ->\n{\n}\n")
+slots.append("ref ready:FreeExtent in O ->\n{\ncall publish_release(ready)\n}\n}\n")
+slots.append("insert_entry table:HashIndex[K,V] in O manager:Reuse in O key:const K in S value:V hash:UInt64 slot:UInt64 -> void K V owner O const owner S\n{\n")
+slots.append("const ref stored make String(key:String) in O\nref added make Entry[K,V] in O by manager{key=stored:K;value<-value;hash<-hash;linked<-true;previous=table.last;next=null}\n")
+slots.append("case table.buckets\nnull ->\n{\ncall install_first_entry(table,manager,added,hash)\n}\nref previous:VectorCells[ptr Entry[K,V],UInt64] in O ->\n{\n")
+slots.append("if (table.length>=(previous.size/2:UInt64))\n{\ncall grow_index(table,manager,previous,added,hash)\n}\nelse\n{\ncall publish_entry(table,previous,added,slot)\n}\n}\n}\n")
+slots.append("lookup_index\nwritable_index\nupdate_index\nindex_length\nfirst_entry\nfirst_readonly_entry\n")
+slots.append("next_entry\nnext_readonly_entry\nunlink\nremove_index\n")
+const ref lookups = make String(slots)
+in_roots("clients", "ExtentClient.cod", "bundled", true, "")
+const ref extents = make StringBuilder()
+extents.append("prepare_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ref ExtentClass in O owner O\n{\n")
+extents.append("ptr current:ExtentClass in O manager.classes\nfor index (0:UInt64..manager.class_count)\n{\ncase current\nnull ->\n{\n}\nref candidate:ExtentClass in O ->\n{\n")
+extents.append("if ((candidate.nbytes==nbytes)&&(candidate.alignment==alignment))\nsingle return candidate\ndiscard [(current=candidate.next)]:void\n}\n}\n")
+extents.append("ref created make ExtentClass in O{nbytes<-nbytes;alignment<-alignment;first=null;next=manager.classes}\nmanager.classes=created\nmanager.class_count<-(manager.class_count+1:UInt64)\nreturn created\n}\n")
+extents.append("reserve_release manager:SizeClassReuse in O -> ptr FreeExtent in O owner O\n{\ncase manager.recycled\nnull ->\n{\n}\nref recycled:FreeExtent in O ->\n{\nmanager.recycled=recycled.next\ndiscard [(recycled.next=null)]:void\nreturn recycled\n}\n")
+extents.append("ref created make FreeExtent in O{size_class=null;span=null;next=null}\nreturn created\n}\n")
+extents.append("classify_release manager:SizeClassReuse in O prepared:FreeExtent in O -> void owner O\n{\nptr selected:ExtentClass in O null\ncase prepared.span\nnull ->\n{\n}\nraw ptr present ->\n{\n")
+extents.append("selected=prepare_class(manager,present.nbytes,present.alignment)\ndiscard [(prepared.size_class=selected)]:void\n}\n}\n")
+extents.append("publish_release ready:FreeExtent in O -> void const owner O\n{\nptr selected:ExtentClass in O ready.size_class\ncase selected\nnull ->\n{\n}\nref size_class:ExtentClass in O ->\n{\nready.next=size_class.first\ndiscard [(size_class.first=ready)]:void\n}\n}\n")
+extents.append("stage_retirement manager:SizeClassReuse in O extent:SavedExtent in O -> ptr FreeExtent in O owner O\n{\nptr prepared:FreeExtent in O null\ncase extent.span\nnull ->\n{\nreturn null in O\n}\n")
+extents.append("raw ptr present ->\n{\nif (present.nbytes==0:UInt64)\nsingle return null in O\nprepared=reserve_release(manager)\ncase prepared\nnull ->\n{\nreturn null in O\n}\nref released:FreeExtent in O ->\n{\nreleased.span=present\ncall classify_release(manager,released)\nreturn released\n}\n}\n}\n")
+extents.append("spare_array manager:SizeClassReuse in O raw ptr extent:void in O -> void owner O\n{\nref selected make SavedExtent in O{span=extent}\nptr staged:FreeExtent in O stage_retirement(manager,selected)\ncase staged\nnull ->\n{\n}\nref prepared:FreeExtent in O ->\n{\ncall publish_release(prepared)\n}\n}\n")
+extents.append("offer_extent manager:SizeClassReuse in O extent:SavedExtent in O -> void owner O\n{\nptr staged:FreeExtent in O stage_retirement(manager,extent)\ncase staged\nnull ->\n{\n}\nref prepared:FreeExtent in O ->\n{\ncall publish_release(prepared)\n}\ndiscard [(extent.span=null in O)]:void\n}\n")
+extents.append("select_class manager:SizeClassReuse in O nbytes:UInt64 alignment:UInt64 -> ptr ExtentClass in O const owner O\n{\nptr current:ExtentClass in O manager.classes\nptr stronger:ExtentClass in O null\nval selected_alignment 0:UInt64\n")
+extents.append("for index (0:UInt64..manager.class_count)\n{\ncase current\nnull ->\n{\n}\nref candidate:ExtentClass in O ->\n{\nif ((candidate.nbytes==nbytes)&&(candidate.alignment>=alignment))\n{\ncase candidate.first\nnull ->\n{\n}\n_ ->\n{\n")
+extents.append("if (candidate.alignment==alignment)\nsingle return candidate\nif ((selected_alignment==0:UInt64)||(candidate.alignment<selected_alignment))\n{\nstronger=candidate\ndiscard [(selected_alignment<-candidate.alignment)]:void\n}\n}\n}\ndiscard [(current=candidate.next)]:void\n}\n}\nreturn stronger\n}\n")
+extents.append("discard_release\nwithdraw_extent\n")
+const ref extent_text = make String(extents)
+index_sources(extent_text,
+    "data TreeNode type K type V const ref key:const K value:V ptr left:TreeNode[K,V] ptr right:TreeNode[K,V] ptr parent:TreeNode[K,V] height:UInt64 right_child:bool\ndata TreeIndex type K type V ptr root:TreeNode[K,V] length:UInt64\nprivate enum KeyOrder:UInt8 BeforeKey SameKey AfterKey\n", changes,
+    "data Entry type K type V const ref key:const K value:V hash:UInt64 linked:bool ptr previous:Entry[K,V] ptr next:Entry[K,V]\ndata HashIndex type K type V ptr buckets:VectorCells[ptr Entry[K,V],UInt64] ptr first:Entry[K,V] ptr last:Entry[K,V] length:UInt64\n", lookups)
+in_roots("clients", "BackingClient.cod", "bundled", true, "")
+maybe_family()
+in_roots("clients", "ChooseMaybe.cod", "bundled", true, "")
+in_roots("clients", "MissingMaybe.cod", "bundled", false,
+    "MissingMaybe.cod:1:31: error\n  using \\\"./Option.cod\\\" Option { Other }\n  expected a public constructor of Option from bundled/containers/maybe/__modu__.cod Maybe\n")
+exit_symbols()
+in_roots("writers", "EarlyExit.cod", "bundled", true, "")
+in_roots("writers", "FailKind.cod", "bundled", false,
+    "FailKind.cod:1:29: error\n  using \\\"./Failures.cod\\\" proc @fail\n  use symbol from to select @fail, a here (site:UInt64) -> ⊥ symbol from Sites.cod Sites::@reject\n")
+in_roots("writers", "ExitConflict.cod", "bundled", false,
+    "ExitConflict.cod:2:29: error\n  using \\\"./Exits.cod\\\" Stops { @reject }\n  conflicting name @reject from Exits.cod @reject and Exits.cod Stops::@reject\n")
+reuse_policy()
+in_roots("writers", "SameSymbols.cod", "bundled", true, "")
+in_roots("writers", "HiddenSymbols.cod", "bundled", false,
+    "HiddenSymbols.cod:1:30: error\n  using \\\"./Symbols.cod\\\" { proc @output, var @offer }\n  unexpected \"@output\"\n  expected label \"variable symbol selector for @output from bundled/string/Output.cod @sout\"\nHiddenSymbols.cod:1:43: error\n  using \\\"./Symbols.cod\\\" { proc @output, var @offer }\n  unexpected \"@offer\"\n  expected label \"procedure symbol selector for @offer from bundled/cod/lang/__modu__.cod @reuse\"\n")
+in_roots("writers", "Policy.cod", "bundled", true, "")
+in_roots("writers", "WrongPolicy.cod", "bundled", false,
+    "WrongPolicy.cod:1:25: error\n  using \\\"./Offer.cod\\\" var @offer\n  unexpected \"@offer\"\n  expected label \"procedure symbol selector for @offer from bundled/cod/lang/__modu__.cod @reuse\"\n")
+in_roots("writers", "PolicyConflict.cod", "bundled", false,
+    "PolicyConflict.cod:2:32: error\n  using \\\"./OtherPolicy.cod\\\" proc @reuse\n  conflicting symbol @reuse from bundled/cod/lang/__modu__.cod @reuse and OtherPolicy.cod @reuse\n")
+in_roots("writers", "Writers.cod", "bundled", true, "")
+in_roots("writers", "Read.cod", "bundled", true, "")
+in_roots("writers", "Reverse.cod", "bundled", true, "")
+in_roots("writers", "WriterConflict.cod", "bundled", false,
+    "WriterConflict.cod:2:33: error\n  symbol from \\\"./OtherWriter.cod\\\" @sout\n  conflicting symbol @sout from bundled/string/Output.cod @sout and OtherWriter.cod @sout\n")
+installed_client("writers", "Cursor.cod", 0, 0, 0,
+    "\nexport view symbol @cursor:const RuneIter[O] const owner O;\n")
+in_roots("writers", "CursorConflict.cod", "bundled", false,
+    "CursorConflict.cod:3:32: error\n  using \\\"./SelectedLine.cod\\\" var @current\n  conflicting name @current from Cursor.cod @cursor and Line.cod Writing::@line\n")
+in_roots("writers", "Borrow.cod", "bundled", true, "")
+installed_client("writers", "Limit.cod", 0, 0, 0,
+    "\nexport ptr symbol @limit:const UInt64 in O owner O;\n")
+in_roots("writers", "LimitKind.cod", "bundled", false,
+    "LimitKind.cod:3:13: error\n  export proc @bound\n  unexpected \"@bound\"\n  expected label \"variable symbol publication for @bound from Limit.cod @limit\"\n")
+installed_client("writers", "Cells.cod", 0, 0, 0,
+    "export cap Cells\nexport ref @cell:UInt64 in O owner O\nexport ptr @limit:const UInt64 in O owner O\n")
+in_roots("writers", "BoundKind.cod", "bundled", false,
+    "BoundKind.cod:1:27: error\n  using \\\"./Limits.cod\\\" proc @bound\n  use var to select @bound, a ptr symbol from Cells.cod Cells::@limit\n")
+installed_client("writers", "Delivery.cod", 1, 0, 1,
+    "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->void -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\ncall deliver()\ncall error_flush(@destination)\n}\n")
+installed_client("writers", "NativeLLVM.cod", 0, 0, 0,
+    "\nexport symbol @llvmSession:own handle LLVMSession;\n")
+installed_client("writers", "Cell.cod", 0, 0, 0,
+    "\nexport ref symbol @cell:UInt64 in @arena;\n")
+installed_client("writers", "ArenaLimit.cod", 0, 0, 0,
+    "\nexport ptr symbol @limit:const UInt64 in @arena;\n")
+installed_client("writers", "ArenaEdge.cod", 0, 0, 0,
+    "\nexport ptr symbol @edge:const in in @arena;\n")
+in_roots("writers", "ArenaKind.cod", "bundled", false,
+    "ArenaKind.cod:3:13: error\n  export proc @regional\n  unexpected \"@regional\"\n  expected label \"variable symbol publication for @regional from ArenaLimit.cod @limit\"\n")
+in_roots("writers", "LimitConflict.cod", "bundled", false,
+    "LimitConflict.cod:2:42: error\n  symbol from \\\"./ArenaLimit.cod\\\" @limit as @bound\n  conflicting symbol @bound from Limit.cod @limit and ArenaLimit.cod @limit\n")
+installed_client("writers", "scoring/Use.cod", 1, 0, 1,
+    "evaluate -> UInt64\n{\neffect proc @score(x:UInt64) -> UInt64\n{\nreturn x\n}\nreturn perform @score(10)\n}\n")
+installed_client("writers", "scoring/Add.cod", 1, 0, 1,
+    "proc @score x:UInt64 -> UInt64\n{\nreturn x\n}\n")
+in_roots("writers", "scoring/Denied.cod", "bundled", false,
+    "scoring/Denied.cod:4:6: error\n  proc @points(x:UInt64) -> UInt64 { return x }\n  unexpected \"@points\"\n  expected label \"permission to extend @points from scoring/Base.cod @score\"\n")
+installed_client("writers", "scoring/Points.cod", 1, 0, 1,
+    "\"\"\"Score a single value.\"\"\"\nexport proc @points x:UInt64 -> UInt64\n{\nreturn x\n}\n")
+in_roots("writers", "scoring/Same.cod", "bundled", true, "")
+installed_client("writers", "scoring/DefaultPoints.cod", 1, 0, 1,
+    "\"\"\"Score a single value.\"\"\"\ndefault export proc @points x:UInt64 -> UInt64\n{\nreturn x\n}\n")
+in_roots("writers", "scoring/SelectPoints.cod", "bundled", false,
+    "scoring/SelectPoints.cod:4:13: error\n  export proc @rank;\n  unexpected \"@rank\"\n  expected label \"bound export name\"\n")
+installed_client("writers", "cartons/__modu__.cod", 1, 0, 1,
+    "default export func fits_pallet cartons:UInt64 -> bool\n{\nreturn (cartons<=48:UInt64)\n}\n")
+installed_client("writers", "Desk.cod", 1, 0, 1,
+    "small_load -> bool\n{\nreturn fits_pallet(24:UInt64)\n}\n")
+installed_client("writers", "DefaultHooks.cod", 1, 0, 1,
+    "\n\"\"\"Write UTF-8 to this stream.\"\"\"\ndefault export ref symbol @sout:Utf8StreamOut in O owner O;\n\"\"\"Flush pending output.\"\"\"\ndefault export proc symbol @flush -> void\n;\n")
+in_roots("writers", "PublishHooks.cod", "bundled", true, "")
+installed_client("writers", "Flush.cod", 1, 0, 1,
+    "export proc @flush -> void\n{\n}\n")
+in_roots("writers", "HookKinds.cod", "bundled", false,
+    "HookKinds.cod:1:40: error\n  default { var @sout, proc @flush, proc @sout, var @flush }\n  unexpected \"@sout\"\n  expected label \"variable symbol selector\"\nHookKinds.cod:1:51: error\n  default { var @sout, proc @flush, proc @sout, var @flush }\n  unexpected \"@flush\"\n  expected label \"procedure symbol selector\"\n")
+installed_client("writers", "Log.cod", 2, 0, 2,
+    "proc symbol @log report:UInt64 -> void\n;\nsend report:UInt64 -> void\n{{\neffect proc @log\ncall perform @log(report)\n}}\n")
+installed_client("writers", "Quotes.cod", 0, 0, 0,
+    "export cap Quotes\nexport proc @quote(n:UInt64)->UInt64\nexport proc @flush()->void\nexport proc @trace(site:UInt64)\nexport here @reject(site:UInt64)->⊥\n")
+installed_client("writers", "Pricing.cod", 1, 0, 1,
+    "export cap Pricing\nusing @quote\nexport symbol @quote:proc n:UInt64 -> UInt64\n;\n")
+in_roots("writers", "PricingMiss.cod", "bundled", false,
+    "PricingMiss.cod:1:45: error\n  using \\\"./Pricing.cod\\\" { Pricing { @quote }, Unknown }\n  unexpected \"Unknown\"\n  expected label \"published name\"\nPricingMiss.cod:3:46: error\n  proc ask() -> UInt64 { return perform Local::@quote(1) }\n  no visible member Local::@quote from PricingMiss.cod Local\nPricingMiss.cod:4:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("writers", "QuotesMiss.cod", "bundled", false,
+    "QuotesMiss.cod:1:43: error\n  using \\\"./Quotes.cod\\\" { Quotes { @quote }, Unknown }\n  unexpected \"Unknown\"\n  expected label \"published name\"\nQuotesMiss.cod:2:26: error\n  export cap Local { using @quote }\n  unexpected \"@quote\"\n  expected label \"free symbol\"\nQuotesMiss.cod:3:46: error\n  proc ask() -> UInt64 { return perform Local::@quote(1) }\n  no visible member Local::@quote from QuotesMiss.cod Local\nQuotesMiss.cod:4:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+installed_client("writers", "Price.cod", 1, 0, 1,
+    "proc @estimate n:UInt64 -> UInt64\n{\nreturn n\n}\n")
+installed_client("writers", "Quote.cod", 2, 0, 2,
+    "proc symbol @quote -> UInt64\n;\nread_quote -> UInt64\n{\nval direct @quote()\nval replayed perform @quote()\nval current behave @quote()\nreturn behave @quote()\n}\n")
+in_roots("writers", "Rated.cod", "bundled", true, "")
+in_roots("writers", "ScoreOnly.cod", "bundled", true, "")
+in_roots("score-results", "ScoreOnly.cod", "bundled", true, "")
+in_roots("score-gap", "ScoreOnly.cod", "bundled", false,
+    "Score.cod:1:43: error\n  export symbol @score:func() -> exception :;\n  unexpected \";\"\n  expected label \"function result\"\nRating.cod:1:1: error\n  using \\\"./Adjust.cod\\\" var @adjust\n  Dependency failed through Score.cod\nScoreOnly.cod:1:1: error\n  using \\\"./Rating.cod\\\" Rating { @score as @points }\n  Dependency failed through Rating.cod -> Score.cod\n")
+in_roots("score-gap", "Typo.cod", "bundled", false,
+    "Score.cod:1:43: error\n  export symbol @score:func() -> exception :;\n  unexpected \";\"\n  expected label \"function result\"\nTypo.cod:1:1: error\n  using \\\"./Adjust.cod\\\" var @adjust\n  Dependency failed through Score.cod\nTypo.cod:8:11: error\n      using @scorx,\n  unexpected \"@scorx\"\n  expected label \"free symbol\"\nTypo.cod:13:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+installed_client("score-results", "Score.cod", 0, 0, 0,
+    "\nexport symbol @score:func()->exception : SaveError[Batch[UInt64]];\n")
+installed_client("score-results", "OtherScore.cod", 0, 0, 0,
+    "\nexport func symbol @score()->exception : SaveError[Batch[UInt64]];\n")
+installed_client("score-results", "Adjust.cod", 0, 0, 0,
+    "\nexport symbol @adjust:func(UInt64)->exception : const SaveError in O owner O;\n")
+installed_client("writers", "Evaluators.cod", 0, 0, 0,
+    "export cap Evaluators\nexport func @score()->UInt64\nexport func @scale(UInt64)->UInt64\nexport proc @reset()->void\n")
+in_roots("writers", "EvaluationMethod.cod", "bundled", false,
+    "EvaluationMethod.cod:3:6: error\n  proc @points() -> UInt64 { return 42 }\n  unexpected \"@points\"\n  expected label \"procedure symbol for @points from Evaluators.cod Evaluators::@score\"\n")
+in_roots("writers", "ScoreMethod.cod", "bundled", false,
+    "ScoreMethod.cod:3:6: error\n  proc @points() -> UInt64 { return 42 }\n  unexpected \"@points\"\n  expected label \"procedure symbol for @points from Score.cod @score\"\n")
+installed_client("writers", "Score.cod", 0, 0, 0,
+    "\nexport symbol @score:func()->UInt64;\n")
+in_roots("writers", "ScoreKind.cod", "bundled", false,
+    "ScoreKind.cod:3:13: error\n  export proc @points\n  unexpected \"@points\"\n  expected label \"variable symbol publication for @points from Score.cod @score\"\n")
+installed_client("writers", "OtherScore.cod", 0, 0, 0,
+    "\nexport func symbol @score()->UInt64;\n")
+in_roots("writers", "ScoreConflict.cod", "bundled", false,
+    "ScoreConflict.cod:2:30: error\n  using \\\"./OtherScore.cod\\\" var @score\n  conflicting symbol @score from Score.cod @score and OtherScore.cod @score\n")
+installed_client("writers", "Adjust.cod", 0, 0, 0,
+    "\nexport symbol @adjust:func(UInt64)->UInt64 in O owner O;\n")
+in_roots("writers", "AdjustKind.cod", "bundled", false,
+    "AdjustKind.cod:3:13: error\n  export proc @step\n  unexpected \"@step\"\n  expected label \"variable symbol publication for @step from Adjust.cod @adjust\"\n")
+installed_output(
+    "UInt64<:DisplayRenderable;String<:DisplayRenderable;UInt64<:DiagnosticRenderable;String<:DiagnosticRenderable;\nexport ref symbol @sout:Utf8StreamOut in O owner O;\nemit piece:const String in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nemit piece:const StringBuilder in S -> void const owner S\n{\ncall [@sout].writeUtf8(piece)\nreturn;\n}\nconst (DisplayRenderable).emitStr -> void\n;\nconst (DiagnosticRenderable).emitRepr -> void\n;\nwrite_display\nemit_digit\nwrite_display\nwrite_diagnostic\nemit_escape\nemit_text_span\nwrite_diagnostic\nconst (UInt64).emitStr -> void\nconst (UInt64).emitRepr -> void\nemitStr\nemitRepr\n")
+installed_client("writers", "output/Relay.cod", 7, 2, 3,
+    "relay here body()->void -> void\nwrapped here body()->void -> void\nduring here body()->void log:StringBuilder in L -> void owner L\n{\neffect @sout = log\ncall wrapped(body)\n}\nforward here body()->void log:StringBuilder in L -> void owner L\nforwarded\nwrite\ncleanup\n")
+in_roots("writers", "Stream.cod", "bundled", true, "")
+const ref stream = make StringBuilder()
+stream.append("byte_limit issue:Diagnostic in P past:ByteOffset subject:const String in T maximum:UInt64 -> void owner P const owner T\n{\n")
+stream.append("const ref text make StringBuilder()\ncall text.append(subject)\ncall text.append(\" exceeds \")\n{{\neffect @sout = text\n")
+stream.append("call maximum.emitStr()\n}}\nif (maximum==1)\n{\ncall text.append(\" byte\")\n}\nelse\n{\ncall text.append(\" bytes\")\n}\n")
+stream.append("const ref message make String(text)\ncall issue.custom_failure(past,message)\n}\ndecimal\nread_bounded_decimal\n")
+stream.append("read_bounded_decimal_with_hint\nbyte_count_with_hint\nread_byte_count\n")
+stream.append("decimal_then here next(value:UInt64)->void ref session:ParseSession in P ref source:const SourceBytes in S ref issue:Diagnostic in P maximum:UInt64 label:const String in L overflow:const String in M hint:bool -> bool owner P const owner S const owner L const owner M\n")
+stream.append("line_bytes_after\n")
+stream.append("counted_line_bytes here separator()->void ref session:ParseSession in P ref source:const SourceBytes in S ref lines:const SourceLines in S ref issue:Diagnostic in P ref result:ByteSpan in N maximum:ByteLength length:const String in L overflow:const String in M item:const String in T -> bool owner P const owner S const owner N const owner L const owner M const owner T\n")
+const ref stream_text = make String(stream)
+installed_client("streams", "pcl/ByteStream.cod", 9, 0, 1, stream_text)
+const ref context = make StringBuilder()
+context.append("export cap Parsing\nview @active:Context[S,P] const owner S owner P\nexport here @reject()->⊥\nborrow_input\n")
+context.append("during here parse()->void source:const SourceBytes in S lines:const SourceLines in S ref run:ParseSession in P issue:Diagnostic in P -> void const owner S owner P\n")
+context.append("during_input here parse()->void ref run:ParseSession in P issue:Diagnostic in P -> void owner P\n{\ncall during(parse,Parsing::@active.source,Parsing::@active.lines,run,issue)\n}\n")
+context.append("cut -> void\n{\nvar cuts -> Parsing::@active.run.cuts\ncuts<-:+1\n}\noffset -> ByteOffset\n{\n")
+context.append("return Parsing::@active.run.state.offset\n}\nhas_registered_diagnostics\ndelivered here parse()->void -> bool\nfailed\nchild here parse()->void -> void\n")
+context.append("combine here first()->void here second()->void -> void\n")
+context.append("choose here first()->ref T in O here second()->ref T in O -> ref T in O T const owner O\nadvance here first()->void here next()->void -> void\n")
+context.append("returning_child here parse()->void pending:RuleReturn in R -> void const owner R\n")
+context.append("combine_result here first()->void here second()->void pending:RuleReturn in R -> ⊥ const owner R\nbegin_result\n")
+context.append("continue_result here step()->void entry:ByteOffset pending:RuleReturn in R -> ⊥ const owner R\nitem here parse()->void -> void\n")
+context.append("recover_one here produce()->ref T in O here synchronize(original:ByteOffset)->bool run:ParseSession in P issue:Diagnostic in P -> ptr T in O T const owner O owner P\n")
+context.append("recover_committed here produce()->ref T in O here synchronize(original:ByteOffset)->bool -> ptr T in O T const owner O\n")
+context.append("described here parse()->void name:const String in T -> void const owner T\ntoken\noptional_token\ntoken\ntoken\nlexeme\nlexeme\n")
+context.append("horizontal\nspace\nlexeme\nbyte_count\nbyte_count\nbytes\nkeyword\nidentifier\nend_line\n")
+context.append("read_lines here step()->void here recover()->void source:const SourceBytes in S lines:const SourceLines in S ref run:ParseSession in P issue:Diagnostic in P -> void const owner S owner P\n")
+context.append("past_if\nlist_failure\nlist_step here parse()->void -> void\n")
+context.append("separated here element()->void here after_separator()->void separator:Rune close:Rune first:FirstItem -> void\n")
+context.append("separated here element()->void here at_close()->bool here after_separator()->void separator:Rune first:FirstItem -> bool\n")
+const ref context_text = make String(context)
+installed_client("streams", "pcl/Parsing.cod", 41, 2, 5, context_text)
+installed_client("writers", "Logging.cod", 0, 0, 0,
+    "export cap Logging\nexport proc @log(message:String)\n")
+installed_client("writers", "Tracing.cod", 0, 0, 0,
+    "export cap Tracing\nexport proc @trace(offset:UInt64)\n")
+installed_client("writers", "TextParser.cod", 0, 0, 0,
+    "export cap TextParser extends Parsing, Tracing\n")
+installed_client("writers", "Trace.cod", 2, 0, 2,
+    "proc @trace offset:UInt64 -> void\n{\n}\nreject -> void\n{\nbehave TextParser::@reject()\n}\n")
+installed_client("writers", "Reject.cod", 1, 0, 1,
+    "export here symbol @reject -> ⊥\n;\n")
+installed_client("writers", "Counting.cod", 1, 0, 1,
+    "export cap Counting extends Ordinary\nusing @ctx\nusing @reject\n\nview symbol @ctx:Input[S,P] const owner S owner P;\nfail -> void\n{\nbehave Counting::@reject()\n}\n")
+in_roots("writers", "PrivateInput.cod", "bundled", false,
+    "PrivateInput.cod:1:35: error\n  using \\\"./Counting.cod\\\" Counting { @ctx }\n  expected a public symbol of Counting from Counting.cod Counting\n  @ctx defined at Counting.cod:13:13.\nCounting.cod:13:13: error\n  view symbol @ctx:Input[S,P] forall[const owner S, owner P];\n  Not exported, conflicting with public access requested from PrivateInput.cod:1:35.\n")
+installed_client("writers", "StopCounting.cod", 1, 0, 1,
+    "stop -> void\n{\nbehave @reject()\n}\n")
+installed_client("writers", "Monitor.cod", 1, 0, 1,
+    "export cap Service extends Clock, Logging\nusing @requestId\nval @sequence:UInt64\nexport here @abort()->⊥\nexport cap Monitor\nusing @requestId\nusing Clock::@now\nusing Logging::@log\nusing Service::@sequence\nusing Service::@abort\n\nexport val symbol @requestId:UInt64;\nsequence -> UInt64\n{\nreturn Monitor::@sequence\n}\n")
+installed_client("writers", "Watch.cod", 2, 0, 2,
+    "proc @write message:String -> void\n{\n}\nabort -> void\n{\nbehave Monitor::@abort()\n}\n")
+in_roots("writers", "CursorQualifier.cod", "bundled", false,
+    "CursorQualifier.cod:4:5: error\n      Cursor::action step = next\n  unexpected \"Cursor\"\n  expected label \"cap name for Cursor from bundled/bytes/Storage.cod ByteOffset\"\nCursorQualifier.cod:5:12: error\n      return Cursor::@offset\n  unexpected \"Cursor\"\n  expected label \"cap name for Cursor from bundled/bytes/Storage.cod ByteOffset\"\n")
+in_roots("writers", "PrivateSequence.cod", "bundled", false,
+    "PrivateSequence.cod:3:45: error\n  func sequence() -> UInt64 { return Monitor::@sequence }\n  no visible member Monitor::@sequence from Monitor.cod Monitor\n  Service::@sequence defined at Monitor.cod:8:9.\nMonitor.cod:8:9: error\n      val @sequence:UInt64,\n  Not exported, conflicting with public access requested from PrivateSequence.cod:3:45.\n")
+installed_client("writers", "Recorder.cod", 0, 0, 0,
+    "export cap Recorder extends Logging\nproc @finish()\n")
+installed_client("writers", "Record.cod", 1, 0, 1,
+    "proc @write message:String -> void\n{\n}\n")
+in_roots("writers", "RecordDenied.cod", "bundled", false,
+    "RecordDenied.cod:4:6: error\n  proc @write(message:String) -> void {}\n  unexpected \"@write\"\n  expected label \"permission to extend @write from Logging.cod Logging::@log\"\n")
+installed_client("writers", "Clock.cod", 0, 0, 0,
+    "export cap Clock\nexport val @now:UInt64\n")
+installed_client("writers", "Service.cod", 0, 0, 0,
+    "export cap Service extends Clock\nval @sequence:UInt64\n")
+in_roots("writers", "TickKind.cod", "bundled", false,
+    "TickKind.cod:2:13: error\n  export proc @tick;\n  expected a procedure symbol, found val symbol from Clock.cod Clock::@now\n")
+installed_client("writers", "Retry.cod", 0, 0, 0,
+    "\"\"\"Add cancellation to a parsing rule.\"\"\"\ndefault export cap Retry extends Parsing\n\"\"\"Leave the rule through its cancellation handler.\"\"\"\nexport here @cancel()->⊥\n")
+in_roots("writers", "RetryOnly.cod", "bundled", false,
+    "RetryOnly.cod:6:13: error\n  export proc @reject;\n  unexpected \"@reject\"\n  expected label \"bound export name\"\nRetryOnly.cod:7:13: error\n  export proc @cancel;\n  unexpected \"@cancel\"\n  expected label \"bound export name\"\n")
+in_roots("writers", "Rule.cod", "bundled", true, "")
+in_roots("writers", "Inherited.cod", "bundled", false,
+    "Inherited.cod:3:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\nInherited.cod:4:12: error\n  export var @active;\n  unexpected \"@active\"\n  expected label \"bound export name\"\n")
+in_roots("writers", "Competing.cod", "bundled", false,
+    "Competing.cod:1:38: error\n  using \\\"./Requirements.cod\\\" Parallel {..}\n  conflicting member Parallel::@reject from Requirements.cod Parallel::@reject and bundled/pcl/Parsing.cod Parsing::@reject\nCompeting.cod:3:13: error\n  export proc @cancel;\n  expected a free symbol, found here () -> ⊥ from Requirements.cod Fallback::@cancel\n")
+in_roots("writers", "CapAlias.cod", "bundled", false,
+    "CapAlias.cod:5:13: error\n  export proc @stop;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
+in_roots("writers", "RenameReject.cod", "bundled", false,
+    "RenameReject.cod:5:36: error\n  proc renamed() -> void { behave P::@stop() }\n  no visible member P::@stop from bundled/pcl/Parsing.cod Parsing\nRenameReject.cod:6:13: error\n  export proc @stop;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\nRenameReject.cod:7:13: error\n  export proc @reject;\n  unexpected \"@reject\"\n  expected label \"bound export name\"\n")
+in_roots("writers", "ShortOnly.cod", "bundled", false,
+    "ShortOnly.cod:2:13: error\n  export proc @stop;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\nShortOnly.cod:3:13: error\n  export proc @reject;\n  unexpected \"@reject\"\n  expected label \"bound export name\"\n")
+in_roots("writers", "ShortAgain.cod", "bundled", true, "")
+in_roots("writers", "WrongShort.cod", "bundled", false,
+    "WrongShort.cod:1:26: error\n  using \\\"./Short.cod\\\" proc @stop\n  use symbol from to select @stop, a here () -> ⊥ symbol from bundled/pcl/Parsing.cod Parsing::@reject\n")
+in_roots("writers", "Omitted.cod", "bundled", false,
+    "Omitted.cod:2:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
+in_roots("writers", "NamedCap.cod", "bundled", false,
+    "NamedCap.cod:2:13: error\n  export proc @reject;\n  unexpected \"@reject\"\n  expected label \"bound export name\"\n")
+in_roots("writers", "DefaultConflict.cod", "bundled", false,
+    "DefaultConflict.cod:2:8: error\n  using \\\"./DefaultParsing.cod\\\"\n  conflicting name @reject from DefaultConflict.cod @reject and bundled/pcl/Parsing.cod Parsing::@reject\n")
+in_roots("writers", "SelectedDefaults.cod", "bundled", false,
+    "SelectedDefaults.cod:2:37: error\n  symbol from \\\"./PublishDefaults.cod\\\" @cancel\n  unexpected \"@cancel\"\n  expected label \"published name\"\n")
+in_roots("writers", "SelectedAll.cod", "bundled", true, "")
+in_roots("writers", "SameMembers.cod", "bundled", true, "")
+in_roots("writers", "MemberConflicts.cod", "bundled", false,
+    "MemberConflicts.cod:2:54: error\n  export from \\\"./Choices.cod\\\" P as Intake { @reject as @stop }\n  conflicting name @stop from MemberConflicts.cod @stop and bundled/pcl/Parsing.cod Parsing::@reject\nMemberConflicts.cod:3:32: error\n  export from \\\"./Choices.cod\\\" Q {..}\n  conflicting name @cancel from MemberConflicts.cod @cancel and Requirements.cod Fallback::@cancel\n")
+installed_client("writers", "Line.cod", 0, 0, 0,
+    "export cap Writing\nusing @preview\nexport view @line:Line[S,B] owner B const owner S\n\nexport view symbol @preview:const Line[S,B] const owner B const owner S;\n")
+in_roots("writers", "SameLine.cod", "bundled", true, "")
+in_roots("writers", "LineKind.cod", "bundled", false,
+    "LineKind.cod:2:13: error\n  export proc @current;\n  expected a procedure symbol, found view symbol from Line.cod Writing::@line\nLineKind.cod:3:28: error\n  using \\\"./SelectedLine.cod\\\" Writing\n  unexpected \"Writing\"\n  expected label \"published name\"\n")
+in_roots("writers", "PublishReject.cod", "bundled", false,
+    "PublishReject.cod:2:13: error\n  export proc @reject;\n  expected a free symbol, found here () -> ⊥ from bundled/pcl/Parsing.cod Parsing::@reject\n")
+private_sites()
+
+const ref renderer = make StringBuilder()
+renderer.append("append_decimal out:StringBuilder in O value:UInt64 -> void owner O\n{\nif (value>=10:UInt64)\n{\ncall append_decimal(out,(value/10:UInt64))\n}\n")
+renderer.append("val digit (value%10:UInt64)\ncall out.append(utf8_slice(\"0123456789\",digit,(digit+1:UInt64)))\n}\n")
+renderer.append("append_hex_digit out:StringBuilder in O digit:UInt64 -> void owner O\n{\ncall out.append(utf8_slice(\"0123456789ABCDEF\",digit,(digit+1:UInt64)))\n}\n")
+renderer.append("escape_byte\nutf8_width\nappend_visible_bytes\nitem_rank\nitem_before\nexpected_count\nrender_item\nrender_expected\nmessage_count\nrender_custom\nrender_position\nrender_diagnostic\n")
+const ref renderer_text = make String(renderer)
+source_routines("pcl/Diagnostics.cod", 14, 0, 2, renderer_text)
+const ref word = make StringBuilder()
+word.append("matches_chunk_at\nmatch_chunk\nreject_token\nreject_with_hints\nexpect_chunk\n")
+word.append("match_word ref session:ParseSession in P source:const SourceBytes in S diagnostic:Diagnostic in P spelling:const String in T -> bool owner P const owner S const owner T\n{\n")
+word.append("val first session.state.offset\nval count utf8_size(spelling):ByteLength\nif !{matches_chunk_at(source,first,spelling,count)}\n{\n")
+word.append("call reject_with_hints(session,source,diagnostic,count,Token:Expectation,spelling)\nreturn false\n}\nval past (first+count)\n")
+word.append("case read_rune(source,past,source.size)\nDecoded {val value<- val end<-past }|")
+const ref rest = make StringBuilder()
+rest.append(" ->\n{\ncall diagnostic.unexpected_failure(source,past,byte_distance(past,end))\ncall include_continuation(session,diagnostic)\nsession.error.offset<-past\nsession.outcome<-EmptyFailure:ParseOutcome\nreturn false\n}\n_ ->\n{\n}\n")
+rest.append("call session.move_cursor(past)\nsession.outcome<-if((count==0:ByteLength)){EmptySuccess:ParseOutcome}else{ConsumedSuccess:ParseOutcome}\nreturn true\n}\n")
+rest.append("match_keyword\nbyte_run_end\ntake_byte_run\ntake_byte_run\nline_comment_end\nline_trivia_end\nskip_line_trivia\ntake_line_trivia\ntake_bounded_bytes\nskip_line\nrecover_line\n")
+rest.append("with_line_recovery here parser()->void ref source:const SourceBytes in S ref lines:const SourceLines in S ref session:ParseSession in P ref issue:Diagnostic in P -> void const owner S owner P\n")
+const ref bare_word = make StringBuilder()
+bare_word.append(word)
+bare_word.append(rest)
+const ref damaged_word = make StringBuilder()
+damaged_word.append(word)
+damaged_word.append("(following(value)&&<operand>)")
+damaged_word.append(rest)
+word.append("following(value)")
+word.append(rest)
+const ref word_text = make String(word)
+const ref damaged_word_text = make String(damaged_word)
+source_routines("pcl/ByteInput.cod", 18, 5, 6, word_text)
+const ref bare_word_text = make String(bare_word)
+word_guards(bare_word_text, damaged_word_text)
+default_arguments()
+keyword_operands()
+source_routines("Upload.cod", 2, 1, 2,
+    "proc send_job id:u64 throws UploadInterrupted\nfunc pick u64:UInt64\n{\nval n 10\ntail u64;\n}\n")
+source_routines("Audit.cod", 2, 0, 1,
+    "proc send_failure id:u64 exception failure:UploadInterrupted throws UploadInterrupted\n{\ncall audit_id(id)\nthrow failure\n}\nproc fail_job throws UploadInterrupted\n")
+source_routines("Drain.cod", 1, 0, 1,
+    "consume -> void\n{\ncall batch.exceptions.visit() (index,v)=> full {{\n    report(index, v);\n}}\nexception selected:Error <- batch.exceptions.take_at(i)\ncall retry(selected)\nfor exception e:Error <- batch.exceptions.drain()\n{\ncall report_or_retry(e)\n}\n}\n")
+source_routines("Take.cod", 1, 0, 1, "take_tip exception x:Exception -> exception : Exception\n{\nreturn x\n}\n")
+source_routines("Diagnostic.cod", 1, 0, 1,
+    "diagnostic id:u64 budget:u64 -> exception : SaveException\n{\nreturn make exception SaveException in region (budget -> capacity){job_id<-id}\n}\n")
+source_routines("Translate.cod", 3, 0, 3,
+    "translate exception original:WriteException -> exception : SaveException\n{\nreturn make exception SaveException from original{job_id<-original.job_id}\n}\nreport audit:Audit -> Status\n{\nreturn record(make exception SaveException(f()) from g(),audit)\n}\ntranslate_for_job exception original:WriteException -> exception : SaveException\n{\nref detail:const WriteException in original original\nexception wrapped:SaveException <- make exception SaveException from original{job_id<-original.job_id}\ncall report(detail.job_id)\nreturn wrapped\n}\n")
+source_routines("Failure.cod", 5, 0, 5,
+    "diagnostic id:u64 -> exception : SaveError\n{\nreturn make exception SaveError{job_id<-id}\n}\nproc inspect ref x:const SaveError in O const owner O\n{\ncall report(x.job_id)\n}\nproc submit id:u64\n{\nexception d:SaveError <- diagnostic(id)\ncall inspect(d)\nthrow d\n}\nproc retry make:UInt64\n{\nval id make\nexception d:SaveError <- diagnostic(id)\ncall inspect(d)\nthrow d\n}\nfailed_batch id:UInt64 -> exception : BatchError[Batch[UInt64]]\n{\nown exception saved:BatchError[Batch[UInt64]] <- make exception BatchError[Batch[UInt64]]{job_id<-id}\nreturn saved\n}\n")
+source_routines("RelayBatch.cod", 1, 0, 1,
+    "relay -> void\n{\ncall inspect(failure:BatchError<Batch[UInt64]>->problem,audit)\ncall consume(failure:BatchError<Batch[UInt64]>[slot])\ncall log(failure:BatchError<ptr Batch>.tip)\n}\n")
+control_source("Catch.cod", 133:ByteOffset,
+    "recover_batch try36{40-54 catch59(65:66-75 const76:82-92 list92-107 applied93-106)108{109-130\n")
+control_source("DeferredCalls.cod", 136:ByteOffset,
+    "release invoke27-57 list31-40 list55-57 empty end58 invoke69-86 list76-81 list78-80 empty list81-86 list83-85 empty end87 invoke98-112 list110-112 empty end113 invoke124-132 list129-132 end133\n")
+control_source("DeferredVisit.cod", 431:ByteOffset,
+    "drain visit104 catch110(116:117-118 const119:125-134)135{136-150 finally162{170-186 d187{193-213 throw195-211 name201-210 d238{244-264 throw246-262 name252-261\n")
+control_source("DeferredGroup.cod", 98:ByteOffset,
+    "attempt d21{27-38 catch39(45:46-47 const48:54-55)56{57-72 finally73{81-95\n")
+control_source("AttemptHandlers.cod", 175:ByteOffset,
+    "retry try15{19-36 catch37(43:44-49 const52:58-74)75{76-96 catch97(103:104-109 omitted)110{111-141 finally142{150-172\n")
+control_source("Attempt.cod", 98:ByteOffset,
+    "attempt try21{25-40 catch45(51:52-61 omitted)62{63-95\n")
+control_source("Wrapper.cod", 335:ByteOffset,
+    "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-332 wrap310-330 from318-322 cause323-329\n")
+control_source("Domain.cod", 355:ByteOffset,
+    "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-352 rethrow310-350 constructor318-331 from332-336 cause337-349\n")
+reports("types", "SelectPlace.cod", true, "")
+reports("types", "ThrowReceiver.cod", true, "")
+control_source("Propagate.cod", 301:ByteOffset,
+    "fail_job throw76-156 make82-155 exception87-96 type97-110 inputs125-155 from111-115 cause116-124\nretry throw232-298 make238-297 exception243-252 type253-266 inputs266-283 from284-288 cause289-297\n")
+control_source("Save.cod", 258:ByteOffset,
+    "wrap throw67-119 type73-86 fields97-118 from87-91 cause92-96\nretry throw149-255 type155-165 fields186-254 from166-170 cause171-185\n")
+control_source("Cost.cod", 285:ByteOffset,
+    "quota throw35-115 constructor41-74 argument52-61 arrow62-64 label65-73 in75-77 region78-84 options85-114 budget86-101 arrow102-104 label105-113\nfail_job throw207-282 type213-222 fields264-281 in223-225 region226-232 options233-263 budget234-250 arrow251-253 label254-262\n")
+control_source("Incoming.cod", 323:ByteOffset,
+    "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-320 wrap310-318\n")
+control_source("Tip.cod", 178:ByteOffset, "relay try72{76-86 catch91(97:98-99 const100:106-126)127{128-175 throw161-169 name167-168\n")
+control_source("Retry.cod", 342:ByteOffset, "send_job try64{68-88 catch93(99:100-101:102-119)120{121-339 fresh214-219 forward315-321\n")
+control_source("Suffix.cod", 615:ByteOffset, "suffix trailing{{489-607 trailing{525-595\n")
+control_source("pcl/Checkpoint.cod", 2865:ByteOffset, "attempt 902;\nlook_ahead 2144;\nsucceed\n")
+const ref choices = make StringBuilder()
+choices.append("sequence 1096; 1190;\nsequence_with_diagnostics\ncontinue_with 2037+\nresume_with_hints d2953{2959-3313 3507; 3602;\n")
+choices.append("resume_result 4464;\nretain_consumption\ninclude_continuation\nend_of_input 5828\nlabel\nrefresh_label 6648;\n")
+choices.append("add_failure_hints 7707;\naccept_hints\nobserving 9117+ 9822+\nrecovery_cursor 10132+ 10167+\nremember_entry\nchoice_hints\n")
+choices.append("choose 11873; 12061; d12601{12607-12815 12915; 13115; 13309; 13782;\nordered_result\nordered_choice\n")
+choices.append("choice_of_three c1(15650)15652=>15653{{15656-15712\noptional 16597+ 16716+ 17298+\n")
+choices.append("with_recovery d17727{17733-17769 17968; 19267\nrepeat_to_end 20303 20758; 20932 21351\n")
+choices.append("repeat_until_step c0(21921)21923=>21924{{21927-22091 22393+ 22490+ 22782+\nrepeat_until\n")
+const ref choice_text = make String(choices)
+control_source("pcl/Choice.cod", 23328:ByteOffset, choice_text)
+control_source("compiler/Lexer.cod", 10554:ByteOffset, "byte_length 717+\nsame 811+\ndigit 939+\nskip 1636+ 1918+ 2002+ 2085+\nquote_pair 2254+\nquoted 3027 3455\ndot_end 4313+ 4429+ 4460+\nnumeral\nscan 6010 6434 6632 6827 7008 7123 7390 7614 7990\nspells 8243+\nhex_value 8371+ 8431+ 8492+ 8522+\nscalar_end 8809+ 9118+ 9305+ 9329+\ninvalid_escape 10072+ 10247+ 10386+ 10534+\n")
+routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\n")
+
+routines("pcl/DiagnosticStorage.cod",
+    "(const Diagnostic in P).snapshot_failure -> ref const Diagnostic in P owner P\n{\nconst ref failure make Diagnostic in P{offset<-self.offset;unexpected<-self.unexpected;unexpected_past<-self.unexpected_past;expected=self.expected;custom=self.custom}\nreturn failure\n}\n")
+const ref session = make StringBuilder()
+session.append("export [GrammarMark]\nexport [ParseState]\nexport [Hints]\nexport [ParseError]\nexport [ParseOutcome]\n")
+session.append("set_offset ref session:ParseSession in P past:ByteOffset -> void const owner P\n{\n")
+session.append("if (past!=session.state.offset)\n{\ndiscard [(session.continuation=null)]:void\n}\nsession.retry=null\nsession.error.recovery<-0:ByteOffset\ndiscard [(session.state.offset<-past)]:void\n}\n")
+session.append("(ParseSession in P).move_cursor past:ByteOffset -> void const owner P\n{\ncall set_offset(self,past)\n}\n")
+session.append("(ParseSession in P).restore_choice_entry entry:ByteOffset -> void const owner P\n{\nself.continuation=null\ncall set_offset(self,entry)\n}\n")
+session.append("(ParseSession in P).finish_error expected:UInt8 offset:ByteOffset -> void const owner P\n{\ncall set_offset(self,offset)\nself.error.offset<-offset\nself.error.expected<-expected\n}\n")
+session.append("(ParseSession in P).register_diagnostic ref issue:const Diagnostic in P -> void owner P\n{\nval count (self.state.registered+1:UInt64)\nconst ref saved issue.snapshot_failure()\n")
+session.append("const ref entry make RegisteredDiagnostic in P{issue=saved;previous=self.history}\nself.history=")
+const ref prefix_text = make String(session)
+const ref damaged_session = make StringBuilder()
+damaged_session.append(prefix_text)
+damaged_session.append("?\ndiscard [(self.state.registered<-count)]:void\n}\n")
+const ref history_text = make String(damaged_session)
+missing_history(history_text)
+session.append("entry\ndiscard [(self.state.registered<-count)]:void\n}\n")
+const ref session_text = make String(session)
+routines("pcl/Session.cod", session_text)
+
+const ref methods = make StringBuilder()
+methods.append("(Utf8StreamOut in D).writeUtf8 piece:const String in S -> void owner D const owner S\nproc;\n")
+methods.append("(Utf8StreamOut in D).writeUtf8 piece:const StringBuilder in S -> void owner D const owner S\nproc;\n")
+methods.append("(StringBuilder in D).append piece:const String in S -> void owner D const owner S\n{\ncall append_piece(self,piece)\n}\n")
+methods.append("(StringBuilder in D).append piece:const StringBuilder in S -> void owner D const owner S\n{\ncall append_piece(self,piece)\n}\n")
+methods.append("(StringBuilder in D).writeUtf8 piece:const String in S -> void owner D const owner S\n{\ncall self.append(piece)\nreturn;\n}\n")
+methods.append("(StringBuilder in D).writeUtf8 piece:const StringBuilder in S -> void owner D const owner S\n{\ncall self.append(piece)\nreturn;\n}\n")
+const ref method_text = make String(methods)
+declarations_and_routines("string/Builder.cod", "abstract Utf8StreamOut\ndata StringBuilder<:Utf8StreamOut storage:Utf8BuilderStorage\n", method_text)
+routines("OutputContract.cod", "(Sink in D).write -> void owner D\nproc;\n(Discard in D).write -> void owner D\n{\n}\n")
+
+const ref spellings = make StringBuilder()
+spellings.append("text_bytes text:const String in T -> ref const SourceBytes in W owner W const owner T\n{\n")
+spellings.append("const ref bytes make SourceBytes(utf8_size(text):ByteOffset,0) in W\nfor i (0:ByteOffset..bytes.size)\n{\n")
+spellings.append("bytes[i]<-utf8_byte(text,i:UInt64)\n}\nreturn bytes\n}\n")
+spellings.append("matches a:const SourceBytes in A b:const SourceBytes in B first:ByteOffset past:ByteOffset -> bool const owner A const owner B\n")
+spellings.append("{\nif (a.byte_length!=byte_distance(first,past))\nsingle return false\nfor delta (0:ByteLength..a.byte_length)\n{\n")
+spellings.append("if (a[(0:ByteOffset+delta)]!=b[(first+delta)])\nsingle return false\n}\nreturn true\n}\n")
+spellings.append("same a:const SourceBytes in A b:const SourceBytes in B -> bool const owner A const owner B\n{\n")
+spellings.append("return matches(a,b,0:ByteOffset,b.size)\n}\n")
+const ref spelling_text = make String(spellings)
+fixture_source(SpellingSource:Fixture, "compiler/Spelling.cod", spelling_text)
+
+const ref lookup = make StringBuilder()
+lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\nreturn bindings(rows)\n}\n")
+lookup.append("bindings rows:Operators in B -> ref Bindings in B owner B\n{\nconst ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;rejected=null;blocked=null;denied=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:ByteOffset past:ByteOffset -> ref const SourceBytes in W owner W const owner I\n")
+lookup.append("{\nval length byte_distance(first,past)\nconst ref bytes make SourceBytes((0:ByteOffset+length),0) in W\n")
+lookup.append("for delta (0:ByteLength..length)\n{\nbytes[(0:ByteOffset+delta)]<-source[(first+delta)]\n}\nreturn bytes\n}\n")
+lookup.append("lookup scope:const Bindings in N source:const SourceBytes in I first:ByteOffset past:ByteOffset -> ptr const Binding in N const owner N const owner I\n")
+lookup.append("{\nptr cursor:const Binding in N scope.first\nval more true\nwhile more\n{\ncase cursor\nnull ->\n{\nmore<-false\n}\n")
+lookup.append("ref item:const Binding in N ->\n{\nif matches(item.spelling,source,first,past)\nsingle return item\ncursor=item.next\n}\n}\n")
+lookup.append("return null in N\n}\n")
+lookup.append("operator_row visible:bool dest:Bindings in W name:const SourceBytes in W digits:const SourceBytes in W direction:Associativity -> ref const Operator in W owner W\n")
+lookup.append("{\nconst ref row make Operator in W{spelling=name;digits=digits;direction<-direction;next=null}\nif visible\n{\n")
+lookup.append("row.next=dest.operators.first\ndest.operators.first=row\n}\nreturn row\n}\n")
+lookup.append("fixed scope:Bindings in W spelling:const String in T rank:const String in R direction:Associativity -> void owner W const owner T const owner R\n")
+lookup.append("{\nconst ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\n")
+lookup.append("const ref row operator_row(true,scope,name,digits,direction)\n}\n")
+lookup.append("form here from_file(ref dest:Bindings in W,ref request:Request in N)->void ptr failed:const FailedRequest in N file:const SourceBytes in W role:SourceRole rows:Operators in W unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in W owner W owner N const owner I owner P\n")
+const ref formation_text = make String(lookup)
+fixture_source(FormationSource:Fixture, "compiler/Formation.cod", formation_text)
+in_roots("original-reader", "PrivateInputs.cod", "bundled", false,
+    "PrivateInputs.cod:2:40: error\n  using \\\"./compiler/formation/contracts\\\" plain_target\n  unexpected \"plain_target\"\n  expected label \"published name\"\nPrivateInputs.cod:3:30: error\n  using \\\"./compiler/formation\\\" plain_target\n  unexpected \"plain_target\"\n  expected label \"published name\"\nPrivateInputs.cod:4:51: error\n  using \\\"./compiler/formation/contracts/Inputs.cod\\\" complete_inputs\n  unexpected \"complete_inputs\"\n  expected label \"published name\"\n")
+
+const ref requests = make StringBuilder()
+requests.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
+requests.append("discover here request_file(ref query:const FileRequest in N)->void pending:Resolutions in D sources:Sources in D file:const SourceBytes in W role:SourceRole source:const SourceBytes in I request:Request in N -> ptr const FileRoute in D owner D const owner W owner N const owner I\n")
+requests.append("deliver here found(ref entries:const Bindings in D,parent:bool)->void pending:Resolutions in D source:const SourceBytes in I request:const Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D const owner I const owner N owner P\n")
+const ref discovery_text = make String(requests)
+fixture_source(DiscoverySource:Fixture, "compiler/Discovery.cod", discovery_text)
+source_routines("compiler/Vocabulary.cod", 4, 2, 3,
+    "lower\nordinal\nbelow digits:const SourceBytes in N boundary:UInt64 -> bool const owner N\n{\nval n 0:UInt64\nfor i (0:ByteOffset..digits.size)\n{\nn<-((n*10)+[(digits[i]:UInt64-48)])\nif !{[(n<boundary)]}\nsingle return false\n}\nreturn true\n}\nvocabulary\n")
+const ref grouping = make StringBuilder()
+grouping.append("(Arguments in N).append current:Argument in N -> void const owner N\n{\ncase self.last\nnull ->\n{\nself.first=current\n}\n")
+grouping.append("ref previous:Argument in N ->\n{\nprevious.next=current\n}\nself.last=current\n}\nappend_value\nleaf\n")
+grouping.append("append\nappend_operator\nset_operand\nlast_operand\nappend_postfix\nreduce\nsign\npop\n")
+grouping.append("rank_of table:const InfixTable in G step:const Step in N -> RankOrdinal const owner G const owner N\n{\n")
+grouping.append("return table.rows[step.row].rank:RankOrdinal\n}\npush\nhandler_call\npostfix_binds\napply_postfix\n")
+grouping.append("fits edge:Edge step:const Step in N table:const InfixTable in G ranks:const Ranks in R -> bool const owner N const owner G const owner R\n{\n")
+grouping.append("if ([((edge!=[Destination:Edge])&&(edge!=[Source:Edge]))]||(step.kind!=[Binary:ExpressionKind]))\nsingle return true\n")
+grouping.append("val rank rank_of(table,step)\nif !{[(rank<ranks.tighter)]}\nsingle return true\n")
+grouping.append("return (((edge==[Source:Edge])&&!{[(rank<ranks.transfer)]})&&(table.rows[step.row].associativity==[Rightward:Associativity]))\n}\noperator_end\noperator_row here blocked(first:ByteOffset,past:ByteOffset)->bool first:ByteOffset past:ByteOffset table:const InfixTable in G source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> UInt64 const owner G const owner I owner P\n")
+grouping.append("visible_operand here selected(ref spelling:const ByteSpan in N)->bool here blocked(first:ByteOffset,past:ByteOffset)->bool value:const Expression in N table:const InfixTable in G source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> bool const owner N const owner G const owner I owner P\n")
+grouping.append("join_transfer\ngroup_chain here selected(ref spelling:const ByteSpan in N)->bool here transfers(first:ByteOffset,past:ByteOffset)->bool here blocked(first:ByteOffset,past:ByteOffset)->bool chain:Chain in N table:const InfixTable in G ranks:const Ranks in R source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> void owner N const owner G const owner R const owner I owner P\n")
+const ref grouping_text = make String(grouping)
+grouping_source(grouping_text)
+const ref working = make StringBuilder()
+working.append("diagnostic_scratch\ncopy_spelling\nprepend_item\nrecord_expectation\nexpect\ncontinuation_label\nexpect_byte\n")
+working.append("contains_token_span ref item:const ExpectedItem in P ref source:const SourceBytes in S first:ByteOffset past:ByteOffset -> bool const owner P const owner S\n")
+working.append("{\nif ((item.kind==[Token:Expectation])&&(item.bytes.byte_length==byte_distance(first,past)))\n{\nval equal true\n")
+working.append("for delta (0:ByteLength..item.bytes.byte_length)\n{\n")
+working.append("discard [(equal<-(equal&&(item.bytes[(0:ByteOffset+delta)]==source[(first+delta)])))]:void\n}\nif equal\nsingle return true\n}\n")
+working.append("return case(item.next){null->false;ref next:const ExpectedItem in P->contains_token_span(next,source,first,past)}\n}\n")
+working.append("(Diagnostic in P).expect_token_span ref source:const SourceBytes in S first:ByteOffset past:ByteOffset -> void owner P const owner S\n")
+working.append("{\nif ((first>=past)||(past>source.size))\nsingle return;\n")
+working.append("if case(self.expected){null->false;ref item:const ExpectedItem in P->contains_token_span(item,source,first,past)}\n")
+working.append("single return;\nval length byte_distance(first,past)\nref bytes make SourceBytes((0:ByteOffset+length),0:UInt8) in P\n")
+working.append("for delta (0:ByteLength..length)\n{\ndiscard [(bytes[(0:ByteOffset+delta)]<-source[(first+delta)])]:void\n}\n")
+working.append("call prepend_item(self,Token:Expectation,bytes)\n}\nsame_bytes\ncontains\nmerge_items\nadd_missing\nmerge_expected\n")
+working.append("union_expected\ncopy_header\ncopy_failure\nis_custom\nexpects_only\ncontains_message\ninclude_message\nunion_messages\n")
+working.append("merge_custom_messages\nselect_choice_failure\nmerge_choice_failure\nset_unexpected\nunexpected_at\nreset_failure\n")
+working.append("unexpected_failure\nexpected_failure\ncustom_failure\n")
+const ref working_text = make String(working)
+source_routines("pcl/WorkingDiagnostics.cod", 31, 7, 9, working_text)
+reports("types", "LocalReceiver.cod", true, "")
+reports("types", "ReadOnlyName.cod", false,
+    "ReadOnlyName.cod:3:14: error\n  export func (A in P).extra() -> void ∀[const owner P] { return }\n  unexpected \"A\"\n  expected label \"nominal receiver declared here or imported for A from pcl/DiagnosticStorage.cod Diagnostic\"\n")
+routines("Apply.cod",
+    "apply action x:[->A] with M in G ∃[arg P,A->P] action k:[P->B] with M in G -> B cap M view A view B const owner G\n{\nview a:A := x()\nreturn k(a)\n}\n")
+reports("types", "ArgumentScope.cod", false,
+    "ArgumentScope.cod:2:25: error\n            action other:[val -> B] in G)\n  unexpected \"val\"\n  expected label \"type name\"\n")
+routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
+routines("Placements.cod",
+    "place -> void\n{\nconst ref first make Y(1)\ncall in(1)\nconst ref second make Y()\nin[1]<-42\nconst ref third make Y(3) in here\ncall in(3)\nref buckets make VectorCells[ptr Entry[K,V],UInt64](capacity,null in O) in O\nval mark make\ntable[slots[i]].n<-mark\nconst ref placed outer(inner() where [here->W,S->T]) where [N->D]\ncall where(placed)\nconst ref next outer(placed) where [N]\ncall where(next)\nwhere[i]<-first\nif[i]<-first\nif ok\n{\n}\nelse[i]=placed\ncall outer(next) where [N]\ninit::@module.changed<-true\ncall outer(next) where [N]\nbehave init::@reject()\ncall build()\ncall where[i](placed)\nval forall table\ncall build()\ncall forall[i](placed)\ncall build() where [N]\nval total:UInt64<-count := inspect()\ncall build() where [N]\nwhere[i,j].p<-first\ncall build()\nwhere[i].p<-second\n[build() where [N]].p<-third\nptr branch:Request in B maybe(()=> full {{\n        return make Request in B {\n            path <- path; published <- false; extend <- false\n            first = null; last = null; next = null; shadow = null\n        }\n    }},true) where [Request,B]\ncase branch\nnull ->\n{\n}\n_ ->\n{\n}\nif visit(items) where [Item] (item)=> group { observe(item) }\n{\n}\ncall outer(placed) where [N]\nwhile ready() where [N]\n{\n}\nfor row pick(useA,left,right) where [g](two) where [n2,s2]\n{\n}\nreturn f() where [X->A,Z->C](second) where [Y->B,K->D]\n}\nselect -> T\n{\ncase inspect() where [N]\n_ ->\n{\n}\nval boxed make T{fallback() where [B]}\nreturn case(choose() where [T]){_->if(ok){read() where [A]}else{other() where [C]}}\n}\nguarded x:T -> { first:T second:T }\n{\ncase x\nA |test(x) where [T] ->\n{\ncall visit(x)\n}\n_ ->\n{\n}\nval y case(x){B|valid() where [B] ->x;_->other}\npair(y) where [T] -> first\nnext() where [N->O] -> second\n}\nchoose x:T{first() where [T]} y:T{{return second() where [U];}} -> T\n{\ncase x\nA ->\nvisit(x) where [T]\nwhere ->\n{\n}\nreturn case(x){A->next() where [T];forall|ok ->y;_->x}\n}\n")
+
+reader_source()
+installed_client("streams", "pcl/DiagnosticBundles.cod", 7, 0, 0,
+    "append_entry\ncollect_issue\noffset_of\nmerge_entries\nsort_entries\nfinish_diagnostics\n(const DiagnosticBundle in P).visit here observe(ref issue:const Diagnostic in P)->void -> void const owner P\n")
+regional_sources()
+input_sources()
+expression_sources()
+frame_source()
+rule_source()
+fields_source()
+missing_arms()
+missing_installations()
+missing_operators()
+missing_operands()
+reports("types", "Condition.cod", false,
+    "Condition.cod:1:34: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \",\"\n  expected label \"expression\"\nCondition.cod:1:41: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \"{\"\n  expected label \"one condition\"\n")
+missing_local_types()
+missing_parent()
+missing_signature_parts()
+monad_source()
+routines("SymbolicReceivers.cod",
+    "export [func]\nfunc x:UInt64 -> UInt64\n{\nreturn x\n}\nproc ((·)[I]).(()) x:I -> I I\n{\nreturn x\n}\nfunc (const (<$>)[UInt64] in O).get -> UInt64 const owner O\n{\nreturn self.slot\n}\n")
+installed_client(".", "workloads/projects/types/Mapping.cod", 4, 0, 4,
+    "forward -> T\n{\nreturn ((mapper<$>source)<&>finish)\n}\nreverse -> T\n{\nreturn (source<&>(mapper<$>next))\n}\nchain -> T\n{\nreturn ((f·(g·h))<$>input)\n}\nbind -> T\n{\nreturn (f$((g·((h\\i)\\j))$k))\n}\n")
+installed_client("composition", "Chain.cod", 1, 0, 1,
+    "chain -> T\n{\nreturn ((f·(g·h))<$>input)\n}\n")
+installed_client(".", "workloads/projects/types/RuleNames.cod", 1, 0, 1, "compose -> T\n{\nreturn ((on<|>off)⊞amount)\n}\n")
+operation_contracts(
+    "export Monad cap M\nexport proc >>= action x:[->A] with M throwing X in G ∃[arg P,A->P] action k:[P->B] with M throwing Y in G -> action[->B] with M throwing X|Y in G view A view B X Y owner G\nexport Alternative cap M\nexport proc <|> action x:[->A] with M throwing X in G action y:[->A] with M throwing Y in G -> action[->A] with M throwing X|Y in G A X Y owner G\n")
+installed_client("types", "Compose.cod", 2, 0, 2,
+    "left -> T\n{\nreturn ((a<|>b)>>=k)\n}\nright -> T\n{\nreturn (a>>=(b<|>k))\n}\n")
+installed_client("types", "SequenceUse.cod", 1, 0, 1, "chain -> T\n{\nreturn ((p⊗(q<|>r))⊗k)\n}\n")
+in_roots("clients", "SequenceAgain.cod", "bundled", true, "")
+in_roots("clients", "SequenceHead.cod", "bundled", false,
+    "SequenceHead.cod:1:24: error\n  using \\\"./Sequence.cod\\\" Monad\n  unexpected \"Monad\"\n  expected label \"published name\"\n")
+installed_client("types", "DefaultOperators.cod", 2, 0, 2,
+    "left -> T\n{\nreturn ((a<|>b)>>=k)\n}\nright -> T\n{\nreturn (a⊞(b<|>k))\n}\n")
+installed_sites("workloads/groups/Group.cod", 3373:ByteOffset,
+    "reduce\ngrouped\nname\nparse trailing{{1676-1905 trailing{{1694-1898 c0(1734:1735-1740:1742-1747:1749-1753:1755-1761)1762=>1763{1766-1803 c1(1821:1822-1828)1829=>1830{1833-1849\nread\ncheck 2452+ 2890+\nparse_group 3345+\n")
+installed_sites("workloads/expressions/Recursive.cod", 4554:ByteOffset,
+    "space 738+\ntrivia\nidentifier 1391+ 1496+\nterm c0(1798)1800=>1801{1804-1831 c1(1841:1842-1846:1848-1852)1853=>1854{1857-1921 c2(1931:1932-1937:1939-1944:1946-1950:1952-1956)1957=>1958{1961-1996 2069 2163 c0(2450:2451-2455:2457-2461)2462=>2463{2466-2528 c1(2542:2543-2547)2548=>2549{2552-2574 c2(2588)2590=>2591{2594-2621 2702\nexpression c0(3148:3149-3153)3154=>3155{3158-3210 c1(3220:3221-3223:3225-3230)3231=>3232{3235-3262 c2(3272:3273-3277:3279-3284:3286-3288:3290-3294)3295=>3296{3299-3332\nargument c0(3691:3692-3696)3697=>3698{3701-3753 c1(3763:3764-3766:3768-3773)3774=>3775{3778-3805 c2(3815:3816-3820:3822-3827:3829-3831:3833-3837)3838=>3839{3842-3875\nline 4251+ c0(4289:4290-4294)4295=>4296{4299-4351 c1(4361:4362-4364:4366-4371)4372=>4373{4376-4403 c2(4413:4414-4418:4420-4425:4427-4429:4431-4435)4436=>4437{4440-4473\n")
+installed_sites("workloads/expressions/Iterative.cod", 5935:ByteOffset,
+    "atom 1068\nterms c0(1663:1664-1666:1668-1673)1674=>1675{1678-1728 c1(1738:1739-1744:1746-1750:1752-1757)1758=>1759{1762-1808 c2(1818:1819-1823:1825-1830:1832-1834:1836-1841)1842=>1843{1846-1880\nstart\nbuild 2805 c0(2915:2916-2920)2921=>2922{2925-2940 c1(2950:2951-2955:2957-2961)2962=>2963{2966-2988 c2(2998:2999-3003:3005-3010:3012-3016)3017=>3018{3021-3081\nsite\niterative c0(3962:3963-3967)3968=>3969{3972-4033 c1(4043)4045=>4046{4049-4076 c2(4086:4087-4089:4091-4096)4097=>4098{4101-4128 4411+\nsimple 4800+ c0(4832:4833-4837)4838=>4839{4842-4910 c1(4920)4922=>4923{4926-4953 c2(4963:4964-4966:4968-4973)4974=>4975{4978-5005\nphrase c0(5532:5533-5537)5538=>5539{5542-5603 c1(5613)5615=>5616{5619-5646 c2(5656:5657-5659:5661-5666)5667=>5668{5671-5698 5856+\n")
+installed_sites("workloads/runs/Parse.cod", 2955:ByteOffset,
+    "report 445+ trailing(512:513-520)521=>522{525-633 638+\nparse c0(1056:1057-1062:1064-1071)1072=>1073{1076-1771 c1(1781:1782-1787:1789-1795)1796=>1797{1800-2021 2056+\nrevisit 2338+\ncompare_runs 2877+\n")
+installed_sites("workloads/results/Setting.cod", 4145:ByteOffset,
+    "enabled 646+\ndisabled 831+\nfeature c0(1015)1017=>1018{1021-1156 1031+ immediate{{1038-1150 tail name1134-1139/1139 trailing{1167-1301 1177+ immediate{{1184-1295 tail name1279-1284/1284\nlimit c0(1429)1431=>1432{1435-1500 1479+ trailing{1511-1616 1576+\nassignment trailing{1813-1938 1823+ immediate{{1830-1932 tail name1916-1921/1921\ncheck_hint\nread trailing{{2834-3261 trailing{{2852-3254 3614+\nsetting 4063+\n")
+installed_sites("workloads/files/Read.cod", 3558:ByteOffset,
+    "host_path 611+\ncheck_bytes\ncompare 1163+ 1282+\nobserve try1498{1502-1548 1512+ catch1549(1555:1556-1563 const1564:1570-1581)1582{1583-1614 1593+\nload 1918+\ncheck_snapshot\nreload try2377{2381-2472 catch2473(2479:2480-2487 const2488:2494-2505)2506{2507-2523 try2570{2574-2636 catch2637(2643:2644-2651 const2652:2658-2669)2670{2671-2780 try2941{2945-3007 catch3008(3014:3015-3022 const3023:3029-3040)3041{3042-3122 try3127{3131-3318 catch3319(3325:3326-3333 const3334:3340-3351)3352{3353-3369 try3375{3379-3504 catch3505(3511:3512-3519 const3520:3526-3537)3538{3539-3555\n")
+installed_sites("workloads/sources/Read.cod", 5570:ByteOffset,
+    "checkpoint trailing(1384:1385-1390)1391=>1392{1395-1507\nread\nedited 2280+\ncheck_edits try2379{2383-2402 2385+ catch2403(2409:2410-2417 const2418:2424-2435)2436{2437-2453 2458+\noutline 2954+ 3000+\ncheck_syntax try3115{3119-3147 3121+ catch3148(3154:3155-3162 const3163:3169-3180)3181{3182-3198 3203+\nunavailable try3482{3486-3706 catch3707(3713:3714-3721 const3722:3728-3739)3740{3741-3771\ncheck_unavailable\nmarks\ncheck_marks try5501{5505-5516 catch5517(5523:5524-5531 const5532:5538-5549)5550{5551-5567\n")
+in_roots(".", "workloads/projects/Read.cod", "bundled", true, "")
+installed_client("original-reader", "TakeNode.cod", 1, 0, 1,
+    "take ref slot:ResultSlot[T] in N -> ptr const T in N T const owner N\n{\nptr node:const T in N slot.node\nslot.node=null in N\nreturn node\n}\n")
+
+assert !verdict()
+installed_client(".", "workloads/bundles/Snapshots.cod", 1, 0, 1,
+    "original saved:const Diagnostic in P current:const Diagnostic in P copy:const Diagnostic in P -> bool const owner P\n{\nreturn ((savediscurrent)and(savedis [not]copy))\n}\n")
+installed_client("types", "Logic.cod", 2, 0, 2,
+    "and b:bool -> void\n{\n}\nverdict -> bool\n{\nval flag (trueand[false])\nreturn (flagor(true&&not{[true]}))\n}\n")
+constructor_source()
+equality_source()
+in_roots("relations", "Imported.cod", "bundled", false,
+    "Imported.cod:3:45: error\n  import \\\"cod/operators/Vocabulary.cod\\\" { Eq, Absent }\n  unexpected \"Absent\"\n  expected label \"published name\"\nImported.cod:4:9: error\n  knowhow Eq[T] defaults via Comparable[T] ∀[T] {\n  unexpected \"Eq\"\n  expected label \"local type knowhow without a previous fallback\"\nImported.cod:11:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("relations", "Prerequisite.cod", "bundled", false,
+    "Prerequisite.cod:4:58: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, Absent, cmp }\n  unexpected \"Absent\"\n  expected label \"published name\"\nPrerequisite.cod:19:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("clients", "EnumDefault.cod", "bundled", false,
+    "EnumDefault.cod:2:26: error\n  default { Ordering { LT, Bad }, Comparable, cmp, CrossComparable, cross_cmp, CrossEq, cross_eq }\n  expected a public enum member of Ordering from bundled/ordering/Scalar.cod Ordering\nEnumDefault.cod:4:63: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, cmp, Absent };\n  unexpected \"Absent\"\n  expected label \"published name\"\nEnumDefault.cod:35:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("clients", "Withheld.cod", "bundled", false,
+    "Withheld.cod:3:48: error\n  import \\\"ordering/Vocabulary.cod\\\" { Comparable, Absent };\n  unexpected \"Absent\"\n  expected label \"published name\"\nWithheld.cod:18:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("ordering-edit", "Use.cod", "bundled", false,
+    "bundled/cod/operators/Vocabulary.cod:4:8: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, cmp }\n  project/ordering/Scalar.cod conflicts with builtin ordering/Scalar.cod\nbundled/ordering/Vocabulary.cod:1:1: error\n  \\\"\\\"\\\"Compare values of one type or pairs of independently authored types.\\\"\\\"\\\"\n  Dependency failed through bundled/cod/operators/Vocabulary.cod\nbundled/ordering/Vocabulary.cod:4:8: error\n  using \\\"ordering/Scalar.cod\\\" { Ordering {..}, Comparable, cmp };\n  project/ordering/Scalar.cod conflicts with builtin ordering/Scalar.cod\nbundled/ordering/RuneOrder.cod:1:1: error\n  \\\"\\\"\\\"Compare Runes by Unicode scalar value.\\\"\\\"\\\"\n  Dependency failed through bundled/ordering/Vocabulary.cod\nbundled/ordering/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Select natural and directional comparison and cross-type equality.\\\"\\\"\\\"\n  Dependency failed through bundled/ordering/Vocabulary.cod\nUse.cod:1:1: error\n  using \\\"ordering\\\" Ordering\n  Dependency failed through bundled/ordering/__modu__.cod -> bundled/ordering/Vocabulary.cod\nUse.cod:2:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+ordering_source()
+rune_order()
+enum_sources()
+in_roots("clients", "WrongMember.cod", "bundled", false,
+    "WrongMember.cod:1:15: error\n  default { A { LF } }\n  expected a public enum member of A from WrongMember.cod A\n")
+text_literals()
+entry_sources("__main__.cod")
+in_roots("rates", "billing/__main__.cod", "bundled", true, "")
+in_roots("rates", "billing/Client.cod", "bundled", false,
+    "billing/Client.cod:1:8: error\n  using \\\"./../billing/__main__.cod\\\" charge\n  unexpected \"./../billing/__main__.cod\"\n  expected label \"module path\"\nbilling/Client.cod:2:14: error\n  export from \\\"billing/__main__.cod\\\" charge\n  unexpected \"billing/__main__.cod\"\n  expected label \"module path\"\nbilling/Client.cod:3:35: error\n  proc later() -> UInt64 { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("rates", "Typo.cod", "bundled", false,
+    "Typo.cod:1:22: error\n  symbol from \\\"std:io\\\" @prnt\n  unexpected \"@prnt\"\n  expected label \"published name\"\n")
+in_roots("rates", "Variable.cod", "bundled", false,
+    "Variable.cod:1:20: error\n  using \\\"std:io\\\" var @print\n  unexpected \"@print\"\n  expected label \"procedure symbol selector\"\n")

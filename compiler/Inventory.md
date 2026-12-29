@@ -1,6 +1,6 @@
 # Production source reader
 
-[Parsing decisions](../design/Parsing.md) · [Project client](../examples/projects/README.md) · [Independent seed builds](../examples/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
+[Parsing decisions](../design/Parsing.md) · [Project client](../workloads/projects/README.md) · [Independent seed builds](../workloads/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
 
 [Reader survey for CoD v0.11.0](#reader-survey-for-cod-v0110) · [Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits) · [Integrated reads](#integrated-reader-after-list-recovery)
 
@@ -14,15 +14,15 @@ using "compiler" { SyntaxTree, new_tree, Document, Revision, Unit, read_project,
 
 The empty default group makes each dependency explicit. The entry
 publishes the original declarations from Project, Revision, Discovery and Syntax.
-The [outside reader](../examples/projects/Read.cod) uses the subset it
+The [outside reader](../workloads/projects/Read.cod) uses the subset it
 needs. Internal modules continue to select their own dependencies
 directly. See [CoD v0.8.6 Modules § Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#public-selectors).
 
-[read_project](Project.cod) reads a normalized entry under caller-supplied project and bundled roots. The entry and its dependencies use the same [lexer](Lexer.cod), [grammar](Parser.cod) and [located syntax](Syntax.cod). A successful read reached the end of the entry without errors and obtained the required publications for the supported selections. The [two-root reader](../examples/projects/README.md) checks each committed path for competing providers and reserves individual builtin files. Complete inventories, boundaries between ordinary packages within one root and whole-package replacement remain open. [CoD v0.11.0 Modules § Package replacement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#package-replacement) requires rejecting competing eligible providers. Ordinary names, calls, types, lifetimes and effects still need checking. Reading a program does not establish that it compiles or runs.
+[read_project](Project.cod) reads a normalized entry under caller-supplied project and bundled roots. The entry and its dependencies use the same [lexer](Lexer.cod), [grammar](Parser.cod) and [located syntax](Syntax.cod). A successful read reached the end of the entry without errors and obtained the required publications for the supported selections. The [two-root reader](../workloads/projects/README.md) checks each committed path for competing providers and reserves individual builtin files. Complete inventories, boundaries between ordinary packages within one root and whole-package replacement remain open. [CoD v0.11.0 Modules § Package replacement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#package-replacement) requires rejecting competing eligible providers. Ordinary names, calls, types, lifetimes and effects still need checking. Reading a program does not establish that it compiles or runs.
 
-Both planned commands need this result. The [billing client](../examples/projects/README.md#read-a-command-entry-as-source) reads the entry with rates of 42 and 43. The [Rules entry](../examples/rules/__main__.cod) exercises an ordinary call, five initializers and five procedure symbol invocations. These are source observations. The repository has no production `cod` or `cfe` entry wired to this operation yet. [Checking](../design/Checking.md), [diagnostic delivery](../design/Diagnostics.md#delivery), [immediate execution and saved executables](../design/Building.md#one-compiler-two-entries) are separate milestones. In particular, a failed read must stop either command before launch or publication.
+Both planned commands need this result. The [billing client](../workloads/projects/README.md#read-a-command-entry-as-source) reads the entry with rates of 42 and 43. The [Rules entry](../workloads/rules/__main__.cod) exercises an ordinary call, five initializers and five procedure symbol invocations. These are source observations. The repository has no production `cod` or `cfe` entry wired to this operation yet. [Checking](../design/Checking.md), [diagnostic delivery](../design/Diagnostics.md#delivery), [immediate execution and saved executables](../design/Building.md#one-compiler-two-entries) are separate milestones. In particular, a failed read must stop either command before launch or publication.
 
-The [project outcome examples](../examples/projects/README.md#distinguish-read-failures)
+The [project outcome examples](../workloads/projects/README.md#distinguish-read-failures)
 separate permission to proceed to checking, a failed read and a checked
 I/O exception. Diagnostic delivery to a command's caller remains
 [separate](../design/Diagnostics.md#delivery).
@@ -32,10 +32,10 @@ I/O exception. Diagnostic delivery to a command's caller remains
 * The grammar is compiled CoD routines using [pcl](../bundled/pcl/__modu__.cod). There is no runtime grammar graph to build between reads. Each file has its own selection and operator tables. Reusing the grammar never reuses another file's bindings.
 * The [file reader](Files.cod) acquires bytes via [os/file](../bundled/os/file/Input.cod). [SourcePosition](SourcePosition.cod) indexes the original bytes, including CRLF. Offsets are zero-based and ranges exclude their upper bound. [read_revision](Revision.cod) copies borrowed arrays for independent retention. The lower-level reader can borrow input separately from syntax storage.
 * Each [revision](Revision.cod) keeps the bytes, line starts, unit, error count, retained `cursor:ByteOffset` and completion flag in the caller's result owner. Give each request a fresh document. The caller can retain or release the entry independently of the parse session. A recovered revision can be complete and have errors. A terminal rejection can leave a partial unit with earlier closed items. Neither is a clean read.
-* [Revision](Revision.cod) calls [Discovery](Discovery.cod) as each file request commits during collection. Each module forms its own bindings in a separate region. The acquisition set keeps copied publication facts, including defining keys and selected contracts, and the file routes observed during collection. Failed sources contribute no usable bindings. A diamond reuses a completed record. The set retires before return. The [project document](Project.cod) retains one full revision per reached file. Follow a [file request](../examples/projects/README.md#follow-a-file-request-after-the-read) to its provider’s `revision` to inspect its own grouped expressions, private declarations and any denials. A saved revision gives no permission to select a declaration or resume collection. [read_outline](Parser.cod) serves a separate request and supplies no publications.
+* [Revision](Revision.cod) calls [Discovery](Discovery.cod) as each file request commits during collection. Each module forms its own bindings in a separate region. The acquisition set keeps copied publication facts, including defining keys and selected contracts, and the file routes observed during collection. Failed sources contribute no usable bindings. A diamond reuses a completed record. The set retires before return. The [project document](Project.cod) retains one full revision per reached file. Follow a [file request](../workloads/projects/README.md#follow-a-file-request-after-the-read) to its provider’s `revision` to inspect its own grouped expressions, private declarations and any denials. A saved revision gives no permission to select a declaration or resume collection. [read_outline](Parser.cod) serves a separate request and supplies no publications.
 * [Project](Project.cod) visits each file's ordered bundle while its parse run is live. It appends reports to the caller's builder in dependency completion order. The builder has its own lifetime. The retained entry error count covers that entry alone. The structured child reports expire with the run. Tool retention and delivery through a command logger remain open.
 * A command can start at `__main__.cod`. Discovery refuses that final path component in a dependency before opening either candidate. See CoD v0.8.8 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
-* An absent entry produces a missing-entry message, false and no revision. A logical path with two candidates fails locally before either competing body is needed. A confirmed hit that disappears supplies no target. An installed sibling requested through `./` stays in its package. [Leading parent segments](../examples/projects/README.md) after `./` can reach the package root. Bare `../`, ascent above the root and embedded dot segments are refused. A relative request in the distribution cannot cross the builtin boundary. A checked I/O error propagates, including probe or finish failure. A caller must not treat a partially filled output or earlier messages as success. See [acquisition and cleanup](../examples/files/README.md#delivery-and-cleanup).
+* An absent entry produces a missing-entry message, false and no revision. A logical path with two candidates fails locally before either competing body is needed. A confirmed hit that disappears supplies no target. An installed sibling requested through `./` stays in its package. [Leading parent segments](../workloads/projects/README.md) after `./` can reach the package root. Bare `../`, ascent above the root and embedded dot segments are refused. A relative request in the distribution cannot cross the builtin boundary. A checked I/O error propagates, including probe or finish failure. A caller must not treat a partially filled output or earlier messages as success. See [acquisition and cleanup](../workloads/files/README.md#delivery-and-cleanup).
 
 ## Trace a byte position
 
@@ -71,7 +71,7 @@ field uses its enclosing type binders. An operation or routine waits
 for its own binders. A native handle constructor requires zero inputs
 and skips this check.
 
-The input walk passes an [argument demand](../examples/projects/types/ArgumentScope.cod)
+The input walk passes an [argument demand](../workloads/projects/types/ArgumentScope.cod)
 only into that input's action tree. A nested action can use it. Neither a
 sibling nor a result name receives it. For a function-valued result field,
 only the output name waits for the binders. Defaults and delayed names
@@ -83,7 +83,7 @@ For example, [Spelling.matches](Spelling.cod) uses a displacement from
 two separate origins. Passing the span's first offset as a length fails.
 Supplying the wrong offset as an origin still type checks. Exercise a
 nonzero start with different bytes at zero to distinguish them.
-The [syntax observers](../examples/syntax/Written.cod) keep the conversion
+The [syntax observers](../workloads/syntax/Written.cod) keep the conversion
 to a String's native word index at the point of byte access.
 
 ## Change a list rule
@@ -95,18 +95,18 @@ lists still pass a closing Rune to
 consumed by [pcl](../bundled/pcl/README.md#read-a-separated-list). The
 production owns both delimiters, its draft and any missing node.
 
-* [`Reader.round`](../examples/projects/README.md#keep-a-lists-close-before-trivia) allows an empty list and returns the span from `(` through
+* [`Reader.round`](../workloads/projects/README.md#keep-a-lists-close-before-trivia) allows an empty list and returns the span from `(` through
   `)`, excluding following trivia. It reads callback parameters,
   positional exception arguments and positional or labeled
   constructor inputs. The [signatures entry](grammar/signatures/__modu__.cod)
   assembles the list draft and four readers from [Parameters.cod](grammar/signatures/Parameters.cod).
   Ordinary named routines read `parameter` and any
-  [definition-context](../examples/projects/README.md#group-a-default-in-the-declaring-world)
-  or [caller-context](../examples/projects/README.md#locate-a-return-in-a-caller-default)
+  [definition-context](../workloads/projects/README.md#group-a-default-in-the-declaring-world)
+  or [caller-context](../workloads/projects/README.md#locate-a-return-in-a-caller-default)
   default in one element callback. `default_target` admits a bare type or
-  [a readonly name with a written owner](../examples/projects/README.md#keep-the-owner-on-a-readonly-default).
+  [a readonly name with a written owner](../workloads/projects/README.md#keep-the-owner-on-a-readonly-default).
   An application and a function can both end at that owner, so check
-  their own sites before accepting a default. [An empty default](../examples/projects/README.md#keep-an-empty-default-in-the-signature)
+  their own sites before accepting a default. [An empty default](../workloads/projects/README.md#keep-an-empty-default-in-the-signature)
   leaves a `MissingDefault` at the closing brace or a caller's return
   separator. A written operator takes `MissingOperand` there.
   Knowhow operations and nested `here` inputs use `parameter_list`
@@ -115,7 +115,7 @@ production owns both delimiters, its draft and any missing node.
   A grouped constructor passes its current reader from `of` through
   the outer `}`. The body keeps its own close. In a type-oriented exit, `exit_inputs` waits for a written input
   before choosing positional or named style. A gap at a comma belongs
-  to either list. A [`here` formal](../examples/projects/README.md#read-the-supplier-contract)
+  to either list. A [`here` formal](../workloads/projects/README.md#read-the-supplier-contract)
   can retain an empty name at `(` and an empty result at a comma or close
   after a written arrow. For a required reference result it records
   the plain target in the result span and keeps the mode, optional
@@ -123,13 +123,13 @@ production owns both delimiters, its draft and any missing node.
   an empty span at `in`, a missing owner at the enclosing delimiter.
   Accessors and handle acquisition
   require exactly `()` and use `empty_parentheses`.
-* The [product field outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+* The [product field outline](../workloads/declarations/README.md#discover-requests-before-dependency-lookup)
   preserves `const` before the field independently of `const` before
   its named type. Both plain and `val` positions admit the latter.
   The type span excludes the qualifier. A reference or pointer still
   uses the target probe that accounts for a following owner.
   See CoD v0.8.9 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Storage.md#stored-fields).
-* [Stored region fields](../examples/projects/README.md#retain-a-borrowed-region-field)
+* [Stored region fields](../workloads/projects/README.md#retain-a-borrowed-region-field)
   retain the `region` marker, any fixed slot, the required target
   `const` and optional container. `Member.readonly` now holds the
   qualifier span for all field modes. A missing target qualifier leaves
@@ -155,47 +155,47 @@ production owns both delimiters, its draft and any missing node.
   boundary or a semicolon in place of a comma still stops the read.
   Linking a policy to a local product, checking
   field eligibility and conflicts and carrying it with a selected type
-  remain open. See [the assembly](../examples/projects/README.md#retain-a-borrowed-region-field).
-* Inside a [receiving list](../examples/projects/README.md#keep-each-result-list-in-source-order),
+  remain open. See [the assembly](../workloads/projects/README.md#retain-a-borrowed-region-field).
+* Inside a [receiving list](../workloads/projects/README.md#keep-each-result-list-in-source-order),
   `receipt` carries the positional or labeled style from the first
   written receiver. A missing item at a comma has an empty extent and
   name. It leaves the style unchanged. The written `_` is positional.
-  A `val` receiver can retain one plain type name. A [fresh reference](../examples/projects/README.md#read-the-installed-subpath-arms)
+  A `val` receiver can retain one plain type name. A [fresh reference](../workloads/projects/README.md#read-the-installed-subpath-arms)
   records `ref` as its mode and any leading `const` separately.
   Labeled reference declarations take `=` and value declarations take
   `<-`. An existing name has no mode and requires either marker.
-  In a standalone list, a [function holder](../examples/projects/README.md#receive-a-function-value)
+  In a standalone list, a [function holder](../workloads/projects/README.md#receive-a-function-value)
   keeps its written `func` mode and requires `=`. This does not extend
   case patterns or the plain type names in structural result fields.
-  A fresh [nullable pointer](../examples/projects/README.md#receive-a-nullable-root)
+  A fresh [nullable pointer](../workloads/projects/README.md#receive-a-nullable-root)
   uses the same standalone boundary and required `=`, with `ptr` on its
   own mode span. Typed pointer receivers and `const ptr` receivers
   remain outside this subset.
   A written `val` mode can retain an empty local name at a colon.
   The colon can also have an empty
-  [receiver type](../examples/projects/README.md#keep-each-result-list-in-source-order)
+  [receiver type](../workloads/projects/README.md#keep-each-result-list-in-source-order)
   at `<-`, a comma or the closing brace. Without the colon the type
   edge is absent.
   A receiver with a marker stays labeled when the source label is absent.
-  [Mixed lists](../examples/projects/README.md#keep-each-result-list-in-source-order)
+  [Mixed lists](../workloads/projects/README.md#keep-each-result-list-in-source-order)
   fail at each complete item that disagrees with the first written style.
   The reader retains the items and continues past the close.
   This recovery begins only after the reader has chosen a receiving list.
   In particular, a leading comma alone cannot distinguish a receipt from
   a full scope at the start of a block.
-  A [temporary reception](../examples/projects/README.md#recognize-a-temporary-reception)
+  A [temporary reception](../workloads/projects/README.md#recognize-a-temporary-reception)
   requires two opening braces, a flat candidate, both closing braces
   and the exact `:=` before the reader commits. Its optional outer span
   keeps that distinction for the checker.
 * Calls and ordinary parenthesized constructions share `supplied` for the
-  optional label. Both `supplied` and a call’s [default request](../examples/syntax/README.md#visit-the-operands-around-a-default-request)
+  optional label. Both `supplied` and a call’s [default request](../workloads/syntax/README.md#visit-the-operands-around-a-default-request)
   keep the written arrow and use `argument_label` for the name or
-  [an empty label at a comma or close](../examples/projects/README.md#keep-the-supplied-value-and-arrow).
+  [an empty label at a comma or close](../workloads/projects/README.md#keep-the-supplied-value-and-arrow).
   Where the list admits an inserted close, the same boundary can
   locate an empty label. A default request then ends at its arrow.
   The missing label and missing close each have their own finding.
   Named returns and region options use `delivery_arrow` and require the
-  label. Only the [named return](../examples/projects/README.md#keep-each-result-list-in-source-order)
+  label. Only the [named return](../workloads/projects/README.md#keep-each-result-list-in-source-order)
   can retain an empty label at a comma or closing brace. An initial
   arrow there has a missing value. A wholly absent item at a comma
   has neither marker nor label. Named return values and case guards
@@ -208,7 +208,7 @@ production owns both delimiters, its draft and any missing node.
   the delivery arrow after an incomplete operand.
   Only calls defer the finding. An ordinary constructor reports it before
   reading the label. At a comma, `constructor_value` reports a whole
-  [missing argument](../examples/projects/README.md#keep-the-missing-argument-in-its-slot).
+  [missing argument](../workloads/projects/README.md#keep-the-missing-argument-in-its-slot).
   Construction appends the gap without a label or a change of list role.
   The first written input on `make region`, an option and a
   positional exception input keep the stricter `CallItem` boundary.
@@ -218,7 +218,7 @@ production owns both delimiters, its draft and any missing node.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
   and a missing delimiter. At the current `}`, or `]` in a bracket element, `value_list`
-  can insert a missing `)` even [just after the opener](../examples/projects/README.md#locate-the-final-deferred-call).
+  can insert a missing `)` even [just after the opener](../workloads/projects/README.md#locate-the-final-deferred-call).
   Calls pass pcl's `AllowEmpty` through `Reader.through_close` to
   `separated`. At an enclosing delimiter this leaves the list empty.
   A leading comma still starts an argument gap. Value brackets and
@@ -235,11 +235,11 @@ production owns both delimiters, its draft and any missing node.
   default use the closing brace alone. Direct arms and defaults each
   admit a positional clause on their call. Ordinary call arguments
   and value brackets carry the enclosing expression's `host` through
-  [nested lists](../examples/projects/README.md#keep-a-transfer-after-a-missing-source).
+  [nested lists](../workloads/projects/README.md#keep-a-transfer-after-a-missing-source).
   `list_boundary` uses it at a semicolon or a quoted block close.
   At a shared destination or
   standalone `behave`, `positional_clause` uses it for the
-  [statement terminator](../examples/projects/README.md#keep-each-clause-on-its-call).
+  [statement terminator](../workloads/projects/README.md#keep-each-clause-on-its-call).
   The immediate edge still determines the nearer closer. After a prefix or infix the operand reader uses
   the same boundary as its ordinary call or value bracket list. Both
   the missing operand and missing delimiter can then end at that byte.
@@ -252,10 +252,10 @@ production owns both delimiters, its draft and any missing node.
   With `f(x,,y) => {}` the same comma gets just
   the callback binding diagnostic. A nested callback reads its block
   before control returns to the enclosing list.
-  Inside a [callback header](../examples/projects/README.md#locate-the-bindings-in-callback-headers)
+  Inside a [callback header](../workloads/projects/README.md#locate-the-bindings-in-callback-headers)
   a comma in place of a binding leaves an empty name there. The header
   still requires `=>` and a body. A non-name expression remains terminal.
-* [`Reader.squares`](../examples/projects/README.md#keep-a-lists-close-before-trivia)
+* [`Reader.squares`](../workloads/projects/README.md#keep-a-lists-close-before-trivia)
   reads the opening bracket and returns the span through the written
   `]` or up to the insertion site.
   The binder, type argument and call clause readers each borrow the
@@ -266,31 +266,31 @@ production owns both delimiters, its draft and any missing node.
   and [applied bounds](grammar/types/Applications.cod). A pack in an
   abstract type or array head fails on its written span through `...`,
   even when the current token is a later close. In a [routine declaration clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers) a
-  [missing binder](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
+  [missing binder](../workloads/projects/README.md#keep-routine-binders-after-empty-entries)
   at a comma or the immediate close of an empty clause keeps its
   position without using a slot. The clause still fails. This covers
   `RoutineClause` and `ModeRoutineClause`, including owned callables,
   receivers and free bracket families. A written `const owner` or a closed
   routine mode group can retain a missing name at a comma or close. The
-  prefix ends before any following trivia. In [free symbol clauses](../examples/projects/README.md#keep-owner-gaps-on-a-free-symbol)
+  prefix ends before any following trivia. In [free symbol clauses](../workloads/projects/README.md#keep-owner-gaps-on-a-free-symbol)
   both `owner` and `const owner` require a name. A comma in place of
   the whole binder keeps a separate gap. The counted owner lists
   on cap members and implementation patterns still stop at these
-  gaps. [Lexical record heads](../examples/projects/README.md#distinguish-view-types-and-owners)
+  gaps. [Lexical record heads](../workloads/projects/README.md#distinguish-view-types-and-owners)
   accept plain type parameters and owner roles. A bare `owner` can
-  therefore name a type parameter. A [missing entry at a comma](../examples/projects/README.md#keep-a-gap-in-a-view-head)
-  retains its position without a role. An [unnamed `const owner`](../examples/projects/types/UnnamedOwner.cod)
+  therefore name a type parameter. A [missing entry at a comma](../workloads/projects/README.md#keep-a-gap-in-a-view-head)
+  retains its position without a role. An [unnamed `const owner`](../workloads/projects/types/UnnamedOwner.cod)
   keeps its role and an empty name at the comma or close. An empty
   list still stops at `]`.
   In `type_arguments`, `name_argument`
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
-  At a [formal parameter](../examples/projects/types/FormalCloses.cod)
+  At a [formal parameter](../workloads/projects/types/FormalCloses.cod)
   `InParentheses` keeps the nested application rules and leaves a
   current `)` for the parameter list. Each missing `]` ends its own
   list at that byte. In `Box[)` the required first argument is also
   missing. In `Box[T,)` only the close is missing. The same rule
-  applies to a handler input or [annotation inside parentheses](../examples/projects/README.md#annotate-a-failed-batch).
+  applies to a handler input or [annotation inside parentheses](../workloads/projects/README.md#annotate-a-failed-batch).
   Other application sites and binder lists still require the written
   close. A committed call clause can insert its close at a statement
   end or before an enclosing right parenthesis.
@@ -325,7 +325,7 @@ production owns both delimiters, its draft and any missing node.
   [Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#range-and-slice-values).
   The current operand finding there reflects missing slice support.
   At a complete positional list, `positional_clause` also recognizes
-  [the control test](../examples/projects/README.md#keep-each-clause-on-its-call)
+  [the control test](../workloads/projects/README.md#keep-each-clause-on-its-call)
   as a single expression. The transfer decisions remain those of `Free`.
   `BracketInRound` carries it through nested bracket elements. A call
   in such an element can still leave a nearer `]` for its own caller.
@@ -339,7 +339,7 @@ production owns both delimiters, its draft and any missing node.
   At a statement boundary `g() where []` supplies no actual for a
   [call clause](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
   The possible indexed statement now reaches the missing-transfer check
-  at `where`. Its [diagnostic](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+  at `where`. Its [diagnostic](../workloads/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
   allows for both positional and labeled clauses. With `= h` or `<- h`
   it retains the call without a clause
   and a separate transfer to `where[]`. Selection of an applicable
@@ -350,11 +350,11 @@ production owns both delimiters, its draft and any missing node.
   the reader reports “enum member”. The same decision preserves the
   specific diagnostics for result fields, return items and selected
   members.
-* In a [structural result](../examples/projects/README.md#keep-each-result-list-in-source-order)
+* In a [structural result](../workloads/projects/README.md#keep-each-result-list-in-source-order)
   after `->` or `yields`, `result_field` retains a missing field at a
   comma. With a written colon, the label and type have distinct sites
   even when both are missing. An empty result list still stops at `}`.
-* A [missing field or enum member](../examples/projects/README.md#read-the-ascii-member-table)
+* A [missing field or enum member](../workloads/projects/README.md#read-the-ascii-member-table)
   has an empty name at the unexpected comma. After a doclet the
   insertion site can also be the close. The list reader still consumes
   the delimiter. A written `:` on an ordinary field or `=` on an enum
@@ -379,13 +379,13 @@ leaves the arrow for the signature. Under CoD v0.8.8
 `[R..., -> A]` has one final pack. A second comma or an input after
 the pack is refused at that token. Without a comma, the signature
 requires the arrow immediately. A longer operator such as `->+` fails
-that check. A [missing action result](../examples/projects/README.md#retain-a-nested-action-result-gap)
+that check. A [missing action result](../workloads/projects/README.md#retain-a-nested-action-result-gap)
 leaves an empty site on the closing bracket of its own signature.
-A [missing input](../examples/projects/README.md#locate-a-missing-action-input)
+A [missing input](../workloads/projects/README.md#locate-a-missing-action-input)
 leaves an empty plain type on the comma. After a written `in`, a
-[missing owner](../examples/projects/README.md#locate-a-missing-action-owner)
+[missing owner](../workloads/projects/README.md#locate-a-missing-action-owner)
 leaves its caller's delimiter or operation quantifier in place. A
-[missing summary term](../examples/projects/README.md#keep-the-action-owner-before-an-operation-binder)
+[missing summary term](../workloads/projects/README.md#keep-the-action-owner-before-an-operation-binder)
 before that same `in` retains a separate site at the introducer.
 Missing arrows and missing `in` still stop the rule.
 
@@ -413,7 +413,7 @@ supply a kind and span to the same operation for a default request
 or an empty syntax site. They still decide when to report a gap.
 [The seed](../Seed/Read.lean) recognizes the dot
 boundaries in its trusted subset and refuses decimal fractions and
-exponents at the numeral. See the [grouping examples](../examples/syntax/README.md#group-after-reading-the-declarations).
+exponents at the numeral. See the [grouping examples](../workloads/syntax/README.md#group-after-reading-the-declarations).
 
 ## Choose a member list
 
@@ -428,7 +428,7 @@ Requests allow member aliases. A standalone mark and a default entry
 disable them. The default entry’s
 enclosing group can be empty, but a written member list needs a
 first member. Only a complete outer close supplies the group end and
-allows publication. See the [failed request](../examples/worlds/README.md) with `X, ..`.
+allows publication. See the [failed request](../workloads/worlds/README.md) with `X, ..`.
 
 [Families](Families.cod) reads one name at a site supplied by the grammar.
 A free family can select `( <- )` and keeps just `<-`. A call method's
@@ -471,7 +471,7 @@ a type label and a missing exit result expects the token `⊥`.
 Both leave the member end at the arrow and the empty result at the
 delimiter, even across a comment.
 
-[The project observer](../examples/projects/Reading.cod) uses the
+[The project observer](../workloads/projects/Reading.cod) uses the
 same reader for insertion, retention and whole-token lists. The public
 compiler entry is unchanged.
 
@@ -524,7 +524,7 @@ and `target_follows`. Their defining path moved from `Parser.cod` to
 `grammar/heads/Heads.cod` within the compiler project. The receiver
 probe needs the follower after a symbolic name. A constructor can
 accept a following `(` as well as `[`. A symbolic type needs `[`.
-An [explicit receiver](../examples/projects/README.md#two-operators-return-one-mapped-receiver)
+An [explicit receiver](../workloads/projects/README.md#two-operators-return-one-mapped-receiver)
 can start with that spelling after the opening parenthesis or `const`.
 The module and alias probes continue at the opening bracket.
 The same bracket keeps a following explicit receiver separate from
@@ -534,11 +534,11 @@ products participate in the receiver check.
 For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
 the same site decision selects both the probe and the committed
-application reader. Formals, [typed catches](../examples/projects/README.md#locate-a-typed-catch),
+application reader. Formals, [typed catches](../workloads/projects/README.md#locate-a-typed-catch),
 case arms, both receiver sites,
-[local exception targets](../examples/projects/README.md#receive-an-exception-holder),
-[function variable results](../examples/projects/README.md#keep-the-result-on-a-function-variable)
-and [direct routine results](../examples/projects/types/ReceiverApplications.cod)
+[local exception targets](../workloads/projects/README.md#receive-an-exception-holder),
+[function variable results](../workloads/projects/README.md#keep-the-result-on-a-function-variable)
+and [direct routine results](../workloads/projects/types/ReceiverApplications.cod)
 use the nested form. In a result the leading mode and the `const`
 probe must both recognize that same application. A following `in O`
 distinguishes a forbidden family such as `forall[Box[T]]` from
@@ -558,7 +558,7 @@ the same reader through an application or function type. A short receiver leaves
 take a symbolic owner. At a missing owner in either position the type
 ends at the written `in` and the insertion follows any trivia.
 The qualifier probe and the committed reader share `borrow_owner_boundary`.
-A [free borrow](../examples/projects/README.md#reject-two-empty-owner-names)
+A [free borrow](../workloads/projects/README.md#reject-two-empty-owner-names)
 can end at a semicolon, a direct member at a comma or closing brace.
 Both can have a quantifier with `[`. After `export ptr`, a complete binder
 introducer immediately after `in` distinguishes the pointer even if the
@@ -625,7 +625,7 @@ end of input leaves the earlier requests intact.
 [Parser](Parser.cod) selects `read_request`, `defaults` and `export_name`
 through [grammar](grammar/__modu__.cod). For a possible selector or
 alias named `throw` before `make exception T`, a synchronous supplier
-checks for a [continuation on the completed factory](../examples/projects/README.md#throw-a-factory-result).
+checks for a [continuation on the completed factory](../workloads/projects/README.md#throw-a-factory-result).
 It runs the same factory rule with `during_input` on a private session,
 draft and lexeme. The possible separate statement uses the destination
 edge. A positional cause can take a call but leaves a transfer marker
@@ -646,13 +646,13 @@ the named list. A quiet miss can.
 
 In `using "./Base.cod" { E { ..; }, }`, the semicolon interrupts the
 member list. The comma after its close belongs to the enclosing group.
-[Recovery](../examples/worlds/README.md#recover-a-selection-before-formation)
+[Recovery](../workloads/worlds/README.md#recover-a-selection-before-formation)
 continues through that group, preserving the next declaration or request.
 At a member comma, `data as selected` can still be an alias and
 `func as() -> void {}` starts a declaration. Inside a discarded outer
 group, a comma and an ordinary head such as `F as G {` establish another
 member boundary. At the same outer comma, recovery can recognize a
-[declaration named `as`](../examples/projects/types/Interrupted.cod)
+[declaration named `as`](../workloads/projects/types/Interrupted.cod)
 from a type suffix, first formal or empty parentheses and result arrow.
 A separator alone can still finish a damaged alias. An unrelated brace after an operator or a symbol stays
 opaque. See [the recovery rule](../design/GrammarRules.md#recover-once-and-publish-once).
@@ -663,16 +663,16 @@ In `using "cod/operators/Vocabulary.cod" Eq { (==) }`, find a public
 family under the written spelling. Require a published slot of the same
 kind and family on the offered head. Compare the defining keys. A public
 alias can differ from the slot's original name. Two published slots on
-one head can have the [same public spelling](../examples/worlds/README.md#select-distinct-aliases-for-two-operations).
+one head can have the [same public spelling](../workloads/worlds/README.md#select-distinct-aliases-for-two-operations).
 Check every eligible match for a single family before binding or marking
-that spelling as a default. Requiring both entries distinguishes a [qualified call through Gate](../examples/worlds/README.md#publish-one-operation-through-a-head)
+that spelling as a default. Requiring both entries distinguishes a [qualified call through Gate](../workloads/worlds/README.md#publish-one-operation-through-a-head)
 from a request for a short name. A free homonym or a different local
 selection cannot supply the missing public entry.
 
 `using`, `import`, `export import` and [`export from`](#publish-a-selection-without-importing-it)
 accept explicit operation names and parenthesized operators in a group.
 Each operation can take its own
-[alias](../examples/projects/README.md#select-a-knowhow-operation-for-grouping).
+[alias](../workloads/projects/README.md#select-a-knowhow-operation-for-grouping).
 The reader retains the original name and, if written, the `as` marker
 and alias. Resolve the source operation before applying the alias.
 The verb determines whether to bind the spelling and grant extension.
@@ -699,7 +699,7 @@ outgoing copy. The group marks the public head and the matching
 operation spelling in that copy. With `H::m` and `J::m` both public,
 `default { H { m } }` picks the former. A flat `m` remains ambiguous.
 A façade can publish one operation as both `mass` and `weight`.
-[`default { H { mass } }`](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
+[`default { H { mass } }`](../workloads/worlds/README.md#select-distinct-aliases-for-two-operations)
 adds only H and `mass` to the defaults. `default { H {..} }` marks
 both public spellings alongside H. It can also mark two distinct
 families under the same spelling. The marks create no local bindings.
@@ -708,25 +708,25 @@ and reports any resulting conflict at the path.
 For [cap members](#call-a-stateless-rule), the default group marks
 the selected public head and records its chosen symbols on that
 spelling only.
-See [the equality caller](../examples/projects/README.md#share-the-existing-equality-family)
+See [the equality caller](../workloads/projects/README.md#share-the-existing-equality-family)
 and CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
-[Free symbol defaults](../examples/projects/README.md#select-the-writer-hooks-by-default)
+[Free symbol defaults](../workloads/projects/README.md#select-the-writer-hooks-by-default)
 use `var @name` or `proc @name` on an existing public spelling. A
 successful kind check marks that spelling on the outgoing table.
-On a [variable or procedure symbol declaration](../examples/projects/writers/DefaultHooks.cod),
+On a [variable or procedure symbol declaration](../workloads/projects/writers/DefaultHooks.cod),
 `default export` marks the newly defined symbol. Both procedure
 spellings retain the prefix, the two keywords and any written colon.
 Repeating the mark in a group selects the entry once. A bare symbol
 or an alias in a default group, member lists on symbols and the
 combined prefix on a free `here` symbol remain outside this subset.
 
-[An ordinary named function or procedure](../examples/projects/README.md#select-a-free-family-by-default)
+[An ordinary named function or procedure](../workloads/projects/README.md#select-a-free-family-by-default)
 can mark its whole family with `default export`. The reader checks
 the name and opening parenthesis, leaving the parameters to the
 ordinary list reader. `Routine.default_family` records the prefix
 on those definitions, lexical procedure methods and free operator
-definitions such as [composition](../examples/projects/README.md#composition-by-function-or-procedure).
+definitions such as [composition](../workloads/projects/README.md#composition-by-function-or-procedure).
 An admitted overload can mark a local or imported operator family.
 An indexed family can acquire the mark on its first or a later overload
 without a fixity. The prefix supplies no rank or extension permission.
@@ -734,10 +734,10 @@ The [transfer family](../bundled/os/path/PathComponents.cod) can also
 take the prefix and keeps the fixed transfer rank. A transfer body
 joins an imported family under the same grant check as an indexed
 overload. Only the first body without a received family starts a new
-one. [PathText](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+one. [PathText](../workloads/projects/README.md#read-a-path-component-and-its-rejection)
 exercises the two paths to the resulting publication.
 
-The [same adapter](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+The [same adapter](../workloads/projects/README.md#read-a-path-component-and-its-rejection)
 renames `(<-)` to `(<+>)` directly and through a re-export. Only an
 admitted transfer family gives its alias right grouping at rank 100.
 As a standalone statement the grouped binary keeps its operation
@@ -745,7 +745,7 @@ and both operands. This reader admits that form when the root is a
 selected transfer. Its general restriction on other binary statements
 is a coverage limit.
 
-For [RelayPoint](../examples/projects/README.md#return-a-transferred-point),
+For [RelayPoint](../workloads/projects/README.md#return-a-transferred-point),
 the destination chain keeps the provisional statement at the written
 `<-`. Its source is available before that chain groups. After reducing
 tighter operands, a pending right tie at 100 takes the written transfer
@@ -753,7 +753,7 @@ on its right. The selected root authorizes the resulting binary
 statement. An ordinary destination keeps the separate marker and
 source. There is no additional source scan.
 
-[Unfinished.cod](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+[Unfinished.cod](../workloads/projects/README.md#read-a-path-component-and-its-rejection)
 keeps a zero-width operand before the semicolon in `out <+> ;`,
 then a call and a later initializer gap. The incomplete chain still
 needs operator lookup and grouping. Only the check for a completed
@@ -766,7 +766,7 @@ The reader reports the unsupported prefix there at `default`.
 
 On named `data` definitions the prefix marks the product or sum.
 A sum's constructor selections still need their own marks. A valid
-[narrower definition](../examples/projects/README.md#keep-the-element-modes-of-pure)
+[narrower definition](../workloads/projects/README.md#keep-the-element-modes-of-pure)
 can mark its local family. A repeated or invalid alternative leaves
 the earlier marks intact. A bodyless `data D <: A;` contributes to
 an existing type. The reader diagnoses the combined prefix there
@@ -775,15 +775,15 @@ any same-spelled operator. Only the operator can supply infix grouping.
 Selection of the symbolic type across files remains open.
 
 On an abstract type or a brand, `default export type` marks the
-declared type. On a [transparent synonym](../examples/projects/types/Positions.cod)
+declared type. On a [transparent synonym](../workloads/projects/types/Positions.cod)
 it marks the new spelling after its target resolves and the merge
 succeeds. Other spellings of that type keep their own marks.
 The same rule covers an existing single-parameter product application
 with one plain named product argument.
 
-[`default export view Cursor`](../examples/projects/README.md#distinguish-view-types-and-owners)
+[`default export view Cursor`](../workloads/projects/README.md#distinguish-view-types-and-owners)
 marks the published type. The reader keeps the combined prefix span
-as it does on an enum. A [definition doclet](../examples/projects/README.md#locate-a-type-doclet)
+as it does on an enum. A [definition doclet](../workloads/projects/README.md#locate-a-type-doclet)
 ends before that prefix.
 After a path, `using "./N.cod" default export view V {}` still selects
 the name `default` and publishes V without defaulting it. To omit the
@@ -791,14 +791,14 @@ selector before the combined prefix, write `using "./N.cod"; default export view
 A closed group also ends an explicit selection. The same boundary
 applies before an owned callable, a symbol declaration, a named
 routine and named `data` and `type` definitions. It also applies to
-[a named array, region schema or handle type](../examples/projects/types/SourceIndex.cod).
+[a named array, region schema or handle type](../workloads/projects/types/SourceIndex.cod).
 Selecting a handle type leaves its native constructor local to the
 defining source. The reader decides where the prefix starts from the
 written tokens alone. See [Default and complete public selections](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ModuleWorlds.md#default-and-complete-public-selections).
 
 The [list reader](../bundled/pcl/Parsing.cod) leaves the close to its
 caller. The parser requires `}` before linking a default group. An
-[unfinished group](../examples/projects/README.md#distinguish-view-types-and-owners) leaves
+[unfinished group](../workloads/projects/README.md#distinguish-view-types-and-owners) leaves
 earlier complete groups intact and prevents publication.
 
 Revision validates the groups before finishing diagnostics. Discovery
@@ -816,13 +816,13 @@ Under [CoD v0.8.6 Source § Owned callable declarations](https://github.com/e-wr
 nominal type. The [reader](Parser.cod) looks through the opening parenthesis
 before deciding whether a request ends or `export` marks an existing name.
 Both forms retain the keyword. Only the procedure has a prefix holding
-the cap name and `::`. The [source fixture](../examples/projects/README.md#read-the-compilers-parser)
+the cap name and `::`. The [source fixture](../workloads/projects/README.md#read-the-compilers-parser)
 also checks a renamed cap. [Formation](Formation.cod) resolves a written cap
 after selections and preserves the defining keys through publication.
 Neither form adds a free overload.
 
 An initial doclet belongs to the module only after the reader closes
-the initial `default { ... }` group. In [Punctuation.cod](../examples/projects/writers/Punctuation.cod)
+the initial `default { ... }` group. In [Punctuation.cod](../workloads/projects/writers/Punctuation.cod)
 the first `default` names a cap. The doclet belongs to the following
 owned callable under CoD v0.8.8 [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#module-and-definition-doclets).
 
@@ -838,7 +838,7 @@ procedure used here, [the seed](../Seed/Supply.lean) checks transitive
 body requirements against the declared cap. At a call it requires the
 full ceiling, including private and unused symbols.
 
-[Paths](../examples/rules/Paths.cod) calls the exported [inside_quotes](../examples/rules/Inside.cod)
+[Paths](../workloads/rules/Paths.cod) calls the exported [inside_quotes](../workloads/rules/Inside.cod)
 directly on a checked span. The seed admits a plain `functor` with zero
 or one supported bits input, one bits result and no generic or owner
 parameters. It uses the declaration's defining link and ordinary function
@@ -854,27 +854,27 @@ to either owned declaration. An ordinary function can still be named
 `export func` publish a name spelled `func`. Other following declarations
 can still be ambiguous to the seed. Keep an explicit selection of
 `Read` in seed callers. The production reader accepts `default { Read }`
-and the [combined prefix](../examples/projects/README.md#select-an-owned-callable-by-default)
+and the [combined prefix](../workloads/projects/README.md#select-an-owned-callable-by-default)
 on either [owned callable](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#owned-callable-declarations).
 The mark selects one nominal type. A procedure still requires resolution
 of its defining cap. Selecting the type gives no separate cap binding
 or free family.
 
 In `action head in G = (using_ <|> import_) >>= module_name`, the parser
-keeps the placement on the statement. In [Fields](../examples/rules/Fields.cod)
+keeps the placement on the statement. In [Fields](../workloads/rules/Fields.cod)
 the bare `off` gets a [read-only singleton](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Storage.md#read-only-singleton-results)
 in the same owner as `on`. For these action bindings the seed resolves
 one owner from the written placement and any configured operands before
 preparing operands in source order. It accepts bare nonthrowing,
 nongeneric rules with zero or one scalar input, returning a scalar or
-a [bits product](../examples/rules/README.md#translation-boundary).
+a [bits product](../workloads/rules/README.md#translation-boundary).
 Here a scalar can be `bool`, `UInt64` or a [numeric brand](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands)
-backed by `UInt64`. [Frame](../examples/actions/Frame.cod) binds the
+backed by `UInt64`. [Frame](../workloads/actions/Frame.cod) binds the
 current `settings.limit` to `frame_length` during preparation. The seed retains the defining
 `ByteLength` link in the saved field and in both stored action signatures. Giving
 the body a raw word or another module's distinct brand of the same
 name fails before C emission. Only delivery uses the shared word carrier.
-[Requests](../examples/rules/Requests.cod)
+[Requests](../workloads/rules/Requests.cod)
 passes the verb's Boolean to the named continuation. Its stored action
 returns both the grant and the quoted identifier's byte span. Other input
 shapes, explicit singleton construction and general placement inference
@@ -889,9 +889,9 @@ An incomplete body cannot return a declaration to link. A closed body
 can retain gaps and their findings. Parser attaches the doclet and
 publishes the returned node once.
 
-[TextParser](../examples/projects/README.md#combine-parsing-and-tracing)
+[TextParser](../workloads/projects/README.md#combine-parsing-and-tracing)
 extends two caps. The reader retains `extends` and every parent name
-in order. A [missing parent](../examples/projects/writers/CapParents.cod)
+in order. A [missing parent](../workloads/projects/writers/CapParents.cod)
 leaves an empty name at the comma and supplies no edge. Formation
 resolves the written names after selection. Two aliases
 of one direct parent conflict at the second name. Distinct parents
@@ -919,7 +919,7 @@ and [Inheriting knowhow implementations through caps](https://github.com/e-wrks/
 The seed's [inherited parser operations](../bundled/pcl/Inventory.md#inherit-parser-operations)
 remain limited to a single chain. Production evidence selection remains open.
 
-[Monitor](../examples/projects/README.md#include-a-qualified-symbol-in-a-cap)
+[Monitor](../workloads/projects/README.md#include-a-qualified-symbol-in-a-cap)
 includes individual symbols with `using C::@s`. Each retains its
 declaring key, contract and visibility. Formation collects full
 ancestor layers first and combines subsets from the remaining keys
@@ -932,7 +932,7 @@ Each formed requirement has one [completed contract](../design/LeanSeed.md#repre
 Inclusions in the same world share it on distinct list entries.
 [Formation](Formation.cod) copies the active alternative and its
 references into the receiving world. A zero-input exit has its own
-alternative. A [function with no inputs](../examples/projects/README.md#select-a-function-variable-through-a-cap)
+alternative. A [function with no inputs](../workloads/projects/README.md#select-a-function-variable-through-a-cap)
 still carries its output type. The syntax tree keeps partial members
 and their sites even when no requirement can be formed.
 
@@ -942,7 +942,7 @@ needs to name a cap. The gap adds no requirement or dependency on
 another inclusion.
 
 A free inclusion retains a plain `val symbol @requestId:T;` or
-`symbol @level:Signal;`. [Level](../examples/projects/README.md#include-a-qualified-symbol-in-a-cap)
+`symbol @level:Signal;`. [Level](../workloads/projects/README.md#include-a-qualified-symbol-in-a-cap)
 keeps the latter spelling and its selected enum alias.
 Formation records successful declarations, completes their contracts
 after standalone publication marks, then resolves free inclusions
@@ -951,22 +951,22 @@ travel with the written type name. A selection through a cap can
 therefore merge with the free variable itself. Resolving the type and
 checking bits eligibility remain open.
 
-[Counting](../examples/projects/README.md#include-a-free-exit-in-a-cap)
+[Counting](../workloads/projects/README.md#include-a-free-exit-in-a-cap)
 also includes a free `here` symbol with written `() -> ⊥`. The reader
-retains both declaration spellings. [Early](../examples/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
+retains both declaration spellings. [Early](../workloads/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
 includes an exit with plain named inputs. The ordered labels and type
 spellings travel with the symbol kind and original key. Selecting the
 exit yields the same identity as `symbol from`. The written bottom site
 stays in the original tree. Richer signatures and installation
 remain outside this subset.
 
-A free view such as [`@ctx`](../examples/projects/README.md#keep-the-borrowed-input-private)
+A free view such as [`@ctx`](../workloads/projects/README.md#keep-the-borrowed-input-private)
 can supply a local lexical record with owner parameters alone.
 Direct and included views share the same argument-to-binder map
 and per-binder restrictions. A missing or duplicate binder prevents
 a free contract even when every actual names a different intact binder.
 The free declaration can still be read independently. An inclusion
-requires the contract. [Writing](../examples/projects/writers/Line.cod)
+requires the contract. [Writing](../workloads/projects/writers/Line.cod)
 keeps the record's own `const` independently of the restrictions on
 each owner, including across a short alias. Imported record heads
 and checking access and allocation authority remain outside this step.
@@ -978,7 +978,7 @@ completed sets. A free name already renamed at inclusion, other symbol
 forms and richer targets remain outside this subset. See CoD v0.8.8
 [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders).
 
-In a file `using` or `import`, [`Parsing as P { @reject }`](../examples/projects/README.md#keep-the-current-parse-session-private)
+In a file `using` or `import`, [`Parsing as P { @reject }`](../workloads/projects/README.md#keep-the-current-parse-session-private)
 selects a cap and a public symbol. Each `SymbolMember` retains the
 whole `@name`. Formation searches the offering cap's public layers.
 A private homonym stays in the ceiling and cannot hide an inherited
@@ -997,20 +997,20 @@ the other names remain available. The two dots locate a conflict,
 even for a longer member name. A [module wildcard](#select-a-complete-public-table)
 selects the cap without binding its members.
 
-For [`@reject as @stop`](../examples/projects/README.md#keep-the-current-parse-session-private)
+For [`@reject as @stop`](../workloads/projects/README.md#keep-the-current-parse-session-private)
 resolve the published member at `@reject` before applying the alias.
 `MemberAlias` locates `as` and `@stop` separately. A receiving collision
 points at `@stop` and identifies the declaring caps. Two local spellings
 can have different selection verbs. The cap still uses the original
 name for qualification.
 
-[`default export cap Retry`](../examples/projects/writers/Retry.cod)
+[`default export cap Retry`](../workloads/projects/writers/Retry.cod)
 marks the cap alone, as does the combined prefix on a short cap
 declaration. The cap retains its own and inherited requirements.
 Short names for members still need separate selections or marks.
 See CoD v0.8.8 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
-In [`default { P { @reject }, Q, R {..} }`](../examples/projects/writers/DefaultParsing.cod),
+In [`default { P { @reject }, Q, R {..} }`](../workloads/projects/writers/DefaultParsing.cod),
 P, Q and R publish the same cap. P and R carry the member mark.
 Named selections and `{..}` share the public layer lookup. Repeated
 marks coalesce by declaring key and original symbol name. Copying a
@@ -1018,23 +1018,23 @@ cap clears these marks. An omitted `using` or `import` takes them from
 the offering table and binds each symbol to its receiving contract.
 After a head merges, record each symbol attempted in this request.
 Even a failed short binding counts, so two paths to the same symbol
-give [one conflict](../examples/projects/writers/DefaultConflict.cod).
-An [omitted `export import`](../examples/projects/writers/PublishDefaults.cod)
-publishes the expanded selection. A [cap wildcard](../examples/projects/writers/PublishAll.cod)
+give [one conflict](../workloads/projects/writers/DefaultConflict.cod).
+An [omitted `export import`](../workloads/projects/writers/PublishDefaults.cod)
+publishes the expanded selection. A [cap wildcard](../workloads/projects/writers/PublishAll.cod)
 publishes that cap and all its public symbols. A module wildcard
-on [the original provider](../examples/projects/writers/Choices.cod) selects
+on [the original provider](../workloads/projects/writers/Choices.cod) selects
 both caps without exposing either nested symbol as a short name.
 
-[An explicit `export import`](../examples/projects/writers/Short.cod)
+[An explicit `export import`](../workloads/projects/writers/Short.cod)
 can publish a named cap member under its own spelling or an alias.
 A repeated path to the same symbol preserves both publication and
 extension permission. The short entry carries the declaring key and
 a copy of its requirement. That copy needs neither the cap nor a link
-to the next member. A [client selecting only the symbol](../examples/projects/writers/ShortOnly.cod)
+to the next member. A [client selecting only the symbol](../workloads/projects/writers/ShortOnly.cod)
 can use `symbol from` for any admitted contract. A view, a
-[`val` with a plain type name](../examples/projects/README.md#follow-a-value-symbol-through-a-derived-cap),
-a [direct borrowed target](../examples/projects/README.md#declare-a-borrowed-target-on-a-cap)
-and a [direct function value](../examples/projects/README.md#select-a-function-value-declared-on-a-cap)
+[`val` with a plain type name](../workloads/projects/README.md#follow-a-value-symbol-through-a-derived-cap),
+a [direct borrowed target](../workloads/projects/README.md#declare-a-borrowed-target-on-a-cap)
+and a [direct function value](../workloads/projects/README.md#select-a-function-value-declared-on-a-cap)
 also accept `var`. A `here` symbol accepts neither `var` nor `proc`.
 For `val`, the type spelling travels with the declaring package, file
 and cap. It still needs type resolution and a storage category check.
@@ -1047,44 +1047,44 @@ A short alias retains the declaring cap and the contract of a
 complete member. A missing type, a
 richer target or an unsupported owner leaves no requirement.
 
-A [free reference or pointer](../examples/projects/README.md#include-a-borrowed-target-in-a-cap)
+A [free reference or pointer](../workloads/projects/README.md#include-a-borrowed-target-in-a-cap)
 can supply a cap with a borrowed target. This path requires a plain
 type name and one matching lexical owner binder. The original variable
 key, target spelling, nullability, target access and owner restriction
 survive selection. Applied targets, function signatures and
 `in @arena` still lack a borrowed contract for inclusion.
 
-A [lone comma](../examples/projects/README.md#keep-a-missing-function-input-at-the-comma)
+A [lone comma](../workloads/projects/README.md#keep-a-missing-function-input-at-the-comma)
 inside a function type retains an empty input site at the comma.
 A missing input or output prevents a function contract for a direct
 member or a free symbol. Both function-valued
-[free declaration forms](../examples/projects/README.md#keep-the-function-result-gap-at-the-terminator)
+[free declaration forms](../workloads/projects/README.md#keep-the-function-result-gap-at-the-terminator)
 can retain a missing output at the semicolon. A function type in a
-[formal parameter](../examples/projects/README.md#keep-the-function-result-gap-in-a-parameter-list)
+[formal parameter](../workloads/projects/README.md#keep-the-function-result-gap-in-a-parameter-list)
 uses its enclosing comma or closing parenthesis instead. A
-[written owner suffix](../examples/projects/README.md#keep-the-owner-after-a-missing-function-result)
+[written owner suffix](../workloads/projects/README.md#keep-the-owner-after-a-missing-function-result)
 can locate the missing output in a field, formal or
-[functor-valued symbol](../examples/projects/README.md#keep-the-receiver-after-a-missing-functor-result).
+[functor-valued symbol](../workloads/projects/README.md#keep-the-receiver-after-a-missing-functor-result).
 
 A field or formal can also retain a missing output at a
-[written throwing summary](../examples/projects/README.md#keep-the-summary-after-a-missing-function-result)
+[written throwing summary](../workloads/projects/README.md#keep-the-summary-after-a-missing-function-result)
 that starts with an unambiguous term.
 
 In a data field holding a function or a lexical record component
 marked `ref` or `ptr`, an `in` followed by the comma or close keeps
-an [empty owner name](../examples/projects/README.md#retain-a-missing-field-owner).
-On a [formal input](../examples/projects/README.md#keep-an-incomplete-owner-on-a-parameter)
+an [empty owner name](../workloads/projects/README.md#retain-a-missing-field-owner).
+On a [formal input](../workloads/projects/README.md#keep-an-incomplete-owner-on-a-parameter)
 the empty owner also determines the end of the written type use.
 
-On a [direct cap borrow](../examples/projects/README.md#keep-an-incomplete-owner-on-a-cap-member)
+On a [direct cap borrow](../workloads/projects/README.md#keep-an-incomplete-owner-on-a-cap-member)
 the missing owner can also precede a written binder list. The type
 ends at `in` and the empty owner points at the next token.
 
-On a [receiver-bound function symbol](../examples/projects/README.md#keep-an-incomplete-receiver),
+On a [receiver-bound function symbol](../workloads/projects/README.md#keep-an-incomplete-receiver),
 a written `in` keeps the receiver site even if its name is absent.
 Such a declaration cannot supply a receiverless function contract.
 
-When a [routine returns a function](../examples/projects/README.md#read-past-a-missing-output-on-a-returned-function),
+When a [routine returns a function](../workloads/projects/README.md#read-past-a-missing-output-on-a-returned-function),
 its inner output can be empty at the body opener or at a quantifier
 followed by `[`. The formal and result still see the written binders.
 
@@ -1092,23 +1092,23 @@ A direct `func` member keeps the keyword and a zero- or one-input
 signature with a plain output name. A gap after the arrow prevents
 a requirement. Importing the member still gives a variable.
 
-A [function variable](../examples/projects/README.md#select-a-function-variable-through-a-cap)
+A [function variable](../workloads/projects/README.md#select-a-function-variable-through-a-cap)
 can supply a cap with a zero- or one-input function value. Its
 optional input and written output names travel with the original
 variable key. Both declaration orders support this path. A bare
 type named `func` follows the plain value path. An application
 `func[T]` cannot yet supply this inclusion.
 
-A [functor variable](../examples/projects/README.md#keep-the-receiver-owner-on-a-functor-valued-variable)
+A [functor variable](../workloads/projects/README.md#keep-the-receiver-owner-on-a-functor-valued-variable)
 with `in O` needs one matching written owner binder for inclusion.
 The receiver role retains its name and whether it was declared
 `const owner`. Missing, mismatched or additional binders leave the
 declaration without a usable contract. Type resolution, actual
 receiver ownership and installation remain separate.
 
-A [free procedure](../examples/projects/README.md#include-a-free-procedure-in-a-cap)
+A [free procedure](../workloads/projects/README.md#include-a-free-procedure-in-a-cap)
 can supply a cap inclusion with `()` or plain named inputs and one
-written result name. A [missing procedure result](../examples/projects/README.md#keep-a-missing-procedure-result-at-the-terminator)
+written result name. A [missing procedure result](../workloads/projects/README.md#keep-a-missing-procedure-result-at-the-terminator)
 after the arrow retains a type gap at the semicolon and withholds
 the contract. A short selection retains the original free
 family and the result spelling, including `void`. An incomplete input,
@@ -1116,15 +1116,15 @@ a mode, a richer type, a bottom result or an additional contract
 clause prevents this inclusion. Other declarations still have their
 ordinary syntax and identity.
 
-[A direct cap exit](../examples/projects/README.md#select-an-exit-with-a-site)
+[A direct cap exit](../workloads/projects/README.md#select-an-exit-with-a-site)
 has an empty or plain named input list followed by `-> ⊥`. Its
 parentheses have their own span, as do those on an ordinary `here`
 formal. Only the cap reader restricts these inputs to plain names.
 A missing input, label, type or bottom result leaves the declaration
 in the tree without reserving the member name.
 
-[A direct cap procedure](../examples/projects/README.md#extend-a-procedure-selected-from-a-cap)
-has a written input list and an optional [arrow and result name](../examples/projects/README.md#keep-the-written-result-of-a-cap-procedure).
+[A direct cap procedure](../workloads/projects/README.md#extend-a-procedure-selected-from-a-cap)
+has a written input list and an optional [arrow and result name](../workloads/projects/README.md#keep-the-written-result-of-a-cap-procedure).
 A missing name after a written arrow prevents a requirement.
 For a procedure without an arrow the selected contract retains no result name.
 A selected short name retains the declaring cap and the ordered
@@ -1143,7 +1143,7 @@ stop at its ordinary syntax error. See CoD v0.8.8
 Richer contracts, result semantics and matching remain open.
 
 The selector verb is retained separately from symbol access checks.
-A [standalone `export var`](../examples/projects/writers/SelectedLine.cod)
+A [standalone `export var`](../workloads/projects/writers/SelectedLine.cod)
 can publish a selected variable under a local alias without publishing
 the cap. The mark preserves that spelling's existing permissions.
 A procedure mark on a variable fails. Neither mark publishes a `here`
@@ -1153,9 +1153,9 @@ symbol. Installation and invocation checking remain open. See CoD v0.8.8
 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols).
 
-[Pointer symbols](../examples/projects/README.md#read-a-nullable-limit)
+[Pointer symbols](../workloads/projects/README.md#read-a-nullable-limit)
 retain the explicit `ptr` mode, target access, owner name and binder.
-[Free view symbols](../examples/projects/README.md#borrow-the-string-cursor)
+[Free view symbols](../workloads/projects/README.md#borrow-the-string-cursor)
 retain `view`, record access, the ordered owner arguments and their
 separate binders. The receiving table records a variable and its key.
 
@@ -1165,7 +1165,7 @@ looks past `symbol @name:` for an optional `const` and a plain name.
 A pointer with a lexical owner then needs `in O` and a view needs
 a nonempty flat list of names in brackets with an optional trailing comma. A following
 `∀ [` or `forall [` commits to the prefix before reading the binders.
-A [region symbol](../examples/projects/README.md#read-the-region-symbol-on-a-borrowed-target)
+A [region symbol](../workloads/projects/README.md#read-the-region-symbol-on-a-borrowed-target)
 after `in` also identifies a pointer declaration on its own.
 Otherwise the split stays at the standalone mark. A singleton selector
 or alias named `ptr` or `view` before `symbol` also keeps its role.
@@ -1178,29 +1178,29 @@ installation and checking access and owner relationships remain open.
 A lexical record with type positions or gaps carries the same kind
 of slot table as a product. Formation uses the table for receivers and
 implementation patterns. Cap view contracts currently represent only
-owner arguments, so [a type position](../examples/projects/types/CursorCap.cod)
+owner arguments, so [a type position](../workloads/projects/types/CursorCap.cod)
 prevents formation even when every written argument names a bound owner.
 A gap or an unnamed owner also prevents building a cap contract.
 Formation still checks known owner positions without inferring arity
 from the damaged list.
 
-[Free `here` symbols](../examples/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
+[Free `here` symbols](../workloads/projects/README.md#distinguish-a-free-exit-from-a-cap-member)
 use either declaration order with named inputs or `()`, a written
 `-> ⊥` and a semicolon. The routine retains the input list and result.
-A [missing bottom result](../examples/projects/README.md#keep-the-terminator-after-a-missing-bottom-result)
+A [missing bottom result](../workloads/projects/README.md#keep-the-terminator-after-a-missing-bottom-result)
 after the arrow leaves an empty type site at the semicolon. The
 declaration keeps its terminator and supplies no exit contract.
 A short binding carries the free symbol's kind and defining key.
 `symbol from` selects the identity. Neither `var` nor `proc` can select
 or mark it. In the type-oriented spelling a list of
-[plain positional types](../examples/projects/README.md#preserve-positional-types-on-a-free-exit)
+[plain positional types](../workloads/projects/README.md#preserve-positional-types-on-a-free-exit)
 has a style on the symbol head and no labels on the copied inputs.
 Each written type remains distinguishable from a missing name at
 a colon and from a whole gap. A mixed list retains all readable
 entries but supplies no contract. Richer positional types, additional
 contract clauses and checking handlers remain open.
 
-In the [command entry](../examples/projects/README.md#read-a-command-entry-as-source),
+In the [command entry](../workloads/projects/README.md#read-a-command-entry-as-source),
 `not::cmp("a":Rune, "b":Rune)` uses a selected spelling of `Comparable`.
 The qualified name retains the qualifier, separator and suffix spans.
 The ordinary postfix reader owns the arguments. `T::action()` and
@@ -1210,7 +1210,7 @@ has a further name before its marker or input list.
 Formation checks the named operation against the completed knowhow head
 under its selected spelling. Private requirements are callable within the
 defining source. Importing the head to implement one gives no direct
-access to that private operation. An [export on its implementation](../examples/worlds/README.md#publish-one-operation-through-a-head)
+access to that private operation. An [export on its implementation](../workloads/worlds/README.md#publish-one-operation-through-a-head)
 makes the matching slot visible through the enriched head. The original
 defining view stays private. Selecting the head alone binds no short
 name. See CoD v0.8.8
@@ -1220,7 +1220,7 @@ and [Knowhow operation identity and calls](https://github.com/e-wrks/cod-lang/bl
 [Qualifications.cod](grammar/qualifications/Qualifications.cod) reads
 one detached use through the [qualifications entry](grammar/qualifications/__modu__.cod).
 Parser links ordinary uses in source order for expression heads, action
-assertions and installations. A [cap inclusion](../examples/projects/writers/CapIncludes.cod)
+assertions and installations. A [cap inclusion](../workloads/projects/writers/CapIncludes.cod)
 keeps its own qualification outside that chain. A missing symbol at the
 member delimiter leaves the member end at the written end of `::`
 and the empty suffix at the delimiter after trivia.
@@ -1228,7 +1228,7 @@ and the empty suffix at the delimiter after trivia.
 After a failed named cap selection or qualification, [Formation](Formation.cod)
 retains the use and definition spans for a single known private requirement.
 The declaring layer supplies the package, path and original head through
-[aliases](../examples/projects/writers/Grammar.cod), inheritance and inclusion.
+[aliases](../workloads/projects/writers/Grammar.cod), inheritance and inclusion.
 An unknown name or competing private declarations supply no target.
 See CoD v0.10.0 [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#declaration-identities)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-cap-members).
@@ -1242,7 +1242,7 @@ sites. It leaves provider validity unchanged. This covers denials in
 selection and qualification.
 A publication default check is a separate operation.
 
-In [`M::(>>=)(x,k)`](../examples/projects/types/QualifiedOperator.cod)
+In [`M::(>>=)(x,k)`](../workloads/projects/types/QualifiedOperator.cod)
 the `QualifiedName` ends just after the closing parenthesis of `(>>=)`.
 The `OperatorCall` qualification retains `M`, `::` and the inner `>>=`
 separately. Formation checks the operator on the head selected as M.
@@ -1299,13 +1299,13 @@ and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.
 
 ## Select a complete public table
 
-[`using "string" {..}`](../examples/projects/README.md#select-the-complete-string-entry)
+[`using "string" {..}`](../workloads/projects/README.md#select-the-complete-string-entry)
 retains one `AllEntries` selection. Its two spans cover the same
 complete `..` token. An omitted selector has no selection node.
 The module and member wildcard rules share the exact spelling check.
 Only a closed group can commit a request to the unit.
 
-A [following receipt](../examples/projects/types/ReceivePosition.cod)
+A [following receipt](../workloads/projects/types/ReceivePosition.cod)
 or full scope can begin immediately after the path or a singleton.
 The request finishes before the first brace in either case. A broken
 full scope can therefore follow a live request, including one with a
@@ -1324,7 +1324,7 @@ and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/
 
 ## Publish a knowhow head with its operations
 
-A [local mark](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
+A [local mark](../workloads/worlds/README.md#select-distinct-aliases-for-two-operations)
 keeps the head and the ordered member spans on one `ExportName`.
 An immediate brace after the spelling also ends the standalone-name
 probe for `func`, `proc`, `type`, `data`, `enum`, `array`, `using` and
@@ -1355,7 +1355,7 @@ and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob
 ## Publish a selection without importing it
 
 For `export from "./Characters.cod" { initial, following }`, the
-[outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+[outline](../workloads/declarations/README.md#discover-requests-before-dependency-lookup)
 uses the same request and selection spans as an import. The
 `publication_only` predicate identifies the file request that publishes
 without granting extension. Formation copies its entries separately
@@ -1370,28 +1370,28 @@ in the façade neither receives nor supplies those forwarded parents.
 For `export from "./Compare.cod" ByWeight { cross_cmp }`, copy the
 head and the selected operation into the outgoing view. Resolve each
 member on the original offer. Another head can publish a different
-`cross_cmp` in the same table. A [client binding the short name](../examples/worlds/README.md#select-distinct-aliases-for-two-operations)
+`cross_cmp` in the same table. A [client binding the short name](../workloads/worlds/README.md#select-distinct-aliases-for-two-operations)
 must disambiguate it. Two unrelated free families still conflict at
 publication, even with a third operation under that spelling.
-For [`export from "./Mix.cod" H {..}`](../examples/worlds/README.md#select-distinct-aliases-for-two-operations),
+For [`export from "./Mix.cod" H {..}`](../workloads/worlds/README.md#select-distinct-aliases-for-two-operations),
 each name comes from the offering public table. Retain the dots as
 the location of a conflict in the forwarding file, including one with
 a local public definition. No short name enters that file's vocabulary.
 
-For [a cap member list](../examples/projects/writers/ForwardMembers.cod),
+For [a cap member list](../workloads/projects/writers/ForwardMembers.cod),
 resolve the original names on the offering cap, even beside an independent
 symbol of the same spelling in the source. Forward each selected contract
 under its public spelling. A private local homonym stays independent.
 A local publication that conflicts with the forwarded symbol is reported
 at the explicit name, alias or wildcard in the forwarding request.
 
-For [variable and procedure symbols](../examples/projects/README.md#publish-two-symbols-without-binding-them),
+For [variable and procedure symbols](../workloads/projects/README.md#publish-two-symbols-without-binding-them),
 check the requested kind on the source entry before publishing the
 alias. The copy preserves the kind and defining identity. The reader
 does not check the full storage or callable contract, install a
 procedure or execute a call.
 
-A [module wildcard](../examples/projects/README.md#forward-the-complete-symbol-table)
+A [module wildcard](../workloads/projects/README.md#forward-the-complete-symbol-table)
 on `export from` sends each public row to the same detached table.
 It carries each public spelling and defining identity through the
 next selection. The forwarding file supplies its own defaults.
@@ -1399,14 +1399,14 @@ A local publication of another symbol with the same spelling
 conflicts at the forwarding dots.
 
 This production path also covers explicit names, operators, symbol
-selectors and knowhow groups from files, including aliases. A [standalone operation](../examples/projects/README.md#select-a-knowhow-operation-for-grouping)
+selectors and knowhow groups from files, including aliases. A [standalone operation](../workloads/projects/README.md#select-a-knowhow-operation-for-grouping)
 must identify one public family before renaming. Forwarding just the
 operation preserves its declaring identity without publishing the head.
 See the
-[private and public ranks](../examples/worlds/README.md#publish-without-a-local-binding).
+[private and public ranks](../workloads/worlds/README.md#publish-without-a-local-binding).
 Omitted selectors, other nested selections and `std:` resources on this
 path remain outside the subset.
-The [seed example](../examples/worlds/README.md#execute-the-two-answers)
+The [seed example](../workloads/worlds/README.md#execute-the-two-answers)
 uses explicit names in the selection header. It covers free routines and
 unary view operation heads. No local grant or vocabulary entry is added.
 
@@ -1435,7 +1435,7 @@ the probe requires `init` and a free or qualified symbol. A cap named
 keyword on `InstallationSite`, the target on the statement and either
 a block or `InstallationInputs` with the written parentheses. A comma
 gap stays in the argument chain. A missing close still stops the read.
-The [Progress caller](../examples/projects/README.md#read-a-direct-bits-installation)
+The [Progress caller](../workloads/projects/README.md#read-a-direct-bits-installation)
 exercises both forms. Storage checks and execution remain separate.
 
 `installation_or_transfer` asks callables for `method_arrow` on an
@@ -1443,12 +1443,12 @@ unqualified symbol with a list. A qualified `effect Cap::@name = x`
 needs the symbol and transfer marker. Parser reads the written raw
 pointer markers. It shares `statement_head` and the expression `prefix`
 probe with selection recovery through the bindings entry. The
-[braced exception](../examples/projects/README.md#construct-an-exception-with-a-cause)
+[braced exception](../workloads/projects/README.md#construct-an-exception-with-a-cause)
 probe can then leave a selector named `throw` before an assertion or
 a qualified symbol call. The case subject probe stays with Parser,
 where it can use the live input to follow a symbol's suffix.
 
-For a [following receipt](../examples/projects/types/ReceivePosition.cod),
+For a [following receipt](../workloads/projects/types/ReceivePosition.cod),
 `separate_braces` leaves the actual opening untouched. It accepts a
 second opening for a new scope or temporary receipt. Otherwise
 `single_receipt` probes the flat list through `} :=`. The same private
@@ -1484,7 +1484,7 @@ Alias precedence remains local to `selector`. For example, a singleton
 
 After `Q as export`, the [publication probe](grammar/heads/publication/Publication.cod)
 looks for a complete operation list on the next head. In
-[`ExportAfterAs.cod`](../examples/projects/types/ExportAfterAs.cod),
+[`ExportAfterAs.cod`](../workloads/projects/types/ExportAfterAs.cod),
 `default { X }` follows a completed alias. In the second request,
 `export H { do_it, }` starts a new item. The alias error leaves the
 absent file out of discovery. A receipt following the head also
@@ -1506,7 +1506,7 @@ See CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/bl
 and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
 
 The separate
-[`declaration_after_as` check](../examples/projects/README.md#keep-the-routine-after-an-unfinished-alias)
+[`declaration_after_as` check](../workloads/projects/README.md#keep-the-routine-after-an-unfinished-alias)
 recognizes the exact result arrow after an ordinary routine name or
 the matching close of its input list. For example,
 `as proc f(x:T) -> T` leaves a declaration and withholds the request.
@@ -1519,7 +1519,7 @@ a [short or explicit receiver](https://github.com/e-wrks/cod-lang/blob/v0.8.8/sp
 can precede a named method, `(())`, `([])`, `([]<-)` or `([]=)`.
 The probe requires the method's complete input list and exact result
 arrow. At both the alias and module boundary,
-`receiver_arguments` looks past [nested applications](../examples/projects/README.md#distinguish-view-types-and-owners)
+`receiver_arguments` looks past [nested applications](../workloads/projects/README.md#distinguish-view-types-and-owners)
 and leaves any gaps for the committed reader. That reader also checks
 operator adjacency and [type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names),
 including a forbidden `const` target.
@@ -1534,7 +1534,7 @@ its own lexical owner. This limits storage to simultaneous nesting.
 It does not bound recursion in the subsequent grammar.
 
 These decisions can precede recovery inside a routine. In
-[RoutineAfterAs](../examples/projects/types/RoutineAfterAs.cod),
+[RoutineAfterAs](../workloads/projects/types/RoutineAfterAs.cod),
 replace `keep(f());` with `keep(f(x;`. With a live
 `using "./ReadResult.cod" Missing as name` on line 19, with or without
 a semicolon, the declaration reader reports both missing closes at
@@ -1565,7 +1565,7 @@ Spelling has no access to bindings.
 
 After the grant check, a dotted receiver that omits the entire
 application of a view with a known owner position gets a finding at
-the [receiver spelling](../examples/projects/types/BadCursors.cod).
+the [receiver spelling](../workloads/projects/types/BadCursors.cod).
 A written `const owner` establishes a role even with a missing name.
 A missing binder alone establishes none. In `[owner]` the word names
 a type parameter. Empty brackets keep their own syntax finding.
@@ -1574,14 +1574,14 @@ open under CoD v0.8.8 [Storage § Lexical records](https://github.com/e-wrks/cod
 
 For a bodyless `data D <: A;`, `product_target` first checks the actual
 spelling of D. A plain product can receive the contribution in its
-[defining file](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names)
+[defining file](../workloads/projects/README.md#keep-constructor-labels-separate-from-arm-names)
 or on an imported spelling. Local synonyms have been collected at
 this point. A forward chain can reach the mutable local product by
 its full defining key. A new synonym of a foreign product cannot
 borrow another name's grant. The parent needs only to be visible.
 This path covers plain products and plain abstract parents.
 
-The [readonly accessor fixture](../examples/projects/README.md#locate-a-readonly-accessor)
+The [readonly accessor fixture](../workloads/projects/README.md#locate-a-readonly-accessor)
 exercises `const func T.@name()`. The routine retains the short receiver,
 the `@` and the identifier separately. The reader requires an empty input
 list and checks the receiver grant. Writable accessor heads and
@@ -1627,7 +1627,7 @@ chains in the same owner. Formation runs even when that head is null.
 With chains to group, [Vocabulary](Vocabulary.cod) translates the formed
 operators to the ranks consumed by [Grouping](Grouping.cod). The parser
 uses Grouping to build chains and depends on neither Formation nor
-Vocabulary. An [outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+Vocabulary. An [outline](../workloads/declarations/README.md#discover-requests-before-dependency-lookup)
 can stop after collection. The draft stays private to the parser.
 
 This [dependency cut](../design/Parsing.md#separate-the-compiler-modules)
@@ -1636,11 +1636,11 @@ request, follow `discover` in [Discovery](Discovery.cod). A confirmed
 project candidate can conflict with the distribution. Only a failed
 child adds a dependency path. Either outcome can explain an absent
 explicit selection under its written receiving name.
-For [a free inclusion](../examples/projects/README.md#trace-a-failed-symbol-selection-through-rating),
+For [a free inclusion](../workloads/projects/README.md#trace-a-failed-symbol-selection-through-rating),
 `include_free` checks actual bindings first. On a miss, either symbol
 selector can account for the name, including `symbol from` and a
 written short member selection. This diagnostic use never inserts a
-member. For a [refused group from an available provider](../examples/projects/README.md#distinguish-a-withheld-free-symbol-from-a-cap-member),
+member. For a [refused group from an available provider](../workloads/projects/README.md#distinguish-a-withheld-free-symbol-from-a-cap-member),
 only a unique free requirement under its original spelling explains
 that omission. The same kind and contract check applies to an admitted
 binding. A direct member keeps its declaring cap. The reader still
@@ -1659,7 +1659,7 @@ lexical records and plain products. A product must have a nominal binding
 and the plain product shape. A shared default nominal form would also
 admit unrelated types. A plain product can have managed fields, as in the
 two links in Parser’s `Parameters`.
-An eligible [parent interface](../examples/projects/README.md#assemble-a-parent-namespace)
+An eligible [parent interface](../workloads/projects/README.md#assemble-a-parent-namespace)
 can select one by name on a public miss. Omission, wildcards and
 `export from` stay on the public table. The copy grants no permissions of
 its own. Formation has no file provider or acquisition set.
@@ -1748,7 +1748,7 @@ messages. They give no bound for retaining every dependency's syntax.
   initial inventory. A damaged positional clause and a committed
   delivery have different evidence. At 3495a94 a missing `]`
   before the `)` in `inspect(g() where [N -> A)` stopped collection.
-  [The next change](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+  [The next change](../workloads/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
   leaves that close with its caller. A bare EOF still differs. In a
   statement, `init(res_var) where [Item]() where [N -> W]` can still
   stop at the first `where`. The same two calls inside `inspect(...)`
@@ -1758,11 +1758,11 @@ messages. They give no bound for retaining every dependency's syntax.
   still need integration. On 3495a94, selecting `argv` or `exit` alone
   with `using "os"` opens the installed file but fails at 1:12. The
   matching seed refuses those selections too. The production reader
-  now [selects both published names](../examples/projects/README.md#select-the-launch-arguments-in-a-dependency)
-  from the installed builtin. Reading the [dependency](../examples/projects/types/RequireOperand.cod)
+  now [selects both published names](../workloads/projects/README.md#select-the-launch-arguments-in-a-dependency)
+  from the installed builtin. Reading the [dependency](../workloads/projects/types/RequireOperand.cod)
   establishes no runtime argument vector. See CoD v0.11.0
   [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules).
-  A [clean project read](../examples/projects/README.md#distinguish-read-failures)
+  A [clean project read](../workloads/projects/README.md#distinguish-read-failures)
   permits checking. A damaged entry, failed dependency or I/O failure
   must stop both commands before launch or publication.
 
@@ -1820,7 +1820,7 @@ complete package inventory or activate replacements.
 
 ### Follow a damaged compiler dependency
 
-Use the [three prepared roots](../examples/projects/prepare.sh) with
+Use the [three prepared roots](../workloads/projects/prepare.sh) with
 `compiler/Project.cod` as entry. The edited roots each add a local
 Grammar in TokenReader and Selections. Damage changes three uses of
 `@reject` in TokenReader to private `@active`. Repair restores just those
@@ -1871,8 +1871,8 @@ or a speed comparison with a hand-written implementation.
 
 For [#829](https://github.com/e-wrks/cod/issues/829),
 [6af453e](https://github.com/e-wrks/cod/tree/6af453e826e2ca3672a69a56ebef0989354036ce)
-keeps the syntax behind both routes in [Main.cod](../examples/projects/graph/Main.cod).
-The [project visitor](../examples/projects/Read.cod) follows them after
+keeps the syntax behind both routes in [Main.cod](../workloads/projects/graph/Main.cod).
+The [project visitor](../workloads/projects/Read.cod) follows them after
 repair. A separate same-path caller replaced only `low/Math.cod` at
 each entry open. For each release order, the four reads used the
 original rank, changed rank, damaged definition and repair. Each read
@@ -1917,25 +1917,25 @@ a hand-optimized implementation delivering the same result.
 
 ### Released forms beyond the earlier survey
 
-- [Direct initialization](../examples/projects/README.md#read-a-direct-bits-installation)
+- [Direct initialization](../workloads/projects/README.md#read-a-direct-bits-installation)
   retains the block or constructor arguments. In `effect init::@s <- value`,
   `init` names the cap. The Progress client also executes the two
   installation forms through the seed.
-- [Borrowed nested regions](../examples/projects/README.md#retain-a-borrowed-region-field)
+- [Borrowed nested regions](../workloads/projects/README.md#retain-a-borrowed-region-field)
   retain the target qualifier, declaration, existing child or transfer,
   and both field policies in `assemble`. A complete qualified field path
   ending at a comma or close gets an unqualified-name diagnostic and
   remains a rejected path. A semicolon or incomplete path can still
   terminate collection. This covers source structure, leaving placement,
   policy checking and region transfer execution open.
-- [Reference identity](../examples/projects/README.md#recognize-a-saved-diagnosis)
-  groups at 1200 and preserves both words in `is not`. The [bundle visitor](../examples/bundles/Review.cod)
+- [Reference identity](../workloads/projects/README.md#recognize-a-saved-diagnosis)
+  groups at 1200 and preserves both words in `is not`. The [bundle visitor](../workloads/bundles/Review.cod)
   distinguishes two separately registered snapshots with identical
   contents. Seed execution here needs nonempty records of the same
   nominal type with a proven common owner.
 - The [builtin catalog](../bundled/cod/lang/__modu__.cod) declares Iterable
-  and UUID. [RequestId](../examples/projects/types/RequestId.cod) reads
-  through the ordinary uuid defaults. [Issued](../examples/projects/types/Issued.cod)
+  and UUID. [RequestId](../workloads/projects/types/RequestId.cod) reads
+  through the ordinary uuid defaults. [Issued](../workloads/projects/types/Issued.cod)
   executes named and positional construction through the builtin,
   TypeId conversions and a reordered product pattern. The five compiler
   brands do not yet assign stable keys to declarations. Full native
@@ -1952,26 +1952,26 @@ The earlier baseline is [CoD v0.8.8 Source](https://github.com/e-wrks/cod-lang/b
 
 | Area | What the reader retains | Boundaries |
 | --- | --- | --- |
-| [Words and literals](../examples/projects/README.md#check-escapes-in-runtime-text) | Unicode names, symbol names, [complete symbolic runs](../design/Parsing.md#recognize-the-complete-dot-spelling), [dot tokens and numerals](#read-a-dot-or-a-numeral), adjacent signed literals after grouping, ordinary and triple-quoted text, module, [type, constructor and field](../examples/projects/README.md#locate-a-type-doclet), [enum member](../examples/projects/README.md#read-the-ascii-member-table), routine, [free variable symbol](../examples/projects/README.md#select-the-writer-hooks-by-default), [cap and direct member](../examples/projects/README.md#keep-the-current-parse-session-private), [knowhow head](../examples/projects/README.md#select-a-knowhow-operation-for-grouping) and [knowhow operation doclets](../examples/projects/README.md#keep-the-rune-comparison-doclets-separate) | Runtime escapes are validated. Numeric conversions, decoded values, Rune cardinality, general documentation positions and quoted type-level code remain open. |
-| [Selection](../examples/worlds/README.md#check-publication-and-lifetime) | Explicit names, [parent access to ordinary families, enums, lexical records and plain products](../examples/projects/README.md#assemble-a-parent-namespace), grouped requests, [module wildcards](#select-a-complete-public-table), aliases, publication marks, re-exports, [bare nominal defaults](../examples/worlds/README.md#select-one-public-type-spelling-by-default) such as `default { Unit }` or `default { Routine }`, nested sum constructors, explicit enum selections and [omitted selectors for named enum defaults](../examples/projects/README.md#select-the-default-ascii-names) and [nested `{..}` for enum and sum members](../examples/projects/README.md#select-all-members-of-ordering), [variable](../examples/projects/README.md#retain-the-path-policy-symbol) and [procedure symbols](../examples/projects/README.md#read-the-installed-reuse-policy), cap members, [independent knowhow head and operation defaults](../examples/projects/README.md#select-the-scalar-head-and-operation) and [the shared equality requirement, unary fallback and three implementations](../examples/projects/README.md#share-the-existing-equality-family) | Synchronous roots, a limited operator catalog and selected `std:io`, `std:exceptions`, `std:os-storage` and `std:text-storage` heads. No general packages, declaration cycles, UUID generation or module wildcards on `std:`. [UUID](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names) selects the existing equality family through its head and [defaults the operation](#resolve-default-groups-on-the-outgoing-table) for consumers. |
-| [Declarations](../examples/projects/README.md#follow-the-defining-type) | Products, sums including [a three-mode element binder](../examples/projects/README.md#read-the-installed-maybe-family), [enum codes and aliases](../examples/projects/README.md#read-the-ascii-member-table), arrays including [the VectorCells family and raw pointer syntax](../examples/projects/README.md#read-the-installed-backing-declarations), [pointer formals, raw pointer locals and results](../examples/projects/README.md#read-the-two-fixed-extent-requests), brands, transparent aliases, [lexical records and ordinary view inputs](../examples/projects/README.md#retain-both-loans-in-a-revision), region declarations, [zero- and one-input function types and both function variable heads](../examples/projects/README.md#read-a-function-valued-variable-symbol), [functor-valued variables with a receiver owner](../examples/projects/README.md#keep-the-receiver-owner-on-a-functor-valued-variable), [owning handle symbols](../examples/projects/README.md#keep-an-owning-handle-on-a-symbol), [region symbols as owners of free ref and ptr targets](../examples/projects/README.md#read-the-region-symbol-on-a-borrowed-target), ordinary and bodyless routines including [both procedure symbol heads](../examples/projects/README.md#read-the-installed-reuse-policy), [parameterized abstract declarations and receivers](../examples/projects/README.md#read-the-collection-interfaces), [readonly and writable short view receivers](../examples/projects/README.md#read-the-string-iterator) and [private native handle constructors with optional throws](../examples/projects/README.md#read-a-native-handle-constructor-with-a-checked-departure) | Nested named arguments in [field types](../examples/projects/README.md#read-the-two-fixed-extent-requests), [formals and case receivers](../examples/projects/README.md#read-nested-bucket-inputs), [make](../examples/projects/README.md#separate-nested-construction-from-an-indexed-destination) and [brand backings](../examples/projects/README.md#read-an-applied-brand-backing). Synonym and parent applications remain flat. Checking the substituted bits representation is open. Code assignment, alias checking, wider defaults, general inheritance and constructor resolution remain open. Procedure symbol declarations require a terminating semicolon. [Lexical procedure methods](../examples/projects/README.md#check-a-lexical-procedure-method) admit flat named inputs with `export`, `default export` or no prefix. Each contribution needs extension permission on its spelling before it can mark the family. Grouped declarations, method matching, overlap checks and full family identity reports remain open. |
-| [Contracts](../examples/projects/README.md#read-the-generic-expression-drafts) | [Borrowed region parameters](../examples/projects/README.md#borrow-a-region-by-name), type, view, cap and owner binders, [unary knowhow demands on routines](../examples/projects/README.md#keep-the-equality-demand-on-find_slot), [parameter-local argument contracts and named view reception](../examples/projects/README.md#read-an-action-parameter-with-a-local-contract), [flat applications in view annotations](../examples/projects/README.md#receive-an-applied-view), named type defaults, [definition-context defaults](../examples/projects/README.md#group-a-default-in-the-declaring-world) and [single-return caller defaults](../examples/projects/README.md#locate-a-return-in-a-caller-default) on [unmarked formals](../examples/projects/README.md#keep-the-owner-on-a-readonly-default), mode specializations, formal packs, action and function contracts, checked exits and incoming requirements | The [monad cases](../examples/projects/README.md#read-all-three-binding-receivers) preserve distinct written callables. General family coverage and overload resolution remain open. Bare results can name a view binder from the same signature. |
-| [Expressions](../examples/syntax/README.md#group-after-reading-the-declarations) | [Located `is` and `is not`](../examples/projects/README.md#recognize-a-saved-diagnosis) at fixed rank 1200 (reference identity and owner tests share syntax, checking remains separate), [direct, perform and behave symbol calls](../examples/projects/README.md#keep-the-invocation-mode-on-a-symbol-call), [Labeled and positional call arguments](../examples/syntax/README.md#keep-labels-on-ordinary-call-arguments), two-bound ranges with `..` and `..=`, prefix and infix operators including [Boolean words](../examples/projects/README.md#group-boolean-words-at-the-operator-site), [the installed tree index](../examples/projects/README.md#read-the-installed-tree-index), [the installed hash index](../examples/projects/README.md#read-the-installed-hash-index) and [the extent manager’s selections](../examples/projects/README.md#group-the-extent-manager-in-its-own-vocabulary), groups, field, call, bracket and annotation suffixes including [raw pointer erasure](../examples/projects/README.md#read-the-raw-pointer-annotation), conditionals, cases, immediate full scopes, constructions with [a manager name or field after placement](../examples/projects/README.md#keep-the-manager-with-its-construction) and [call clauses](../examples/projects/README.md#keep-each-clause-on-its-call) | Open bounds and step trees are pending. A step resembling a separate `by(2)` call receives a finding when the range is still pending at grouping. A routine can stop at the operand in `by 2` before grouping. A bracket's head remains unresolved. Ordinary calls can label multiple supplied values and [request declared defaults](../examples/syntax/README.md#visit-the-operands-around-a-default-request). A separate `where` clause accepts a nonempty list of names with optional labels. The reader recognizes purely positional lists in an expression list, control test, case subject, case guard, direct arm, formal default, named return, conditional result or single unnamed braced constructor input, at a supported ordinary group boundary, before `case` with a named subject at a statement boundary or before a [following brace in a full scope or grouped value arm](../examples/projects/README.md#recognize-a-temporary-reception). A written `where` before [either brace form or a supplier with `=>`](../examples/projects/types/Suppliers.cod) also works in module and CodeBlock statements, in full scopes and after standalone `behave`. These sites also keep the clause before a [separate named call](../examples/projects/types/Placements.cod) such as `where(next)`, before a free or qualified symbol such as `init::@module` or a call such as `behave init::@reject()`, before another [`where [`](../examples/projects/README.md#keep-each-clause-on-its-call), at a semicolon or at their own end (module EOF, adjacent `'}` in a CodeBlock, or a group close). In a full scope the current item, a statement value such as a return and a transfer source keep a written `where [N]` before the close, a semicolon, a brace or another `where [`. A [following receipt](../examples/projects/README.md#keep-each-clause-on-its-call) stays separate. A separator before `where[i]` allows an indexed tail. An indexed transfer keeps its destination. Positional clauses immediately before a second argument list as in `build() where [N](x)` at a statement boundary, compound generic arguments, defaults on other signatures, default matching and evaluation, pipeline grammar and broader transfer combinations remain open. |
-| [Statements and blocks](../examples/projects/README.md#limits) | Module statements, single and full scopes, [direct named function tails](../examples/projects/README.md#read-the-last-expression-of-a-function), fresh receptions, [local function holders and function result fields](../examples/projects/README.md#receive-a-function-value), [positional and labeled case receipts](../examples/projects/README.md#read-the-installed-subpath-arms), [typed local values](../examples/projects/README.md#read-a-typed-local-value), [typed local references and fixed pointers](../examples/projects/README.md#read-a-typed-local-reference), value and reference transfers, assertions, guards, loops, case arms, [local actions with optional placement](../examples/projects/README.md#read-the-field-rules), payload and [name-only procedure installations](../examples/projects/README.md#read-a-name-only-procedure-installation), [local procedure bodies](../examples/projects/README.md#keep-a-local-method-on-its-installation), callbacks, [direct initialization places and braced throw](../examples/projects/README.md#read-a-path-component-and-its-rejection), [positional throw](../examples/projects/README.md#read-a-positional-throw), defer and [catch bindings](../examples/projects/README.md#locate-a-typed-catch) | [Ordered handlers and optional finally](../examples/projects/README.md#follow-a-second-handler-and-finally) on a try statement, including a located empty list for a missing clause at a statement end. [Deferred blocks](../examples/projects/README.md#follow-a-deferred-block-through-its-own-handlers) can carry their own handlers. [Prepared calls](../examples/projects/README.md#locate-the-final-deferred-call) keep the final invocation on the deferred statement. A [bodyless deferred handler](../examples/projects/README.md#visit-deferred-failures-without-a-delayed-block) keeps its required catch and optional finalizer without a group. Local methods cover [empty or flat named inputs](../examples/projects/README.md#read-the-inputs-of-a-local-method), a plain result and a block. Shared installation headers remain open. Throw and rethrow retain [written causes](../examples/projects/README.md#construct-an-exception-with-a-cause). Matching, propagation and cleanup checks remain open. Opening triples such as `return { {{ v }} -> x }` are unsupported. The [module-level call decision](../examples/projects/README.md#read-a-command-entry-as-source) for `proc(box).mark()` and `func(box).mark()` covers named calls and field continuations. A field alone still requires an explicit discard. |
-| [Recovery](../examples/projects/README.md#keep-the-missing-argument-in-its-slot) | Ordered findings and original byte spans for [each unavailable infix spelling](../examples/projects/README.md#report-each-unavailable-operator), [missing mapping names](../examples/projects/README.md#recover-either-side-of-a-mapping), missing enum codes, [missing outputs in function-valued result fields](../examples/projects/README.md#receive-a-function-value), [local reference and pointer targets](../examples/projects/README.md#read-a-typed-local-reference), [view annotations](../examples/projects/README.md#read-an-action-parameter-with-a-local-contract), [missing routine bound targets](../examples/projects/README.md#keep-the-marker-of-a-missing-bound), field types, [flat type application gaps](../examples/projects/README.md#keep-a-missing-argument-on-an-applied-type) and [parameter types](../examples/projects/README.md#keep-the-delimiter-after-a-missing-parameter-type), initializers, [installation payloads](../examples/projects/README.md#preserve-the-installation-marker), transfer sources, [argument slots in calls and ordinary constructions](../examples/projects/README.md#keep-the-missing-argument-in-its-slot), operands at separators or closes in calls and value brackets or before a closing group parenthesis, missing call and value bracket closes at a body brace, an enclosing list delimiter or a statement semicolon, [missing operands in final expressions](../examples/projects/README.md#read-the-last-expression-of-a-function), [operands at statement delimiters](../examples/projects/README.md#keep-the-rest-of-a-routine-after-an-incomplete-expression), [case guards, direct results and their operands](../examples/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results) and [either requirement term](../examples/projects/README.md#recover-a-missing-requirement-after-a-bar) at supported boundaries | Recovery is local. An unfinished routine, a missing operand without a supported delimiter or an unclosed list can stop collection. Later declarations are then unavailable. General synchronization between damaged declarations remains open. |
+| [Words and literals](../workloads/projects/README.md#check-escapes-in-runtime-text) | Unicode names, symbol names, [complete symbolic runs](../design/Parsing.md#recognize-the-complete-dot-spelling), [dot tokens and numerals](#read-a-dot-or-a-numeral), adjacent signed literals after grouping, ordinary and triple-quoted text, module, [type, constructor and field](../workloads/projects/README.md#locate-a-type-doclet), [enum member](../workloads/projects/README.md#read-the-ascii-member-table), routine, [free variable symbol](../workloads/projects/README.md#select-the-writer-hooks-by-default), [cap and direct member](../workloads/projects/README.md#keep-the-current-parse-session-private), [knowhow head](../workloads/projects/README.md#select-a-knowhow-operation-for-grouping) and [knowhow operation doclets](../workloads/projects/README.md#keep-the-rune-comparison-doclets-separate) | Runtime escapes are validated. Numeric conversions, decoded values, Rune cardinality, general documentation positions and quoted type-level code remain open. |
+| [Selection](../workloads/worlds/README.md#check-publication-and-lifetime) | Explicit names, [parent access to ordinary families, enums, lexical records and plain products](../workloads/projects/README.md#assemble-a-parent-namespace), grouped requests, [module wildcards](#select-a-complete-public-table), aliases, publication marks, re-exports, [bare nominal defaults](../workloads/worlds/README.md#select-one-public-type-spelling-by-default) such as `default { Unit }` or `default { Routine }`, nested sum constructors, explicit enum selections and [omitted selectors for named enum defaults](../workloads/projects/README.md#select-the-default-ascii-names) and [nested `{..}` for enum and sum members](../workloads/projects/README.md#select-all-members-of-ordering), [variable](../workloads/projects/README.md#retain-the-path-policy-symbol) and [procedure symbols](../workloads/projects/README.md#read-the-installed-reuse-policy), cap members, [independent knowhow head and operation defaults](../workloads/projects/README.md#select-the-scalar-head-and-operation) and [the shared equality requirement, unary fallback and three implementations](../workloads/projects/README.md#share-the-existing-equality-family) | Synchronous roots, a limited operator catalog and selected `std:io`, `std:exceptions`, `std:os-storage` and `std:text-storage` heads. No general packages, declaration cycles, UUID generation or module wildcards on `std:`. [UUID](../workloads/projects/README.md#keep-constructor-labels-separate-from-arm-names) selects the existing equality family through its head and [defaults the operation](#resolve-default-groups-on-the-outgoing-table) for consumers. |
+| [Declarations](../workloads/projects/README.md#follow-the-defining-type) | Products, sums including [a three-mode element binder](../workloads/projects/README.md#read-the-installed-maybe-family), [enum codes and aliases](../workloads/projects/README.md#read-the-ascii-member-table), arrays including [the VectorCells family and raw pointer syntax](../workloads/projects/README.md#read-the-installed-backing-declarations), [pointer formals, raw pointer locals and results](../workloads/projects/README.md#read-the-two-fixed-extent-requests), brands, transparent aliases, [lexical records and ordinary view inputs](../workloads/projects/README.md#retain-both-loans-in-a-revision), region declarations, [zero- and one-input function types and both function variable heads](../workloads/projects/README.md#read-a-function-valued-variable-symbol), [functor-valued variables with a receiver owner](../workloads/projects/README.md#keep-the-receiver-owner-on-a-functor-valued-variable), [owning handle symbols](../workloads/projects/README.md#keep-an-owning-handle-on-a-symbol), [region symbols as owners of free ref and ptr targets](../workloads/projects/README.md#read-the-region-symbol-on-a-borrowed-target), ordinary and bodyless routines including [both procedure symbol heads](../workloads/projects/README.md#read-the-installed-reuse-policy), [parameterized abstract declarations and receivers](../workloads/projects/README.md#read-the-collection-interfaces), [readonly and writable short view receivers](../workloads/projects/README.md#read-the-string-iterator) and [private native handle constructors with optional throws](../workloads/projects/README.md#read-a-native-handle-constructor-with-a-checked-departure) | Nested named arguments in [field types](../workloads/projects/README.md#read-the-two-fixed-extent-requests), [formals and case receivers](../workloads/projects/README.md#read-nested-bucket-inputs), [make](../workloads/projects/README.md#separate-nested-construction-from-an-indexed-destination) and [brand backings](../workloads/projects/README.md#read-an-applied-brand-backing). Synonym and parent applications remain flat. Checking the substituted bits representation is open. Code assignment, alias checking, wider defaults, general inheritance and constructor resolution remain open. Procedure symbol declarations require a terminating semicolon. [Lexical procedure methods](../workloads/projects/README.md#check-a-lexical-procedure-method) admit flat named inputs with `export`, `default export` or no prefix. Each contribution needs extension permission on its spelling before it can mark the family. Grouped declarations, method matching, overlap checks and full family identity reports remain open. |
+| [Contracts](../workloads/projects/README.md#read-the-generic-expression-drafts) | [Borrowed region parameters](../workloads/projects/README.md#borrow-a-region-by-name), type, view, cap and owner binders, [unary knowhow demands on routines](../workloads/projects/README.md#keep-the-equality-demand-on-find_slot), [parameter-local argument contracts and named view reception](../workloads/projects/README.md#read-an-action-parameter-with-a-local-contract), [flat applications in view annotations](../workloads/projects/README.md#receive-an-applied-view), named type defaults, [definition-context defaults](../workloads/projects/README.md#group-a-default-in-the-declaring-world) and [single-return caller defaults](../workloads/projects/README.md#locate-a-return-in-a-caller-default) on [unmarked formals](../workloads/projects/README.md#keep-the-owner-on-a-readonly-default), mode specializations, formal packs, action and function contracts, checked exits and incoming requirements | The [monad cases](../workloads/projects/README.md#read-all-three-binding-receivers) preserve distinct written callables. General family coverage and overload resolution remain open. Bare results can name a view binder from the same signature. |
+| [Expressions](../workloads/syntax/README.md#group-after-reading-the-declarations) | [Located `is` and `is not`](../workloads/projects/README.md#recognize-a-saved-diagnosis) at fixed rank 1200 (reference identity and owner tests share syntax, checking remains separate), [direct, perform and behave symbol calls](../workloads/projects/README.md#keep-the-invocation-mode-on-a-symbol-call), [Labeled and positional call arguments](../workloads/syntax/README.md#keep-labels-on-ordinary-call-arguments), two-bound ranges with `..` and `..=`, prefix and infix operators including [Boolean words](../workloads/projects/README.md#group-boolean-words-at-the-operator-site), [the installed tree index](../workloads/projects/README.md#read-the-installed-tree-index), [the installed hash index](../workloads/projects/README.md#read-the-installed-hash-index) and [the extent manager’s selections](../workloads/projects/README.md#group-the-extent-manager-in-its-own-vocabulary), groups, field, call, bracket and annotation suffixes including [raw pointer erasure](../workloads/projects/README.md#read-the-raw-pointer-annotation), conditionals, cases, immediate full scopes, constructions with [a manager name or field after placement](../workloads/projects/README.md#keep-the-manager-with-its-construction) and [call clauses](../workloads/projects/README.md#keep-each-clause-on-its-call) | Open bounds and step trees are pending. A step resembling a separate `by(2)` call receives a finding when the range is still pending at grouping. A routine can stop at the operand in `by 2` before grouping. A bracket's head remains unresolved. Ordinary calls can label multiple supplied values and [request declared defaults](../workloads/syntax/README.md#visit-the-operands-around-a-default-request). A separate `where` clause accepts a nonempty list of names with optional labels. The reader recognizes purely positional lists in an expression list, control test, case subject, case guard, direct arm, formal default, named return, conditional result or single unnamed braced constructor input, at a supported ordinary group boundary, before `case` with a named subject at a statement boundary or before a [following brace in a full scope or grouped value arm](../workloads/projects/README.md#recognize-a-temporary-reception). A written `where` before [either brace form or a supplier with `=>`](../workloads/projects/types/Suppliers.cod) also works in module and CodeBlock statements, in full scopes and after standalone `behave`. These sites also keep the clause before a [separate named call](../workloads/projects/types/Placements.cod) such as `where(next)`, before a free or qualified symbol such as `init::@module` or a call such as `behave init::@reject()`, before another [`where [`](../workloads/projects/README.md#keep-each-clause-on-its-call), at a semicolon or at their own end (module EOF, adjacent `'}` in a CodeBlock, or a group close). In a full scope the current item, a statement value such as a return and a transfer source keep a written `where [N]` before the close, a semicolon, a brace or another `where [`. A [following receipt](../workloads/projects/README.md#keep-each-clause-on-its-call) stays separate. A separator before `where[i]` allows an indexed tail. An indexed transfer keeps its destination. Positional clauses immediately before a second argument list as in `build() where [N](x)` at a statement boundary, compound generic arguments, defaults on other signatures, default matching and evaluation, pipeline grammar and broader transfer combinations remain open. |
+| [Statements and blocks](../workloads/projects/README.md#limits) | Module statements, single and full scopes, [direct named function tails](../workloads/projects/README.md#read-the-last-expression-of-a-function), fresh receptions, [local function holders and function result fields](../workloads/projects/README.md#receive-a-function-value), [positional and labeled case receipts](../workloads/projects/README.md#read-the-installed-subpath-arms), [typed local values](../workloads/projects/README.md#read-a-typed-local-value), [typed local references and fixed pointers](../workloads/projects/README.md#read-a-typed-local-reference), value and reference transfers, assertions, guards, loops, case arms, [local actions with optional placement](../workloads/projects/README.md#read-the-field-rules), payload and [name-only procedure installations](../workloads/projects/README.md#read-a-name-only-procedure-installation), [local procedure bodies](../workloads/projects/README.md#keep-a-local-method-on-its-installation), callbacks, [direct initialization places and braced throw](../workloads/projects/README.md#read-a-path-component-and-its-rejection), [positional throw](../workloads/projects/README.md#read-a-positional-throw), defer and [catch bindings](../workloads/projects/README.md#locate-a-typed-catch) | [Ordered handlers and optional finally](../workloads/projects/README.md#follow-a-second-handler-and-finally) on a try statement, including a located empty list for a missing clause at a statement end. [Deferred blocks](../workloads/projects/README.md#follow-a-deferred-block-through-its-own-handlers) can carry their own handlers. [Prepared calls](../workloads/projects/README.md#locate-the-final-deferred-call) keep the final invocation on the deferred statement. A [bodyless deferred handler](../workloads/projects/README.md#visit-deferred-failures-without-a-delayed-block) keeps its required catch and optional finalizer without a group. Local methods cover [empty or flat named inputs](../workloads/projects/README.md#read-the-inputs-of-a-local-method), a plain result and a block. Shared installation headers remain open. Throw and rethrow retain [written causes](../workloads/projects/README.md#construct-an-exception-with-a-cause). Matching, propagation and cleanup checks remain open. Opening triples such as `return { {{ v }} -> x }` are unsupported. The [module-level call decision](../workloads/projects/README.md#read-a-command-entry-as-source) for `proc(box).mark()` and `func(box).mark()` covers named calls and field continuations. A field alone still requires an explicit discard. |
+| [Recovery](../workloads/projects/README.md#keep-the-missing-argument-in-its-slot) | Ordered findings and original byte spans for [each unavailable infix spelling](../workloads/projects/README.md#report-each-unavailable-operator), [missing mapping names](../workloads/projects/README.md#recover-either-side-of-a-mapping), missing enum codes, [missing outputs in function-valued result fields](../workloads/projects/README.md#receive-a-function-value), [local reference and pointer targets](../workloads/projects/README.md#read-a-typed-local-reference), [view annotations](../workloads/projects/README.md#read-an-action-parameter-with-a-local-contract), [missing routine bound targets](../workloads/projects/README.md#keep-the-marker-of-a-missing-bound), field types, [flat type application gaps](../workloads/projects/README.md#keep-a-missing-argument-on-an-applied-type) and [parameter types](../workloads/projects/README.md#keep-the-delimiter-after-a-missing-parameter-type), initializers, [installation payloads](../workloads/projects/README.md#preserve-the-installation-marker), transfer sources, [argument slots in calls and ordinary constructions](../workloads/projects/README.md#keep-the-missing-argument-in-its-slot), operands at separators or closes in calls and value brackets or before a closing group parenthesis, missing call and value bracket closes at a body brace, an enclosing list delimiter or a statement semicolon, [missing operands in final expressions](../workloads/projects/README.md#read-the-last-expression-of-a-function), [operands at statement delimiters](../workloads/projects/README.md#keep-the-rest-of-a-routine-after-an-incomplete-expression), [case guards, direct results and their operands](../workloads/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results) and [either requirement term](../workloads/projects/README.md#recover-a-missing-requirement-after-a-bar) at supported boundaries | Recovery is local. An unfinished routine, a missing operand without a supported delimiter or an unclosed list can stop collection. Later declarations are then unavailable. General synchronization between damaged declarations remains open. |
 
-[The installed collection interfaces](../examples/projects/README.md#read-the-collection-interfaces), `string/Output.cod` and the complete [string entry](../examples/projects/README.md#read-the-string-iterator) supply the supported builtin parent declarations. A selected builtin keeps its key while the receiving world combines those public contributions under all aliases, including a selection that precedes the first local contribution. The [path diagnostics adapter](../examples/projects/README.md#add-the-path-diagnostic-to-a-selected-product) extends an imported plain product with a plain abstract parent. The parent key includes its package, original filename and name, keeping project and bundled definitions distinct. Only `Iterable[Rune]` carries an argument. The string entry needs an import grant on its spelling of `String` and the original `Iterable` in [cod/lang](../bundled/cod/lang/__modu__.cod). The interfaces and aggregate entries forward that same definition. The two-root check uses the installed origin and defining file. Package UUIDs, the required member check and array iteration remain open under [CoD v0.11.0 Intrinsic dependencies](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-dependencies). Its `Utf8WriteError` declaration selects the `std:exceptions` head `Error`. General inheritance order and implementation checks remain open.
+[The installed collection interfaces](../workloads/projects/README.md#read-the-collection-interfaces), `string/Output.cod` and the complete [string entry](../workloads/projects/README.md#read-the-string-iterator) supply the supported builtin parent declarations. A selected builtin keeps its key while the receiving world combines those public contributions under all aliases, including a selection that precedes the first local contribution. The [path diagnostics adapter](../workloads/projects/README.md#add-the-path-diagnostic-to-a-selected-product) extends an imported plain product with a plain abstract parent. The parent key includes its package, original filename and name, keeping project and bundled definitions distinct. Only `Iterable[Rune]` carries an argument. The string entry needs an import grant on its spelling of `String` and the original `Iterable` in [cod/lang](../bundled/cod/lang/__modu__.cod). The interfaces and aggregate entries forward that same definition. The two-root check uses the installed origin and defining file. Package UUIDs, the required member check and array iteration remain open under [CoD v0.11.0 Intrinsic dependencies](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-dependencies). Its `Utf8WriteError` declaration selects the `std:exceptions` head `Error`. General inheritance order and implementation checks remain open.
 
 [Routine](Syntax.cod) keeps the whole input list and the result marker.
 `Routine.inputs` also covers native inputs, formerly on `NativeHead`.
 `marker_kind` distinguishes an arrow, `yields` and the absence of a marker.
-Native and [grouped constructors](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names)
+Native and [grouped constructors](../workloads/projects/README.md#keep-constructor-labels-separate-from-arm-names)
 have empty result and marker spans at `inputs.past`. For a grouped
 constructor, `methods` keeps the typed arm, its own inputs, arrow and
 block. The reader currently accepts one such braced arm for an ordinary
 `func` with the name of a local unparameterized product. Multiple arms,
 value patterns, expression arms and explicit-result groups remain open.
-On the caller side, [parenthesized construction](../examples/syntax/README.md#keep-construction-arguments-in-caller-order)
+On the caller side, [parenthesized construction](../workloads/syntax/README.md#keep-construction-arguments-in-caller-order)
 retains supplied labels in source order. A labeled first written argument
 on a type named `region` still takes the region option path and requires
 a root block. If the list has no written values, a following root block
@@ -1979,20 +1979,20 @@ distinguishes explicit options from positional construction.
 
 Only an ordinary named function or
 procedure immediately followed by `->` can recover a
-[missing parameter list](../examples/projects/README.md#keep-the-result-arrow-after-a-missing-parameter-list).
+[missing parameter list](../workloads/projects/README.md#keep-the-result-arrow-after-a-missing-parameter-list).
 A missing opener before actual parameters remains terminal.
-Inside a written list a [missing parameter](../examples/projects/README.md#keep-a-missing-parameter-in-its-list)
+Inside a written list a [missing parameter](../workloads/projects/README.md#keep-a-missing-parameter-in-its-list)
 has an empty name at the comma and no type or callback. The reader
 checks a preceding final pack before admitting another position.
-A [leading colon](../examples/projects/README.md#keep-the-delimiter-after-a-missing-parameter-type)
+A [leading colon](../workloads/projects/README.md#keep-the-delimiter-after-a-missing-parameter-type)
 leaves a missing identifier there and still requires a type. Its target
 retains the type site even when that site is empty.
 
-[The four installed zip overloads](../examples/projects/README.md#read-all-four-zip-generators)
+[The four installed zip overloads](../workloads/projects/README.md#read-all-four-zip-generators)
 retain a written `yields` group and flat applied routine bounds.
 Explicit feedback and other handoff forms remain open.
 
-[The string renderers](../examples/projects/README.md#read-the-string-renderers) exercise simple named bounds on routine type parameters and ordinary free families in default groups. The private `std:text-storage` selections `result_in_scope` and `prepare_display_operands` are bootstrap linkage only. The installed path entry retains the bare policy declaration, installation and both matches in `subpath`. The [path join](../examples/projects/README.md#publish-the-selected-path-operator) receives the extended `(/)` family at its defining rank. A symbolic routine alone with no selection or local fixity supplies no infix. Its two OS lookup failure families are also bootstrap linkage. Checking the bounds, selecting implementations and running the collectors remain open.
+[The string renderers](../workloads/projects/README.md#read-the-string-renderers) exercise simple named bounds on routine type parameters and ordinary free families in default groups. The private `std:text-storage` selections `result_in_scope` and `prepare_display_operands` are bootstrap linkage only. The installed path entry retains the bare policy declaration, installation and both matches in `subpath`. The [path join](../workloads/projects/README.md#publish-the-selected-path-operator) receives the extended `(/)` family at its defining rank. A symbolic routine alone with no selection or local fixity supplies no infix. Its two OS lookup failure families are also bootstrap linkage. Checking the bounds, selecting implementations and running the collectors remain open.
 
 [Reader.cod](grammar/reader/Reader.cod) defines `leading_doclet`.
 The declaration, member, variant, cap member and knowhow operation
@@ -2030,37 +2030,37 @@ A doclet before such an implementation or a `defaults` or `reduces` rule
 gets a finding at the written name. This limit leaves the following
 definition free to carry its own doclet.
 
-[The ordering vocabulary](../examples/projects/README.md#resolve-the-two-ordering-mappings) exercises binary knowhow heads, a diagonal reduction with one operation mapping and a fallback over the same ordered pair. Formation copies the prerequisite and mapped keys with the head. General patterns, substitution and operation-only evidence remain open.
+[The ordering vocabulary](../workloads/projects/README.md#resolve-the-two-ordering-mappings) exercises binary knowhow heads, a diagonal reduction with one operation mapping and a fallback over the same ordered pair. Formation copies the prerequisite and mapped keys with the head. General patterns, substitution and operation-only evidence remain open.
 
-An explicitly imported symbolic operation can receive a [standalone overload](../examples/projects/README.md#select-a-knowhow-operation-for-grouping) on that spelling while keeping its declaring head and fixity. This grants no implementation evidence.
+An explicitly imported symbolic operation can receive a [standalone overload](../workloads/projects/README.md#select-a-knowhow-operation-for-grouping) on that spelling while keeping its declaring head and fixity. This grants no implementation evidence.
 
-[Symbolic defaults](../examples/projects/README.md#select-a-knowhow-operation-for-grouping) can precede a re-export. Expanding a default uses the published spelling and the same defining key and rank as explicit selection. See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
+[Symbolic defaults](../workloads/projects/README.md#select-a-knowhow-operation-for-grouping) can precede a re-export. Expanding a default uses the published spelling and the same defining key and rank as explicit selection. See CoD v0.8.6 [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Modules.md#selecting-user-defined-infix-operators).
 
-The reader applies [CoD v0.8.8 type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names) to known type positions, including local spellings of selected types. The [signature examples](../examples/projects/README.md#distinguish-type-names-from-contracts) keep the other uses of these words contextual. In a lexical record head such as `view val { val offset:UInt64 }`, the five contextual exclusions receive a type-name finding. For the separately reserved `while` and `knowhow` the reader still takes the statement path and reports a missing transfer marker. In a nested formal, typed arm or field, the owner following `const forall[ptr Box[K],V] in O` establishes that `forall` occupies the type position. The reader reports that spelling and continues through the owner. Argument roles that depend on later resolution stay open.
+The reader applies [CoD v0.8.8 type names](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#type-names) to known type positions, including local spellings of selected types. The [signature examples](../workloads/projects/README.md#distinguish-type-names-from-contracts) keep the other uses of these words contextual. In a lexical record head such as `view val { val offset:UInt64 }`, the five contextual exclusions receive a type-name finding. For the separately reserved `while` and `knowhow` the reader still takes the statement path and reports a missing transfer marker. In a nested formal, typed arm or field, the owner following `const forall[ptr Box[K],V] in O` establishes that `forall` occupies the type position. The reader reports that spelling and continues through the owner. Argument roles that depend on later resolution stay open.
 
-The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a nonempty [comma-separated list](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists), including index arguments and static array elements. At equal rank an [infix groups before an adjacent prefix or postfix](https://github.com/e-wrks/cod-lang/pull/177). [`export data default {}`](https://github.com/e-wrks/cod-lang/pull/179) publishes the empty product. The [current entry sample](../examples/projects/README.md#entry-coverage) covers the seven static array sites in the unchanged inputs.
+The reader adopts the CoD v0.8.6 list rule. One trailing comma is accepted in a nonempty [comma-separated list](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists), including index arguments and static array elements. At equal rank an [infix groups before an adjacent prefix or postfix](https://github.com/e-wrks/cod-lang/pull/177). [`export data default {}`](https://github.com/e-wrks/cod-lang/pull/179) publishes the empty product. The [current entry sample](../workloads/projects/README.md#entry-coverage) covers the seven static array sites in the unchanged inputs.
 
-An ordinary named routine with an arrow result or an omitted result can recover from [`where` introducing its binders](../examples/projects/README.md#read-declaration-binders-after-a-misplaced-where).
+An ordinary named routine with an arrow result or an omitted result can recover from [`where` introducing its binders](../workloads/projects/README.md#read-declaration-binders-after-a-misplaced-where).
 The diagnostic retains the introducer site and the routine keeps the binders.
-At the first clause position after a call the reader can [suggest `where` for a misplaced `forall` or `∀`](../examples/projects/README.md#suggest-where-at-a-call).
+At the first clause position after a call the reader can [suggest `where` for a misplaced `forall` or `∀`](../workloads/projects/README.md#suggest-where-at-a-call).
 These checks leave other declaration heads, repeated misplaced introducers
 and competing indexed suffixes outside their scope.
 
-Once a call clause is established, a [missing generic argument](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+Once a call clause is established, a [missing generic argument](../workloads/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
 between commas has no binding. Before a written arrow the empty argument
 keeps its binding. A missing label stays with the arrow at a comma,
 close or enclosing statement end. At that end or before an enclosing
 `)` the list also reports its own missing `]`. A trailing comma creates no additional argument.
 An initial `[-> S]` gives no such commitment and can still stop the read.
 
-[Selection recovery](../examples/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../examples/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../examples/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.
+[Selection recovery](../workloads/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../workloads/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../workloads/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.
 
-An ordinary `Call` retains its own [parentheses](../examples/projects/README.md#keep-the-missing-argument-in-its-slot)
+An ordinary `Call` retains its own [parentheses](../workloads/projects/README.md#keep-the-missing-argument-in-its-slot)
 in `label`, through the close or up to the insertion site. The call's
 extent can also include a clause and supplier. For `PerformCall` and
 `BehaveCall` the label continues to identify the verb.
 
-The [grouped owner projection](../examples/projects/README.md#separate-a-projected-owner-from-a-delivery-label)
+The [grouped owner projection](../workloads/projects/README.md#separate-a-projected-owner-from-a-delivery-label)
 `(cb -> state)` in an argument or delivered value retains a `Group`
 around an `OwnerProjection`. Its child is a simple name. Its `label`
 covers the arrow and `placement` the owner name, possibly empty on
@@ -2071,42 +2071,42 @@ A standalone projection, wider receiver expressions and the
 [ambiguous statement head](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
 remain outside this recognition. Owner and permission checking remain open.
 
-An [explicit operator call](../examples/projects/README.md#keep-each-clause-on-its-call)
+An [explicit operator call](../workloads/projects/README.md#keep-each-clause-on-its-call)
 such as `(<|>)(p,q)` retains an `OperatorName` expression. Its extent
 includes the parentheses and its label covers the symbol. Grouping checks
 a symbolic spelling in the completed infix vocabulary. For `([])`,
 `([]<-)` and `([]=)` it asks whether the completed scope contains the
 corresponding free family. These operations need no infix rank. The call still
-has [ordinary postfix rank](../examples/syntax/README.md#group-after-reading-the-declarations).
+has [ordinary postfix rank](../workloads/syntax/README.md#group-after-reading-the-declarations).
 This form requires an operand position and a following argument list,
 ignoring trivia. The qualified form checks the head separately. Isolated
-operator values remain open. A free [explicit transfer call](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+operator values remain open. A free [explicit transfer call](../workloads/projects/README.md#read-a-path-component-and-its-rejection)
 uses the same postfix rule. The fixed `<-` spelling is available even
 without a selected author method. [Transfer § Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation)
 still requires checking the operands and any derivation.
-[Returning a point](../examples/projects/README.md#return-a-transferred-point)
+[Returning a point](../workloads/projects/README.md#return-a-transferred-point)
 keeps `out <- input` as one expression under `return`, including when
 the source is missing. The same payload position admits a transfer in
 a value initializer. A statement destination still ends before the
 written marker. A [named result](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#lexical-record-results)
 can receive that expression before its delivery arrow. A
 [case guard](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
-uses the same expression boundary. The [byte reader](../examples/projects/README.md#keep-the-byte-readers-guard-with-its-case-arm)
+uses the same expression boundary. The [byte reader](../workloads/projects/README.md#keep-the-byte-readers-guard-with-its-case-arm)
 keeps a written bar separately from the optional predicate. Only a
 started expression can owe an operand. If the transfer lacks a source,
 the missing operand leaves the arrow for the enclosing rule.
 
-The argument in [ReadPoint](../examples/projects/README.md#return-a-transferred-point)
+The argument in [ReadPoint](../workloads/projects/README.md#return-a-transferred-point)
 can supply a transfer with or without a label. A leading arrow still
 requests a default. An arrow after `out <-` follows a missing operand
 in a supplied expression. This also preserves the ordinary checks on
 a callback header after a call. A value bracket takes the expression
-directly too. In [Midpoint](../examples/projects/README.md#keep-a-transfer-after-a-missing-source),
+directly too. In [Midpoint](../workloads/projects/README.md#keep-a-transfer-after-a-missing-source),
 the transfer is the index of `lines`. When the bracket itself is a
 destination, any following assignment marker belongs to the surrounding
 statement. Interpreting a bracket head as a type or a value is separate.
 
-[ChoosePoint](../examples/projects/README.md#return-a-transferred-point)
+[ChoosePoint](../workloads/projects/README.md#return-a-transferred-point)
 uses a transfer directly in `if` branches and direct case arms. The
 same expression positions as for positional call clauses admit it,
 including defaults, control tests and case subjects. After a written
@@ -2116,7 +2116,7 @@ in a statement case and `MissingArmResult` in a result case.
 An empty written block still has its own braces. Deleting only the
 right operand of a transfer keeps that operation.
 
-In [a case subject](../examples/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results),
+In [a case subject](../workloads/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results),
 an operator can leave its operand missing at `of {`. The two significant
 tokens belong to the enclosing case. The word `of` can itself supply the
 operand in `active <- of of {`. At the beginning of the subject
@@ -2126,8 +2126,8 @@ cannot use this boundary.
 
 The reader recognizes a case before a name. For a symbol, it requires
 the arm opener after the subject. This works for a direct read in the
-[path policy](../examples/projects/README.md#retain-the-path-policy-symbol)
-and a [call to the selected procedure](../examples/projects/README.md#match-the-installed-level).
+[path policy](../workloads/projects/README.md#retain-the-path-policy-symbol)
+and a [call to the selected procedure](../workloads/projects/README.md#match-the-installed-level).
 Without that opener a value named `case` can precede a separate symbol
 call or update. A subject named `case` can also precede `of {`. The
 [case reader](Parser.cod) reserves one list per enclosing subject
@@ -2147,22 +2147,22 @@ or private run that produced them. The table adds no entry for an
 ordinary token. Different continuations can overlap and finding an
 earlier extent walks a list.
 
-The [syntax client](../examples/syntax/__main__.cod) isolates
+The [syntax client](../workloads/syntax/__main__.cod) isolates
 `case @transfer.lookup(child) of` from the v0.11.0
 [handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md).
-The [complete example](../examples/projects/types/LinkGraph.cod) selects
+The [complete example](../workloads/projects/types/LinkGraph.cod) selects
 the nondefault `@transfer` symbol from the installed language catalog
-and reads the [initialization formal](../examples/projects/README.md#read-an-initialization-destination)
+and reads the [initialization formal](../workloads/projects/README.md#read-an-initialization-destination)
 and both arms. This provisional binding carries no source contract.
 Selection supplies no live session or readiness proof. The Lean seed
 still rejects this selection.
-The [reference group](../examples/projects/README.md#reserve-the-slots-of-a-reference-group)
+The [reference group](../workloads/projects/README.md#reserve-the-slots-of-a-reference-group)
 keeps one ordered list of typed slots and a single body. A comma
 after a typed `ref` also distinguishes a misplaced group from a
 receiver arm. In `ref a:, b:Node in , {` each comma keeps the gap
 in its own slot. The second type ends at the written `in`, before any
 trivia leading to the absent owner. Outside a case head the typed
-[standalone declaration](../examples/projects/types/CreateNode.cod)
+[standalone declaration](../workloads/projects/types/CreateNode.cod)
 `ref node:Node in arena;` has no initializer. Inserting `=` before
 the semicolon leaves a located missing initializer. Without either
 token the adjacent `create(node)` still starts a separate statement.
@@ -2173,7 +2173,7 @@ without separators. A written `by self.reuser` stays with the placement
 and `is` can still continue the expression. An exception construction
 still requires its arguments or fields.
 
-In a [case pattern](../examples/projects/README.md#match-the-installed-level),
+In a [case pattern](../workloads/projects/README.md#match-the-installed-level),
 digits and an adjacent minus have one head span. The digits, a written
 colon and the numeric type name have their own ranges. The head can
 be parenthesized and guarded. Type context, brand requirements and
@@ -2181,7 +2181,7 @@ range checks belong to later checking. If an unterminated direct arm
 result precedes `-1 ->`, the reader can consume the minus as subtraction
 and stop at the arrow. A semicolon or braced result separates the arms.
 
-In a [case receiver](../examples/projects/README.md#receive-a-tally-slot-and-a-byte),
+In a [case receiver](../workloads/projects/README.md#receive-a-tally-slot-and-a-byte),
 `ref` or `val` followed by a name gives the mode and binding separate
 sites, with or without parentheses. Either word alone can still name
 a pattern. A written colon retains the type use, including an empty
@@ -2191,7 +2191,7 @@ name span. The type ends at `in`, before any following trivia.
 `raw ptr candi` keeps the separate `raw` and `ptr` sites. Checking the
 type test and the access available in the guard and body remains open.
 
-The [tally audit](../examples/projects/README.md#receive-a-tally-slot-and-a-byte)
+The [tally audit](../workloads/projects/README.md#receive-a-tally-slot-and-a-byte)
 uses `fallthrough` before a closing brace. Inside a braced arm a
 standalone `fallthrough` at a semicolon or close has its own statement
 kind. A nested control group keeps that context. The arm's own double
@@ -2201,7 +2201,7 @@ destinations, completion and cleanup require later checks. See
 CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
 and [Actions during matching and fallthrough](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#L830-L853).
 
-The [case expression client](../examples/syntax/__main__.cod) distinguishes
+The [case expression client](../workloads/syntax/__main__.cod) distinguishes
 the first arm's optional semicolon in each case, including nested cases.
 Under CoD v0.11.0 [Short case heads and arm separators](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#short-case-heads-and-arm-separators),
 one written semicolon between arms is both the earlier arm's terminator
@@ -2209,7 +2209,7 @@ and the next arm's prefix. The two fields refer to the same span. With
 two tokens the fields have distinct spans. A trailing semicolon belongs
 only to the last arm.
 
-A [misplaced direct call](../examples/projects/README.md#keep-a-misplaced-call-between-real-arms)
+A [misplaced direct call](../workloads/projects/README.md#keep-a-misplaced-call-between-real-arms)
 and its expression continuations use the ordinary grammar. In a
 `CaseValue` or `Match`, `arms` now refers to `CaseItems`. Its `first`
 starts the real arm chain and `misplaced` starts a separate statement
@@ -2243,7 +2243,7 @@ same path. A short receiving arm can share everything up to that
 marker. The probe admits simple value targets and ordinary named
 reference targets with flat arguments and an optional owner.
 
-A [place alias](../examples/projects/README.md#distinguish-a-slot-alias-from-a-receiving-arm)
+A [place alias](../workloads/projects/README.md#distinguish-a-slot-alias-from-a-receiving-arm)
 retains its optional slot qualifier and mode, `var` and arrow in
 `Statement.alias`. Only the extra name before the arrow distinguishes
 `ref var selected -> current` from the short receiving head `ref var ->`.
@@ -2260,16 +2260,16 @@ still needs the narrower probe.
 Other expression starts, further declarations and an extra separator
 before another misplaced call remain open.
 
-For the [explicit throwing fallback](../examples/syntax/README.md#distinguish-an-explicit-throwing-fallback)
+For the [explicit throwing fallback](../workloads/syntax/README.md#distinguish-an-explicit-throwing-fallback)
 the direct arm keeps a `ThrowingFallback` leaf at the written `throw`
 and a separate semicolon. This recognition requires an unguarded
 `_`, `(_)` or `()` and the actual terminator. A missing head at the
 arrow supplies no fallback. The reader leaves error construction and
-completion to later stages. Inside braces a [bare throw](../examples/projects/README.md#forward-a-caught-failure)
+completion to later stages. Inside braces a [bare throw](../workloads/projects/README.md#forward-a-caught-failure)
 has statement kind `Throw` with no value.
 
-In value expressions the [rate installation](../examples/projects/README.md#keep-a-local-method-on-its-installation)
-and [output argument](../examples/syntax/__main__.cod) exercise the
+In value expressions the [rate installation](../workloads/projects/README.md#keep-a-local-method-on-its-installation)
+and [output argument](../workloads/syntax/__main__.cod) exercise the
 retired suffix diagnostic. For the six representations in v0.11.0
 [Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#numeric-conversions)
 the reader recognizes an adjacent whole word `u8`, `u32`, `u64`, `i64`,
@@ -2284,21 +2284,21 @@ without a separator. In `job_id <- 10u64 <- 2` the field `u64` can
 itself own the second marker. This diagnostic does not cover numeric
 pattern heads, enum codes or fixity ranks.
 
-An ordinary named `proc` or `func` [can omit its result](../examples/projects/README.md#keep-an-omitted-routine-result)
+An ordinary named `proc` or `func` [can omit its result](../workloads/projects/README.md#keep-an-omitted-routine-result)
 before a body, `throws`, `throwing`, `from` or a quantifier. The reader
 keeps `NoMarker` and the ordinary function or procedure body. A written
 arrow still requires a result. This coverage does not add omission on
 methods, operators, callable symbols or bodyless declarations.
 
-The [vector declaration](../examples/projects/README.md#read-the-vector-declaration-through-len)
+The [vector declaration](../workloads/projects/README.md#read-the-vector-declaration-through-len)
 covers a three-mode product followed by an index default and an owner
 schema, the required `raw ref` field and the applied receiver on `len`.
 On an ordinary named `func` or `proc`, a free bracket overload or an
-[indexing method](../examples/projects/README.md#locate-an-indexing-method) with `->`, the first written
-[routine binder](../examples/projects/README.md#read-the-vector-routine-binders)
+[indexing method](../workloads/projects/README.md#locate-an-indexing-method) with `->`, the first written
+[routine binder](../workloads/projects/README.md#read-the-vector-routine-binders)
 can carry `(val)`, `(ref)`, `(ptr)` or the pair of `val` and `ref`
 in either order. The mode words and parentheses belong to that binder.
-The [indexed copy loops](../examples/projects/README.md#read-the-access-on-an-indexed-operand)
+The [indexed copy loops](../workloads/projects/README.md#read-the-access-on-an-indexed-operand)
 use rank-1900 annotations with `ref` or `ptr`, optional `const`, a plain
 type name and an explicit owner. A target followed by `in` requires an
 owner even when the target is a contextual word. Without `in`, a name
@@ -2306,7 +2306,7 @@ inside an argument or parenthesized expression can still reveal a missing
 `in`. At statement boundaries the reader keeps the ordinary type-name
 finding on a bare mode and leaves the next statement or value tail alone.
 An isolated `x:ref T` in a return can still stop at a missing transfer marker.
-The [free bracket families](../examples/projects/README.md#select-the-free-bracket-families)
+The [free bracket families](../workloads/projects/README.md#select-the-free-bracket-families)
 `([])`, `([]<-)` and `([]=)` retain their inner spellings. They can be
 declared, selected, published and called without a fixity. In operand
 position `([])` alone groups an empty literal, and `([i])(m)` calls a
@@ -2314,21 +2314,21 @@ group. In `([])(m,i)` the call head is the bracket operator. Internal trivia,
 renaming and resolution of indexed uses remain open. A receiver method
 keeps the whole parenthesized name as for `(())`. Its receiver is checked
 separately. It supplies no bare operator.
-The [three append heads](../examples/projects/README.md#distinguish-the-append-inputs)
+The [three append heads](../workloads/projects/README.md#distinguish-the-append-inputs)
 distinguish explicit `val item:E`, unmarked `item:E in O` and `ptr item:E in O`.
 The formal marker also works on a published routine named `func` or `proc`.
 A parameter named `val` followed by a colon stays unmarked. An
-[initialized place](../examples/projects/README.md#read-a-path-component-and-its-rejection)
+[initialized place](../workloads/projects/README.md#read-a-path-component-and-its-rejection)
 has separate `init`, `val` and `var` sites, including on a published
 routine whose name could start another declaration. In
-[`init dst:Link in D`](../examples/projects/types/LinkTarget.cod)
+[`init dst:Link in D`](../workloads/projects/types/LinkTarget.cod)
 both the ordinary mode and the slot marker are absent. The mode
 in `init ref var:Link in D` is `ref` and the name is `var`.
-The [identity-only peer](../examples/projects/types/Peer.cod) retains
+The [identity-only peer](../workloads/projects/types/Peer.cod) retains
 the preceding `not` in `not init ref peer:Node in O`. Its `ref`
 is the written mode and the caller-slot marker is absent. Reading
 the signature does not check initialization duties or payload access.
-The [two-node construction](../examples/projects/README.md#reserve-the-slots-of-a-reference-group)
+The [two-node construction](../workloads/projects/README.md#reserve-the-slots-of-a-reference-group)
 retains both `init a(...)` and `init b(...)` as in-place constructions
 with simple named destinations. They share constructor inputs with
 `effect init`. An extra comma or a missing close at a semicolon
@@ -2344,12 +2344,12 @@ The expression `f((not))` still gets a prefix operand finding inside
 the group. See the [identity comparison boundary](../design/Parsing.md#an-argument-ending-in-is-not).
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
-selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)
+selects five operators privately. The [projects client](../workloads/projects/README.md#select-the-free-bracket-families)
 observes all 14 routines and selects the indexed families both directly
 and through the full `containers` entry. Reading the same entry
 as project text at `bundled/containers/__modu__.cod` keeps `./Zip.cod`
 in that project and selects [interfaces](../bundled/containers/interfaces/__modu__.cod)
-by logical name. The [keyed client](../examples/projects/types/Keyed.cod)
+by logical name. The [keyed client](../workloads/projects/types/Keyed.cod)
 selects the same dictionary directly and through the aggregate. It reaches
 one storage definition through the aggregate and the four keyed collections.
 These reads check the distributed paths, with full package resolution
@@ -2357,8 +2357,8 @@ These reads check the distributed paths, with full package resolution
 The [earlier survey](#installed-source-survey-at-ccf9842) describes the
 reader and files at that revision.
 
-All three [quoted guards](../examples/projects/README.md#keep-the-quoted-bounds-guards)
-retain their [positional throws](../examples/projects/README.md#read-a-positional-throw).
+All three [quoted guards](../workloads/projects/README.md#keep-the-quoted-bounds-guards)
+retain their [positional throws](../workloads/projects/README.md#read-a-positional-throw).
 The reader admits the juxtaposition `'unless (opt "name") {'` statements
 `'}'` inside a block. The name is ordinary quoted text. Both `{'` and
 `'}` require adjacent tokens. An apostrophe outside this syntax keeps
@@ -2378,24 +2378,24 @@ CoD v0.11.0 [Compile-time selection of ordinary statements](https://github.com/e
 
 The reader preserves a completed
 selector or alias named `throw` before an ordinary call or a semicolon.
-The statement reader distinguishes [`throw;` and `throw e;`](../examples/projects/README.md#forward-a-caught-failure).
+The statement reader distinguishes [`throw;` and `throw e;`](../workloads/projects/README.md#forward-a-caught-failure).
 For an existing value it accepts a single identifier before `;`, `}`
 or the end of a module.
-The [standard wrapper](../examples/projects/README.md#wrap-an-exception) has
+The [standard wrapper](../workloads/projects/README.md#wrap-an-exception) has
 its own `Rethrow` statement. A bare `rethrow;` has no cause clause.
 After `rethrow from`, the reader keeps the keyword and the cause
 expression, including a zero-width `MissingOperand` before `;` or `}`.
-[Positional constructors](../examples/projects/README.md#construct-an-exception-with-a-cause)
+[Positional constructors](../workloads/projects/README.md#construct-an-exception-with-a-cause)
 keep the verb, constructor and optional cause separate. Their arguments
 share label and gap handling with direct installations. A braced throw
 retains the type, optional cause, field list and statement extent.
 An outer cause call with a trailing single-brace body still needs
-grouping before the fields. A [fresh exception budget](../examples/projects/README.md#locate-a-fresh-exception-budget)
+grouping before the fields. A [fresh exception budget](../workloads/projects/README.md#locate-a-fresh-exception-budget)
 follows the positional arguments or precedes the fields. Its arrow
 and label belong to the allocator. The verb and a preceding cause
 remain available for the placement check.
 
-[Exception factories](../examples/projects/README.md#construct-an-exception-for-return)
+[Exception factories](../workloads/projects/README.md#construct-an-exception-for-return)
 keep a `make exception` expression distinct from an ordinary construction
 of a type named `exception`. An extra type name introduces the holder.
 Its site includes the target through any type arguments and the actual
@@ -2403,19 +2403,19 @@ input list. An intact delimiter in place of the list gives
 `MissingExceptionInputs`. A nested call can keep a missing cause and
 missing inputs at the same comma.
 
-[Local holders](../examples/projects/README.md#receive-an-exception-holder)
+[Local holders](../workloads/projects/README.md#receive-an-exception-holder)
 retain the receiving type, including a written `const`, and the optional
 `own`. The reader distinguishes a local declaration in a
 [catch](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L489-L499)
 from borrowing a field or passing a helper parameter. It does not
 decide which object transfers, whether access permits it or who cleans up.
-[Direct propagation](../examples/projects/README.md#throw-a-factory-result)
+[Direct propagation](../workloads/projects/README.md#throw-a-factory-result)
 keeps `make exception` and its clauses on the operand of `throw`.
 General expression operands, including a grouped factory, remain open.
 Checking the catch lifetime, validating placement and
 choosing the standard wrapper type remain open.
 
-In a [batch traversal](../examples/projects/README.md#follow-an-exception-batch-through-a-loop)
+In a [batch traversal](../workloads/projects/README.md#follow-an-exception-batch-through-a-loop)
 `Iteration` keeps the same exception receipt as the local declaration.
 Its value is the generator. `BeforeLoop` leaves either body opener to
 the control reader and permits a missing generator at that site. A
@@ -2423,15 +2423,15 @@ parenthesized `for (i in source)` has no such receipt. This covers the
 explicit exception header. Other [generator handoffs](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#generator-and-loop-body),
 feedback, checking and execution remain separate.
 
-The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
+The [audit helper](../workloads/projects/README.md#pass-an-exception-to-an-audit-helper)
 retains `exception` in the parameter's mode span when a name follows.
 The same distinction applies to the first parameter after a selector.
-In [take_tip](../examples/projects/README.md#return-an-exception-holder),
+In [take_tip](../workloads/projects/README.md#return-an-exception-holder),
 the owning result mode runs through the colon, as in `own region :`.
 An absent type after either mode stays empty at a body opener or a
 procedural symbol family terminator. The mode and arrow remain available.
 A [function-valued variable](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
-uses a different type reader. Both [free spellings](../examples/projects/README.md#keep-the-result-on-a-function-variable)
+uses a different type reader. Both [free spellings](../workloads/projects/README.md#keep-the-result-on-a-function-variable)
 keep the entire written output for the contract copy. For an applied
 type or `exception :` result, `FunctionOutput` also keeps a located
 `TypeUse` and any owning mode. `output_head` gives the actual name for
@@ -2444,7 +2444,7 @@ Ownership checks, supported defaults and direct capability contracts
 are unchanged.
 
 The production reader selects the 22 public types of `std:exceptions`
-through the ordinary [resource selection](../examples/projects/README.md#follow-file-reads-into-the-shared-library)
+through the ordinary [resource selection](../workloads/projects/README.md#follow-file-reads-into-the-shared-library)
 path. A rename preserves the builtin declaration. Selection alone
 does not check the v0.11.0 [exception classifications](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#standard-exceptions-and-output),
 establish `PostPublishSyncException` as a checked subtype of
@@ -2452,22 +2452,22 @@ establish `PostPublishSyncException` as a checked subtype of
 can also select the names but handles only `IOException`.
 
 The installed tree and hash indexes read through their original
-sibling requests. A [shared project](../examples/projects/README.md#read-all-four-keyed-collections)
+sibling requests. A [shared project](../workloads/projects/README.md#read-all-four-keyed-collections)
 selects both maps and both sets with their common store alias. Each
-[product](../examples/projects/README.md#read-the-installed-tree-map)
+[product](../workloads/projects/README.md#read-the-installed-tree-map)
 retains its binders, one applied abstract parent and its fields. A completed world can classify a known
 abstract family's type arguments. A [missing name before the parent
-arguments](../examples/projects/types/ParentGap.cod) on a product family
+arguments](../workloads/projects/types/ParentGap.cod) on a product family
 leaves an empty span at `[` and preserves the body. Unresolved names,
 wrong-kind parents, arity, conformance and multiple parents remain open.
 The installed
-[deque](../examples/projects/README.md#read-the-installed-deque-arms)
+[deque](../workloads/projects/README.md#read-the-installed-deque-arms)
 retains the product, same-named function, manager field and both
 short and parenthesized case patterns. The same reader accepts the
 [empty head](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
 `()` with or without a predicate. At the start of the arm list, after
 a terminator or after a braced arm, an arrow alone marks a
-[missing pattern](../examples/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results).
+[missing pattern](../workloads/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results).
 Its empty span at the arrow has no surrounding pair. Structural matching,
 constructor selection and general product parents remain open.
 A direct result before a parenthesized head,
@@ -2479,7 +2479,7 @@ avoids that reader limit.
 
 At [025a5d6](https://github.com/e-wrks/cod/tree/025a5d6ab26d2c2aa3e2161dbc2fada53b5ebf31)
 the reader finishes three earlier [interrupted reads](#remaining-caller-limits-at-this-cut).
-It keeps the nested [result application](../examples/projects/types/ReceiverApplications.cod)
+It keeps the nested [result application](../workloads/projects/types/ReceiverApplications.cod)
 through the second `]` and the [positional clause](grammar/Selections.cod)
 on a call returned from a full callback. In `return m[[,],i,,j, }` it
 reports both missing elements, then the missing bracket at the brace,
@@ -2488,7 +2488,7 @@ then the next declaration's missing initializer. Restoring the last
 See CoD v0.8.8 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 and [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
 
-The [project cases](../examples/projects/README.md#keep-the-missing-argument-in-its-slot)
+The [project cases](../workloads/projects/README.md#keep-the-missing-argument-in-its-slot)
 check each list against its own last argument. In `m[f(g(x]` both calls
 end at the same byte. The bracket ends one byte later. In `f(m[[x)`
 the two brackets end at the insertion and the call owns the parenthesis.
@@ -2497,8 +2497,8 @@ reports `)` then `]` at the same byte. Each insertion still fails the read.
 
 ### Repeated reads and cost
 
-The [frontend](../examples/verify.py) passed with the matching pair
-of Lean 4.37.1 builds. [Independent acceptance](../examples/positions/check.sh)
+The [frontend](../workloads/verify.py) passed with the matching pair
+of Lean 4.37.1 builds. [Independent acceptance](../workloads/positions/check.sh)
 also passed on 025a5d6, including two clean builds and prior pcl cases.
 Repeating the [entry survey](#entry-and-installed-reads) gave 220 clean
 outlines. All 50 compiler files, 41 example entries and 62 other example
@@ -2539,8 +2539,8 @@ It does not isolate the cost of inserting a close.
 
 These observations are pinned to 025a5d6. The subsequent
 [nested list change](#change-a-list-rule) handles the first pair.
-The [routine binder change](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
-and [formal application change](../examples/projects/types/FormalCloses.cod)
+The [routine binder change](../workloads/projects/README.md#keep-routine-binders-after-empty-entries)
+and [formal application change](../workloads/projects/types/FormalCloses.cod)
 also preserve the next declaration after `forall[]` and `Box[Box[T])`
 respectively.
 
@@ -2549,7 +2549,7 @@ both the operand and closing gaps and `return m[}` reported a missing
 `]` at the block close. In `proc test() { x <- f() where [; audit() }`
 the reader could not commit a generic clause. It stopped with “call
 clause or indexed transfer” at 1:24 and a missing `]` at 1:31.
-[Recovery at that outer bracket](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+[Recovery at that outer bracket](../workloads/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
 now keeps both findings, `audit()` and the next declaration.
 
 At 3495a94, `return g(m[x;` and `return m[g(x;` both retained the
@@ -2580,10 +2580,10 @@ The following list records the earlier behavior at 025a5d6.
 ## Integrated reader after the grammar split
 
 At [3bd04c3](https://github.com/e-wrks/cod/tree/3bd04c30e618708049413d540f67aa9c3fde62f9)
-the [frontend run](../examples/verify.py) rebuilt the clients with the
+the [frontend run](../workloads/verify.py) rebuilt the clients with the
 verified Lean 4.37.1 seed pair from [34fb455](https://github.com/e-wrks/cod/commit/34fb4559a1d4a8d75a69363a7538ae2856c310d1).
 All 153 direct reads passed. The preceding [module cut](https://github.com/e-wrks/cod/pull/595)
-also passed [independent acceptance](../examples/positions/check.sh).
+also passed [independent acceptance](../workloads/positions/check.sh).
 The three intervening fixes recover a missing borrow owner, function
 receiver owner and returned function output. Seed and pcl inputs are
 unchanged. The language reference is CoD v0.8.8.
@@ -2623,11 +2623,11 @@ for an explicit selector. See [Publication prefixes and module defaults](https:/
 
 ### What survives an edit
 
-[Prepare the three project roots](../examples/projects/prepare.sh).
+[Prepare the three project roots](../workloads/projects/prepare.sh).
 The edited Selections calls its own `cursor()` in the member-list guard.
 The damaged TokenReader tries to invoke private `@active` through the
 parent alias and child. Repair changes just those uses back to `@reject`.
-The [project observer](../examples/projects/Read.cod) visits the retained
+The [project observer](../workloads/projects/Read.cod) visits the retained
 units after other reads. In independent entries the following counts
 distinguish the revision's own errors from all rendered errors.
 
@@ -2648,10 +2648,10 @@ belong to Project itself.
 [Discovery](Discovery.cod) withholds a failed dependency's table.
 A clean outline cannot establish project success.
 
-In a separate lifetime check, read [Main](../examples/projects/graph/Main.cod)
+In a separate lifetime check, read [Main](../workloads/projects/graph/Main.cod)
 and its prepared `changed` counterpart. The entry bytes match. Raising
 the dependency's rank for `⊗` from 1450 to 1550 changes the [tree
-observer](../examples/worlds/Score.cod) from 14 to 10. Read either one
+observer](../workloads/worlds/Score.cod) from 14 to 10. Read either one
 first, retain either one, then release the other tree and read its
 project again in fresh storage. The surviving tree kept its answer in
 all 16 combinations of order, survivor and 32/64-bit owner widths at
@@ -2694,7 +2694,7 @@ nor parity with a hand-optimized parser.
 
 * `func same(x:Parcel[Box[UInt64]]) -> Parcel[Box[UInt64]] { return x }`
   reads the nested input but stops at the inner result bracket, column
-  47. The same application works on [receivers](../examples/projects/types/ReceiverApplications.cod).
+  47. The same application works on [receivers](../workloads/projects/types/ReceiverApplications.cod).
 * `p() {{ return choose() where [T,N] }}` still stops at `where`. Grouping
   the invocation or labelling the actuals lets the reader finish.
 * In `return m[[,],i,,j,]` both gaps and a later declaration's bad
@@ -2722,7 +2722,7 @@ fresh result storage. These three questions have different answers.
   build [source_lines](SourcePosition.cod) and call [read_outline](Parser.cod)
   with a fresh run. For **64** files the read succeeds, the cursor reaches
   `source.size` and the diagnostic bundle is empty. See the
-  [outline client](../examples/declarations/Check.cod). This checks the
+  [outline client](../workloads/declarations/Check.cod). This checks the
   file itself without resolving requests or grouping pending chains.
 * **Direct project entries.** Pass the tracked path including `bundled/`
   as the entry to `read_project` with the same roots. Check the return,
@@ -2766,8 +2766,8 @@ The nine are the eight project paths listed
 above and `bundled/containers/__modu__.cod`, which reaches the same
 [interfaces declaration](../bundled/containers/interfaces/__modu__.cod#L13).
 Project and installed identities still differ. See the separate
-[containers](../examples/projects/README.md#select-the-free-bracket-families)
-and [UUID](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names)
+[containers](../workloads/projects/README.md#select-the-free-bracket-families)
+and [UUID](../workloads/projects/README.md#keep-constructor-labels-separate-from-arm-names)
 consumers. These results establish source reading and formation for
 these callers. Checking and execution remain separate.
 
@@ -2795,7 +2795,7 @@ damage TokenReader. Pass `compiler/Project.cod` to `read_project` in
 entry trees of widths 32, 64 and 32 respectively and a separate message
 builder per read. Keep all three results through the last read, then
 check complete revisions and success, failure, success. The
-[project example](../examples/projects/README.md#read-the-project-driver)
+[project example](../workloads/projects/README.md#read-the-project-driver)
 also checks the ordered reports independently. A separate open trace
 found one successful open per source in each read.
 
@@ -2815,7 +2815,7 @@ At this revision the [project command](https://github.com/e-wrks/cod/blob/ffa325
 
 The damaged graph reports three private uses in Parser, one failed request in Revision, one in Files and two in Project, in that order. It reads Revision once despite the two incoming requests. The [direct Parser reads](https://github.com/e-wrks/cod/blob/ffa325d89c7a015dc3d901eede922c759862acf6/examples/projects/README.md#read-the-compilers-parser) separately check the earlier and later qualifications. They are different requests.
 
-Each graph opened 41 distinct source files once each. All ten compiler sources, 24 pcl files including the public entry, the operator catalog, byte storage, path storage, two file sources and two string sources participated. [Rules](../bundled/pcl/Rules.cod) and [monad](../bundled/monad/__modu__.cod) are exercised separately by the [Fields client](../examples/projects/README.md#read-the-field-rules).
+Each graph opened 41 distinct source files once each. All ten compiler sources, 24 pcl files including the public entry, the operator catalog, byte storage, path storage, two file sources and two string sources participated. [Rules](../bundled/pcl/Rules.cod) and [monad](../bundled/monad/__modu__.cod) are exercised separately by the [Fields client](../workloads/projects/README.md#read-the-field-rules).
 
 | Read | Source bytes | Entry owner bits | Mean CPU ms | Peak live backing bytes | Live on return |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -2829,5 +2829,5 @@ Backing counts track requested sizes across the generated runtime's `realloc` an
 
 ## Coverage samples at the same revision
 
-* All ten compiler files read cleanly as direct entries. [The entry sample](../examples/projects/README.md#entry-coverage) read 35 of 39 example entries and 52 of 53 ordinary example modules cleanly. The four affected projects have seven written static array comma sites, four in the manifest alone. The [native suite](../examples/positions/check.sh) independently builds and runs all 39 clients through the Lean seed.
+* All ten compiler files read cleanly as direct entries. [The entry sample](../workloads/projects/README.md#entry-coverage) read 35 of 39 example entries and 52 of 53 ordinary example modules cleanly. The four affected projects have seven written static array comma sites, four in the manifest alone. The [native suite](../workloads/positions/check.sh) independently builds and runs all 39 clients through the Lean seed.
 * A separate probe made one fresh project per installed source, requesting a deliberately absent name. Each `__modu__.cod` used its directory spelling. For 37 of 66 requests, the project reached the expected missing-publication diagnostic, including all 25 pcl files and both monad files. The other 29 reported an unusable module. At that revision the limits included explicit enum codes in [ASCII](../bundled/ASCII/__modu__.cod), the procedure symbol declaration in [cod/lang](../bundled/cod/lang/__modu__.cod), broader defaults in [ordering](../bundled/ordering/Vocabulary.cod) and unsatisfied dependencies in [string](../bundled/string/__modu__.cod). All 66 probe requests intentionally fail. Reaching publication lookup alone establishes neither API coverage nor valid executable code.

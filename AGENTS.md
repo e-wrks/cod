@@ -66,13 +66,13 @@ Verify the actual candidate. Identify the revision and what ran. Combine the fol
 | Local grammar, recovery or diagnostic change | Translate and run the affected real clients and focused regressions with a verified matching seed. |
 | Representation, ownership or formation across module worlds | Run the full frontend regression and check the affected layouts, lifetimes, failure and cleanup paths. |
 | Seed implementation, toolchain or build configuration | Establish the changed build with two independent clean builds and compare their results on the same candidate. |
-| Stage milestone or release | Run [full independent acceptance](examples/positions/check.sh) and the stage's end-to-end callers. |
+| Stage milestone or release | Run [full independent acceptance](workloads/positions/check.sh) and the stage's end-to-end callers. |
 
 Reuse a verified seed only when its build inputs, configuration, recipe and toolchain match and its executable can be checked against the recorded result. Identify the evidence reused. On missing or inconsistent evidence, rebuild cleanly and verify before reuse. Prepare inputs from the candidate and rebuild its affected clients. An earlier result cannot establish the outcome of a changed caller. Report any remaining gap.
 
 ## Before handing off
 
-Include the [project board](README.md) update in each PR before merge. Describe the result a caller can observe, the current work and the next unmet check. Update affected milestones and keep only unresolved human decisions at the top. Link to the owning issue, PR or maintained documentation. Keep build instructions in the [examples guide](examples/README.md) and temporary worklogs outside the repository.
+Include the [project board](README.md) update in each PR before merge. Describe the result a caller can observe, the current work and the next unmet check. Update affected milestones and keep only unresolved human decisions at the top. Link to the owning issue, PR or maintained documentation. Keep build instructions in the [workloads guide](workloads/README.md) and temporary worklogs outside the repository.
 
 Label each current work item after its status with the component that changes, such as `lean-seed`, `prod-compiler` or `pcl`. Keep [seed acceptance](design/Bootstrap.md#lean-seed-acceptance-evidence) tied to the verified revision and the callers that ran. Refresh affected counts and the [estimate](design/Bootstrap.md#remaining-lean-seed-work) when coverage or assumptions change.
 

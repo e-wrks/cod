@@ -35,7 +35,7 @@ A consistent permutation of independent private binders may work. Changing a rep
 
 ## Explain a mismatched defining ID
 
-[Issued.cod](../examples/projects/types/Issued.cod) passes a TypeId to
+[Issued.cod](../workloads/projects/types/Issued.cod) passes a TypeId to
 `first_word`. Suppose its author selects `TypeId as DeclKey` and
 `SymbolId as NameKey` and passes the symbol directly. Report at the
 offending argument that the parameter expects DeclKey (TypeId) and

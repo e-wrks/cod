@@ -171,9 +171,9 @@ using "./actions" action_contract
 In the [action rule](GrammarRules.md#an-action-signature) the caller passes
 one `ClauseSite` through the signature, its two summaries and the owner
 check. The [types entry](../compiler/grammar/types/__modu__.cod) supplies
-the enum defined in Summaries alongside the summary reader. The [graph example](../examples/projects/graph/grammar/signatures/__modu__.cod)
+the enum defined in Summaries alongside the summary reader. The [graph example](../workloads/projects/graph/grammar/signatures/__modu__.cod)
 has its own `ActionSite` to exercise private enum selection. Its
-[plain product](../examples/projects/README.md#assemble-a-parent-namespace)
+[plain product](../workloads/projects/README.md#assemble-a-parent-namespace)
 exercises the same two routes with a stored edge. The
 [signatures entry](../compiler/grammar/signatures/__modu__.cod) selects
 `Parameters` and its four readers from one child. [Parser](../compiler/Parser.cod)
@@ -249,12 +249,12 @@ its constructors and exhaustive copy together until their dependencies
 on destination storage are explicit. Preserve the separate membership
 link on same-world inclusion. Rebuild the selected payload and its
 children on transfer between worlds. A function copied as an empty
-exit passes an exhaustive case check and breaks [ScoreOnly](../examples/projects/writers/ScoreOnly.cod).
+exit passes an exhaustive case check and breaks [ScoreOnly](../workloads/projects/writers/ScoreOnly.cod).
 
 ## Account for identity before moving code
 
 * [Revision](../compiler/Revision.cod) selects `collect` and `new_unit`
-  from `Parser.cod`. [The outline client](../examples/declarations/Check.cod)
+  from `Parser.cod`. [The outline client](../workloads/declarations/Check.cod)
   also needs `Outline` and `read_outline`. Keep these definitions in
   place as callers of the extracted operations. Keep mutable `Pending`
   local to collection. A lower rule can return a completed node

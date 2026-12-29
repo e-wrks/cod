@@ -1,6 +1,6 @@
 # Production pcl coverage
 
-[Source and API inventory](Inventory.md) · [Diagnostic client](../../examples/revisions/README.md) · [Build](../../examples/README.md#run-the-first-caller) · [Production parsing](../../design/Parsing.md)
+[Source and API inventory](Inventory.md) · [Diagnostic client](../../workloads/revisions/README.md) · [Build](../../workloads/README.md#run-the-first-caller) · [Production parsing](../../design/Parsing.md)
 
 Use the [production grammar](../../design/Parsing.md#use-the-compiler-to-improve-pcl)
 to find hard-to-write rules and measure behavior under load. Verify a
@@ -33,39 +33,39 @@ A brand alone cannot distinguish the two buffers.
 | Implemented selection | Defining source | Client observation |
 | --- | --- | --- |
 | `pcl` and `pcl/SourceStorage.cod` | [SourceStorage.cod](SourceStorage.cod) | `SourceBytes` aliases a named byte array. Its `.size` is the exclusive `ByteOffset` and `.byte_length` measures the buffer. `SourceLines` stores offsets by line index. The free `locate_source_position` fills a `SourcePosition` under the supplied result owner. |
-| `pcl/SourceStorage.cod` only within pcl | [SourceStorage.cod](SourceStorage.cod) | `source_position` converts an already known line index, start and offset into coordinates. The [compiler](../../compiler/SourcePosition.cod) re-exports it for the [original client](../../examples/positions/README.md). |
-| `pcl` and `pcl/RuneDecode.cod` | [RuneDecode.cod](RuneDecode.cod) | The [bounded input client](../../examples/runes/README.md) calls `read_rune` and matches `RuneRead`. An empty range yields `AtEnd`, a malformed or truncated prefix yields `InvalidUtf8`, and `Decoded` carries a scalar and an exclusive byte offset. |
-| `pcl/RuneInput.cod` | [RuneInput.cod](RuneInput.cod) | The [spelling client](../../examples/predicates/README.md) passes separate first and following predicates to `rune_end`. The child also re-exports `RuneRead` and `read_rune`. |
-| `pcl/Characters.cod` | [Characters.cod](Characters.cod) and [CharacterData.cod](CharacterData.cod) | The [Unicode client](../../examples/unicode/README.md) calls `rune_end` with `initial`, `following` and `symbol`. The packed tables supply the class of each decoded scalar. |
-| `pcl` and `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | The [excerpt client](../../examples/lines/README.md) stores a half-open range in `ByteSpan`. `try_line_past` forwards the caller's end slot when only the boundary is needed. The child also re-exports the source types and locator. |
+| `pcl/SourceStorage.cod` only within pcl | [SourceStorage.cod](SourceStorage.cod) | `source_position` converts an already known line index, start and offset into coordinates. The [compiler](../../compiler/SourcePosition.cod) re-exports it for the [original client](../../workloads/positions/README.md). |
+| `pcl` and `pcl/RuneDecode.cod` | [RuneDecode.cod](RuneDecode.cod) | The [bounded input client](../../workloads/runes/README.md) calls `read_rune` and matches `RuneRead`. An empty range yields `AtEnd`, a malformed or truncated prefix yields `InvalidUtf8`, and `Decoded` carries a scalar and an exclusive byte offset. |
+| `pcl/RuneInput.cod` | [RuneInput.cod](RuneInput.cod) | The [spelling client](../../workloads/predicates/README.md) passes separate first and following predicates to `rune_end`. The child also re-exports `RuneRead` and `read_rune`. |
+| `pcl/Characters.cod` | [Characters.cod](Characters.cod) and [CharacterData.cod](CharacterData.cod) | The [Unicode client](../../workloads/unicode/README.md) calls `rune_end` with `initial`, `following` and `symbol`. The packed tables supply the class of each decoded scalar. |
+| `pcl` and `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | The [excerpt client](../../workloads/lines/README.md) stores a half-open range in `ByteSpan`. `try_line_past` forwards the caller's end slot when only the boundary is needed. The child also re-exports the source types and locator. |
 | `pcl/IndexedSource.cod` | [IndexedSource.cod](IndexedSource.cod) | `try_locate_line` supplies coordinates and an end offset. |
-| `pcl`, `pcl/State.cod` and `pcl/Session.cod` | [State.cod](State.cod) | The [checkpoint client](../../examples/state/README.md) saves and restores `ParseState.visible` as a `GrammarMark`. It distinguishes the `ParseOutcome`, `Hints` and `ParseError` observations. |
-| `pcl/DiagnosticStorage.cod` | [DiagnosticStorage.cod](DiagnosticStorage.cod) | The [expectations client](../../examples/expectations/README.md) follows `Diagnostic.expected` and the linked `ExpectedItem` spellings, including an empty list. The [snapshot client](../../examples/snapshots/README.md) uses `Diagnostic.snapshot_failure` to retain two headers and their links. |
-| `pcl` and `pcl/Session.cod` | [Session.cod](Session.cod) | The [registration client](../../examples/registration/README.md) calls `ParseSession.move_cursor`, `restore_choice_entry`, `finish_error` and `register_diagnostic`. The child also supplies `RegisteredDiagnostic` for inspecting a saved history. |
-| `pcl` and `pcl/DiagnosticBundles.cod` | [DiagnosticBundles.cod](DiagnosticBundles.cod) | The [bundle client](../../examples/bundles/README.md) calls `ParseSession.finish_diagnostics` and `DiagnosticBundle.visit`. It observes terminal and registration order, duplicates and restoration of an earlier history. |
-| `pcl` and `pcl/Run.cod` | [Run.cod](Run.cod) | The [run client](../../examples/runs/README.md) receives two independent `ParseRun` regions from `fresh_run`. It calls `run_in` and revisits both histories. |
-| `pcl` and `pcl/WorkingDiagnostics.cod` | [WorkingDiagnostics.cod](WorkingDiagnostics.cod) | The [failure client](../../examples/failures/README.md) exercises `Diagnostic` expectation, copy, unexpected input and custom failure members. The child re-exports the storage types and supplies `diagnostic_scratch`, `continuation_label`, `select_choice_failure` and `merge_choice_failure`. |
+| `pcl`, `pcl/State.cod` and `pcl/Session.cod` | [State.cod](State.cod) | The [checkpoint client](../../workloads/state/README.md) saves and restores `ParseState.visible` as a `GrammarMark`. It distinguishes the `ParseOutcome`, `Hints` and `ParseError` observations. |
+| `pcl/DiagnosticStorage.cod` | [DiagnosticStorage.cod](DiagnosticStorage.cod) | The [expectations client](../../workloads/expectations/README.md) follows `Diagnostic.expected` and the linked `ExpectedItem` spellings, including an empty list. The [snapshot client](../../workloads/snapshots/README.md) uses `Diagnostic.snapshot_failure` to retain two headers and their links. |
+| `pcl` and `pcl/Session.cod` | [Session.cod](Session.cod) | The [registration client](../../workloads/registration/README.md) calls `ParseSession.move_cursor`, `restore_choice_entry`, `finish_error` and `register_diagnostic`. The child also supplies `RegisteredDiagnostic` for inspecting a saved history. |
+| `pcl` and `pcl/DiagnosticBundles.cod` | [DiagnosticBundles.cod](DiagnosticBundles.cod) | The [bundle client](../../workloads/bundles/README.md) calls `ParseSession.finish_diagnostics` and `DiagnosticBundle.visit`. It observes terminal and registration order, duplicates and restoration of an earlier history. |
+| `pcl` and `pcl/Run.cod` | [Run.cod](Run.cod) | The [run client](../../workloads/runs/README.md) receives two independent `ParseRun` regions from `fresh_run`. It calls `run_in` and revisits both histories. |
+| `pcl` and `pcl/WorkingDiagnostics.cod` | [WorkingDiagnostics.cod](WorkingDiagnostics.cod) | The [failure client](../../workloads/failures/README.md) exercises `Diagnostic` expectation, copy, unexpected input and custom failure members. The child re-exports the storage types and supplies `diagnostic_scratch`, `continuation_label`, `select_choice_failure` and `merge_choice_failure`. |
 | `pcl/DiagnosticByteOrder.cod` | [DiagnosticByteOrder.cod](DiagnosticByteOrder.cod) | `ByteOrder` and `compare_bytes` serve spelling comparison. Only this implementation child exports them. |
-| `pcl` and `pcl/Fixities.cod` | [Fixities.cod](Fixities.cod) | The [operator client](../../examples/fixities/README.md) builds `Fixities` with `Fixity` rows and `Associativity`, calls `infix_table` and looks up complete tokens via `InfixTable.infix_at`. Only the child exports `unique_fixities`. |
-| `pcl` and `pcl/Checkpoint.cod` | [Checkpoint.cod](Checkpoint.cod) | The [declaration probe](../../examples/checkpoint/README.md) uses `attempt` and `look_ahead` on success and rejection. Both call `succeed` at entry. |
-| `pcl` and `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [manifest header client](../../examples/choice/README.md) runs `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional` with `OptionalMatch`, `with_recovery`, `repeat_until` and `repeat_to_end`. The entry also selects `attempt`, `look_ahead` and `succeed` through this child. |
-| `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [setting reader](../../examples/results/README.md) uses `RuleReturn` with `ordered_result` and `resume_result` through Parsing. |
-| `pcl`, `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | The [record client](../../examples/bytes/README.md) uses `match_chunk`, `expect_chunk`, `match_keyword`, both `take_byte_run` heads, `take_bounded_bytes`, `take_line_trivia`, `skip_line_trivia`, `skip_line` and `with_line_recovery`. These call `reject_token`, `line_trivia_end` and `recover_line`, also public. |
+| `pcl` and `pcl/Fixities.cod` | [Fixities.cod](Fixities.cod) | The [operator client](../../workloads/fixities/README.md) builds `Fixities` with `Fixity` rows and `Associativity`, calls `infix_table` and looks up complete tokens via `InfixTable.infix_at`. Only the child exports `unique_fixities`. |
+| `pcl` and `pcl/Checkpoint.cod` | [Checkpoint.cod](Checkpoint.cod) | The [declaration probe](../../workloads/checkpoint/README.md) uses `attempt` and `look_ahead` on success and rejection. Both call `succeed` at entry. |
+| `pcl` and `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [manifest header client](../../workloads/choice/README.md) runs `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional` with `OptionalMatch`, `with_recovery`, `repeat_until` and `repeat_to_end`. The entry also selects `attempt`, `look_ahead` and `succeed` through this child. |
+| `pcl/Choice.cod` | [Choice.cod](Choice.cod) | The [setting reader](../../workloads/results/README.md) uses `RuleReturn` with `ordered_result` and `resume_result` through Parsing. |
+| `pcl`, `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | The [record client](../../workloads/bytes/README.md) uses `match_chunk`, `expect_chunk`, `match_keyword`, both `take_byte_run` heads, `take_bounded_bytes`, `take_line_trivia`, `skip_line_trivia`, `skip_line` and `with_line_recovery`. These call `reject_token`, `line_trivia_end` and `recover_line`, also public. |
 | `pcl/ByteStream.cod` and `pcl/ByteInput.cod` | [ByteInput.cod](ByteInput.cod) | `match_word` tests the next decoded scalar with the Unicode name predicate. |
-| `pcl` and `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | The [length reader](../../examples/stream/README.md) checks `read_bounded_decimal`, `read_bounded_decimal_with_hint`, `decimal_then`, `line_bytes_after` and `counted_line_bytes`. |
-| `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | `read_byte_count` supplies a continuation hint on success and a [formatted limit](../../examples/display/README.md) on overflow. The [manifest header](../../examples/choice/README.md) checks both. |
-| `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [installed grammar](../../examples/context/README.md) uses `Parsing::@reject`, `during` and `cut` in nested sessions. Only this defining source can select `Parsing::@active`. |
+| `pcl` and `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | The [length reader](../../workloads/stream/README.md) checks `read_bounded_decimal`, `read_bounded_decimal_with_hint`, `decimal_then`, `line_bytes_after` and `counted_line_bytes`. |
+| `pcl/ByteStream.cod` | [ByteStream.cod](ByteStream.cod) | `read_byte_count` supplies a continuation hint on success and a [formatted limit](../../workloads/display/README.md) on overflow. The [manifest header](../../workloads/choice/README.md) checks both. |
+| `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [installed grammar](../../workloads/context/README.md) uses `Parsing::@reject`, `during` and `cut` in nested sessions. Only this defining source can select `Parsing::@active`. |
 | `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The same client checks `offset`, `item`, `combine`, `choose`, all three heads of both `token` and `lexeme`, `optional_token`, `space`, `identifier`, `keyword`, the two-argument `byte_count`, `bytes` and `end_line`. It selects `initial`, `following` and `symbol` through this child. |
-| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../examples/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
-| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [setting reader](../../examples/results/README.md) exercises `begin_result`, `combine_result` and `continue_result` through live Boolean and UInt64 returns, a restored grammar mark and a committed failure. |
-| `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [frame reader](../../examples/actions/README.md) invokes stored actions with the `Parsing` cap under nested installations of `during` and `item`. |
-| `pcl/Rules.cod` | [Rules.cod](Rules.cod) | The [quota reader](../../examples/rules/README.md) selects `Monad[Parsing]` and `Alternative[Parsing]` with the [monad entry](../monad/__modu__.cod). It instantiates `Bound` with bool to UInt64 and UInt64 to bool, and `Branch` with both result types. |
-| `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../examples/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
-| `pcl` and `pcl/ExpressionSlots.cod` | [ExpressionSlots.cod](ExpressionSlots.cod) | The [leaf parser](../../examples/slots/README.md) delivers a name and a decimal through two applications of `ResultSlot[T]` in a separate tree owner. The [group constructor](../../examples/groups/README.md) replaces a leaf with its parent through the same slot. |
-| `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [recursive grammar](../../examples/expressions/README.md) uses `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_phrase` and `infix_expression_line`. They use `expression_end` for the closing delimiter or line end. |
-| `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [iterative grammar](../../examples/expressions/README.md#build-with-reusable-drafts) calls `expression_phrase`, `expression_line` and `expression_line_sites`. It uses `ExpressionStep`, `open_call`, `missing_argument`, `build_terms` and `build_arguments` with default and distinct `ExpressionDrafts[T,D]` draft types. |
+| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [four complete manifests](../../workloads/manifest/README.md) use `advance`, `described`, `read_lines` and the three-argument `byte_count`. Each run checks the saved diagnostic, recovery position, sole retry hint and its use, line recovery, ordered rendering and surviving route. |
+| `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [setting reader](../../workloads/results/README.md) exercises `begin_result`, `combine_result` and `continue_result` through live Boolean and UInt64 returns, a restored grammar mark and a committed failure. |
+| `pcl` and `pcl/Parsing.cod` | [Parsing.cod](Parsing.cod) | The [frame reader](../../workloads/actions/README.md) invokes stored actions with the `Parsing` cap under nested installations of `during` and `item`. |
+| `pcl/Rules.cod` | [Rules.cod](Rules.cod) | The [quota reader](../../workloads/rules/README.md) selects `Monad[Parsing]` and `Alternative[Parsing]` with the [monad entry](../monad/__modu__.cod). It instantiates `Bound` with bool to UInt64 and UInt64 to bool, and `Branch` with both result types. |
+| `pcl` and `pcl/ExpressionOperators.cod` | [ExpressionOperators.cod](ExpressionOperators.cod) | The [scanner](../../workloads/operators/README.md) fills `OperatorSpan`, calls `classify_operator` on full spellings and uses `expression_exit` to separate the expected tokens of two expressions. |
+| `pcl` and `pcl/ExpressionSlots.cod` | [ExpressionSlots.cod](ExpressionSlots.cod) | The [leaf parser](../../workloads/slots/README.md) delivers a name and a decimal through two applications of `ResultSlot[T]` in a separate tree owner. The [group constructor](../../workloads/groups/README.md) replaces a leaf with its parent through the same slot. |
+| `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [recursive grammar](../../workloads/expressions/README.md) uses `parenthesized_expression`, `expression_arguments`, `infix_expression`, `infix_phrase` and `infix_expression_line`. They use `expression_end` for the closing delimiter or line end. |
+| `pcl` and `pcl/Expressions.cod` | [Expressions.cod](Expressions.cod) | The [iterative grammar](../../workloads/expressions/README.md#build-with-reusable-drafts) calls `expression_phrase`, `expression_line` and `expression_line_sites`. It uses `ExpressionStep`, `open_call`, `missing_argument`, `build_terms` and `build_arguments` with default and distinct `ExpressionDrafts[T,D]` draft types. |
 | `pcl` | [Diagnostics.cod](Diagnostics.cod) | `render_position` appends a located line and byte column separated by a colon, without a heading, excerpt or newline. The [project reader](../../compiler/Project.cod) uses it to cite the declaration behind a denied access. |
-| `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../examples/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
+| `pcl` and `pcl/Diagnostics.cod` | [Diagnostics.cod](Diagnostics.cod) | The [renderer client](../../workloads/render/README.md) selects `render_diagnostic` through both paths and checks positions, escaping, order and separation of consecutive messages. |
 
 [IndexedSource.cod](IndexedSource.cod) reuses the production locator. For a
 one-based line number N, the start is `lines[N - 1]`. Its terminating LF is
@@ -110,7 +110,7 @@ and the `pcl` entry stay unchanged.
 
 Both producers return `ref T in O`. Supply the target and owner on
 the outer call, for example `where [ByteSpan -> T, P -> O]` in
-[the digit reader](../../examples/context/Grammar.cod) or
+[the digit reader](../../workloads/context/Grammar.cod) or
 `where [Request -> T, N -> O]` in the
 [outer selector group](../../compiler/grammar/Selections.cod). The nested member
 choice in the same reader uses `SelectedMembers` as its target type
@@ -145,7 +145,7 @@ when an [attempt restores its entry](https://github.com/e-wrks/cod-lang/blob/v0.
 A terminal failure alone leaves the answer false. It contributes to
 `finish_diagnostics` independently.
 
-The [nested grammar](../../examples/context/README.md#observe-the-current-history)
+The [nested grammar](../../workloads/context/README.md#observe-the-current-history)
 keeps a registration across a child run. A grammar recording sticky
 progress can ask at a committed boundary. The answer says nothing about
 who reported a cause, so ask before adding any propagation notes.
@@ -164,12 +164,12 @@ Success delivers the producer's target. Only a cut in this item permits
 synchronization. If that succeeds, register the original once after any
 additional reports and return null. An uncommitted or unrecovered failure
 rejects. As in [choice](#choose-a-reference), ordinary mutations in a
-callback remain the caller's responsibility. [The context client](../../examples/context/README.md#recover-a-committed-item)
+callback remain the caller's responsibility. [The context client](../../workloads/context/README.md#recover-a-committed-item)
 checks the distinction with a pre-existing report and target.
 In the [compiler](../../compiler/grammar/Selections.cod), `read_request` owns
 publication. Its synchronizer receives the original offset even when
 the recovery cursor points at a different token. See the
-[retained requests](../../examples/worlds/README.md#recover-a-selection-before-formation).
+[retained requests](../../workloads/worlds/README.md#recover-a-selection-before-formation).
 
 ## Read a separated list
 
@@ -178,7 +178,7 @@ Both overloads are proposed additions for review in the production compiler.
 The [v0.8.8 API](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
 and the `pcl` entry are unchanged.
 
-Inside `during` and `item`, the [tag reader](../../examples/context/Grammar.cod)
+Inside `during` and `item`, the [tag reader](../../workloads/context/Grammar.cod)
 accepts a final separator after a tag.
 
 ```cod
@@ -233,12 +233,12 @@ when a parser needs to try a closing rule and checkpoint each advancing item.
 ## Unicode data
 
 [Characters.cod](Characters.cod) uses the [Unicode 18.0.0 profile](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#unicode-names-and-operator-characters).
-The [generator](../../examples/unicode/generate.py) checks the SHA-256
+The [generator](../../workloads/unicode/generate.py) checks the SHA-256
 digests of [DerivedCoreProperties.txt](https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt)
 and [extracted/DerivedGeneralCategory.txt](https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt).
 From the repository root, preserve those paths under the input directory
 and verify [CharacterData.cod](CharacterData.cod) with
-`python3 examples/unicode/generate.py /path/to/ucd`. Add `--write` to
+`python3 workloads/unicode/generate.py /path/to/ucd`. Add `--write` to
 refresh the two packed strings and the table bound. The build reads
 the checked-in data directly.
 

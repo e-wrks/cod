@@ -40,7 +40,7 @@ the [distinct command targets](Building.md#one-compiler-two-entries).
 
 ### Give compiler quantities distinct types
 
-A diagnostic for the [edited revision](../examples/revisions/__main__.cod)
+A diagnostic for the [edited revision](../workloads/revisions/__main__.cod)
 starts at line 2, byte column 4. The first byte is LF, followed by a
 three-byte character. At [764ab34](https://github.com/e-wrks/cod/blob/764ab340fa307d603507e65302fb734d31b3599d/examples/revisions/Compare.cod),
 both numbers travel as `UInt64`. Swapping the two values in the last
@@ -90,13 +90,13 @@ four results separately.
 
 | Evidence | What to observe |
 | --- | --- |
-| Production syntax | [Progress.cod](../examples/projects/writers/Progress.cod) retains the block and the constructor inputs as distinct installations. |
+| Production syntax | [Progress.cod](../workloads/projects/writers/Progress.cod) retains the block and the constructor inputs as distinct installations. |
 | Seed execution | Run that caller. The parent sees the helper's writes, the child sees `(true, false)`, and the parent recovers `(true, true)`. |
 | Integration | The actual grammar uses those flags through recursive reads and rollback, preserving [the originating findings](Parsing.md#report-a-failed-dependency). |
 | Independent builds | Rebuild the seed twice from the pinned toolchain, compare the results and identify which production clients ran. Building both commands from their trusted sources and dependencies remains the bootstrap criterion. |
 
 The [syntax delivery](https://github.com/e-wrks/cod/pull/625) establishes
-the first row. [Read.progress](../examples/projects/Read.cod) runs the
+the first row. [Read.progress](../workloads/projects/Read.cod) runs the
 same source through the [seed's live table](LeanSeed.md#install-progress-for-one-read).
 The [grammar](Parsing.md#keep-progress-for-one-module) now installs fresh
 flags for each module read. The project client checks the originating
@@ -152,12 +152,12 @@ produces the actual command with its dependencies.
 
 * On [19023e96](https://github.com/e-wrks/cod/tree/19023e968599b95ca78856362bbec4e1e6d50c03),
   `examples/verify.sh 19023e96 milestone` passed with two clean Lean
-  4.37.1 builds. The [script](../examples/positions/check.sh) compared
+  4.37.1 builds. The [script](../workloads/positions/check.sh) compared
   generated C for 41 checked-in example entries and the assembled
   `require_operand` entry. It ran those callers and separately checked
-  [argument order](../examples/predicates/order/__main__.cod), covering
+  [argument order](../workloads/predicates/order/__main__.cod), covering
   all 42 checked-in entries. Only 41 entries belong to both sets.
-* The [frontend checks](../examples/README.md#verify-a-committed-frontend-change)
+* The [frontend checks](../workloads/README.md#verify-a-committed-frontend-change)
   passed on 19023e96 and on [#838](https://github.com/e-wrks/cod/pull/838).
   The latter used the matching pair from [#833](https://github.com/e-wrks/cod/pull/833).
   The seven groups include one visitor that reads 160 project roots.
@@ -182,9 +182,9 @@ Passing the first failing token alone leaves the caller open.
 | Caller | Observed boundary | Result needed |
 | --- | --- | --- |
 | [Command status](Diagnostics.md#delivery) | A direct assignment of 74 to an `Int32` local originally holding 55 works. Writing the same local inside `during() { status <- command_status() }` fails at the capture. The UInt64 control runs. | The caller sees 74 on return. A failed right operand leaves the previous status intact. |
-| [Grouping visitor](../examples/worlds/Score.cod) | Delegate `result(Document)` to a second `result(Revision)` with a readonly input. The seed reports overlapping inputs. The [recursive project visitor](../examples/projects/Read.cod) can compare 14 and 10 with `score(Revision)`. It still needs distinct names for this pair of inputs. | Both overloads select by their actual inputs and preserve 14 and 10. |
+| [Grouping visitor](../workloads/worlds/Score.cod) | Delegate `result(Document)` to a second `result(Revision)` with a readonly input. The seed reports overlapping inputs. The [recursive project visitor](../workloads/projects/Read.cod) can compare 14 and 10 with `score(Revision)`. It still needs distinct names for this pair of inputs. | Both overloads select by their actual inputs and preserve 14 and 10. |
 | [Compiler IDs](../compiler/Identities.cod) | Replace `using "cod/lang" UUID` with `using "uuid" UUID`. The library default group fails at 2:11. | Keep the two words and all five nominal roles through the public route. |
-| [Text](../bundled/string/__modu__.cod) | `using "string" str` reaches the unsupported `Hashable` requirement at 12:19 in the interfaces module. | Format a request ID and recover it through [the public operations](../examples/projects/types/RequestId.cod). |
+| [Text](../bundled/string/__modu__.cod) | `using "string" str` reaches the unsupported `Hashable` requirement at 12:19 in the interfaces module. | Format a request ID and recover it through [the public operations](../workloads/projects/types/RequestId.cod). |
 | [Dictionary](../bundled/containers/dict/__modu__.cod) | `using "containers/dict" dict` reaches the same requirement. | Find a declaration by name after growth and distinguish a missing key. |
 | [Vector](../bundled/containers/vector/__modu__.cod) | `using "containers/vector" vector` stops at the element modes in `Backing.cod` at 1:26. | Replacing an operator row changes only that row, including across growth. |
 | [Paths](../bundled/os/path/__modu__.cod) | `using "os/path" FullPath` stops at `init val var` in `PathComponents.cod` at 19:16. | Resolve a component against the selected root and preserve the reason and byte offset on invalid input. |

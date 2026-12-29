@@ -20,7 +20,7 @@ Use the same [bundled pcl](../bundled/pcl/README.md) available to other CoD
 programs. Keep the [language contract](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/libraries/Parser.md)
 and the [delivered subset](../bundled/pcl/Inventory.md) distinct.
 
-Take a real change. In [LocalTypes.cod](../examples/projects/types/LocalTypes.cod)
+Take a real change. In [LocalTypes.cod](../workloads/projects/types/LocalTypes.cod)
 the first `const` below starts the binding. The second restricts target access.
 
 ```cod
@@ -31,7 +31,7 @@ const ptr first:const ASCII in here = null
 A module that also publishes a name `const` can expose a silent error.
 Consuming that name as a selector leaves a plausible mutable pointer
 declaration. Check the omitted selection, the start of the binding and the
-[separate target qualifier](../examples/projects/README.md#read-a-typed-local-reference).
+[separate target qualifier](../workloads/projects/README.md#read-a-typed-local-reference).
 An explicitly grouped selector still selects the name. The same decision
 about a following binding matters when an earlier selector is damaged.
 
@@ -63,7 +63,7 @@ inside the grammar as well as at its entry.
 - Share the progress and separator logic for
   [comma lists](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#comma-separated-lists).
   Leave the legal empty case, required first item and recovery role with
-  the production. In [ParentGap.cod](../examples/projects/types/ParentGap.cod)
+  the production. In [ParentGap.cod](../workloads/projects/types/ParentGap.cod)
   `<: [K,,V]` needs an empty parent name and a separate missing argument.
   The opening bracket still starts the list. A trailing comma adds no argument.
   A missing item can have zero width. Consuming the separator can supply
@@ -93,7 +93,7 @@ An offset of zero can even refer to a different input in a nested parse.
 Reject this design under any name, including as a private compiler layer.
 There is no such pcl interface.
 
-Start with the result a caller needs. In [Requests](../examples/rules/Requests.cod)
+Start with the result a caller needs. In [Requests](../workloads/rules/Requests.cod)
 the two rules return the extension grant. Both succeed on their own keyword.
 
 ```cod
@@ -102,7 +102,7 @@ action request in G = (using_ <|> import_) >>= module_name
 
 The `false` from `using_` reaches `module_name`. A missing quote then fails
 at the name. Moving the name read inside both arms would let the choice
-retry the other verb. The [quota example](../examples/rules/Fields.cod)
+retry the other verb. The [quota example](../workloads/rules/Fields.cod)
 needs a different boundary. On `on?`, retry can find the legacy form.
 A `cut()` after the two letters commits the quota form when the policy
 requires it. No caller needs to interpret a flag to restore a checkpoint.
@@ -115,7 +115,7 @@ the opening brace after a path commits a grouped selection. Keep the
 request private through its closing brace. On damage, check the offending
 span, absence of an abandoned dependency and the next independent finding.
 Ordinary lexical records, knowhow operations and scanners remain useful
-for their own jobs. A [revision](../examples/revisions/Compare.cod) pairs
+for their own jobs. A [revision](../workloads/revisions/Compare.cod) pairs
 bytes with their line index for a location lookup.
 
 ### An indexed destination beside a return or assertion
@@ -144,7 +144,7 @@ source or dropping parentheses in a formatter.
 
 ### An argument ending in is not
 
-In [the two-node caller](../examples/projects/README.md#reserve-the-slots-of-a-reference-group),
+In [the two-node caller](../workloads/projects/README.md#reserve-the-slots-of-a-reference-group),
 a reserved reference can be named `not`. In `f(x is not)`, an author
 could be comparing `x` to that reference or could have deleted the
 right operand from `f(x is not other)`. The first reading supplies a
@@ -161,7 +161,7 @@ formatting.
 
 ### An owner projection or a labelled argument
 
-In [RequestedKey.cod](../examples/projects/types/RequestedKey.cod),
+In [RequestedKey.cod](../workloads/projects/types/RequestedKey.cod),
 `init and(-> k)` takes a list because a leading
 [default request](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L1723)
 has no grouped value. A trailing comma also requires a list in
@@ -211,7 +211,7 @@ The latter duplicates part of the parameter grammar and can misreport
 `ref x:T` as a missing colon. Checking only at formation lets an outline
 reader miss the limitation. Prefer a local syntax check that preserves
 the signature and next member, diagnoses the limitation during collection
-and prevents admitting an unsupported contract. Check [CapInputs](../examples/projects/writers/CapInputs.cod),
+and prevents admitting an unsupported contract. Check [CapInputs](../workloads/projects/writers/CapInputs.cod),
 both tentative readings, later independent errors and withholding a
 damaged provider. No new separator operation is needed for this caller.
 A list ending at the exact token `->` presents a different question.
@@ -382,7 +382,7 @@ to these three questions.
 
 Development supplies the before and after evidence with the PRs. Design
 reviews the actual caller and dependency changes at each stage. Reuse
-[independent builds and native clients](../examples/positions/check.sh)
+[independent builds and native clients](../workloads/positions/check.sh)
 and the [reader inventory](../compiler/Inventory.md).
 Record unresolved coupling, usability and cost issues alongside syntax coverage.
 
@@ -392,7 +392,7 @@ Read the original bytes through the [bundled file API](Native.md#reading-compile
 
 **File-backed acceptance.** Read a real file containing `a界!\r\n界🚀!` through the compiler's bundled API path. The CR and LF occupy bytes 5 and 6. The second line starts at 7 and the final `!` at byte 14 is at (2, 8). Check the original span as well as the coordinates. A reader that drops the CR can report the same coordinates for a different byte offset. Check that a read failure releases acquired resources and reports the input failure.
 
-**Current coverage.** [Files.cod](../compiler/Files.cod) reads editable regular files through the [shared POSIX path](../examples/files/README.md). [SourcePosition.cod](../compiler/SourcePosition.cod) indexes the acquired bytes in CoD. The [file-backed caller](../examples/sources/README.md) checks both CRLF spans above, retained trees across an edit and a separate outline of the compiler's syntax declarations. The [array caller](../examples/revisions/README.md) still accepts borrowed input. The [project caller](../examples/projects/README.md) discovers explicit operators, types, free families and reference symbols under a project root and a bundled root at committed requests. The [compiler project](../examples/projects/README.md#read-the-project-driver) reads the compiler sources through the installed [pcl entry](../bundled/pcl/__modu__.cod). The [parser edit](../examples/projects/README.md#read-the-compilers-parser) keeps three revisions live through discovery and grouping. Smaller projects exercise competing providers and re-exports. General project lookup and delivery through `cod` and `cfe` remain open.
+**Current coverage.** [Files.cod](../compiler/Files.cod) reads editable regular files through the [shared POSIX path](../workloads/files/README.md). [SourcePosition.cod](../compiler/SourcePosition.cod) indexes the acquired bytes in CoD. The [file-backed caller](../workloads/sources/README.md) checks both CRLF spans above, retained trees across an edit and a separate outline of the compiler's syntax declarations. The [array caller](../workloads/revisions/README.md) still accepts borrowed input. The [project caller](../workloads/projects/README.md) discovers explicit operators, types, free families and reference symbols under a project root and a bundled root at committed requests. The [compiler project](../workloads/projects/README.md#read-the-project-driver) reads the compiler sources through the installed [pcl entry](../bundled/pcl/__modu__.cod). The [parser edit](../workloads/projects/README.md#read-the-compilers-parser) keeps three revisions live through discovery and grouping. Smaller projects exercise competing providers and re-exports. General project lookup and delivery through `cod` and `cfe` remain open.
 
 **Byte roles.** The compiler and pcl share the [v0.8.8 byte operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Bytes.md).
 The [reader inventory](../compiler/Inventory.md#trace-a-byte-position)
@@ -424,7 +424,7 @@ to publish inside it. Both operations return one finished bundle in
 the run's P. Visit that bundle before P retires. The temporary default
 check for `parse_unit` uses the [callback's own here](LeanSeed.md#lend-a-local-from-its-declaring-full-scope).
 [Parser](../compiler/Parser.cod) starts a separate scope for
-`read_outline`. A [direct collection caller](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+`read_outline`. A [direct collection caller](../workloads/declarations/README.md#discover-requests-before-dependency-lookup)
 supplies its own scope. None of these clients needs access to the symbol.
 
 Inside `during`, `collect` calls `note_syntax` before handing each committed
@@ -435,7 +435,7 @@ history and retry machinery. Pass only the completed outcome to cover
 a terminal rejection independently. Neither observation registers
 a diagnostic.
 
-For a [misplaced case item](../examples/projects/README.md#keep-a-misplaced-call-between-real-arms),
+For a [misplaced case item](../workloads/projects/README.md#keep-a-misplaced-call-between-real-arms),
 ordinary syntax collection can succeed. Keep its statement with
 the case. A private link in the draft makes each such item available
 for local checking when its enclosing declaration or statement commits.
@@ -445,7 +445,7 @@ placement once even if operator grouping fails. The syntax-only
 suffix, a selector probe or a later abandoned routine cannot contribute
 a placement to this read.
 
-A [two-request read](../examples/declarations/Check.cod) starts clean.
+A [two-request read](../workloads/declarations/Check.cod) starts clean.
 Only the second acquisition sees the missing initializer between them.
 Both missing-path reports wait for formation. The first absence already
 sets `reported_here` before the second request.
@@ -472,7 +472,7 @@ only propagation report enters this run. Until then all registrations
 are local. A terminal failure is already local even without a registration.
 The synchronous reader discovers dependencies after starting the
 requesting file. It continues through the end or a terminal failure.
-Stopping at the first failed child in the [two-client read](../examples/projects/README.md#keep-the-current-parse-session-private)
+Stopping at the first failed child in the [two-client read](../workloads/projects/README.md#keep-the-current-parse-session-private)
 would lose the second client's errors and the independent legal use.
 
 [Revision](../compiler/Revision.cod) saves the run's cursor as a byte
@@ -543,7 +543,7 @@ that independent miss. See CoD v0.9.0 Modules,
 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-method-families)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#selecting-cap-members).
 
-**Grouping with a failed request.** In the [edited project](../examples/projects/README.md),
+**Grouping with a failed request.** In the [edited project](../workloads/projects/README.md),
 the reader cannot group `a ⊙ b + c` after the file defining the rank
 fails. First use the actual vocabulary, or the selected free family for
 an explicit bracket call. On a miss, [formation](../compiler/Formation.cod)
@@ -576,7 +576,7 @@ but ends the path for its parents. Render the chain with the same
 [package prefixes](../compiler/formation/Paths.cod) as a declaration
 origin. The link uses path bytes in D and outlives the child's run.
 It cannot replace [retaining that revision](CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
-for later source visits. The [project observer](../examples/projects/Read.cod)
+for later source visits. The [project observer](../workloads/projects/Read.cod)
 checks the recorded paths and the original and repaired inputs.
 
 Give each module read its own installation of diagnostic progress.

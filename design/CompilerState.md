@@ -77,9 +77,9 @@ has no definition site to visit.
 
 ### Keep full syntax for each project read
 
-[Main.cod](../examples/projects/graph/Main.cod) selects `⊗` from
-[Math.cod](../examples/projects/graph/low/Math.cod) directly and through
-[the helper module](../examples/projects/graph/low/__modu__.cod).
+[Main.cod](../workloads/projects/graph/Main.cod) selects `⊗` from
+[Math.cod](../workloads/projects/graph/low/Math.cod) directly and through
+[the helper module](../workloads/projects/graph/low/__modu__.cod).
 The helper uses the alias `⊙` and Main selects it back as `⊗`. Edit
 only the rank in the same `Math.cod`. Neither caller changes its bytes,
 but clicking through to the helper must show the grouping of the
@@ -91,7 +91,7 @@ selected project read.
 | After the edit | 1550 | `(2 ⊙ 3) + 4` gives 10 |
 
 Evaluate the two known operations on the located trees as in the
-[worlds example](../examples/worlds/README.md). Multiplication gives
+[worlds example](../workloads/worlds/README.md). Multiplication gives
 the same two answers in Main under the spelling `⊗`. Reopening the
 path could show 10 in the older read. Reusing a tree keyed only by
 helper bytes could show 14 in the new one. See CoD v0.11.0 [infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity)
@@ -142,7 +142,7 @@ routes to the reached revisions, including back edges. A probe or
 absence supplies no revision. Each new project read starts with a
 fresh acquisition set.
 
-For [Private.cod](../examples/projects/writers/Private.cod), follow
+For [Private.cod](../workloads/projects/writers/Private.cod), follow
 `declared_in` from each denial to the matching package and resolved path.
 Both arguments belong to the same read. Location uses that revision’s
 line starts even after a second read moves the member. The link grants
@@ -155,7 +155,7 @@ may request access at the same byte, and two packages may define a
 private member at the same path and byte. In each direction follow the
 actual reached text. Attaching requests to a provider's publication
 would let an unrelated client inherit the conflict. See the
-[two-client edit](../examples/projects/README.md#keep-the-current-parse-session-private).
+[two-client edit](../workloads/projects/README.md#keep-the-current-parse-session-private).
 
 Each [module read](../compiler/Revision.cod) now opens a fresh
 `ModuleWorld` for [formation](../compiler/Formation.cod). Its operator
@@ -173,7 +173,7 @@ the exact requesting site even when an intervening selection renamed
 the cap. The world retires on return or failure. The project visitor
 uses the revision's own chain directly.
 
-For example, [a forward synonym](../examples/projects/types/Forward.cod)
+For example, [a forward synonym](../workloads/projects/types/Forward.cod)
 can refer to a later declaration. Store its name and base spans and
 publication marks with the world's resolution state. For a unary
 application retain the site that matters after resolving the family.
@@ -192,7 +192,7 @@ A selection can extend an existing binding or fail with a conflict.
 It cannot replace that binding, so a queued declaration finds its
 original head in the same scope by its written name.
 
-In [Monitor.cod](../examples/projects/writers/Monitor.cod), `Service`
+In [Monitor.cod](../workloads/projects/writers/Monitor.cod), `Service`
 extends `Clock` and `Logging`. Keep those two name spans in written
 order with the world's own head. A repeated parent must still be
 diagnosed at its second use. For `using Clock::@now`, keep the qualifier
@@ -203,7 +203,7 @@ Likewise the [shared equality operation](../bundled/cod/operators/Vocabulary.cod
 needs its name and publication marks after selection. Its full signature
 stays in the syntax tree.
 
-The [project visitor](../examples/projects/Read.cod) checks the
+The [project visitor](../workloads/projects/Read.cod) checks the
 grouping of both helper and entry, the damaged provider's final
 return, the two ungrouped uses and the repair. It also visits the
 compiler’s TokenReader bodies in the three saved Project graphs.

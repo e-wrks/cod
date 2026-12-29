@@ -1,0 +1,62 @@
+"""Save two findings while reusing one working diagnostic."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength }
+using "cod/operators" { (==) }
+using "pcl" SourceBytes
+using "pcl/DiagnosticStorage.cod" { Diagnostic, Expectation, ExpectedItem, UnexpectedKind, CustomMessage }
+using "workloads/expectations/Report.cod" retained
+using "compiler/SourcePosition.cod" copy_source
+
+func custom_size(issue:const Diagnostic in P) -> ByteLength ∀[const owner P] {
+    case issue.custom of {
+        null -> {};
+        ref message:const CustomMessage in P -> { return message.bytes.byte_length }
+    }
+    return 0:ByteLength
+}
+
+func save(issue:Diagnostic in P, message:const CustomMessage in P)
+    -> { first:ByteOffset, past:ByteOffset, tokens:ByteLength, second:ByteOffset, text:ByteLength } ∀[owner P] {
+    const ref missing = issue.snapshot_failure()
+    issue.offset <- 9:ByteOffset
+    issue.unexpected <- NoUnexpected:UnexpectedKind
+    issue.unexpected_past <- 9:ByteOffset
+    issue.expected = null
+    issue.custom = message
+    const ref custom = issue.snapshot_failure()
+    const ref saved = missing.snapshot_failure()
+    issue.offset <- 12:ByteOffset
+    issue.unexpected_past <- 12:ByteOffset
+    issue.custom = null
+
+    assert saved.offset == missing.offset
+    assert saved.unexpected == (UnexpectedBytes:UnexpectedKind)
+    assert custom.unexpected == (NoUnexpected:UnexpectedKind)
+    assert custom_size(missing) == 0:ByteLength
+    assert retained(custom) == 0:ByteLength
+    return {
+        saved.offset -> first, saved.unexpected_past -> past, retained(saved) -> tokens,
+        custom.offset -> second, custom_size(custom) -> text,
+    }
+}
+
+export func findings(token:const array[UInt8, UInt64] in T, text:const array[UInt8, UInt64] in M)
+    -> { first:ByteOffset, past:ByteOffset, tokens:ByteLength, second:ByteOffset, size:ByteLength, current:ByteOffset }
+    ∀[const owner T, const owner M] {
+    const ref bytes = make SourceBytes(token.size:ByteOffset, 0)
+    {} := copy_source(token, bytes)
+    const ref expected = make ExpectedItem { kind <- Token:Expectation; bytes = bytes; next = null }
+    const ref content = make SourceBytes(text.size:ByteOffset, 0)
+    {} := copy_source(text, content)
+    const ref message = make CustomMessage { bytes = content; next = null }
+    const ref issue = make Diagnostic {
+        offset <- 1:ByteOffset; unexpected <- UnexpectedBytes:UnexpectedKind; unexpected_past <- 5:ByteOffset;
+        expected = expected; custom = null
+    }
+    { val first <-, val past <-, val tokens <-, val second <-, val size <- text } := save(issue, message)
+    return {
+        first -> first, past -> past, tokens -> tokens, second -> second,
+        size -> size, issue.offset -> current,
+    }
+}

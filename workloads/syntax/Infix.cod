@@ -1,0 +1,1346 @@
+"""Observe the root operator and both operands after the parse session ends."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "workloads/syntax/Body.cod" first_statement
+
+using "cod/operators" { (<), (<=), (==) }
+using "workloads/syntax/Written.cod" { byte_at, append_written }
+using "std:text-storage" { utf8_byte, utf8_size }
+using "string/Builder.cod" StringBuilder
+using "compiler/SourcePosition.cod" index_lines
+using "compiler/Parser.cod" new_unit
+using "compiler/Revision.cod" parse_unit
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseItems, CaseArm, TypeAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
+using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
+
+func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
+    assert value.kind == (Binary:ExpressionKind)
+    case value.operation of {
+        null -> { assert false };
+        ref op:const Operation in N -> {
+            assert value.first == op.left.first && op.left.past <= op.first
+            assert op.past <= op.right.first && op.right.past == value.past
+            return op.first
+        }
+    }
+    return 0:ByteOffset
+}
+
+func root(unit:const Unit in N) -> ByteOffset ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false };
+        ref routine:const Routine in N -> {
+            ptr routine_head:const Statement in N = first_statement(routine)
+            case routine_head of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> {
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref expr:const Expression in N -> { return operation(expr) }
+                    }
+                }
+            }
+        }
+    }
+    return 0:ByteOffset
+}
+
+proc parse(unit:Unit in N, bytes:const SourceBytes in I, lines:const SourceLines in I,
+    run:ParseSession in P, issue:Diagnostic in P, expected:UInt64, first:ByteOffset, past:ByteOffset)
+    -> void ∀[owner N, const owner I, owner P] {
+    const ref reports = parse_unit(unit, bytes, lines, run, issue)
+    assert reports.size == expected
+    reports.visit() (failure) => {
+        assert failure.offset == first && failure.unexpected_past == past
+    }
+    if (expected == 0) { assert run.state.offset == bytes.size }
+}
+
+proc read(unit:Unit in N, text:const String in T, expected:UInt64, first:ByteOffset, past:ByteOffset)
+    -> void ∀[owner N, const owner T] {
+    const ref bytes = make SourceBytes(utf8_size(text):ByteOffset, 0)
+    val count <- 1:UInt64
+    for (i in 0:ByteOffset .. bytes.size) {
+        bytes[i] <- utf8_byte(text, i:UInt64)
+        if (bytes[i] == 10) { count <- count + 1 }
+    }
+    const ref lines = make SourceLines(count, 0:ByteOffset)
+    index_lines(bytes, lines)
+    own region run:ParseRun <- fresh_run(64)
+    parse(unit, bytes, lines, run.session, run.issue, expected, first, past)
+}
+
+export proc grouped_at(text:const String in T) -> ByteOffset ∀[const owner T] {
+    const ref unit = new_unit() where [here -> N]
+    read(unit, text, 0, 0:ByteOffset, 0:ByteOffset)
+    return root(unit)
+}
+
+export proc rejected_at(text:const String in T, first:ByteOffset, past:ByteOffset)
+    -> void ∀[const owner T] {
+    const ref unit = new_unit() where [here -> N]
+    read(unit, text, 1, first, past)
+}
+
+# Emit each misplaced statement verbatim before the next arm or close.
+# Its first terminator is part of its span. A later arm can have a prefix.
+export func show_misplaced(out:StringBuilder in D, text:const String in T,
+    ptr item:const Statement in N, limit:ByteOffset)
+    -> ptr const Statement in N ∀[owner D, const owner T, const owner N] {
+    ptr cursor:const Statement in N = item
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref current:const Statement in N -> {
+                if (current.first < limit) {
+                    assert current.first < current.past && current.past <= limit
+                    append_written(out, text, current.first, current.past)
+                    out.append("\n")
+                    cursor = current.next
+                } else { more <- false }
+            }
+        }
+    }
+    return cursor
+}
+
+export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:ByteOffset)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case arm.parentheses of {
+        null -> {
+            if (arm.head.first == arm.head.past) {
+                assert arm.head.first == arm.arrow.first
+                out.append("<pattern>")
+            }
+        };
+        ref pair:const ByteSpan in N -> {
+            assert past <= pair.first && pair.first < arm.head.first
+            if (arm.head.first == arm.head.past) {
+                assert arm.head.first + 1:ByteLength == pair.past
+            }
+            assert arm.head.past < pair.past && pair.past <= arm.arrow.first
+            assert byte_at(text, pair.first) == 40 && byte_at(text, pair.past - 1:ByteLength) == 41
+            case arm.raw of { null -> {}; ref word:const ByteSpan in N -> { assert pair.first < word.first } }
+            case arm.binding of { null -> {}; ref label:const ByteSpan in N -> { assert label.past < pair.past } }
+            case arm.annotation of { null -> {}; ref mark:const TypeAnnotation in N -> { assert mark.target.past < pair.past } }
+            case arm.receipt of { null -> {}; ref list:const Receipt in N -> { assert list.past < pair.past } }
+            case arm.guard of { null -> {}; ref test:const CaseGuard in N -> { assert pair.past <= test.bar.first } }
+            out.append("(")
+        }
+    }
+    case arm.raw of {
+        null -> {};
+        ref word:const ByteSpan in N -> {
+            assert past <= word.first && word.past < arm.head.first
+            case arm.annotation of { null -> {}; _ -> { assert false } }
+            case arm.binding of { null -> { assert false }; _ -> {} }
+            append_written(out, text, word.first, word.past)
+            out.append(" ")
+        }
+    }
+    assert past <= arm.head.first && arm.head.past <= arm.arrow.first
+    if (arm.head.first == arm.head.past) {
+        case arm.integer of { null -> {}; _ -> { assert false } }
+        return
+    }
+    append_written(out, text, arm.head.first, arm.head.past)
+    case arm.binding of {
+        null -> { case arm.annotation of { null -> {}; _ -> { assert false } } };
+        ref name:const ByteSpan in N -> {
+            assert arm.head.past < name.first && name.past <= arm.arrow.first
+            out.append(" ")
+            append_written(out, text, name.first, name.past)
+            case arm.annotation of {
+                null -> {};
+                ref mark:const TypeAnnotation in N -> {
+                    assert name.past <= mark.colon.first && mark.colon.past <= mark.target.type_name.first
+                    assert byte_at(text, mark.colon.first) == 58 && mark.colon.first + 1:ByteLength == mark.colon.past
+                    assert mark.target.past <= arm.arrow.first
+                    case mark.target.owner_name of {
+                        null -> {};
+                        ref role:const ByteSpan in N -> {
+                            if (role.first == role.past) {
+                                val end <- mark.target.past
+                                assert end <= role.first && role.first <= arm.arrow.first
+                                assert byte_at(text, end - 2:ByteLength) == 105 && byte_at(text, end - 1:ByteLength) == 110
+                            }
+                        }
+                    }
+                    append_written(out, text, mark.colon.first, mark.colon.past)
+                }
+            }
+        }
+    }
+    val initial <- byte_at(text, arm.head.first)
+    case arm.integer of {
+        null -> { assert initial != 45 && !(48 <= initial && initial <= 57) };
+        ref number:const IntegerPattern in N -> {
+            case arm.binding of { null -> {}; _ -> { assert false } }
+            case arm.receipt of { null -> {}; _ -> { assert false } }
+            if (number.digits.first != arm.head.first) {
+                assert number.digits.first == arm.head.first + 1:ByteLength
+                assert initial == 45
+            }
+            assert number.digits.first < number.digits.past && number.digits.past == arm.head.past
+            case number.annotation of {
+                null -> {};
+                ref mark:const IntegerAnnotation in N -> {
+                    assert arm.head.past <= mark.colon.first && mark.colon.first + 1:ByteLength == mark.colon.past
+                    assert mark.colon.past <= mark.type_name.first && mark.type_name.past <= arm.arrow.first
+                    case arm.parentheses of { null -> {}; ref outer:const ByteSpan in N -> { assert mark.type_name.past < outer.past } }
+                    case arm.guard of { null -> {}; ref check:const CaseGuard in N -> { assert mark.type_name.past <= check.bar.first } }
+                    append_written(out, text, mark.colon.first, mark.colon.past)
+                    append_written(out, text, mark.type_name.first, mark.type_name.past)
+                }
+            }
+        }
+    }
+}
+
+# The bytes arms each have a single written tail or explicit return.
+func show_tail(out:StringBuilder in D, text:const String in T, body:const Block in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    val width <- if (body.form == (FullScope:BlockForm)) { 2:ByteLength } else { 1:ByteLength }
+    assert body.form == (Group:BlockForm) || body.form == (FullScope:BlockForm)
+    append_written(out, text, body.first, body.first + width)
+    case body.body of {
+        null -> { assert false };
+        ref item:const Statement in N -> {
+            assert body.first + width <= item.first && item.past <= body.past - width
+            case item.next of { null -> {}; _ -> { assert false } }
+            case item.value of {
+                null -> {
+                    assert item.kind == (Throw:StatementKind)
+                    assert byte_at(text, item.past - 1:ByteLength) == 59
+                    append_written(out, text, item.first, item.past)
+                };
+                ref value:const Expression in N -> {
+                    if (item.kind == (Return:StatementKind)) { out.append("return ") }
+                    else { assert item.kind == (ExpressionStatement:StatementKind) }
+                    assert item.first <= value.first && value.past <= item.past
+                    show(out, text, value)
+                    if (value.past < item.past) {
+                        assert byte_at(text, item.past - 1:ByteLength) == 59
+                        out.append(";")
+                    }
+                }
+            }
+        }
+    }
+    append_written(out, text, body.past - width, body.past)
+}
+
+export func show_receivers(out:StringBuilder in D, text:const String in S, list:const Receipt in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    assert byte_at(text, list.first) == 123 && byte_at(text, list.past - 1:ByteLength) == 125
+    ptr cursor:const Receiver in N = list.items
+    val start <- list.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref item:const Receiver in N -> {
+                assert list.first < item.first && item.past < list.past
+                start <- item.first
+                case item.qualifier of {
+                    null -> {};
+                    ref word:const ByteSpan in N -> {
+                        assert word.first == start && word.past <= item.name.first
+                        append_written(out, text, word.first, word.past)
+                        out.append(" ")
+                        start <- word.past
+                    }
+                }
+                case item.mode of {
+                    null -> {
+                        assert item.first == item.name.first
+                        case item.qualifier of { null -> {}; _ -> { assert false } }
+                        case item.marker of {
+                            null -> {
+                                case item.label of { null -> {}; _ -> { assert false } }
+                                if (item.first == item.past) {
+                                    assert byte_at(text, item.first) == 44
+                                    out.append("?")
+                                } else {
+                                    assert item.past == item.first + 1:ByteLength && byte_at(text, item.first) == 95
+                                }
+                            };
+                            ref write:const ByteSpan in N -> {
+                                assert item.first < item.name.past && item.name.past <= write.first
+                            }
+                        }
+                    };
+                    ref word:const ByteSpan in N -> {
+                        assert start <= word.first && word.past <= item.name.first
+                        append_written(out, text, word.first, word.past)
+                        out.append(" ")
+                    }
+                }
+                if (item.name.first == item.name.past && item.first < item.past) {
+                    assert byte_at(text, item.name.first) == 58
+                    case item.mode of { null -> { assert false }; _ -> {} }
+                    case item.type_name of { null -> { assert false }; _ -> {} }
+                    out.append("?")
+                } else { append_written(out, text, item.name.first, item.name.past) }
+                start <- item.name.past
+                case item.type_name of {
+                    null -> {};
+                    ref ty:const ByteSpan in N -> {
+                        case item.qualifier of { null -> {}; _ -> { assert false } }
+                        case item.mode of { null -> { assert false }; _ -> {} }
+                        assert start < ty.first
+                        out.append(":")
+                        if (ty.first == ty.past) {
+                            out.append("?")
+                            case item.marker of {
+                                null -> {
+                                    assert start < item.past && item.past <= ty.first
+                                    assert byte_at(text, item.past - 1:ByteLength) == 58
+                                    assert byte_at(text, ty.first) == 44 || byte_at(text, ty.first) == 125
+                                    start <- item.past
+                                };
+                                ref arrow:const ByteSpan in N -> {
+                                    assert arrow.first == ty.first
+                                    start <- arrow.first
+                                }
+                            }
+                        } else {
+                            assert ty.first < ty.past
+                            append_written(out, text, ty.first, ty.past)
+                            start <- ty.past
+                        }
+                    }
+                }
+                case item.marker of {
+                    null -> { assert item.past == start };
+                    ref write:const ByteSpan in N -> {
+                        assert start <= write.first && write.past <= item.past
+                        append_written(out, text, write.first, write.past)
+                        case item.label of {
+                            null -> { assert item.past == write.past };
+                            ref label:const ByteSpan in N -> {
+                                assert write.past <= label.first && item.past == label.past
+                                append_written(out, text, label.first, label.past)
+                            }
+                        }
+                    }
+                }
+                out.append(" ")
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, statement:bool)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case arm.receipt of {
+        null -> {};
+        ref list:const Receipt in N -> {
+            assert arm.head.past <= list.first && list.past <= arm.arrow.first
+            assert list.marker.first == arm.arrow.first && list.marker.past == arm.arrow.past
+            out.append("{")
+            show_receivers(out, text, list)
+            out.append("}")
+        }
+    }
+    case arm.parentheses of {
+        null -> {};
+        _ -> {
+            out.append(")")
+            if (statement) { out.append(" ") }
+        }
+    }
+    case arm.guard of {
+        null -> {};
+        ref guard:const CaseGuard in N -> {
+            assert arm.head.past <= guard.bar.first && guard.bar.first + 1:ByteLength == guard.bar.past
+            case arm.receipt of {
+                null -> {};
+                ref list:const Receipt in N -> { assert list.past <= guard.bar.first }
+            }
+            append_written(out, text, guard.bar.first, guard.bar.past)
+            case guard.test of {
+                null -> { assert guard.bar.past <= arm.arrow.first };
+                ref test:const Expression in N -> {
+                    assert guard.bar.past <= test.first && test.past <= arm.arrow.first
+                    show(out, text, test)
+                }
+            }
+            out.append(" ")
+        }
+    }
+    if (arm.arrow.first == arm.arrow.past) {
+        assert byte_at(text, arm.arrow.first) == 59 || byte_at(text, arm.arrow.first) == 125
+        out.append("<arrow>")
+    } else { append_written(out, text, arm.arrow.first, arm.arrow.past) }
+}
+
+func type_items(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:ByteOffset) -> ByteOffset ∀[owner D, const owner S, const owner N] {
+    ptr args:const Argument in N = first
+    val last <- first.value.first
+    val more <- true
+    while (more) {
+        case args of {
+            null -> { more <- false };
+            ref item:const Argument in N -> {
+                last <- item.value.past
+                assert last <= past
+                case item.marker of { null -> {}; _ -> { assert false } }
+                case item.label of { null -> {}; _ -> { assert false } }
+                case item.ellipsis of { null -> {}; _ -> { assert false } }
+                case item.mode of {
+                    null -> {};
+                    ref mode:const ByteSpan in N -> {
+                        assert mode.past < item.value.first
+                        append_written(out, text, mode.first, mode.past)
+                        out.append(" ")
+                    }
+                }
+                case item.value.type_arguments of {
+                    null -> {
+                        assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
+                        show(out, text, item.value)
+                    };
+                    ref inner:const Argument in N -> {
+                        assert item.value.kind == (AppliedType:ExpressionKind)
+                        case item.value.label of {
+                            null -> { assert false };
+                            ref head:const ByteSpan in N -> {
+                                assert head.first == item.value.first && head.past < inner.value.first
+                                append_written(out, text, head.first, head.past)
+                            }
+                        }
+                        show_types(out, text, inner, item.value.past)
+                    }
+                }
+                args = item.next
+                case args of { null -> {}; _ -> { out.append(",") } }
+            }
+        }
+    }
+    return last
+}
+
+# An inner application may have consumed the only written ].
+func show_application(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:ByteOffset, close:const String in C) -> void ∀[owner D, const owner S, const owner N, const owner C] {
+    val last <- type_items(out, text, first, past)
+    if (last < past && byte_at(text, past - 1:ByteLength) == 93) {
+        out.append(close)
+    } else {
+        assert byte_at(text, past) == 41
+        out.append("<missing ]>")
+    }
+}
+
+export func show_types(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
+    out.append("[")
+    show_application(out, text, first, past, "]")
+}
+
+func supplier(out:StringBuilder in D, text:const String in T, literal:const CallbackLiteral in N,
+    first:ByteOffset, past:ByteOffset, inline:bool) -> void ∀[owner D, const owner T, const owner N] {
+    assert first <= literal.body.first && literal.body.past == past
+    case literal.head of {
+        null -> { assert !inline };
+        ref head:const CallbackHead in N -> {
+            assert first <= head.parameters.first && head.parameters.past <= head.arrow.first
+            if (inline) { assert head.parameters.first == first }
+            else { out.append(" ") }
+            assert byte_at(text, head.parameters.first) == 40 && byte_at(text, head.parameters.past - 1:ByteLength) == 41
+            out.append("(")
+            ptr names:const CallbackParameter in N = head.first
+            val previous <- head.parameters.first
+            val pending <- true
+            while (pending) {
+                case names of {
+                    null -> { pending <- false };
+                    ref item:const CallbackParameter in N -> {
+                        assert previous < item.name.first && item.name.first <= item.name.past && item.name.past < head.parameters.past
+                        if (head.parameters.first < previous) { out.append(",") }
+                        if (item.name.first == item.name.past) {
+                            assert byte_at(text, item.name.first) == 44
+                            out.append("<binding>")
+                        } else { append_written(out, text, item.name.first, item.name.past) }
+                        previous <- item.name.past
+                        names = item.next
+                    }
+                }
+            }
+            out.append(")")
+            assert head.arrow.past <= literal.body.first
+            append_written(out, text, head.arrow.first, head.arrow.past)
+        }
+    }
+    if (literal.body.form == (Group:BlockForm)) { out.append(" group ") }
+    else { assert literal.body.form == (FullScope:BlockForm) out.append(" full ") }
+    append_written(out, text, literal.body.first, literal.body.past)
+}
+
+func show_clause(out:StringBuilder in D, text:const String in T, clause:const CallClause in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    out.append(" where [")
+    val previous <- clause.first
+    val final_name <- clause.first
+    ptr cursor:const ClauseActual in N = clause.items
+    while (true) {
+        case cursor of {
+            null -> {
+                assert clause.first < previous
+                case clause.last of {
+                    null -> { assert false };
+                    ref last:const ClauseActual in N -> { assert last.actual.past == final_name }
+                }
+                if (previous < clause.past && byte_at(text, clause.past - 1:ByteLength) == 93) {
+                    out.append("]")
+                } else {
+                    assert bracket_boundary(text, clause.past)
+                    out.append("<missing ]>")
+                }
+                return
+            };
+            ref item:const ClauseActual in N -> {
+                assert previous < item.actual.first && item.actual.past <= clause.past
+                if (clause.first < previous) { out.append(",") }
+                assert item.actual.first <= item.actual.past
+                if (item.actual.first == item.actual.past) {
+                    assert clause.first < previous
+                    out.append("?")
+                } else { append_written(out, text, item.actual.first, item.actual.past) }
+                final_name <- item.actual.past
+                case item.binding of {
+                    null -> {
+                        if (item.actual.first == final_name) { assert byte_at(text, final_name) == 44 }
+                        previous <- final_name
+                    };
+                    ref binding:const ClauseLabel in N -> {
+                        if (item.actual.first == final_name) { assert final_name == binding.arrow.first }
+                        assert final_name <= binding.arrow.first
+                        assert binding.arrow.past <= binding.label.first && binding.label.past <= clause.past
+                        append_written(out, text, binding.arrow.first, binding.arrow.past)
+                        if (binding.label.first == binding.label.past) {
+                            assert byte_at(text, binding.label.first) == 44 || byte_at(text, binding.label.first) == 93 ||
+                                binding.label.first == clause.past
+                            out.append("?")
+                        } else { append_written(out, text, binding.label.first, binding.label.past) }
+                        previous <- binding.label.past
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func show_placement(out:StringBuilder in D, text:const String in T, value:const Expression in N, final:bool)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case value.placement of {
+        null -> { case value.manager of { null -> {}; _ -> { assert false } } };
+        ref role:const ByteSpan in N -> {
+            out.append(" in ")
+            append_written(out, text, role.first, role.past)
+            val past <- role.past
+            case value.manager of {
+                null -> {};
+                ref clause:const ManagerClause in N -> {
+                    assert past < clause.keyword.first && clause.keyword.past < clause.name.first
+                    out.append(" ")
+                    append_written(out, text, clause.keyword.first, clause.keyword.past)
+                    out.append(" ")
+                    append_written(out, text, clause.name.first, clause.name.past)
+                    past <- clause.name.past
+                    case clause.field of {
+                        null -> {};
+                        ref field:const ManagerField in N -> {
+                            assert past <= field.dot.first && field.dot.past <= field.name.first
+                            append_written(out, text, field.dot.first, field.dot.past)
+                            append_written(out, text, field.name.first, field.name.past)
+                            past <- field.name.past
+                        }
+                    }
+                }
+            }
+            assert past <= value.past
+            if (final) { assert past == value.past }
+        }
+    }
+}
+
+export func call_kind(kind:ExpressionKind) -> bool {
+    return kind == (Call:ExpressionKind) || kind == (PerformCall:ExpressionKind) || kind == (BehaveCall:ExpressionKind)
+}
+
+func statement_boundary(text:const String in T, at:ByteOffset) -> bool ∀[const owner T] {
+    val close <- byte_at(text, at)
+    return close == 125 || close == 59 || (close == 39 && byte_at(text, at + 1:ByteLength) == 125)
+}
+
+func bracket_boundary(text:const String in T, at:ByteOffset) -> bool ∀[const owner T] {
+    return statement_boundary(text, at) || byte_at(text, at) == 41
+}
+
+func call_boundary(text:const String in T, at:ByteOffset) -> bool ∀[const owner T] {
+    return statement_boundary(text, at) || byte_at(text, at) == 93
+}
+
+# A written closing token follows the empty label. An inserted close
+# shares the label's position at the enclosing delimiter.
+export func show_argument_name(out:StringBuilder in D, text:const String in T, name:const ByteSpan in N, end:ByteOffset)
+    -> void ∀[owner D, const owner T, const owner N] {
+    if (name.first == name.past) {
+        val delimiter <- byte_at(text, name.first)
+        assert delimiter == 44 || delimiter == 41 || name.first == end
+        out.append("?")
+    } else { append_written(out, text, name.first, name.past) }
+}
+
+func show_label(out:StringBuilder in D, text:const String in T, value:const Expression in N, arg:const Argument in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    val request <- arg.value.kind == (DefaultRequest:ExpressionKind)
+    case arg.marker of {
+        null -> {
+            assert !request
+            case arg.label of { null -> {}; _ -> { assert false } }
+        };
+        ref arrow:const ByteSpan in N -> {
+            assert call_kind(value.kind) || value.kind == (Positional:ExpressionKind)
+            case arg.label of {
+                null -> { assert false };
+                ref name:const ByteSpan in N -> {
+                    assert arrow.past <= name.first && name.past <= value.past
+                    if (name.past == value.past) {
+                        assert call_kind(value.kind)
+                        assert call_boundary(text, value.past)
+                    }
+                    if (request) {
+                        assert call_kind(value.kind) && arg.value.first == arrow.first
+                        if (name.first == name.past) { assert arg.value.past == arrow.past }
+                        else { assert arg.value.past == name.past }
+                    } else { assert arg.value.past <= arrow.first }
+                    append_written(out, text, arrow.first, arrow.past)
+                    show_argument_name(out, text, name, value.past)
+                }
+            }
+        }
+    }
+}
+
+export func show_use(out:StringBuilder in D, text:const String in T, use:const Qualification in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    if (use.kind == (OperatorCall:QualificationKind)) {
+        append_written(out, text, use.qualifier.first, use.qualifier.past)
+        out.append("::(")
+        append_written(out, text, use.suffix.first, use.suffix.past)
+        out.append(")")
+    } else { append_written(out, text, use.qualifier.first, use.suffix.past) }
+}
+
+func show_arguments(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+    -> ByteOffset ∀[owner D, const owner T, const owner N] {
+    val kind <- value.kind
+    ptr cursor:const Argument in N = value.arguments
+    val last <- value.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arg:const Argument in N -> {
+                if (arg.value.kind == (MissingArgument:ExpressionKind)) {
+                    assert call_kind(kind) || kind == (ArrayLiteral:ExpressionKind) || kind == (Brackets:ExpressionKind)
+                    assert arg.value.first == arg.value.past
+                    assert value.first < arg.value.first && arg.value.past < value.past
+                    assert byte_at(text, arg.value.first) == 44
+                    out.append("?")
+                } else {
+                    if (arg.value.kind != (DefaultRequest:ExpressionKind)) { show(out, text, arg.value) }
+                }
+                show_label(out, text, value, arg)
+                case arg.ellipsis of {
+                    null -> {};
+                    ref mark:const ByteSpan in N -> {
+                        assert call_kind(kind) && arg.value.past <= mark.first && mark.past < value.past
+                        append_written(out, text, mark.first, mark.past)
+                    }
+                }
+                last <- arg.value.past
+                cursor = arg.next
+                case cursor of { null -> {}; _ -> { out.append(",") } }
+            }
+        }
+    }
+    return last
+}
+
+func show_brackets(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    out.append("[")
+    val last <- show_arguments(out, text, value)
+    assert last <= value.past
+    # The ] in [[x]} ends the inner literal alone.
+    if (last < value.past && byte_at(text, value.past - 1:ByteLength) == 93) {
+        out.append("]")
+    } else {
+        assert bracket_boundary(text, value.past)
+        out.append("<missing ]>")
+    }
+}
+
+# A clause or trailing supplier already required a written close.
+# Otherwise the final argument can itself end in a right parenthesis.
+func call_closed(value:const Expression in N, text:const String in T, last:ByteOffset, suffix:ByteOffset)
+    -> bool ∀[const owner N, const owner T] {
+    val end <- suffix
+    if (value.kind != (Call:ExpressionKind)) {
+        case value.clause of { null -> {}; _ -> { return true } }
+        case value.literal of { null -> {}; _ -> { return true } }
+        end <- value.past
+    }
+    # A nested call's written close can end at the exact insertion
+    # site of the outer close. It belongs to the last argument.
+    assert last <= end
+    if (last < end && byte_at(text, end - 1:ByteLength) == 41) return true
+    assert call_boundary(text, end)
+    return false
+}
+
+func exception_placement(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case value.made of {
+        null -> {};
+        ref site:const ExceptionMake in N -> {
+            case site.cause of {
+                null -> {};
+                ref cause:const CauseClause in N -> {
+                    out.append(" ")
+                    append_written(out, text, cause.keyword.first, cause.keyword.past)
+                    out.append(" ")
+                    show(out, text, cause.value)
+                }
+            }
+            case site.fresh of {
+                null -> {};
+                ref fresh:const FreshRegion in N -> {
+                    out.append(" ")
+                    append_written(out, text, fresh.keyword.first, fresh.keyword.past)
+                    out.append(" ")
+                    append_written(out, text, fresh.region_name.first, fresh.region_name.past)
+                    out.append(" ")
+                    append_written(out, text, fresh.options.first, fresh.options.past)
+                }
+            }
+        }
+    }
+}
+
+# Print each binary node in parentheses, each explicit group in brackets,
+# and each call with its callee first. Read the leaves from their byte spans.
+export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    # Only the argument's arrow and label carry a default request.
+    assert value.kind != (DefaultRequest:ExpressionKind)
+    val kind <- value.kind
+    if (kind == (ArrayLiteral:ExpressionKind)) {
+        case value.child of { null -> {}; _ -> { assert false } }
+        assert byte_at(text, value.first) == 91
+        out.append("<array>")
+        show_brackets(out, text, value)
+        return
+    }
+    if (kind == (Ungrouped:ExpressionKind)) {
+        case value.operation of { null -> {}; _ -> { assert false } }
+        out.append("<ungrouped ")
+        append_written(out, text, value.first, value.past)
+        out.append(">")
+        return
+    }
+    if (kind == (RetiredSuffix:ExpressionKind)) {
+        case value.child of {
+            null -> { assert false };
+            ref number:const Expression in N -> {
+                assert number.first == value.first
+                assert number.kind == (Integer:ExpressionKind) || number.kind == (Decimal:ExpressionKind)
+                show(out, text, number)
+                case value.label of {
+                    null -> { assert false };
+                    ref word:const ByteSpan in N -> {
+                        assert number.past == word.first && word.past == value.past
+                        out.append("<retired ")
+                        append_written(out, text, word.first, word.past)
+                        out.append(">")
+                    }
+                }
+            }
+        }
+        return
+    }
+    if (kind == (MissingInitializer:ExpressionKind)) {
+        assert value.first == value.past
+        val close <- byte_at(text, value.first)
+        assert close == 59 || close == 125 || close == 123
+        out.append("?")
+        return
+    }
+    if (kind == (MissingTypeArgument:ExpressionKind)) {
+        assert value.first == value.past
+        val close <- byte_at(text, value.first)
+        assert close == 44 || close == 93 || close == 41
+        out.append("<argument>")
+        return
+    }
+    if (kind == (MissingSubject:ExpressionKind)) {
+        assert value.first == value.past
+        assert byte_at(text, value.first) == 111 && byte_at(text, value.first + 1:ByteLength) == 102
+        out.append("<subject>")
+        return
+    }
+    if (kind == (MissingOperand:ExpressionKind)) {
+        assert value.first == value.past
+        val close <- byte_at(text, value.first)
+        if (close == 45 || close == 39 || close == 111) {
+            val next <- byte_at(text, value.first + 1:ByteLength)
+            # Delivery arrow, code block close, or case delimiter.
+            assert (close == 45 && next == 62) || (close == 39 && next == 125) || (close == 111 && next == 102)
+        } else { assert close == 44 || close == 41 || close == 93 || close == 59 || close == 125 || close == 123 }
+        out.append("<operand>")
+        return
+    }
+    if (kind == (Callback:ExpressionKind) || kind == (Immediate:ExpressionKind)) {
+        case value.literal of {
+            null -> { assert false };
+            ref literal:const CallbackLiteral in N -> {
+                if (kind == (Immediate:ExpressionKind)) {
+                    assert literal.body.form == (FullScope:BlockForm) && literal.body.first == value.first
+                    out.append("immediate")
+                }
+                supplier(out, text, literal, value.first, value.past, kind == (Callback:ExpressionKind))
+            }
+        }
+        return
+    }
+    if (kind == (PlacedNull:ExpressionKind)) {
+        append_written(out, text, value.first, value.first + 4:ByteLength)
+        out.append(" in ")
+        case value.placement of {
+            null -> { assert false };
+            ref role:const ByteSpan in N -> {
+                assert role.past == value.past
+                append_written(out, text, role.first, role.past)
+            }
+        }
+        return
+    }
+    if (kind == (ThrowingFallback:ExpressionKind)) {
+        out.append("<")
+        append_written(out, text, value.first, value.past)
+        out.append(">")
+        return
+    }
+    if (kind == (OperatorName:ExpressionKind)) {
+        assert byte_at(text, value.first) == 40 && byte_at(text, value.past - 1:ByteLength) == 41
+        case value.label of {
+            null -> { assert false };
+            ref symbol:const ByteSpan in N -> {
+                assert value.first < symbol.first && symbol.first < symbol.past && symbol.past < value.past
+                out.append("(")
+                append_written(out, text, symbol.first, symbol.past)
+                out.append(")")
+            }
+        }
+        return
+    }
+    if (kind == (SymbolRead:ExpressionKind) || kind == (QualifiedName:ExpressionKind)) {
+        case value.qualification of {
+            null -> { assert kind == (SymbolRead:ExpressionKind) && byte_at(text, value.first) == 64 };
+            ref use:const Qualification in N -> {
+                assert use.qualifier.first == value.first && use.suffix.first < use.suffix.past
+                assert use.qualifier.past <= use.separator.first && use.separator.past <= use.suffix.first
+                assert use.separator.past == use.separator.first + 2:ByteLength
+                assert byte_at(text, use.separator.first) == 58 && byte_at(text, use.separator.first + 1:ByteLength) == 58
+                if (use.kind == (OperatorCall:QualificationKind)) {
+                    assert kind == (QualifiedName:ExpressionKind) && use.separator.past < use.suffix.first
+                    assert use.suffix.past < value.past && byte_at(text, value.past - 1:ByteLength) == 41
+                } else {
+                    assert use.suffix.past == value.past
+                    if (kind == (SymbolRead:ExpressionKind)) {
+                        assert use.kind == (SymbolAccess:QualificationKind) && byte_at(text, use.suffix.first) == 64
+                    } else {
+                        assert use.kind == (NamedCall:QualificationKind) && byte_at(text, use.suffix.first) != 64
+                    }
+                }
+                show_use(out, text, use)
+                return
+            }
+        }
+        append_written(out, text, value.first, value.past)
+        return
+    }
+    if (kind == (Integer:ExpressionKind) || kind == (Decimal:ExpressionKind) ||
+        kind == (Name:ExpressionKind) || kind == (Text:ExpressionKind)) {
+        append_written(out, text, value.first, value.past)
+        return
+    }
+    val acquire <- kind == (HandleAcquisition:ExpressionKind)
+    val constructor_call <- kind == (PositionalException:ExpressionKind)
+    val missing_inputs <- kind == (MissingExceptionInputs:ExpressionKind)
+    val exception_form <- constructor_call || kind == (ExceptionConstruction:ExpressionKind) || missing_inputs
+    if (exception_form) {
+        val past <- value.past
+        case value.made of {
+            null -> { assert !missing_inputs };
+            ref site:const ExceptionMake in N -> {
+                assert value.first < site.keyword.first && site.keyword.past < site.target.first
+                assert site.target.past <= site.inputs.first && site.inputs.past <= value.past
+                assert missing_inputs == (site.inputs.first == site.inputs.past)
+                if (!missing_inputs) {
+                    val open <- byte_at(text, site.inputs.first)
+                    if (constructor_call) { assert open == 40 } else { assert open == 123 }
+                }
+                past <- site.inputs.past
+                out.append("make ")
+                append_written(out, text, site.keyword.first, site.keyword.past)
+                out.append(" ")
+            }
+        }
+        if (!missing_inputs) {
+            val close <- byte_at(text, past - 1:ByteLength)
+            if (constructor_call) { assert close == 41 } else { assert close == 125 }
+        }
+    }
+    if (exception_form || kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
+        val positional <- kind == (Positional:ExpressionKind) || acquire || constructor_call
+        if (!exception_form) { out.append("make ") }
+        if (acquire) { out.append("own handle ") }
+        case value.label of {
+            null -> { assert false };
+            ref ty:const ByteSpan in N -> { append_written(out, text, ty.first, ty.past) }
+        }
+        case value.type_arguments of {
+            null -> {};
+            ref first:const Argument in N -> {
+                # A construction retains the whole expression end.
+                out.append("[")
+                type_items(out, text, first, value.past):void
+                out.append("]")
+            }
+        }
+        case value.options of {
+            null -> {};
+            ref settings:const RegionOptions in N -> {
+                assert !positional && settings.past < value.past
+                assert byte_at(text, settings.first) == 40 && byte_at(text, settings.past - 1:ByteLength) == 41
+                out.append("(")
+                ptr entries:const Argument in N = settings.entries
+                val more <- true
+                val past <- settings.first + 1:ByteLength
+                while (more) {
+                    case entries of {
+                        null -> { more <- false };
+                        ref item:const Argument in N -> {
+                            assert past <= item.value.first
+                            if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                                assert item.value.first == item.value.past && item.value.past < settings.past
+                                assert byte_at(text, item.value.first) == 44
+                                case item.marker of { null -> {}; _ -> { assert false } }
+                                case item.label of { null -> {}; _ -> { assert false } }
+                                out.append("?")
+                                past <- item.value.past + 1:ByteLength
+                            } else {
+                                show(out, text, item.value)
+                                case item.marker of {
+                                    null -> { assert false };
+                                    ref arrow:const ByteSpan in N -> {
+                                        assert item.value.past <= arrow.first
+                                        append_written(out, text, arrow.first, arrow.past)
+                                        past <- arrow.past
+                                    }
+                                }
+                                case item.label of {
+                                    null -> { assert false };
+                                    ref label:const ByteSpan in N -> {
+                                        assert past <= label.first && label.past < settings.past
+                                        append_written(out, text, label.first, label.past)
+                                        past <- label.past
+                                    }
+                                }
+                            }
+                            entries = item.next
+                            case entries of { null -> {}; _ -> { out.append(",") } }
+                        }
+                    }
+                }
+                out.append(")")
+            }
+        }
+        if (exception_form && !positional) { exception_placement(out, text, value) }
+        if (missing_inputs) { out.append("<inputs>") return }
+        if (!positional) { show_placement(out, text, value, kind == (BareMake:ExpressionKind)) }
+        if (kind == (BareMake:ExpressionKind)) { return }
+        if (positional) { out.append("(") } else { out.append("{") }
+        ptr fields:const Argument in N = value.arguments
+        val more <- true
+        while (more) {
+            case fields of {
+                null -> { more <- false };
+                ref item:const Argument in N -> {
+                    if (!positional) {
+                        case item.label of {
+                            null -> { case item.marker of { null -> {}; _ -> { assert false } } };
+                            ref name:const ByteSpan in N -> { append_written(out, text, name.first, name.past) }
+                        }
+                        case item.marker of {
+                            null -> { case item.label of { null -> {}; _ -> { assert false } } };
+                            ref marker:const ByteSpan in N -> { append_written(out, text, marker.first, marker.past) }
+                        }
+                    }
+                    if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                        assert (constructor_call || kind == (Positional:ExpressionKind)) && item.value.first == item.value.past
+                        assert byte_at(text, item.value.first) == 44
+                        out.append("?")
+                    } else { show(out, text, item.value) }
+                    if (positional) { show_label(out, text, value, item) }
+                    fields = item.next
+                    case fields of {
+                        null -> {};
+                        _ -> { if (positional) { out.append(",") } else { out.append(";") } }
+                    }
+                }
+            }
+        }
+        if (positional) { out.append(")") } else { out.append("}") return }
+        if (constructor_call) { exception_placement(out, text, value) }
+        show_placement(out, text, value, true)
+        return
+    }
+    case value.operation of {
+        null -> {};
+        ref op:const Operation in N -> {
+            val at <- operation(value)
+            out.append("(")
+            show(out, text, op.left)
+            case op.negation of {
+                null -> { append_written(out, text, at, op.past) };
+                ref word:const ByteSpan in N -> {
+                    assert at + 2:ByteLength < word.first && word.past == op.past
+                    append_written(out, text, at, word.first)
+                    out.append("[")
+                    append_written(out, text, word.first, word.past)
+                    out.append("]")
+                }
+            }
+            show(out, text, op.right)
+            out.append(")")
+            return
+        }
+    }
+    case value.child of {
+        null -> { assert false };
+        ref child:const Expression in N -> {
+            if (kind == (CaseValue:ExpressionKind)) {
+                out.append("case(")
+                show(out, text, child)
+                out.append("){")
+                ptr cursor:const CaseArm in N = null
+                ptr misplaced:const Statement in N = null
+                case value.arms of {
+                    null -> { assert false };
+                    ref list:const CaseItems in N -> { cursor = list.first misplaced = list.misplaced }
+                }
+                val more <- true
+                val past <- child.past
+                while (more) {
+                    case cursor of {
+                        null -> {
+                            misplaced = show_misplaced(out, text, misplaced, value.past)
+                            assert case misplaced of { null -> true; _ -> false }
+                            more <- false
+                        };
+                        ref arm:const CaseArm in N -> {
+                            misplaced = show_misplaced(out, text, misplaced, arm.head.first)
+                            case arm.prefix of {
+                                null -> {};
+                                ref prefix:const ByteSpan in N -> {
+                                    assert prefix.past == prefix.first + 1:ByteLength
+                                    assert byte_at(text, prefix.first) == 59
+                                    # A shared semicolon was just printed with the previous result.
+                                    if (prefix.past != past) {
+                                        assert past <= prefix.first
+                                        append_written(out, text, prefix.first, prefix.past)
+                                        past <- prefix.past
+                                    }
+                                }
+                            }
+                            show_arm_prefix(out, text, arm, past)
+                            case arm.annotation of {
+                                null -> {};
+                                ref mark:const TypeAnnotation in N -> {
+                                    if (mark.target.type_name.first == mark.target.type_name.past) {
+                                        out.append("?")
+                                    } else { append_written(out, text, mark.colon.past, mark.target.past) }
+                                }
+                            }
+                            show_arm_suffix(out, text, arm, false)
+                            case arm.value of {
+                                null -> {
+                                    case arm.body of {
+                                        null -> { assert false };
+                                        ref body:const Block in N -> {
+                                            assert arm.arrow.past <= body.first && body.past <= value.past
+                                            show_tail(out, text, body)
+                                            past <- body.past
+                                        }
+                                    }
+                                };
+                                ref result:const Expression in N -> {
+                                    case arm.body of { null -> {}; _ -> { assert false } }
+                                    assert arm.arrow.past <= result.first && result.past <= value.past
+                                    if (result.kind == (MissingArmResult:ExpressionKind)) {
+                                        assert result.first == result.past
+                                        assert byte_at(text, result.first) == 59 || byte_at(text, result.first) == 125
+                                        out.append("<case result>")
+                                    } else { show(out, text, result) }
+                                    past <- result.past
+                                }
+                            }
+                            case arm.terminator of {
+                                # Keep adjacent results distinct in this compact outline.
+                                null -> { case arm.next of { null -> {}; _ -> { out.append(";") } } };
+                                ref end:const ByteSpan in N -> {
+                                    assert past <= end.first && end.past < value.past
+                                    assert end.past == end.first + 1:ByteLength && byte_at(text, end.first) == 59
+                                    append_written(out, text, end.first, end.past)
+                                    past <- end.past
+                                }
+                            }
+                            cursor = arm.next
+                        }
+                    }
+                }
+                out.append("}")
+                return
+            }
+            if (kind == (Conditional:ExpressionKind)) {
+                case value.alternatives of {
+                    null -> { assert false };
+                    ref arms:const Alternatives in N -> {
+                        assert byte_at(text, arms.then_span.first) == 123 && byte_at(text, arms.then_span.past - 1:ByteLength) == 125
+                        assert byte_at(text, arms.else_span.first) == 123 && byte_at(text, arms.else_span.past - 1:ByteLength) == 125
+                        assert child.past <= arms.then_span.first && arms.then_span.past <= arms.else_span.first
+                        assert arms.then_span.first + 1:ByteLength <= arms.yes.first && arms.yes.past + 1:ByteLength <= arms.then_span.past
+                        assert arms.else_span.first + 1:ByteLength <= arms.no.first && arms.no.past + 1:ByteLength <= arms.else_span.past
+                        assert arms.else_span.past == value.past
+                        out.append("if(")
+                        show(out, text, child)
+                        out.append("){")
+                        show(out, text, arms.yes)
+                        out.append("}else{")
+                        show(out, text, arms.no)
+                        out.append("}")
+                    }
+                }
+                return
+            }
+            if (kind == (OwnerProjection:ExpressionKind)) {
+                assert child.kind == (Name:ExpressionKind) && value.first == child.first
+                show(out, text, child)
+                case value.label of {
+                    null -> { assert false };
+                    ref arrow:const ByteSpan in N -> {
+                        assert child.past <= arrow.first && arrow.past == arrow.first + 2:ByteLength
+                        append_written(out, text, arrow.first, arrow.past)
+                        case value.placement of {
+                            null -> { assert false };
+                            ref name:const ByteSpan in N -> {
+                                assert arrow.past <= name.first && name.past == value.past
+                                if (name.first == name.past) {
+                                    assert byte_at(text, name.first) == 41
+                                    out.append("?")
+                                } else { append_written(out, text, name.first, name.past) }
+                            }
+                        }
+                    }
+                }
+                return
+            }
+            if (kind == (Group:ExpressionKind)) {
+                if (child.kind == (OwnerProjection:ExpressionKind)) {
+                    assert value.first < child.first && child.past < value.past
+                    assert byte_at(text, value.first) == 40 && byte_at(text, value.past - 1:ByteLength) == 41
+                }
+                out.append("[")
+                show(out, text, child)
+                out.append("]")
+                return
+            }
+            if (kind == (Erasure:ExpressionKind) || kind == (AccessAnnotation:ExpressionKind)) {
+                case value.access of {
+                    null -> { assert false };
+                    ref site:const AccessSite in N -> {
+                        assert value.first == child.first && child.past <= site.colon.first
+                        assert site.colon.past <= site.mode.first && site.mode.past < site.target.first
+                        assert site.target.past < site.keyword.first && site.keyword.past < site.owner.first
+                        assert site.owner.past == value.past
+                        if (kind == (Erasure:ExpressionKind)) { out.append("erase{") }
+                        else { out.append("access{") }
+                        show(out, text, child)
+                        out.append("}")
+                        append_written(out, text, site.colon.first, site.colon.past)
+                        case site.raw of {
+                            null -> { assert kind == (AccessAnnotation:ExpressionKind) };
+                            ref raw:const ByteSpan in N -> {
+                                assert kind == (Erasure:ExpressionKind)
+                                assert site.colon.past <= raw.first && raw.past < site.mode.first
+                                append_written(out, text, raw.first, raw.past)
+                                out.append(" ")
+                            }
+                        }
+                        append_written(out, text, site.mode.first, site.mode.past)
+                        out.append(" ")
+                        case site.readonly of {
+                            null -> {};
+                            ref qualifier:const ByteSpan in N -> {
+                                assert kind == (AccessAnnotation:ExpressionKind)
+                                assert site.mode.past < qualifier.first && qualifier.past < site.target.first
+                                append_written(out, text, qualifier.first, qualifier.past)
+                                out.append(" ")
+                            }
+                        }
+                        append_written(out, text, site.target.first, site.target.past)
+                        out.append(" ")
+                        append_written(out, text, site.keyword.first, site.keyword.past)
+                        out.append(" ")
+                        append_written(out, text, site.owner.first, site.owner.past)
+                    }
+                }
+                return
+            }
+            if (call_kind(kind) || kind == (Brackets:ExpressionKind) ||
+                kind == (Field:ExpressionKind) || kind == (Annotation:ExpressionKind) || kind == (Discard:ExpressionKind)) {
+                if (kind == (PerformCall:ExpressionKind) || kind == (BehaveCall:ExpressionKind)) {
+                    assert child.kind == (SymbolRead:ExpressionKind) && child.past < value.past
+                    case value.label of {
+                        null -> { assert false };
+                        ref verb:const ByteSpan in N -> {
+                            assert verb.first == value.first && verb.past <= child.first
+                            if (kind == (PerformCall:ExpressionKind)) { assert verb.past == verb.first + 7:ByteLength }
+                            else { assert verb.past == verb.first + 6:ByteLength }
+                            append_written(out, text, verb.first, verb.past)
+                            out.append(" ")
+                        }
+                    }
+                    show(out, text, child)
+                } else {
+                    assert value.first == child.first && child.past <= value.past
+                    show(out, text, child)
+                }
+                if (!call_kind(kind)) {
+                    case value.label of {
+                        null -> { assert kind == (Brackets:ExpressionKind) };
+                        ref label:const ByteSpan in N -> {
+                            assert child.past <= label.first && label.past <= value.past
+                            if (kind == (Field:ExpressionKind)) { out.append(".") }
+                            else { assert kind == (Annotation:ExpressionKind) || kind == (Discard:ExpressionKind) out.append(":") }
+                            append_written(out, text, label.first, label.past)
+                            case value.arguments of {
+                                null -> { assert label.past == value.past return };
+                                ref first:const Argument in N -> {
+                                    assert kind == (Annotation:ExpressionKind)
+                                    out.append("<")
+                                    show_application(out, text, first, value.past, ">")
+                                    return
+                                }
+                            }
+                        }
+                    }
+                }
+                if (kind == (Brackets:ExpressionKind)) {
+                    assert child.past < value.past
+                    show_brackets(out, text, value)
+                    return
+                }
+                assert call_kind(kind)
+                val suffix <- child.past
+                if (kind == (Call:ExpressionKind)) {
+                    case value.label of {
+                        null -> { assert false };
+                        ref inputs:const ByteSpan in N -> {
+                            assert child.past <= inputs.first && inputs.first < inputs.past && inputs.past <= value.past
+                            assert byte_at(text, inputs.first) == 40
+                            suffix <- inputs.past
+                        }
+                    }
+                }
+                out.append("(")
+                val last <- show_arguments(out, text, value)
+                if (call_closed(value, text, last, suffix)) { out.append(")") }
+                else { out.append("<missing )>") }
+                case value.clause of {
+                    null -> {};
+                    ref clause:const CallClause in N -> {
+                        assert suffix <= clause.first && clause.past <= value.past
+                        suffix <- clause.past
+                        show_clause(out, text, clause)
+                    }
+                }
+                case value.literal of {
+                    null -> { assert suffix == child.past || suffix == value.past };
+                    ref supplied:const CallbackLiteral in N -> {
+                        supplier(out, text, supplied, suffix, value.past, false)
+                    }
+                }
+                return
+            }
+            assert value.past == child.past
+            if (kind == (Negative:ExpressionKind)) { out.append("-") }
+            if (kind == (Positive:ExpressionKind)) { out.append("+") }
+            if (kind == (Not:ExpressionKind)) { out.append("not") }
+            if (kind == (Bang:ExpressionKind)) { out.append("!") }
+            out.append("{")
+            show(out, text, child)
+            out.append("}")
+        }
+    }
+}
+
+func show_first(out:StringBuilder in D, text:const String in T, unit:const Unit in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case unit.first of {
+        null -> { assert false };
+        ref routine:const Routine in N -> {
+            ptr routine_head:const Statement in N = first_statement(routine)
+            case routine_head of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> {
+                    case stmt.value of {
+                        null -> { assert false };
+                        ref expr:const Expression in N -> { show(out, text, expr) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export proc mixed(rank:const String in R, input:const String in I, expected:const String in E)
+    -> void ∀[const owner R, const owner I, const owner E] {
+    const ref code = make StringBuilder()
+    code.append("func f(a:T,b:T)->T { return ")
+    code.append(input)
+    code.append(" } infix nonassoc ")
+    code.append(rank)
+    code.append(" (⊗) func (⊗)(a:T,b:T)->T { return a }")
+    const ref text = make String(code)
+    const ref unit = new_unit() where [here -> N]
+    read(unit, text, 0, 0:ByteOffset, 0:ByteOffset)
+    const ref out = make StringBuilder()
+    show_first(out, text, unit)
+    const ref actual = make String(out)
+    assert utf8_size(actual) == utf8_size(expected)
+    for (i in 0:UInt64 .. utf8_size(actual)) {
+        assert utf8_byte(actual, i) == utf8_byte(expected, i)
+    }
+}

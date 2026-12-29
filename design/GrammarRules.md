@@ -61,7 +61,7 @@ and receives the [reader](../compiler/grammar/reader/Reader.cod)
 inside `item`. Its first look can consume leading trivia. If the factory
 runs before `item`, the child starts at the first significant token
 and reports empty success for a comment alone or empty failure for a
-comment followed by `)`. [Both consume input](../examples/declarations/Check.cod).
+comment followed by `)`. [Both consume input](../workloads/declarations/Check.cod).
 
 `declarations` chooses a rule at the next significant token, leaves an optional
 semicolon to the enclosing loop and requires end of input. The entry
@@ -92,8 +92,8 @@ caller checks both completion and findings. Use these conventions throughout.
 ## A cap member
 
 Apply [Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-declarations-and-binders) and the [comma rule](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
-Start with [CapInputs](../examples/projects/writers/CapInputs.cod) and
-[CapResults](../examples/projects/writers/CapResults.cod). The first
+Start with [CapInputs](../workloads/projects/writers/CapInputs.cod) and
+[CapResults](../workloads/projects/writers/CapResults.cod). The first
 `@log` below has two damaged inputs and one real input. Its later
 namesake must be usable. The final comma introduces no extra member.
 
@@ -222,7 +222,7 @@ A missing function output leaves it at the arrow. Otherwise finish at
 the last written type, owner or binder close. Use the normal function
 output name check. A missing borrower role after `in` ends its written
 target at `in`, even if a subsequent binder list extends the member.
-Keep the [direct borrow checks](../examples/projects/writers/Cells.cod)
+Keep the [direct borrow checks](../workloads/projects/writers/Cells.cod)
 before uniqueness, including a nonempty matching role.
 
 ### One input list per committed callable
@@ -313,7 +313,7 @@ grammar. The distinction is visible in [the committed-input comparison](Parsing.
 
 ## Direct symbol initialization
 
-In [Progress.cod](../examples/projects/writers/Progress.cod), a parent
+In [Progress.cod](../workloads/projects/writers/Progress.cod), a parent
 uses a block to initialize two fields. Its child supplies two arguments
 to the declared type's constructor. CoD v0.8.9
 [Direct initialization of a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Source.md#direct-initialization-of-a-bits-symbol)
@@ -332,7 +332,7 @@ cannot reinterpret them as callback parameters. On departure
 `report_gaps` visits only the linked arguments and uses a separate
 diagnostic so the terminal issue survives.
 
-[The project observer](../examples/projects/README.md#read-a-direct-bits-installation)
+[The project observer](../workloads/projects/README.md#read-a-direct-bits-installation)
 checks the syntax. Resolving the contract, preparing an independent
 payload and restoring an earlier installation belong to
 [the supplying scope](ControlFlow.md#prove-supply-at-the-use).
@@ -465,7 +465,7 @@ compilation.
 ## A module selection
 
 Follow [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors) and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
-In [Watch](../examples/projects/writers/Watch.cod) a short procedure
+In [Watch](../workloads/projects/writers/Watch.cod) a short procedure
 name arrives by two paths. Only the last request grants extension at
 `@write`. An interrupted alias in that request must leave the earlier
 bindings and their permissions intact.
@@ -679,7 +679,7 @@ as a type name after resolving the entry.
 `interrupted_alias` is the singleton after-`as` probe. Reuse the
 declaration, accessor, installation, binding and default witnesses.
 For example, preserve `X as default { (==) }` and `X as val` ahead of
-a separate transfer. In [RoutineAfterAs](../examples/projects/types/RoutineAfterAs.cod)
+a separate transfer. In [RoutineAfterAs](../workloads/projects/types/RoutineAfterAs.cod)
 the `V as` immediately before `default { var @count }` must reject at
 `default` and leave it untouched. A grouped selector already has a cut
 and uses the group boundary. A contextual `using` before a comma can
@@ -758,7 +758,7 @@ the managed `previous` in [choice](../bundled/pcl/Choice.cod).
 At an outer comma in recovery, keep `func as x` and `default { (==) }`
 as selector readings. A new declaration can itself be named `as`.
 Use a positive witness such as `enum as:`, `data as {`, `func as() ->`
-or a first formal as in [Interrupted.cod](../examples/projects/types/Interrupted.cod).
+or a first formal as in [Interrupted.cod](../workloads/projects/types/Interrupted.cod).
 An operator such as `(==)` or `([])` supplies no formal. The semicolon
 in `type as ; }` can synchronize a missing alias. This extra lookahead
 only helps resume a failed group. Ordinary selection still follows
@@ -856,7 +856,7 @@ of a required reference with the same target, access and owner.
 Each arm assigns a local pointer through `combine`. Even a
 producer returning normally can leave a failed parse outcome. A retry
 replaces that tentative selection. A rejection skips delivery to the
-caller. [The digit comparison](../examples/context/Grammar.cod) keeps
+caller. [The digit comparison](../workloads/context/Grammar.cod) keeps
 the receiving span distinct from both producer spans.
 Deliver once after cleanup.
 `{{ return value }}` supplies the callback's result. A single-brace
@@ -885,7 +885,7 @@ session and its working diagnostic from the same installation. A
 type argument naming an owner could not identify a particular session.
 The producer returns `ref T in O`. The synchronizer receives only
 `original:ByteOffset` and returns a Boolean. The saved diagnostic stays
-with pcl. [The comparison](../examples/context/Recovery.cod) uses
+with pcl. [The comparison](../workloads/context/Recovery.cod) uses
 byte 3 for the original, byte 4 to start recovery and byte 2 for
 the residual cursor on failure.
 
@@ -932,7 +932,7 @@ the private record and both factories through [named parent selection](CompilerM
 The seed can borrow the record in synchronous callbacks, forward the
 element and receive a Boolean observation from the closer. Both cap
 lists and the action input list use this path.
-[Reading](../examples/projects/Reading.cod) checks the exact arrow and
+[Reading](../workloads/projects/Reading.cod) checks the exact arrow and
 the longer operator.
 
 `reader` performs the initial look inside the item and forwards the
@@ -957,10 +957,10 @@ comma, closing bracket or enclosing boundary with its caller.
 A missing action result uses the same identifier expectation as
 a written owner clause without its name.
 
-The [retained request check](../examples/worlds/README.md#recover-a-selection-before-formation)
+The [retained request check](../workloads/worlds/README.md#recover-a-selection-before-formation)
 uses a full producer with a named reference target. The seed checks the
 body with the owner supplied by the enclosing call. The [syntax
-visitor](../examples/projects/README.md#read-the-supplier-contract)
+visitor](../workloads/projects/README.md#read-the-supplier-contract)
 also reads the producer's target, access and owner from the original
 source. The seed matches explicit type and nonallocating
 owner arguments in declaration order on the outer invocation.

@@ -37,7 +37,7 @@ Only [formation](ModuleWorlds.md#end-the-distinction-at-world-formation) receive
 
 ## Resolve a request before reusing a read
 
-The [revision client](../examples/revisions/__main__.cod) selects its
+The [revision client](../workloads/revisions/__main__.cod) selects its
 sibling through `./Compare.cod`. A later logical selection of the same
 file must still diagnose a competing provider. [Main](../Main.lean)
 resolves each use before checking the completed publication list. A
@@ -46,7 +46,7 @@ both roots fails at that request with both origins. Neither order nor a
 previously completed publication settles it. A probe distinguishes a
 missing final directory entry from a dangling link. Follow an existing
 link and require a regular file. Propagate metadata errors and reject a
-directory before reporting a conflict. Compare the [file client](../examples/files/README.md#delivery-and-cleanup).
+directory before reporting a conflict. Compare the [file client](../workloads/files/README.md#delivery-and-cleanup).
 
 Keep the builtin paths exact. For example, a project
 `ordering/Scalar.cod` conflicts with the builtin definition even in a
@@ -87,7 +87,7 @@ The concrete data structures remain open. Preparing these operations need not ad
 
 ### Keep a live reference slot distinct from its selected target
 
-The [file observer](../examples/files/Read.cod) changes which snapshot
+The [file observer](../workloads/files/Read.cod) changes which snapshot
 `current` names only when the next load returns. It checks the earlier
 selection and its bytes after an I/O failure. The original binding
 remains fixed even when the selected object is writable. See CoD v0.11.0
@@ -112,7 +112,7 @@ This covers inferred local references to targets with a stored
 identity. Explicitly typed reference declarations, rebinding scalar
 cells, and declaring a local inside an ordinary loop remain separate.
 
-The [empty-call observer](../examples/projects/Read.cod) names one
+The [empty-call observer](../workloads/projects/Read.cod) names one
 diagnostic line and appends it once for each call missing its close.
 For an inferred local `const ref close = "..."`, [selection](../Seed/Select.lean)
 uses the same readonly String loan as a literal argument. The [static
@@ -126,7 +126,7 @@ general static-owner result annotations remain separate.
 
 ### Pass a readonly entry operand to the project reader
 
-[The billing client](../examples/projects/Read.cod) receives
+[The billing client](../workloads/projects/Read.cod) receives
 `entry:const CString in T` and supplies it to a `const String in T`
 input for both reads. The [reader](../compiler/Project.cod) still
 takes the project root, relative entry and bundled root separately.
@@ -149,9 +149,9 @@ inputs compete for that literal use, the seed refuses the call. This
 subset does not settle general [member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
 A bound value keeps its known type for this comparison.
 
-For a bound CString, [the builder](../examples/builder/Message.cod)
+For a bound CString, [the builder](../workloads/builder/Message.cod)
 can accept a String or another builder. Only String fits the text.
-The same directional check applies to [a writer requirement](../examples/output/Field.cod)
+The same directional check applies to [a writer requirement](../workloads/output/Field.cod)
 after selection. Requiring exact type identity again at that send would
 reject the selected input. The original loan keeps its backing and owner.
 The implementation of the requirement still has to match it exactly.
@@ -163,13 +163,13 @@ method also has a distinct allocating receiver owner. Different demands
 or additional roles exceed this comparison. Every visible sibling still
 contributes its symbol requirements, even when a different body runs.
 
-The project client uses [a literal operand](../examples/projects/__main__.cod).
-The [launch client](../examples/launch/__main__.cod) supplies a host argument
+The project client uses [a literal operand](../workloads/projects/__main__.cod).
+The [launch client](../workloads/launch/__main__.cod) supplies a host argument
 to the same reader.
 
 ### Read the host vector before the first initializer
 
-A [dependency](../examples/launch/Read.cod) compares the first and last
+A [dependency](../workloads/launch/Read.cod) compares the first and last
 argument, checks an empty element and two copies of `账单`, and prints
 the count. The entry passes the relative filename at index one to the
 billing reader, with project and bundled roots still explicit.
@@ -209,7 +209,7 @@ It promises no native trailing zero.
 
 [Diagnostic delivery](Diagnostics.md#delivery) needs the caller of
 `command_status()` to receive an `Int32` only after required cleanup.
-The [launch observer](../examples/launch/Read.cod) registers the report
+The [launch observer](../workloads/launch/Read.cod) registers the report
 length before reading either billing project and returns zero on success.
 Its entry checks the received value. An assertion failure during a read
 still runs the observer. This measures the report buffer and does not
@@ -234,9 +234,9 @@ Signed arithmetic and general conversions remain outside this path.
 
 ### Terminate only after preparing the status
 
-The [dependency example](../examples/projects/types/RequireOperand.cod)
+The [dependency example](../workloads/projects/types/RequireOperand.cod)
 selects the installed `os.exit` under [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules),
-CoD v0.11.0. The [independent run](../examples/positions/check.sh)
+CoD v0.11.0. The [independent run](../workloads/positions/check.sh)
 appends a publication for `require_operand` and selects it from the
 entry. The dependency itself calls the procedure. Absence terminates
 the process with status 64 before the entry body. An empty argument
@@ -276,10 +276,10 @@ In the statement case in [match_word](../bundled/pcl/ByteInput.cod),
 `following(value)` decides whether a decoded scalar blocks the match.
 Removing that expression leaves a [bare bar](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#case-expressions-and-branch-local-variables).
 Every decoded scalar then enters the arm, including the space after
-`let` in the [record reader](../examples/bytes/README.md). The sum and
+`let` in the [record reader](../workloads/bytes/README.md). The sum and
 enum statement reader gives this form the same unconditional operation
 as an arm with no bar. Once the predicate starts, it must be complete.
-The [production reader](../examples/projects/README.md#keep-the-byte-readers-guard-with-its-case-arm)
+The [production reader](../workloads/projects/README.md#keep-the-byte-readers-guard-with-its-case-arm)
 also retains the written bar for source consumers. The seed's separate
 nullable and expression cases do not yet accept that punctuation.
 
@@ -299,7 +299,7 @@ codes and member aliases remain outside it.
 
 ### Identify a registered diagnosis
 
-After restoring its session, the [bundle visitor](../examples/bundles/README.md#distinguish-two-identical-registrations)
+After restoring its session, the [bundle visitor](../workloads/bundles/README.md#distinguish-two-identical-registrations)
 can still distinguish two diagnoses with identical contents. The argument
 and both saved references name records in P. CoD v0.10.0
 [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#reference-identity)
@@ -323,14 +323,14 @@ already and rejects an unproved comparison at the operator.
 
 ### Preserve scalar field access
 
-The [quota reader](../examples/rules/Fields.cod) initializes
+The [quota reader](../workloads/rules/Fields.cod) initializes
 `const maximum:UInt64` and `permitted:const bool` when it prepares the
 action. Both can be read. Even a writable receiver cannot overwrite
 either. CoD v0.8.9 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Storage.md#stored-fields)
 distinguish an inline payload from a binding to a target. See also
 [independent binding and target qualifiers](https://github.com/e-wrks/cod-lang/blob/v0.8.9/design/RegionalOwnership.md#independent-binding-and-target-qualifiers).
 
-The [production outline](../examples/declarations/README.md#discover-requests-before-dependency-lookup)
+The [production outline](../workloads/declarations/README.md#discover-requests-before-dependency-lookup)
 retains each written position. For a scalar field the seed needs one
 effective permission. [Form](../Seed/Form.lean) carries it with the
 element kind without changing the field's offset. [Select](../Seed/Select.lean)
@@ -345,7 +345,7 @@ The seed still declines qualifiers on an embedded product as a whole.
 
 ### Replace a product through a live reference
 
-[Issued](../examples/projects/types/Issued.cod) updates the existing
+[Issued](../workloads/projects/types/Issued.cod) updates the existing
 TypeId with `key <- typed`. The binding stays fixed. A caller can
 also write `h.focus <- change(h, other)`. If the call redirects
 `h.focus`, writing through the new binding would corrupt `other`.
@@ -357,7 +357,7 @@ present arm of a pointer case already holds the target selected by
 that case. In each path retain the owner and relative offset across
 backing movement. Prepare one value of the destination's nominal type
 before projecting its fields into that loan. For example, in the
-[files caller](../examples/files/Read.cod) adapted to receive a UUID,
+[files caller](../workloads/files/Read.cod) adapted to receive a UUID,
 `saved <- finish_read(path)` must leave both original words intact if
 the read fails before delivery.
 
@@ -366,7 +366,7 @@ supported by `RecordShape.scalarStorage?`. It excludes fixed payload
 fields, unchecked nullable targets and whole region holders. It does
 not add a transfer expression result or user-defined transfer overloads.
 
-In [Issued.cod](../examples/projects/types/Issued.cod), `typed.low <- typed.high`
+In [Issued.cod](../workloads/projects/types/Issued.cod), `typed.low <- typed.high`
 writes one scalar field of a local `val`. Reading `typed` as an operand
 would project a copy. Select its automatic slot and field index first,
 check the field permission retained by `RecordShape.place`, then store
@@ -382,7 +382,7 @@ and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.1
 
 ### Lend a scalar field before a later argument grows its owner
 
-[Flags.cod](../examples/projects/writers/Flags.cod) passes a flag and a
+[Flags.cod](../workloads/projects/writers/Flags.cod) passes a flag and a
 word, then calls `grow` in the same region and finally supplies the record
 itself. The two field loans and the record must agree on one actual owner.
 Using the current call frame for the fields would fail this check. Saving
@@ -408,7 +408,7 @@ and [Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/St
 
 ### Lend a local from its declaring full scope
 
-[Scoped.cod](../examples/projects/writers/Scoped.cod) passes a word to
+[Scoped.cod](../workloads/projects/writers/Scoped.cod) passes a word to
 `increment`. Its `owner O` grants allocation in the actual owner. The
 helper constructs a row there and writes 21 through the loan. Moving
 the word inside `{{ ... }}` used to leave the seed without backing for
@@ -432,7 +432,7 @@ neither that controller nor the one in the next call on `inner`. Relay
 each through the supplier chain until the controller is declared in
 the executing function.
 
-The same relay applies to an owned region. In [Scoped.cod](../examples/projects/writers/Scoped.cod)
+The same relay applies to an owned region. In [Scoped.cod](../workloads/projects/writers/Scoped.cod)
 the outer procedure owns `store`. The nested supplier can read
 `store.root.n` through its captured reference. The result of
 `empty(store.root.n)` is null, so `take` needs the actual controller for
@@ -441,7 +441,7 @@ inside the callback would leave it out of scope. Capture the controller
 through each intervening supplier when allocation needs it. Independent
 regions with the same schema still have distinct controllers.
 
-In [check_conflict](../examples/projects/Read.cod) a visitor asks
+In [check_conflict](../workloads/projects/Read.cod) a visitor asks
 `case declared_in(doc.texts, request.access) of { ... }` for each
 request. Evaluate the subject once before choosing an arm, as required
 by [CoD v0.10.0 Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Source.md#case-heads-and-control).
@@ -454,7 +454,7 @@ different target. This covers the existing null and present cases in
 statements and value expressions. It adds no general pattern matching
 or target inference for a bare null.
 
-[Check.acquire](../examples/declarations/Check.cod) uses
+[Check.acquire](../workloads/declarations/Check.cod) uses
 `where [tree -> W]` to keep the source bytes with its document, then
 checks an expected item `in run` during a visit. An owning declaration
 identifies the region for placement. An ordinary use lends its root.
@@ -469,7 +469,7 @@ An explicit `here` can require backing even if there are no scalar locals.
 In the module reader, checking a default group needs a table in the
 full callback's own scope while the finished diagnostic bundle belongs
 to the caller's P. Using P for both would retain scratch with the result.
-[Scoped.cod](../examples/projects/writers/Scoped.cod) isolates that
+[Scoped.cod](../workloads/projects/writers/Scoped.cod) isolates that
 distinction with `take(null in here)` in a full callback and through two
 grouping callbacks. Select the nearest full scope, or the defining
 callable when there is no inner scope. Record the need for backing
@@ -496,7 +496,7 @@ an alias declared earlier is a separate operation.
 
 ### Keep a loan on its selected installation
 
-In [Prior.cod](../examples/projects/writers/Prior.cod), two fields of
+In [Prior.cod](../workloads/projects/writers/Prior.cod), two fields of
 `@pair` supply a single owner. Preparing the middle argument temporarily
 replaces that binding. The first loan still reaches the original field
 and the third argument selects its neighbor after restoration.
@@ -528,7 +528,7 @@ field's 6, whether the replacement ended normally or by rejection.
 
 ### Call a product constructor in its destination
 
-The child in [Progress.cod](../examples/projects/writers/Progress.cod)
+The child in [Progress.cod](../workloads/projects/writers/Progress.cod)
 needs a constructor for its [new installation](GrammarRules.md#direct-symbol-initialization).
 Exercise the ordinary construction path first. Given that declaration,
 let `first()` return false and `second()` return true.
@@ -564,7 +564,7 @@ CoD v0.11.0 [UUID § Public module](https://github.com/e-wrks/cod-lang/blob/v0.1
 requires the same result from `make UUID(7 -> low, 3 -> high)` and
 `make UUID(3, 7)`. A second selection through a forwarder must preserve
 that operation for both ordinary construction and direct installation
-when the type is in scope. [Read.cod](../examples/projects/Read.cod)
+when the type is in scope. [Read.cod](../workloads/projects/Read.cod)
 can also install `@request_id` without a local `UUID` name. At publication
 the free or cap slot keeps the public arm of its declared product by
 identity. A forwarder can carry that arm without selecting the type.
@@ -610,7 +610,7 @@ readonly receiver, and resolve it alongside the result. The final word
 input in a view requirement needs the resolved word type too.
 [Output.cod](../bundled/string/Output.cod) publishes the actual word
 with its display behavior. Both that selection and an unbound intrinsic
-spelling work in [Limit.cod](../examples/display/Limit.cod)'s ordinary
+spelling work in [Limit.cod](../workloads/display/Limit.cod)'s ordinary
 word positions. This does not extend the seed's specialized callback,
 field or literal forms to general type shadowing.
 
@@ -636,7 +636,7 @@ different one over its symbol. A selected managed field keeps its owner
 and relative offset through movement.
 
 An ordinary word input such as `maximum` in
-[Limit.cod](../examples/display/Limit.cod) initializes a local slot in
+[Limit.cod](../workloads/display/Limit.cod) initializes a local slot in
 the callee. Under CoD v0.11.0
 [Independent binding and target qualifiers](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#independent-binding-and-target-qualifiers),
 `receive(x:UInt64)` may lend its own copy to `change`. For an original
@@ -659,8 +659,8 @@ With those two aliases, `make UInt64(3, 7)` uses the UUID constructor
 and `make UInt64 { low <- 7 high <- 3 }` initializes the same product.
 Accepting `make UInt64 { 42 }` here would create a word in its place.
 The single expression form still works for the actual word in
-[Lengths.cod](../examples/stream/Lengths.cod) and for the Boolean in
-[Choose.cod](../examples/failures/Choose.cod).
+[Lengths.cod](../workloads/stream/Lengths.cod) and for the Boolean in
+[Choose.cod](../workloads/failures/Choose.cod).
 
 The seed currently supports one function arm on a local, nongeneric
 product with scalar fields and scalar parameters. The body
@@ -673,10 +673,10 @@ The same arm can initialize a [new dynamic binding](#install-progress-for-one-re
 
 ## Represent a formed requirement
 
-In [Rated](../examples/projects/writers/Rated.cod) the free variable
+In [Rated](../workloads/projects/writers/Rated.cod) the free variable
 `@score` reaches one client directly and through
-[Rating](../examples/projects/writers/Rating.cod). Both paths must retain
-[Score](../examples/projects/writers/Score.cod)'s identity and its function
+[Rating](../workloads/projects/writers/Rating.cod). Both paths must retain
+[Score](../workloads/projects/writers/Score.cod)'s identity and its function
 value returning `UInt64`. The absence of an input to that function says
 nothing about whether the symbol is a variable or an exit.
 
@@ -753,8 +753,8 @@ destination. Check the declaring key, optional function input, output and
 receiver after disposing of the source, including a short alias alone.
 
 Keep [`CapMember`](../compiler/Syntax.cod) separate. In
-[CapGaps](../examples/projects/writers/CapGaps.cod) a whole missing member
-can retain a doclet. In [CapInputs](../examples/projects/writers/CapInputs.cod)
+[CapGaps](../workloads/projects/writers/CapGaps.cod) a whole missing member
+can retain a doclet. In [CapInputs](../workloads/projects/writers/CapInputs.cod)
 a damaged signature still owns later inputs. A syntax sum would also need
 cases for gaps and both forms of inclusion, and sites for unfinished
 contracts. An incomplete view can also fail during formation. Build the
@@ -800,7 +800,7 @@ and attempts to gain writable access. Keep `RuneRead` working by value.
 
 ### Compare the ways to store a contract
 
-[Rated](../examples/projects/writers/Rated.cod) exercises four free
+[Rated](../workloads/projects/writers/Rated.cod) exercises four free
 declarations, one direct member, ten detached and thirteen linked
 cross-world copies, and nine further inclusions. These counts come from
 observing the four requirement allocation sites and the two callers of
@@ -853,7 +853,7 @@ writer loan correctly but could not share edits to the bindings themselves.
 [Emit](../Seed/Emit.lean) gives each invocation of `start` one fresh table.
 Procedures, writer calls, actions and observers take its address.
 Functions receiving a `here` parameter pass the same address through
-even a locally authored [wrapper](../examples/output/Relay.cod).
+even a locally authored [wrapper](../workloads/output/Relay.cod).
 An observer receives the current supplies at invocation.
 
 In this seed a function cannot access a cap or writer, invoke an action
@@ -866,7 +866,7 @@ Only an installation saves a slot. Its automatic byte array preserves
 the complete C row, including controller and offset for a managed loan.
 The emitter knows which saves a departure crosses. A shared deferred
 action can be reached before a later installation, so its epilogue checks
-which of those saves actually happened. The [two writer paths](../examples/output/README.md)
+which of those saves actually happened. The [two writer paths](../workloads/output/README.md)
 exercise this distinction. No change to ordinary frame cleanup is needed.
 
 In a disposable C bridge a second `start` ran on the same thread. Re-entering
@@ -890,7 +890,7 @@ That comparison covers writers, lexical views and rejection destinations.
 The [constructor input reader](../compiler/Parser.cod) returns the byte
 span of a parenthesized list. Its deferred action reports missing
 arguments even when a later input or the closing parenthesis rejects.
-In [the checkpoint edit](../examples/syntax/__main__.cod), returning
+In [the checkpoint edit](../workloads/syntax/__main__.cod), returning
 the span directly past that action would silently accept the empty
 first slot in `effect init @checkpoint(, false)`.
 
@@ -909,14 +909,14 @@ by its [deferred pass](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/Ex
 With no deferred handler in this subset, refuse a checked call in
 that work, including in a `here` body supplied there. A helper that
 handles its own failure has no such outward requirement. The ordinary
-call to `body()` in [forward](../examples/projects/Read.cod) still
+call to `body()` in [forward](../workloads/projects/Read.cod) still
 routes an I/O failure to its supplier and runs the deferred trace edit.
 This check covers the supported lexical uses. It does not establish
 general coverage across registrations and deferred handlers.
 
 ### Install progress for one read
 
-[Progress.cod](../examples/projects/writers/Progress.cod) needs one live
+[Progress.cod](../workloads/projects/writers/Progress.cod) needs one live
 pair of flags. A helper writes both. A child supplies its own pair and
 leaves the parent's edits intact. CoD v0.8.9
 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol)
@@ -938,7 +938,7 @@ after success does the installation add a supply and save and replace
 one table entry. The frame retains the hidden payload. Restore its
 selection on every exit after the installing scope's cleanup.
 
-[Restoration.cod](../examples/projects/writers/Restoration.cod) checks
+[Restoration.cod](../workloads/projects/writers/Restoration.cod) checks
 three entries on a cap literally named `init`. An item changes module
 progress and its deferred helper observes the item before it disappears.
 On success the grouping callback in `check_item` receives
@@ -965,7 +965,7 @@ recursive use is a separate [integration result](Bootstrap.md#maintaining-the-co
 
 ### Transfer a snapshot into a new binding
 
-[Restoration](../examples/projects/writers/Restoration.cod) reads the
+[Restoration](../workloads/projects/writers/Restoration.cod) reads the
 active item, clears `closed` on that installation and then writes
 `effect init::@item <- prior` inside a full scope. Here `init` names
 the cap. The inner item has the saved `closed` bit. Clearing its
@@ -988,7 +988,7 @@ word layout restriction. Reading a snapshot grants no loan of the slot.
 
 ### Reach free and qualified bits through the same operation
 
-In [Restoration](../examples/projects/writers/Restoration.cod), the helper
+In [Restoration](../workloads/projects/writers/Restoration.cod), the helper
 that edits `init::@module` also edits the private `@checkpoint`. Its
 deferred partner reads both changes and closes both records before the
 item goes away. The edits must survive successful return and rejection.
@@ -1006,7 +1006,7 @@ private checkpoint cannot satisfy a helper's incoming requirement just
 because its spelling and layout match.
 
 The comparison runs both free spellings of the
-[progress caller](../examples/projects/writers/Progress.cod) alongside
+[progress caller](../workloads/projects/writers/Progress.cod) alongside
 its original qualified form. The production reader requires the
 semicolon on the free declaration before the next procedure. The seed
 also translates this example without it. Resolve this reader discrepancy
@@ -1014,7 +1014,7 @@ separately from the installation contract.
 
 ### Read a scalar at its evaluation
 
-[Level.cod](../examples/projects/writers/Level.cod) transfers a UInt8 value of 10 into
+[Level.cod](../workloads/projects/writers/Level.cod) transfers a UInt8 value of 10 into
 the UInt64 symbol `@level` and changes the source to 99. The preparing helper still
 reads 10. It edits another symbol and either rejects or returns 20.
 After publication a deferred read sees 20. Both departures leave the
@@ -1039,11 +1039,11 @@ zero and false. The right operand still needs the preceding supply in
 the row. Normal return and abrupt exit use the same [live table](ControlFlow.md#borrow-the-actors-live-bindings)
 cleanup as product installations. The separate `perform` and `behave`
 observations in [Symbolic dynamic scope](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol)
-run in [Replay.cod](../examples/projects/writers/Replay.cod).
+run in [Replay.cod](../workloads/projects/writers/Replay.cod).
 
 ### Rebind a scalar reference in a cap
 
-In [CheckReference.cod](../examples/projects/writers/CheckReference.cod),
+In [CheckReference.cod](../workloads/projects/writers/CheckReference.cod),
 `effect Cells::@cell = second` selects a writable word inside a full scope.
 The helper allocates a row in the [word's actual owner](#lend-a-local-from-its-declaring-full-scope)
 and writes 21. On leaving, `Cells::@cell <- 11` reaches the first word.
@@ -1076,7 +1076,7 @@ the row leaves both referents' edits intact. The comparison forces
 movement with a flag and word installed at both regional widths and
 rejects allocation through an installed bits field.
 
-The same loan rules cover [FreeReference.cod](../examples/projects/writers/FreeReference.cod).
+The same loan rules cover [FreeReference.cod](../workloads/projects/writers/FreeReference.cod).
 Both words live across both writes in the [released example](https://github.com/e-wrks/cod-lang/blob/v0.9.0/design/SymbolicDynamicScope.md#declaring-a-bits-value-symbol).
 [Read](../Seed/Read.lean) keeps the target, access and owner grant
 from either declaration. Only an empty parameter list can introduce
@@ -1095,7 +1095,7 @@ also fails. In `(first <- value):void` the group encloses the transfer.
 
 The same boundary preserves an admitted borrowed record's owner and
 access for a subsequent field selection. A grouped action plan in
-[Requests.cod](../examples/rules/Requests.cod) still carries its actual
+[Requests.cod](../workloads/rules/Requests.cod) still carries its actual
 owner through composition. Inspect the producer at an immediate call
 or typed borrow. In particular, preserve a pointer result's controller
 and check the owner of `(null in O)` both on an argument and on return.
@@ -1135,7 +1135,7 @@ member or array traversal through that head.
 
 ### Rename an abstract type
 
-A client of [Offer.cod](../examples/projects/writers/Offer.cod)
+A client of [Offer.cod](../workloads/projects/writers/Offer.cod)
 can select `Reuse as Holder` and declare the borrowed pool as
 `pool:Holder in O`. A direct `export from` can give the same type
 a new public spelling without adding a local name. Keep the
@@ -1153,15 +1153,15 @@ Rename support concerns the published surface. The seed still lacks
 the namespace parent's private child selection for a zero-parameter
 abstract type under CoD v0.11.0 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#public-selectors).
 The seed can select the published concrete `UInt64` and `String`
-from Output directly. Their [Count and Text aliases](../examples/projects/writers/Display.cod)
+from Output directly. Their [Count and Text aliases](../workloads/projects/writers/Display.cod)
 are still production reader coverage.
 
 ### Select an empty procedure family
 
-[Offer.cod](../examples/projects/writers/Offer.cod) republishes the
+[Offer.cod](../workloads/projects/writers/Offer.cod) republishes the
 empty `cod/lang` procedure family under `@offer`. A client can select
 that family as `@reuse` and also select the symbol identity directly.
-[OtherPolicy.cod](../examples/projects/writers/OtherPolicy.cod)
+[OtherPolicy.cod](../workloads/projects/writers/OtherPolicy.cod)
 uses the other declaration form to declare its own `@reuse`. Even
 identical input labels and types do not unify two declarations.
 See CoD v0.11.0 [Intrinsic storage reuse](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#intrinsic-storage-reuse)
@@ -1184,12 +1184,12 @@ there is no capture plan.
 
 This step covers declaration and selection. Calling, implementing
 or installing that open procedure, running a manager and checking
-storage reuse remain separate. [Policy.cod](../examples/projects/writers/Policy.cod)
+storage reuse remain separate. [Policy.cod](../workloads/projects/writers/Policy.cod)
 also calls an ordinary procedure at module initialization.
 
 ### Call a procedure symbol lexically
 
-In [Replay.cod](../examples/projects/writers/Replay.cod), `@read()` needs
+In [Replay.cod](../workloads/projects/writers/Replay.cod), `@read()` needs
 the current `@level` through `current()`. Requiring a handler would reject
 the first call. Saving the value at that call would hide the later 20.
 See CoD v0.9.0 [Procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#procedure-call-forms)
@@ -1212,7 +1212,7 @@ The symbol identity suffices to look up an installed handler. Neither
 
 ### Replay an installed procedure
 
-[Replay.cod](../examples/projects/writers/Replay.cod) installs `@read`
+[Replay.cod](../workloads/projects/writers/Replay.cod) installs `@read`
 at 10. Under a later 20, `perform` sees 10 on each invocation and
 `behave` sees 20. Both require the handler. Only `behave` adds the
 method's current requirements at the call. See CoD v0.9.0
@@ -1251,7 +1251,7 @@ symbol.
 
 A [reference installation](#rebind-a-scalar-reference-in-a-cap)
 contributes its existing typed loan. In
-[CheckReference.cod](../examples/projects/writers/CheckReference.cod)
+[CheckReference.cod](../workloads/projects/writers/CheckReference.cod)
 the target changes from 10 to 12 after handler activation. Two
 invocations under replay must observe both that change and each
 other's writes, yielding 13 and 14. Saving the bits would lose those
@@ -1267,7 +1267,7 @@ helper still receives the selected word's original controller and
 offset after growth. A departure keeps the edit and restores the
 caller's selection before its drain.
 
-[ReplayBits.cod](../examples/projects/writers/ReplayBits.cod) needs both
+[ReplayBits.cod](../workloads/projects/writers/ReplayBits.cod) needs both
 operations at once. A reference selects a field of the original counter.
 Capturing that counter must instead preserve the value of each field.
 Copying its live reference would expose later writes. Reusing a writable
@@ -1292,8 +1292,8 @@ backing before extending capture beyond fixed scalar-field products.
 
 ### Install eligible entry families
 
-The [projects entry](../examples/projects/__main__.cod) selects
-`proc @initial_level` from [Replay.cod](../examples/projects/writers/Replay.cod).
+The [projects entry](../workloads/projects/__main__.cod) selects
+`proc @initial_level` from [Replay.cod](../workloads/projects/writers/Replay.cod).
 Its method supplies the level before calling `current()`. That removes
 the incoming requirement, so the entry can install it for the calls
 inside `replay()`. Selecting just the identity or selecting the family
@@ -1312,8 +1312,8 @@ a skipped installation.
 
 ### Run calls in a dependency prefix
 
-The [projects entry](../examples/projects/__main__.cod) selects
-`proc @reuse` through [Policy.cod](../examples/projects/writers/Policy.cod).
+The [projects entry](../workloads/projects/__main__.cod) selects
+`proc @reuse` through [Policy.cod](../workloads/projects/writers/Policy.cod).
 The family is empty. The ordinary call `symbol()` in that file still
 runs once, even when two routes reach the file. See CoD v0.11.0
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#entry-and-lifetime),
@@ -1328,7 +1328,7 @@ does not schedule `postpon` blocks or module defers.
 
 The [host argument example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ModuleWorlds.md#L1110-L1118)
 evaluates `val has_operands <- argv.size > 1` before calling
-`require_operand()`. The [launch dependency](../examples/launch/Read.cod)
+`require_operand()`. The [launch dependency](../workloads/launch/Read.cod)
 makes the evaluation visible. Even with no read of `argument_count`,
 its initializer must check the arguments and print the count once.
 Dropping unused declarations would skip both the output and any failure.
@@ -1385,7 +1385,7 @@ parameterless private constructor per handle type.
 
 ### Borrow one installed handle across diagnostic writes
 
-In [Delivery.cod](../examples/projects/writers/Delivery.cod), the file
+In [Delivery.cod](../workloads/projects/writers/Delivery.cod), the file
 library owns a session for one borrow of stderr. The supplied body can
 call a helper twice to write two selected reports. The final flush
 must use that same session. Disposing the session ends the borrow.
@@ -1417,12 +1417,12 @@ and [Owning native handle effects](https://github.com/e-wrks/cod-lang/blob/v0.11
 
 ### Select a standard exception by its defining name
 
-The [file observer](../examples/files/Read.cod) passes a checked I/O
+The [file observer](../workloads/files/Read.cod) passes a checked I/O
 failure through a procedure and handles it at a typed catch. Calling
 the selected type `FileFailure` changes neither operation. Replacing
 that selection with `PostPublishSyncException as FileFailure` still
 selects a public type, but its narrower promise cannot cover every
-I/O failure. The [positions check](../examples/positions/check.sh)
+I/O failure. The [positions check](../workloads/positions/check.sh)
 compares the first translation and requires refusal on the second.
 It also keeps both declarations valid with `throws Real` for the
 original `IOException`, then selects the narrower type as `IOException`
@@ -1454,11 +1454,11 @@ before checking the catch itself. See CoD v0.11.0
 
 ### Select host output with the other symbols
 
-In the [output entry](../examples/output/__main__.cod), select the
-[writer](../examples/output/Field.cod) as `@print` just before
+In the [output entry](../workloads/output/__main__.cod), select the
+[writer](../workloads/output/Field.cod) as `@print` just before
 `symbol from "std:io" @print`. Treating the host selection as a Boolean
 let both identities occupy one spelling and the program still printed
-13, 6 and 1. The [positions check](../examples/positions/check.sh)
+13, 6 and 1. The [positions check](../workloads/positions/check.sh)
 requires a conflict at the second selector even without a use of the
 writer alias. See CoD v0.9.0 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Modules.md#public-selectors)
 and [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/BuiltinModules.md#standard-exceptions-and-output).
@@ -1475,14 +1475,14 @@ row for it.
 
 The seed supports a UInt64 input here. That selected destination gives
 a bare integer its context and accepts the ordinary lossless transfers.
-The [output check](../examples/positions/check.sh) prints 7 in the
+The [output check](../workloads/positions/check.sh) prints 7 in the
 producer and 42 from its returned byte. An extra evaluation would
 print 7 again. A departure from the producer skips the outer output.
 The released output example does not enumerate all possible signatures.
 
 ### Transfer into a selected destination
 
-In [Level.cod](../examples/projects/writers/Level.cod), the same UInt8
+In [Level.cod](../workloads/projects/writers/Level.cod), the same UInt8
 local now holds 99. Initializing the UInt64 field `last` must accept
 it just as installing `@level` did. A later write takes 17 from a
 procedure that marks the same installation. Calling the procedure
@@ -1504,7 +1504,7 @@ its destination before evaluating its arguments.
 
 ### Prepare a selected value input
 
-A nested `Note` in [Level.cod](../examples/projects/writers/Level.cod)
+A nested `Note` in [Level.cod](../workloads/projects/writers/Level.cod)
 takes the same byte under the second constructor label, written first.
 Passing the result of `mark()` to `record` also needs a UInt64 value.
 On return the outer note must still hold 99 with its flag clear.
@@ -1521,7 +1521,7 @@ succeed can the seed arrange the invocation in formal order. A failure
 in the first written operand skips the second even when its label
 denotes the first formal.
 
-The [quota reader](../examples/rules/Fields.cod) passes a byte to a
+The [quota reader](../workloads/rules/Fields.cod) passes a byte to a
 bound action taking a word. That input has its type from the action
 contract. Use the same value transfer when reading a result from a
 stored action field and when supplying a `here` input. Explicit discard
@@ -1533,7 +1533,7 @@ predicate inputs, which keep their existing checks.
 
 ### Call an action as a statement
 
-In [Requests.cod](../examples/rules/Requests.cod), the two calls on
+In [Requests.cod](../workloads/rules/Requests.cod), the two calls on
 `rules.head` must reach the stored parser. Looking only for a method
 would lose the first call before the parser saw any input.
 
@@ -1548,7 +1548,7 @@ An explicit return checks the operand against its own destination.
 
 ### Complete a return through a call
 
-[Completions.cod](../examples/projects/writers/Completions.cod) returns
+[Completions.cod](../workloads/projects/writers/Completions.cod) returns
 `visit(stop)` from a grouping callback. A normal return must leave the
 supplier. A full callback instead returns `note():void` locally, and
 the relay must resume. The returner and relay each have deferred work.
@@ -1573,7 +1573,7 @@ an ordinary statement.
 
 ### Reach one installation through several cap names
 
-[Restoration](../examples/projects/writers/Restoration.cod) selects
+[Restoration](../workloads/projects/writers/Restoration.cod) selects
 `Parsing as Parent` and installs `Parent::@reject`. Its child cap
 `init` can call that same exit as `init::@reject`. Resolving a new
 slot by the spelling of either qualifier would lose the installation.
@@ -1586,7 +1586,7 @@ identifier. A cap can be called `val` where a type cannot. A direct
 `export from` contributes only to the outgoing table. In both cases
 the ceiling retains every symbol link, including private requirements.
 Only the filtered names can be qualified by the client or its child cap.
-The prepared [compiler reader edits](../examples/projects/prepare.sh)
+The prepared [compiler reader edits](../workloads/projects/prepare.sh)
 exercise both routes to the same exit and the refusal of private
 `@active`. This seed step covers the cap head. Selecting an individual
 member into a short name and parent lookup of a private cap remain separate.

@@ -1,6 +1,6 @@
 # Production engineering decisions
 
-Start with the operation you are changing. Each chapter gives a caller, the governing decision and evidence that can expose a mistake. See the [first Lean seed workload](../examples/positions/README.md) for current delivery.
+Start with the operation you are changing. Each chapter gives a caller, the governing decision and evidence that can expose a mistake. See the [first Lean seed workload](../workloads/positions/README.md) for current delivery.
 
 Before introducing a representation, pass or proof, check [where the invariant must hold](CompilerState.md#enforce-invariants-at-the-use) and the [prohibitions](../AGENTS.md#prohibitions).
 
