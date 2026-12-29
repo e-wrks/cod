@@ -596,6 +596,12 @@ proc attempt() {
     catch (exception) { report_or_rethrow(exception) }
 }
 END
+cat > "$work/types/MissingHandler.cod" <<'END'
+proc retry() -> void {
+    try { operation() }
+}
+val later <- ;
+END
 cat > "$work/types/CatchGap.cod" <<'END'
 proc recover_batch(id:UInt64) {
     try { submit(id) }

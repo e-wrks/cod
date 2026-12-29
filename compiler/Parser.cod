@@ -2594,11 +2594,19 @@ func finally_follows(source:const SourceBytes in I, token:const Lexeme in L)
 proc read_handlers(stmt:Statement in N, context:StatementSite, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref list = make HandlerList in N { first = null; finalizer = null }
+    if (ends_statement(context, source, token)) {
+        view r := current_reader(source, run, issue, token)
+        val gap <- r.missing("catch or finally after try")
+        stmt.handlers = make HandlerList in N { span <- gap; first = null; finalizer = null }
+        return
+    }
+    val start <- token.first
+    ptr first:const CatchClause in N = null
+    ptr finalizer:const FinallyClause in N = null
     ptr last:CatchClause in N = null
     if (spells(source, token, "catch")) {
         last = catch_clause(null, context, draft, source, run, issue, token)
-        list.first = last
+        first = last
         while (handler_follows(source, token)) {
             last = catch_clause(last, context, draft, source, run, issue, token)
         }
@@ -2606,7 +2614,7 @@ proc read_handlers(stmt:Statement in N, context:StatementSite, draft:Draft in N,
     if (finally_follows(source, token)) {
         val keyword <- take(source, run, token)
         const ref body = read_group(control_site(context, source, token), draft, source, run, issue, token)
-        list.finalizer = make FinallyClause in N { keyword <- keyword; body = body }
+        finalizer = make FinallyClause in N { keyword <- keyword; body = body }
         stmt.past <- body.past
     } else {
         case last of {
@@ -2614,7 +2622,10 @@ proc read_handlers(stmt:Statement in N, context:StatementSite, draft:Draft in N,
             ref clause:const CatchClause in N -> { stmt.past <- clause.body.past }
         }
     }
-    stmt.handlers = list
+    stmt.handlers = make HandlerList in N {
+        span <- make ByteSpan { first <- start; past <- stmt.past }
+        first = first; finalizer = finalizer
+    }
 }
 
 # An apostrophe can also return from a CodeBlock to its enclosing guard.

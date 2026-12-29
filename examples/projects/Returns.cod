@@ -214,6 +214,13 @@ proc catch_site(out:StringBuilder in D, clause:const CatchClause in N) -> void â
 
 proc handler_sites(out:StringBuilder in D, list:const HandlerList in N, first:ByteOffset, past:ByteOffset)
     -> void âˆ€[owner D, const owner N] {
+    assert first <= list.span.first
+    if (list.span.first == list.span.past) {
+        case list.first of { null -> {}; _ -> { assert false } }
+        case list.finalizer of { null -> {}; _ -> { assert false } }
+        throw_site(out, " missing", list.span.first, list.span.past)
+        return
+    }
     val end <- first
     ptr cursor:const CatchClause in N = list.first
     val more <- true
@@ -221,6 +228,7 @@ proc handler_sites(out:StringBuilder in D, list:const HandlerList in N, first:By
         case cursor of {
             null -> { more <- false };
             ref clause:const CatchClause in N -> {
+                if (end == first) { assert list.span.first == clause.keyword.first }
                 assert end <= clause.keyword.first
                 catch_site(out, clause)
                 end <- clause.body.past
@@ -231,6 +239,7 @@ proc handler_sites(out:StringBuilder in D, list:const HandlerList in N, first:By
     case list.finalizer of {
         null -> { assert first < end };
         ref cleanup:const FinallyClause in N -> {
+            if (end == first) { assert list.span.first == cleanup.keyword.first }
             assert end <= cleanup.keyword.first && cleanup.keyword.first + 7:ByteLength == cleanup.keyword.past
             assert cleanup.keyword.past <= cleanup.body.first
             out.append(" finally")
@@ -240,7 +249,7 @@ proc handler_sites(out:StringBuilder in D, list:const HandlerList in N, first:By
             end <- cleanup.body.past
         }
     }
-    assert end <= past
+    assert end == list.span.past && end <= past
 }
 
 proc throw_site(out:StringBuilder in D, kind:const String in S, first:ByteOffset, past:ByteOffset)

@@ -135,7 +135,7 @@ export data CatchClause {
     ptr annotation:const TypeAnnotation, const ref body:const Block, ptr next:const CatchClause,
 }
 export data FinallyClause { keyword:ByteSpan, const ref body:const Block }
-export data HandlerList { ptr first:const CatchClause, ptr finalizer:const FinallyClause }
+export data HandlerList { span:ByteSpan, ptr first:const CatchClause, ptr finalizer:const FinallyClause }
 # A written from supplies a cause even if its operand still needs repair.
 export data CauseClause { keyword:ByteSpan, const ref value:const Expression }
 # A fresh exception's budget is distinct from the constructor inputs.
