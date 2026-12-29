@@ -17,6 +17,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Delivered** `cod-ir` — The [owner guard](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-can-the-targets-be-compared) precedes target comparison. Equal offsets in distinct regions do not establish identity.
 - **Delivered** `cod-ir` — [Two diagnostics](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-diagnostics-with-one-span) retain distinct snapshots even at identical byte offsets.
 - **Delivered** `cod-ir` — [Result fields](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-value-reaches-the-column) remain distinct before the caller reorders or omits either one.
 - **Verified** `cod-ir` — In the [independent Lean graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-argument-supplies-the-line-start), arguments target slots 1/2/0 in written order. The callee reads the saved values in order 2/0/1. Swapping the two offsets can still bind legally and fail the origin check.
