@@ -19,6 +19,9 @@ export data Formal {
 
 # The field objects belong to the selected ByteSpan layout.
 export data SpanField { position:FieldIndex }
+# For a call, position counts written operands. The formal link
+# identifies the destination, whose own position counts declarations.
+# Other instructions use positional inputs without formal links.
 export data Operand {
     position:InputIndex, const ref source:const Value,
     ptr formal:const Formal, ptr next:const Operand,

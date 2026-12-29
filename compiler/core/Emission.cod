@@ -49,6 +49,7 @@ proc "C" ir_store(handle m:NativeModule in S, slot:UInt64, value:UInt64) -> void
 
 proc arguments(p:const Places in G, op:const Instruction in G, callee:const Method in G)
     -> void throws IOException ∀[const owner G] {
+    val index <- 0:InputIndex
     ptr cursor:const Operand in G = op.inputs
     ptr parameter:const Formal in G = callee.inputs
     while (true) {
@@ -60,10 +61,11 @@ proc arguments(p:const Places in G, op:const Instruction in G, callee:const Meth
                 case parameter of {
                     null -> { assert false }
                     ref target:const Formal in G -> {
-                        ir_argument(@module, argument_number(p, arg, target):UInt64)
+                        ir_argument(@module, argument_number(p, op, index, arg, target):UInt64)
                         parameter = target.next
                     }
                 }
+                index <-:+ 1:InputIndex
                 cursor = arg.next
             }
         }

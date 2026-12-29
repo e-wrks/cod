@@ -75,6 +75,7 @@ export proc number(p:Places in G, root:const Program in G) -> void ∀[owner G] 
 
 func bind(p:const Places in G, op:const Instruction in G, callee:const Method in G,
     caller:const Registers in C, next:Registers in D) -> void ∀[const owner G, const owner C, owner D] {
+    val index <- 0:InputIndex
     ptr cursor:const Operand in G = op.inputs
     ptr formal:const Formal in G = callee.inputs
     while (true) {
@@ -86,10 +87,11 @@ func bind(p:const Places in G, op:const Instruction in G, callee:const Method in
                 case formal of {
                     null -> { assert false }
                     ref target:const Formal in G -> {
-                        next[value_number(p, target.value)] <- caller[argument_number(p, arg, target)]
+                        next[value_number(p, target.value)] <- caller[argument_number(p, op, index, arg, target)]
                         formal = target.next
                     }
                 }
+                index <-:+ 1:InputIndex
                 cursor = arg.next
             }
         }

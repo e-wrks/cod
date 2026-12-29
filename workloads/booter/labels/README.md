@@ -116,6 +116,48 @@ positional last input is still illegal after the first displacement.
 Writing `offset -> offset` repairs it. By contrast, an initial
 `low -> line_index` keeps the ordinary positional path open.
 
+## Which order does Core use?
+
+There are two calls to distinguish. The edited pcl call is the
+**input** to the binder. The binder itself also contains a call,
+from `candidate` to `choose`. In [Wire.cod](../word/Wire.cod) its
+five already prepared values occur in the order
+
+```cod
+choose(hay, key, y -> b, z -> c, x -> a)
+```
+
+The nodes record written positions 0 through 4. Their links point to
+formals 0, 1, **3, 4, 2**. The callee takes the saved values at 0, 1,
+**4, 2, 3**. The text loans stay live through this synchronous call.
+No receiver or argument is evaluated again. See CoD v0.11.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+
+[Interpret.bind](../../../compiler/core/Interpret.cod) fills the new
+activation. [Emission.arguments](../../../compiler/core/Emission.cod)
+passes existing registers to LLVM. Both walk the written list and
+declaration together **only to check their lengths and positions**.
+[Places.argument_number](../../../compiler/core/Places.cod) uses the
+current operand if it points to the requested formal. Otherwise it
+searches the same call by formal identity. It checks the source shape
+before supplying its register. This costs up to a scan per displaced
+input. Ordinary in-order calls need no search or temporary map.
+
+With finite lists of equal length and one formal link per operand,
+finding every declared formal accounts for every operand. A duplicate,
+absent or foreign link must leave a formal missing, even if its position
+and shape agree. Other instructions still use positional inputs.
+
+The original implementation stopped at `Places.cod:130:13` on this
+cycle. In disposable edits both routes rejected all seven malformed
+cases before publishing links. They included a fourth text input, a
+missing operand, a null link, a duplicate link, a link to the caller's
+own identically positioned text formal, and a repeated index in either
+list. Exchanging only the links to b and c leaves a legal permutation.
+It changed the mixed input's answer from 0/2/1 to 0/1/2. By contrast,
+reordering the first three operands of the call from `word` to `named`
+with their original formal links preserved all 60 report bytes.
+
 ## Run the prepared call
 
 Use only the trusted project above. Keep the original compiler, libraries,
