@@ -85,12 +85,23 @@ func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
 # or throw e; supply a value. A selector can itself end in ;.
 func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (!spells(source, token, "throw")) return false
+    val wrap <- spells(source, token, "rethrow")
+    if (!wrap && !spells(source, token, "throw")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, next, ";")) return site == (InStatement:HeadSite)
+    if (wrap && spells(source, next, "from")) {
+        if (site == (InStatement:HeadSite)) return true
+        # An alias named rethrow may finish before from(e) or from <- e.
+        # A separate name or symbol after from cannot continue that call.
+        # At a terminator the written clause still needs its operand.
+        scan(source, next.past, source.size, next)
+        return identifier(source, next) || next.kind == (SymbolName:TokenKind) ||
+            spells(source, next, ";") || next.kind == (End:TokenKind)
+    }
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
+    if (wrap) return site == (InStatement:HeadSite) && spells(source, next, "(")
     if (spells(source, next, "{")) return true
     return site == (InStatement:HeadSite) &&
         (next.kind == (End:TokenKind) || spells(source, next, "(") ||
