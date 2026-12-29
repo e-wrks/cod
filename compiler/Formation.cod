@@ -210,8 +210,20 @@ export data Bindings {
     ptr private_names:Bindings,
 }
 
+export region ModuleWorld { ref operators:Operators }
+
+export func new_world(width:UInt64) -> own region :ModuleWorld {
+    return make region(width -> ptr_bits) {
+        operators = make Operators { first = null }
+    }
+}
+
 func bindings() -> ref Bindings in B ∀[owner B] {
     const ref rows = make Operators in B { first = null }
+    return bindings(rows)
+}
+
+func bindings(rows:Operators in B) -> ref Bindings in B ∀[owner B] {
     const ref scope = make Bindings in B {
         first = null; private_names = null; fresh = null; forwarded = null; rejected = null; blocked = null; denied = null; operators = rows
     }
@@ -245,12 +257,12 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
 # Explicit calls to the free bracket operators need an ordinary
 # family binding. Neither an indexing method nor a fixity supplies it.
 # Grouping needs the name here. Overload resolution checks inputs later.
-export func selected_operator(scope:const Bindings in N, source:const SourceBytes in I, word:const ByteSpan in N)
-    -> bool ∀[const owner N, const owner I] {
-    ptr found:const Binding in N = lookup(scope, source, word.first, word.past)
+export func selected_operator(scope:const Bindings in W, source:const SourceBytes in I, word:const ByteSpan in N)
+    -> bool ∀[const owner W, const owner N, const owner I] {
+    ptr found:const Binding in W = lookup(scope, source, word.first, word.past)
     case found of {
         null -> { return false };
-        ref family:const Binding in N -> {
+        ref family:const Binding in W -> {
             if (family.kind != (Family:Head) || !family.operator_name) return false
             case family.declaring of { null -> { return true }; _ -> { return false } }
         }
@@ -273,13 +285,13 @@ export func selected_transfer(scope:const Bindings in N, source:const SourceByte
 
 # A real family without a rank still owes a fixity. A failed request
 # can explain a missing spelling only when the binding itself is absent.
-export func blocked_operator(scope:const Bindings in N, ptr failed:const FailedRequest in N,
-    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> bool ∀[const owner N, const owner I] {
+export func blocked_operator(scope:const Bindings in W, ptr failed:const FailedRequest in N,
+    source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> bool ∀[const owner W, const owner N, const owner I] {
     case failed of { null -> { return false }; _ -> {} }
-    ptr found:const Binding in N = lookup(scope, source, first, past)
+    ptr found:const Binding in W = lookup(scope, source, first, past)
     case found of {
         null -> {};
-        ref item:const Binding in N -> {
+        ref item:const Binding in W -> {
             if (item.kind == (Family:Head) && item.operator_name) return false
         }
     }
@@ -1575,13 +1587,13 @@ func marked_symbols(item:const Binding in D) -> ptr const SymbolMarks in D ∀[c
 
 # Only a merged head presents symbols. Remember the attempt even when
 # the short name conflicts, so two paths report one conflict per request.
-func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attempted:SymbolMarks in N,
-    scope:Admission in N, source:const SourceBytes in I, request:const Request in N,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, owner N, const owner I, owner P] {
-    ptr target:Binding in N = take_default(item, scope, source, request, run, issue)
+func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attempted:SymbolMarks in W,
+    scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
+    ptr target:Binding in W = take_default(item, scope, source, request, run, issue)
     case target of {
         null -> { return };
-        ref parent:Binding in N -> {
+        ref parent:Binding in W -> {
             ptr cursor:const SymbolDefault in D = offered.first
             while (true) {
                 case cursor of {
@@ -1600,20 +1612,20 @@ func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attem
     }
 }
 
-func first_symbols(item:const Binding in D, offered:const SymbolMarks in D, scope:Admission in N,
+func first_symbols(item:const Binding in D, offered:const SymbolMarks in D, scope:Admission in W,
     source:const SourceBytes in I, request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> ref SymbolMarks in N ∀[const owner D, owner N, const owner I, owner P] {
-    const ref attempted = make SymbolMarks in N { first = null }
+    -> ref SymbolMarks in W ∀[const owner D, owner W, const owner N, const owner I, owner P] {
+    const ref attempted = make SymbolMarks in W { first = null }
     take_symbols(item, offered, attempted, scope, source, request, run, issue)
     return attempted
 }
 
-func take_names(item:const Binding in D, scope:Admission in N, source:const SourceBytes in I,
+func take_names(item:const Binding in D, scope:Admission in W, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
-    ptr target:Binding in N = take_default(item, scope, source, request, run, issue)
+    -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
+    ptr target:Binding in W = take_default(item, scope, source, request, run, issue)
     ptr cursor:const NestedName in D = item.nested_names
-    ptr chosen:NestedName in N = null
+    ptr chosen:NestedName in W = null
     while (true) {
         case cursor of {
             null -> { return };
@@ -1621,11 +1633,11 @@ func take_names(item:const Binding in D, scope:Admission in N, source:const Sour
                 if (name.defaulted) {
                     case target of {
                         null -> { return };
-                        ref parent:Binding in N -> {
+                        ref parent:Binding in W -> {
                             chosen = nested(parent, name.name, 0:ByteOffset, name.name.size)
                             case chosen of {
                                 null -> { assert false };
-                                ref arm:NestedName in N -> { request_exposure(scope, arm) }
+                                ref arm:NestedName in W -> { request_exposure(scope, arm) }
                             }
                         }
                     }
@@ -1636,20 +1648,20 @@ func take_names(item:const Binding in D, scope:Admission in N, source:const Sour
     }
 }
 
-func take_default(item:const Binding in D, scope:Admission in N, source:const SourceBytes in I,
+func take_default(item:const Binding in D, scope:Admission in W, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> ptr Binding in N ∀[const owner D, owner N, const owner I, owner P] {
+    -> ptr Binding in W ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     return select_name(scope, source, request, request.path, item.spelling,
         0:ByteOffset, item.spelling.size, item, run, issue)
 }
 
 # A named member list selects its parent once. Only the publishing
 # file's own marks can put these names in an omitted selection.
-func select_defaults(entries:const Bindings in D, scope:Admission in N, source:const SourceBytes in I,
+func select_defaults(entries:const Bindings in D, scope:Admission in W, source:const SourceBytes in I,
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     ptr cursor:const Binding in D = entries.first
-    ptr attempted:SymbolMarks in N = null
+    ptr attempted:SymbolMarks in W = null
     ptr marks:const SymbolMarks in D = null
     val any <- false
     val more <- true
@@ -1665,7 +1677,7 @@ func select_defaults(entries:const Bindings in D, scope:Admission in N, source:c
                         ref offered:const SymbolMarks in D -> {
                             case attempted of {
                                 null -> { attempted = first_symbols(item, offered, scope, source, request, run, issue) };
-                                ref seen:SymbolMarks in N -> {
+                                ref seen:SymbolMarks in W -> {
                                     take_symbols(item, offered, seen, scope, source, request, run, issue)
                                 }
                             }
@@ -1687,9 +1699,9 @@ func select_defaults(entries:const Bindings in D, scope:Admission in N, source:c
 # carries its nested names without making them short names in this file.
 # The dots locate a wildcard request. The offered spelling supplies
 # each name even when the request only publishes it.
-func select_all(entries:const Bindings in D, scope:Admission in N, source:const SourceBytes in I,
+func select_all(entries:const Bindings in D, scope:Admission in W, source:const SourceBytes in I,
     request:const Request in N, dots:ByteSpan, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     ptr cursor:const Binding in D = entries.first
     while (true) {
         case cursor of {
@@ -1703,9 +1715,9 @@ func select_all(entries:const Bindings in D, scope:Admission in N, source:const 
     }
 }
 
-func receive_group(entries:const Bindings in D, scope:Admission in N, source:const SourceBytes in I,
+func receive_group(entries:const Bindings in D, scope:Admission in W, source:const SourceBytes in I,
     request:const Request in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     case request.first of {
         null -> { select_defaults(entries, scope, source, request, run, issue) return };
         ref first:const Selection in N -> {
@@ -1807,19 +1819,19 @@ func admit_forwarded(scope:Bindings in W, rows:Bindings in W) -> void ∀[const 
     }
 }
 
-export func select_group(entries:const Bindings in D, scope:Bindings in N, source:const SourceBytes in I,
+export func select_group(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner D, owner N, const owner I, owner P] {
+    -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     val before <- run.state.registered
-    const ref rows = bindings() where [N -> B]
+    const ref rows = bindings() where [W -> B]
     rows.operators.first = scope.operators.first
-    const ref group = make Admission in N {
+    const ref group = make Admission in W {
         admitted = scope; rows = rows; grants = null; visible = null
         exposures = null; first = null; last = null; conflicts = null
     }
     receive_group(entries, group, source, request, from_parent, run, issue)
     if (before != run.state.registered) {
-        scope.rejected = make Refused in N { candidates = rows; conflicts = group.conflicts; prior = scope.rejected }
+        scope.rejected = make Refused in W { candidates = rows; conflicts = group.conflicts; prior = scope.rejected }
         return
     }
     if (publication_only(request)) {
@@ -1840,8 +1852,8 @@ func resource_head(entries:Bindings in D, resource:const SourceBytes in D, text:
     const ref head = define_head(entries, resource, Builtin:Package, name, 0:ByteOffset, name.size, kind, true)
 }
 
-func select_resource(scope:Bindings in N, source:const SourceBytes in I, request:const Request in N,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+func select_resource(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- request.path.first
     val past <- request.path.past
     if (publication_only(request)) {
@@ -2075,10 +2087,10 @@ func plain_value(symbol:const VariableSymbol in N) -> bool ∀[const owner N] {
     return symbol.target.past == symbol.target.type_name.past
 }
 
-func declared_role(scope:Bindings in N, role:const Binder in N, source:const SourceBytes in I)
-    -> ref OwnerRole in N ∀[owner N, const owner I] {
+func declared_role(scope:Bindings in W, role:const Binder in N, source:const SourceBytes in I)
+    -> ref OwnerRole in W ∀[owner W, const owner N, const owner I] {
     const ref name = copy(scope, source, role.name.first, role.name.past)
-    return make OwnerRole in N { name = name; readonly <- role.kind == (ConstOwner:BinderKind) }
+    return make OwnerRole in W { name = name; readonly <- role.kind == (ConstOwner:BinderKind) }
 }
 
 func plain_borrow(target:const TypeUse in N) -> bool ∀[const owner N] {
@@ -2106,14 +2118,14 @@ func borrowed_symbol(symbol:const VariableSymbol in N, source:const SourceBytes 
     }
 }
 
-func borrowed_contract(scope:Bindings in N, target:const TypeUse in N, nullable:bool, role:const Binder in N,
-    source:const SourceBytes in I) -> ref BorrowedTarget in N ∀[owner N, const owner I] {
+func borrowed_contract(scope:Bindings in W, target:const TypeUse in N, nullable:bool, role:const Binder in N,
+    source:const SourceBytes in I) -> ref BorrowedTarget in W ∀[owner W, const owner N, const owner I] {
     val ty <- target.type_name
     const ref name = copy(scope, source, ty.first, ty.past)
     const ref bound = declared_role(scope, role, source)
     val readonly <- false
     case target.readonly of { null -> {}; _ -> { readonly <- true } }
-    return make BorrowedTarget in N {
+    return make BorrowedTarget in W {
         type_name = name; role = bound
         nullable <- nullable; readonly <- readonly
     }
@@ -2144,10 +2156,10 @@ func function_value(symbol:const VariableSymbol in N, source:const SourceBytes i
     }
 }
 
-func function_contract(scope:Bindings in N, fn:const FunctionType in N, source:const SourceBytes in I)
-    -> ref FunctionValue in N ∀[owner N, const owner I] {
+func function_contract(scope:Bindings in W, fn:const FunctionType in N, source:const SourceBytes in I)
+    -> ref FunctionValue in W ∀[owner W, const owner N, const owner I] {
     const ref output = copy(scope, source, fn.output.first, fn.output.past)
-    const ref value = make FunctionValue in N { input = null; output = output; receiver = null }
+    const ref value = make FunctionValue in W { input = null; output = output; receiver = null }
     case fn.input of {
         null -> {};
         ref ty:const ByteSpan in N -> { value.input = copy(scope, source, ty.first, ty.past) }
@@ -2162,8 +2174,8 @@ func attach_symbol(head:Binding in N, declaration:ByteSpan, contract:const Contr
     head.contract = entry
 }
 
-func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const VariableSymbol in N,
-    unit:const Unit in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+func variable_contract(scope:Bindings in W, head:Binding in W, symbol:const VariableSymbol in N,
+    unit:Unit in N, source:const SourceBytes in I) -> void ∀[owner W, owner N, const owner I] {
     if (symbol.form == (ByView:SymbolForm)) {
         const ref bound = make OwnerRoles in N { first = symbol.owners; size <- 0:OwnerIndex }
         ptr invalid:const Binder in N = invalid_role(bound, source)
@@ -2177,7 +2189,7 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
             null -> { return };
             ref role:const Binder in N -> {
                 const ref target = borrowed_contract(scope, symbol.target, symbol.form == (ByPointer:SymbolForm), role, source)
-                const ref contract = make Borrowed in N { target = target }
+                const ref contract = make Borrowed in W { target = target }
                 attach_symbol(head, symbol.name, contract)
                 return
             }
@@ -2186,7 +2198,7 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
     case symbol.target.function of {
         null -> {
             val written <- symbol.target.type_name
-            const ref contract = make PlainValue in N { spelling = copy(scope, source, written.first, written.past) }
+            const ref contract = make PlainValue in W { spelling = copy(scope, source, written.first, written.past) }
             attach_symbol(head, symbol.name, contract)
         };
         ref fn:const FunctionType in N -> {
@@ -2195,15 +2207,15 @@ func variable_contract(scope:Bindings in N, head:Binding in N, symbol:const Vari
                 null -> {};
                 ref role:const Binder in N -> { value.receiver = declared_role(scope, role, source) }
             }
-            const ref contract = make FunctionHolder in N { value = value }
+            const ref contract = make FunctionHolder in W { value = value }
             attach_symbol(head, symbol.name, contract)
         }
     }
 }
 
-func symbol_contract(scope:Bindings in N, head:Binding in N, symbol:const PendingSymbol in N,
-    unit:const Unit in N, source:const SourceBytes in I)
-    -> void ∀[owner N, const owner I] {
+func symbol_contract(scope:Bindings in W, head:Binding in W, symbol:const PendingSymbol in N,
+    unit:Unit in N, source:const SourceBytes in I)
+    -> void ∀[owner W, owner N, const owner I] {
     case symbol.variable of {
         null -> {};
         ref variable:const VariableSymbol in N -> {
@@ -2217,7 +2229,7 @@ func symbol_contract(scope:Bindings in N, head:Binding in N, symbol:const Pendin
             if (head.kind == (HereSymbol:Head)) {
                 case routine.parameters of {
                     null -> {
-                        const ref exit = make EmptyExit in N {}
+                        const ref exit = make EmptyExit in W {}
                         attach_symbol(head, routine.name, exit)
                         return
                     };
@@ -2227,7 +2239,7 @@ func symbol_contract(scope:Bindings in N, head:Binding in N, symbol:const Pendin
             val kind <- if (head.kind == (ProcedureSymbol:Head)) {
                 ProcedureFamily:SymbolKind
             } else { HereExit:SymbolKind }
-            const ref signature = new_signature(kind) where [N -> W]
+            const ref signature = new_signature(kind) where [W -> W]
             if (kind == (ProcedureFamily:SymbolKind)) {
                 signature.result = copy(scope, source, routine.result.first, routine.result.past)
             }
@@ -2235,17 +2247,17 @@ func symbol_contract(scope:Bindings in N, head:Binding in N, symbol:const Pendin
                 null -> {};
                 ref start:const Parameter in N -> { record_inputs(scope, signature, start, source) }
             }
-            const ref contract = make Callable in N { signature = signature }
+            const ref contract = make Callable in W { signature = signature }
             attach_symbol(head, routine.name, contract)
         }
     }
 }
 
-func symbol_contracts(scope:Bindings in N, symbols:const SymbolDeclarations in N,
-    unit:const Unit in N, source:const SourceBytes in I)
-    -> void ∀[owner N, const owner I] {
+func symbol_contracts(scope:Bindings in W, symbols:const SymbolDeclarations in N,
+    unit:Unit in N, source:const SourceBytes in I)
+    -> void ∀[owner W, owner N, const owner I] {
     ptr cursor:const PendingSymbol in N = symbols.first
-    ptr found:Binding in N = null
+    ptr found:Binding in W = null
     while (true) {
         case cursor of {
             null -> { return };
@@ -2255,7 +2267,7 @@ func symbol_contracts(scope:Bindings in N, symbols:const SymbolDeclarations in N
                 found = local_entry(scope, source, symbol.name.first, symbol.name.past)
                 case found of {
                     null -> { assert false };
-                    ref head:Binding in N -> { symbol_contract(scope, head, symbol, unit, source) }
+                    ref head:Binding in W -> { symbol_contract(scope, head, symbol, unit, source) }
                 }
                 cursor = symbol.next
             }
@@ -2573,12 +2585,12 @@ func share_operation(scope:Bindings in N, op:SharedUse in N, source:const Source
     run.register_diagnostic(issue)
 }
 
-func collect_knowhow(scope:Bindings in N, pending:PendingUses in N, file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+func collect_knowhow(scope:Bindings in W, pending:PendingUses in W, file:const SourceBytes in W, package:Package, source:const SourceBytes in I,
     decl:const Knowhow in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- decl.name.first
     val past <- decl.name.past
-    ptr prior:Binding in N = local_entry(scope, source, first, past)
+    ptr prior:Binding in W = local_entry(scope, source, first, past)
     case prior of {
         null -> {};
         _ -> {
@@ -2725,16 +2737,16 @@ func specialize(head:Binding in W, modes:LocalModes in W, source:const SourceByt
 # A copied binding carries the family identity, never the defining
 # world's right to add a narrower head. A bare word like proc is a
 # binder unless a local callable-kind parameter governs that slot.
-func relate_product(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
+func relate_product(aliases:Synonyms in W, scope:Bindings in W, file:const SourceBytes in W, package:Package,
     source:const SourceBytes in I, decl:const TypeDeclaration in N, slot:const Binder in N,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    ptr found:Binding in N = local_entry(scope, source, decl.name.first, decl.name.past)
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
+    ptr found:Binding in W = local_entry(scope, source, decl.name.first, decl.name.past)
     case found of {
         null -> {};
-        ref head:Binding in N -> {
+        ref head:Binding in W -> {
             case head.local_modes of {
                 null -> {};
-                ref modes:LocalModes in N -> {
+                ref modes:LocalModes in W -> {
                     specialize(head, modes, source, decl, slot, run, issue)
                     return
                 }
@@ -2766,8 +2778,8 @@ func collect_nested(scope:Bindings in N, parent:Binding in N, source:const Sourc
     run.register_diagnostic(issue)
 }
 
-func type_slots(form:TypeForm, first:const Binder in N) -> ref const TypeSlots in N ∀[owner N] {
-    const ref slots = make TypeSlots(role_count(first):ParameterIndex, Unclassified:SlotRole) in N
+func type_slots(form:TypeForm, first:const Binder in N) -> ref const TypeSlots in W ∀[owner W, const owner N] {
+    const ref slots = make TypeSlots(role_count(first):ParameterIndex, Unclassified:SlotRole) in W
     ptr cursor:const Binder in N = first
     for (i in 0:ParameterIndex .. slots.size) {
         case cursor of {
@@ -2787,9 +2799,9 @@ func type_slots(form:TypeForm, first:const Binder in N) -> ref const TypeSlots i
     return slots
 }
 
-func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes in N, package:Package,
+func collect_type(aliases:Synonyms in W, scope:Bindings in W, file:const SourceBytes in W, package:Package,
     source:const SourceBytes in I, decl:const TypeDeclaration in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     if (decl.form == (Conformance:TypeForm)) { return }
     case decl.binders of {
         null -> {};
@@ -2798,7 +2810,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
         }
     }
     if (decl.form != (Synonym:TypeForm)) {
-        ptr prior:const Binding in N = lookup(scope, source, decl.name.first, decl.name.past)
+        ptr prior:const Binding in W = lookup(scope, source, decl.name.first, decl.name.past)
         case prior of {
             null -> {};
             _ -> {
@@ -2815,7 +2827,7 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
                 null -> { parent.nominal_form <- PlainView:NominalForm };
                 ref first:const Binder in N -> {
                     parent.nominal_form <- ViewFamily:NominalForm
-                    if (member_slots(first) != 0:MemberArity) { parent.type_slots = type_slots(decl.form, first) }
+                    if (member_slots(first) != 0:MemberArity) { parent.type_slots = type_slots(decl.form, first) where [W -> W] }
                 }
             }
         }
@@ -2830,12 +2842,12 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
             case decl.binders of {
                 null -> { parent.shape <- Plain:ProductShape };
                 ref parameter:const Binder in N -> {
-                    parent.type_slots = type_slots(decl.form, parameter)
+                    parent.type_slots = type_slots(decl.form, parameter) where [W -> W]
                     case parameter.modes of {
                         null -> {};
                         ref choices:const ModeChoices in N -> {
                             parent.shape <- ByMode:ProductShape
-                            parent.local_modes = local_modes(parameter, choices) where [N -> W]
+                            parent.local_modes = local_modes(parameter, choices) where [W -> W]
                         }
                     }
                     case parameter.next of {
@@ -2887,14 +2899,14 @@ func collect_type(aliases:Synonyms in N, scope:Bindings in N, file:const SourceB
     case decl.base of {
         null -> { assert false };
         ref base:const ByteSpan in N -> {
-            const ref head = make SynonymHead in N {
+            const ref head = make SynonymHead in W {
                 name <- decl.name; base <- base; published <- decl.published; defaulted <- false
                 argument = null; next = aliases.first; started <- false; target = null
             }
             case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
             case decl.arguments of {
                 null -> {};
-                ref first:const Argument in N -> { head.argument = unary_input(first) where [N -> W] }
+                ref first:const Argument in N -> { head.argument = unary_input(first) where [W -> W] }
             }
             aliases.first = head
         }
@@ -3091,8 +3103,8 @@ func synonyms(aliases:Synonyms in N, scope:Bindings in N, file:const SourceBytes
 
 # Standalone marks are complete at collection. The capability can be
 # published independently of any builtin view that names it.
-func public_capability(unit:const Unit in N, capability:const Binding in N, source:const SourceBytes in I)
-    -> bool ∀[const owner N, const owner I] {
+func public_capability(unit:const Unit in N, capability:const Binding in W, source:const SourceBytes in I)
+    -> bool ∀[const owner W, const owner N, const owner I] {
     if (capability.published) return true
     ptr cursor:const ExportName in N = unit.exports
     val more <- true
@@ -3113,10 +3125,10 @@ func public_capability(unit:const Unit in N, capability:const Binding in N, sour
 
 # Keep a resolved non-type for the denial. Local synonyms have been
 # collected but have no binding of their own yet.
-func parent_binding(aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
+func parent_binding(aliases:Synonyms in W, scope:Bindings in W, source:const SourceBytes in I,
     parent:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> ptr const Binding in N ∀[owner N, const owner I, owner P] {
-    ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
+    -> ptr const Binding in W ∀[owner W, const owner N, const owner I, owner P] {
+    ptr selected:const Binding in W = lookup(scope, source, parent.first, parent.past)
     case selected of {
         null -> { selected = nominal(aliases, scope, source, parent.first, parent.past, run, issue) }
         _ -> {}
@@ -3126,9 +3138,9 @@ func parent_binding(aliases:Synonyms in N, scope:Bindings in N, source:const Sou
 
 # Only the installed string entry contributes this applied parent.
 # Resolve both spellings here. The receiving world needs only their keys.
-func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding in N, source:const SourceBytes in I,
+func iterable_parent(aliases:Synonyms in W, scope:Bindings in W, target:Binding in W, source:const SourceBytes in I,
     parent:const ByteSpan in N, argument:const Argument in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- argument.value.first
     val past <- argument.value.past
     const ref input = unary_input(argument) where [here -> W]
@@ -3137,10 +3149,10 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
         check_type_name(source, first, past, run, issue)
         return
     }
-    ptr shadow:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+    ptr shadow:const Binding in W = nominal(aliases, scope, source, first, past, run, issue)
     case shadow of {
         null -> {};
-        ref item:const Binding in N -> {
+        ref item:const Binding in W -> {
             type_denial("builtin Rune", item, source, first, past, run, issue)
             return
         }
@@ -3150,13 +3162,13 @@ func iterable_parent(aliases:Synonyms in N, scope:Bindings in N, target:Binding 
         run.register_diagnostic(issue)
         return
     }
-    ptr selected:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
+    ptr selected:const Binding in W = parent_binding(aliases, scope, source, parent, run, issue)
     case selected of {
         null -> {
             issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "builtin Iterable from cod/lang")
             run.register_diagnostic(issue)
         };
-        ref family:const Binding in N -> {
+        ref family:const Binding in W -> {
             if (family.nominal_form != (AbstractFamily:NominalForm) || family.package != (Bundled:Package) ||
                 !named(family.filename, 0:ByteOffset, family.filename.size, "cod/lang/__modu__.cod") ||
                 !named(family.original, 0:ByteOffset, family.original.size, "Iterable")) {
@@ -3229,38 +3241,38 @@ func product_target(aliases:Synonyms in N, scope:Bindings in N, file:const Sourc
 
 # A missing parent has its own spelling. A rejected product cannot
 # explain it, but the parent's own selection may have failed.
-func blocked_parent(ptr failed:const FailedRequest in N, scope:const Bindings in N,
-    source:const SourceBytes in I, parent:const ByteSpan in N) -> bool ∀[const owner N, const owner I] {
+func blocked_parent(ptr failed:const FailedRequest in N, scope:const Bindings in W,
+    source:const SourceBytes in I, parent:const ByteSpan in N) -> bool ∀[const owner W, const owner N, const owner I] {
     val name <- make ByteSpan { first <- parent.first; past <- parent.past }
-    ptr candidate:const Binding in N = withheld(scope, source, name)
+    ptr candidate:const Binding in W = withheld(scope, source, name)
     case candidate of {
         null -> { return blocked_type(failed, name, source) };
-        ref item:const Binding in N -> { return item.nominal_form == (PlainAbstract:NominalForm) }
+        ref item:const Binding in W -> { return item.nominal_form == (PlainAbstract:NominalForm) }
     }
 }
 
 # The parent only needs to be visible and can be named through a synonym.
 # The two names can be checked independently. Only the link needs both.
-func adapt_product(ptr failed:const FailedRequest in N, aliases:Synonyms in N, scope:Bindings in N,
-    file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
+func adapt_product(ptr failed:const FailedRequest in N, aliases:Synonyms in W, scope:Bindings in W,
+    file:const SourceBytes in W, package:Package, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, parent:const ByteSpan in N,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    ptr selected:Binding in N = product_target(aliases, scope, file, package, source, first, past, run, issue)
-    ptr resolved:const Binding in N = parent_binding(aliases, scope, source, parent, run, issue)
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
+    ptr selected:Binding in W = product_target(aliases, scope, file, package, source, first, past, run, issue)
+    ptr resolved:const Binding in W = parent_binding(aliases, scope, source, parent, run, issue)
     case resolved of {
         null -> {
             if (blocked_parent(failed, scope, source, parent)) return;
             issue.expected_failure(source, parent.first, byte_distance(parent.first, parent.past), Label:Expectation, "plain abstract parent")
             run.register_diagnostic(issue)
         };
-        ref capability:const Binding in N -> {
+        ref capability:const Binding in W -> {
             if (capability.nominal_form != (PlainAbstract:NominalForm)) {
                 type_denial("plain abstract parent", capability, source, parent.first, parent.past, run, issue)
                 return
             }
             case selected of {
                 null -> {};
-                ref target:Binding in N -> {
+                ref target:Binding in W -> {
                     add_parent(scope, target, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
                 }
             }
@@ -3268,10 +3280,10 @@ func adapt_product(ptr failed:const FailedRequest in N, aliases:Synonyms in N, s
     }
 }
 
-func contribute(ptr failed:const FailedRequest in N, unit:const Unit in N, aliases:Synonyms in N, scope:Bindings in N,
-    file:const SourceBytes in N, role:SourceRole, source:const SourceBytes in I,
+func contribute(ptr failed:const FailedRequest in N, unit:const Unit in N, aliases:Synonyms in W, scope:Bindings in W,
+    file:const SourceBytes in W, role:SourceRole, source:const SourceBytes in I,
     decl:const TypeDeclaration in N, parent:const ByteSpan in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     case decl.default_export of {
         null -> {};
         ref mark:const ByteSpan in N -> {
@@ -3286,21 +3298,21 @@ func contribute(ptr failed:const FailedRequest in N, unit:const Unit in N, alias
         null -> {};
         ref argument:const Argument in N -> {
             if (role == (StringLibrary:SourceRole) && !decl.published) {
-                ptr selected:Binding in N = local_entry(scope, source, first, past)
+                ptr selected:Binding in W = local_entry(scope, source, first, past)
                 case selected of {
                     null -> {
                         # A local synonym explains a denial but cannot borrow
                         # the selected spelling's extension permission.
-                        ptr alias:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
+                        ptr alias:const Binding in W = nominal(aliases, scope, source, first, past, run, issue)
                         case alias of {
                             null -> {};
-                            ref original:const Binding in N -> {
+                            ref original:const Binding in W -> {
                                 type_denial("imported builtin String", original, source, first, past, run, issue)
                                 return
                             }
                         }
                     };
-                    ref target:Binding in N -> {
+                    ref target:Binding in W -> {
                         if (target.package == (Builtin:Package) && target.filename.size == 0:ByteOffset &&
                             named(target.original, 0:ByteOffset, target.original.size, "String") && target.extend) {
                             iterable_parent(aliases, scope, target, source, parent, argument, run, issue)
@@ -3327,24 +3339,24 @@ func contribute(ptr failed:const FailedRequest in N, unit:const Unit in N, alias
         run.register_diagnostic(issue)
         return
     }
-    ptr selected:const Binding in N = lookup(scope, source, parent.first, parent.past)
+    ptr selected:const Binding in W = lookup(scope, source, parent.first, parent.past)
     case selected of {
         null -> {};
-        ref capability:const Binding in N -> {
+        ref capability:const Binding in W -> {
             if (capability.nominal_form == (PlainAbstract:NominalForm) && public_capability(unit, capability, source) && capability.package == (Bundled:Package) &&
                 same(capability.filename, file) &&
                 ((collections && named(source, parent.first, parent.past, "Hashable")) ||
                 (render && (named(source, parent.first, parent.past, "DisplayRenderable") ||
                     named(source, parent.first, parent.past, "DiagnosticRenderable"))))) {
-                ptr prior:Binding in N = local_entry(scope, source, first, past)
+                ptr prior:Binding in W = local_entry(scope, source, first, past)
                 case prior of {
                     null -> {
                         # The builtin key has no source filename. Its parent does.
-                        const ref empty = make SourceBytes(0:ByteOffset, 0) in N
+                        const ref empty = make SourceBytes(0:ByteOffset, 0) in W
                         const ref target = define_head(scope, empty, Builtin:Package, source, first, past, Nominal:Head, false)
                         add_parent(scope, target, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
                     };
-                    ref existing:Binding in N -> {
+                    ref existing:Binding in W -> {
                         if (existing.package == (Builtin:Package) && existing.filename.size == 0:ByteOffset &&
                             matches(existing.original, source, first, past)) {
                             add_parent(scope, existing, capability.package, capability.filename, capability.original, Unapplied:ParentArgument)
@@ -3398,13 +3410,13 @@ func family_arguments(role:SlotRole, first:const Argument in N, source:const Sou
 }
 
 func abstract_arguments(left:ByteOffset, right:ByteOffset, first:const Argument in N,
-    aliases:Synonyms in N, scope:Bindings in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    aliases:Synonyms in W, scope:Bindings in W, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     if (left == right) { return }
-    ptr target:const Binding in N = nominal(aliases, scope, source, left, right, run, issue)
+    ptr target:const Binding in W = nominal(aliases, scope, source, left, right, run, issue)
     case target of {
         null -> {};
-        ref item:const Binding in N -> {
+        ref item:const Binding in W -> {
             if (item.nominal_form == (AbstractFamily:NominalForm)) {
                 family_arguments(TypeSlot:SlotRole, first, source, run, issue)
             }
@@ -3412,9 +3424,9 @@ func abstract_arguments(left:ByteOffset, right:ByteOffset, first:const Argument 
     }
 }
 
-func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, scope:Bindings in N,
+func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in W, scope:Bindings in W,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     case decl.arguments of {
         null -> {};
         ref first:const Argument in N -> {
@@ -3430,8 +3442,8 @@ func abstract_parent(decl:const TypeDeclaration in N, aliases:Synonyms in N, sco
 
 # Check only established positions. Missing and extra arguments do not
 # establish arity.
-func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+func slot_types(slots:const TypeSlots in W, first:const Argument in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner N, const owner I, owner P] {
     ptr cursor:const Argument in N = first
     for (i in 0:ParameterIndex .. slots.size) {
         case cursor of {
@@ -3446,8 +3458,8 @@ func slot_types(slots:const TypeSlots in N, first:const Argument in N, source:co
 
 # The same selected type supplies its slot roles in a receiver and in
 # an implementation pattern. Only the receiver needs an extension grant.
-func known_application(item:const Binding in N, arg:const Argument in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner N, const owner I, owner P] {
+func known_application(item:const Binding in W, arg:const Argument in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner W, const owner N, const owner I, owner P] {
     case item.type_slots of {
         null -> {
             if (item.nominal_form == (ViewFamily:NominalForm)) {
@@ -3457,7 +3469,7 @@ func known_application(item:const Binding in N, arg:const Argument in N, source:
                 family_arguments(TypeSlot:SlotRole, arg, source, run, issue)
             }
         };
-        ref slots:const TypeSlots in N -> { slot_types(slots, arg, source, run, issue) }
+        ref slots:const TypeSlots in W -> { slot_types(slots, arg, source, run, issue) }
     }
     return true
 }
@@ -3479,15 +3491,15 @@ func requires_view_owner(item:const Binding in N) -> bool ∀[const owner N] {
 
 # A grant belongs to the written binding. A second name for the same
 # nominal type need not have permission to add members.
-func check_receiver(aliases:Synonyms in N, scope:const Bindings in N, receiver:const TypeUse in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
+func check_receiver(aliases:Synonyms in W, scope:const Bindings in W, receiver:const TypeUse in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner N, const owner I, owner P] {
     val first <- receiver.type_name.first
     val past <- receiver.type_name.past
     if (forbidden_type(source, first, past)) return;
-    ptr head:const Binding in N = lookup(scope, source, first, past)
+    ptr head:const Binding in W = lookup(scope, source, first, past)
     case head of {
         null -> {};
-        ref item:const Binding in N -> {
+        ref item:const Binding in W -> {
             if (item.kind == (Nominal:Head) && item.extend) {
                 case receiver.arguments of {
                     null -> {
@@ -3800,8 +3812,8 @@ func supplies_operation(scope:const Bindings in N, head:const Binding in N, fami
     return false
 }
 
-func requested_operation(member:const SelectedMember in N, family:const Binding in N,
-    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+func requested_operation(member:const SelectedMember in N, family:const Binding in W,
+    source:const SourceBytes in I) -> bool ∀[const owner W, const owner N, const owner I] {
     if (family.kind != (Family:Head)) return false
     if (member.kind == (AllMembers:MemberSelection)) return true
     return family.operator_name == (member.kind == (OperatorMember:MemberSelection)) &&
@@ -3811,15 +3823,15 @@ func requested_operation(member:const SelectedMember in N, family:const Binding 
 # The current world may have an unmarked requirement or a body for
 # this head. An ordinary binding needs a matching, visible slot as well.
 # A qualified call alone supplies no short spelling to publish.
-func publishable_operations(here offer(ref family:Binding in N) -> void,
-    scope:Bindings in N, head:Binding in N, local:bool, member:const SelectedMember in N,
-    source:const SourceBytes in I) -> void ∀[const owner N, const owner I] {
-    ptr fresh:LocalOperation in N = scope.fresh
+func publishable_operations(here offer(ref family:Binding in W) -> void,
+    scope:Bindings in W, head:Binding in W, local:bool, member:const SelectedMember in N,
+    source:const SourceBytes in I) -> void ∀[const owner W, const owner N, const owner I] {
+    ptr fresh:LocalOperation in W = scope.fresh
     val more <- true
     while (more) {
         case fresh of {
             null -> { more <- false };
-            ref entry:LocalOperation in N -> {
+            ref entry:LocalOperation in W -> {
                 if (requested_operation(member, entry.family, source) && same_head(head, entry.head)) {
                     offer(entry.family)
                 }
@@ -3827,11 +3839,11 @@ func publishable_operations(here offer(ref family:Binding in N) -> void,
             }
         }
     }
-    ptr cursor:Binding in N = scope.first
+    ptr cursor:Binding in W = scope.first
     while (true) {
         case cursor of {
             null -> { return };
-            ref item:Binding in N -> {
+            ref item:Binding in W -> {
                 if (requested_operation(member, item, source) &&
                     (supplies_operation(scope, head, item) || offers_operation(head, item, local))) {
                     offer(item)
@@ -3858,9 +3870,9 @@ func publish_operation(head:Binding in N, family:Binding in N) -> void ∀[const
     }
 }
 
-func mark_operation(scope:Bindings in N, head:Binding in N, local:bool, member:const SelectedMember in N,
+func mark_operation(scope:Bindings in W, head:Binding in W, local:bool, member:const SelectedMember in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[const owner W, const owner N, const owner I, owner P] {
     if (member.kind == (AllMembers:MemberSelection)) {
         publishable_operations((family) => {
             publish_operation(head, family)
@@ -3869,11 +3881,11 @@ func mark_operation(scope:Bindings in N, head:Binding in N, local:bool, member:c
     }
     val first <- member.name.first
     val past <- member.name.past
-    ptr found:Binding in N = null
+    ptr found:Binding in W = null
     publishable_operations((family) => {
         case found of {
             null -> { found = family };
-            ref prior:Binding in N -> {
+            ref prior:Binding in W -> {
                 if (!same_head(prior, family)) {
                     conflict(prior, family, source, first, past, run, issue)
                     return
@@ -3887,21 +3899,21 @@ func mark_operation(scope:Bindings in N, head:Binding in N, local:bool, member:c
             out.append("expected a publishable operation of ")
             report_member(out, head, source, first, past, run, issue)
         };
-        ref family:Binding in N -> { publish_operation(head, family) }
+        ref family:Binding in W -> { publish_operation(head, family) }
     }
 }
 
-func mark_group(scope:Bindings in N, mark:const ExportName in N, first:const SelectedMember in N,
-    file:const SourceBytes in N, package:Package, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
-    ptr item:Binding in N = local_entry(scope, source, mark.name.first, mark.name.past)
+func mark_group(scope:Bindings in W, mark:const ExportName in N, first:const SelectedMember in N,
+    file:const SourceBytes in W, package:Package, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner N, const owner I, owner P] {
+    ptr item:Binding in W = local_entry(scope, source, mark.name.first, mark.name.past)
     case item of {
         null -> {
             issue.expected_failure(source, mark.name.first, byte_distance(mark.name.first, mark.name.past),
                 Label:Expectation, "bound knowhow head")
             run.register_diagnostic(issue)
         };
-        ref head:Binding in N -> {
+        ref head:Binding in W -> {
             if (head.kind != (Constraint:Head)) {
                 type_denial("knowhow head", head, source, mark.name.first, mark.name.past, run, issue)
                 return
@@ -3971,11 +3983,11 @@ func withheld(scope:const Bindings in N, source:const SourceBytes in I, name:Byt
     return found
 }
 
-func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:const ExportName in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in W, mark:const ExportName in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- mark.name.first
     val past <- mark.name.past
-    ptr item:Binding in N = local_entry(scope, source, first, past)
+    ptr item:Binding in W = local_entry(scope, source, first, past)
     case item of {
         null -> {
             val before <- run.state.registered
@@ -3986,7 +3998,7 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
     }
     case item of {
         null -> {
-            ptr candidate:const Binding in N = withheld(scope, source, mark.name)
+            ptr candidate:const Binding in W = withheld(scope, source, mark.name)
             case candidate of {
                 null -> {
                     if (blocked_name(failed, mark.kind, mark.name, source)) {
@@ -3996,22 +4008,22 @@ func mark_name(ptr failed:const FailedRequest in N, scope:Bindings in N, mark:co
                         run.register_diagnostic(issue)
                     }
                 };
-                ref refused:const Binding in N -> {
+                ref refused:const Binding in W -> {
                     if (symbol_kind(refused, mark.kind, true, source, first, past, run, issue)) {
                         block_publication(scope, mark.name, mark.kind)
                     }
                 }
             }
         };
-        ref entry:Binding in N -> {
+        ref entry:Binding in W -> {
             if (symbol_kind(entry, mark.kind, true, source, first, past, run, issue)) { entry.published <- true }
         }
     }
 }
 
-func mark_exports(ptr failed:const FailedRequest in N, unit:const Unit in N, scope:Bindings in N, file:const SourceBytes in N,
+func mark_exports(ptr failed:const FailedRequest in N, unit:const Unit in N, scope:Bindings in W, file:const SourceBytes in W,
     package:Package, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     ptr cursor:const ExportName in N = unit.exports
     while (true) {
         case cursor of {
@@ -4465,8 +4477,8 @@ func argument_owner(arg:const Argument in N, bound:const OwnerRoles in N,
     return role_index(bound, source, arg.value.first, arg.value.past)
 }
 
-func bind_roles(roles:Roles in N, bound:const OwnerRoles in N, ty:const TypeUse in N,
-    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+func bind_roles(roles:Roles in W, bound:const OwnerRoles in N, ty:const TypeUse in N,
+    source:const SourceBytes in I) -> bool ∀[const owner W, const owner N, const owner I] {
     ptr cursor:const Argument in N = ty.arguments
     for (i in 0:ParameterIndex .. roles.size) {
         case cursor of {
@@ -4511,10 +4523,10 @@ func consistent_unmapped_view(first:const Binder in N, ty:const TypeUse in N,
     return true
 }
 
-func view_contract(here accept(ref contract:const Contract in N) -> void, here invalid() -> void,
-    scope:Bindings in N, bound:const OwnerRoles in N,
+func view_contract(here accept(ref contract:const Contract in W) -> void, here invalid() -> void,
+    scope:Bindings in W, bound:const OwnerRoles in N,
     ty:const TypeUse in N, decl:const TypeDeclaration in N, source:const SourceBytes in I)
-    -> void ∀[owner N, const owner I] {
+    -> void ∀[owner W, const owner N, const owner I] {
     val inputs <- 0:ParameterIndex
     # A cap contract currently records one borrowed owner per argument.
     case decl.binders of {
@@ -4527,24 +4539,24 @@ func view_contract(here accept(ref contract:const Contract in N) -> void, here i
             inputs <- role_count(first):ParameterIndex
         }
     }
-    const ref roles = make Roles(inputs, 0:OwnerIndex) in N
+    const ref roles = make Roles(inputs, 0:OwnerIndex) in W
     if (!bind_roles(roles, bound, ty, source)) { invalid(); return }
-    const ref readonly = make Restrictions(bound.size, 0) in N
+    const ref readonly = make Restrictions(bound.size, 0) in W
     record_roles(readonly, bound)
     const ref name = copy(scope, source, decl.name.first, decl.name.past)
     val record_readonly <- false
     case ty.readonly of { null -> {}; _ -> { record_readonly <- true } }
-    const ref contract = make ViewContract in N {
+    const ref contract = make ViewContract in W {
         original = name; record_readonly <- record_readonly; roles = roles; readonly = readonly
     }
-    const ref completed = make LexicalView in N { view = contract }
+    const ref completed = make LexicalView in W { view = contract }
     accept(completed)
 }
 
-func local_view(here accept(ref contract:const Contract in N) -> void, here invalid() -> void,
-    scope:Bindings in N, bound:const OwnerRoles in N,
+func local_view(here accept(ref contract:const Contract in W) -> void, here invalid() -> void,
+    scope:Bindings in W, bound:const OwnerRoles in N,
     ty:const TypeUse in N, unit:const Unit in N, source:const SourceBytes in I)
-    -> void ∀[owner N, const owner I] {
+    -> void ∀[owner W, const owner N, const owner I] {
     case ty.owner_name of { null -> {}; _ -> { invalid(); return } }
     case ty.function of { null -> {}; _ -> { invalid(); return } }
     ptr cursor:const TypeDeclaration in N = unit.types
@@ -4581,8 +4593,8 @@ func member_named(head:const CapLayer in N, source:const SourceBytes in I, first
     return null in N
 }
 
-func record_input(scope:Bindings in N, contract:SymbolSignature in N, input:const Parameter in N,
-    ty:const TypeUse in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+func record_input(scope:Bindings in W, contract:SymbolSignature in W, input:const Parameter in N,
+    ty:const TypeUse in N, source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
     const ref name = copy(scope, source, ty.type_name.first, ty.type_name.past)
     const ref item = add_input(contract, name)
     if (input.name.first != input.name.past) {
@@ -4590,8 +4602,8 @@ func record_input(scope:Bindings in N, contract:SymbolSignature in N, input:cons
     }
 }
 
-func record_inputs(scope:Bindings in N, contract:SymbolSignature in N, first:const Parameter in N,
-    source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+func record_inputs(scope:Bindings in W, contract:SymbolSignature in W, first:const Parameter in N,
+    source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
     ptr cursor:const Parameter in N = first
     while (true) {
         case cursor of {
@@ -4680,10 +4692,10 @@ func written_contract(member:const CapMember in N) -> bool ∀[const owner N] {
     }
 }
 
-func insert_member(scope:Bindings in N, head:CapLayer in N, member:const CapMember in N,
-    contract:const Contract in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+func insert_member(scope:Bindings in W, head:CapLayer in W, member:const CapMember in N,
+    contract:const Contract in W, source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
     const ref name = copy(scope, source, member.name.first, member.name.past)
-    const ref entry = make Requirement in N {
+    const ref entry = make Requirement in W {
         name = name; declaration <- member.name; published <- member.published
         contract = contract; next = head.members
     }
@@ -4710,9 +4722,9 @@ func invalid_view(ty:const TypeUse in N, source:const SourceBytes in I, run:Pars
     }
 }
 
-func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember in N,
-    unit:const Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+func requirement(scope:Bindings in W, head:CapLayer in W, member:const CapMember in N,
+    unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, owner N, const owner I, owner P] {
     val first <- member.name.first
     val past <- member.name.past
     if (first == past) return;
@@ -4722,7 +4734,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
             if (!cap_borrow(member, borrow.target, source, run, issue)) return
         }
     }
-    ptr prior:const Requirement in N = member_named(head, source, first, past)
+    ptr prior:const Requirement in W = member_named(head, source, first, past)
     case prior of {
         null -> {};
         _ -> {
@@ -4734,7 +4746,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     case member.function of {
         null -> {};
         ref value:const FunctionMember in N -> {
-            const ref contract = make FunctionHolder in N { value = function_contract(scope, value.signature, source) }
+            const ref contract = make FunctionHolder in W { value = function_contract(scope, value.signature, source) }
             insert_member(scope, head, member, contract, source)
             return
         }
@@ -4742,7 +4754,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     case member.procedure of {
         null -> {};
         ref signature:const ProcedureMember in N -> {
-            const ref called = new_signature(ProcedureFamily:SymbolKind) where [N -> W]
+            const ref called = new_signature(ProcedureFamily:SymbolKind) where [W -> W]
             case signature.inputs of {
                 null -> {};
                 ref start:const Parameter in N -> { record_inputs(scope, called, start, source) }
@@ -4753,7 +4765,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                     called.result = copy(scope, source, result.type_name.first, result.type_name.past)
                 }
             }
-            const ref contract = make Callable in N { signature = called }
+            const ref contract = make Callable in W { signature = called }
             insert_member(scope, head, member, contract, source)
             return
         }
@@ -4763,13 +4775,13 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
         ref callback:const HereInput in N -> {
             case callback.inputs of {
                 null -> {
-                    const ref contract = make EmptyExit in N {}
+                    const ref contract = make EmptyExit in W {}
                     insert_member(scope, head, member, contract, source)
                 };
                 ref start:const Parameter in N -> {
-                    const ref signature = new_signature(HereExit:SymbolKind) where [N -> W]
+                    const ref signature = new_signature(HereExit:SymbolKind) where [W -> W]
                     record_inputs(scope, signature, start, source)
-                    const ref contract = make Callable in N { signature = signature }
+                    const ref contract = make Callable in W { signature = signature }
                     insert_member(scope, head, member, contract, source)
                 }
             }
@@ -4779,7 +4791,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
     case member.value of {
         null -> {};
         ref value:const ValueMember in N -> {
-            const ref contract = make PlainValue in N {
+            const ref contract = make PlainValue in W {
                 spelling = copy(scope, source, value.type_name.first, value.type_name.past)
             }
             insert_member(scope, head, member, contract, source)
@@ -4793,7 +4805,7 @@ func requirement(scope:Bindings in N, head:CapLayer in N, member:const CapMember
                 null -> { assert false };
                 ref role:const Binder in N -> {
                     const ref target = borrowed_contract(scope, borrow.target, borrow.nullable, role, source)
-                    const ref contract = make Borrowed in N { target = target }
+                    const ref contract = make Borrowed in W { target = target }
                     insert_member(scope, head, member, contract, source)
                 }
             }
@@ -4829,10 +4841,10 @@ func need_contract(symbols:SymbolDeclarations in N, name:ByteSpan)
     return needed
 }
 
-func declare_variable(scope:Bindings in N, symbols:SymbolDeclarations in N, file:const SourceBytes in N,
+func declare_variable(scope:Bindings in W, symbols:SymbolDeclarations in N, file:const SourceBytes in W,
     package:Package, symbol:const VariableSymbol in N, defaulted:bool, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    ptr declared:Binding in N = declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, owner N, const owner I, owner P] {
+    ptr declared:Binding in W = declare_name(scope, file, package, source, symbol.name.first, symbol.name.past,
         Variable:Head, symbol.published, defaulted, run, issue)
     case declared of {
         null -> {};
@@ -4860,10 +4872,10 @@ func need_symbol(pending:PendingUses in W, layer:CapLayer in W, entry:const CapM
     pending.inclusions = needed
 }
 
-func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const SourceBytes in N, package:Package, decl:const Cap in N,
-    unit:const Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
-    ptr prior:const Binding in N = lookup(scope, source, decl.name.first, decl.name.past)
+func declare_cap(scope:Bindings in W, pending:PendingUses in W, file:const SourceBytes in W, package:Package, decl:const Cap in N,
+    unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, owner N, const owner I, owner P] {
+    ptr prior:const Binding in W = lookup(scope, source, decl.name.first, decl.name.past)
     case prior of {
         null -> {};
         _ -> {
@@ -4874,10 +4886,10 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
     }
     const ref head = define_head(scope, file, package, source, decl.name.first, decl.name.past, Capability:Head, decl.published)
     case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
-    const ref key = make DefinitionKey in N {
+    const ref key = make DefinitionKey in W {
         package <- package; filename = file; original = head.original
     }
-    const ref layer = make CapLayer in N { key = key; members = null; direct = null; following = null; visit = null; included = null; defaults = null }
+    const ref layer = make CapLayer in W { key = key; members = null; direct = null; following = null; visit = null; included = null; defaults = null }
     head.ceiling = layer
     case decl.parent of {
         null -> {};
@@ -5336,12 +5348,12 @@ func free_requirement(head:const Binding in N) -> ptr const Requirement in N ∀
     return null in N
 }
 
-func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in N,
-    scope:Bindings in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in W,
+    scope:Bindings in W, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- item.name.first
     val past <- item.name.past
-    ptr found:Binding in N = local_entry(scope, source, first, past)
+    ptr found:Binding in W = local_entry(scope, source, first, past)
     case found of {
         null -> {
             # An inclusion names the symbol without a selector kind. A
@@ -5350,7 +5362,7 @@ func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in 
                 blocked_name(failed, Procedure:SelectionKind, item.name, source)) { return }
             case withheld(scope, source, item.name) of {
                 null -> {};
-                ref denied:const Binding in N -> {
+                ref denied:const Binding in W -> {
                     case free_requirement(denied) of {
                         null -> {};
                         _ -> { if (same(denied.original, denied.spelling)) return }
@@ -5360,18 +5372,18 @@ func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in 
             issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "free symbol")
             run.register_diagnostic(issue)
         };
-        ref head:Binding in N -> {
+        ref head:Binding in W -> {
             case free_requirement(head) of {
                 null -> {
                     type_denial("free symbol with a supported contract",
                         head, source, first, past, run, issue)
                 };
-                ref contract:const Requirement in N -> {
+                ref contract:const Requirement in W -> {
                     if (!same(head.original, head.spelling)) {
                         type_denial("original free symbol spelling", head, source, first, past, run, issue)
                         return
                     }
-                    const ref key = make DefinitionKey in N {
+                    const ref key = make DefinitionKey in W {
                         package <- head.package; filename = head.filename; original = head.original
                     }
                     include_symbol(item.layer, key, contract)
@@ -5415,18 +5427,18 @@ func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, qualifier:
     }
 }
 
-func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses in N,
-    scope:Bindings in N, file:const SourceBytes in N,
+func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses in W,
+    scope:Bindings in W, file:const SourceBytes in W,
     package:Package, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
-    ptr cursor:PendingInclusion in N = pending.inclusions
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
+    ptr cursor:PendingInclusion in W = pending.inclusions
     val more <- true
     # Free inclusions need only the completed free bindings. A local
     # qualified inclusion may already need one of those contracts.
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref item:PendingInclusion in N -> {
+            ref item:PendingInclusion in W -> {
                 case item.qualifier of {
                     null -> { include_free(failed, item, scope, source, run, issue) };
                     _ -> {}
@@ -5440,10 +5452,10 @@ func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref item:PendingInclusion in N -> {
+            ref item:PendingInclusion in W -> {
                 case item.qualifier of {
                     null -> {};
-                    ref prefix:const ByteSpan in N -> {
+                    ref prefix:const ByteSpan in W -> {
                         resolve_inclusion(pending, item.layer, prefix, item.name, scope, file, package, source, run, issue)
                     }
                 }
@@ -5457,7 +5469,7 @@ func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses
     while (true) {
         case cursor of {
             null -> { return };
-            ref item:PendingInclusion in N -> {
+            ref item:PendingInclusion in W -> {
                 complete_ceiling(item.layer)
                 cursor = item.next
             }
@@ -5507,14 +5519,14 @@ func find_operation(head:const Binding in N, kind:MemberSelection, include_priva
     return null in N
 }
 
-func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:Package,
+func qualify_call(head:const Binding in W, file:const SourceBytes in W, package:Package,
     use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[const owner W, const owner N, const owner I, owner P] {
     val local <- head.package == package && same(head.filename, file)
     val kind <- if (use.kind == (OperatorCall:QualificationKind)) {
         OperatorMember:MemberSelection
     } else { NamedMember:MemberSelection }
-    ptr slot:const Binding in N = find_operation(head, kind, local,
+    ptr slot:const Binding in W = find_operation(head, kind, local,
         use.suffix.first, use.suffix.past, source)
     case slot of {
         null -> { missing_member(head, source, use.suffix, use.kind, run, issue) };
@@ -5522,16 +5534,16 @@ func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:
     }
 }
 
-func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
+func qualify(scope:Bindings in W, file:const SourceBytes in W, package:Package,
     use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- use.qualifier.first
     val past <- use.qualifier.past
-    ptr found:Binding in N = local_entry(scope, source, first, past)
+    ptr found:Binding in W = local_entry(scope, source, first, past)
     val call <- use.kind == (NamedCall:QualificationKind) || use.kind == (OperatorCall:QualificationKind)
     case found of {
         null -> {};
-        ref head:Binding in N -> {
+        ref head:Binding in W -> {
             if (call) {
                 if (head.kind == (Constraint:Head)) {
                     qualify_call(head, file, package, use, source, run, issue)
@@ -5545,7 +5557,7 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                 if (use.kind == (SymbolAccess:QualificationKind)) {
                     case head.ceiling of {
                         null -> {};
-                        ref layer:CapLayer in N -> { complete_ceiling(layer) }
+                        ref layer:CapLayer in W -> { complete_ceiling(layer) }
                     }
                     qualify_member((key, member) => {}, scope, head, file, package, use.suffix, source, run, issue)
                 }
@@ -5554,10 +5566,10 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
         }
     }
     if (use.kind == (SymbolAccess:QualificationKind)) {
-        ptr candidate:const Binding in N = withheld(scope, source, use.qualifier)
+        ptr candidate:const Binding in W = withheld(scope, source, use.qualifier)
         case candidate of {
             null -> {};
-            ref refused:const Binding in N -> {
+            ref refused:const Binding in W -> {
                 if (refused.kind == (Capability:Head)) {
                     # A hidden member has its own diagnostic. Even a public
                     # member cannot turn this candidate into a bound cap.
@@ -5607,8 +5619,8 @@ func native_constructor(scope:Bindings in W, source:const SourceBytes in I, rout
 # An explicit ref result can associate a same-named operation with
 # a local product at collection. Keep the located callable. Deciding
 # factory versus constructor requires more than these two names.
-func product_operation(scope:const Bindings in N, source:const SourceBytes in I, routine:const Routine in N)
-    -> bool ∀[const owner N, const owner I] {
+func product_operation(scope:const Bindings in W, source:const SourceBytes in I, routine:const Routine in N)
+    -> bool ∀[const owner W, const owner N, const owner I] {
     case routine.result_mode of {
         null -> { return false };
         ref mode:const ByteSpan in N -> {
@@ -5632,10 +5644,10 @@ func product_operation(scope:const Bindings in N, source:const SourceBytes in I,
             }
         }
     }
-    ptr found:const Binding in N = lookup(scope, source, first, past)
+    ptr found:const Binding in W = lookup(scope, source, first, past)
     case found of {
         null -> {};
-        ref item:const Binding in N -> {
+        ref item:const Binding in W -> {
             if (item.shape == (ByMode:ProductShape)) return explicit
             if (routine.procedure) return item.shape != (Other:ProductShape)
             # Product lookup still precedes selections and aliases. A zero-input
@@ -5649,15 +5661,15 @@ func product_operation(scope:const Bindings in N, source:const SourceBytes in I,
 
 # A lexical method needs the grant on its actual spelling, even when
 # another alias of the same procedure has extension permission.
-func symbol_body(scope:Bindings in N, routine:const Routine in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+func symbol_body(scope:Bindings in W, routine:const Routine in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- routine.name.first
     val past <- routine.name.past
     val length <- byte_distance(first, past)
-    ptr found:Binding in N = local_entry(scope, source, first, past)
+    ptr found:Binding in W = local_entry(scope, source, first, past)
     case found of {
         null -> { issue.expected_failure(source, first, length, Label:Expectation, "declared procedure symbol") };
-        ref family:Binding in N -> {
+        ref family:Binding in W -> {
             val procedure <- procedure_symbol(family)
             if (procedure && family.extend) {
                 family.published <- family.published || routine.published
@@ -5679,12 +5691,12 @@ func symbol_body(scope:Bindings in N, routine:const Routine in N, source:const S
 
 # A body can publish the selected family on its existing spelling.
 # Wait for all paths to that spelling before checking the grant.
-func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Package,
+func operator_body(scope:Bindings in W, file:const SourceBytes in W, package:Package,
     routine:const Routine in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
+    run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner W, const owner N, const owner I, owner P] {
     val first <- routine.name.first
     val past <- routine.name.past
-    ptr binding:Binding in N = local_entry(scope, source, first, past)
+    ptr binding:Binding in W = local_entry(scope, source, first, past)
     case binding of {
         null -> {
             # Neither transfer nor a bracket family needs a local
@@ -5695,7 +5707,7 @@ func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Pac
                 local.defaulted <- routine.default_family
             }
         };
-        ref family:Binding in N -> {
+        ref family:Binding in W -> {
             # The declaring head belongs to the family key. The import
             # grants a standalone overload without implementing the head.
             if (family.kind == (Family:Head) && family.extend) {
@@ -5715,9 +5727,9 @@ func operator_body(scope:Bindings in N, file:const SourceBytes in N, package:Pac
     }
 }
 
-func qualifications(scope:Bindings in N, file:const SourceBytes in N, package:Package,
+func qualifications(scope:Bindings in W, file:const SourceBytes in W, package:Package,
     first:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     ptr uses:const Qualification in N = first
     val more <- true
     while (more) {
@@ -5755,13 +5767,13 @@ func grants_body(scope:const Bindings in N, head:const Binding in N, slot:const 
 
 # An implementation can offer the original family for selection.
 # Its publication mark is independent of the requirement's mark.
-func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in N,
+func offer(scope:Bindings in W, head:Binding in W, op:const KnowhowOperation in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
-    ptr selected:Binding in N = operation_slot(head, op.name.first, op.name.past, source)
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
+    ptr selected:Binding in W = operation_slot(head, op.name.first, op.name.past, source)
     case selected of {
         null -> {};
-        ref slot:Binding in N -> {
+        ref slot:Binding in W -> {
             if (!grants_body(scope, head, slot)) {
                 const ref out = make StringBuilder()
                 out.append("permission to extend ")
@@ -5776,7 +5788,7 @@ func offer(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in 
             # Only a downstream selection installs the slot's fixity.
             const ref family = copy_binding(false, scope, slot.spelling, slot, op.published, false)
             case op.default_export of { null -> {}; _ -> { family.defaulted <- true } }
-            const ref entry = make LocalOperation in N {
+            const ref entry = make LocalOperation in W {
                 head = head; slot = slot; family = family; next = scope.fresh
             }
             scope.fresh = entry
@@ -5858,16 +5870,16 @@ func mapped_slot(head:Binding in N, first:ByteOffset, past:ByteOffset, source:co
     return slot
 }
 
-func reduce_pair(head:Binding in N, right:Binding in N, key:const DefinitionKey in N, mapping:const OperationMapping in N,
+func reduce_pair(head:Binding in W, right:Binding in W, key:const DefinitionKey in W, mapping:const OperationMapping in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> bool ∀[owner N, const owner I, owner P] {
-    ptr origin:const Binding in N = mapped_slot(head, mapping.left.first, mapping.left.past, source, run, issue)
-    ptr target:const Binding in N = mapped_slot(right, mapping.right.first, mapping.right.past, source, run, issue)
+    -> bool ∀[owner W, const owner N, const owner I, owner P] {
+    ptr origin:const Binding in W = mapped_slot(head, mapping.left.first, mapping.left.past, source, run, issue)
+    ptr target:const Binding in W = mapped_slot(right, mapping.right.first, mapping.right.past, source, run, issue)
     case origin of { null -> { return false }; _ -> {} }
     val single <- false
     case head.operations of {
         null -> {};
-        ref first:const Binding in N -> { case first.next of { null -> { single <- true }; _ -> {} } }
+        ref first:const Binding in W -> { case first.next of { null -> { single <- true }; _ -> {} } }
     }
     if (!single) {
         issue.expected_failure(source, mapping.left.first, byte_distance(mapping.left.first, mapping.left.past),
@@ -5877,11 +5889,11 @@ func reduce_pair(head:Binding in N, right:Binding in N, key:const DefinitionKey 
     }
     case target of {
         null -> {};
-        ref slot:const Binding in N -> {
-            const ref family = make DefinitionKey in N {
+        ref slot:const Binding in W -> {
+            const ref family = make DefinitionKey in W {
                 package <- slot.package; filename = slot.filename; original = slot.original
             }
-            const ref reduction = make Reduction in N {
+            const ref reduction = make Reduction in W {
                 head = key; family = family; declaring = slot.declaring; operator_name <- slot.operator_name
             }
             head.reduction = reduction
@@ -5904,9 +5916,9 @@ func matches_requirement(head:const Binding in N, rule:const KnowhowRelation in 
     return head.kind == (Constraint:Head) && !head.cap_parameter && head.binary == has_second(rule.arguments)
 }
 
-func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Binding in N, rule:const KnowhowRelation in N, decl:const Knowhow in N,
-    source:const SourceBytes in I, file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
-    -> bool ∀[owner N, const owner I, owner P] {
+func relate(ptr failed:const FailedRequest in N, scope:Bindings in W, head:Binding in W, rule:const KnowhowRelation in N, decl:const Knowhow in N,
+    source:const SourceBytes in I, file:const SourceBytes in W, package:Package, run:ParseSession in P, issue:Diagnostic in P)
+    -> bool ∀[owner W, const owner N, const owner I, owner P] {
     val local <- head.package == package && same(head.filename, file) && !head.cap_parameter
     val diagonal <- false
     case rule.mapping of {
@@ -5944,19 +5956,19 @@ func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Bindi
         run.register_diagnostic(issue)
         return false
     }
-    ptr target:Binding in N = local_entry(scope, source, rule.head.first, rule.head.past)
+    ptr target:Binding in W = local_entry(scope, source, rule.head.first, rule.head.past)
     case target of {
         null -> {
             # A rejected selection can explain the missing prerequisite
             # but cannot provide a key or a reduction mapping.
             case withheld(scope, source, rule.head) of {
                 null -> { if (blocked_type(failed, rule.head, source)) return false };
-                ref refused:const Binding in N -> { if (matches_requirement(refused, rule)) return false }
+                ref refused:const Binding in W -> { if (matches_requirement(refused, rule)) return false }
             }
         };
-        ref right:Binding in N -> {
+        ref right:Binding in W -> {
             if (matches_requirement(right, rule)) {
-                const ref key = make DefinitionKey in N {
+                const ref key = make DefinitionKey in W {
                     package <- right.package; filename = right.filename; original = right.original
                 }
                 case rule.mapping of {
@@ -5971,16 +5983,16 @@ func relate(ptr failed:const FailedRequest in N, scope:Bindings in N, head:Bindi
     const ref out = make StringBuilder()
     if (has_second(rule.arguments)) { out.append("visible binary type knowhow") }
     else { out.append("visible unary type knowhow") }
-    case target of { null -> {}; ref right:const Binding in N -> { append_rename(out, right) } }
+    case target of { null -> {}; ref right:const Binding in W -> { append_rename(out, right) } }
     const ref label = make String(out)
     issue.expected_failure(source, rule.head.first, byte_distance(rule.head.first, rule.head.past), Label:Expectation, label)
     run.register_diagnostic(issue)
     return false
 }
 
-func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Knowhow in N,
+func actual_argument(scope:Bindings in W, head:const Binding in W, decl:const Knowhow in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> bool ∀[owner N, const owner I, owner P] {
+    -> bool ∀[owner W, const owner N, const owner I, owner P] {
     if (head.binary || has_second(decl.arguments)) {
         const ref message = make StringBuilder()
         message.append("unary implementation in this reader")
@@ -5992,7 +6004,7 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     }
     val first <- decl.arguments.first.first
     val past <- decl.arguments.first.past
-    ptr actual:const Binding in N = lookup(scope, source, first, past)
+    ptr actual:const Binding in W = lookup(scope, source, first, past)
     case decl.application of {
         null -> {
             case actual of {
@@ -6001,7 +6013,7 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
                         named(source, first, past, "UInt64") || named(source, first, past, "Rune") ||
                         named(source, first, past, "String"))) return true
                 };
-                ref item:const Binding in N -> {
+                ref item:const Binding in W -> {
                     if (head.cap_parameter && item.kind == (Capability:Head)) return true
                     if (!head.cap_parameter && item.kind == (Nominal:Head)) return true
                 }
@@ -6014,7 +6026,7 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
             }
             case actual of {
                 null -> {};
-                ref item:const Binding in N -> {
+                ref item:const Binding in W -> {
                     if (!head.cap_parameter && item.kind == (Nominal:Head)) {
                         case pattern.arguments of {
                             null -> { assert false };
@@ -6029,7 +6041,7 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
     }
     const ref out = make StringBuilder()
     if (head.cap_parameter) { out.append("cap argument") } else { out.append("type argument") }
-    case actual of { null -> {}; ref item:const Binding in N -> { append_rename(out, item) } }
+    case actual of { null -> {}; ref item:const Binding in W -> { append_rename(out, item) } }
     const ref label = make String(out)
     issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, label)
     run.register_diagnostic(issue)
@@ -6038,15 +6050,15 @@ func actual_argument(scope:Bindings in N, head:const Binding in N, decl:const Kn
 
 # With no provider, only the written publication is known. With a
 # checked but withheld head, verify the actual requirement and grant.
-func blocked_body(scope:const Bindings in N, ptr candidate:const Binding in N, op:const KnowhowOperation in N,
-    source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+func blocked_body(scope:const Bindings in W, ptr candidate:const Binding in W, op:const KnowhowOperation in N,
+    source:const SourceBytes in I) -> bool ∀[const owner W, const owner N, const owner I] {
     case candidate of {
         null -> { return true };
-        ref head:const Binding in N -> {
+        ref head:const Binding in W -> {
             val kind <- if (op.operator_name) { OperatorMember:MemberSelection } else { NamedMember:MemberSelection }
             case find_operation(head, kind, true, op.name.first, op.name.past, source) of {
                 null -> { return false };
-                ref slot:const Binding in N -> { return grants_body(scope, head, slot) }
+                ref slot:const Binding in W -> { return grants_body(scope, head, slot) }
             }
         }
     }
@@ -6054,8 +6066,8 @@ func blocked_body(scope:const Bindings in N, ptr candidate:const Binding in N, o
 
 # RuneOrder publishes both Comparable and its own cmp implementation.
 # Each export has its own site, even when the head was blocked.
-func blocked_implementation(scope:Bindings in N, ptr candidate:const Binding in N, decl:const Knowhow in N,
-    source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+func blocked_implementation(scope:Bindings in W, ptr candidate:const Binding in W, decl:const Knowhow in N,
+    source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
     if (decl.published) { block_publication(scope, decl.name, Ordinary:SelectionKind) }
     ptr cursor:const KnowhowOperation in N = decl.operations
     while (true) {
@@ -6072,10 +6084,10 @@ func blocked_implementation(scope:Bindings in N, ptr candidate:const Binding in 
     }
 }
 
-func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:const Knowhow in N, source:const SourceBytes in I,
-    file:const SourceBytes in N, package:Package, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
-    ptr target:Binding in N = local_entry(scope, source, decl.name.first, decl.name.past)
+func implement(ptr failed:const FailedRequest in N, scope:Bindings in W, decl:const Knowhow in N, source:const SourceBytes in I,
+    file:const SourceBytes in W, package:Package, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
+    ptr target:Binding in W = local_entry(scope, source, decl.name.first, decl.name.past)
     val granted <- false
     val allowed <- false
     case target of {
@@ -6088,11 +6100,11 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
                     case withheld(scope, source, decl.name) of {
                         null -> {
                             if (blocked_import(failed, decl.name, source)) {
-                                blocked_implementation(scope, null in N, decl, source)
+                                blocked_implementation(scope, null in W, decl, source)
                                 return
                             }
                         };
-                        ref refused:const Binding in N -> {
+                        ref refused:const Binding in W -> {
                             if (refused.kind == (Constraint:Head) && refused.extend) {
                                 blocked_implementation(scope, refused, decl, source)
                                 return
@@ -6103,7 +6115,7 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
                 _ -> {}
             }
         };
-        ref head:Binding in N -> {
+        ref head:Binding in W -> {
             granted <- head.kind == (Constraint:Head) && head.extend
             if (granted) {
                 case decl.relation of {
@@ -6125,7 +6137,7 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
             null -> { out.append("extendible knowhow binding") };
             ref rule:const KnowhowRelation in N -> { require_local_head(out, rule) }
         }
-        case target of { null -> {}; ref head:const Binding in N -> { append_rename(out, head) } }
+        case target of { null -> {}; ref head:const Binding in W -> { append_rename(out, head) } }
         const ref label = make String(out)
         issue.expected_failure(source, decl.name.first, byte_distance(decl.name.first, decl.name.past), Label:Expectation, label)
         run.register_diagnostic(issue)
@@ -6138,7 +6150,7 @@ func implement(ptr failed:const FailedRequest in N, scope:Bindings in N, decl:co
             ref op:const KnowhowOperation in N -> {
                 case target of {
                     null -> {};
-                    ref head:Binding in N -> {
+                    ref head:Binding in W -> {
                         if (allowed) { offer(scope, head, op, source, run, issue) }
                     }
                 }
@@ -6167,9 +6179,9 @@ func publish_operations(scope:Bindings in N) -> void ∀[owner N] {
 }
 
 # A later implementation can publish a slot used by an earlier body.
-func implementation_uses(scope:Bindings in N, unit:const Unit in N, file:const SourceBytes in N,
+func implementation_uses(scope:Bindings in W, unit:const Unit in N, file:const SourceBytes in W,
     package:Package, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     ptr heads:const Knowhow in N = unit.heads
     ptr cursor:const KnowhowOperation in N = null
     while (true) {
@@ -6196,15 +6208,15 @@ func implementation_uses(scope:Bindings in N, unit:const Unit in N, file:const S
 
 # Check the written head once all selections and local heads are known.
 # A routine demand neither adds a binder nor selects an implementation.
-func routine_demand(scope:const Bindings in N, role:const Binder in N, args:const KnowhowNames in N,
+func routine_demand(scope:const Bindings in W, role:const Binder in N, args:const KnowhowNames in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[const owner N, const owner I, owner P] {
+    -> void ∀[const owner W, const owner N, const owner I, owner P] {
     val start <- role.name.first
     val past <- role.name.past
-    ptr found:const Binding in N = lookup(scope, source, start, past)
+    ptr found:const Binding in W = lookup(scope, source, start, past)
     case found of {
         null -> {};
-        ref head:const Binding in N -> {
+        ref head:const Binding in W -> {
             if (head.kind == (Constraint:Head) && !head.cap_parameter && !head.binary) {
                 check_type_name(source, args.first.first, args.first.past, run, issue)
                 case args.second of {
@@ -6226,7 +6238,7 @@ func routine_demand(scope:const Bindings in N, role:const Binder in N, args:cons
     message.append("visible unary type knowhow")
     case found of {
         null -> {};
-        ref other:const Binding in N -> {
+        ref other:const Binding in W -> {
             message.append(", found ")
             identify(message, other)
         }
@@ -6244,15 +6256,15 @@ func constructor_prefix(routine:const Routine in N, source:const SourceBytes in 
     }
 }
 
-func collect_routine(scope:Bindings in N, pending:PendingUses in N, symbols:SymbolDeclarations in N, file:const SourceBytes in N, package:Package,
+func collect_routine(scope:Bindings in W, pending:PendingUses in W, symbols:SymbolDeclarations in N, file:const SourceBytes in W, package:Package,
     source:const SourceBytes in I, routine:const Routine in N, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, owner N, const owner I, owner P] {
     val first <- routine.name.first
     val past <- routine.name.past
     case routine.owned of {
         null -> {};
         ref written:const OwnedHead in N -> {
-            ptr prior:Binding in N = local_entry(scope, source, first, past)
+            ptr prior:Binding in W = local_entry(scope, source, first, past)
             case prior of {
                 null -> {};
                 _ -> {
@@ -6266,7 +6278,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, symbols:Symb
             case written.prefix of {
                 null -> {};
                 ref prefix:const RulePrefix in N -> {
-                    add_parent(pending, head, prefix.cap_name, null in N):void
+                    add_parent(pending, head, prefix.cap_name, null in W):void
                 }
             }
             return
@@ -6284,10 +6296,10 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, symbols:Symb
         null -> {};
         _ -> {
             constructor_prefix(routine, source, run, issue)
-            ptr found:const Binding in N = lookup(scope, source, first, past)
+            ptr found:const Binding in W = lookup(scope, source, first, past)
             case found of {
                 null -> {};
-                ref product:const Binding in N -> { if (product.shape == (Plain:ProductShape)) return }
+                ref product:const Binding in W -> { if (product.shape == (Plain:ProductShape)) return }
             }
             issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "local plain product")
             run.register_diagnostic(issue)
@@ -6309,7 +6321,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, symbols:Symb
             val kind <- if (head.kind == (HereExit:SymbolKind)) { HereSymbol:Head } else { ProcedureSymbol:Head }
             val defaulted <- false
             case head.default_export of { null -> {}; _ -> { defaulted <- true } }
-            ptr declared:Binding in N = declare_name(scope, file, package, source, first, past, kind,
+            ptr declared:Binding in W = declare_name(scope, file, package, source, first, past, kind,
                 routine.published, defaulted, run, issue)
             case declared of {
                 null -> {};
@@ -6324,9 +6336,9 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, symbols:Symb
     }
 }
 
-func routine_demands(aliases:Synonyms in N, scope:Bindings in N, routine:const Routine in N,
+func routine_demands(aliases:Synonyms in W, scope:Bindings in W, routine:const Routine in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
+    -> void ∀[owner W, const owner N, const owner I, owner P] {
     ptr cursor:const Binder in N = routine.binders
     val more <- true
     while (more) {
@@ -6354,12 +6366,12 @@ func routine_demands(aliases:Synonyms in N, scope:Bindings in N, routine:const R
     }
 }
 
-export func form(here from_file(ref dest:Bindings in N, ref request:Request in N) -> void,
-    ptr failed:const FailedRequest in N, file:const SourceBytes in N, role:SourceRole,
+export func form(here from_file(ref dest:Bindings in W, ref request:Request in N) -> void,
+    ptr failed:const FailedRequest in N, file:const SourceBytes in W, role:SourceRole, rows:Operators in W,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> ref const Bindings in N ∀[owner N, const owner I, owner P] {
+    -> ref const Bindings in W ∀[owner W, owner N, const owner I, owner P] {
     val package <- file_package(role)
-    const ref scope = bindings() where [N -> B]
+    const ref scope = bindings(rows)
     # argv is an ordinary global. A symbolic variable would require a
     # different selector and an installation that the caller never makes.
     if (role == (HostCatalog:SourceRole)) {
@@ -6371,7 +6383,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     if (role == (LanguageCatalog:SourceRole)) {
         resource_head(scope, file, "@transfer", Variable:Head)
     }
-    const ref pending = make PendingUses in N { operations = null; caps = null; inclusions = null }
+    const ref pending = make PendingUses in W { operations = null; caps = null; inclusions = null }
     const ref contracts = make SymbolDeclarations in N { first = null }
     ptr heads:const Knowhow in N = unit.heads
     val more <- true
@@ -6398,8 +6410,8 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     # A symbolic product and an infix family can have the same spelling.
     # Local receivers need the product. Operator selection and grouping
     # consume only the ordinary scope and its published families.
-    const ref products = bindings() where [N -> B]
-    const ref aliases = make Synonyms in N { first = null }
+    const ref products = bindings() where [W -> B]
+    const ref aliases = make Synonyms in W { first = null }
     ptr types:const TypeDeclaration in N = unit.types
     more <- true
     while (more) {
@@ -6479,7 +6491,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     while (more) {
         case pending.operations of {
             null -> { more <- false };
-            ref use:SharedUse in N -> {
+            ref use:SharedUse in W -> {
                 share_operation(scope, use, source, run, issue)
                 pending.operations = use.next
             }
@@ -6588,7 +6600,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     }
     if (executable) {
         fixed(scope, "=", "100", Rightward:Associativity)
-        const ref transfer = text_bytes("<-") where [N -> W]
+        const ref transfer = text_bytes("<-") where [W -> W]
         transfer_rank(true, scope, transfer):void
         fixed(scope, "<-:+", "100", Rightward:Associativity)
         fixed(scope, "||", "1000", Leftward:Associativity)

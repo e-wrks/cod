@@ -10,7 +10,7 @@ using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, re
     ParseSession, UnexpectedKind, SourcePosition, locate_source_position, render_position }
 using "pcl/Session.cod" RegisteredDiagnostic
 using "./Files.cod" { read_bytes, file_present }
-using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, SyntaxTree, new_tree, read_module, parsed_cleanly }
+using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, SyntaxTree, new_tree, read_module, parsed_cleanly, copy_bytes, copy_sites }
 using "./SourcePosition.cod" { source_lines, SourceLines }
 using "./Discovery.cod" { Sources, SourceRole, Demand, probing, project_request, FileRequest, FileOrigin, FileRoute, file_requests, note_source }
 using "./Formation.cod" { DeniedAccess, Package, file_package, report_path }
@@ -158,12 +158,6 @@ func keep_text(reached:Reached in S, path:const String in T, role:SourceRole,
     }
 }
 
-func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
-    const ref bytes = make SourceBytes(source.size, 0) in S
-    for (i in 0:ByteOffset .. source.size) { bytes[i] <- source[i] }
-    return bytes
-}
-
 # The child owns its revision only until the recursive request returns.
 # Copy its actual line starts along with the bytes, even on a rejected read.
 func keep_dependency(reached:Reached in S, path:const String in T, role:SourceRole,
@@ -172,26 +166,7 @@ func keep_dependency(reached:Reached in S, path:const String in T, role:SourceRo
     const ref bytes = copy_bytes(source) where [S -> S]
     const ref starts = make SourceLines(lines.size, 0:ByteOffset) in S
     for (i in 0:UInt64 .. lines.size) { starts[i] <- lines[i] }
-    ptr cursor:const DeniedAccess in N = denied
-    ptr sites:const DeniedAccess in S = null
-    while (true) {
-        case cursor of {
-            null -> {
-                keep_text(reached, path, role, bytes, starts, sites)
-                return
-            };
-            ref access:const DeniedAccess in N -> {
-                sites = make DeniedAccess in S {
-                    registration <- access.registration
-                    site <- access.site; declaration <- access.declaration; package <- access.package
-                    path = copy_bytes(access.path) where [S -> S]
-                    head = copy_bytes(access.head) where [S -> S]
-                    prior = sites
-                }
-                cursor = access.prior
-            }
-        }
-    }
+    keep_text(reached, path, role, bytes, starts, copy_sites(denied) where [S -> S])
 }
 
 # The denial and the reached texts must come from the same read.
