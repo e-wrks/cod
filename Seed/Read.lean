@@ -1846,7 +1846,8 @@ private def libraryBody (ops : Vocabulary) : Parser (List Declaration × List Co
       unless cmd matches .invoke none _ [] none | .discardCall _ [] none do
         throw (head.error "seed expects a niladic call in a module initializer")
       initializers := cmd :: initializers
-    else if head.text == "val" && cursor.tokens[cursor.next+1]?.any (·.isIdentifier) then
+    else if head.text == "val" && cursor.tokens[cursor.next+1]?.any (·.isIdentifier) &&
+        cursor.tokens[cursor.next+2]?.any (·.text == "<-") then
       initializers := (← statement ops (block ops)) :: initializers
     else
       let published ← accept "export"
