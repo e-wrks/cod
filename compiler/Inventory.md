@@ -277,9 +277,9 @@ production owns both delimiters, its draft and any missing node.
   `T[K,,V,]`. The final comma adds no item.
   At a [formal parameter](../examples/projects/types/FormalCloses.cod)
   `FormalArgument` keeps the nested application rules and leaves a
-  current `)` for the parameter list after an element or separator.
-  Each missing `]` ends its own list at that byte. A leading `Box[)`
-  still needs its first argument. Other application sites, binder
+  current `)` for the parameter list. Each missing `]` ends its own
+  list at that byte. In `Box[)` the required first argument is also
+  missing. In `Box[T,)` only the close is missing. Other application sites, binder
   lists and call clauses still require the written close.
 * For value brackets, `value_brackets` supplies `bracket_argument` and
   the outside observation to the same `value_list`. That rule takes
@@ -573,8 +573,8 @@ uses it directly. Only a nested list admits an applied argument. Its
 `AppliedType` keeps the head spelling and ends at the inner close
 or its insertion site. An interrupted list can leave earlier arguments
 allocated. A gap and a wrong close each keep their own finding. Both callable and catch inputs use
-`FormalArgument` to recognize an enclosing `)` after an element or
-separator. Other wrong closes still stop this reader. [Binders](grammar/binders/Binders.cod) reads the
+`FormalArgument` to recognize an enclosing `)` even before the first
+required argument. Other wrong closes still stop this reader. [Binders](grammar/binders/Binders.cod) reads the
 bound using `type_arguments`.
 
 At a call argument, `forward_name` first checks a bare name, exact

@@ -1983,12 +1983,15 @@ proc formal_closes() -> void {
     messages.append("FormalCloses.cod:1:39: error\n  func single(x:const Parcel[Box[UInt64]) -> UInt64 { return 7 }\n  unexpected \")\"\n  expected \"]\"\n")
     messages.append("FormalCloses.cod:2:46: error\n  proc nested(here pick(x:Parcel[ptr Box[UInt64) -> UInt64, y:T) -> T { return y }\n  unexpected \")\"\n  expected \"]\"\n")
     messages.append("FormalCloses.cod:2:46: error\n  proc nested(here pick(x:Parcel[ptr Box[UInt64) -> UInt64, y:T) -> T { return y }\n  unexpected \")\"\n  expected \"]\"\n")
-    messages.append("FormalCloses.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("FormalCloses.cod:3:47: error\n  proc recover_batch(exception:BatchError[Batch[) -> void { report(exception) }\n  unexpected \")\"\n  expected \"]\"\n")
+    messages.append("FormalCloses.cod:3:47: error\n  proc recover_batch(exception:BatchError[Batch[) -> void { report(exception) }\n  unexpected \")\"\n  expected \"]\"\n")
+    messages.append("FormalCloses.cod:3:47: error\n  proc recover_batch(exception:BatchError[Batch[) -> void { report(exception) }\n  unexpected \")\"\n  expected label \"application argument\"\n")
+    messages.append("FormalCloses.cod:4:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "FormalCloses.cod", "installed", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 3, 0, 3,
-        "single x:const Parcel[Box[UInt64]<missing ]> -> UInt64\n{\nreturn 7\n}\nnested here pick(x:Parcel[ptr Box[UInt64<missing ]><missing ]>)->UInt64 y:T -> T\n{\nreturn y\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+    compiler_routines(tree.root, 4, 0, 4,
+        "single x:const Parcel[Box[UInt64]<missing ]> -> UInt64\n{\nreturn 7\n}\nnested here pick(x:Parcel[ptr Box[UInt64<missing ]><missing ]>)->UInt64 y:T -> T\n{\nreturn y\n}\nrecover_batch exception:BatchError[Batch[<argument><missing ]><missing ]> -> void\n{\ncall report(exception)\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
 proc cursor_roles() -> void {

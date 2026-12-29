@@ -5122,7 +5122,11 @@ input both closes are missing at 2:46. The observer checks both
 findings, both expression ends, the `ptr` mode, the callback result,
 the following parameter and the later initializer. Neither application
 consumes the parameter list's `)`. A trailing comma before it adds no
-argument. Without a first element or separator, `Box[)` still stops.
+argument. In `recover_batch`, the application `BatchError[Batch[)`
+keeps one zero-width `MissingTypeArgument` inside `Batch`. Both missing
+closes sort before the argument finding at 3:47. The input still owns
+the written `)` and the body retains `report(exception)`. See CoD v0.11.0
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists).
 The caller has already committed to a formal. Tentative declaration
 probes still require matching delimiters.
 
@@ -5909,8 +5913,9 @@ In `CatchGap.cod` deleting the type after the colon leaves its empty
 site on `)` at 4:9. The body and the initializer error at 5:18 survive.
 Deleting only the final `]` from `Catch.cod` leaves the missing close
 at 3:52, before the input's own `)`. Each nested list needs its own
-close. A missing first argument in `BatchError[)` can still stop the
-reader, as can a forbidden owner clause.
+close. Deleting the first argument and the close together gives
+`BatchError[)`. The missing close and argument are both at 3:39.
+A forbidden owner clause can still stop the reader.
 
 This stage covers one typed handler on a statement. Another handler
 after that one, or one attached to a deferred block, stops at `catch`.
