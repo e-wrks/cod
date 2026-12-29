@@ -351,12 +351,32 @@ three permissions. The seven frontend groups passed on the
 entries reached EOF with clean outlines, 282 clean project reads
 and the same four bundled copies failing.
 
-Braced result fields have a separate reader. In
+### The type of each result field
+
+At `0516e34d` braced result fields used a separate reader. In
 `func f()->{a:UInt32(m), b:T} {return {x -> a,y -> b}}` the
 read stops at byte 19 on `(`. With `Rows[T]` or
 `Rows[UInt32(Row)]` it stops on `[` at 17. With `func(m)` it
 stops on the comma at 20. A plain type or `func(m)->T`
 preserves the second field and reaches the next routine.
+
+At [bcf81ef2](https://github.com/e-wrks/cod/tree/bcf81ef2ab65c68251f061e40534e004c336dc8d)
+each [field](Syntax.cod) retains one required `TypeUse`. The
+[shared rule](grammar/targets/Targets.cod) consumes the type and
+leaves the outer comma or close to the result list. The
+[output check](grammar/signatures/names/Names.cod) waits for
+binders after that list. See the [project examples](../workloads/projects/README.md#which-type-belongs-to-the-result-field)
+and the [lookup comparison](../workloads/booter/README.md#assumptions-and-refusals)
+that needs to distinguish a scalar from a quantity.
+
+A separate comparison tried 14 field and binder variants with and
+without a comment ending in CRLF before the comma. Each had a later
+broken initializer. The previous reader met 16 of the 28 expectations.
+All 28 now reach the initializer with the expected findings. The
+[matched seed](#pass-the-selected-span-by-value) passed the seven
+frontend groups. All 286 survey entries reached EOF with clean
+outlines, 282 clean project reads and the same four failed bundled
+copies. Checking the declared types and returned values remains open.
 
 ### Selecting a measurement unit
 
@@ -761,8 +781,8 @@ production owns both delimiters, its draft and any missing node.
   Labeled reference declarations take `=` and value declarations take
   `<-`. An existing name has no mode and requires either marker.
   In a standalone list, a [function holder](../workloads/projects/README.md#receive-a-function-value)
-  keeps its written `func` mode and requires `=`. This does not extend
-  case patterns or the plain type names in structural result fields.
+  keeps its written `func` mode and requires `=`. The [type of a result field](#the-type-of-each-result-field)
+  is read separately from the mode of a receiving declaration.
   A fresh [nullable pointer](../workloads/projects/README.md#receive-a-nullable-root)
   uses the same standalone boundary and required `=`, with `ptr` on its
   own mode span. Typed pointer receivers and `const ptr` receivers

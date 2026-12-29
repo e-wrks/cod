@@ -5908,6 +5908,30 @@ See CoD v0.11.0 [Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spe
 and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 The fixture checks grammar and retained syntax only.
 
+## Which type belongs to the result field?
+
+In [ResultTypes.cod](prepare.sh) the three labels have different types.
+
+```cod
+func position() -> { line:Rows[Cell[UInt32(Row)]], byte_column:func(m), apply:func(A)->val } ∀[view val] {
+    return { rows -> line, column -> byte_column, f -> apply }
+}
+```
+
+The [visitor](Results.cod) follows each saved type after the parse run
+ends. The first keeps `Row` inside both applications. The second has a
+unit named `m`. Only the third has a signature. Its output names the
+later view binder. Removing that binder in a separate read produces
+a type name finding at `val`.
+
+CoD v0.11.0 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
+leaves the separator with its list. In `ResultUnitGap.cod`,
+`UInt32()` lacks the unit at 1:44. The [reader client](Read.cod)
+still finds `byte_column:UInt64` and reports the independent missing
+initializer at 4:30. The read fails. The earlier
+[output gap](#keep-each-result-list-in-source-order) checks the
+comma after an incomplete function output.
+
 ## Where does the element type end?
 
 [QuantityBases.cod](prepare.sh) puts a possible statement
