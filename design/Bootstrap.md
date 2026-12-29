@@ -538,6 +538,15 @@ exited successfully. Eleven [provider variants](../workloads/booter/jit/README.m
 matched 4,206 spans each at both levels. This exercises the target.
 The reader still depends on the original pcl.
 
+At [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a)
+[the corrected saved-unit run](https://github.com/e-wrks/cod/pull/882#issuecomment-8192557144)
+matched 51 C units from two clean Lean 4.37.1 builds. The 47 direct
+entries and four separate LLVM 19.1.7 checks ran. All seven frontend
+groups passed, including 209 direct reads. The combined trace reached
+62 compiler and 38 bundled files including 25 pcl. The
+[isolated line construction](../workloads/booter/line/README.md) alone
+used 14 CoD files with the reader and pcl absent.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

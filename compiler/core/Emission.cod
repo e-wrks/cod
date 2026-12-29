@@ -63,6 +63,10 @@ proc "C" ir_call_void(handle m:NativeModule in S, fn:UInt64) -> void throws IOEx
 proc "C" ir_return_void(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_store_field(handle m:NativeModule in S, base:UInt64, field:UInt64, value:UInt64)
     -> void throws IOException ∀[const owner S];
+proc "C" ir_load_field(handle m:NativeModule in S, dst:UInt64, base:UInt64, field:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_write_loan(handle m:NativeModule in S, base:UInt64, value:UInt64)
+    -> void throws IOException ∀[const owner S];
 
 proc arguments(p:const Places in G, op:const Instruction in G, callee:const Method in G)
     -> void throws IOException ∀[const owner G] {
@@ -165,6 +169,11 @@ proc write(p:const Places in G, program:const Program in G, op:const Instruction
                     case op.field of {
                         null -> {
                             assert op.opcode == (Store:Opcode)
+                            if (base.source.shape == (OffsetLoan:Shape)) {
+                                assert source.source.shape == (Offset:Shape)
+                                ir_write_loan(@module, slot:UInt64, value:UInt64)
+                                return
+                            }
                             assert base.source.shape == (LocalIndex:Shape)
                             assert source.source.shape == (Unsigned:Shape) || source.source.shape == (Length:Shape)
                             ir_store(@module, slot:UInt64, value:UInt64)
@@ -177,6 +186,27 @@ proc write(p:const Places in G, program:const Program in G, op:const Instruction
                             ir_store_field(@module, slot:UInt64, field.position:UInt64, value:UInt64)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+proc read_field(p:const Places in G, program:const Program in G, op:const Instruction in G,
+    id:ValueNumber, result:Shape) -> void throws IOException ∀[const owner G] {
+    case op.inputs of {
+        null -> { assert false }
+        ref base:const Operand in G -> {
+            assert base.position == 0:InputIndex
+            assert base.source.shape == (PointLoan:Shape)
+            case base.next of { null -> {}; _ -> { assert false } }
+            case op.field of {
+                null -> { assert false }
+                ref field:const LayoutField in G -> {
+                    check_field(program.layout, Coordinates:Shape, field)
+                    assert result == field.result
+                    val slot <- value_number(p, base.source)
+                    ir_load_field(@module, id:UInt64, slot:UInt64, field.position:UInt64)
                 }
             }
         }
@@ -228,6 +258,7 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     ir_product(@module, id:UInt64, flag:UInt64, first:UInt64, second:UInt64, third:UInt64)
                 }
                 Project -> { projection(p, program, op, id) }
+                LoadField -> { read_field(p, program, op, id, output.shape) }
                 Rebrand -> { ir_same_word(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64) }
                 Call -> {
                     case op.target of {
@@ -288,6 +319,7 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     Coordinates -> { ir_pair_function(@module, fn:UInt64) }
                     Unit -> { ir_void_function(@module, fn:UInt64) }
                     Length -> { ir_function(@module, fn:UInt64, 64) }
+                    Offset -> { ir_function(@module, fn:UInt64, 64) }
                     _ -> { assert false }
                 }
                 return
@@ -299,6 +331,8 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     TextLoan -> { ir_bytes(@module) }
                     LineLoan -> { ir_bytes(@module) }
                     PointLoan -> { ir_pointer(@module) }
+                    OffsetLoan -> { ir_pointer(@module) }
+                    Length -> { ir_word(@module) }
                     NestedView -> { ir_nested(@module) }
                     LoanPair -> { ir_views(@module) }
                     Unsigned -> { ir_word(@module) }

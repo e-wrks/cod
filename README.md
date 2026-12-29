@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — [Hand-wire the production operations in G₀](design/CorePilot.md#what-should-the-authored-graph-look-like). Start with the [reader’s own line lookup](design/CorePilot.md#derive-a-reader-operation). Emit LLVM IR and link the probe with the reader and pcl sources absent from the construction build. Standalone B₀ must eventually read both and emit the production compiler.
+- **In progress** `core-pilot` — Trace [render_position](bundled/pcl/Diagnostics.cod#L205-L210) through recursive decimal rendering, the selected string append and growth of the caller's builder.
+- **Delivered** `core-pilot` — The [isolated G₀ component](workloads/booter/line/README.md) emits five production line lookup methods. The linked probe distinguishes early false, a miss after writing 2:3 and a failed index.
 - **Delivered** `core-pilot` — The [LLVM target](workloads/booter/jit/README.md#follow-the-provider) follows the provider's revision through either overload order. Two equal-size files give different coordinates at the same offsets.
 - **Delivered** `core-pilot` — [LLVM span lookup](workloads/booter/jit/README.md#write-both-ends-of-a-span) computes both predecessors. Failure in the second call leaves the first point written. Passing one point twice lets the later call overwrite it.
 - **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
@@ -18,7 +19,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **In progress** `cod-ir` — Follow [diagnostic rendering](bundled/pcl/Diagnostics.cod) to the excerpt call. In the [22-byte example](workloads/render/Report.cod) the excerpt ends at byte 21 even though the unexpected bytes end at 14.
+- **Verified** `cod-ir` — The [independent Lean rendering call](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-bytes-reach-the-builder) prepares the excerpt [2,21) and unexpected bytes [11,14) separately. An edited EOF index fails after the position and header, before the excerpt.
 - **Verified** `cod-ir` — The [independent Lean line lookup](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-writes-survive-a-failed-line-lookup) returns false before any write for a past-end offset. A bad next start leaves the point written and the end offset unchanged. Inputs are supplied.
 - **Verified** `cod-ir` — The [independent Lean location graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-revision-supplied-the-line-starts) selects both overloads and follows direct and saved revision loans with supplied declarations and live edges.
 - **Delivered** `cod-ir` — The [archive policy](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-receiver-produces-the-batch) keeps the shelf receiver selected while the inner call prepares the batch. Execution remains open.
@@ -35,7 +36,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 | Evidence | Result |
 | --- | --- |
-| [Isolated construction](workloads/booter/README.md#isolate-the-construction-inputs) | The spelling probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 1,684 bytes of bitcode. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
+| [Isolated construction](workloads/booter/line/README.md#count-the-construction-work) | The line probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 6,847 bytes of LLVM IR. The linked probe receives its inputs. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
 | [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. Eleven LLVM variants each matched **4,206 spans** through the provider. Rebuilding either entry with the edited pcl [fails at 37:72](design/CorePilot.md#why-does-the-reader-need-this-call). The reader uses that routine to report a missing label. |
 | [Lean reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) | Checks cover operand origins, a byte loop and argument order on native Lean graphs in memory. They never inspect a CoD process or DBMR. The [coverage map](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks the ADTs separately. |
@@ -49,9 +50,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3) | **7/7** groups passed, including **206/206** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **2/2** Lean builds. **51/51** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md) and [line lookup](workloads/booter/line/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **7/7** groups passed, including **209/209** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
