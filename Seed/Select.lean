@@ -661,10 +661,16 @@ private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout
       throw (name.error "expected a matching required reference")
     return ⟨actual, ref.owner, ref.writable, ref.operand⟩
   | .text t contents =>
+    -- Only the literal at this use can acquire the refinement.
+    let layout ← match expected with
+      | .cstring => do
+        if contents.contains '\x00' then throw (t.error "CString literal contains NUL")
+        pure Layout.cstring
+      | _ => pure Layout.text
     let bytes := contents.toUTF8
     if bytes.size > 2^32 - 16 then throw (t.error "String exceeds the seed image limit")
     let id ← fresh fun i => .image i bytes.data.toList
-    return ⟨.text, .image, false, .temporary id⟩
+    return ⟨layout, .image, false, .temporary id⟩
   | .bytes _ items =>
     if items.length > 2^32 - 16 then
       throw ((exprSite e).error "byte literal exceeds the seed image limit")
@@ -906,6 +912,8 @@ private def matchLoan (site : Token) (params : List Link) (known : Equations)
   let wrong := site.error "wrong target type"
   let mut equations := known
   let pairs ← match formal, actual with
+    -- Widen at the borrower only. The loan still carries its original owner.
+    | .text, .cstring => pure []
     | .parameter t, .parameter u => pure [(t, u)]
     | .parameter t, .record row =>
       unless row.arguments.isEmpty do throw (site.error "nested type argument is unsupported")
@@ -1284,10 +1292,15 @@ private def prepareCall (view : View X) (env : Env)
   -- The receipt and the emitted invocation share the same instantiation.
   return (sig, ← invokePrepared callee sig prepared destination handler, owners)
 
+private def textLoan (view : View X) (env : Env) (e : Expr) : Build Loan := do
+  let input ← directLoan view env e .text
+  unless input.layout matches .text | .cstring do throw ((exprSite e).error "expected a String")
+  return input
+
 private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece := do
   let input ← directLoan view env e .text
   match input.layout with
-  | .text => return .immutable input
+  | .text | .cstring => return .immutable input
   | .builder .. => return .builder input
   | _ => throw ((exprSite e).error "expected a String or builder")
 
@@ -1720,10 +1733,10 @@ private partial def reference (view : View X) (env : Env)
   | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
   | .choice _ test (yes@(.text ..)) (no@(.text ..)) =>
     let cond ← read test .boolean
-    let (a, left) ← nested (directLoan view env yes .text)
-    let (b, right) ← nested (directLoan view env no .text)
+    let (a, left) ← nested (directLoan view env yes expected)
+    let (b, right) ← nested (directLoan view env no expected)
     let id ← fresh fun i => .chooseText i cond left right a b
-    return ⟨.text, .image, false, .temporary id⟩
+    return ⟨a.layout, .image, false, .temporary id⟩
   | .call name args =>
     if let some ref ← suppliedLoan? view env e then return ref
     if (env.lookup name.text).isSome then throw (name.error "expected a declared callable")
@@ -1731,8 +1744,7 @@ private partial def reference (view : View X) (env : Env)
     | .utf8Slice =>
       if (← get).scopeId.isSome then throw (name.error "seed needs a callable scope for a text slice")
       let [source, first, past] := args | throw (name.error "expected text and byte bounds")
-      let text ← directLoan view env source .text
-      unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+      let text ← textLoan view env source
       let start ← read first .word
       let stop ← read past .word
       let storage ← backing name .frame
@@ -1925,13 +1937,11 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           throw (t.error "unsupported generic instantiation")
         | .utf8Size =>
           let [source] := args | throw (t.error "expected one String")
-          let text ← directLoan view env source .text
-          unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+          let text ← textLoan view env source
           pure ⟨.word, .temporary (← fresh fun i => .size i text)⟩
         | .utf8Byte =>
           let [source, index] := args | throw (t.error "expected a String and an offset")
-          let text ← directLoan view env source .text
-          unless text.layout matches .text do throw ((exprSite source).error "expected a String")
+          let text ← textLoan view env source
           let atByte ← read index .word
           let id ← fresh fun i => .index i t.site text atByte (.scalar .byte)
           load ⟨.byte, text, .element id⟩

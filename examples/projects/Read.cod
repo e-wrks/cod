@@ -3358,7 +3358,7 @@ proc receive_position() -> void {
         "val row<-line val column<-byte_column := locate(1,6:ByteOffset,13:ByteOffset)\n", 0, true)
 }
 
-export proc entry_sources() -> void {
+export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
     empty_actual()
     receive_position()
     own region rate:SyntaxTree <- new_tree(32)
@@ -3378,9 +3378,9 @@ export proc entry_sources() -> void {
         observe("writers", "OldRate.cod", "bundled", false,
             "OldRate.cod:3:17: error\n  effect @rate <- 10u64;\n  Numeric type suffixes are retired. Write 10:UInt64.\nOldRate.cod:9:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", legacy.root)
         observe("writers", "CurrentRate.cod", "bundled", true, "", rate.root)
-        observe("rates", "__main__.cod", "bundled", true, "", command.root)
+        observe("rates", entry, "bundled", true, "", command.root)
         observe("rates", "billing/__modu__.cod", "bundled", true, "", old.root)
-        observe("revised", "__main__.cod", "bundled", true, "", changed.root)
+        observe("revised", entry, "bundled", true, "", changed.root)
         observe("revised", "billing/__modu__.cod", "bundled", true, "", revised.root)
         observe("rates", "Edit.cod", "bundled", false,
             "Edit.cod:2:15: error\n  val charge <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
