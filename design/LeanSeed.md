@@ -1267,12 +1267,28 @@ runs once, even when two routes reach the file. See CoD v0.11.0
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#entry-and-lifetime),
 steps 1–4.
 
-[Read](../Seed/Read.lean) keeps ordinary niladic calls in written order
-alongside the declarations. Resolve them in the completed world of
-the file that wrote them. [Main](../Main.lean) already completes each
+[Read](../Seed/Read.lean) keeps ordinary niladic calls and private
+`val` initializers in written order alongside the declarations.
+`val()` can call a procedure. [Main](../Main.lean) completes each
 source once after its dependencies. That order suffices for the
-accepted prefixes, which have no globals, `postpon` blocks or module
-defers. The seed still rejects dependency cycles.
+accepted prefixes. The seed still rejects dependency cycles and
+does not schedule `postpon` blocks or module defers.
+
+The [host argument example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ModuleWorlds.md#L1110-L1118)
+evaluates `val has_operands <- argv.size > 1` before calling
+`require_operand()`. The [launch dependency](../examples/launch/Read.cod)
+makes the evaluation visible. Even with no read of `argument_count`,
+its initializer must check the arguments and print the count once.
+Dropping unused declarations would skip both the output and any failure.
+
+[Form](../Seed/Form.lean) reserves each value name in the same world
+as the other declarations before resolving any bodies. An imported
+homonym collides even if the value is never read. [Selection](../Seed/Select.lean)
+uses the ordinary value initializer and keeps its effects in the
+dependency sequence. Its temporary grants no access to a global.
+Reading the value, even in a later initializer, and publishing it
+remain unsupported until the seed can supply module storage and check
+readiness. A local binding in a procedure still has its own ordinary scope.
 
 [Supply](../Seed/Supply.lean) checks the prefix demands before the
 ordinary entry demands against the same initial bindings. An explicit
