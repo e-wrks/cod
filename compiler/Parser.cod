@@ -1322,7 +1322,7 @@ func number_end(edge:Edge, host:Edge, source:const SourceBytes in I, word:const 
     const ref next = new_lexeme() where [here -> L]
     scan(source, word.past, source.size, next)
     if (!clause_end(edge, source, next)) return false
-    if (host == (FunctionItem:Edge) || edge == (TailValue:Edge) || edge == (Source:Edge)) {
+    if (host == (FunctionItem:Edge) || (edge == (TailValue:Edge) && host == edge) || edge == (Source:Edge)) {
         return !final_item(source, next)
     }
     return true
@@ -1881,7 +1881,10 @@ func initialized_binding(kind:StatementKind) -> bool {
         kind == (ActionBinding:StatementKind) || kind == (FunctionBinding:StatementKind)
 }
 
-enum StatementSite:UInt8 { ModulePrefix, GroupItem, FunctionBody, TailStatement, CodeItem, ArmItem, ArmTail, DirectItem }
+enum StatementSite:UInt8 {
+    ModulePrefix, GroupItem, FunctionBody, TailStatement, CodeItem, ArmItem, ArmTail, DirectItem,
+    FunctionGuard, ScopeGuard,
+}
 
 func in_arm(site:StatementSite) -> bool {
     return site == (ArmItem:StatementSite) || site == (ArmTail:StatementSite)
@@ -1931,7 +1934,7 @@ func statement_edge(site:StatementSite) -> Edge {
 
 func payload_edge(site:StatementSite, write:bool) -> Edge {
     if (site == (GroupItem:StatementSite) || site == (ArmItem:StatementSite) ||
-        site == (FunctionBody:StatementSite) || site == (DirectItem:StatementSite)) {
+        site == (FunctionBody:StatementSite) || site == (FunctionGuard:StatementSite) || site == (DirectItem:StatementSite)) {
         return if (write) { GroupSource:Edge } else { GroupValue:Edge }
     }
     if (site == (CodeItem:StatementSite)) return if (write) { CodeSource:Edge } else { CodeItem:Edge }
@@ -2200,7 +2203,16 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, ptr item:Stateme
         if (kind == (Behavior:StatementKind)) {
             return expression(draft, source, run, issue, token, Invocation:Edge, edge)
         }
-        val host <- if (site == (FunctionBody:StatementSite)) { FunctionItem:Edge } else { edge }
+        # An explicit return ends this path. Only a single-return
+        # guard can leave a normal tail in its enclosing value block.
+        val host <- edge
+        if (site == (FunctionGuard:StatementSite) ||
+            (site == (FunctionBody:StatementSite) && kind != (Return:StatementKind))) {
+            host <- FunctionItem:Edge
+        }
+        if (kind == (Return:StatementKind) && edge == (TailValue:Edge) && site != (ScopeGuard:StatementSite)) {
+            host <- GroupValue:Edge
+        }
         if (site == (DirectItem:StatementSite)) { return expression(draft, source, run, issue, token, edge, host) }
         return expression(draft, source, run, issue, token, edge, host, item, 0:PendingCases)
     }
@@ -2437,7 +2449,10 @@ proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, s
         statement_head(source, token) != (Return:StatementKind)) {
         return read_group(control_site(context, source, token), draft, source, run, issue, token)
     }
-    const ref one = read_statement(context, draft, source, run, issue, token)
+    val site <- context
+    if (context == (FunctionBody:StatementSite)) { site <- FunctionGuard:StatementSite }
+    if (context == (TailStatement:StatementSite) || context == (ArmTail:StatementSite)) { site <- ScopeGuard:StatementSite }
+    const ref one = read_statement(site, draft, source, run, issue, token)
     # One separator ends the return and guard, but an else can still follow.
     if (spells(source, token, ";")) {
         one.past <- token.past

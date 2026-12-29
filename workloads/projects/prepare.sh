@@ -374,6 +374,15 @@ func bad()->T { return f(lo .. hi by(k,), j) }
 func later()->T { val x <- ; return 9 }
 proc loop()->void { for (i in 1 ..= 5 by 2) { show(i) } }
 END
+cat > "$work/writers/ReturnNumber.cod" <<'END'
+func direct()->UInt64 { return 10u64; }
+func local()->Float32 { return {{ return 1.5f32; }} }
+func guarded(flag:bool, u64:UInt64)->UInt64 { if (flag) return 10u64; }
+func split(flag:bool, u64:UInt64)->UInt64 { if (flag) return 10; u64 }
+func braced(flag:bool, u64:UInt64)->UInt64 { if (flag) { return 10u64; } u64 }
+func call()->UInt64 { return 10u64(); }
+func later()->T { val bad <- ; return x }
+END
 cat > "$work/writers/Quantities.cod" <<'END'
 export array Rates[UInt32(Neuron)]:Float32
 export data Cell { row:UInt32(Row), column:UInt32(Col) }

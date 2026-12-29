@@ -6175,6 +6175,37 @@ on a rethrow or a construction with a cause. Execution must prepare
 ordinary arguments before acquiring the region and field initializers
 after acquisition. The visitor does neither.
 
+## Which block owns the next word?
+
+In [ReturnNumber.cod](prepare.sh), `return 10u64;` ends a function
+body. The caller needs the [retired suffix finding](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#L28)
+on `10u64`, with the suggestion `10:UInt64`. The standalone full scope
+inside `return {{ return 1.5f32; }}` needs its own finding on
+`1.5f32`. A rule allowing a final bare word in every value block
+would silently turn each suffix into another statement.
+
+Now compare three bodies from the [retained tree](Read.cod).
+
+```cod
+{ if (flag) return 10u64; }
+{ if (flag) return 10; u64 }
+{ if (flag) { return 10u64; } u64 }
+```
+
+In the first two, the [guard](../../compiler/Parser.cod) owns a
+`SingleReturn` block containing just `return 10`. The enclosing function
+can reach the separate `u64` result on the false path. The final
+semicolon in the first body extends that sibling. In the third body,
+the return ends a braced group. Its adjacent suffix is damaged.
+The outer `u64` survives in its own slot. See CoD v0.11.0
+[Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+and [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
+
+The [visitor](Results.cod) also sees a separate call in
+`return 10u64();`. The opening parenthesis lets the word start
+a call. The reader reports the three suffixes and a later broken
+initializer, reaches EOF and fails the read.
+
 ## Keep an omitted routine result
 
 In `Upload.cod`, the [published upload example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L450-L461)
