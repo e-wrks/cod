@@ -1,0 +1,209 @@
+"""Check the one admitted UInt64 operator and inline it into the printed rate.
+The inputs here have no file links or publication routes.
+"""
+default {}
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
+using "cod/operators" { (==), (<), (+), (-), (*) }
+using "compiler/Syntax.cod" { Statement, StatementKind, Expression, ExpressionKind, Operation, Block, Routine, TypeUse, Parameter, Argument }
+using "compiler/Spelling.cod" { named, same_word }
+using "pcl" { ByteSpan, SourceBytes }
+using "./Rate.cod" { Arithmetic, Calculation, Value, Print }
+
+func word(text:const SourceBytes in N, site:ByteSpan, name:const String in S)
+    -> bool ∀[const owner N, const owner S] {
+    return named(text, site.first, site.past, name)
+}
+
+func plain_call(expr:const Expression in N) -> bool ∀[const owner N] {
+    case expr.clause of { null -> {}; _ -> { return false } }
+    case expr.literal of { null -> {}; _ -> { return false } }
+    return true
+}
+
+func invokes_rate(text:const SourceBytes in N, arg:const Argument in N) -> bool ∀[const owner N] {
+    case arg.next of { null -> {}; _ -> { return false } }
+    case arg.label of { null -> {}; _ -> { return false } }
+    case arg.ellipsis of { null -> {}; _ -> { return false } }
+    case arg.mode of { null -> {}; _ -> { return false } }
+    case arg.value.arguments of { null -> {}; _ -> { return false } }
+    if (arg.value.kind != (Call:ExpressionKind) || !plain_call(arg.value)) return false
+    case arg.value.child of {
+        null -> { return false };
+        ref name:const Expression in N -> {
+            return name.kind == (Name:ExpressionKind) && named(text, name.first, name.past, "rate")
+        }
+    }
+}
+
+export func prints_rate(text:const SourceBytes in N, item:const Statement in N) -> bool ∀[const owner N] {
+    if (item.kind != (Behavior:StatementKind)) return false
+    case item.next of { null -> {}; _ -> { return false } }
+    case item.value of {
+        null -> {};
+        ref call:const Expression in N -> {
+            if (call.kind != (BehaveCall:ExpressionKind) || !plain_call(call)) return false
+            case call.child of {
+                null -> { return false };
+                ref sym:const Expression in N -> {
+                    if (sym.kind != (SymbolRead:ExpressionKind) || !named(text, sym.first, sym.past, "@print")) return false
+                }
+            }
+            case call.arguments of {
+                null -> {};
+                ref arg:const Argument in N -> { return invokes_rate(text, arg) }
+            }
+        }
+    }
+    return false
+}
+func returned(text:const SourceBytes in N, f:const Routine in N) -> ptr const Expression in N ∀[const owner N] {
+    if (!f.published || f.procedure || !word(text, f.result, "UInt64")) { return null in N }
+    case f.receiver of { null -> {}; _ -> { return null in N } }
+    case f.failure of { null -> {}; _ -> { return null in N } }
+    case f.binders of { null -> {}; _ -> { return null in N } }
+    case f.next of { null -> {}; _ -> { return null in N } }
+    case f.block of {
+        null -> {};
+        ref block:const Block in N -> {
+            case block.body of {
+                null -> {};
+                ref item:const Statement in N -> {
+                    case item.next of { null -> {}; _ -> { return null in N } }
+                    if (item.kind == (Return:StatementKind)) return item.value
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func operand(text:const SourceBytes in N, param:const Parameter in N, value:const Expression in N)
+    -> bool ∀[const owner N] {
+    if (value.kind != (Name:ExpressionKind)) return false
+    case param.place of { null -> {}; _ -> { return false } }
+    case param.raw of { null -> {}; _ -> { return false } }
+    case param.default_value of { null -> {}; _ -> { return false } }
+    case param.ellipsis of { null -> {}; _ -> { return false } }
+    case param.demand of { null -> {}; _ -> { return false } }
+    case param.mode of { null -> {}; _ -> { return false } }
+    case param.target of {
+        null -> { return false };
+        ref ty:const TypeUse in N -> {
+            case ty.readonly of { null -> {}; _ -> { return false } }
+            return word(text, ty.type_name, "UInt64") && ty.type_name.past == ty.past &&
+                same_word(text, value.first, value.past, param.name.first, param.name.past)
+        }
+    }
+}
+
+func binds(text:const SourceBytes in N, f:const Routine in N, op:const Operation in N)
+    -> bool ∀[const owner N] {
+    case f.parameters of {
+        null -> {};
+        ref x:const Parameter in N -> {
+            case x.next of {
+                null -> {};
+                ref y:const Parameter in N -> {
+                    case y.next of { null -> {}; _ -> { return false } }
+                    return !same_word(text, x.name.first, x.name.past, y.name.first, y.name.past) &&
+                        operand(text, x, op.left) && operand(text, y, op.right)
+                }
+            }
+        }
+    }
+    return false
+}
+
+# The operator body must invoke the selected intrinsic on its two formal
+# bindings in order. The caller cannot substitute multiplication for ⊗.
+export func implements(text:const SourceBytes in N, f:const Routine in N, op:Arithmetic)
+    -> bool ∀[const owner N] {
+    case returned(text, f) of {
+        null -> {};
+        ref value:const Expression in N -> {
+            if (value.kind != (Binary:ExpressionKind)) return false
+            case value.operation of {
+                null -> {};
+                ref use:const Operation in N -> {
+                    if (!binds(text, f, use)) return false
+                    if (op == (Multiply:Arithmetic)) return named(text, use.first, use.past, "*")
+                    return named(text, use.first, use.past, "+")
+                }
+            }
+        }
+    }
+    return false
+}
+
+# The trial takes at most two decimal digits per annotated literal.
+func literal(text:const SourceBytes in N, digits:const Expression in N)
+    -> ptr const Value in V ∀[const owner N, owner V] {
+    if (digits.kind != (Integer:ExpressionKind) || 2:ByteLength < byte_distance(digits.first, digits.past)) {
+        return null in V
+    }
+    val n <- 0:UInt64
+    val byte <- 0:UInt64
+    for (i in digits.first .. digits.past) {
+        byte <- text[i]:UInt64
+        if (byte < 48 || 57:UInt64 < byte) { return null in V }
+        n <- n * 10 + byte - 48
+    }
+    return make Value in V { literal <- n; calculation = null }
+}
+
+func checked(text:const SourceBytes in N, expr:const Expression in N, selected:Arithmetic)
+    -> ptr const Value in V ∀[const owner N, owner V] {
+    if (expr.kind == (Annotation:ExpressionKind)) {
+        case expr.arguments of { null -> {}; _ -> { return null in V } }
+        case expr.label of {
+            null -> { return null in V };
+            ref label:const ByteSpan in N -> {
+                if (label.past != expr.past || !word(text, label, "UInt64")) { return null in V }
+            }
+        }
+        case expr.child of {
+            null -> {};
+            ref digits:const Expression in N -> {
+                if (digits.first != expr.first) { return null in V }
+                return literal(text, digits) where [V -> V]
+            }
+        }
+    }
+    if (expr.kind != (Binary:ExpressionKind)) { return null in V }
+    case expr.operation of {
+        null -> {};
+        ref op:const Operation in N -> {
+            val action <- selected
+            if (named(text, op.first, op.past, "+")) { action <- Add:Arithmetic }
+            else { if (!named(text, op.first, op.past, "⊗")) { return null in V } }
+            case checked(text, op.left, selected) where [V -> V] of {
+                null -> {};
+                ref a:const Value in V -> {
+                    case checked(text, op.right, selected) where [V -> V] of {
+                        null -> {};
+                        ref b:const Value in V -> {
+                            const ref calc = make Calculation in V { op <- action; left = a; right = b }
+                            return make Value in V { literal <- 0; calculation = calc }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in V
+}
+
+export func rate(text:const SourceBytes in N, f:const Routine in N, selected:Arithmetic)
+    -> ptr const Print in V ∀[const owner N, owner V] {
+    case f.parameters of { null -> {}; _ -> { return null in V } }
+    case returned(text, f) of {
+        null -> {};
+        ref expr:const Expression in N -> {
+            case checked(text, expr, selected) where [V -> V] of {
+                null -> {};
+                ref input:const Value in V -> { return make Print in V { input = input } }
+            }
+        }
+    }
+    return null in V
+}

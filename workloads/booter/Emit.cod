@@ -1,0 +1,56 @@
+"""Emit the scheduled operations, including the print's actual input.
+Only literal leaves use their known value in the generated code.
+"""
+default {}
+using "string/Output.cod" { emit, UInt64, var @sout }
+using "string/Builder.cod" StringBuilder
+using "./Rate.cod" Arithmetic
+using "./Prepare.cod" { Schedule, Step, Binary, Local }
+
+proc local(name:Local) -> void {
+    emit("t")
+    val number <- name:UInt64
+    number.emitStr()
+}
+
+proc definition(step:const Step in P) -> void ∀[const owner P] {
+    emit("    const uint64_t ")
+    local(step.name)
+    emit(" = ")
+    case step.binary of {
+        null -> {
+            emit("UINT64_C(")
+            step.known.emitStr()
+            emit(")")
+        };
+        ref binary:const Binary in P -> {
+            local(binary.left)
+            case binary.op of {
+                Add -> { emit(" + ") };
+                Multiply -> { emit(" * ") }
+            }
+            local(binary.right)
+        }
+    }
+    emit(";\n")
+}
+
+export proc emit_print(unit:StringBuilder in D, plan:const Schedule in P, argument:Local)
+    -> void ∀[owner D, const owner P] {
+    effect @sout = unit
+    emit("#include <inttypes.h>\n#include <stdio.h>\n\nint main(void) {\n")
+    ptr cursor:const Step in P = plan.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref step:const Step in P -> {
+                definition(step)
+                cursor = step.next
+            }
+        }
+    }
+    emit("    return printf(\"%\" PRIu64 \"\\n\", ")
+    local(argument)
+    emit(") < 0 || fflush(stdout) != 0;\n}\n")
+}
