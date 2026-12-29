@@ -1691,8 +1691,10 @@ still produces a finding. The reader leaves result checking to the
 
 [DiagnosticStorage.cod](../../bundled/pcl/DiagnosticStorage.cod) and
 [Session.cod](../../bundled/pcl/Session.cod) enter the same file-backed
-project unchanged. The observer checks the snapshot method, all five
-session routines and the session's standalone exports. In registration,
+project unchanged. The observer checks the snapshot body, the names of
+`retain_diagnostic` and its three copy helpers, all five session routines
+and the session's standalone exports. The [failure client](../failures/README.md)
+checks the copied lists after the run ends. In registration,
 `const ref entry = make …` declares a binding, `self.history = entry`
 assigns a reference and `(self.state.registered <- count):void`
 transfers bits. The grouped `(session.continuation = null):void`

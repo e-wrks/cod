@@ -80,6 +80,16 @@ of the unreleased rendering child changes their [defining keys](https://github.c
 The storage declarations, `snapshot_failure` and `render_diagnostic` stay
 in their defining files.
 
+Use `issue.snapshot_failure()` within one run. It saves a header and
+shares its list tails. When the consumer outlives the run, use
+`issue.retain_diagnostic() where [N -> N]` with the consumer’s owner.
+[DiagnosticStorage.cod](DiagnosticStorage.cod) copies both chains from
+head to tail and copies each byte array, including empty spellings.
+The [failure client](../../workloads/failures/README.md) reads them after
+the run ends. Retain the source revision separately to resolve the byte
+span. Choose the issue before copying it. The copy has a new identity
+and carries no record of which registration won.
+
 [Choice.cod](Choice.cod) re-exports `attempt`, `look_ahead` and `succeed`.
 Moving these three unreleased definitions into [Checkpoint.cod](Checkpoint.cod)
 changes their defining keys. The entry now also publishes `Expectation`,

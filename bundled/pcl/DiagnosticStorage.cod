@@ -39,3 +39,71 @@ export func (const Diagnostic in P).snapshot_failure() -> ref const Diagnostic i
     };
     return failure
 }
+
+func copy_payload(bytes:const SourceBytes in P) -> ref const SourceBytes in N
+    ∀[const owner P, owner N] {
+    const ref copy = make SourceBytes(bytes.size, 0:UInt8) in N
+    for (i in 0:ByteOffset .. bytes.size) { copy[i] <- bytes[i] }
+    return copy
+}
+
+func copy_expected(ptr first:const ExpectedItem in P) -> ptr const ExpectedItem in N
+    ∀[const owner P, owner N] {
+    ptr current:const ExpectedItem in P = first
+    ptr head:const ExpectedItem in N = null
+    ptr tail:ExpectedItem in N = null
+    val more <- true
+    while (more) {
+        case current of {
+            null -> { more <- false };
+            ref item:const ExpectedItem in P -> {{
+                const ref copy = make ExpectedItem in N {
+                    kind <- item.kind
+                    bytes = copy_payload(item.bytes) where [N -> N]
+                    next = null
+                }
+                case tail of { null -> { head = copy }; ref last:ExpectedItem in N -> { last.next = copy } }
+                tail = copy
+                current = item.next
+            }}
+        }
+    }
+    return head
+}
+
+func copy_custom(ptr first:const CustomMessage in P) -> ptr const CustomMessage in N
+    ∀[const owner P, owner N] {
+    ptr current:const CustomMessage in P = first
+    ptr head:const CustomMessage in N = null
+    ptr tail:CustomMessage in N = null
+    val more <- true
+    while (more) {
+        case current of {
+            null -> { more <- false };
+            ref item:const CustomMessage in P -> {{
+                const ref copy = make CustomMessage in N {
+                    bytes = copy_payload(item.bytes) where [N -> N]
+                    next = null
+                }
+                case tail of { null -> { head = copy }; ref last:CustomMessage in N -> { last.next = copy } }
+                tail = copy
+                current = item.next
+            }}
+        }
+    }
+    return head
+}
+
+# The caller keeps the source revision named by the unexpected span.
+# Preserve both lists in traversal order before the parse run ends.
+export func (const Diagnostic in P).retain_diagnostic() -> ref const Diagnostic in N
+    ∀[const owner P, owner N] {
+    const ref copy = make Diagnostic in N {
+        offset <- self.offset
+        unexpected <- self.unexpected
+        unexpected_past <- self.unexpected_past
+        expected = copy_expected(self.expected) where [N -> N]
+        custom = copy_custom(self.custom) where [N -> N]
+    }
+    return copy
+}
