@@ -187,6 +187,15 @@ seed requirement for executing quantity arithmetic.
 
 ### A group starting with a full scope
 
+CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
+In the [retry example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableStorageAndHereAccess.md#L210-L222),
+`retry_once() {{{ behave @send(); }}}` admits two complete readings.
+With a single-brace callback containing a full scope, the first
+`RetryableException` leaves through the supplier's lexical context.
+The catch in `retry_once` never sees it. With a double-brace callback
+containing a group, that catch handles the first failure and calls
+`attempt` again. Which callback the three braces supply remains open.
+
 On `4094562f`, the [delayed block and try examples](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L833-L855)
 and [loop body](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L1229)
 reach a third opening brace and the reader stops. In

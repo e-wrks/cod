@@ -2,7 +2,7 @@
 
 ## Needs human decision
 
-No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) after the pilot.
+Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inventory.md#a-group-starting-with-a-full-scope)?
 
 ## Current work
 
