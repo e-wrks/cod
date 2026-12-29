@@ -10,7 +10,7 @@ using "pcl" { SourceBytes, ParseRun, fresh_run, Diagnostic, DiagnosticBundle, re
     ParseSession, UnexpectedKind, SourcePosition, locate_source_position, render_position }
 using "pcl/Session.cod" RegisteredDiagnostic
 using "./Files.cod" { read_bytes, file_present }
-using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, read_module, parsed_cleanly }
+using "./Revision.cod" { Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, DeclarationNote, ProjectFinding, read_module, parsed_cleanly }
 using "./SourcePosition.cod" source_lines
 using "./Discovery.cod" { Sources, SourceRole, Demand, probing, project_request, FileRequest, FileOrigin, FileRoute, file_requests, note_source }
 using "./Formation.cod" { DeniedAccess, Package, file_package, report_path }
@@ -48,7 +48,7 @@ proc request(query:const FileRequest in K, root:const String in R, bundled:const
     }
     val role <- ProjectFile:SourceRole
     if (query.demand == (ReadBundled:Demand)) { role <- installed_role(path) }
-    const ref child = make Document in S { revision = null; texts = null; conflicts = null }
+    const ref child = make Document in S { revision = null; texts = null; findings = null; conflicts = null }
     val ready <- load(root, bundled, path, role, child, sources, reached, messages)
 }
 
@@ -80,17 +80,14 @@ proc analyze(source:const SourceBytes in N, dest:Document in N,
     const ref reports = read_module((query) => { request(query, root, bundled, sources, reached, messages) },
         dest, source, lines, run.session, run.issue, sources, path, role)
     val rendered <- false
-    val installed <- role != (ProjectFile:SourceRole)
     case dest.revision of {
         null -> { assert false };
         ref revision:const Revision in N -> {
-            keep_text(reached, path, role, revision)
+            const ref client = keep_text(reached, path, role, revision)
             reports.visit() (error) => {
-                report_path(messages, path, installed)
-                messages.append(":")
-                rendered <- render_diagnostic(messages, error, source, lines)
+                const ref finding = keep_finding(reached, client, run.session, error)
+                rendered <- write_finding(messages, finding)
                 assert rendered
-                link_declaration(reached, run.session, error, messages)
             }
             return parsed_cleanly(revision)
         }
@@ -125,7 +122,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
     dest:Document in N, messages:StringBuilder in M)
     -> bool throws IOException ∀[const owner R, const owner T, const owner B, owner N, owner M] {
     const ref sources = make Sources { first = null }
-    const ref reached = make Reached in N { first = null; conflicts = null }
+    const ref reached = make Reached in N { first = null; conflicts = null; findings = null; last = null }
     val clean <- load(root, bundled, entry, ProjectFile:SourceRole, dest, sources, reached, messages)
     case dest.revision of {
         null -> {
@@ -135,6 +132,7 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
         _ -> {
             link_texts(reached, sources)
             dest.texts = reached.first
+            dest.findings = reached.findings
             dest.conflicts = reached.conflicts
             report_conflicts(dest.conflicts, messages)
         }
@@ -142,16 +140,21 @@ export proc read_project(root:const String in R, entry:const String in T, bundle
     return clean
 }
 
-data Reached { ptr first:ReachedText, ptr conflicts:DeclarationConflict }
+data Reached {
+    ptr first:ReachedText, ptr conflicts:DeclarationConflict,
+    ptr findings:const ProjectFinding, ptr last:ProjectFinding,
+}
 
 # A completed child is already in the read owner. A repeated request
 # reaches the same revision through the stored route.
 func keep_text(reached:Reached in N, path:const String in T, role:SourceRole, revision:const Revision in N)
-    -> void ∀[owner N, const owner T] {
-    reached.first = make ReachedText in N {
+    -> ref const ReachedText in N ∀[owner N, const owner T] {
+    const ref client = make ReachedText in N {
         role <- role; path = text_bytes(path) where [N -> W]
         revision = revision; requests = null; next = reached.first
     }
+    reached.first = client
+    return client
 }
 
 # The denial and the reached texts must come from the same read.
@@ -248,50 +251,74 @@ func write_location(messages:StringBuilder in M, text:const ReachedText in S, fi
     render_position(messages, position)
 }
 
-func write_declaration(reached:Reached in S, client:const ReachedText in S,
-    access:const DeniedAccess in S, messages:StringBuilder in M) -> void ∀[owner S, owner M] {
-    ptr found:const ReachedText in S = declared_in(reached.first, access)
-    case found of {
-        null -> { assert false };
-        ref provider:const ReachedText in S -> {
-            record_conflict(reached, provider, client, access)
-            val name <- access.declaration
-            messages.append("  ")
-            if (!matches(access.head, provider.revision.source, name.first, name.past)) {
-                append(messages, access.head)
-                messages.append("::")
-            }
-            val written <- try_append_utf8_span(messages, provider.revision.source, name.first, name.past)
-            assert written
-            messages.append(" defined at ")
-            write_location(messages, provider, name.first)
-            messages.append(".\n")
-        }
-    }
-}
-
-func link_declaration(reached:Reached in S, session:const ParseSession in P,
-    error:const Diagnostic in P, messages:StringBuilder in M)
-    -> void ∀[owner S, const owner P, owner M] {
-    ptr cursor:const DeniedAccess in S = null
-    case reached.first of {
-        null -> { assert false };
-        ref client:const ReachedText in S -> {
-            cursor = client.revision.denied
-            while (true) {
-                case cursor of {
-                    null -> { return };
-                    ref access:const DeniedAccess in S -> {
-                        if (reported(session, error, access)) {
-                            write_declaration(reached, client, access, messages)
-                            return
+# Match the selected issue while the parse run still owns its history.
+func link_declaration(reached:Reached in S, client:const ReachedText in S,
+    session:const ParseSession in P, error:const Diagnostic in P)
+    -> ptr const DeclarationNote in S ∀[owner S, const owner P] {
+    ptr cursor:const DeniedAccess in S = client.revision.denied
+    val searching <- true
+    while (searching) {
+        case cursor of {
+            null -> { searching <- false };
+            ref access:const DeniedAccess in S -> {
+                if (reported(session, error, access)) {
+                    case declared_in(reached.first, access) of {
+                        null -> { assert false };
+                        ref provider:const ReachedText in S -> {
+                            record_conflict(reached, provider, client, access)
+                            return make DeclarationNote in S { provider = provider; access = access }
                         }
-                        cursor = access.prior
                     }
                 }
+                cursor = access.prior
             }
         }
     }
+    return null in S
+}
+
+func keep_finding(reached:Reached in S, client:const ReachedText in S,
+    session:const ParseSession in P, error:const Diagnostic in P)
+    -> ref const ProjectFinding in S ∀[owner S, const owner P] {
+    const ref finding = make ProjectFinding in S {
+        client = client
+        issue = error.retain_diagnostic() where [S -> N]
+        note = link_declaration(reached, client, session, error)
+        next = null
+    }
+    case reached.last of {
+        null -> { reached.findings = finding };
+        ref prior:ProjectFinding in S -> { prior.next = finding }
+    }
+    reached.last = finding
+    return finding
+}
+
+func write_declaration(provider:const ReachedText in S, access:const DeniedAccess in S,
+    messages:StringBuilder in M) -> void ∀[const owner S, owner M] {
+    val name <- access.declaration
+    messages.append("  ")
+    if (!matches(access.head, provider.revision.source, name.first, name.past)) {
+        append(messages, access.head)
+        messages.append("::")
+    }
+    val written <- try_append_utf8_span(messages, provider.revision.source, name.first, name.past)
+    assert written
+    messages.append(" defined at ")
+    write_location(messages, provider, name.first)
+    messages.append(".\n")
+}
+
+func write_finding(messages:StringBuilder in M, finding:const ProjectFinding in S)
+    -> bool ∀[owner M, const owner S] {
+    append_filename(messages, finding.client.path, file_package(finding.client.role))
+    messages.append(":")
+    if (!render_diagnostic(messages, finding.issue, finding.client.revision.source, finding.client.revision.lines)) return false
+    case finding.note of {
+        null -> {};
+        ref note:const DeclarationNote in S -> { write_declaration(note.provider, note.access, messages) }
+    }
+    return true
 }
 
 # One visit per client in source order. A repeated site for this
@@ -382,6 +409,23 @@ func report_conflicts(ptr first:const DeclarationConflict in S, messages:StringB
             ref row:const DeclarationConflict in S -> {
                 report_definition(row, messages)
                 cursor = row.next
+            }
+        }
+    }
+}
+
+# Replay a completed read without asking the filesystem or changing its links.
+export func render_findings(messages:StringBuilder in M, doc:const Document in N)
+    -> void ∀[owner M, const owner N] {
+    val rendered <- false
+    ptr cursor:const ProjectFinding in N = doc.findings
+    while (true) {
+        case cursor of {
+            null -> { report_conflicts(doc.conflicts, messages); return };
+            ref finding:const ProjectFinding in N -> {
+                rendered <- write_finding(messages, finding)
+                assert rendered
+                cursor = finding.next
             }
         }
     }

@@ -33,7 +33,7 @@ I/O exception. Diagnostic delivery to a command's caller remains
 * The [file reader](Files.cod) acquires bytes via [os/file](../bundled/os/file/Input.cod). [SourcePosition](SourcePosition.cod) indexes the original bytes, including CRLF. Offsets are zero-based and ranges exclude their upper bound. [read_revision](Revision.cod) copies borrowed arrays for independent retention. The lower-level reader can borrow input separately from syntax storage.
 * Each [revision](Revision.cod) keeps the bytes, line starts, unit, error count, retained `cursor:ByteOffset` and completion flag in the caller's result owner. Give each request a fresh document. The caller can retain or release the entry independently of the parse session. A recovered revision can be complete and have errors. A terminal rejection can leave a partial unit with earlier closed items. Neither is a clean read.
 * [Revision](Revision.cod) calls [Discovery](Discovery.cod) as each file request commits during collection. Each module forms its own bindings in a separate region. The acquisition set keeps copied publication facts, including defining keys and selected contracts, and the file routes observed during collection. Failed sources contribute no usable bindings. A diamond reuses a completed record. The set retires before return. The [project document](Project.cod) retains one full revision per reached file. Follow a [file request](../workloads/projects/README.md#follow-a-file-request-after-the-read) to its provider’s `revision` to inspect its own grouped expressions, private declarations and any denials. A saved revision gives no permission to select a declaration or resume collection. [read_outline](Parser.cod) serves a separate request and supplies no publications.
-* [Project](Project.cod) visits each file's ordered bundle while its parse run is live. It appends reports to the caller's builder in dependency completion order. The builder has its own lifetime. The retained entry error count covers that entry alone. The structured child reports expire with the run. Tool retention and delivery through a command logger remain open.
+* [Project](Project.cod) visits each file's ordered bundle while its parse run is live. It appends reports to the caller's builder in dependency completion order. The builder has its own lifetime. The retained entry error count covers that entry alone. The read owns each [selected diagnostic](../workloads/projects/README.md#replay-a-completed-read) with its client text and optional declaration note. The completed document can render these and the declaration conflicts again. Tool presentation and delivery through a command logger remain open.
 * A command can start at `__main__.cod`. Discovery refuses that final path component in a dependency before opening either candidate. See CoD v0.8.8 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
 * An absent entry produces a missing-entry message, false and no revision. A logical path with two candidates fails locally before either competing body is needed. A confirmed hit that disappears supplies no target. An installed sibling requested through `./` stays in its package. [Leading parent segments](../workloads/projects/README.md) after `./` can reach the package root. Bare `../`, ascent above the root and embedded dot segments are refused. A relative request in the distribution cannot cross the builtin boundary. A checked I/O error propagates, including probe or finish failure. A caller must not treat a partially filled output or earlier messages as success. See [acquisition and cleanup](../workloads/files/README.md#delivery-and-cleanup).
 
@@ -1741,9 +1741,9 @@ messages. They give no bound for retaining every dependency's syntax.
 ### What an editor or command still needs
 
 * The editor can now follow the request after repair and inspect the
-  earlier provider's grouped syntax and denial sites. General structured
-  findings still expire with the individual parse runs. The project
-  caller keeps the rendered messages separately.
+  earlier provider's grouped syntax, denial sites and selected findings.
+  The project caller can discard its original message builder. The
+  reader does not publish a partial collection on a checked departure.
 * [List recovery](#where-collection-still-stops) has improved since the
   initial inventory. A damaged positional clause and a committed
   delivery have different evidence. At 3495a94 a missing `]`
@@ -1914,6 +1914,40 @@ same exclusions as above. Each sequence returned to zero. The growth
 buys access to 83 dependency trees per read. The earlier readers
 delivered less, so this comparison cannot establish performance against
 a hand-optimized implementation delivering the same result.
+
+### Keeping the selected issues after parsing
+
+Fix all **inputs** at [3ad08698](https://github.com/e-wrks/cod/tree/3ad086987aca649055bd35071601230611410b8d)
+and prepare its [edits](../workloads/projects/prepare.sh). Compare that
+reader with [093f6a54](https://github.com/e-wrks/cod/tree/093f6a54425471e04773812bd44f0dcf8829a8a6).
+Both append the same reports during the read. The second also leaves
+enough structured evidence to [render them again](../workloads/projects/README.md#replay-a-completed-read)
+after the builder and parse runs retire. These reads are independent,
+unlike the earlier three live results.
+
+| Input | Owner bits | Peak bytes before → after | Live bytes before → after | CPU ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| `compiler/__modu__.cod` | 32 | 14,842,197 → 14,842,205 | 14,240,504 → 14,240,512 | 997 → 1,026 |
+| Same | 64 | 22,594,053 → 22,594,749 | 21,992,360 → 21,993,056 | 1,027 → 1,028 |
+| `damaged-reader/compiler/Project.cod` | 32 | 14,567,383 → 14,572,887 | 14,239,216 → 14,244,888 | 959 → 1,021 |
+| Same | 64 | 22,319,285 → 22,326,909 | 21,991,784 → 21,999,408 | 972 → 1,004 |
+
+For each width also read the original and broken Math graphs, the two
+private clients together, the bracket edits and an absent entry. Across
+the 14 calls, the two output streams matched byte for byte (28,146
+bytes, 164 error headings plus the two missing-entry messages). On the
+32-bit broken graph retention added 392 live bytes. With two clients
+naming the private declaration it added 688.
+
+Linux x86-64, GCC 14.2 at `-O0`, matching seed `a8cb9331`. Count the
+requested bytes of generated frame and region backings at each resize
+and release, excluding allocator overhead, native buffers and stack
+locals. Peak includes rendering and sending the initial output. Live is
+after the sending helper returns with only the tree held. Each release
+returned the count to zero. CPU time is the median of three process
+clock samples through that first visit, starting at the first allocation.
+The timings include the measuring hooks and exclude replay. The earlier
+reader lacks that later operation.
 
 ### Released forms beyond the earlier survey
 

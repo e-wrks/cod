@@ -475,7 +475,10 @@ cap Grammar extends not {}
     /^export proc reject(/,/^}/s/Parsing::/Grammar::/
 ' compiler/TokenReader.cod > "$work/repaired-reader/compiler/TokenReader.cod"
 sed 's/@reject/@active/g' "$work/repaired-reader/compiler/TokenReader.cod" > "$work/damaged-reader/compiler/TokenReader.cod"
-sed 's/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/; s/val rendered <- false/val rendered <- ;/' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
+sed '/^proc analyze(/,/^}/ {
+    s/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/
+    s/val rendered <- false/val rendered <- ;/
+}' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
 cp workloads/projects/reader/TakeNode.cod "$work/original-reader/"
 
 mkdir -p "$work/terms-both" "$work/terms" "$work/terms-partial" "$work/terms-fixed"
@@ -846,6 +849,9 @@ sed '/^    view a:A/c\
     view a: := x()\
     view b: := ;\
     view c := x()' workloads/projects/types/Apply.cod > "$work/types/DamagedApply.cod"
+# At top level the brace cannot close a block. It stops collection at
+# the same byte as the two locally recovered delimiter omissions.
+printf 'g([x,}\n' > "$work/types/Tied.cod"
 cat > "$work/types/Brackets.cod" <<'END'
 using "cod/operators" (+)
 proc first() -> T { return source[at + ,g(i),token.first + ] }

@@ -9,10 +9,9 @@
 ### Dev
 
 - **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. A fixed CoD translator handled two compiler edits across 4,206 spans each. A [shared pcl edit](design/BooterAssessment.md#change-a-library-on-both-sides) blocked its rebuild. [Pinning older dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) worked for one upgrade.
-- **In progress** `prod-compiler` — Replay project findings after each parse run ends, preserving request and declaration sites.
+- **In progress** `prod-compiler` — Deliver the two retained project reports through one checked [stderr session](workloads/delivery/README.md).
+- **Delivered** `prod-compiler` — [Replay the project findings](workloads/projects/README.md#replay-a-completed-read) after a newer read retires. Both private clients still point to the original declaration.
 - **Delivered** `pcl` — The [failure client](workloads/failures/README.md) reads both ordered lists and their bytes after the original runs end.
-- **Delivered** `lean-seed` — A [loop-local binding](design/LeanSeed.md#keep-the-record-when-a-loop-binding-ends) builds each declaration link in the read owner. Both sites survive the iteration.
-- **Delivered** `prod-compiler` — After the second [diagnostic write](workloads/delivery/README.md) fails, the caller sees both findings and writes through its earlier session.
 
 ### Proof
 
@@ -40,7 +39,7 @@ remain open.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#reader-survey-for-cod-v0110) | In the CoD v0.11.0 survey all 225 project reads reached the end and 221 were clean, including all 54 compiler inputs. The [project reader](design/CompilerState.md#keep-full-syntax-for-each-project-read) keeps the grouped syntax of each reached revision through edits. | Keep reporting later errors when syntax is incomplete and make structured findings available after return. The [stable schema and local experiment](design/Packages.md#select-the-production-schema-beside-an-experiment) remain a design case for package selection. |
+| [Shared frontend](compiler/Inventory.md#reader-survey-for-cod-v0110) | In the CoD v0.11.0 survey all 225 project reads reached the end and 221 were clean, including all 54 compiler inputs. The [project reader](design/CompilerState.md#keep-full-syntax-for-each-project-read) keeps each reached revision’s grouped syntax and [selected findings](compiler/Inventory.md#keeping-the-selected-issues-after-parsing) after return. | Keep reporting later errors when syntax is incomplete. The [stable schema and local experiment](design/Packages.md#select-the-production-schema-beside-an-experiment) remain a design case for package selection. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | The [launch workload](workloads/launch/Read.cod) reads two billing projects using a host argument and returns a status through cleanup. The [diagnostic workload](workloads/delivery/README.md) returns 74 through cleanup on a failed write or final flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |

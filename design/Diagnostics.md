@@ -48,5 +48,15 @@ makes one checked file write per record. The preceding installation
 remains usable after the inner operation returns. The coordinated
 descriptor, signal and buffering limits belong to this private POSIX
 caller. It does not install a command logger or specify how an embedding
-host supplies a stream. Structured findings that must survive a whole
-project read need an owner that outlives each file’s parse run.
+host supplies a stream.
+
+For a [project read](../workloads/projects/README.md#replay-a-completed-read),
+the read owner outlives every parse run. While saving each issue,
+[Project](../compiler/Project.cod) can still match its identity against
+the selected registration in that session. An offset alone could match
+a different registration or a terminal error. Only a match attaches
+the declaration note and records the requesting site. The original
+render and any later render read those links without registering more
+requests. A checked failure opening a later file can leave a completed
+provider’s message in the original builder. It publishes no completed
+document for replay.
