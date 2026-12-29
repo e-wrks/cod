@@ -1607,7 +1607,6 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                 }
                 case arm.parentheses of { null -> { out.append(" ") }; _ -> {} }
                 show_arm_suffix(out, text, arm, true)
-                append_written(out, text, arm.arrow.first, arm.arrow.past)
                 out.append("\n")
                 case arm.body of {
                     null -> {

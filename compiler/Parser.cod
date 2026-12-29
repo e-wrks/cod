@@ -1500,7 +1500,8 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
     }
     # An operator already owns this position. Leave the separator or
     # close to its enclosing production, even when the operand is absent.
-    if ((chain.edge == (BeforeArrow:Edge) && spells(source, token, "->")) ||
+    if ((chain.edge == (BeforeArrow:Edge) &&
+        (spells(source, token, "->") || operand_boundary(host, source, token))) ||
         operand_boundary(chain.edge, source, token)) {
         const ref gap = missing_expression(MissingOperand:ExpressionKind, "operand", source, run, issue, token) where [N -> N]
         set_operand(chain, gap)
@@ -1599,8 +1600,8 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     return expression(draft, source, run, issue, token, edge, edge)
 }
 
-# Only ordinary call arguments and value brackets pass on the enclosing
-# expression position. The current item still owns its operands and labels.
+# A call argument, value bracket or guard can pass on the enclosing
+# position. The current item still owns its operands and labels.
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -2396,7 +2397,7 @@ func throwing_fallback(ptr guard:const CaseGuard in N, source:const SourceBytes 
     return spells(source, next, ";")
 }
 
-proc direct_arm(site:StatementSite, catch_all:bool, ptr guard:const CaseGuard in N, draft:Draft in N,
+proc direct_arm(site:StatementSite, arrow:ByteSpan, catch_all:bool, ptr guard:const CaseGuard in N, draft:Draft in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     if (catch_all && throwing_fallback(guard, source, token)) {
@@ -2404,10 +2405,12 @@ proc direct_arm(site:StatementSite, catch_all:bool, ptr guard:const CaseGuard in
         return leaf(ThrowingFallback:ExpressionKind, word.first, word.past) where [N -> N]
     }
     if (ends_statement(site, source, token)) {
-        if (site == (ArmTail:StatementSite)) {
-            return missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
-        }
-        return missing_expression(MissingArmBody:ExpressionKind, "case arm body", source, run, issue, token) where [N -> N]
+        val result <- site == (ArmTail:StatementSite)
+        val gap <- if (result) { MissingArmResult:ExpressionKind } else { MissingArmBody:ExpressionKind }
+        # A missing arrow already reports the whole deletion.
+        if (arrow.first == arrow.past) { return leaf(gap, arrow.first, arrow.first) where [N -> N] }
+        if (result) { return missing_expression(gap, "case result", source, run, issue, token) where [N -> N] }
+        return missing_expression(gap, "case arm body", source, run, issue, token) where [N -> N]
     }
     # Once an operator needs an operand, either arm can leave
     # the separator or closing brace to the surrounding case.
@@ -2481,38 +2484,38 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
         parentheses = span
     }
     ptr guard:const CaseGuard in N = null
-    if (spells(source, token, "|")) {
+    val guarded <- spells(source, token, "|")
+    if (guarded) {
         val bar <- take(source, run, token)
         ptr test:const Expression in N = null
-        if (!spells(source, token, "->")) {
-            test = expression(draft, source, run, issue, token, BeforeArrow:Edge)
+        if (!spells(source, token, "->") && !ends_statement(site, source, token)) {
+            test = expression(draft, source, run, issue, token, BeforeArrow:Edge, BracedItem:Edge)
         }
         guard = make CaseGuard in N { bar <- bar; test = test }
     }
-    val first <- token.first
-    val past <- token.past
-    expect("->", source, run, issue, token)
+    # A lone expression at a delimiter need not have been an arm.
+    # Require evidence from the pattern or its written guard bar.
+    val catch_all <- wildcard || (enclosed && head.first == head.past)
+    val destructured <- case fields of { null -> false; _ -> true }
+    view r := current_reader(source, run, issue, token)
+    val arrow <- if ((catch_all || receiving || destructured || guarded) && ends_statement(site, source, token)) {
+        r.missing_token("->")
+    } else { r.expect("->") }
     case fields of {
         null -> {};
-        ref received:Receipt in N -> {
-            received.marker.first <- first
-            received.marker.past <- past
-        }
+        ref received:Receipt in N -> { received.marker <- arrow }
     }
     ptr body:const Block in N = null
     ptr value:const Expression in N = null
     if (spells(source, token, "{")) {
         body = read_group(site, draft, source, run, issue, token)
-    } else {
-        val catch_all <- wildcard || (enclosed && head.first == head.past)
-        value = direct_arm(site, catch_all, guard, draft, source, run, issue, token)
-    }
+    } else { value = direct_arm(site, arrow, catch_all, guard, draft, source, run, issue, token) }
     ptr terminator:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
     const ref arm = make CaseArm in N {
         prefix = prefix; parentheses = parentheses
         raw = raw; head <- make ByteSpan { first <- head_start; past <- head.past }; integer = integer
         binding = binding; annotation = declared
-        arrow <- make ByteSpan { first <- first; past <- past }
+        arrow <- arrow
         receipt = fields; guard = guard; body = body; value = value
         terminator = terminator; next = null
     }

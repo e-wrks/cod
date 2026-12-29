@@ -372,6 +372,10 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
             out.append(" ")
         }
     }
+    if (arm.arrow.first == arm.arrow.past) {
+        assert byte_at(text, arm.arrow.first) == 59 || byte_at(text, arm.arrow.first) == 125
+        out.append("<arrow>")
+    } else { append_written(out, text, arm.arrow.first, arm.arrow.past) }
 }
 
 func type_items(out:StringBuilder in D, text:const String in S, first:const Argument in N,
@@ -1060,7 +1064,6 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                                 }
                             }
                             show_arm_suffix(out, text, arm, false)
-                            append_written(out, text, arm.arrow.first, arm.arrow.past)
                             case arm.value of {
                                 null -> {
                                     case arm.body of {

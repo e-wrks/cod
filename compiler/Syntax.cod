@@ -131,7 +131,8 @@ export data CaseArm {
     # written numeric type remain individually addressable.
     ptr raw:const ByteSpan, head:ByteSpan, ptr integer:const IntegerPattern,
     # With a binding, head spans the mode. A written colon keeps its
-    # annotation even when the target is missing.
+    # annotation even when the target is missing. A missing arrow
+    # is empty at the separator or close, as is any receipt marker.
     ptr binding:const ByteSpan, ptr annotation:const TypeAnnotation, arrow:ByteSpan, ptr receipt:const Receipt,
     # A direct ThrowingFallback spans throw. Its semicolon stays on
     # the arm and can also prefix the next head. A missing direct

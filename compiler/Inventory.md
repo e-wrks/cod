@@ -198,7 +198,8 @@ production owns both delimiters, its draft and any missing node.
   has neither marker nor label. Named return values and case guards
   share `BeforeArrow`. A complete positional clause stays on its call
   before the guard or delivery arrow. A prefix or infix missing its operand there
-  leaves the exact `->` for the enclosing rule.
+  leaves the exact `->` for the enclosing rule. A guard also supplies
+  the surrounding arm boundary when that arrow is gone.
   For call gaps, edit `call_argument`. It tries `forward_name` before reading an expression.
   `SuppliedItem`, `BracketArgument` and `ConstructorArgument` preserve
   the delivery arrow after an incomplete operand.
@@ -2048,10 +2049,12 @@ after `return`.
 A lone name or unsigned integer at a semicolon or closing brace
 can be a direct expression. A complete bare statement keeps its
 ordinary role. `throw;` in that position is distinct from the
-throwing fallback in an arm. A written receiver, guard or wildcard
-still supplies arm evidence. Missing arrows on such heads can stop
-the read. Signed and annotated integer expressions and general
-infix starts remain separate.
+throwing fallback in an arm. A receiver, field receipt, guard bar, wildcard or empty pattern
+instead supplies arm evidence. At a written separator or closing
+brace a missing arrow and body then share an empty span and one
+arrow finding. A guard operator can separately lack its operand
+at that same byte. Signed and annotated integer expressions and
+general infix starts remain separate.
 
 A local `val` or `ref` binding with its initializer marker takes the
 same path. A short receiving arm can share everything up to that
