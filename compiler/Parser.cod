@@ -19,7 +19,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call, ca
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, requires_input_list, named_continuation }
-using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
+using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, PrefixSite, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -415,8 +415,12 @@ func supplied_item(edge:Edge) -> bool {
     return call_input(edge) || edge == (ConstructorArgument:Edge)
 }
 
+func parenthesized(edge:Edge) -> bool {
+    return edge == (Parenthesized:Edge) || edge == (DeliveredGroup:Edge)
+}
+
 func round_item(edge:Edge) -> bool {
-    return supplied_item(edge) || edge == (CallItem:Edge) || edge == (Parenthesized:Edge)
+    return supplied_item(edge) || edge == (CallItem:Edge) || parenthesized(edge)
 }
 
 func bracket_item(edge:Edge) -> bool {
@@ -1325,9 +1329,10 @@ func retired_number(view r:Reader[I,P,L], number:const Expression in N, target:c
 # grouped value. Leave the enclosing delivery to its own list.
 proc group_value(edge:Edge, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    const ref inner = expression(draft, r.source, r.run, r.issue, r.token, Parenthesized:Edge)
-    if (inner.kind != (Name:ExpressionKind) || !r.at("->")) return inner
-    if (!supplied_item(edge) && !(edge == (BeforeArrow:Edge) && host == edge)) return inner
+    val delivered <- supplied_item(edge) || edge == (DeliveredGroup:Edge) || (edge == (BeforeArrow:Edge) && host == edge)
+    val site <- if (delivered) { DeliveredGroup:Edge } else { Parenthesized:Edge }
+    const ref inner = expression(draft, r.source, r.run, r.issue, r.token, site)
+    if (!delivered || inner.kind != (Name:ExpressionKind) || !r.at("->")) return inner
     const ref arrow = saved(r.take()) where [N -> N]
     val member <- if (r.at(")")) { r.missing("projected owner") } else { r.name() }
     return make Expression in N {
@@ -1510,6 +1515,10 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
     return atom
 }
 
+func operand_site(edge:Edge) -> PrefixSite {
+    return if (supplied_item(edge)) { SuppliedName:PrefixSite } else { Operand:PrefixSite }
+}
+
 # A destination or a qualified name may start the next statement.
 proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
@@ -1518,7 +1527,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
     while (kind != (Ungrouped:ExpressionKind)) {
         append_operator(chain, kind, token.first, token.past, null in N)
         advance(source, run, token)
-        kind <- prefix(source, token, supplied_item(chain.edge))
+        kind <- prefix(source, token, operand_site(chain.edge))
     }
     # An operator already owns this position. Leave the separator or
     # close to its enclosing production, even when the operand is absent.
@@ -1533,7 +1542,7 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
         ((chain.edge == (CallItem:Edge) || supplied_item(chain.edge)) &&
             (spells(source, token, ",") || spells(source, token, ")"))) ||
         (bracket_item(chain.edge) && (spells(source, token, ",") || spells(source, token, "]"))) ||
-        (chain.edge == (Parenthesized:Edge) && spells(source, token, ")")) ||
+        (parenthesized(chain.edge) && spells(source, token, ")")) ||
         ((supplied_item(chain.edge) || bracket_item(chain.edge)) && list_boundary(chain.edge, host, source, token))) {
         const ref gap = missing_node(MissingOperand:ExpressionKind, token.first) where [N -> N]
         set_operand(chain, gap)
@@ -1557,7 +1566,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         advance(source, run, token)
         ptr negation:const ByteSpan in N = null
         # A qualified name such as not::@reject still starts the operand.
-        if (identity && spells(source, token, "not") && prefix(source, token, false) == (Not:ExpressionKind)) {
+        if (identity && spells(source, token, "not") && prefix(source, token, Operand:PrefixSite) == (Not:ExpressionKind)) {
             negation = make ByteSpan in N { first <- token.first; past <- token.past }
             advance(source, run, token)
         }
@@ -1566,7 +1575,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         val spelling <- operator_span(source, run, issue, token)
         append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past, null in N)
     }
-    operand(prefix(source, token, supplied_item(chain.edge)), chain, host, pending, draft, source, run, issue, token)
+    operand(prefix(source, token, operand_site(chain.edge)), chain, host, pending, draft, source, run, issue, token)
 }
 
 func transfer_source(edge:Edge) -> bool {
@@ -1586,7 +1595,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
                 edge == (GroupValue:Edge) || edge == (TailValue:Edge) ||
                 edge == (CodeItem:Edge) || edge == (ModuleItem:Edge)
         }
-        return !spells(source, token, "->") && (edge == (Parenthesized:Edge) || !transfer_marker(source, token))
+        return !spells(source, token, "->") && (parenthesized(edge) || !transfer_marker(source, token))
     }
     if (token.kind == (Word:TokenKind)) {
         if (!spells(source, token, "and") && !spells(source, token, "or") && !spells(source, token, "is")) return false
@@ -1683,7 +1692,8 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     val first <- token.first
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
-    val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token, supplied_item(edge)) }
+    val position <- if (edge == (DeliveredGroup:Edge)) { GroupStart:PrefixSite } else { operand_site(edge) }
+    val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token, position) }
     if (start == (Ungrouped:ExpressionKind)) {
         const ref atom = primary(edge, host, pending, draft, source, run, issue, token)
         if (!continues(source, token, edge)) return atom

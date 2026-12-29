@@ -119,6 +119,8 @@ rename_peer() {
 }
 rename_peer and > "$work/types/WordPeer.cod"
 rename_peer not > "$work/types/NotPeer.cod"
+sed '2s/(cb -> state)/((not -> state))/; s/(callback -> O)/((callback -> O))/' \
+    "$work/types/Projection.cod" > "$work/types/GroupedOwner.cod"
 {
     sed '2s/-> state/-> /' "$work/types/Projection.cod"
     echo 'val later <- ;'

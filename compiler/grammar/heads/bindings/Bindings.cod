@@ -325,7 +325,9 @@ func name_suffix(source:const SourceBytes in I, next:const Lexeme in L)
         spells(source, next, "::") || spells(source, next, ":") || transfer_marker(source, next)
 }
 
-func prefix(source:const SourceBytes in I, token:const Lexeme in L, argument:bool)
+enum PrefixSite:UInt8 { Operand, SuppliedName, GroupStart }
+
+func prefix(source:const SourceBytes in I, token:const Lexeme in L, site:PrefixSite)
     -> ExpressionKind ∀[const owner I, const owner L] {
     if (token.kind == (Symbolic:TokenKind)) {
         if (spells(source, token, "-")) return Negative:ExpressionKind
@@ -337,9 +339,10 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L, argument:boo
     if (spells(source, token, "not")) {
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
-        # A supplied name can end at its argument separator or label.
-        # The second word of is not belongs to the operator probe.
-        if (argument && (spells(source, next, ",") || spells(source, next, ")") || spells(source, next, "->"))) {
+        # A label or projection arrow can follow a name. Only the
+        # argument itself can supply a bare name before a comma or close.
+        if (site != (Operand:PrefixSite) && spells(source, next, "->")) return Ungrouped:ExpressionKind
+        if (site == (SuppliedName:PrefixSite) && (spells(source, next, ",") || spells(source, next, ")"))) {
             return Ungrouped:ExpressionKind
         }
         if (!name_suffix(source, next)) return Not:ExpressionKind
