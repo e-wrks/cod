@@ -5,7 +5,7 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind }
-using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, transfer_marker, place_mode, named_head, target_follows, reference_target_follows, followed_by_name, following_symbol, behavior_head }
+using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, unit_before_transfer, NameForm, name_form, transfer_marker, place_mode, named_head, target_follows, reference_target_follows, followed_by_name, following_symbol, behavior_head }
 using "./../callables" method_arrow
 using "cod/operators" (==)
 
@@ -49,7 +49,9 @@ func binding_follows(kind:StatementKind, source:const SourceBytes in I, next:Lex
         }
         if (identifier(source, next)) {
             scan(source, next.past, source.size, next)
-            if (!bits && !past_target_arguments(FlatTypes:NameRun, source, next)) return false
+            if (bits && spells(source, next, "(")) return unit_before_transfer(source, next)
+            val form <- if (bits) { NestedTypes:NameRun } else { FlatTypes:NameRun }
+            if (!past_target_arguments(form, source, next)) return false
             if (!bits && spells(source, next, "in")) {
                 scan(source, next.past, source.size, next)
                 if (!identifier(source, next)) {

@@ -5864,6 +5864,30 @@ resolve `One` at 4:13 in `type Copy = One`. This probes lost
 syntax. It establishes no permission to use a product as the
 representation of a quantity.
 
+## Does make start the returned value?
+
+The [Applications.cod fixture](prepare.sh) and [saved routine check](Read.cod)
+compare two returns. In `return make Rows[UInt32(Row)]()` the unit
+belongs to the application in the positional construction. The
+statement list ends there. With a semicolon after `make`, the return
+contains only a name and the next statement calls the indexed value.
+Inside `pass(make Rows[Cell[UInt32(Row)]]())` there is no slot for
+a second statement. With `val x <- make table[UInt32(Row)] <- x`
+the transfer requires an indexed destination after the initializer.
+
+The typed locals include the function input of
+[byte_run_end](../../bundled/pcl/ByteInput.cod) and an exact unit
+on a representation spelled `func`. A result arrow follows the first
+parenthesized list, while the initializer follows the second.
+[Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names)
+allow this spelling. Reading it makes no claim about its numeric domain.
+
+In [BetweenArms.cod](prepare.sh), the initializer arrow identifies
+a misplaced binding. The reader reports it at 1:34, retains the
+following arm and also reports the missing initializer at 2:30.
+The matching short receiver in Applications.cod takes the arm arrow
+under [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+
 ## Where does the element type end?
 
 [QuantityBases.cod](prepare.sh) puts a possible statement

@@ -84,6 +84,26 @@ func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> boo
 
 enum NameRun:UInt8 { BareNames, ClauseNames, FlatTypes, NestedTypes, CatchTypes }
 
+# Only on a type path. Probe one exact suffix using the caller's
+# scratch token, leaving the follower to decide the enclosing role.
+func past_unit(source:const SourceBytes in I, start:ByteOffset, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, start, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return true
+}
+
+# In a val annotation func(m) can be an exact quantity. A function
+# type still needs its result arrow before the initializer.
+func unit_before_transfer(source:const SourceBytes in I, opening:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    return past_unit(source, opening.past, next) && spells(source, next, "<-")
+}
+
 # Look to the first distinction in a run of comma-separated names.
 # On true, after is the token following the last item. A call clause
 # or type list may have its closing bracket immediately after a final comma.
@@ -109,11 +129,15 @@ func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, wor
                 (element_mode(source, word) || (nested && spells(source, word, "ptr")))) {
                 scan(source, after.past, source.size, after)
             }
-            if (nested && spells(source, after, "[")) {
-                if (!name_run(form, source, after.past, word, after)) return false
-                if (handler && spells(source, after, ")")) return true
-                if (!spells(source, after, "]")) return false
-                scan(source, after.past, source.size, after)
+            if (modes && spells(source, after, "(")) {
+                if (!past_unit(source, after.past, after)) return false
+            } else {
+                if (nested && spells(source, after, "[")) {
+                    if (!name_run(form, source, after.past, word, after)) return false
+                    if (handler && spells(source, after, ")")) return true
+                    if (!spells(source, after, "]")) return false
+                    scan(source, after.past, source.size, after)
+                }
             }
             if (!spells(source, after, ",")) return true
             scan(source, after.past, source.size, word)

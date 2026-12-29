@@ -452,6 +452,26 @@ func axis()->T { return case s of {
     _ -> other
 } }
 END
+cat > "$work/writers/Applications.cod" <<'END'
+func typed()->T {
+    val x:Rows[UInt32] <- rows
+    const val y:Rows[Cell[UInt32(Row)]] <- pass(make Rows[Cell[UInt32(Row)]]())
+    return y
+}
+func pick(following:func(UInt8)->bool)->T {
+    val accepts:func(UInt8)->bool <- following
+    const val amount:func(m) <- n
+    return accepts(b)
+}
+func direct()->T { return make Rows[UInt32(Row)]() }
+func split()->T { return make; Rows[UInt32(Row)]() }
+func indexed()->T { val x <- make table[UInt32(Row)] <- x return x }
+func arm()->T { return case s of { val x:Rows[UInt32(Row)] -> x; _ -> y } }
+END
+cat > "$work/writers/BetweenArms.cod" <<'END'
+func f()->T { return case s of { val x:Rows[UInt32(Row)] <- m; _ -> z } }
+func later()->T { val bad <- ; return 1 }
+END
 cat > "$work/writers/ProductAlias.cod" <<'END'
 data Rep { bits:UInt32 }
 data Box[T] { val x:T }
