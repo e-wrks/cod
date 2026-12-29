@@ -15,6 +15,9 @@ runs in a [linked probe](line/README.md) with supplied inputs. A complete B₀ r
 
 From the root, run the five production methods with
 `python3 workloads/booter/line/check.py .lake/build/bin/cod-lean`.
+For the next three methods, the [position renderer](decimal/README.md)
+accepts a supplied point and live builder. Run it independently with
+`python3 workloads/booter/decimal/check.py .lake/build/bin/cod-lean`.
 Set `LLVM_CONFIG` to the matching LLVM development installation's
 `llvm-config` executable. The [isolated replay](line/README.md#run-the-component)
 shows when the input fixture becomes available.

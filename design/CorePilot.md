@@ -140,6 +140,23 @@ writes. Using column 3 instead reaches an indexed failure at count 3.
 Dev checks the hand wiring by executing its emitted program. [The two observations](#one-mistake-in-two-independent-graphs)
 share a source question and establish separate results.
 
+### Derive the next rendering call
+
+The [position renderer](../workloads/booter/decimal/README.md) takes the
+point written above. Its separate linked probe still supplies the point.
+The graph selects both fields, recurses on the quotient and passes
+counted String loans through the selected append method. The private
+storage operation can replace backing while the graph keeps the same
+builder owner and offset. At a capacity refusal the caller observes
+all completed appends. The [independent Lean check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#what-survives-a-refused-digit)
+uses whole-append outcomes and makes no claim about backing movement.
+
+The next caller is [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L222).
+A failed lookup can leave the point written without appending a position.
+A refused header must skip the excerpt index. A later failure at that
+index must preserve the header. Reaching the four prepared arguments
+still leaves visible-byte rendering and the rest of the report to do.
+
 ## Keep construction boring
 
 The agent writing the booter's construction program in `.cod` does the
