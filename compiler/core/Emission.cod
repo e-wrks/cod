@@ -20,6 +20,9 @@ symbol @module:own handle NativeModule;
 proc "C" ir_span(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_bytes(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_word(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_byte(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_byte_constant(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_widen_byte(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_flag(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_product_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_pair_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
@@ -64,8 +67,11 @@ proc "C" ir_bit(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void th
 proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_pair_slot(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_readonly(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
-proc "C" ir_external(handle m:NativeModule in S, fn:UInt64) -> void throws IOException ∀[const owner S];
-proc "C" ir_unreachable(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_stop(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_validate(handle m:NativeModule in S, dst:UInt64, source:UInt64, first:UInt64, past:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_append_span(handle m:NativeModule in S, dst:UInt64, builder:UInt64,
+    source:UInt64, first:UInt64, past:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_load(handle m:NativeModule in S, dst:UInt64, slot:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_store(handle m:NativeModule in S, slot:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_pointer(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
@@ -135,6 +141,9 @@ func check_index(op:const Instruction in G, result:Shape) -> void ∀[const owne
                         assert at.source.shape == (Unsigned:Shape)
                         assert result == (Offset:Shape)
                         return
+                    }
+                    if (op.opcode == (CheckedByte:Opcode)) {
+                        assert base.source.shape == (SourceLoan:Shape)
                     }
                     assert result == (Byte:Shape)
                     case base.source.shape of {
@@ -257,8 +266,14 @@ proc constant(program:const Program in G, output:const Value in G, id:ValueNumbe
                     found <- true
                     case literal.text of {
                         null -> {
-                            assert output.shape == (Unsigned:Shape)
-                            ir_constant(@module, id:UInt64, literal.bits)
+                            if (output.shape == (Byte:Shape)) {
+                                assert literal.bits <= 255:UInt64
+                                ir_byte_constant(@module, id:UInt64, literal.bits)
+                            } else {
+                                assert output.shape == (Unsigned:Shape) || output.shape == (Length:Shape) ||
+                                    output.shape == (Offset:Shape)
+                                ir_constant(@module, id:UInt64, literal.bits)
+                            }
                         }
                         ref bytes:const Bytes in G -> {{
                             assert output.shape == (StringLoan:Shape)
@@ -306,6 +321,31 @@ func required(p:const Places in G, ptr operands:const Operand in G, position:Inp
     return 0:ValueNumber
 }
 
+# A malformed span gives false without a write. A valid span reaches
+# the same live storage once. Failure there never returns false.
+proc span(p:Places in G, op:const Instruction in G, id:ValueNumber) -> void throws IOException ∀[owner G] {
+    val builder <- required(p, op.inputs, 0:InputIndex, BuilderLoan:Shape, false)
+    val source <- required(p, op.inputs, 1:InputIndex, SourceLoan:Shape, false)
+    val first <- required(p, op.inputs, 2:InputIndex, Offset:Shape, false)
+    val past <- required(p, op.inputs, 3:InputIndex, Offset:Shape, true)
+    ir_validate(@module, id:UInt64, source:UInt64, first:UInt64, past:UInt64)
+    val valid <- reserve_block(p)
+    val failed <- reserve_block(p)
+    val ready <- reserve_block(p)
+    ir_fragment(@module, valid:UInt64)
+    ir_fragment(@module, failed:UInt64)
+    ir_fragment(@module, ready:UInt64)
+    ir_branch(@module, id:UInt64, valid:UInt64, ready:UInt64)
+    ir_position(@module, valid:UInt64)
+    const ref numbers = p.numbers
+    val stored <- numbers()
+    ir_append_span(@module, stored:UInt64, builder:UInt64, source:UInt64, first:UInt64, past:UInt64)
+    ir_branch(@module, stored:UInt64, ready:UInt64, failed:UInt64)
+    ir_position(@module, failed:UInt64)
+    ir_storage_failed(@module)
+    ir_position(@module, ready:UInt64)
+}
+
 proc instruction(p:Places in G, program:const Program in G, op:const Instruction in G)
     -> void throws IOException ∀[owner G] {
     case op.output of {
@@ -338,11 +378,11 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                 ir_slice(@module, copy:UInt64, text:UInt64, first:UInt64, past:UInt64)
                 return
             }
-            if (op.opcode == (Element:Opcode) || op.opcode == (OffsetAt:Opcode)) {
+            if (op.opcode == (Element:Opcode) || op.opcode == (OffsetAt:Opcode) || op.opcode == (CheckedByte:Opcode)) {
                 check_index(op, output.shape)
                 val loan <- input_number(p, op, 0:InputIndex)
                 val index <- input_number(p, op, 1:InputIndex)
-                if (op.opcode == (OffsetAt:Opcode)) { bounds(p, loan, index) }
+                if (op.opcode != (Element:Opcode)) { bounds(p, loan, index) }
                 const ref numbers = p.numbers
                 val address <- numbers()
                 ir_extract(@module, address:UInt64, loan:UInt64, 0)
@@ -366,6 +406,15 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                 }
                 Project -> { projection(p, program, op, id) }
                 Constant -> { constant(program, output, id) }
+                WidenByte -> {
+                    assert output.shape == (Unsigned:Shape)
+                    val byte <- required(p, op.inputs, 0:InputIndex, Byte:Shape, true)
+                    ir_widen_byte(@module, id:UInt64, byte:UInt64)
+                }
+                TryAppendSpan -> {
+                    assert output.shape == (Truth:Shape)
+                    span(p, op, id)
+                }
                 AppendUtf8 -> {
                     assert output.shape == (Truth:Shape)
                     val builder <- required(p, op.inputs, 0:InputIndex, BuilderLoan:Shape, false)
@@ -490,6 +539,7 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     NestedView -> { ir_nested(@module) }
                     LoanPair -> { ir_views(@module) }
                     Unsigned -> { ir_word(@module) }
+                    Byte -> { ir_byte(@module) }
                     SpanBits -> { ir_span(@module) }
                     Offset -> { ir_word(@module) }
                     Arity -> { ir_word(@module) }
@@ -589,8 +639,8 @@ proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
                 ir_storage_failed(@module)
                 return
             }
-            if (exit.transfer == (Unreachable:Transfer)) {
-                ir_unreachable(@module)
+            if (exit.transfer == (Stop:Transfer)) {
+                ir_stop(@module)
                 return
             }
             if (exit.transfer == (Return:Transfer)) {
@@ -635,15 +685,6 @@ proc instructions(p:Places in G, program:const Program in G, block:const Block i
 
 proc lower(p:Places in G, program:const Program in G, method:const Method in G)
     -> void throws IOException ∀[owner G] {
-    if (method.entry.exit.transfer == (External:Transfer)) {
-        case method.entry.first of { null -> {}; _ -> { assert false } }
-        case method.entry.next of { null -> {}; _ -> { assert false } }
-        case method.entry.exit.value of { null -> {}; _ -> { assert false } }
-        case method.entry.exit.destination of { null -> {}; _ -> { assert false } }
-        case method.entry.exit.other of { null -> {}; _ -> { assert false } }
-        ir_external(@module, function_number(p, method):UInt64)
-        return
-    }
     parameters(p, method)
     allocate_blocks(p, method)
     ptr cursor:const Block in G = method.entry

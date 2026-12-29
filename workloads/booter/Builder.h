@@ -21,12 +21,9 @@ static Builder resolve(const Owner *owner, uint64_t slot) {
     return b;
 }
 
-uint64_t append_utf8(Owner *owner, uint64_t slot, const unsigned char *image, uint64_t offset) {
-    if (owner != &caller || slot != owner->slot || !slot || offset != 8) abort();
+static uint64_t append_bytes(Owner *owner, uint64_t slot, const unsigned char *bytes, uint64_t length) {
+    if (owner != &caller || slot != owner->slot || !slot) abort();
     ++owner->calls;
-    uint64_t length;
-    memcpy(&length, image + offset, sizeof length);
-    const unsigned char *bytes = image + offset + sizeof length;
     Builder b = resolve(owner, slot);
     if (length > owner->ceiling - b.size) {
         fprintf(stderr, "refused byte %u\n", (unsigned)bytes[0]);
@@ -49,6 +46,13 @@ uint64_t append_utf8(Owner *owner, uint64_t slot, const unsigned char *image, ui
     b.size = need;
     memcpy(owner->base + slot, &b, sizeof b);
     return 1;
+}
+
+uint64_t append_utf8(Owner *owner, uint64_t slot, const unsigned char *image, uint64_t offset) {
+    if (offset != 8) abort();
+    uint64_t length;
+    memcpy(&length, image + offset, sizeof length);
+    return append_bytes(owner, slot, image + offset + sizeof length, length);
 }
 
 static int finish(int status) {

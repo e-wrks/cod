@@ -17,10 +17,10 @@ void snapshot(bool found, const Point *position, const uint64_t *past) {
             (unsigned)found, position->line, position->column, *past);
 }
 
-_Noreturn void excerpt(Owner *out, uint64_t slot, const unsigned char *text, uint64_t count,
-                       uint64_t first, uint64_t past) {
-    if (out != &caller || slot != caller.slot || text != source || count != size) abort();
-    fprintf(stderr, "excerpt %" PRIu64 " %" PRIu64 "\n", first, past);
+#include "Span.h"
+
+_Noreturn void stop_at_cut(void) {
+    fputs("boundary\n", stderr);
     exit(finish(0));
 }
 
