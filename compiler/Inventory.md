@@ -233,7 +233,8 @@ production owns both delimiters, its draft and any missing node.
   admit a positional clause on their call. Ordinary call arguments
   and value brackets carry the enclosing expression's `host` through
   [nested lists](../examples/projects/README.md#keep-a-transfer-after-a-missing-source).
-  `list_boundary` uses it at a semicolon. At a shared destination or
+  `list_boundary` uses it at a semicolon or a quoted block close.
+  At a shared destination or
   standalone `behave`, `positional_clause` uses it for the
   [statement terminator](../examples/projects/README.md#keep-each-clause-on-its-call).
   The immediate edge still determines the nearer closer. After a prefix or infix the operand reader uses
@@ -2197,14 +2198,17 @@ The reader admits the juxtaposition `'unless (opt "name") {'` statements
 `'}` require adjacent tokens. An apostrophe outside this syntax keeps
 the unexpected-token diagnostic. A missing initializer, assignment,
 transfer or installation payload can recover at `'}`, as can a missing
-operator operand in a direct statement payload. An ordinary nested
-group keeps its own closing brace. A bare `}` or the opening quote of
+operator operand in a direct statement payload. Nested calls and
+indexes with a written element can leave the close to the block.
+A call can also stop there immediately after `(`. A bare `[` still
+requires a first element, though a written `[]` can be empty.
+An ordinary nested group keeps its own closing brace. A bare `}` or the opening quote of
 a following guard cannot end the code block.
 
 This is syntax only. All written blocks still participate in grouping
 and visibility checks. Effective options, excluding ordinary demands from
 an omitted block and general type-level application remain open. See
-CoD v0.8.8 [Compile-time selection of ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#compile-time-selection-of-ordinary-statements).
+CoD v0.11.0 [Compile-time selection of ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#compile-time-selection-of-ordinary-statements).
 
 The reader preserves a completed
 selector or alias named `throw` before an ordinary call or a semicolon.

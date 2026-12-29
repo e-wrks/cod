@@ -2046,13 +2046,14 @@ func method_inputs(out:StringBuilder in D, text:const String in S, method:const 
     append_written(out, text, method.inputs.past - 1:ByteLength, method.inputs.past)
 }
 
-# A final nested call can end exactly at an inserted close.
+# The last ) in init a(f(); belongs to f. A written outer close must
+# extend the list beyond the last argument.
 func constructor_close(out:StringBuilder in D, text:const String in S, past:ByteOffset, end:ByteOffset)
     -> void ∀[owner D, const owner S] {
     if (past < end && byte_at(text, end - 1:ByteLength) == 41) { out.append(")") }
     else {
         val boundary <- byte_at(text, end)
-        assert boundary == 59 || boundary == 125 || boundary == 39
+        assert boundary == 59 || boundary == 125 || (boundary == 39 && byte_at(text, end + 1:ByteLength) == 125)
         out.append("<missing )>")
     }
 }

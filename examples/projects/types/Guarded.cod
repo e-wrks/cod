@@ -13,3 +13,9 @@ proc later() -> T {
     val y <- ;
     return 42
 }
+proc retry() -> T {
+    'unless (opt "inner") {' init a(f( '}'
+    'unless (opt "inner") {' x <- cache[i '}'
+    val later <- ;
+    return 42
+}
