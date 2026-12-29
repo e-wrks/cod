@@ -106,6 +106,10 @@ sed '
 
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+{
+    sed 's/init a(1:UInt64, b)/init a(1:UInt64,, b)/' "$work/types/Peer.cod"
+    echo 'val later <- ;'
+} > "$work/types/MissingPeerInput.cod"
 sed 's/ref node:Node in arena;/ref node:Node in arena = ;/' "$work/types/CreateNode.cod" > "$work/types/UnfinishedNode.cod"
 sed '/^ref node:Node in arena;$/ {
     N

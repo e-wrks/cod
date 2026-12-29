@@ -3057,6 +3057,21 @@ export proc missing_signature_parts() -> void {
     compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
 }
 
+proc tie_nodes() -> void {
+    own region ready:SyntaxTree <- new_tree(32)
+    own region damaged:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Peer.cod", "bundled", true, "", ready.root)
+        observe("types", "MissingPeerInput.cod", "bundled", false,
+            "MissingPeerInput.cod:13:21: error\n      init a(1:UInt64,, b);\n  unexpected \",\"\n  expected label \"expression\"\nMissingPeerInput.cod:16:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
+    } catch (failure:const IOException) { assert false }
+    results(ready.root, "func Link k:UInt64 not init ref peer:Node in O owner O\n{\nassert (k!=0:UInt64)\nkey<-k\nnext=peer\n}\n")
+    executable_prefix(ready.root,
+        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,b);\ninit b(2:UInt64,a)\n}\n", 0, true)
+    executable_prefix(damaged.root,
+        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,?,b);\ninit b(2:UInt64,a)\n}\nval later ?\n", 2, true)
+}
+
 proc create_node() -> void {
     own region slot:SyntaxTree <- new_tree(32)
     own region adjacent:SyntaxTree <- new_tree(32)
@@ -3143,6 +3158,7 @@ proc operator_calls() -> void {
     point_transfer()
     point_argument()
     point_choices()
+    tie_nodes()
     create_node()
     missing_slots()
     own region transfer:SyntaxTree <- new_tree(32)

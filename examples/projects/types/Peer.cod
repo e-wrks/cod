@@ -5,3 +5,11 @@ func Link(k:UInt64, not init ref peer:Node in O) ∀[owner O] {
     key <- k;
     next = peer
 }
+
+# graph is a live writable region, inferred as the target owner of a and b.
+ref a:Node, b:Node, {
+    a = make Link in graph;
+    b = make Link in graph;
+    init a(1:UInt64, b);
+    init b(2:UInt64, a)
+}

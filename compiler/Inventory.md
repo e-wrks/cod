@@ -2166,6 +2166,13 @@ The [identity-only peer](../examples/projects/types/Peer.cod) retains
 the preceding `not` in `not init ref peer:Node in O`. Its `ref`
 is the written mode and the caller-slot marker is absent. Reading
 the signature does not check initialization duties or payload access.
+The [two-node construction](../examples/projects/README.md#reserve-the-slots-of-a-reference-group)
+retains both `init a(...)` and `init b(...)` as in-place constructions
+with simple named destinations. They share constructor inputs with
+`effect init`. An inserted comma retains both calls. A missing close
+can still stop either list. A destination named `and`, `or` or `is`
+still takes the infix path even with empty or multiple arguments.
+A bare argument named `not` in `f(not)` gets a prefix operand finding.
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
 selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)

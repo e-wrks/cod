@@ -3906,8 +3906,27 @@ the name is `var`. Compare `init ref var n:Node in O`, which names a
 caller slot. The peer supplies an established identity. Its formal
 confers neither permission to read the payload nor a duty to initialize
 it. The observer checks the written contract and the edge assignment.
-Checking access and reading the separate `init a(...)` statements
-remain open.
+The same file now includes both reservations and the two in-place
+constructions. The [observer](Results.cod) reads the destination `a`
+in `init a(1:UInt64, b)` and `b` in `init b(2:UInt64, a)`. Inserting
+a comma between the first two arguments gives a missing input at
+13:21 in [MissingPeerInput.cod](prepare.sh). Both calls and an
+independent missing initializer at 16:14 remain in the returned tree.
+
+Use `Statement.kind` to interpret the `init` marker and argument sites.
+`InPlaceConstruction` names a reserved destination in `binding`.
+`DirectInstallation` selects a symbol as in `effect init @pair(3, 7)`
+and also allows a block. Only the former starts at the marker itself.
+`init(a, b)` is an ordinary call. Reading these sites establishes no
+authority to install a symbol, matching constructor or payload readiness.
+
+At a selection boundary `log as init a(x)` still selects the alias
+before a call of `a`. A terminator after the alias allows a subsequent
+`init a(x)` statement. In expression position the reader keeps
+`init and(b)` as an infix expression. It currently also takes this
+path for `init and()` and `init and(1:UInt64, b)`, losing the following
+statement. The latter forms need separate handling. A missing closing
+parenthesis before a semicolon also stops either construction list.
 
 [Preparation](prepare.sh) also removes the first target and the
 second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps
