@@ -1,6 +1,6 @@
 # Token bytes in a diagnostic
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields)
 
 [Report.cod](Report.cod) counts the bytes of token spellings in a
 [diagnostic](../../bundled/pcl/DiagnosticStorage.cod). It copies the

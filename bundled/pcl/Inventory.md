@@ -1,6 +1,6 @@
 # What the Lean seed builds for pcl
 
-[Client observations](README.md) · [Run every example](../../README.md#run-the-first-caller) · [CoD v0.8.8 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
+[Client observations](README.md) · [Run every example](../../examples/README.md#run-the-first-caller) · [CoD v0.8.8 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
 
 [Unicode data](README.md#unicode-data) supplies the predicates.
 The [operator client](../../examples/context/Grammar.cod) checks both
@@ -181,7 +181,7 @@ C and checks each listed top-level client twice, plus the nested
 [argument-order caller](../../examples/predicates/order/__main__.cod),
 source edits and failures. On Linux the three
 programs above required only libc. The quota reader printed `5 4 4 2 0`.
-The [root instructions](../../README.md#run-the-first-caller) list the
+The [example instructions](../../examples/README.md#run-the-first-caller) list the
 other expected outputs.
 
 Before the shared token failure helper, a disposable build associated each selected link

@@ -1,6 +1,6 @@
 # Deliver typed leaves to a tree
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
 
 [Leaves.cod](Leaves.cod) parses [`界 = 42` followed by LF](__main__.cod).
 The name occupies bytes [0, 3) and the decimal [6, 8). Only after

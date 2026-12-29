@@ -1,6 +1,6 @@
 # Render an indexed revision
 
-[Build and run](../../README.md#run-the-first-caller) · [Caller](Report.cod) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Build and run](../README.md#run-the-first-caller) · [Caller](Report.cod) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
 
 The caller selects the same free [renderer](../../bundled/pcl/Diagnostics.cod)
 through `pcl` and its direct child. It copies and indexes a single revision

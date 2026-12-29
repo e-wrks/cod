@@ -1,6 +1,6 @@
 # Retain a retry hint through failed recovery
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
 
 The [roadmap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
 asks which expectation survives after both a choice and its recovery fail.

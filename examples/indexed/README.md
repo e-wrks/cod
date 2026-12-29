@@ -1,6 +1,6 @@
 # Locate a diagnostic span in a source revision
 
-[Build and run](../../README.md#run-the-first-caller) · [CoD source](../../compiler/SourcePosition.cod) · [Caller](__main__.cod)
+[Build and run](../README.md#run-the-first-caller) · [CoD source](../../compiler/SourcePosition.cod) · [Caller](__main__.cod)
 
 A diagnostic selects a half-open span `[first, past)` in the bytes it received.
 The caller needs both endpoint positions, including a possible end of file.

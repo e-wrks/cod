@@ -1,6 +1,6 @@
 # Write a byte count
 
-[Build and run](../../README.md#run-the-first-caller) · [Client](Limit.cod) · [CoD v0.8.5 building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering)
+[Build and run](../README.md#run-the-first-caller) · [Client](Limit.cod) · [CoD v0.8.5 building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering)
 
 The [bounded reader](../../bundled/pcl/ByteStream.cod) needs
 `maximum.emitStr()` when a byte count exceeds its limit. This client

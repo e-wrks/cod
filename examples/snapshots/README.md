@@ -1,6 +1,6 @@
 # Reusing a working diagnostic
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 diagnostic operations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 diagnostic operations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
 
 [Save.cod](Save.cod) calls [Diagnostic.snapshot_failure](../../bundled/pcl/DiagnosticStorage.cod)
 before reusing the working header. The method reserves a separate header

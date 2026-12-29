@@ -1,6 +1,6 @@
 # Probe an operator declaration
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state)
 
 [Probe.cod](Probe.cod) starts at byte 4 after `界 `. The operator `⊕`
 occupies three bytes. The probe advances the visible grammar mark from

@@ -1,6 +1,6 @@
 # Restoring the grammar at an unchanged cursor
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state)
 
 [Checkpoint.cod](Checkpoint.cod) probes an operator followed immediately by
 a name. The grammar uses the number of visible rows as its mark. In

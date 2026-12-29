@@ -1,6 +1,6 @@
 # Build a group around a completed leaf
 
-[Build and run](../../README.md#run-the-first-caller) · [Typed leaves](../slots/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
+[Build and run](../README.md#run-the-first-caller) · [Typed leaves](../slots/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Group.cod](Group.cod) reads [`( 界 )` followed by two spaces and LF](__main__.cod).
 The identifier occupies [2, 5). The group includes both parentheses

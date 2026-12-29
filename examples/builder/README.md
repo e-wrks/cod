@@ -1,6 +1,6 @@
 # Freeze a message before reuse
 
-[Build and run](../../README.md#run-the-first-caller) · [Caller](Message.cod) · [Writer](../../bundled/string/Builder.cod)
+[Build and run](../README.md#run-the-first-caller) · [Caller](Message.cod) · [Writer](../../bundled/string/Builder.cod)
 
 The caller builds a message in each of two parse runs, with 32-bit and
 64-bit links. It first freezes an empty builder. The next piece contains
