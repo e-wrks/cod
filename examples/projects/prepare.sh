@@ -564,6 +564,20 @@ proc consume() -> void {
     val later <- ;
 }
 END
+cat > "$work/types/Catch.cod" <<'END'
+proc recover_batch(id:UInt64) {
+    try { submit(id) }
+    catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
+}
+END
+cat > "$work/types/CatchGap.cod" <<'END'
+proc recover_batch(id:UInt64) {
+    try { submit(id) }
+    catch (exception: # 界
+        ) { report(exception) }
+    val later <- ;
+}
+END
 cat > "$work/types/Wrapper.cod" <<'END'
 using "std:exceptions" NullPointerException;
 

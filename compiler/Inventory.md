@@ -513,14 +513,15 @@ products participate in the receiver check.
 For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
 the same site decision selects both the probe and the committed
-application reader. Formals, case arms, both receiver sites,
+application reader. Formals, [typed catches](../examples/projects/README.md#locate-a-typed-catch),
+case arms, both receiver sites,
 [local exception targets](../examples/projects/README.md#receive-an-exception-holder),
 [function variable results](../examples/projects/README.md#keep-the-result-on-a-function-variable)
 and [direct routine results](../examples/projects/types/ReceiverApplications.cod)
 use the nested form. In a result the leading mode and the `const`
 probe must both recognize that same application. A following `in O`
 distinguishes a forbidden family such as `forall[Box[T]]` from
-routine binders. Catch types still use the flat reading.
+routine binders.
 At a borrowed symbol or direct cap borrow, `borrow_target_follows`
 also recognizes `in` followed by a symbol after a target named `in`,
 `throws`, `throwing` or `from`. It leaves a single `in @arena` after
@@ -571,8 +572,8 @@ annotation, construction, type declaration or implementation pattern
 uses it directly. Only a nested list admits an applied argument. Its
 `AppliedType` keeps the head spelling and ends at the inner close
 or its insertion site. An interrupted list can leave earlier arguments
-allocated. A gap and a wrong close each keep their own finding. Only
-`FormalArgument` recognizes an enclosing `)` after an element or
+allocated. A gap and a wrong close each keep their own finding. Both callable and catch inputs use
+`FormalArgument` to recognize an enclosing `)` after an element or
 separator. Other wrong closes still stop this reader. [Binders](grammar/binders/Binders.cod) reads the
 bound using `type_arguments`.
 
@@ -1467,8 +1468,9 @@ distinguishes a standalone mark. A full scope can instead belong to
 `defer`, `try`, `return` or `assert`.
 
 In the overlap with `try { return }`, a typed catch and body keep
-the alias. The scratch check covers the current flat catch targets
-and the zero- or one-input function type. An expression continuation
+the alias. The selection and second-handler probes recognize nested
+catch targets, including `ptr` arguments. The selection probe also
+recognizes the zero- or one-input function type. An expression continuation
 in `catch(x:T + 1)` or a receipt after `catch(x:T)` leaves an ordinary
 call after the mark. The statement reader still owns handler errors.
 See CoD v0.8.8 [Selecting method families](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-method-families)

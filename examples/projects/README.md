@@ -5898,6 +5898,20 @@ spans and the handler block. In `catch (failure:const IOException)`,
 [project observer](Read.cod) is also a clean entry through the
 installed library.
 
+In the [prepared](prepare.sh) `Catch.cod`, the rejected batch is a
+`BatchError[Batch[UInt64]]`. The word `exception` names the binding in
+`catch (exception:const BatchError[Batch[UInt64]])`. The visitor finds
+the outer list at [92,107), its applied argument at [93,106), the
+input through byte 108 and the handler starting at 109. See CoD v0.11.0
+[ExceptionControl](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L431).
+
+In `CatchGap.cod` deleting the type after the colon leaves its empty
+site on `)` at 4:9. The body and the initializer error at 5:18 survive.
+Deleting only the final `]` from `Catch.cod` leaves the missing close
+at 3:52, before the input's own `)`. Each nested list needs its own
+close. A missing first argument in `BatchError[)` can still stop the
+reader, as can a forbidden owner clause.
+
 This stage covers one typed handler on a statement. Another handler
 after that one, or one attached to a deferred block, stops at `catch`.
 The call `catch(e)` can stand alone or precede a receiving list.

@@ -11,8 +11,8 @@ using "./../../Spelling.cod" check_type_name
 using "./../heads" { element_mode, followed_by_name }
 using "./../reader" { Reader, saved }
 
-# A formal admits nested applications. Its parameter list still owns
-# the current ) at every depth.
+# A callable or catch input admits nested applications. Its formal
+# list still owns the current ) at every depth.
 enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, FormalArgument }
 
 proc argument_value(view r:Reader[I,P,L], site:ArgumentSite, marked:bool)

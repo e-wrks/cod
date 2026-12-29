@@ -2844,6 +2844,17 @@ proc view_annotations() -> void {
         "use text:const String in O -> void const owner O\n{\nview symbol:Cursor[<argument>,O] := text.iter()\nview empty:Cursor[<argument>] := ?\ncall symbol.advance()\n}\n")
 }
 
+proc missing_catch_type() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("CatchGap.cod:4:9: error\n          ) { report(exception) }\n  unexpected \")\"\n  expected label \"catch type\"\n")
+    messages.append("CatchGap.cod:5:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "CatchGap.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    control_sites(tree.root, 136:ByteOffset, "recover_batch try36{40-54 catch59(65:66-75:91-91)92{93-114\n")
+}
+
 proc missing_handoff() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2858,6 +2869,7 @@ proc missing_handoff() -> void {
 }
 
 export proc missing_local_types() -> void {
+    missing_catch_type()
     missing_handoff()
     view_annotations()
     own region damaged:SyntaxTree <- new_tree(32)
