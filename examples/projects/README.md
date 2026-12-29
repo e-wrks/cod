@@ -6179,7 +6179,7 @@ finding. A misplaced `audit().amount` or `audit() and enabled` still
 groups as an expression without a second demand for a discard.
 See CoD v0.11.0 [Direct case items](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#case-body-items).
 
-The two further cases in `visit` contrast a declaration with a
+The next two cases in `visit` contrast a declaration with a
 [receiving head](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 The `=` after `ref item:const Node in O` introduces a misplaced
 binding. The following `ref var ->` receives a name in a real arm.
@@ -6197,6 +6197,31 @@ Two consecutive calls can each end with a semicolon. In
 another misplaced item instead of an arm. This edit can still stop at
 the dot. Other expression starts, function-valued targets and further
 declaration forms remain open.
+
+## Distinguish a slot alias from a receiving arm
+
+In [stock](types/DirectItems.cod), `ref retained = current` selects
+the current target. The next line `ref var selected -> current`
+names the slot itself. The following `selected = reserved` and
+`selected <- 4` are a rebinding and a transfer respectively. See
+[the stock example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/docs/IdiomaticCoD.md#choose-independent-state-a-borrowed-target-or-an-existing-place)
+and CoD v0.11.0 [Declared place aliases](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#declared-place-aliases).
+
+The [visitor](Results.cod) reads the optional leading `const`,
+optional `val`, `ref` or `ptr`, `var` and arrow from the alias sites.
+The name and source expression stay on the statement. In
+[Parsing.cut](../../bundled/pcl/Parsing.cod) the field alias has no
+explicit mode. In `visit` the same statement grammar keeps the
+misplaced `ref var selected -> current;` separate from the following
+arm, which binds a name spelled `var`.
+
+After a path, `ref` can itself be the selector or the receiving name
+in `log as ref`. In either reading a following `var selected -> current`
+has an inferred mode. A terminator immediately after the path allows
+the next statement to begin at `ref`. This reader covers the
+unannotated form. Alias target and owner annotations and checking of
+slot kind, access and lifetime remain separate. A damaged arrow after
+`var cuts` can still stop the read.
 
 ## Keep the byte reader's guard with its case arm
 

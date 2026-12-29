@@ -58,11 +58,34 @@ func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme i
     return spells(source, next, "=")
 }
 
+# In "ref var ->" an arm receives a name. A slot alias needs
+# another name before its own arrow. Leave a possible selector
+# or rename to its caller when var can start a separate alias.
+func alias_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "var") && !spells(source, token, "const") &&
+        !spells(source, token, "val") && !spells(source, token, "ref") && !spells(source, token, "ptr")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (spells(source, token, "const") &&
+        (spells(source, next, "val") || spells(source, next, "ref") || spells(source, next, "ptr"))) {
+        scan(source, next.past, source.size, next)
+    }
+    if (!spells(source, token, "var")) {
+        if (!spells(source, next, "var")) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "->")
+}
+
 # At a selector boundary even a contextual mode can still be a name.
 # In a statement let the binding reader diagnose a missing marker.
 # Otherwise leave the operand to the ordinary transfer reader.
 func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
+    if (site != (BesideSelector:HeadSite) && alias_head(source, token)) return PlaceAlias:StatementKind
     val fixed <- spells(source, token, "const")
     val raw <- spells(source, token, "raw")
     val kind <- ValueTransfer:StatementKind

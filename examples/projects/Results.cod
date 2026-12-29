@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1708,7 +1708,34 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                 }
             }
             if (item.kind == (FunctionBinding:StatementKind)) { out.append("func ") }
-            if (item.kind == (PlaceAlias:StatementKind)) { out.append("var ") }
+            case item.alias of {
+                null -> { assert item.kind != (PlaceAlias:StatementKind) };
+                ref words:const PlaceAliasSite in N -> {
+                    assert item.kind == (PlaceAlias:StatementKind)
+                    val start <- item.first
+                    case words.fixed of {
+                        null -> {};
+                        ref fixed:const ByteSpan in N -> {
+                            assert fixed.first == start
+                            append_written(out, text, fixed.first, fixed.past)
+                            out.append(" ")
+                            start <- fixed.past
+                        }
+                    }
+                    case words.mode of {
+                        null -> {};
+                        ref mode:const ByteSpan in N -> {
+                            assert start <= mode.first
+                            append_written(out, text, mode.first, mode.past)
+                            out.append(" ")
+                            start <- mode.past
+                        }
+                    }
+                    assert start <= words.keyword.first && words.keyword.past < variable.first
+                    append_written(out, text, words.keyword.first, words.keyword.past)
+                    out.append(" ")
+                }
+            }
             if (item.kind == (ViewBinding:StatementKind)) { out.append("view ") }
             if (item.kind == (Installation:StatementKind)) { out.append("effect ") }
             if (item.kind == (FixedReference:StatementKind)) { out.append("const ref ") }
@@ -1791,7 +1818,14 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     append_written(out, text, place.owner_name.first, place.owner_name.past)
                 }
             }
-            if (item.kind == (PlaceAlias:StatementKind)) { out.append(" ->") }
+            case item.alias of {
+                null -> {};
+                ref words:const PlaceAliasSite in N -> {
+                    assert variable.past <= words.arrow.first && words.arrow.past <= expr.first
+                    out.append(" ")
+                    append_written(out, text, words.arrow.first, words.arrow.past)
+                }
+            }
             case item.target of {
                 null -> { assert !typed };
                 ref ty:const TypeUse in N -> {

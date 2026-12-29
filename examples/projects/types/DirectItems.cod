@@ -8,5 +8,18 @@ proc visit(flag:bool) -> void {
     case flag of { true -> accept(); audit(flag -> item); false -> skip() }
     case flag of { ref item:const Node in O = source; ref var -> handle(var) }
     val level <- case flag of { val n:UInt8 <- ; val n:UInt8 -> n }
+    case flag of { ref var selected -> current; ref var -> handle(var) }
     val later <- ;
+}
+proc stock() -> void {
+    val available:UInt64 <- 10
+    val reserved:UInt64 <- 3
+    val before <- available
+    ref current = available
+
+    current <- 8
+    ref retained = current
+    ref var selected -> current
+    selected = reserved
+    selected <- 4
 }

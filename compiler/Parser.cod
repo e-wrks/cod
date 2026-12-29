@@ -29,7 +29,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
@@ -2293,7 +2293,7 @@ proc parenthesized_control(first:ByteOffset, context:StatementSite, kind:Stateme
     const ref body = control_body(context, kind, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- body.past; value = condition
-        target = null; group = body; qualification = null; alternative = null; arms = null; raw = null; transfer = null; installation = null; borrow = null; holder = null; placement = null
+        target = null; group = body; qualification = null; alternative = null; arms = null; raw = null; transfer = null; installation = null; alias = null; borrow = null; holder = null; placement = null
         binding = binding; receipt = null; handlers = null; cause = null; fresh = null; fields = null; next = null
     }
     if (kind == (Branch:StatementKind) && spells(source, token, "else") && name_form(source, token) == (Neither:NameForm)) {
@@ -2556,7 +2556,7 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     val past <- read_arms(ArmItem:StatementSite, list, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- Match:StatementKind; first <- first; past <- past; value = subject
-        binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; holder = null; placement = null; group = null; qualification = null; alternative = null
+        binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; alias = null; borrow = null; holder = null; placement = null; group = null; qualification = null; alternative = null
         arms = list; handlers = null; cause = null; fresh = null; fields = null; next = null
     }
     return current
@@ -2755,7 +2755,7 @@ proc option_statement(draft:Draft in N, source:const SourceBytes in I,
     }
     return make Statement in N {
         kind <- UnlessOption:StatementKind; first <- first; past <- past; group = block; value = guard
-        binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; holder = null
+        binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; alias = null; borrow = null; holder = null
         placement = null; qualification = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
     }
 }
@@ -2774,7 +2774,7 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
     val label <- symbol_name(source, run, issue, token)
     const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
     const ref selected = make Statement in N {
-        kind <- kind; first <- first; past <- label.past; installation = site; borrow = null; holder = null; binding = span
+        kind <- kind; first <- first; past <- label.past; installation = site; alias = null; borrow = null; holder = null; binding = span
         value = null; target = null; receipt = null; raw = null; transfer = null; placement = null
         group = null; qualification = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
     }
@@ -2820,7 +2820,7 @@ proc direct_installation(view r:Reader[I,P,L], draft:Draft in N, first:ByteOffse
     -> ref Statement in N ∀[const owner I, owner P, const owner L, owner N] {
     const ref selected = make Statement in N {
         kind <- DirectInstallation:StatementKind; first <- first; past <- first
-        binding = binding; qualification = qualification; installation = site; borrow = null; holder = null
+        binding = binding; qualification = qualification; installation = site; alias = null; borrow = null; holder = null
         value = null; group = null; target = null; receipt = null; raw = null; transfer = null
         placement = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
     }
@@ -2850,7 +2850,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val keyword <- take(source, run, token)
         const ref nested = make Statement in N {
             kind <- kind; first <- keyword.first; past <- keyword.past; group = null
-            binding = null; target = null; value = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; holder = null; placement = null
+            binding = null; target = null; value = null; receipt = null; raw = null; transfer = null; installation = null; alias = null; borrow = null; holder = null; placement = null
             qualification = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
         }
         # The deferred handler visits pending failures. Even an empty
@@ -2890,6 +2890,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     }
     ptr binding:const ByteSpan in N = null
     ptr receivers:const Receipt in N = null
+    ptr alias:const PlaceAliasSite in N = null
     ptr borrow:const RegionBorrow in N = null
     ptr holder:const ExceptionReceipt in N = null
     ptr placement:const ActionPlacement in N = null
@@ -2900,6 +2901,13 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     ptr qualification:const Qualification in N = null
     ptr raw:const RawMode in N = null
     if (initialized_binding(kind) || kind == (Iteration:StatementKind) || kind == (PlaceAlias:StatementKind)) {
+        ptr fixed:const ByteSpan in N = null
+        ptr mode:const ByteSpan in N = null
+        if (kind == (PlaceAlias:StatementKind)) {
+            if (spells(source, token, "const")) { fixed = saved(take(source, run, token)) where [N -> N] }
+            if (!spells(source, token, "var")) { mode = saved(take(source, run, token)) where [N -> N] }
+            require("var", source, run, issue, token)
+        }
         ptr prefix:const ByteSpan in N = null
         if (exception_binding && spells(source, token, "own")) {
             prefix = saved(take(source, run, token)) where [N -> N]
@@ -2962,7 +2970,15 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         if (bits || owned) { expect("<-", source, run, issue, token) }
         else {
-            if (kind == (PlaceAlias:StatementKind)) { expect("->", source, run, issue, token) }
+            if (kind == (PlaceAlias:StatementKind)) {
+                view r := current_reader(source, run, issue, token)
+                val arrow <- r.expect("->")
+                alias = make PlaceAliasSite in N {
+                    fixed = fixed; mode = mode
+                    keyword <- make ByteSpan { first <- keyword_first; past <- keyword_past }
+                    arrow <- arrow
+                }
+            }
             else {
                 if (kind == (ViewBinding:StatementKind)) { expect(":=", source, run, issue, token) }
                 else { expect("=", source, run, issue, token) }
@@ -3023,14 +3039,14 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             ((kind == (Throw:StatementKind) || kind == (Rethrow:StatementKind)) && spells(source, token, ";"))) {
             const ref bare = make Statement in N {
                 kind <- kind; first <- first; past <- end; value = null
-                binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; holder = null; placement = null; group = null; qualification = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
+                binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; alias = null; borrow = null; holder = null; placement = null; group = null; qualification = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
             }
             return bare
         }
     }
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- first; binding = binding; value = null
-        target = ty; receipt = receivers; raw = raw; transfer = null; installation = installation; borrow = borrow; holder = holder; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
+        target = ty; receipt = receivers; raw = raw; transfer = null; installation = installation; alias = alias; borrow = borrow; holder = holder; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
     }
     if (kind == (Iteration:StatementKind)) {
         current.value = required_expression(BeforeLoop:Edge, MissingInitializer:ExpressionKind, "generator",
