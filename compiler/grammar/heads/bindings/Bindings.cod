@@ -5,7 +5,7 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind }
-using "./../__modu__.cod" { ActionHead, action_head, NameForm, name_form, named_head, followed_by_name, following_symbol, behavior_head }
+using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, named_head, followed_by_name, following_symbol, behavior_head }
 using "./../callables" method_arrow
 using "cod/operators" (==)
 
@@ -260,6 +260,33 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L)
         }
     }
     return Ungrouped:ExpressionKind
+}
+
+# Start after catch and leave scratch on the input close. Beside a
+# selector, catch(e) and catch(e:E) can still be ordinary calls.
+func catch_input(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L, next:Lexeme in S)
+    -> bool ∀[const owner I, const owner L, const owner S] {
+    if (!spells(source, token, "catch")) return false
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "(")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ":")) return site == (InStatement:HeadSite) && spells(source, next, ")")
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, ")")) return site == (InStatement:HeadSite)
+    if (!identifier(source, next)) return false
+    val qualifier <- spells(source, next, "const")
+    scan(source, next.past, source.size, next)
+    val readonly <- qualifier && identifier(source, next)
+    if (site == (BesideSelector:HeadSite) && !readonly) return false
+    if (readonly) { scan(source, next.past, source.size, next) }
+    if (spells(source, next, "[")) {
+        const ref word = new_lexeme() where [here -> L]
+        if (!name_run(CatchTypes:NameRun, source, next.past, word, next)) return false
+        if (spells(source, next, "]")) { scan(source, next.past, source.size, next) }
+    }
+    return spells(source, next, ")")
 }
 
 # The case subject probe stays with the expression reader. It can

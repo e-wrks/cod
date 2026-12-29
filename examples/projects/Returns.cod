@@ -392,7 +392,20 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                     }
                 }
                 case stmt.group of {
-                    null -> { assert stmt.kind != (Deferred:StatementKind) && stmt.kind != (Try:StatementKind) };
+                    null -> {
+                        assert stmt.kind != (Try:StatementKind)
+                        if (stmt.kind == (Deferred:StatementKind)) {
+                            out.append(" visit")
+                            position(stmt.first)
+                            case stmt.handlers of {
+                                null -> { assert false };
+                                ref list:const HandlerList in N -> {
+                                    case list.first of { null -> { assert false }; _ -> {} }
+                                    handler_sites(out, list, stmt.first + 5:ByteLength, stmt.past)
+                                }
+                            }
+                        }
+                    };
                     ref body:const Block in N -> {
                         if (stmt.kind == (Deferred:StatementKind)) {
                             assert stmt.first + 5:ByteLength <= body.first && body.past <= stmt.past

@@ -19,7 +19,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call, ca
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
-using "./grammar/heads/bindings" { statement_head, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
+using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -2514,6 +2514,11 @@ proc raw_mode(source:const SourceBytes in I, run:ParseSession in P, issue:Diagno
 proc statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     if (case_head(source, token)) return Match:StatementKind
+    if (spells(source, token, "defer")) {
+        const ref next = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, next)
+        if (handler_follows(source, next)) return Deferred:StatementKind
+    }
     return statement_head(source, token)
 }
 
@@ -2524,26 +2529,7 @@ func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "catch")) return false
     const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "(")) return false
-    scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    if (spells(source, next, ":")) {
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, ")")) {
-            if (!identifier(source, next)) return false
-            val qualifier <- spells(source, next, "const")
-            scan(source, next.past, source.size, next)
-            if (qualifier && identifier(source, next)) { scan(source, next.past, source.size, next) }
-            if (spells(source, next, "[")) {
-                const ref word = new_lexeme() where [here -> L]
-                if (!name_run(CatchTypes:NameRun, source, next.past, word, next)) return false
-                if (spells(source, next, "]")) { scan(source, next.past, source.size, next) }
-            }
-        }
-    }
-    if (!spells(source, next, ")")) return false
+    if (!catch_input(InStatement:HeadSite, source, token, next)) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "{") && !starts_receipt(source, next)
 }
@@ -2781,16 +2767,23 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         if (ends_statement(context, source, next)) { kind <- Fallthrough:StatementKind }
     }
     if (kind == (Deferred:StatementKind) || kind == (Try:StatementKind)) {
-        val start <- token.first
-        advance(source, run, token)
-        val site <- if (kind == (Try:StatementKind)) { control_site(context, source, token) }
-            else { GroupItem:StatementSite }
-        const ref body = read_group(site, draft, source, run, issue, token)
+        val keyword <- take(source, run, token)
         const ref nested = make Statement in N {
-            kind <- kind; first <- start; past <- body.past; group = body
+            kind <- kind; first <- keyword.first; past <- keyword.past; group = null
             binding = null; target = null; value = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; holder = null; placement = null
             qualification = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; next = null
         }
+        # The deferred handler visits pending failures. Even an empty
+        # written group would instead register its own delayed work.
+        if (kind == (Deferred:StatementKind) && spells(source, token, "catch")) {
+            read_handlers(nested, GroupItem:StatementSite, draft, source, run, issue, token)
+            return nested
+        }
+        val site <- if (kind == (Try:StatementKind)) { control_site(context, source, token) }
+            else { GroupItem:StatementSite }
+        const ref body = read_group(site, draft, source, run, issue, token)
+        nested.group = body
+        nested.past <- body.past
         if (kind == (Try:StatementKind)) {
             read_handlers(nested, context, draft, source, run, issue, token)
         } else {

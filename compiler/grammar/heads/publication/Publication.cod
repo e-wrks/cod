@@ -8,7 +8,7 @@ using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind }
 using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, past_inputs, declaration_after_as }
-using "./../bindings" { statement_head, prefix, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
+using "./../bindings" { statement_head, catch_input, prefix, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
 
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
@@ -258,11 +258,22 @@ func throw_boundary(source:const SourceBytes in I, token:const Lexeme in L)
         !spells(source, head, "case") && !spells(source, head, "make")
 }
 
+# An ordinary call headed by catch can follow a selector named
+# defer. A readonly catch input with its body requires the keyword.
+func deferred_handler(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "defer")) return false
+    const ref head = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, head)
+    const ref next = new_lexeme() where [here -> L]
+    return catch_input(BesideSelector:HeadSite, source, head, next) && handler_block(source, next)
+}
+
 # A member named using can end at a comma or closing brace. A following
 # path instead begins the next request, even if both braces are missing.
 func following_item(source:const SourceBytes in I, token:const Lexeme in L, site:SelectionBoundary)
     -> bool ∀[const owner I, const owner L] {
-    if (behavior_head(source, token) || view_head(source, token, false) || throw_boundary(source, token)) return true
+    if (behavior_head(source, token) || view_head(source, token, false) || throw_boundary(source, token) || deferred_handler(source, token)) return true
     if (symbol_definition(source, token) || symbol_method_head(source, token) || begins_binding(source, token) ||
         installation_or_transfer(source, token) != (ValueTransfer:StatementKind)) return true
     if (rule_or_qualified_call(source, token)) return true
@@ -478,7 +489,7 @@ func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
         throw_boundary(source, token) || rule_or_qualified_call(source, token) ||
         public_selection(source, token) || installation_or_transfer(source, token) == (MethodInstallation:StatementKind) ||
         accessor_head(source, token) || declaration_after_as(source, token) || default_after_as(source, token) ||
-        operation_mark(source, token) ||
+        deferred_handler(source, token) || operation_mark(source, token) ||
         (spells(source, token, "symbol") && symbol_definition(source, token))
 }
 
@@ -493,7 +504,7 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (!identifier(source, token)) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (transfer_marker(source, next)) return true
+    if (transfer_marker(source, next) || deferred_handler(source, token)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (spells(source, next, "::")) return false
     # Keep an explicit ptr or view before a bare symbol declaration.
