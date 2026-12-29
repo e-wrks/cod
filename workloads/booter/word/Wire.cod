@@ -228,7 +228,7 @@ export func build(labels:bool) -> ref const Program in G ∀[owner G] {
     const ref comparison = make Family in G { method = named; next = null }
     recognizer.next = comparison
     if (!labels) {
-        return make Program in G { families = recognizer; entry = word; layout = span }
+        return make Program in G { families = recognizer; entry = word; layout = span; literals = null }
     }
 
     # Select one of the three names on the chosen signature.
@@ -743,5 +743,5 @@ export func build(labels:bool) -> ref const Program in G ∀[owner G] {
     const ref bind = make Method in G { inputs = in_source; result <- Plan:Shape; entry = bind_entry }
     const ref binding = make Family in G { method = bind; next = null }
     resolve.next = binding
-    return make Program in G { families = recognizer; entry = bind; layout = span }
+    return make Program in G { families = recognizer; entry = bind; layout = span; literals = null }
 }

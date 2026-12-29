@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Trace [render_position](bundled/pcl/Diagnostics.cod#L205-L210) through recursive decimal rendering, the selected string append and growth of the caller's builder.
+- **In progress** `core-pilot` — Connect lookup, position rendering and the header in [render_diagnostic](bundled/pcl/Diagnostics.cod#L212-L222) through the four inputs to the excerpt call.
+- **Delivered** `core-pilot` — The [linked renderer](workloads/booter/decimal/README.md) prints both fields across four backing moves. With room for nine more bytes, refusal of digit 7 preserves `file.cod:184467440`.
 - **Delivered** `core-pilot` — The [isolated G₀ component](workloads/booter/line/README.md) emits five production line lookup methods. The linked probe distinguishes early false, a miss after writing 2:3 and a failed index.
 - **Delivered** `core-pilot` — The [LLVM target](workloads/booter/jit/README.md#follow-the-provider) follows the provider's revision through either overload order. Two equal-size files give different coordinates at the same offsets.
 - **Delivered** `core-pilot` — [LLVM span lookup](workloads/booter/jit/README.md#write-both-ends-of-a-span) computes both predecessors. Failure in the second call leaves the first point written. Passing one point twice lets the later call overwrite it.
@@ -19,6 +20,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Verified** `cod-ir` — The [Lean excerpt loop](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#how-many-bytes-did-the-append-consume) retries the remaining bytes after failed UTF-8 validation. Validation and escape responses are supplied.
+- **Verified** `cod-ir` — The [Lean decimal call](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#what-survives-a-refused-digit) preserves the prefix at a refused append. The [header graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#when-can-the-excerpt-start) distinguishes a refused header from a later index failure.
 - **Verified** `cod-ir` — The [independent Lean rendering call](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-bytes-reach-the-builder) prepares the excerpt [2,21) and unexpected bytes [11,14) separately. An edited EOF index fails after the position and header, before the excerpt.
 - **Verified** `cod-ir` — The [independent Lean line lookup](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-writes-survive-a-failed-line-lookup) returns false before any write for a past-end offset. A bad next start leaves the point written and the end offset unchanged. Inputs are supplied.
 - **Verified** `cod-ir` — The [independent Lean location graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-revision-supplied-the-line-starts) selects both overloads and follows direct and saved revision loans with supplied declarations and live edges.
@@ -37,6 +40,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 | Evidence | Result |
 | --- | --- |
 | [Isolated construction](workloads/booter/line/README.md#count-the-construction-work) | The line probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 6,847 bytes of LLVM IR. The linked probe receives its inputs. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
+| [Position rendering](workloads/booter/decimal/README.md#count-the-work) | A separate 14-file host with the same isolation emits three recursive and ordinary methods in 3,344 bytes of LLVM IR. The linked observer supplies a point and storage. |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
 | [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. Eleven LLVM variants each matched **4,206 spans** through the provider. Rebuilding either entry with the edited pcl [fails at 37:72](design/CorePilot.md#why-does-the-reader-need-this-call). The reader uses that routine to report a missing label. |
 | [Lean reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) | Checks cover operand origins, a byte loop and argument order on native Lean graphs in memory. They never inspect a CoD process or DBMR. The [coverage map](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks the ADTs separately. |
@@ -50,9 +54,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **2/2** Lean builds. **51/51** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md) and [line lookup](workloads/booter/line/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **7/7** groups passed, including **209/209** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2474bea2](https://github.com/e-wrks/cod/tree/2474bea25db3386b2ec1e0d8dcb39c356649890a) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **2/2** Lean builds. **52/52** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md) and [position rendering](workloads/booter/decimal/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **7/7** groups passed, including **212/212** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler

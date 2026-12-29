@@ -55,7 +55,7 @@ func lower(methods:const Methods in N, wrapper:const Definition in N, caller:con
                     case location(views, methods, wrapper, tail) of {
                         null -> { return null in N }
                         ref main:const Family in N -> {
-                            return make Program in N { families = main; entry = main.method; layout = pair }
+                            return make Program in N { families = main; entry = main.method; layout = pair; literals = null }
                         }
                     }
                 }

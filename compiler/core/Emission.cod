@@ -6,8 +6,8 @@ default {}
 using "std:exceptions" IOException
 using "bytes" { Bytes, ByteOffset }
 using "./Requests.cod" { Actual, Invocation, Positions, ArgumentCount }
-using "cod/operators" { (==), (+) }
-using "./Prepared.cod" { Program, Family, Method, Formal, Value, LayoutField, Shape, check_projection, check_field,
+using "cod/operators" { (==), (+), (<), (<=) }
+using "./Prepared.cod" { Program, Family, Method, Formal, Value, Literal, LayoutField, Shape, check_projection, check_field,
     InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, FunctionNumber, BlockNumber, reserve_block,
     add_function, add_block, add_value, function_number, block_number, value_number, input_number, argument_number }
@@ -44,6 +44,15 @@ proc "C" ir_publish(handle m:NativeModule in S, entry:UInt64) -> void throws IOE
 proc "C" ir_subtract(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_add(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_divide(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_remainder(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_image(handle m:NativeModule in S, bytes:const Bytes in T)
+    -> UInt64 throws IOException ∀[const owner S, const owner T];
+proc "C" ir_size(handle m:NativeModule in S, dst:UInt64, text:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_slice(handle m:NativeModule in S, dst:UInt64, text:UInt64, first:UInt64, past:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_append(handle m:NativeModule in S, dst:UInt64, receiver:UInt64, piece:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_storage_failed(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_equal(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_less(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_at_most(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
@@ -143,6 +152,11 @@ proc bounds(p:Places in G, loan:ValueNumber, index:ValueNumber) -> void throws I
     val inside <- numbers()
     ir_extract(@module, count:UInt64, loan:UInt64, 1)
     ir_less(@module, inside:UInt64, index:UInt64, count:UInt64)
+    guard_bounds(p, inside, index, count)
+}
+
+proc guard_bounds(p:Places in G, inside:ValueNumber, index:ValueNumber, count:ValueNumber)
+    -> void throws IOException ∀[owner G] {
     val valid <- reserve_block(p)
     val failed <- reserve_block(p)
     ir_fragment(@module, valid:UInt64)
@@ -198,7 +212,7 @@ proc read_field(p:const Places in G, program:const Program in G, op:const Instru
         null -> { assert false }
         ref base:const Operand in G -> {
             assert base.position == 0:InputIndex
-            assert base.source.shape == (PointLoan:Shape)
+            assert base.source.shape == (PointLoan:Shape) || base.source.shape == (ReadPoint:Shape)
             case base.next of { null -> {}; _ -> { assert false } }
             case op.field of {
                 null -> { assert false }
@@ -211,6 +225,77 @@ proc read_field(p:const Places in G, program:const Program in G, op:const Instru
             }
         }
     }
+}
+
+func check_image(bytes:const Bytes in G) -> void ∀[const owner G] {
+    assert bytes.size <= 256:ByteOffset
+    val i <- 0:ByteOffset
+    while (i < bytes.size) {
+        assert bytes[i] < 128:UInt8
+        i <-:+ 1:ByteOffset
+    }
+}
+
+proc constant(program:const Program in G, output:const Value in G, id:ValueNumber)
+    -> void throws IOException ∀[const owner G] {
+    ptr cursor:const Literal in G = program.literals
+    val found <- false
+    while (true) {
+        case cursor of {
+            null -> { assert found; return }
+            ref literal:const Literal in G -> {
+                if (literal.output is output) {
+                    assert !found
+                    found <- true
+                    case literal.text of {
+                        null -> {
+                            assert output.shape == (Unsigned:Shape)
+                            ir_constant(@module, id:UInt64, literal.bits)
+                        }
+                        ref bytes:const Bytes in G -> {{
+                            assert output.shape == (StringLoan:Shape)
+                            check_image(bytes)
+                            val assigned <- ir_image(@module, bytes)
+                            assert assigned == id:UInt64
+                        }}
+                    }
+                }
+                cursor = literal.next
+            }
+        }
+    }
+}
+
+# ASCII image inputs in this component make every byte boundary legal.
+# The copy belongs to the current activation and follows both checks.
+proc at_most(p:Places in G, index:ValueNumber, limit:ValueNumber) -> void throws IOException ∀[owner G] {
+    const ref numbers = p.numbers
+    val allowed <- numbers()
+    ir_at_most(@module, allowed:UInt64, index:UInt64, limit:UInt64)
+    guard_bounds(p, allowed, index, limit)
+}
+
+func required(p:const Places in G, ptr operands:const Operand in G, position:InputIndex,
+    shape:Shape, last:bool) -> ValueNumber ∀[const owner G] {
+    ptr cursor:const Operand in G = operands
+    val index <- 0:InputIndex
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:ValueNumber }
+            ref arg:const Operand in G -> {
+                assert arg.position == index
+                case arg.formal of { null -> {}; _ -> { assert false } }
+                if (index == position) {
+                    assert arg.source.shape == shape
+                    if (last) { case arg.next of { null -> {}; _ -> { assert false } } }
+                    return value_number(p, arg.source)
+                }
+                index <-:+ 1:InputIndex
+                cursor = arg.next
+            }
+        }
+    }
+    return 0:ValueNumber
 }
 
 proc instruction(p:Places in G, program:const Program in G, op:const Instruction in G)
@@ -231,6 +316,20 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
             }
         }
         ref output:const Value in G -> {
+            if (op.opcode == (Slice:Opcode)) {
+                assert output.shape == (StringLoan:Shape)
+                val text <- required(p, op.inputs, 0:InputIndex, StringLoan:Shape, false)
+                val first <- required(p, op.inputs, 1:InputIndex, Unsigned:Shape, false)
+                val past <- required(p, op.inputs, 2:InputIndex, Unsigned:Shape, true)
+                const ref numbers = p.numbers
+                val limit <- numbers()
+                ir_size(@module, limit:UInt64, text:UInt64)
+                at_most(p, first, past)
+                at_most(p, past, limit)
+                val copy <- add_value(p, output)
+                ir_slice(@module, copy:UInt64, text:UInt64, first:UInt64, past:UInt64)
+                return
+            }
             if (op.opcode == (Element:Opcode) || op.opcode == (OffsetAt:Opcode)) {
                 check_index(op, output.shape)
                 val loan <- input_number(p, op, 0:InputIndex)
@@ -258,6 +357,13 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     ir_product(@module, id:UInt64, flag:UInt64, first:UInt64, second:UInt64, third:UInt64)
                 }
                 Project -> { projection(p, program, op, id) }
+                Constant -> { constant(program, output, id) }
+                AppendUtf8 -> {
+                    assert output.shape == (Truth:Shape)
+                    val builder <- required(p, op.inputs, 0:InputIndex, BuilderLoan:Shape, false)
+                    val piece <- required(p, op.inputs, 1:InputIndex, StringLoan:Shape, true)
+                    ir_append(@module, id:UInt64, builder:UInt64, piece:UInt64)
+                }
                 LoadField -> { read_field(p, program, op, id, output.shape) }
                 Rebrand -> { ir_same_word(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64) }
                 Call -> {
@@ -280,6 +386,17 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                 }
                 Load -> { ir_load(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64) }
                 Count -> {
+                    case op.inputs of {
+                        null -> { assert false }
+                        ref loan:const Operand in G -> {
+                            case loan.source.shape of {
+                                SourceLoan -> {}
+                                LineLoan -> {}
+                                TextLoan -> {}
+                                _ -> { assert false }
+                            }
+                        }
+                    }
                     val bytes <- input_number(p, op, 0:InputIndex)
                     ir_extract(@module, id:UInt64, bytes:UInt64, 1)
                 }
@@ -290,6 +407,7 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                         Distance -> { ir_subtract(@module, id:UInt64, b:UInt64, a:UInt64) }
                         Sum -> { ir_add(@module, id:UInt64, a:UInt64, b:UInt64) }
                         Divide -> { ir_divide(@module, id:UInt64, a:UInt64, b:UInt64) }
+                        Remainder -> { ir_remainder(@module, id:UInt64, a:UInt64, b:UInt64) }
                         Equal -> { ir_equal(@module, id:UInt64, a:UInt64, b:UInt64) }
                         Below -> { ir_less(@module, id:UInt64, a:UInt64, b:UInt64) }
                         AtMost -> { ir_at_most(@module, id:UInt64, a:UInt64, b:UInt64) }
@@ -331,6 +449,9 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     TextLoan -> { ir_bytes(@module) }
                     LineLoan -> { ir_bytes(@module) }
                     PointLoan -> { ir_pointer(@module) }
+                    ReadPoint -> { ir_pointer(@module) }
+                    BuilderLoan -> { ir_bytes(@module) }
+                    StringLoan -> { ir_bytes(@module) }
                     OffsetLoan -> { ir_pointer(@module) }
                     Length -> { ir_word(@module) }
                     NestedView -> { ir_nested(@module) }
@@ -429,6 +550,10 @@ proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
         null -> {
             if (exit.transfer == (AssertionFailure:Transfer)) {
                 ir_assertion_failed(@module)
+                return
+            }
+            if (exit.transfer == (StorageFailure:Transfer)) {
+                ir_storage_failed(@module)
                 return
             }
             if (exit.transfer == (Return:Transfer)) {

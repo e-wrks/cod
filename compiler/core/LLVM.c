@@ -314,6 +314,89 @@ NativeStatus cod_native_ir_divide(void *handle, uint64_t dst, uint64_t left, uin
     return append(&m->values, LLVMBuildUDiv(m->builder, a, b, ""));
 }
 
+NativeStatus cod_native_ir_remainder(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
+    if (!has_type(a, m->word) || !has_type(b, m->word) || !output(m, dst) ||
+        !LLVMIsAConstantInt(b) || LLVMConstIntGetZExtValue(b) == 0) return invalid;
+    return append(&m->values, LLVMBuildURem(m->builder, a, b, ""));
+}
+
+/* The image and the explicit lexical owner both have stable storage.
+   Offset 8 identifies a length word followed by exactly that many bytes. */
+static LLVMValueRef text_loan(NativeModule *m, LLVMValueRef owner) {
+    LLVMValueRef value = LLVMBuildInsertValue(m->builder, LLVMGetUndef(m->bytes), owner, 0, "");
+    return LLVMBuildInsertValue(m->builder, value, LLVMConstInt(m->word, 8, false), 1, "");
+}
+
+NativeStatus cod_native_ir_image(void *handle, NativeInput bytes, uint64_t *dst) {
+    NativeModule *m = handle;
+    if (!open_block(m) || bytes.size > 256) return invalid;
+    LLVMValueRef fields[] = {
+        LLVMConstNull(m->word), LLVMConstInt(m->word, bytes.size, false),
+        LLVMConstStringInContext(m->context, (const char *)input_bytes(bytes), (unsigned)bytes.size, true)
+    };
+    LLVMValueRef init = LLVMConstStructInContext(m->context, fields, 3, false);
+    LLVMValueRef image = LLVMAddGlobal(m->module, LLVMTypeOf(init), "text");
+    LLVMSetInitializer(image, init);
+    LLVMSetLinkage(image, LLVMPrivateLinkage);
+    LLVMSetGlobalConstant(image, true);
+    LLVMSetAlignment(image, 8);
+    *dst = m->values.count;
+    return append(&m->values, text_loan(m, image));
+}
+
+static LLVMValueRef text_header(NativeModule *m, LLVMValueRef text) {
+    LLVMValueRef base = LLVMBuildExtractValue(m->builder, text, 0, "");
+    LLVMValueRef offset = LLVMBuildExtractValue(m->builder, text, 1, "");
+    return LLVMBuildGEP2(m->builder, m->byte, base, &offset, 1, "");
+}
+
+NativeStatus cod_native_ir_size(void *handle, uint64_t dst, uint64_t src) {
+    NativeModule *m = handle;
+    LLVMValueRef text = at(&m->values, src);
+    /* Only image literals have the checked ASCII extent in this cut. */
+    if (!output(m, dst) || !has_type(text, m->bytes) || !LLVMIsConstant(text)) return invalid;
+    return append(&m->values, LLVMBuildLoad2(m->builder, m->word, text_header(m, text), ""));
+}
+
+/* Only reached after the emitted first <= past <= size guards. */
+NativeStatus cod_native_ir_slice(void *handle, uint64_t dst, uint64_t src, uint64_t first, uint64_t past) {
+    NativeModule *m = handle;
+    LLVMValueRef text = at(&m->values, src), a = at(&m->values, first), b = at(&m->values, past);
+    if (!output(m, dst) || !has_type(text, m->bytes) || !has_type(a, m->word) || !has_type(b, m->word))
+        return invalid;
+    LLVMBuilderRef build = m->builder;
+    LLVMValueRef header = text_header(m, text);
+    LLVMValueRef start = LLVMBuildAdd(build, LLVMConstInt(m->word, 8, false), a, "");
+    LLVMValueRef data = LLVMBuildGEP2(build, m->byte, header, &start, 1, "");
+    LLVMValueRef size = LLVMBuildSub(build, b, a, "");
+    LLVMValueRef storage = LLVMBuildAdd(build, LLVMConstInt(m->word, 16, false), size, "");
+    LLVMValueRef owner = LLVMBuildArrayAlloca(build, m->byte, storage, "");
+    LLVMSetAlignment(owner, 8);
+    LLVMValueRef one = LLVMConstInt(m->word, 1, false), two = LLVMConstInt(m->word, 2, false);
+    LLVMBuildStore(build, size, LLVMBuildGEP2(build, m->word, owner, &one, 1, ""));
+    LLVMBuildMemCpy(build, LLVMBuildGEP2(build, m->word, owner, &two, 1, ""), 1, data, 1, size);
+    return append(&m->values, text_loan(m, owner));
+}
+
+NativeStatus cod_native_ir_append(void *handle, uint64_t dst, uint64_t receiver, uint64_t piece) {
+    NativeModule *m = handle;
+    LLVMValueRef out = at(&m->values, receiver), text = at(&m->values, piece);
+    if (!output(m, dst) || !has_type(out, m->bytes) || !has_type(text, m->bytes)) return invalid;
+    LLVMTypeRef fields[] = {m->pointer, m->word, m->pointer, m->word};
+    LLVMTypeRef type = LLVMFunctionType(m->word, fields, 4, false);
+    LLVMValueRef leaf = LLVMGetNamedFunction(m->module, "append_utf8");
+    if (!leaf) leaf = LLVMAddFunction(m->module, "append_utf8", type);
+    if (LLVMGlobalGetValueType(leaf) != type) return invalid;
+    LLVMValueRef args[] = {LLVMBuildExtractValue(m->builder, out, 0, ""),
+                           LLVMBuildExtractValue(m->builder, out, 1, ""),
+                           LLVMBuildExtractValue(m->builder, text, 0, ""),
+                           LLVMBuildExtractValue(m->builder, text, 1, "")};
+    LLVMValueRef stored = LLVMBuildCall2(m->builder, type, leaf, args, 4, "");
+    return append(&m->values, LLVMBuildICmp(m->builder, LLVMIntNE, stored, LLVMConstNull(m->word), ""));
+}
+
 NativeStatus cod_native_ir_equal(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
     NativeModule *m = handle;
     LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
@@ -364,16 +447,23 @@ NativeStatus cod_native_ir_pair(void *handle, uint64_t dst, uint64_t a, uint64_t
 }
 
 /* Only for the standalone target with no installed handler. */
-NativeStatus cod_native_ir_assertion_failed(void *handle) {
-    NativeModule *m = handle;
+static NativeStatus departure(NativeModule *m, const char *name) {
     if (!open_block(m)) return invalid;
     LLVMTypeRef type = LLVMFunctionType(LLVMVoidTypeInContext(m->context), NULL, 0, false);
-    LLVMValueRef sink = LLVMGetNamedFunction(m->module, "assertion_failed");
-    if (!sink) sink = LLVMAddFunction(m->module, "assertion_failed", type);
+    LLVMValueRef sink = LLVMGetNamedFunction(m->module, name);
+    if (!sink) sink = LLVMAddFunction(m->module, name, type);
     if (LLVMGlobalGetValueType(sink) != type) return invalid;
     LLVMBuildCall2(m->builder, type, sink, NULL, 0, "");
     LLVMBuildUnreachable(m->builder);
     return ok;
+}
+
+NativeStatus cod_native_ir_assertion_failed(void *handle) {
+    return departure(handle, "assertion_failed");
+}
+
+NativeStatus cod_native_ir_storage_failed(void *handle) {
+    return departure(handle, "storage_failed");
 }
 
 NativeStatus cod_native_ir_bounds_error(void *handle, uint64_t index, uint64_t count) {

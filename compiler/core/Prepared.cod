@@ -3,6 +3,7 @@ operands refer to values by identity. Numbering belongs to the emitter.
 """
 default {}
 using "cod/operators" (==)
+using "bytes" Bytes
 
 export type InputIndex =: UInt64
 export type FieldIndex =: UInt64
@@ -11,10 +12,16 @@ export type FieldIndex =: UInt64
 # The caller retains the backing through the synchronous call.
 export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
-    LineLoan, Coordinates, Unsigned, PointLoan, Unit, NestedView, LoanPair, OffsetLoan
+    LineLoan, Coordinates, Unsigned, PointLoan, Unit, NestedView, LoanPair, OffsetLoan,
+    ReadPoint, BuilderLoan, StringLoan
 }
 
 export data Value { shape:Shape }
+# A prepared constant belongs to the output it defines. Image text
+# carries counted bytes, independent of the construction region's layout.
+export data Literal {
+    const ref output:const Value, bits:UInt64, ptr text:const Bytes, ptr next:const Literal,
+}
 export data Formal {
     position:InputIndex, const ref value:const Value, ptr next:const Formal,
 }
@@ -34,7 +41,8 @@ export data Operand {
 
 export enum Opcode:UInt8 {
     Project, Call, Count, Distance, Equal, Below, Sum, Element,
-    Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField, LoadField
+    Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField, LoadField,
+    Constant, Remainder, Slice, AppendUtf8
 }
 
 export data Instruction {
@@ -42,7 +50,7 @@ export data Instruction {
     ptr field:const LayoutField, ptr target:const Method, ptr next:const Instruction,
 }
 
-export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure }
+export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure, StorageFailure }
 export data Exit {
     transfer:Transfer, ptr value:const Value, ptr destination:const Block, ptr other:const Block,
 }
@@ -61,6 +69,7 @@ export data Family {
 export data Program {
     const ref families:const Family, const ref entry:const Method,
     const ref layout:const Layout,
+    ptr literals:const Literal,
 }
 
 func check_pair(layout:const Layout in G, field:const LayoutField in G)

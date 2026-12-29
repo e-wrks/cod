@@ -27,7 +27,7 @@ python3 workloads/booter/line/check.py "$seed"
 ```
 
 Choose the installed `llvm-config` executable with `LLVM_CONFIG`.
-The [runner](check.py) uses a fresh temporary directory. It first
+The [runner](check.py) uses [shared staging](../isolated.py) in a fresh temporary directory. It first
 copies exactly the CoD inputs below. After translation it adds the
 LLVM leaf and the private entry adapter, compiles the host and runs
 it. Only after successful emission does it read the damaged fixture
@@ -40,7 +40,11 @@ Use `--translate` for just the host C or `--ir` for just the five bodies
 and their private adapter in textual LLVM IR. Neither mode opens a
 production reader or pcl source. The following replay also removes
 those files from the checkout available to the commands. The final
-link adds the observer outside the construction directory.
+link adds the observer outside the construction directory. This command
+uses the original pin. At [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4)
+add `workloads/booter/{isolated.py,PublishIR.h}` to the archive for
+the shared runner and publication code. The larger emitter generated
+320,193 C bytes for line lookup and preserved its 6,847 IR bytes.
 
 ```sh
 (

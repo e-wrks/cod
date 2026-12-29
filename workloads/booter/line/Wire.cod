@@ -709,5 +709,5 @@ export func build() -> ref const Program in G ∀[owner G] {
     const ref positions = make Family in G { method = position; next = subtractions }
     const ref searches = make Family in G { method = locate_source_position; next = positions }
     const ref lookups = make Family in G { method = try_locate_line; next = searches }
-    return make Program in G { families = lookups; entry = try_locate_line; layout = coordinates }
+    return make Program in G { families = lookups; entry = try_locate_line; layout = coordinates; literals = null }
 }
