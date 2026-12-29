@@ -403,6 +403,7 @@ cat > "$work/writers/QuantityBases.cod" <<'END'
 array A[UInt32]:Float32; (Value)(read)()
 array B[UInt32]:Float32(Value); (read)()
 array C[UInt32]:Float32(Value)(read)()
+array D[UInt32]:Float32(Value)[1].next()
 func later()->T { val bad <- ; return x }
 END
 cat > "$work/writers/UnitAlias.cod" <<'END'

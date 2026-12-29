@@ -2860,9 +2860,9 @@ proc quantity_bases() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try {
         observe("writers", "QuantityBases.cod", "bundled", false,
-            "QuantityBases.cod:3:24: error\n  array C[UInt32]:Float32(Value)(read)()\n  This reader needs a semicolon before or after the parenthesized name to separate the type and statement.\nQuantityBases.cod:4:30: error\n  func later()->T { val bad <- ; return x }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
+            "QuantityBases.cod:3:24: error\n  array C[UInt32]:Float32(Value)(read)()\n  This reader needs a semicolon before or after the parenthesized name to separate the type and statement.\nQuantityBases.cod:4:24: error\n  array D[UInt32]:Float32(Value)[1].next()\n  This reader needs a semicolon before or after the parenthesized name to separate the type and statement.\nQuantityBases.cod:5:30: error\n  func later()->T { val bad <- ; return x }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
-    retained_declarations(tree.root, "private array A[UInt32]:Float32\nprivate array B[UInt32]:Float32(Value)\nprivate array C[UInt32]:Float32\n", 2)
+    retained_declarations(tree.root, "private array A[UInt32]:Float32\nprivate array B[UInt32]:Float32(Value)\nprivate array C[UInt32]:Float32\nprivate array D[UInt32]:Float32\n", 3)
 
     own region aliases:SyntaxTree <- new_tree(32)
     try {

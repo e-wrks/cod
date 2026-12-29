@@ -164,21 +164,28 @@ export func group_input(args:const Arguments in N) -> ptr const Expression in N 
     }
 }
 
-# In (unit)(value) the second pair can start a statement only
-# if something follows the group, such as a call or a transfer.
-export func initial_group_input(chain:const Chain in N, item:const Statement in N)
-    -> ptr const Expression in N ∀[const owner N] {
+# In (unit)(value) or (unit)[value], taking (unit) as a quantity
+# must leave a complete statement. Both bracket roles read the same
+# value list. Only a single unlabelled input without a comma can group.
+export func operand_after_unit(here closes(past:ByteOffset) -> bool,
+    chain:const Chain in N, item:const Statement in N) -> bool ∀[const owner N] {
     case chain.first of {
-        null -> { return null in N }
+        null -> { return false }
         ref step:const Step in N -> {
-            if (step.kind != (Call:ExpressionKind)) return null in N
             case step.next of {
-                null -> { case item.transfer of { null -> { return null in N }; _ -> {} } }
+                null -> { case item.transfer of { null -> { return false }; _ -> {} } }
                 _ -> {}
             }
+            if (step.kind == (Brackets:ExpressionKind)) return true
+            if (step.kind != (Call:ExpressionKind)) return false
             case step.suffix of {
-                null -> { return null in N }
-                ref args:const Arguments in N -> { return group_input(args) }
+                null -> { return false }
+                ref args:const Arguments in N -> {
+                    case group_input(args) of {
+                        null -> { return false }
+                        ref input:const Expression in N -> { return closes(input.past) }
+                    }
+                }
             }
         }
     }
