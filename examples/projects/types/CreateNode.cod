@@ -1,0 +1,11 @@
+data Node { value:UInt64, ptr next:Node }
+
+proc create(init ref var n:Node in O) ∀[owner O] {
+    n = make Node in O { value <- 1:UInt64; next = null; };
+    n.value <- 2:UInt64;
+}
+
+# arena is an existing live writable region.
+ref node:Node in arena;
+create(node);
+# node now selects the constructed, initialized Node.

@@ -3057,6 +3057,18 @@ export proc missing_signature_parts() -> void {
     compiler_routines(fixed.root, 2, 0, 2, "first -> A from X|Y\n{\nreturn x\n}\nlater -> UInt64\n{\nval a 1\nval b 1\nreturn 42\n}\n")
 }
 
+proc create_node() -> void {
+    own region slot:SyntaxTree <- new_tree(32)
+    own region unfinished:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "CreateNode.cod", "bundled", true, "", slot.root)
+        observe("types", "UnfinishedNode.cod", "bundled", false,
+            "UnfinishedNode.cod:9:26: error\n  ref node:Node in arena = ;\n  unexpected \";\"\n  expected label \"initializer\"\n", unfinished.root)
+    } catch (failure:const IOException) { assert false }
+    executable_prefix(slot.root, "ref node:Node in arena\ncall create(node)\n", 0, true)
+    executable_prefix(unfinished.root, "ref node:Node in arena ?\ncall create(node)\n", 1, true)
+}
+
 proc missing_slots() -> void {
     own region damaged:SyntaxTree <- new_tree(32)
     const ref errors = make StringBuilder()
@@ -3127,6 +3139,7 @@ proc operator_calls() -> void {
     point_transfer()
     point_argument()
     point_choices()
+    create_node()
     missing_slots()
     own region transfer:SyntaxTree <- new_tree(32)
     try { observe("adapter", "Transfer.cod", "bundled", true, "", transfer.root) }

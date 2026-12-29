@@ -3025,9 +3025,22 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             if (view_binding) { site <- ViewAnnotation:TypeSite }
             if (exception_binding) { site <- HolderAnnotation:TypeSite }
             const ref named = named_type(r, site) where [N -> N]
-            if (kind == (ReferenceBinding:StatementKind) && r.at(",")) {
-                val keyword <- make ByteSpan { first <- keyword_first; past <- keyword_past }
-                return reference_group(context, keyword, label, colon, named, r, draft)
+            if (kind == (ReferenceBinding:StatementKind)) {
+                if (r.at(",")) {
+                    val keyword <- make ByteSpan { first <- keyword_first; past <- keyword_past }
+                    return reference_group(context, keyword, label, colon, named, r, draft)
+                }
+                # An uninitialized slot ends with its target type. A written
+                # equals sign still commits the binding to an initializer.
+                if (ends_statement(context, source, token) || token.kind == (End:TokenKind)) {
+                    return make Statement in N {
+                        kind <- kind; first <- first; past <- named.past
+                        binding = saved(label) where [N -> N]; target = named; value = null
+                        qualification = null; raw = null; receipt = null; transfer = null; installation = null
+                        placement = null; alias = null; borrow = null; holder = null; group = null; alternative = null
+                        arms = null; handlers = null; cause = null; fresh = null; fields = null; slots = null; next = null
+                    }
+                }
             }
             ty = named
             if (exception_binding) {

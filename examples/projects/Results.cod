@@ -2186,6 +2186,25 @@ func reference_group(out:StringBuilder in D, text:const String in S, item:const 
 
 func without_value(out:StringBuilder in D, text:const String in S, item:const Statement in N)
     -> void ∀[owner D, const owner S, const owner N] {
+    if (item.kind == (ReferenceBinding:StatementKind)) {
+        case item.binding of {
+            null -> { assert false };
+            ref name:const ByteSpan in N -> {
+                assert item.first < name.first
+                out.append("ref ")
+                append_written(out, text, name.first, name.past)
+                case item.target of {
+                    null -> { assert false };
+                    ref ty:const TypeUse in N -> {
+                        assert ty.type_name.first < ty.type_name.past && ty.past <= item.past
+                        binding_type(out, text, name, ty, item.kind)
+                    }
+                }
+            }
+        }
+        out.append("\n")
+        return
+    }
     if (item.kind == (ReferenceGroup:StatementKind)) {
         reference_group(out, text, item)
         return
@@ -2904,7 +2923,7 @@ export func executable_prefix(doc:const Document in N, expected:const String in 
                     ref item:const Statement in N -> {
                         assert past <= item.first && item.first < item.past && item.past <= rev.source.size
                         case item.value of {
-                            null -> { show_installation(out, text, item) };
+                            null -> { without_value(out, text, item) };
                             ref expr:const Expression in N -> {
                                 assert item.first <= expr.first && expr.past <= item.past
                                 if (item.past != expr.past) {
