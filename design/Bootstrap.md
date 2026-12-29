@@ -557,6 +557,14 @@ frontend groups included 212 direct reads. Translation reached
 built in a 14-file tree without the reader or pcl. Its explicit image
 bytes leave the direct String field limitation open.
 
+At [84de7627](https://github.com/e-wrks/cod/tree/84de76273f2dcefb642b2690636d78147cec1dde)
+[independent acceptance](https://github.com/e-wrks/cod/pull/884) matched 53 C
+translations across two clean builds. The 47 direct entries and six separate
+LLVM provider checks passed. The frontend passed seven groups with 215/215
+project reads. Translating all entries opened 62/62 compiler and 38/68 bundled
+files including 25/25 pcl. Building the [connected diagnostic prefix](../workloads/booter/header/README.md#count-the-work)
+alone opened 14 CoD files with the reader and pcl absent.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

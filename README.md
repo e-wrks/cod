@@ -57,9 +57,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **2/2** Lean builds. **52/52** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md) and [position rendering](workloads/booter/decimal/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **7/7** groups passed, including **212/212** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [816037b3](https://github.com/e-wrks/cod/tree/816037b3e01e5de3369851fd1343ba5b0df9e1c4) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [84de7627](https://github.com/e-wrks/cod/tree/84de76273f2dcefb642b2690636d78147cec1dde) | **2/2** Lean builds. **53/53** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md), [position rendering](workloads/booter/decimal/README.md) and [diagnostic prefix](workloads/booter/header/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [84de7627](https://github.com/e-wrks/cod/tree/84de76273f2dcefb642b2690636d78147cec1dde) | **7/7** groups passed, including **215/215** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [84de7627](https://github.com/e-wrks/cod/tree/84de76273f2dcefb642b2690636d78147cec1dde) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
