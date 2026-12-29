@@ -1161,7 +1161,11 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
             manager = choice
         }
     }
-    if (!positional && ends_make(source, token)) { kind <- BareMake:ExpressionKind }
+    # After a committed make, a symbol starts a separate use, as in
+    # fresh = make Link in D followed by @transfer.register(...).
+    if (!positional && (ends_make(source, token) || token.kind == (SymbolName:TokenKind))) {
+        kind <- BareMake:ExpressionKind
+    }
     if (kind == (Construction:ExpressionKind)) {
         expect("{", source, run, issue, token)
         if (!spells(source, token, "}") && !named_write(source, token)) {

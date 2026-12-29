@@ -1994,6 +1994,10 @@ The complete example reads the [initialization formal](../examples/projects/READ
 and reaches the miss arm. The catalog selection of `@transfer` still
 fails at 1:22. The comma in `ref fresh:Link, {` stops the read at
 10:27. A symbol operand alone supplies no session or readiness proof.
+In the isolated miss arm a symbol can begin the next statement after
+`make Link in D`. An ordinary name as in `fresh.next = fresh` or
+`y = make Link in D` still needs a separator there. An exception
+construction still requires its arguments or fields.
 
 In a [case pattern](../examples/projects/README.md#match-the-installed-level),
 digits and an adjacent minus have one head span. The digits, a written
