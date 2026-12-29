@@ -577,6 +577,12 @@ proc recover_batch(id:UInt64) {
     catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
 }
 END
+cat > "$work/types/Attempt.cod" <<'END'
+proc attempt() {
+    try { operation() }
+    catch (exception) { report_or_rethrow(exception) }
+}
+END
 cat > "$work/types/CatchGap.cod" <<'END'
 proc recover_batch(id:UInt64) {
     try { submit(id) }
