@@ -15,6 +15,8 @@ proc place() -> void {
     where[i] <- first
     if[i] <- first
     if (ok) {} else[i] = placed
+    outer(next) where [N]
+    init::@module.changed <- true
     build(); where[i](placed)
     val forall <- table
     build() forall[i](placed)
@@ -55,3 +57,5 @@ func choose(x:T { first() where [T] }, y:T {{ return second() where [U]; }}) -> 
     case x of { A -> visit(x) where [T]; where -> {} }
     return case x of { A -> next() where [T] forall | ok -> y; _ -> x }
 }
+
+cap init { val @module:Progress }
