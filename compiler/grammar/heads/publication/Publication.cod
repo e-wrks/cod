@@ -7,8 +7,8 @@ using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind }
 using "./../__modu__.cod" { followed_by_name, named_head, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
-using "./../callables" { const_method, accessor_head, symbol_method_head, declaration_after_as }
-using "./../bindings" { statement_head, prefix, HeadSite, begins_binding, throw_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
+using "./../callables" { const_method, accessor_head, symbol_method_head, past_inputs, declaration_after_as }
+using "./../bindings" { statement_head, prefix, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
 
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
@@ -246,7 +246,11 @@ func throw_boundary(source:const SourceBytes in I, token:const Lexeme in L)
     if (!identifier(source, head) || spells(source, head, "as")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, head.past, source.size, next)
-    if (!spells(source, next, "from") || declaration_start(source, head)) return false
+    # T(...) can be a separate call after a complete selector named
+    # throw. Only the allocator prefix after its close settles this case.
+    if (spells(source, next, "(")) return past_inputs(source, next) && fresh_head(source, next)
+    if (!spells(source, next, "from") && !fresh_head(source, next)) return false
+    if (declaration_start(source, head)) return false
     # A statement or a prefix can take from as its operand. The primary
     # forms case from ... and make from ... can also start here.
     return statement_head(source, head) == (ValueTransfer:StatementKind) &&

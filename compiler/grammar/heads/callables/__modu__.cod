@@ -1,7 +1,7 @@
 """Distinguish calls and receivers from declarations at statement and selection boundaries."""
 default {}
 
-using "./Callables.cod" { const_method, short_receiver, accessor_head, method_arrow, symbol_method_head, bracket_family, receiver_arguments, named_continuation, declaration_after_as }
+using "./Callables.cod" { const_method, short_receiver, accessor_head, method_arrow, symbol_method_head, bracket_family, receiver_arguments, past_inputs, named_continuation, declaration_after_as }
 export const_method
 export short_receiver
 export accessor_head
@@ -9,5 +9,6 @@ export method_arrow
 export symbol_method_head
 export bracket_family
 export receiver_arguments
+export past_inputs
 export named_continuation
 export declaration_after_as

@@ -693,6 +693,8 @@ control_source("Domain.cod", 355:ByteOffset,
     "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-352 rethrow310-350 constructor318-331 from332-336 cause337-349\n")
 control_source("Save.cod", 258:ByteOffset,
     "wrap throw67-119 type73-86 fields97-118 from87-91 cause92-96\nretry throw149-255 type155-165 fields186-254 from166-170 cause171-185\n")
+control_source("Cost.cod", 285:ByteOffset,
+    "quota throw35-115 constructor41-74 argument52-61 arrow62-64 label65-73 in75-77 region78-84 options85-114 budget86-101 arrow102-104 label105-113\nfail_job throw207-282 type213-222 fields264-281 in223-225 region226-232 options233-263 budget234-250 arrow251-253 label254-262\n")
 control_source("Incoming.cod", 323:ByteOffset,
     "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-320 wrap310-318\n")
 control_source("Tip.cod", 178:ByteOffset, "relay try72{76-86 catch91(97:98-99 const100:106-126)127{128-175 throw161-169 name167-168\n")

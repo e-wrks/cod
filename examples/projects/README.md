@@ -5633,6 +5633,31 @@ call. The reader uses the ordinary statement and prefix probes here.
 End the selection explicitly if a contextual type name can start
 a separate item there.
 
+## Locate a fresh exception budget
+
+In [CoD v0.11.0's fresh construction examples](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#capacity-at-a-fresh-construction-site),
+both the constructor and the allocator take an argument named
+`capacity`. In the prepared `Cost.cod`, the visitor follows two lists
+after the read. The first arrow at [62,64) delivers `requested` to
+`QuotaError`. The constructor ends at 74. The second arrow at [102,104)
+delivers `50000000:UInt64` to the allocator. The reader retains the
+`in` and `region` tokens and the parentheses at [85,114) separately.
+The example puts the throw inside `quota` and updates the
+[retired spelling](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#L28)
+`50000000u64`. The original spelling gets a migration diagnostic.
+
+In `fail_job`, the budget `diagnostic_bytes` occupies [234,250) before
+the fields at [264,281). Delete ` -> capacity` after that budget and
+one finding at the close accounts for both missing sites. Delete only
+the budget and a missing expression remains at the arrow. Only the
+constructor can request a default with `-> capacity`. A leading comma
+leaves a gap, and only a second supplied value triggers the count error.
+
+These are syntax observations. Checking must reject a fresh budget
+on a rethrow or a construction with a cause. Execution must prepare
+ordinary arguments before acquiring the region and field initializers
+after acquisition. The visitor does neither.
+
 ## Keep an omitted routine result
 
 In `Upload.cod`, the [published upload example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L450-L461)

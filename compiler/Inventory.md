@@ -1419,7 +1419,10 @@ The [callables entry](grammar/heads/callables/__modu__.cod) supplies
 the shared declaration, receiver and method probes. Their definitions
 moved from Parser to [Callables.cod](grammar/heads/callables/Callables.cod).
 That file selects the heads entry for name runs, symbolic suffixes and
-callable symbols. Its `receiver_suffix` and `past_inputs` stay private.
+callable symbols. Its `receiver_suffix` stays private. Publication also uses
+`past_inputs` to find a complete `in region (` after a positional
+exception constructor. Without that prefix, a call can still follow
+a selector named `throw`.
 After `receiver_arguments`, scratch still holds the follower
 if there was no bracket. At a module statement, `named_continuation` looks
 past a selected name and any parenthesized list. An exact result arrow
@@ -2074,9 +2077,13 @@ keep the verb, constructor and optional cause separate. Their arguments
 share label and gap handling with direct installations. A braced throw
 retains the type, optional cause, field list and statement extent.
 An outer cause call with a trailing single-brace body still needs
-grouping before the fields. Other propagation operands, fresh region placement,
-checking the catch lifetime and choosing the standard wrapper type
-remain open.
+grouping before the fields. A [fresh exception budget](../examples/projects/README.md#locate-a-fresh-exception-budget)
+follows the positional arguments or precedes the fields. Its arrow
+and label belong to the allocator. The verb and a preceding cause
+remain available for the placement check. The reader still needs
+`make exception` and more general propagation operands.
+Checking the catch lifetime, validating placement and
+choosing the standard wrapper type remain open.
 
 The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
 retains `exception` in the parameter's mode span when a name follows.
