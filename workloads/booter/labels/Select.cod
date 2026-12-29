@@ -141,8 +141,8 @@ func selected(source:const SourceBytes in N,
                             if (same_word(source, a.name.first, a.name.past, b.name.first, b.name.past)) return null in N
                             if (same_word(source, a.name.first, a.name.past, c.name.first, c.name.past)) return null in N
                             if (same_word(source, b.name.first, b.name.past, c.name.first, c.name.past)) return null in N
-                            const ref inputs = new_invocation() where [N]
-                            const ref result = new_positions() where [N]
+                            const ref inputs = new_invocation() where [N -> N]
+                            const ref result = new_positions() where [N -> N]
                             return make Trial in N {
                                 source = source; call = call; target = target
                                 a = a; b = b; c = c
