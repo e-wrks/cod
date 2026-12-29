@@ -728,7 +728,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     if (kind == (MissingTypeArgument:ExpressionKind)) {
         assert value.first == value.past
         val close <- byte_at(text, value.first)
-        assert close == 44 || close == 93
+        assert close == 44 || close == 93 || close == 41
         out.append("<argument>")
         return
     }
