@@ -1,0 +1,282 @@
+"""Execute the prepared scalar operations synchronously. One register
+array per activation, one numbering shared by the lifetime of the graph.
+The entry takes exactly one source, one span and three text loans.
+"""
+default {}
+
+using "bytes" { Bytes, ByteOffset }
+using "cod/operators" { (==), (+), (-), (<), (<=) }
+using "std:text-storage" { utf8_byte, utf8_size }
+using "./Prepared.cod" { Program, Method, Family, Block, Instruction, Formal, Value,
+    Shape, SpanField, Opcode, Operand, InputIndex, Transfer, Exit }
+using "./Places.cod" { Places, add_value, value_number }
+using "./Values.cod" { ValueNumber, ValueNumbers }
+
+array Registers[ValueNumber]:UInt64
+
+export data Interpreter {
+    const ref program:const Program, const ref places:const Places,
+}
+
+# Locations are needed before the first call, including for a callee
+# declared later. Revisiting a loop body reuses the activation's slots.
+proc number_inputs(p:Places in G, method:const Method in G) -> void ∀[owner G] {
+    ptr cursor:const Formal in G = method.inputs
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref formal:const Formal in G -> {
+                add_value(p, formal.value)
+                cursor = formal.next
+            }
+        }
+    }
+}
+
+proc number_body(p:Places in G, method:const Method in G) -> void ∀[owner G] {
+    ptr cursor:const Block in G = method.entry
+    ptr item:const Instruction in G = null
+    while (true) {
+        case item of {
+            null -> {
+                case cursor of {
+                    null -> { return }
+                    ref block:const Block in G -> {
+                        item = block.first
+                        cursor = block.next
+                    }
+                }
+            }
+            ref op:const Instruction in G -> {
+                case op.output of {
+                    null -> {}
+                    ref result:const Value in G -> { add_value(p, result) }
+                }
+                item = op.next
+            }
+        }
+    }
+}
+
+export proc number(p:Places in G, root:const Program in G) -> void ∀[owner G] {
+    ptr cursor:const Family in G = root.families
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref family:const Family in G -> {
+                number_inputs(p, family.method)
+                number_body(p, family.method)
+                cursor = family.next
+            }
+        }
+    }
+}
+
+func input(p:const Places in G, op:const Instruction in G, position:InputIndex)
+    -> ValueNumber ∀[const owner G] {
+    ptr cursor:const Operand in G = op.inputs
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:ValueNumber }
+            ref arg:const Operand in G -> {
+                if (arg.position == position) return value_number(p, arg.source)
+                cursor = arg.next
+            }
+        }
+    }
+    return 0:ValueNumber
+}
+
+func bind(p:const Places in G, op:const Instruction in G, callee:const Method in G,
+    caller:const Registers in C, next:Registers in D) -> void ∀[const owner G, const owner C, owner D] {
+    ptr cursor:const Operand in G = op.inputs
+    ptr formal:const Formal in G = callee.inputs
+    while (true) {
+        case cursor of {
+            null -> {
+                case formal of { null -> { return }; _ -> { assert false } }
+            }
+            ref arg:const Operand in G -> {
+                case formal of {
+                    null -> { assert false }
+                    ref target:const Formal in G -> {
+                        case arg.formal of {
+                            null -> { assert false }
+                            ref link:const Formal in G -> {
+                                assert link is target
+                                assert arg.position == target.position
+                                assert arg.source.shape == target.value.shape
+                                next[value_number(p, target.value)] <- caller[value_number(p, arg.source)]
+                                formal = target.next
+                            }
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+}
+
+func bit(test:bool) -> UInt64 {
+    if (test) return 1
+    return 0
+}
+
+func compute(p:const Places in G, op:const Instruction in G, slots:Registers in R,
+    source:const Bytes in S, first:ByteOffset, past:ByteOffset, x:const String in T, y:const String in T, z:const String in T)
+    -> UInt64 ∀[const owner G, owner R, const owner S, const owner T] {
+    case op.opcode of {
+        Zero -> { return 0 }
+        No -> { return 0 }
+        One -> { return 1 }
+        Yes -> { return 1 }
+        Call -> {
+            case op.target of {
+                null -> { assert false }
+                ref callee:const Method in G -> {
+                    return invoke(p, op, callee, slots, source, first, past, x, y, z)
+                }
+            }
+            return 0
+        }
+        _ -> {}
+    }
+    val a <- slots[input(p, op, 0:InputIndex)]
+    case op.opcode of {
+        Local -> { return a }
+        Load -> { return a }
+        Project -> {
+            assert a == 1
+            case op.field of {
+                null -> { assert false }
+                ref field:const SpanField in G -> {
+                    if (field.position:UInt64 == 0) return first:UInt64
+                    assert field.position:UInt64 == 1
+                    return past:UInt64
+                }
+            }
+            return 0
+        }
+        Count -> {
+            if (a == 2) return utf8_size(x)
+            if (a == 3) return utf8_size(y)
+            assert a == 4
+            return utf8_size(z)
+        }
+        _ -> {}
+    }
+    val b <- slots[input(p, op, 1:InputIndex)]
+    case op.opcode of {
+        Distance -> { assert a <= b; return b - a }
+        Sum -> { return a + b }
+        Equal -> { return bit(a == b) }
+        Below -> { return bit(a < b) }
+        Element -> {
+            if (a == 0) return source[b:ByteOffset]:UInt64
+            if (a == 2) return utf8_byte(x, b):UInt64
+            if (a == 3) return utf8_byte(y, b):UInt64
+            assert a == 4
+            return utf8_byte(z, b):UInt64
+        }
+        _ -> { assert false }
+    }
+    return 0
+}
+
+func execute(p:const Places in G, method:const Method in G, slots:Registers in R,
+    source:const Bytes in S, first:ByteOffset, past:ByteOffset, x:const String in T, y:const String in T, z:const String in T)
+    -> UInt64 ∀[const owner G, owner R, const owner S, const owner T] {
+    ptr cursor:const Block in G = method.entry
+    while (true) {
+        case cursor of {
+            null -> { assert false }
+            ref block:const Block in G -> {
+                run_block(p, block, slots, source, first, past, x, y, z)
+                case block.exit.value of {
+                    null -> {
+                        assert block.exit.transfer == (Jump:Transfer)
+                        cursor = block.exit.destination
+                    }
+                    ref value:const Value in G -> {
+                        if (block.exit.transfer == (Return:Transfer)) {
+                            assert value.shape == method.result
+                            return slots[value_number(p, value)]
+                        }
+                        assert value.shape == (Truth:Shape)
+                        assert block.exit.transfer == (Branch:Transfer)
+                        if (slots[value_number(p, value)] == 1) {
+                            cursor = block.exit.destination
+                        } else {
+                            cursor = block.exit.other
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0
+}
+
+func run_block(p:const Places in G, block:const Block in G, slots:Registers in R,
+    source:const Bytes in S, first:ByteOffset, past:ByteOffset, x:const String in T, y:const String in T, z:const String in T)
+    -> void ∀[const owner G, owner R, const owner S, const owner T] {
+    ptr cursor:const Instruction in G = block.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref op:const Instruction in G -> {
+                case op.output of {
+                    null -> {
+                        assert op.opcode == (Store:Opcode)
+                        slots[input(p, op, 0:InputIndex)] <- slots[input(p, op, 1:InputIndex)]
+                    }
+                    ref out:const Value in G -> {
+                        slots[value_number(p, out)] <- compute(p, op, slots, source, first, past, x, y, z)
+                    }
+                }
+                cursor = op.next
+            }
+        }
+    }
+}
+
+func invoke(p:const Places in G, op:const Instruction in G, callee:const Method in G,
+    caller:const Registers in R, source:const Bytes in S, first:ByteOffset, past:ByteOffset,
+    x:const String in T, y:const String in T, z:const String in T) -> UInt64 ∀[const owner G, const owner R, const owner S, const owner T] {
+    const ref slots = make Registers(p.numbers.next, 0:UInt64)
+    bind(p, op, callee, caller, slots)
+    return execute(p, callee, slots, source, first, past, x, y, z)
+}
+
+# The five external arguments are synchronous loans or bits. Store
+# their positions, never the addresses of the live byte sequences.
+func install(p:const Places in G, entry:const Method in G, slots:Registers in R)
+    -> void ∀[const owner G, owner R] {
+    ptr cursor:const Formal in G = entry.inputs
+    val i <- 0:UInt64
+    while (true) {
+        case cursor of {
+            null -> { assert i == 5; return }
+            ref f:const Formal in G -> {
+                assert f.position:UInt64 == i
+                if (i == 0) { assert f.value.shape == (SourceLoan:Shape) }
+                if (i == 1) { assert f.value.shape == (SpanBits:Shape) }
+                if (1 < i) { assert f.value.shape == (TextLoan:Shape) }
+                slots[value_number(p, f.value)] <- i
+                cursor = f.next
+                i <-:+ 1
+            }
+        }
+    }
+}
+
+export const func Interpreter.(())(source:const Bytes in S, first:ByteOffset, past:ByteOffset,
+    x:const String in T, y:const String in T, z:const String in T) -> InputIndex ∀[const owner S, const owner T] {
+    const ref p = self.places
+    const ref entry = self.program.entry
+    const ref slots = make Registers(p.numbers.next, 0:UInt64)
+    install(p, entry, slots)
+    assert entry.result == (InputSlot:Shape)
+    return execute(p, entry, slots, source, first, past, x, y, z):InputIndex
+}

@@ -1,0 +1,4 @@
+using "os" exit
+using "./Select.cod" run
+val status <- run()
+exit(status)

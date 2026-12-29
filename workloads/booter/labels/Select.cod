@@ -1,0 +1,233 @@
+"""Inspect one chosen signature and the receipt in the same supplier.
+The three names are read from the selected declaration, in declaration order.
+"""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" { (==), (+), (<) }
+using "std:exceptions" IOException
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler" { ReachedText, Revision, Unit, Document, SyntaxTree, new_tree, read_project }
+using "compiler/Discovery.cod" SourceRole
+using "compiler/Syntax.cod" { Routine, Argument, Statement, Block, Expression, ExpressionKind, Parameter }
+using "compiler/Spelling.cod" named
+using "compiler/core" { Program, Places, InputIndex, new_places }
+using "compiler/core/Interpret.cod" { Interpreter, number }
+using "workloads/booter/word/Wire.cod" build
+symbol from "std:io" @print
+
+data Link {
+    const ref actual:const Argument, const ref formal:const Parameter,
+    position:InputIndex, ptr next:Link,
+}
+data Links { ptr first:Link, ptr last:Link }
+
+func occupied(links:const Links in N, formal:const Parameter in N) -> bool ∀[const owner N] {
+    ptr cursor:const Link in N = links.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref prior:const Link in N -> {
+                if (prior.formal is formal) return true
+                cursor = prior.next
+            }
+        }
+    }
+    return false
+}
+
+func attach(links:Links in N, actual:const Argument in N, formal:const Parameter in N, position:InputIndex)
+    -> bool ∀[owner N] {
+    if (occupied(links, formal)) return false
+    const ref item = make Link in N { actual = actual; formal = formal; position <- position; next = null }
+    case links.last of {
+        null -> { links.first = item }
+        ref tail:Link in N -> { tail.next = item }
+    }
+    links.last = item
+    return true
+}
+
+func route(choose:const Interpreter in G, source:const SourceBytes in N, call:const Expression in N,
+    a:const Parameter in N, b:const Parameter in N, c:const Parameter in N, links:Links in N)
+    -> bool ∀[const owner G, owner N] {
+    const ref first = make StringBuilder()
+    const ref second = make StringBuilder()
+    const ref third = make StringBuilder()
+    if (!try_append_utf8_span(first, source, a.name.first, a.name.past)) return false
+    if (!try_append_utf8_span(second, source, b.name.first, b.name.past)) return false
+    if (!try_append_utf8_span(third, source, c.name.first, c.name.past)) return false
+    const ref x = make String(first)
+    const ref y = make String(second)
+    const ref z = make String(third)
+    ptr cursor:const Argument in N = call.arguments
+    val i <- 0:UInt64
+    val labelled <- false
+    val slot <- 0:InputIndex
+    while (true) {
+        case cursor of {
+            null -> { return i == 3 }
+            ref arg:const Argument in N -> {
+                if (i == 3) return false
+                if (arg.value.kind == (DefaultRequest:ExpressionKind)) return false
+                case arg.mode of { null -> {}; _ -> { return false } }
+                case arg.ellipsis of { null -> {}; _ -> { return false } }
+                case arg.label of {
+                    null -> {
+                        if (labelled) return false
+                        slot <- i:InputIndex
+                    }
+                    ref label:const ByteSpan in N -> {
+                        slot <- choose(source, label.first, label.past, x, y, z)
+                        if (slot:UInt64 != i) { labelled <- true }
+                    }
+                }
+                if (slot:UInt64 == 0) {
+                    if (!attach(links, arg, a, slot)) return false
+                } else {
+                    if (slot:UInt64 == 1) {
+                        if (!attach(links, arg, b, slot)) return false
+                    } else {
+                        if (slot:UInt64 != 2 || !attach(links, arg, c, slot)) return false
+                    }
+                }
+                cursor = arg.next
+                i <-:+ 1
+            }
+        }
+    }
+    return false
+}
+
+func selected(choose:const Interpreter in G, source:const SourceBytes in N,
+    call:const Expression in N, target:const Routine in N, links:Links in N)
+    -> bool ∀[const owner G, owner N] {
+    if (call.kind != (Call:ExpressionKind)) return false
+    case call.child of {
+        null -> { return false }
+        ref head:const Expression in N -> {
+            if (head.kind != (Name:ExpressionKind) || !named(source, head.first, head.past, "source_position")) return false
+        }
+    }
+    case target.parameters of {
+        null -> { return false }
+        ref a:const Parameter in N -> {
+            case a.next of {
+                null -> { return false }
+                ref b:const Parameter in N -> {
+                    case b.next of {
+                        null -> { return false }
+                        ref c:const Parameter in N -> {
+                            case c.next of { null -> {}; _ -> { return false } }
+                            return route(choose, source, call, a, b, c, links)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
+func receipt(choose:const Interpreter in G, source:const SourceBytes in N,
+    block:const Block in N, target:const Routine in N, links:Links in N)
+    -> bool ∀[const owner G, owner N] {
+    ptr cursor:const Statement in N = block.body
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref stmt:const Statement in N -> {
+                case stmt.receipt of {
+                    null -> {}
+                    _ -> {
+                        case stmt.value of {
+                            null -> { return false }
+                            ref call:const Expression in N -> { return selected(choose, source, call, target, links) }
+                        }
+                    }
+                }
+                cursor = stmt.next
+            }
+        }
+    }
+    return false
+}
+
+func inspect(choose:const Interpreter in G, revision:const Revision in N, links:Links in N)
+    -> bool ∀[const owner G, owner N] {
+    ptr cursor:const Routine in N = revision.syntax.first
+    ptr head:const Routine in N = null
+    ptr body:const Block in N = null
+    while (true) {
+        case cursor of {
+            null -> {
+                case head of {
+                    null -> { return false }
+                    ref target:const Routine in N -> {
+                        case body of {
+                            null -> { return false }
+                            ref block:const Block in N -> { return receipt(choose, revision.source, block, target, links) }
+                        }
+                    }
+                }
+            }
+            ref f:const Routine in N -> {
+                if (named(revision.source, f.name.first, f.name.past, "source_position")) {
+                    case head of { null -> { head = f }; _ -> { return false } }
+                }
+                if (named(revision.source, f.name.first, f.name.past, "locate_source_position")) {
+                    case body of { null -> { body = f.block }; _ -> { return false } }
+                }
+                cursor = f.next
+            }
+        }
+    }
+    return false
+}
+
+proc show(links:const Links in N) -> void ∀[const owner N] {
+    ptr cursor:const Link in N = links.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const Link in N -> {
+                behave @print(item.actual.value.first:UInt64)
+                behave @print(item.actual.value.past:UInt64)
+                behave @print(item.position:UInt64)
+                behave @print(item.formal.name.first:UInt64)
+                behave @print(item.formal.name.past:UInt64)
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export proc run() -> Int32 {
+    const ref program = build(true) where [here -> G]
+    const ref places = new_places() where [here -> G]
+    number(places, program)
+    const ref choose = make Interpreter { program = program; places = places }
+    own region read:SyntaxTree <- new_tree(32)
+    const ref links = make Links in read { first = null; last = null }
+    const ref messages = make StringBuilder()
+    try {
+        if (!read_project(".", "trial/Location.cod", "bundled", read.root, messages)) { return 1 }
+    } catch (failure:const IOException) { return 74 }
+    ptr cursor:const ReachedText in read = read.root.texts
+    while (true) {
+        case cursor of {
+            null -> { return 2 }
+            ref file:const ReachedText in read -> {
+                if (file.role == (BundledFile:SourceRole) && named(file.path, 0:ByteOffset, file.path.size, "pcl/SourceStorage.cod")) {
+                    if (!inspect(choose, file.revision, links)) return 2
+                    show(links)
+                    return 0
+                }
+                cursor = file.next
+            }
+        }
+    }
+    return 2
+}

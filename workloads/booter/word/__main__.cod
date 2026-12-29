@@ -1,4 +1,4 @@
 using "os" exit
-using "./Wire.cod" build
-val status <- build()
+using "./Publish.cod" publish
+val status <- publish()
 exit(status)
