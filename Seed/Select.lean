@@ -84,11 +84,11 @@ private inductive Association where
 -- It cannot cover a checked failure left by the deferred pass.
 private inductive IOPropagation where
   | unavailable | caller | deferred
+  | catching (label : Nat) (used : Bool)
 
 private structure Context where
   caller : CallableKind := .procedure
   propagation : IOPropagation := .unavailable
-  handler : Option Nat := none
   ownsHandle : Bool := false
   supplied : List Link := []
   associations : List (Link × Association) := []
@@ -448,6 +448,9 @@ private def invokePrepared (callee : Token) (sig : Signature) (prepared : List A
     | _ => pure ()
   let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
   modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
+  -- The call can be inside an arm, outside the try's top-level steps.
+  if let .caught label := handler then
+    modify fun s => { s with propagation := .catching label true }
   fresh fun i => .invoke i sig prepared destination handler
 
 -- Select on the actual receiver once. Neither an index nor a product
@@ -1164,8 +1167,8 @@ private def prepareCall (view : View X) (env : Env)
   if let some (.qualified (_, cap)) := sig.rule then
     for sym in cap.ceiling do requireSymbol callee sym
   let handler ← if !sig.throwsIO then pure IOExit.propagate
-    else if let some label := ctx.handler then pure (.caught label)
     else match ctx.propagation with
+      | .catching label _ => pure (.caught label)
       | .unavailable => throw (callee.error "IOException requires a handler or a throws clause")
       | .deferred => throw (callee.error "seed needs IOException handled within deferred work")
       | .caller => pure (if ctx.inObserver then .supplier else .propagate)
@@ -2451,16 +2454,16 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .protectedCall error ty body handler =>
       ofExcept (requireIOException ty (lookup view ty.text))
       unless site matches .callable do throw (ty.error "seed needs a callable-level try")
+      let outer := (← get).propagation
       let id ← nextId
-      modify fun s => { s with handler := some id }
+      modify fun s => { s with propagation := .catching id false }
       let (_, attempt) ← nested (commands view env body result)
-      modify fun s => { s with handler := none }
-      unless attempt.any (fun op => match op with
-        | .invoke _ _ _ _ (.caught label) => label == id
-        | _ => false) do throw (ty.error "seed needs a direct checked call in try")
+      let .catching label true := (← get).propagation
+        | throw (ty.error "seed needs a checked call in try")
+      modify fun s => { s with propagation := outer }
       let scope ← bind env error .caught
       let (_, recover) ← nested (commands view scope handler result)
-      emit (.protect id attempt recover)
+      emit (.protect label attempt recover)
     | .onExit token body =>
       let valid := match site with
         | .unavailable | .full => false
@@ -2892,7 +2895,8 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .localValue kind => .outwardValue kind
     | other => other
   let propagation := match ctx.propagation with
-    | .caller => if ctx.handler.isNone && ctx.scopeId.isNone && !full then .caller else .unavailable
+    | .catching .. => .unavailable
+    | .caller => if ctx.scopeId.isNone && !full then .caller else .unavailable
     | other => other
   let target := if full || ((destination matches .unavailable) && !(propagation matches .caller)) then ReturnTarget.unavailable
     else if !ctx.inObserver || (ctx.destination matches .localVoid | .localValue _) then .localFrame
