@@ -355,6 +355,16 @@ cp workloads/projects/writers/*.cod "$work/writers/"
     sed 's/bool throws IOException/bool throws/' "$work/writers/CheckedDelivery.cod"
     echo 'func later() -> UInt64 { val broken <- ; return 42 }'
 } > "$work/writers/UncheckedName.cod"
+cat > "$work/writers/InputClose.cod" <<'END'
+func f(x:UInt64 -> UInt64 { return x }
+proc check(here body() -> void throws Inner-> void throws Outer { body() }
+proc relay(here send() -> bool throws -> void throws Outer {}
+func step(x:UInt64, # 界
+    -> UInt64 { return x }
+proc empty( -> void {}
+val n <- ;
+func later() -> UInt64 { return 42 }
+END
 cp -R workloads/projects/writers/scoring workloads/projects/writers/cartons "$work/writers/"
 # Pricing includes a free symbol. Quotes declares its own member.
 for cap in Pricing Quotes; do

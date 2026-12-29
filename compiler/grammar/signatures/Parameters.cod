@@ -79,7 +79,7 @@ func append_parameter(list:Parameters in N, current:Parameter in N) -> void ∀[
 proc named_throws(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const ThrowsClause in N ∀[const owner I, owner P, const owner L, owner N] {
     val keyword <- r.expect("throws")
-    val name <- if (site == (CallbackTerms:ClauseSite) && formal_delimiter(r.source, r.token)) {
+    val name <- if (site == (CallbackTerms:ClauseSite) && (formal_delimiter(r.source, r.token) || r.at("->"))) {
         r.missing("type name")
     } else { r.type_name() }
     return make ThrowsClause in N { keyword <- keyword; name <- name }
@@ -122,7 +122,7 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
     -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
     formal_position(r, list)
     # Only an item starting at a comma is wholly missing. Leave it
-    # to Reader.round, after checking any preceding final pack.
+    # to the enclosing list, after checking any preceding final pack.
     val missing <- r.token.kind == (Delimiter:TokenKind) && r.at(",")
     val unnamed <- r.at(":")
     ptr demand:const ArgumentDemand in N = null

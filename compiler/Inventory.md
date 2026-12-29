@@ -77,7 +77,7 @@ between lines and no final LF.
   comma at 32 received a finding. A [slice](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
   must retain omitted bounds, inclusion and a written step without
   inventing an operand or consuming the next selector.
-* **Recovery.** In the two lines below, the reader stopped at the
+* **Recovery, since [resolved for this arrow](#an-open-list-before-the-result).** In the two lines below, the reader stopped at the
   arrow at 16 and missed the second error at 48. Restoring only `)`
   exposed the bad initializer at 49. Keep the missing close on the
   parameter list, resume at the result arrow and report both errors
@@ -94,6 +94,25 @@ The reader already recovers in a related case. In
 as well as the cursor. Use the [larger inventory](#released-syntax-and-current-limits)
 to extend these checks across the release. The examples and file counts
 give no percentage of grammar coverage.
+
+### An open list before the result
+
+At [8f4be6b9](https://github.com/e-wrks/cod/tree/8f4be6b9c0efbeac6c75ee932fe2b690c9b81c0b)
+the two-line example above reached byte 49. The failed project
+reported the missing close at 16 and the initializer at 48. The
+[retained tree](../workloads/projects/README.md#resume-an-open-list-at-the-result-arrow)
+also distinguishes a wholly absent list, a written close and a
+zero-width insertion after an opener. This boundary applies to
+ordinary free routines. Damage before the opener or inside a type
+can still prevent the reader from reaching the result.
+
+The seven frontend groups passed on the verified seed `aa86d1ce`.
+In a comparison against 73cdd6de, all 78 variants with a written
+close kept their cursor, findings and last routine site. All 78
+missing the close previously stopped and now reach the later
+routine and EOF. They cover a trailing comma, an empty opened list,
+trivia with multibyte text and CRLF, a function type, nested callbacks,
+an owner named `throws` and a missing inner type.
 
 ### What still fails when building the reader
 
