@@ -304,13 +304,13 @@ func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:co
     return operand_boundary(host, source, token)
 }
 
-# The opener is current. Only a written close admits an empty
-# list. After a separator the enclosing delimiter also ends the list.
+# A written close admits an empty list. At an enclosing delimiter
+# only a call may end before any element or separator.
 proc value_list(here element() -> void, view r:Reader[I,P,L],
-    close:const String in S, here outside() -> bool)
+    close:const String in S, at_boundary:FirstItem, here outside() -> bool)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
     val first <- r.take().first
-    val end <- if (r.at(close)) { r.take() } else { r.through_close(element, close, outside) }
+    val end <- if (r.at(close)) { r.take() } else { r.through_close(element, close, outside, at_boundary) }
     return make ByteSpan { first <- first; past <- end.past }
 }
 
@@ -323,7 +323,7 @@ proc value_brackets(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N,
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
     val item <- if (enclosing_round(edge)) { BracketInRound:Edge } else { BracketItem:Edge }
-    return value_list(r, "]", () => {{
+    return value_list(r, "]", RequireFirst:FirstItem, () => {{
         return list_boundary(item, host, source, token)
     }}) {{
         bracket_argument(item, host, args, draft, source, run, issue, token)
@@ -885,7 +885,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         val input <- if (bracket_item(chain.edge) || chain.edge == (BracketArgument:Edge)) {
             BracketArgument:Edge
         } else { SuppliedItem:Edge }
-        val extent <- value_list(r, ")", () => {{
+        val extent <- value_list(r, ")", AllowEmpty:FirstItem, () => {{
             return list_boundary(input, host, source, token)
         }}) {{
             if (call_argument(input, host, args, draft, source, run, issue, token)) { gaps <- true }

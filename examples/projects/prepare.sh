@@ -577,6 +577,8 @@ proc recover_batch(id:UInt64) {
     catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
 }
 END
+printf '%s\n%s\r\n%s\n%s\n%s\n%s\n' 'proc release() {' '    defer init(res_var)( # ) 界' \
+    '        ;' '    defer f(g(;' '}' 'val later <- ;' > "$work/types/EmptyCalls.cod"
 cat > "$work/types/DeferredCalls.cod" <<'END'
 proc release() {
     defer init(res_var) # 界
@@ -846,6 +848,7 @@ cap Log { export here @stop() -> ⊥ }
 behave Log::@stop()
 behave Log::@discard(;
 COD
+sed 's/@discard(;/@discard(]/' "$work/rates/Incomplete.cod" > "$work/rates/Mismatched.cod"
 
 # Clients of the distribution do not also offer the small local pcl,
 # bytes and string sources that the isolated declaration reads use.

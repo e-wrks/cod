@@ -214,7 +214,11 @@ production owns both delimiters, its draft and any missing node.
   The enclosing `postfix` stages gaps until the suffix distinguishes a call, a header
   and a condition. A missing close in `f(x,,y;` leaves an expression gap
   and a missing delimiter. At the current `}`, or `]` in a bracket element, `value_list`
-  can instead insert a missing `)` after a completed argument or separator.
+  can insert a missing `)` even [just after the opener](../examples/projects/README.md#locate-the-final-deferred-call).
+  Calls pass pcl's `AllowEmpty` through `Reader.through_close` to
+  `separated`. At an enclosing delimiter this leaves the list empty.
+  A leading comma still starts an argument gap. Value brackets and
+  the other users of `through_close` retain `RequireFirst`.
   Calls inside that element pass `BracketArgument` down through ordinary
   arguments so each nested call can leave the same `]` for the bracket
   list. A fresh callback body starts with its own boundaries.

@@ -2847,6 +2847,21 @@ proc view_annotations() -> void {
         "use text:const String in O -> void const owner O\n{\nview symbol:Cursor[<argument>,O] := text.iter()\nview empty:Cursor[<argument>] := ?\ncall symbol.advance()\n}\n")
 }
 
+proc missing_call_closes() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("EmptyCalls.cod:3:9: error\n          ;\n  unexpected \";\"\n  expected \")\"\n")
+    for (i in 0:UInt64 .. 2:UInt64) {
+        messages.append("EmptyCalls.cod:4:15: error\n      defer f(g(;\n  unexpected \";\"\n  expected \")\"\n")
+    }
+    messages.append("EmptyCalls.cod:6:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "EmptyCalls.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    control_sites(tree.root, 94:ByteOffset,
+        "release invoke27-59 list31-40 list40-59 empty end60 invoke71-75 list72-75 list74-75 empty end76\n")
+}
+
 proc missing_handler() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -2883,6 +2898,7 @@ proc missing_handoff() -> void {
 }
 
 export proc missing_local_types() -> void {
+    missing_call_closes()
     missing_handler()
     missing_catch_type()
     missing_handoff()
@@ -3208,6 +3224,7 @@ export proc entry_sources() -> void {
     own region chained:SyntaxTree <- new_tree(64)
     own region names:SyntaxTree <- new_tree(32)
     own region unfinished:SyntaxTree <- new_tree(64)
+    own region stopped:SyntaxTree <- new_tree(64)
     own region rules:SyntaxTree <- new_tree(64)
     try {
         observe("writers", "OldRate.cod", "bundled", false,
@@ -3224,7 +3241,9 @@ export proc entry_sources() -> void {
         observe("clients", "Chained.cod", "bundled", true, "", chained.root)
         observe("rates", "Names.cod", "bundled", true, "", names.root)
         observe("rates", "Incomplete.cod", "bundled", false,
-            "Incomplete.cod:3:22: error\n  behave Log::@discard(;\n  unexpected \";\"\n  expected label \"expression\"\n", unfinished.root)
+            "Incomplete.cod:3:13: error\n  behave Log::@discard(;\n  no visible member Log::@discard from Incomplete.cod Log\nIncomplete.cod:3:22: error\n  behave Log::@discard(;\n  unexpected \";\"\n  expected \")\"\n", unfinished.root)
+        observe("rates", "Mismatched.cod", "bundled", false,
+            "Mismatched.cod:3:22: error\n  behave Log::@discard(]\n  unexpected \"]\"\n  expected label \"expression\"\n", stopped.root)
         observe(".", "examples/rules/__main__.cod", "bundled", true, "", rules.root)
     } catch (failure:const IOException) { assert false }
     results(revised.root, "rate -> UInt64\n{\nreturn 43\n}\n")
@@ -3239,11 +3258,17 @@ export proc entry_sources() -> void {
     executable_prefix(opened.root, "val charge ?\nbehave @print(charge)\n", 2, true)
     case unfinished.root.revision of {
         null -> { assert false };
-        ref rev:const Revision in unfinished -> {
-            assert rev.cursor == 80:ByteOffset && named(rev.source, rev.cursor, rev.source.size, ";\n")
+        ref rev:const Revision in unfinished -> { assert rev.cursor == rev.source.size }
+    }
+    executable_prefix(unfinished.root,
+        "behave Log::@stop()\nbehave Log::@discard(<missing )>\nLog::@stop\nLog::@discard\n", 2, true)
+    case stopped.root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in stopped -> {
+            assert rev.cursor == 80:ByteOffset && named(rev.source, rev.cursor, rev.source.size, "]\n")
         }
     }
-    executable_prefix(unfinished.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
+    executable_prefix(stopped.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
     executable_prefix(chained.root, "val n 4\ncall proc(n).mark()\ncall func(n).mark()\ncall proc(n).mark(n:UInt64)\ncall func(n).mark(4)\ndiscard proc(n).value:void\nconst ref box make Box{value<-n}\nfunc(box).value<-2\nval observed box.value\n", 0, true)
     compiler_routines(chained.root, 5, 0, 5,
         "proc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc box:Box in O -> ref Box in O const owner O\n{\nreturn box\n}\n(Box).mark x:UInt64 -> void\n{\n}\n(Box).mark -> void\n{\n}\n")

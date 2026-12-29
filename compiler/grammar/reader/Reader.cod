@@ -155,12 +155,16 @@ export proc Reader[I,P,L].commas(here element() -> void,
     return separated(element, at_close, () => {{ self.refresh() }}, ",":Rune, first)
 }
 
-# Start after the opener. The caller handles an optional empty list.
-# A written close wins. Only after an element or separator can an
-# enclosing token stand at the insertion site.
+# Start after the opener. By default require a first element even
+# at an enclosing boundary. A call can instead close with no inputs.
 export proc Reader[I,P,L].through_close(here element() -> void, close:const String in S,
     here outside() -> bool) -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
-    self.commas(element, () => {{ return self.at(close) || outside() }}, RequireFirst:FirstItem)
+    return self.through_close(element, close, outside, RequireFirst:FirstItem)
+}
+
+export proc Reader[I,P,L].through_close(here element() -> void, close:const String in S,
+    here outside() -> bool, first:FirstItem) -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
+    self.commas(element, () => {{ return self.at(close) || outside() }}, first)
     if (!self.at(close) && outside()) return self.missing_token(close)
     return self.expect(close)
 }
