@@ -345,6 +345,29 @@ of owner names remain outside this cut. An owner test can establish a
 new branch fact in the language. The seed requires sharing to be known
 already and rejects an unproved comparison at the operator.
 
+### Keep the record when a loop binding ends
+
+[Revision.copy_sites](../compiler/Revision.cod) copies private access
+sites while the provider world is still live. Each iteration needs one
+new binding for the copy. Under CoD v0.11.0 [Loop body scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope)
+the ordinary loop body shares the enclosing scope. The receiving arm
+uses `{{ ... }}` to give the binding its own lifetime.
+
+The [seed reader](../Seed/Read.lean) admits explicit record placement,
+a presence case and reference assignments in that scope. A present
+tail can link the new record. The first record instead becomes the
+head. The record and its two byte arrays are allocated in the read
+owner S. When the iteration ends, `copy` goes out of scope but the list
+still refers to that record. The next iteration can extend it.
+
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement)
+keeps the fixed binding separate from the record's writable access.
+The ordinary owner checks refuse to link an iteration-local record
+into S. The [edit](../workloads/positions/check.sh) moves all three
+allocations into `here` to exercise this refusal at the head assignment.
+Omitting placement and returning directly from this explicit loop
+scope remain outside the seed subset.
+
 ### Preserve scalar field access
 
 The [quota reader](../workloads/rules/Fields.cod) initializes
