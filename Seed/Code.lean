@@ -547,10 +547,19 @@ structure ProcedureSymbol extends SymbolRef where
 def ProcedureSymbol.method (symbol : ProcedureSymbol) : Option Signature :=
   symbol.family.bind (·.method)
 
+/-- Closed builtin identities for seed selection. No layout or handling is implied. -/
+inductive StandardException where
+  | root | error | assertionFailed | typeAssertionFailed | unsoundRuntimeTyping
+  | staticallyUnknownType | inexact | nullPointer | indexOutOfBounds | invalidSliceStep
+  | unexpectedCase | missingReturn | invalidCapacity | regionCapacityExceeded | outOfMemory
+  | diskSpaceExhausted | backingIO | io | postPublishSync | rethrownException
+  | rethrownError | unhandledDefer
+  deriving BEq
+
 inductive Fact where
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
-  | ioException
+  | exceptionType (identity : StandardException)
   | hostPrint (symbol : SymbolRef)
   | handle (identity : Link)
   | template (heads : List (Link × TemplateHead)) (action : Except String ActionFactory)
@@ -571,6 +580,47 @@ inductive Fact where
   | decodeUtf8 | utf8Byte | utf8Size | builderStorage | appendUtf8
   | family (heads : List Signature)
   | owned (entry : Signature)
+
+-- Public names of std:exceptions in CoD v0.11.0. Each use binds
+-- a fact from this table even when the receiving spelling changes.
+private def standardExceptions : List (String × StandardException) :=
+  [
+    ("Exception", .root),
+    ("Error", .error),
+    ("AssertionFailedError", .assertionFailed),
+    ("TypeAssertionFailedError", .typeAssertionFailed),
+    ("UnsoundRuntimeTypingError", .unsoundRuntimeTyping),
+    ("StaticallyUnknownTypeException", .staticallyUnknownType),
+    ("InexactError", .inexact),
+    ("NullPointerException", .nullPointer),
+    ("IndexOutOfBoundsError", .indexOutOfBounds),
+    ("InvalidSliceStepError", .invalidSliceStep),
+    ("UnexpectedCaseError", .unexpectedCase),
+    ("MissingReturnError", .missingReturn),
+    ("InvalidCapacityError", .invalidCapacity),
+    ("RegionCapacityExceededError", .regionCapacityExceeded),
+    ("OutOfMemoryError", .outOfMemory),
+    ("DiskSpaceExhaustedError", .diskSpaceExhausted),
+    ("BackingIOError", .backingIO),
+    ("IOException", .io),
+    ("PostPublishSyncException", .postPublishSync),
+    ("RethrownException", .rethrownException),
+    ("RethrownError", .rethrownError),
+    ("UnhandledDeferError", .unhandledDefer)
+  ]
+
+def standardExceptionBindings : List (String × Fact) :=
+  standardExceptions.map fun (name, key) => (name, .exceptionType key)
+
+/-- The file ABI carries just one checked exception. Use the selected
+    identity for both the promise and its handler, even under renaming. -/
+def requireIOException (written : Token) (fact : Option Fact) : Except String Unit := do
+  if let some (.exceptionType key) := fact then
+    if key == .io then return
+    for (name, candidate) in standardExceptions do
+      if key == candidate then
+        throw s!"{written.site.describe}: seed supports only std:exceptions IOException here, but '{written.text}' selects std:exceptions {name}"
+  throw (written.error "expected the selected std:exceptions IOException")
 
 /-- The stateless type has exactly one direct entry. It cannot acquire overloads. -/
 def Fact.direct? : Fact → Option (List Signature)

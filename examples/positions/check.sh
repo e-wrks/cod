@@ -176,6 +176,25 @@ for example in grammar indexed revisions runes contracts predicates unicode line
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
+# Keep every throws clause and catch in the real file observer on the
+# selected IOException. A different type under that alias has no seed ABI.
+reader=examples/files/Read.cod
+sed 's/IOException/FileFailure/g; s/"std:exceptions" FileFailure/"std:exceptions" IOException as FileFailure/' "$reader" > "$work/$reader"
+"$seed" "$work" examples/files/__main__.cod > "$work/renamed.c"
+cmp "$work/second-files.c" "$work/renamed.c"
+sed 's/IOException/FileFailure/g; s/"std:exceptions" FileFailure/"std:exceptions" PostPublishSyncException as FileFailure/' "$reader" > "$work/$reader"
+expect_status 1 "$seed" "$work" examples/files/__main__.cod > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "'FileFailure' selects std:exceptions PostPublishSyncException" "$work/actual"
+# Keep the declarations valid so the handler itself must check its type.
+sed -e 's/throws IOException/throws Real/g' \
+    -e 's/"std:exceptions" IOException/"std:exceptions" { IOException as Real, PostPublishSyncException as IOException }/' \
+    "$reader" > "$work/$reader"
+expect_status 1 "$seed" "$work" examples/files/__main__.cod > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+grep -Fq "Read.cod:41:28: seed supports only std:exceptions IOException here, but 'IOException' selects std:exceptions PostPublishSyncException" "$work/actual"
+cp "$reader" "$work/$reader"
+
 # Each edited contract must fail before the translator writes any C.
 member=examples/contracts/Member.cod
 reject_contract() {

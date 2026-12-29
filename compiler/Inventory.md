@@ -2074,8 +2074,8 @@ through the ordinary [resource selection](../examples/projects/README.md#follow-
 path. A rename preserves the builtin declaration. Selection alone
 does not check the v0.11.0 [exception classifications](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#standard-exceptions-and-output),
 establish `PostPublishSyncException` as a checked subtype of
-`IOException` or implement wrapper construction. The seed at
-`d1f091ea` selects only `IOException` from this resource.
+`IOException` or implement wrapper construction. The [Lean seed](../design/LeanSeed.md#select-a-standard-exception-by-its-defining-name)
+can also select the names but handles only `IOException`.
 
 The installed tree and hash indexes read through their original
 sibling requests. A [shared project](../examples/projects/README.md#read-all-four-keyed-collections)
