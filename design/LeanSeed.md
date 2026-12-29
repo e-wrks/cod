@@ -162,6 +162,32 @@ a writable target and a writable path.
 
 The seed still declines qualifiers on an embedded product as a whole.
 
+### Replace a product through a live reference
+
+[Issued](../examples/projects/types/Issued.cod) updates the existing
+TypeId with `key <- typed`. The binding stays fixed. A caller can
+also write `h.focus <- change(h, other)`. If the call redirects
+`h.focus`, writing through the new binding would corrupt `other`.
+
+For a statement transfer, keep the selected loan and its access.
+A required reference field contributes its current target before
+the call. An embedded product uses its existing location. The
+present arm of a pointer case already holds the target selected by
+that case. In each path retain the owner and relative offset across
+backing movement. Prepare one value of the destination's nominal type
+before projecting its fields into that loan. For example, in the
+[files caller](../examples/files/Read.cod) adapted to receive a UUID,
+`saved <- finish_read(path)` must leave both original words intact if
+the read fails before delivery.
+
+This seed path requires a writable target with writable scalar fields
+supported by `RecordShape.scalarStorage?`. It excludes fixed payload
+fields, unchecked nullable targets and whole region holders. It does
+not add a transfer expression result, user-defined transfer overloads
+or writes to individual fields of an automatic product value. See
+CoD v0.11.0 [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement).
+
 ### Lend a scalar field before a later argument grows its owner
 
 [Flags.cod](../examples/projects/writers/Flags.cod) passes a flag and a
