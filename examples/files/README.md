@@ -34,7 +34,13 @@ directly to `content` and returns a reference to the snapshot. The caller
 checks every byte of 图.bin, then tries `selected = file.load(".")`.
 The method leaves by `IOException` before either assignment. The
 selection stays null and the stored file still matches all eleven bytes.
-Loading absent then completes normally and replaces the content with null.
+The next reload uses a second snapshot. In `ref current = file`,
+`current` starts on the file just checked. When `other.load(".")` fails,
+`current is file` still holds and the same bytes remain available.
+When `other.load("absent")` succeeds, `current is other` and its content
+is null. The original file still has its own bytes until the caller
+loads the absent path on that object too. See CoD v0.11.0
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement).
 
 The [seed](../../Seed/Form.lean) admits this checked method with a required
 reference result. It uses the selected exception type and the same handler

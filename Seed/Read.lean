@@ -487,7 +487,7 @@ private def receiptAhead : Parser Bool := do
 -- Only a named owner supplies a construction backing here. The default
 -- placement of a full callback scope needs that scope's own owner.
 private def placedRecord : Command → Bool
-  | .makeRecord _ _ _ (some _) _ => true
+  | .makeRecord _ _ _ _ (some _) _ => true
   | _ => false
 
 private partial def restrictedStatement (callback : Bool) : Command → Bool
@@ -688,16 +688,16 @@ private partial def ctorInputs (ops : Vocabulary) : Parser (List (Expr × Option
     let label ← if ← accept "->" then pure (some (← identifier)) else pure none
     return (arg, label)
 
-private partial def construct (ops : Vocabulary) : Parser Command := do
+private partial def construct (ops : Vocabulary) (fixed : Bool) : Parser Command := do
   expect "ref"
   let n ← name
   expect "="
-  unless ← accept "make" do return .receiveRef n (← expression ops)
+  unless ← accept "make" do return .receiveRef fixed n (← expression ops)
   let ty ← name
   if (← peek).text == "(" then
     let args ← ctorInputs ops
     let owner ← if ← accept "in" then pure (some (← name)) else pure none
-    return .makeByCtor n ty args owner
+    return .makeByCtor fixed n ty args owner
   let args ← typeArguments
   let owner ← if ← accept "in" then pure (some (← name)) else pure none
   -- A field block is empty or starts with a named initialization.
@@ -712,7 +712,7 @@ private partial def construct (ops : Vocabulary) : Parser Command := do
       expect "}"
       return .makeScalar n ty value
   let fields ← recordFields ops
-  return .makeRecord n ty args owner fields
+  return .makeRecord fixed n ty args owner fields
 
 private partial def callbackArgument (block : Scope → Parser (List Command)) : Parser Actual := do
   let inputs ← commaList "(" ")" name
@@ -927,7 +927,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .constant n (← expression ops)
   if constant || t.text == "ref" then
     unless scope matches .observer do checkDeclaration scope t
-    let cmd ← construct ops
+    let cmd ← construct ops constant
     if scope matches .observer then
       unless placedRecord cmd || (cmd matches .receiveRef ..) do
         throw (t.error "expected a call or explicitly placed record in a here body")

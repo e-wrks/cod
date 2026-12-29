@@ -54,12 +54,14 @@ private inductive Binding where
   | outerCallback (source : Callback) (contract : HereContract)
   | outer (kind : SlotKind) (slot : Slot)
   | outerLoan (loan : Loan)
+  | outerRequired (layout : Layout) (slot : StoredRef)
   | outerPointer (selection : StoredRef) (fixed : Bool)
   | unsupportedCapture
   | bits (value : Value) (home : Option Nat)
   | slot (kind : ValueType) (target : Slot)
   | predicate (input : ValueType) (target : Predicate)
   | loan (ref : Loan)
+  | required (layout : Layout) (slot : StoredRef)
   | pointer (ref : StoredRef) (fixed : Bool)
 
 private abbrev Env := List (String × Binding)
@@ -213,6 +215,8 @@ private def localBinding (env : Env) (n : Token) : Build (Option Binding) := do
     throw (n.error "unsupported capture in here body")
   if let some (.outerPointer p fixed) := binding then
     return some (.pointer { p with operand := .capturedPointer (← saveIndex n) fixed } fixed)
+  if let some (.outerRequired layout p) := binding then
+    return some (.required layout { p with operand := .capturedPointer (← saveIndex n) false })
   if let some (.outerLoan l) := binding then
     let refs := (← get).capturedLoans
     let i ← if let some i := refs.findIdx? (·.text == n.text) then pure i else do
@@ -294,8 +298,30 @@ private def signature (view : View X) (env : Env) (name : Token) (args : List Ac
   let some heads := (← ofExcept (resolve view name)).direct? | throw (name.error "expected a declared callable")
   applicable env name heads args
 
+-- A later actual or a present arm may rebind the live slot.
+private def snapshot (ref : StoredRef) : Build StoredRef := do
+  let id ← fresh fun i => .readPointer i ref
+  return { ref with operand := .temporary id }
+
+-- A fixed binding can keep the result itself. A rebindable record needs
+-- its own slot even when initialized from another binding to the same object.
+private def bindReference (env : Env) (name : Token) (fixed : Bool) (l : Loan) : Build Env := do
+  if fixed then return ← bind env name (.loan l)
+  let some target := l.layout.target? | return ← bind env name (.loan l)
+  let src : StoredRef := ⟨target, l.owner, false, l.writable, l.operand⟩
+  let slot ← fresh fun i => .pointer i (some src)
+  bind env name (.required l.layout { src with operand := .temporary slot })
+
+-- Read only when selecting a target. Looking up a layout, capturing
+-- a live slot or preparing a rebinding must leave the selection open.
+private def selectedBinding (env : Env) (name : Token) : Build (Option Binding) := do
+  let binding ← localBinding env name
+  let some (.required layout slot) := binding | return binding
+  let selected ← snapshot slot
+  return some (.loan ⟨layout, selected.owner, selected.writable, selected.operand⟩)
+
 private def loan (env : Env) (name : Token) : Build Loan := do
-  let some (.loan l) ← localBinding env name | throw (name.error "expected a reference")
+  let some (.loan l) ← selectedBinding env name | throw (name.error "expected a reference")
   return l
 
 private def member (base : Loan) (name : Token) : Build Field := do
@@ -1006,12 +1032,15 @@ private def fieldCall? (env : Env) (receiver : Expr) (name : Token) (args : List
     (read : Expr → ValueType → Build Value) (clause : Option CallClause := none) :
     Build (Option Value) := do
   let .atom t := receiver | return none
-  let some (.loan base) ← localBinding env t | return none
-  let .record row := base.layout | return none
+  let layout ← match ← localBinding env t with
+    | some (.loan base) => pure base.layout
+    | some (.required layout _) => pure layout
+    | _ => return none
+  let .record row := layout | return none
   let some f := row.fields.find? (·.name == name.text) | return none
   unless f.kind matches .action _ do return none
   closedCall clause
-  let action ← storedAction base name f
+  let action ← storedAction (← loan env t) name f
   return some (← invokeAction name action (← actionInputs name args) read)
 
 -- Only an ordinary input can borrow this storage. A result carrying
@@ -1252,11 +1281,6 @@ private def prepareCall (view : View X) (env : Env)
   -- The receipt and the emitted invocation share the same instantiation.
   return (sig, ← invokePrepared callee sig prepared destination handler, owners)
 
--- A later actual or a present arm may rebind the live slot.
-private def snapshot (ref : StoredRef) : Build StoredRef := do
-  let id ← fresh fun i => .readPointer i ref
-  return { ref with operand := .temporary id }
-
 private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece := do
   let input ← directLoan view env e .text
   match input.layout with
@@ -1269,6 +1293,7 @@ private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece :
 private def bindingLayout (env : Env) (name : Token) : Build Layout := do
   match ← localBinding env name with
   | some (.loan l) => return l.layout
+  | some (.required layout _) => return layout
   | some (.bits ⟨.word, _⟩ _) | some (.slot .word _) => return .word
   | _ => throw (name.error "unsupported receiver or argument type")
 
@@ -1941,7 +1966,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
         | "true" => pure ⟨.boolean, .literal 1⟩
         | "false" => pure ⟨.boolean, .literal 0⟩
         | _ =>
-          match ← localBinding env t with
+          match ← selectedBinding env t with
           | some (.bits v _) => pure v
           | some (.loan l) =>
             match l.layout with
@@ -1987,7 +2012,8 @@ private partial def value (view : View X) (env : Env) (e : Expr)
 private partial def caseSubject (view : View X) (env : Env) (e : Expr) : Build CaseSubject := do
   match e with
   | .atom n =>
-    if env.lookup n.text matches some (.loan _) | some (.outerLoan _) | some (.ownedRegion ..) then
+    if env.lookup n.text matches some (.loan _) | some (.outerLoan _) | some (.ownedRegion ..)
+        | some (.required ..) | some (.outerRequired ..) then
       return .stored (← loan env n)
   | .field parent label =>
     if let some v ← localValue? view env e (fun arg => value view env arg) then return .value v
@@ -2025,7 +2051,7 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
     let saved ← transferValue view env e kind
     storeProduct dest slots saved
   if let .atom n := dest then
-    match ← localBinding env n with
+    match ← selectedBinding env n with
     | some (.slot kind target) =>
       unless target.writable do throw (n.error "readonly slot")
       emit (.assign target (← transferValue view env e kind))
@@ -2098,7 +2124,7 @@ private partial def storedSource (view : View X) (env : Env) (e : Expr) : Build 
       asStored ty (← makeRecord view env ty [] (some owner) fields)
     | .atom n =>
       match ← localBinding env n with
-      | some (.pointer ref _) => snapshot ref
+      | some (.pointer ref _) | some (.required _ ref) => snapshot ref
       | some (.loan l) => asStored n l
       | _ => throw (n.error "expected a reference")
     | .call .. | .invocation .. => do
@@ -2592,8 +2618,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let slot := Slot.managed id .frame kind
       emit (.assign slot (← transferValue view env init kind.valueType))
       env ← bind env n (.slot kind.valueType slot)
-    | .makeByCtor n ty args placement =>
-      env ← bind env n (.loan (← makeByCtor view env ty args placement))
+    | .makeByCtor fixed n ty args placement =>
+      env ← bindReference env n fixed (← makeByCtor view env ty args placement)
     | .bindAction n placement source =>
       env ← bind env n (.action (← compose view env source placement (fun e k => value view env e (some k))))
     | .receiveView n callee args =>
@@ -2602,13 +2628,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some (.lexical shape) := sig.single | throw (callee.error "expected a fresh view result")
       let (_, result) ← invoke view env callee sig actuals
       env ← bind env n (.lexical (← receivedView callee shape result))
-    | .receiveRef n e =>
-      let ref ← match ← suppliedLoan? view env e with
-        | some ref => pure ref
-        | none => do
-          let (sig, res) ← invokeResult view env e
-          returned (exprSite e) sig res
-      env ← bind env n (.loan ref)
+    | .receiveRef fixed n e =>
+      let ref ← match e with
+        | .atom source => loan env source
+        | _ => do
+          if let some ref ← suppliedLoan? view env e then pure ref
+          else
+            let (sig, res) ← invokeResult view env e
+            returned (exprSite e) sig res
+      env ← bindReference env n fixed ref
     | .ownRegion n schema callee args =>
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
@@ -2625,9 +2653,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .makeAction cap n ty placement fields =>
       let l ← makeRecord view env ty [] placement fields
       env ← bind env n (.action (← presentAction view cap ty l))
-    | .makeRecord n ty args placement fields =>
+    | .makeRecord fixed n ty args placement fields =>
       let l ← makeRecord view env ty args placement fields
-      env ← bind env n (.loan l)
+      env ← bindReference env n fixed l
     | .store dest e => store view env dest e
     | .pointer p init =>
       let layout ← localType view p.ty p.arguments
@@ -2637,9 +2665,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let slot ← fresh fun i => .pointer i src
       env ← bind env p.name (.pointer ⟨id, owner, true, p.writable, .temporary slot⟩ false)
     | .rebind (.atom name) rhs =>
-      let some (.pointer dest fixed) ← localBinding env name | throw (name.error "expected a pointer slot")
-      if fixed then throw (name.error "fixed pointer binding")
-      let src ← linkSource view env rhs dest.target dest.owner true dest.writable
+      let dest ← match ← localBinding env name with
+        | some (.pointer _ true) => throw (name.error "fixed pointer binding")
+        | some (.pointer p false) | some (.required _ p) => pure p
+        | some (.loan _) => throw (name.error "expected a rebindable reference")
+        | _ => throw (name.error "expected a pointer slot")
+      let src ← linkSource view env rhs dest.target dest.owner dest.nullable dest.writable
       emit (.setPointer dest src)
     | .rebind (.field base label) rhs =>
       if (← component? view env base label).isSome then throw (label.error "fixed view binding")
@@ -2820,7 +2851,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .action v => (key, Binding.outerAction v)
     | .lexical record => (key, Binding.outerView record)
     | .ownedRegion .. | .outerView .. | .outerAction .. | .outer .. | .outerBits ..
-    | .outerLoan .. | .outerCallback .. | .outerPointer .. => (key, arg)
+    | .outerLoan .. | .outerCallback .. | .outerPointer .. | .outerRequired .. => (key, arg)
     | .slot (.enumeration id) target => (key, Binding.outer (.lent (.enumeration id target.writable)) target)
     | .slot .word target => (key, Binding.outer (.lent (.word none target.writable)) target)
     | .slot (.brand id) target => (key, Binding.outer (.lent (.word (some id) target.writable)) target)
@@ -2832,6 +2863,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
         (key, Binding.outerBits v home)
       | _ => (key, Binding.unsupportedCapture)
     | .loan l => (key, Binding.outerLoan l)
+    | .required layout p => (key, Binding.outerRequired layout p)
     | .pointer p fixed => (key, Binding.outerPointer p fixed)
     | _ => (key, Binding.unsupportedCapture)
   -- Enter a full callback's own scope before binding its inputs.
@@ -2898,6 +2930,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let saved ← state.saved.toList.mapM fun key => do
     match ← localBinding env key with
     | some (.pointer p fixed) => return Saved.pointer p.operand fixed
+    | some (.required _ p) => return Saved.pointer p.operand false
     | some (.bits v _) => return Saved.bits v
     | some (.lexical r) => return Saved.lexical r.place r.identity r.writable
     | _ => throw (key.error "expected an enclosing capture")
