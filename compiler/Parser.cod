@@ -1751,6 +1751,18 @@ proc step_operand(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft
     operand(prefix(source, token, operand_site(chain.edge)), chain, host, pending, draft, source, run, issue, token)
 }
 
+# With a written stop a following name can start a statement.
+# A projection or transfer on by requires that name. A bracket can
+# instead start an array literal, so leave that operand to the step.
+func step_word(chain:const Chain in N, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner N, const owner I, const owner L] {
+    if (!spells(source, token, "by")) return false
+    case chain.item of { null -> { return true }; _ -> {} }
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return !name_suffix(source, next) || spells(source, next, "[")
+}
+
 proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -1758,7 +1770,7 @@ proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in 
     val last_range <- source.size
     val range <- false
     while (continues(source, token, chain.edge) ||
-        (last_range != source.size && spells(source, token, "by"))) {
+        (last_range != source.size && step_word(chain, source, token))) {
         range <- spells(source, token, "..") || spells(source, token, "..=")
         if (spells(source, token, "by")) {
             append_stride(chain, last_range, token.first, token.past)
