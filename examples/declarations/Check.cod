@@ -742,6 +742,9 @@ export proc entry_outcomes() -> void {
     acquire()
     origin()
     progress("export Missing", false, 0, 0)
+    # An intact call has a placement error only after collection.
+    progress("val score <- case flag of { audit(); true -> 1; false -> 0 }", false, 0, 0)
+    progress("val score <- case flag of { audit(,); true -> 1; false -> 0 }", true, 1, 1)
     progress(")", true, 0, 1)
     progress("# 界\r\n)", true, 0, 1)
     progress("val x <- ;", true, 1, 1)

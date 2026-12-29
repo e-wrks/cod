@@ -1,0 +1,10 @@
+func classify(flag:bool) -> UInt64 {
+    return case flag of { audit(); true -> 1; false -> 0 }
+}
+func score(flag:bool) -> UInt64 {
+    return case flag of { audit(); ; true -> 1; false -> 0 }
+}
+proc visit(flag:bool) -> void {
+    case flag of { true -> accept(); audit(flag -> item); false -> skip() }
+    val later <- ;
+}

@@ -2014,7 +2014,17 @@ Under CoD v0.11.0 [Short case heads and arm separators](https://github.com/e-wrk
 one written semicolon between arms is both the earlier arm's terminator
 and the next arm's prefix. The two fields refer to the same span. With
 two tokens the fields have distinct spans. A trailing semicolon belongs
-only to the last arm. Direct non-arm items still need separate recovery.
+only to the last arm.
+
+A [misplaced direct call](../examples/projects/README.md#keep-a-misplaced-call-between-real-arms)
+and its expression continuations use the ordinary grammar. In a
+`CaseValue` or `Match`, `arms` now refers to `CaseItems`. Its `first`
+starts the real arm chain and `misplaced` starts a separate statement
+chain in source order. A misplaced statement owns its first terminator.
+Only a further semicolon can prefix the following arm. The local check
+runs on committed items, independently of grouping and reachability.
+General non-arm expression and declaration coverage, including place
+aliases, and an extra separator before another misplaced call remain open.
 
 For the [explicit throwing fallback](../examples/syntax/README.md#distinguish-an-explicit-throwing-fallback)
 the direct arm keeps a `ThrowingFallback` leaf at the written `throw`

@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, TypeAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseItems, CaseArm, TypeAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -81,6 +81,29 @@ export proc rejected_at(text:const String in T, first:ByteOffset, past:ByteOffse
     -> void ∀[const owner T] {
     const ref unit = new_unit() where [here -> N]
     read(unit, text, 1, first, past)
+}
+
+# Emit each misplaced statement verbatim before the next arm or close.
+# Its first terminator is part of its span. A later arm can have a prefix.
+export func show_misplaced(out:StringBuilder in D, text:const String in T,
+    ptr item:const Statement in N, limit:ByteOffset)
+    -> ptr const Statement in N ∀[owner D, const owner T, const owner N] {
+    ptr cursor:const Statement in N = item
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref current:const Statement in N -> {
+                if (current.first < limit) {
+                    assert current.first < current.past && current.past <= limit
+                    append_written(out, text, current.first, current.past)
+                    out.append("\n")
+                    cursor = current.next
+                } else { more <- false }
+            }
+        }
+    }
+    return cursor
 }
 
 export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:ByteOffset)
@@ -997,13 +1020,23 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 out.append("case(")
                 show(out, text, child)
                 out.append("){")
-                ptr cursor:const CaseArm in N = value.arms
+                ptr cursor:const CaseArm in N = null
+                ptr misplaced:const Statement in N = null
+                case value.arms of {
+                    null -> { assert false };
+                    ref list:const CaseItems in N -> { cursor = list.first misplaced = list.misplaced }
+                }
                 val more <- true
                 val past <- child.past
                 while (more) {
                     case cursor of {
-                        null -> { more <- false };
+                        null -> {
+                            misplaced = show_misplaced(out, text, misplaced, value.past)
+                            assert case misplaced of { null -> true; _ -> false }
+                            more <- false
+                        };
                         ref arm:const CaseArm in N -> {
+                            misplaced = show_misplaced(out, text, misplaced, arm.head.first)
                             case arm.prefix of {
                                 null -> {};
                                 ref prefix:const ByteSpan in N -> {

@@ -26,7 +26,7 @@ export data Expression {
     # at the opening bracket and has no child.
     ptr label:const ByteSpan, ptr placement:const ByteSpan, ptr manager:const ManagerClause, ptr access:const AccessSite,
     ptr child:const Expression, ptr arguments:const Argument, ptr clause:const CallClause,
-    ptr operation:const Operation, ptr alternatives:const Alternatives, ptr arms:const CaseArm,
+    ptr operation:const Operation, ptr alternatives:const Alternatives, ptr arms:const CaseItems,
     ptr qualification:const Qualification, ptr literal:const CallbackLiteral, ptr options:const RegionOptions,
     # AppliedType keeps the head in label and its own list here. A make
     # head uses the same list before any initializer arguments.
@@ -111,6 +111,14 @@ export data IntegerPattern { digits:ByteSpan, ptr annotation:const IntegerAnnota
 
 export data TypeAnnotation { colon:ByteSpan, const ref target:const TypeUse }
 
+# Only real arms participate in matching. Misplaced direct items
+# retain their ordinary statement and its first written terminator.
+# Interleave the two lists by source position for display.
+export data CaseItems {
+    ptr first:CaseArm, ptr last:CaseArm,
+    ptr misplaced:Statement, ptr last_misplaced:Statement,
+}
+
 export data CaseArm {
     # A single semicolon between arms serves both roles. A second
     # semicolon gives the following arm a distinct prefix.
@@ -176,7 +184,7 @@ export data Statement {
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr borrow:const RegionBorrow, ptr holder:const ExceptionReceipt,
-    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handlers:const HandlerList, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
+    ptr group:const Block, ptr alternative:const Block, ptr arms:const CaseItems, ptr handlers:const HandlerList, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
 }
 
 # A symbol can have an owning or applied result. Keep the whole

@@ -6156,6 +6156,35 @@ quotes and both `utf8_slice` calls nested under `out.append`. Each
 upper bound retains its addition and type annotation. The separate
 [rendering client](../render/README.md) checks the rendered bytes.
 
+## Keep a misplaced call between real arms
+
+In [DirectItems.cod](types/DirectItems.cod) the reader returns both
+arms of `case flag of { audit(); true -> 1; false -> 0 }`. The
+[case collection](../../compiler/Syntax.cod) also retains the call
+as a separate statement through its first semicolon. The first arm
+has no prefix. In `score`, a second semicolon prefixes `true`.
+In `visit`, the arrow in `audit(flag -> item)` labels the argument.
+The call between arms breaks any sharing of a terminator with the
+next arm. Both [result](../syntax/Infix.cod) and [statement](Results.cod)
+visitors interleave the items by position, copying the misplaced span
+verbatim. A case containing only `audit()` has a misplaced item and
+no arm.
+
+[Collection](../declarations/Check.cod) accepts a well-formed call.
+[Local checking](../../compiler/Revision.cod) reports its placement
+at the start of the statement even after an exhaustive match. The
+[project reader](Read.cod) keeps all three findings and the later
+initializer. A missing argument or an unknown operator has its own
+finding. A misplaced `audit().amount` or `audit() and enabled` still
+groups as an expression without a second demand for a discard.
+See CoD v0.11.0 [Direct case items](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#case-body-items).
+
+This covers a named or dotted call at a direct item boundary.
+Two consecutive calls can each end with a semicolon. In
+`audit(); ; job.finish(); false -> 0` the extra separator precedes
+another misplaced item instead of an arm. This edit can still stop at
+the dot. Other expressions and misplaced declarations remain open.
+
 ## Keep the byte reader's guard with its case arm
 
 The file-backed client reads [ByteInput.cod](../../bundled/pcl/ByteInput.cod)

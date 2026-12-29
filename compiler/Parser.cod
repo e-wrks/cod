@@ -2,7 +2,7 @@
 default {}
 
 using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
-using "cod/operators" (==)
+using "cod/operators" { (==), (<) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" {
@@ -29,19 +29,24 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
+# Only drafts containing a misplaced item need a link for the local check.
+data Misplacement { const ref item:Statement, ptr prior:const Misplacement }
+
 data Pending {
+    ptr misplaced:const Misplacement,
     ptr last_statement:Statement, ptr last_use:Qualification, indexed_where:ByteOffset,
     ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:VariableSymbol,
     ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_policy:TransferPolicy, ptr last_default:DefaultGroup, ptr last_export:ExportName,
 }
 
 data Draft {
+    ptr misplaced:const Misplacement,
     ptr uses:Qualification, ptr last_use:Qualification,
     indexed_where:ByteOffset,
     ptr latest:Chain,
@@ -486,7 +491,7 @@ proc after_result(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     own region probe:ParseRun <- fresh_run(64)
     probe.session.move_cursor(next.first)
-    const ref draft = new_draft(null in probe)
+    const ref draft = new_draft(null in probe, null in probe)
     const ref chain = begin_chain(draft, next.first, CaseSubject:Edge, null in probe)
     during_input(probe.session, probe.issue) {{
         item() {{
@@ -1382,12 +1387,12 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
             0:PendingCases
         } else { pending + 1:PendingCases }
         const ref subject = case_subject(needed, draft, source, run, issue, token)
-        const ref list = make Arms in N { site <- ArmTail:StatementSite; first = null; last = null }
-        past <- read_arms(list, draft, source, run, issue, token)
+        const ref list = case_items() where [N -> N]
+        past <- read_arms(ArmTail:StatementSite, list, draft, source, run, issue, token)
         const ref matched = make Expression in N {
             kind <- CaseValue:ExpressionKind; first <- first; past <- past
             label = null; placement = null; manager = null; access = null; child = subject; arguments = null; clause = null
-            operation = null; alternatives = null; arms = list.first; made = null; options = null; type_arguments = null; qualification = null; literal = null
+            operation = null; alternatives = null; arms = list; made = null; options = null; type_arguments = null; qualification = null; literal = null
         }
         return matched
     }
@@ -1651,7 +1656,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     # Use the ordinary enclosing delimiters and clause rules. The
     # deferred call requirement applies only to the grouped root.
-    val edge <- if (site == (DeferredCall:Edge)) { host } else { site }
+    val edge <- if (site == (DeferredCall:Edge) || site == (CaseItem:Edge)) { host } else { site }
     val first <- token.first
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
@@ -1678,6 +1683,9 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     if (admits_tail(edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
+    # A misplaced expression can have any root. A written assignment
+    # or transfer still needs its destination and its source.
+    if (site == (CaseItem:Edge) && !transfer_marker(source, token)) { chain.edge <- Free:Edge }
     if (chain.edge == (Destination:Edge) && spells(source, token, "<-")) { chain.split = statement }
     if (site == (DeferredCall:Edge) || (chain.edge == (Destination:Edge) && !transfer_marker(source, token))) {
         # A missing operand has its own finding. Group the written
@@ -1700,7 +1708,7 @@ func initialized_binding(kind:StatementKind) -> bool {
         kind == (ActionBinding:StatementKind) || kind == (FunctionBinding:StatementKind)
 }
 
-enum StatementSite:UInt8 { ModulePrefix, GroupItem, FunctionBody, TailStatement, CodeItem, ArmItem, ArmTail }
+enum StatementSite:UInt8 { ModulePrefix, GroupItem, FunctionBody, TailStatement, CodeItem, ArmItem, ArmTail, DirectItem }
 
 func in_arm(site:StatementSite) -> bool {
     return site == (ArmItem:StatementSite) || site == (ArmTail:StatementSite)
@@ -1741,6 +1749,7 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
 # A direct function item keeps the ordinary group's clause witnesses
 # while its last expression can supply a value like a full scope's.
 func statement_edge(site:StatementSite) -> Edge {
+    if (site == (DirectItem:StatementSite)) return CaseItem:Edge
     if (site == (FunctionBody:StatementSite)) return FunctionItem:Edge
     if (site == (TailStatement:StatementSite) || site == (ArmTail:StatementSite)) return TailItem:Edge
     if (site == (GroupItem:StatementSite) || site == (ArmItem:StatementSite)) return GroupDestination:Edge
@@ -1748,7 +1757,8 @@ func statement_edge(site:StatementSite) -> Edge {
 }
 
 func payload_edge(site:StatementSite, write:bool) -> Edge {
-    if (site == (GroupItem:StatementSite) || site == (ArmItem:StatementSite) || site == (FunctionBody:StatementSite)) {
+    if (site == (GroupItem:StatementSite) || site == (ArmItem:StatementSite) ||
+        site == (FunctionBody:StatementSite) || site == (DirectItem:StatementSite)) {
         return if (write) { GroupSource:Edge } else { GroupValue:Edge }
     }
     if (site == (CodeItem:StatementSite)) return if (write) { CodeSource:Edge } else { CodeItem:Edge }
@@ -1939,7 +1949,7 @@ proc factory_continues(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, next.past, source.size, next)
     own region probe:ParseRun <- fresh_run(64)
     probe.session.move_cursor(next.first)
-    const ref draft = new_draft(null in probe)
+    const ref draft = new_draft(null in probe, null in probe)
     during_input(probe.session, probe.issue) {{
         item() {{
             view r := current_reader(source, probe.session, probe.issue, next)
@@ -2295,7 +2305,21 @@ proc parenthesized_control(first:ByteOffset, context:StatementSite, kind:Stateme
     return current
 }
 
-data Arms { site:StatementSite, ptr first:CaseArm, ptr last:CaseArm }
+func case_items() -> ref CaseItems in N ∀[owner N] {
+    return make CaseItems in N { first = null; last = null; misplaced = null; last_misplaced = null }
+}
+
+func after_misplaced(list:const CaseItems in N) -> bool ∀[const owner N] {
+    case list.last_misplaced of {
+        null -> { return false };
+        ref item:const Statement in N -> {
+            case list.last of {
+                null -> { return true };
+                ref arm:const CaseArm in N -> { return arm.arrow.first < item.first }
+            }
+        }
+    }
+}
 
 # Only an adjacent minus belongs to an integer pattern. This position
 # has no prefix operator or expression to group.
@@ -2322,7 +2346,14 @@ proc arm_separator(source:const SourceBytes in I, run:ParseSession in P, token:L
 
 # An unterminated result may have taken the apparent next head
 # as a subtraction or a call. Do not infer a deletion in that case.
-func at_arm_boundary(list:const Arms in N) -> bool ∀[const owner N] {
+func at_arm_boundary(list:const CaseItems in N, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    if (after_misplaced(list)) {
+        case list.last_misplaced of {
+            null -> { assert false };
+            ref item:const Statement in N -> { return named(source, item.past - 1:ByteLength, item.past, ";") }
+        }
+    }
     case list.last of {
         null -> { return true };
         ref prior:const CaseArm in N -> {
@@ -2332,13 +2363,13 @@ func at_arm_boundary(list:const Arms in N) -> bool ∀[const owner N] {
     }
 }
 
-proc pattern_name(list:const Arms in N, enclosed:bool, source:const SourceBytes in I,
+proc pattern_name(list:const CaseItems in N, enclosed:bool, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[const owner N, const owner I, owner P, const owner L] {
     if (enclosed && spells(source, token, ")")) {
         return make ByteSpan { first <- token.first; past <- token.first }
     }
-    if (!enclosed && spells(source, token, "->") && at_arm_boundary(list)) {
+    if (!enclosed && spells(source, token, "->") && at_arm_boundary(list, source)) {
         return missing_name("case pattern", source, run, issue, token)
     }
     return name(source, run, issue, token)
@@ -2375,7 +2406,7 @@ proc direct_arm(site:StatementSite, catch_all:bool, ptr guard:const CaseGuard in
     return expression(draft, source, run, issue, token, BracedItem:Edge)
 }
 
-proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
+proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr prefix:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
@@ -2383,7 +2414,7 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
         null -> {
             case list.last of {
                 null -> {};
-                ref previous:CaseArm in N -> { prefix = previous.terminator }
+                ref previous:CaseArm in N -> { if (!after_misplaced(list)) { prefix = previous.terminator } }
             }
         };
         _ -> {}
@@ -2463,10 +2494,10 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     ptr body:const Block in N = null
     ptr value:const Expression in N = null
     if (spells(source, token, "{")) {
-        body = read_group(list.site, draft, source, run, issue, token)
+        body = read_group(site, draft, source, run, issue, token)
     } else {
         val catch_all <- wildcard || (enclosed && head.first == head.past)
-        value = direct_arm(list.site, catch_all, guard, draft, source, run, issue, token)
+        value = direct_arm(site, catch_all, guard, draft, source, run, issue, token)
     }
     ptr terminator:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
     const ref arm = make CaseArm in N {
@@ -2484,12 +2515,31 @@ proc read_arm(list:Arms in N, draft:Draft in N, source:const SourceBytes in I,
     list.last = arm
 }
 
-proc read_arms(list:Arms in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+# A named call cannot be a pattern. Read it as an ordinary statement
+# so a labeled input keeps its arrow and a later arm keeps its own head.
+proc case_item(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (identifier(source, token) && call_opener(source, token)) {
+        const ref item = read_statement(DirectItem:StatementSite, draft, source, run, issue, token)
+        if (spells(source, token, ";")) { item.past <- take(source, run, token).past }
+        case list.last_misplaced of {
+            null -> { list.misplaced = item };
+            ref prior:Statement in N -> { prior.next = item }
+        }
+        list.last_misplaced = item
+        draft.misplaced = make Misplacement in N { item = item; prior = draft.misplaced }
+    } else {
+        read_arm(site, list, draft, source, run, issue, token)
+    }
+}
+
+proc read_arms(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     expect("of", source, run, issue, token)
     expect("{", source, run, issue, token)
-    read_arm(list, draft, source, run, issue, token)
-    while (!spells(source, token, "}")) { read_arm(list, draft, source, run, issue, token) }
+    case_item(site, list, draft, source, run, issue, token)
+    while (!spells(source, token, "}")) { case_item(site, list, draft, source, run, issue, token) }
     val past <- token.past
     advance(source, run, token)
     return past
@@ -2501,12 +2551,12 @@ proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     val first <- token.first
     advance(source, run, token)
     const ref subject = case_subject(1:PendingCases, draft, source, run, issue, token)
-    const ref list = make Arms in N { site <- ArmItem:StatementSite; first = null; last = null }
-    val past <- read_arms(list, draft, source, run, issue, token)
+    const ref list = case_items() where [N -> N]
+    val past <- read_arms(ArmItem:StatementSite, list, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- Match:StatementKind; first <- first; past <- past; value = subject
         binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; borrow = null; holder = null; placement = null; group = null; qualification = null; alternative = null
-        arms = list.first; handlers = null; cause = null; fresh = null; fields = null; next = null
+        arms = list; handlers = null; cause = null; fresh = null; fields = null; next = null
     }
     return current
 }
@@ -2529,8 +2579,13 @@ func deferred_call(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!identifier(source, next) || continues(source, next, Destination:Edge)) return false
-    scan(source, next.past, source.size, next)
+    return identifier(source, next) && !continues(source, next, Destination:Edge) && call_opener(source, next)
+}
+
+func call_opener(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
     while (spells(source, next, ".")) {
         scan(source, next.past, source.size, next)
         if (!identifier(source, next)) return false
@@ -3012,7 +3067,12 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val indexed <- first != 0:ByteOffset && first == draft.indexed_where
         val past <- token.past
         val site <- statement_edge(context)
-        val host <- if (site == (Destination:Edge)) { payload_edge(context, false) } else { site }
+        val host <- site
+        case site of {
+            Destination -> { host <- payload_edge(context, false) }
+            CaseItem -> { host <- GroupDestination:Edge }
+            _ -> {}
+        }
         const ref dest = expression(draft, source, run, issue, token, site, host, current, 0:PendingCases)
         val last <- dest.kind != (Ungrouped:ExpressionKind) && admits_tail(site) && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {
@@ -3647,9 +3707,9 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     head.last = op
 }
 
-func new_draft(ptr previous:Chain in N) -> ref Draft in N ∀[owner N] {
+func new_draft(ptr previous:Chain in N, ptr prior:const Misplacement in N) -> ref Draft in N ∀[owner N] {
     const ref draft = make Draft in N {
-        uses = null; last_use = null; indexed_where <- 0:ByteOffset; latest = previous
+        misplaced = prior; uses = null; last_use = null; indexed_where <- 0:ByteOffset; latest = previous
         result_raw = null; result_mode = null; result_type = null
         fields = null; last_field = null; binders = null
     }
@@ -3792,7 +3852,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     }
     # Each operation owns its qualifications. The head publishes
     # their expression chains together only at the closing brace.
-    const ref draft = new_draft(pending.latest)
+    const ref draft = new_draft(pending.latest, pending.misplaced)
     while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
         operation(head, draft, source, run, issue, token)
         if (spells(source, token, ";")) { advance(source, run, token) }
@@ -3812,6 +3872,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
             }
         }
     }
+    pending.misplaced = draft.misplaced
     pending.latest = draft.latest
     head.past <- token.past
     case pending.last_head of {
@@ -4039,7 +4100,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         r.run.state.published <- r.run.state.published + 1
         return
     }
-    const ref draft = new_draft(pending.latest)
+    const ref draft = new_draft(pending.latest, pending.misplaced)
     if (start == (VariableStart:SymbolStart)) {
         val leading <- make ByteSpan { first <- r.token.first; past <- r.token.past }
         val form <- ByType:SymbolForm
@@ -4321,6 +4382,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         ref prior:Routine in N -> { prior.next = routine }
     }
     unit.last = routine
+    pending.misplaced = draft.misplaced
     pending.latest = draft.latest
     r.run.state.published <- r.run.state.published + 1
 }
@@ -4371,7 +4433,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
 proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref draft = new_draft(pending.latest)
+    const ref draft = new_draft(pending.latest, pending.misplaced)
     draft.indexed_where <- pending.indexed_where
     const ref current = read_statement(ModulePrefix:StatementSite, draft, source, run, issue, token)
     if (spells(source, token, ";")) { current.past <- token.past }
@@ -4390,6 +4452,7 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
             pending.last_use = draft.last_use
         }
     }
+    pending.misplaced = draft.misplaced
     pending.latest = draft.latest
     pending.indexed_where <- draft.indexed_where
     run.state.published <- run.state.published + 1
@@ -4417,7 +4480,18 @@ export proc collect(here committed(ref request:Request in N) -> void,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Chain in N ∀[owner N, const owner I, owner P] {
+    return collect(committed, (entry) => {}, unit, source, lines, run, issue)
+}
+
+# A syntax-only caller needs no placement checks. Offer committed
+# statements to the project reader once collection has ended.
+export proc collect(here committed(ref request:Request in N) -> void,
+    here misplaced(ref entry:const Statement in N) -> void,
+    unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Chain in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
+        misplaced = null
         last_statement = null; last_use = null; indexed_where <- 0:ByteOffset
         last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_policy = null; last_default = null; last_export = null
     }
@@ -4437,6 +4511,17 @@ export proc collect(here committed(ref request:Request in N) -> void,
         }}
         note_syntax(run.outcome)
     }}
+    ptr cursor:const Misplacement in N = pending.misplaced
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref check:const Misplacement in N -> {
+                misplaced(check.item)
+                cursor = check.prior
+            }
+        }
+    }
     return pending.latest
 }
 
