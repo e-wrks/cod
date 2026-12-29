@@ -607,6 +607,15 @@ direct reads. The trace again covered 62/62 compiler, 38/68 bundled and
 still builds with 14 CoD inputs and no reader or pcl. Its linked probe
 now runs both visitors to return on supplied chains.
 
+At [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3)
+[independent acceptance](https://github.com/e-wrks/cod/pull/890)
+matched 54 translations in two clean builds. All 47 direct runs, seven
+LLVM provider checks and seven frontend groups passed, including 218/218
+direct project reads. The trace covered 62/62 compiler, 38/68 bundled and
+25/25 pcl sources. The isolated [payload copy](../workloads/booter/payload/README.md#count-the-work)
+adds one method with two supplied owners. It exercises storage movement
+and indexed transfer. The reader and pcl remain outside its build.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
