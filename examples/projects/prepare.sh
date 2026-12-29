@@ -654,6 +654,14 @@ sed 's/rethrow from caught;/rethrow DomainError() from echo(caught);/' "$work/ty
 cat > "$work/types/Actions.cod" <<'END'
 default export proc log() -> void {}
 END
+cat > "$work/types/SelectPlace.cod" <<'END'
+val current <- 0:UInt64
+using "./Actions.cod"
+var cuts -> current
+using "./Actions.cod" log as var
+var other -> current
+var()
+END
 cat > "$work/types/ThrowReceiver.cod" <<'END'
 using "./Actions.cod" log as throw
 make exception SaveError from make exception WriteException(id) { job_id <- id; }.report();
