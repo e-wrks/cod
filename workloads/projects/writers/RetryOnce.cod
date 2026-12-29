@@ -1,0 +1,15 @@
+func retry_once(here attempt() -> void throws RetryableException)
+    -> void throws RetryableException {
+    try { attempt(); }
+    catch (e:RetryableException) { attempt(); }
+}
+proc send_order() throws RetryableException {
+    retry_once() {{ behave @send(); }};  # An initial failure gets a second attempt.
+    retry_once() { behave @send(); };    # An initial failure leaves this call immediately.
+}
+
+proc inspect(here request() -> ref const R in S throws Inner, here next() -> throws)
+    -> void throws Outer {}
+
+proc nested(here run(here read() -> ref T in throws) -> void throws Failure)
+    -> void throws Receiver {}

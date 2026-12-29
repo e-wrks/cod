@@ -1,0 +1,12 @@
+using "std:exceptions" IOException
+
+symbol @destination:own handle StandardError;
+
+proc with_stderr(here deliver() -> bool throws IOException) -> void throws IOException {
+    effect @destination <- make own handle StandardError()
+    if (deliver()) { error_flush(@destination) }
+}
+
+proc relay(here send() -> bool throws IOException,) -> void throws IOException {
+    with_stderr(send)
+}

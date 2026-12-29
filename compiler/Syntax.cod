@@ -306,6 +306,8 @@ export data HereReference {
 export data HereInput {
     keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
     ptr reference:const HereReference,
+    # The callback’s own checked clause precedes the outer list delimiter.
+    ptr failure:const ThrowsClause,
 }
 
 export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand, MissingBinder }

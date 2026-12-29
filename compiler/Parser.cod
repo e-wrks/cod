@@ -25,7 +25,7 @@ using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite,
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
 using "./grammar/signatures/actions" action_contract
 using "./grammar/signatures/names" { check_action_field, check_operation, check_routine }
-using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs }
+using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs, named_throws }
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
@@ -4551,26 +4551,16 @@ proc declaration(here committed(ref request:Request in N) -> void,
         }
     }
     val named_failure <- !exit_symbol && r.at("throws")
-    if (named_failure) {
-        val left <- r.token.first
-        val right <- r.token.past
-        r.advance()
-        val error <- r.type_name()
-        const ref clause = make ThrowsClause in N {
-            keyword <- make ByteSpan { first <- left; past <- right }
-            name <- make ByteSpan { first <- error.first; past <- error.past }
-        }
-        failure = clause
-    }
+    val terms_site <- if (method) { MethodTerms:ClauseSite } else { RoutineTerms:ClauseSite }
+    if (native || family) { terms_site <- DeclarationTerms:ClauseSite }
+    if (named_failure) { failure = named_throws(r, terms_site) where [N -> N] }
     if (!candidate && !exit_symbol) {
-        val site <- if (method) { MethodTerms:ClauseSite } else { RoutineTerms:ClauseSite }
-        if (native || family) { site <- DeclarationTerms:ClauseSite }
         if (!named_failure && r.at("throwing")) {
-            const ref written = contract_set(r, site) where [N -> N]
+            const ref written = contract_set(r, terms_site) where [N -> N]
             exits = written
         }
         if (r.at("from")) {
-            const ref required = contract_set(r, site) where [N -> N]
+            const ref required = contract_set(r, terms_site) where [N -> N]
             incoming = required
         }
         val clause <- if ((named_routine || indexed) && !accessor && (omitted || marker_kind == (ResultArrow:ResultMarker))) {

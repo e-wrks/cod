@@ -8,7 +8,7 @@ using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./../../Lexer.cod" { Lexeme, TokenKind, scan }
 using "./../../TokenReader.cod" { new_lexeme, identifier, reject }
-using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, HereReference, ActionContract, TypeUse, SymbolHead }
+using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, HereReference, ThrowsClause, ActionContract, TypeUse, SymbolHead }
 using "./../reader" { Reader, saved }
 using "./../heads" { named_head, place_mode, parameter_mark, followed_by_name, formal_delimiter }
 using "./../types" ClauseSite
@@ -76,6 +76,15 @@ func append_parameter(list:Parameters in N, current:Parameter in N) -> void ∀[
     list.last = current
 }
 
+proc named_throws(view r:Reader[I,P,L], site:ClauseSite)
+    -> ref const ThrowsClause in N ∀[const owner I, owner P, const owner L, owner N] {
+    val keyword <- r.expect("throws")
+    val name <- if (site == (CallbackTerms:ClauseSite) && formal_delimiter(r.source, r.token)) {
+        r.missing("type name")
+    } else { r.type_name() }
+    return make ThrowsClause in N { keyword <- keyword; name <- name }
+}
+
 proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
     -> ref HereInput in N ∀[const owner I, owner P, const owner L, owner N] {
     const ref inputs = make Parameters in N { first = null; last = null }
@@ -101,9 +110,11 @@ proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
             mode <- mode; readonly = readonly; keyword <- intro; owner_name <- owner
         }
     }
+    ptr failure:const ThrowsClause in N = null
+    if (r.at("throws")) { failure = named_throws(r, CallbackTerms:ClauseSite) where [N -> N] }
     return make HereInput in N {
         keyword <- keyword; parentheses <- extent; inputs = inputs.first
-        arrow <- arrow; result <- result; reference = reference
+        arrow <- arrow; result <- result; reference = reference; failure = failure
     }
 }
 

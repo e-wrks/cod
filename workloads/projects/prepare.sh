@@ -351,6 +351,10 @@ printf 'val later <- ;\n' >> "$work/score-gap/Typo.cod"
 
 mkdir -p "$work/writers/output"
 cp workloads/projects/writers/*.cod "$work/writers/"
+{
+    sed 's/bool throws IOException/bool throws/' "$work/writers/CheckedDelivery.cod"
+    echo 'func later() -> UInt64 { val broken <- ; return 42 }'
+} > "$work/writers/UncheckedName.cod"
 cp -R workloads/projects/writers/scoring workloads/projects/writers/cartons "$work/writers/"
 # Pricing includes a free symbol. Quotes declares its own member.
 for cap in Pricing Quotes; do
