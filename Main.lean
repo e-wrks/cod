@@ -163,7 +163,7 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
           (dependencies root src (src :: active))
         let published ← ofExcept (publication declared vocab items)
         let intrinsic := if src.root != root && src.logical == "os/__modu__.cod" then
-            [("argv", Fact.arguments)]
+            [("argv", Fact.arguments), ("exit", Fact.hostExit)]
           else []
         let lib := Form.Library.mk inputs items initializers intrinsic
         let i := (← get).libraries.size

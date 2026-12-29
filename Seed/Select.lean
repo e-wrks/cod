@@ -1699,7 +1699,7 @@ private def applyOperator (view : View X) (op : Token) (family : Operator)
 -- were checked too, but cannot make that sequence fall through.
 private partial def completes (steps : Array Step) : Bool :=
   steps.any fun
-  | .exit .. | .deliver .. | .returnView .. | .returnRegion ..
+  | .terminate .. | .exit .. | .deliver .. | .returnView .. | .returnRegion ..
   | .deliverPointer .. | .deliverRef .. => true
   | .protect _ body handler => completes body && completes handler
   | .invoke _ head _ _ _ => (head.single matches some .bottom)
@@ -2465,6 +2465,13 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
       return
     if binding.isSome then throw (callee.error "expected a callable")
     let fact ← ofExcept (resolve view callee)
+    if fact matches .hostExit then
+      closedCall clause
+      unless (← get).caller == .procedure do throw (callee.error "a function cannot invoke a procedure")
+      let [.expression status] := args | throw (callee.error "expected one Int32 status")
+      -- Preparation may depart. Only its normal continuation terminates the process.
+      emit (.terminate (← transfer status .i32).operand)
+      return
     if fact matches .appendUtf8 then
       closedCall clause
       let [.expression (.atom dest), .expression input] := args

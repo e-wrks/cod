@@ -83,6 +83,12 @@ printf '%b' "$catalog" > "$work/catalog"
 cmp bundled/cod/operators/__modu__.cod "$work/catalog"
 cp -R examples bundled compiler "$work/"
 examples/projects/prepare.sh "$work"
+# Reach the published dependency example through a selected name.
+# Only its initializer calls require_operand.
+mkdir "$work/operand"
+cp examples/projects/types/RequireOperand.cod "$work/operand/Require.cod"
+echo 'export require_operand' >> "$work/operand/Require.cod"
+echo 'using "./Require.cod" require_operand' > "$work/operand/__main__.cod"
 mkdir "$work/input" "$work/编辑"
 printf 'a界!\r\n界🚀!' > "$work/编辑/marks"
 sed 's/visible:GrammarMark/visible:/' bundled/pcl/State.cod > "$work/编辑/State.cod"
@@ -175,9 +181,12 @@ for build in first second; do
     run_file_case projects "$work"
     printf '%s\n' 6 0 > "$work/expected"
     run_file_case launch "$work" __main__.cod "" 账单 账单 "$work/$build-launch"
+    compile_case "$build-operand" operand/__main__.cod
+    expect_status 64 "$work/$build-operand"
+    expect_status 0 "$work/$build-operand" ""
 done
 cmp "$work/first.c" "$work/second.c"
-for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch; do
+for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch operand; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 

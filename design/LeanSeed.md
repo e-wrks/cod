@@ -230,8 +230,33 @@ value arguments, results and selected equality. Select `(==)` explicitly
 for the status comparison using `!=`. A caller that keeps the earlier
 `inspect(argv[1])` statement still runs the call and its cleanup,
 discarding the successful scalar result under [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
-Signed arithmetic, general
-conversions and a process termination call are separate work.
+Signed arithmetic and general conversions remain outside this path.
+
+### Terminate only after preparing the status
+
+The [dependency example](../examples/projects/types/RequireOperand.cod)
+selects the installed `os.exit` under [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules),
+CoD v0.11.0. The [independent run](../examples/positions/check.sh)
+appends a publication for `require_operand` and selects it from the
+entry. The dependency itself calls the procedure. Absence terminates
+the process with status 64 before the entry body. An empty argument
+satisfies the check.
+
+Resolve the ordinary name before admitting the builtin call, including
+through a rename or forwarding file. Keep this operation distinct from
+a local procedure named `exit` and from a symbolic return to a supplier.
+[Selection](../Seed/Select.lean) prepares one `Int32` argument in a
+procedure. A failing preparation still takes the ordinary departure
+path, including cleanup and any enclosing handler. Only successful
+preparation reaches the terminating operation. There is no normal
+continuation even in a callable with a result.
+
+[Emission](../Seed/Emit.lean) invokes C `exit` directly. An explicit
+`exit(0)` skips the caller's registered work just as `exit(74)` does.
+A normal return of zero runs it. This is why the [command](Diagnostics.md#delivery)
+must finish its own cleanup before returning a status to its entry.
+The trusted path does not implement diagnostic stream delivery, module
+defers or a public command interface.
 
 ### Deliver a file request once
 

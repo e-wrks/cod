@@ -7046,6 +7046,8 @@ catalog publishes neither name. The ordinary files in `os/path` and
 
 This read checks selection. Supplying the [host values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules),
 checking use of each global and executing the initializer are separate.
+The [seed caller](../../design/LeanSeed.md#terminate-only-after-preparing-the-status)
+also runs this dependency with and without an empty operand.
 The compiler process receives its own host arguments. With an explicit
 source selector, the launched program sees that written spelling at
 index zero when present. A deployed program receives its own host vector.
