@@ -5,7 +5,7 @@ default {}
 
 using "std:exceptions" IOException
 using "bytes" { Bytes, ByteOffset }
-using "./Requests.cod" Request
+using "./Requests.cod" { Actual, Invocation, Positions, ArgumentCount }
 using "cod/operators" { (==), (+) }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField, Shape,
     InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
@@ -20,6 +20,10 @@ symbol @module:own handle NativeModule;
 proc "C" ir_span(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_bytes(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_word(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_flag(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_product_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_product(handle m:NativeModule in S, id:UInt64, success:UInt64, a:UInt64, b:UInt64, c:UInt64)
+    -> void throws IOException ∀[const owner S];
 proc "C" ir_function(handle m:NativeModule in S, id:UInt64, width:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_block(handle m:NativeModule in S, id:UInt64, fn:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_position(handle m:NativeModule in S, block:UInt64) -> void throws IOException ∀[const owner S];
@@ -100,6 +104,14 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
             }
             val id <- add_value(p, output)
             case op.opcode of {
+                Assemble -> {
+                    assert output.shape == (Plan:Shape)
+                    val flag <- input_number(p, op, 0:InputIndex)
+                    val first <- input_number(p, op, 1:InputIndex)
+                    val second <- input_number(p, op, 2:InputIndex)
+                    val third <- input_number(p, op, 3:InputIndex)
+                    ir_product(@module, id:UInt64, flag:UInt64, first:UInt64, second:UInt64, third:UInt64)
+                }
                 Project -> { projection(p, program, op, id) }
                 Call -> {
                     case op.target of {
@@ -141,15 +153,18 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
 }
 
 proc declare(p:Places in G, method:const Method in G) -> void throws IOException ∀[owner G] {
-    val width <- 1:UInt64
-    if (method.result == (InputSlot:Shape)) { width <- 64 }
-    else { assert method.result == (Truth:Shape) }
+    val fn <- add_function(p, method)
     ptr input:const Formal in G = method.inputs
     val index <- 0:UInt64
     while (true) {
         case input of {
             null -> {
-                ir_function(@module, add_function(p, method):UInt64, width)
+                case method.result of {
+                    Truth -> { ir_function(@module, fn:UInt64, 1) }
+                    InputSlot -> { ir_function(@module, fn:UInt64, 64) }
+                    Plan -> { ir_product_function(@module, fn:UInt64) }
+                    _ -> { assert false }
+                }
                 return
             }
             ref f:const Formal in G -> {
@@ -159,6 +174,9 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     TextLoan -> { ir_bytes(@module) }
                     SpanBits -> { ir_span(@module) }
                     Offset -> { ir_word(@module) }
+                    Arity -> { ir_word(@module) }
+                    InputSlot -> { ir_word(@module) }
+                    Truth -> { ir_flag(@module) }
                     _ -> { assert false }
                 }
                 input = f.next
@@ -300,16 +318,26 @@ proc "C" ir_compile(handle m:NativeModule in S, entry:UInt64) -> void throws IOE
 proc "C" ir_copy(handle m:NativeModule in S, bytes:const Bytes in T)
     -> void throws IOException ∀[const owner S, const owner T];
 proc "C" ir_view(handle m:NativeModule in S, first:UInt64, past:UInt64) -> void throws IOException ∀[const owner S];
-proc "C" ir_apply(handle m:NativeModule in S, first:UInt64, past:UInt64)
-    -> UInt64 throws IOException ∀[const owner S];
+proc "C" ir_actual(handle m:NativeModule in S, present:UInt64, labelled:UInt64, first:UInt64, past:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_bind(handle m:NativeModule in S, arity:UInt64) -> UInt64 throws IOException ∀[const owner S];
+proc "C" ir_result(handle m:NativeModule in S, index:UInt64) -> UInt64 throws IOException ∀[const owner S];
 
-# Private entry with a fixed calling convention, like Interpreter.(()).
-# Compile once for this sequence. The provider borrows the array only
-# for its copy. All three names are views of that same revision.
-export proc lookup(program:const Program in G, places:Places in G,
+func bit(flag:bool) -> UInt64 {
+    if (flag) return 1
+    return 0
+}
+
+proc supply(actual:const Actual in N) -> void throws IOException ∀[const owner N] {
+    ir_actual(@module, bit(actual.present), bit(actual.labelled), actual.first:UInt64, actual.past:UInt64)
+}
+
+# The names and labels are views of one immutable source snapshot.
+# Keep the true arity even though the private entry has three input views.
+export proc bind_call(program:const Program in G, places:Places in G,
     source:const Bytes in N, a_first:ByteOffset, a_past:ByteOffset,
     b_first:ByteOffset, b_past:ByteOffset, c_first:ByteOffset, c_past:ByteOffset,
-    first:Request in N) -> void throws IOException ∀[owner G, owner N] {
+    args:const Invocation in N, result:Positions in N) -> void throws IOException ∀[owner G, owner N] {
     effect @module <- make own handle NativeModule()
     signatures(places, program)
     bodies(places, program)
@@ -319,15 +347,17 @@ export proc lookup(program:const Program in G, places:Places in G,
     ir_view(@module, a_first:UInt64, a_past:UInt64)
     ir_view(@module, b_first:UInt64, b_past:UInt64)
     ir_view(@module, c_first:UInt64, c_past:UInt64)
-    ptr cursor:Request in N = first
-    while (true) {
-        case cursor of {
-            null -> { return }
-            ref request:Request in N -> {{
-                val index <- ir_apply(@module, request.first:UInt64, request.past:UInt64)
-                request.answer <- index:InputIndex
-                cursor = request.next
-            }}
-        }
+    supply(args.a)
+    supply(args.b)
+    supply(args.c)
+    val accepted <- ir_bind(@module, args.count:UInt64)
+    if (accepted == 1) {
+        val first <- ir_result(@module, 0)
+        val second <- ir_result(@module, 1)
+        val third <- ir_result(@module, 2)
+        result.first <- first:InputIndex
+        result.second <- second:InputIndex
+        result.third <- third:InputIndex
     }
+    result.accepted <- accepted == 1
 }

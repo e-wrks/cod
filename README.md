@@ -8,8 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Move slot assignment and rejection of missing or duplicate inputs into the graph for [the two offsets](design/CorePilot.md#try-entries-on-demand).
-- **Delivered** `core-pilot` — [MCJIT](workloads/booter/jit/README.md) and the [interpreter](workloads/booter/labels/README.md) run the same label lookup. The CoD visitor binds the slots.
+- **In progress** `core-pilot` — Carry the selected links through operand preparation in the [source lookup comparison](design/CorePilot.md#compare-cold-builds).
+- **Delivered** `core-pilot` — [MCJIT](workloads/booter/jit/README.md) and the [interpreter](workloads/booter/labels/README.md) run the same hand-wired binder. A fourth input or a positional input after a displacement rejects the call.
 - **Delivered** `core-pilot` — [Hand-wired word and named](workloads/booter/word/README.md) emit in one CoD process with no saved DBMR. Redirecting one operand loses two nonempty matches in the linked program.
 - **Delivered** `lean-seed` — [Two emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
 - **Delivered** `core-pilot` — [Project either offset through LLVM](workloads/booter/projection/README.md). Invalid fields stop before publication. A failed write returns 74 after release.
@@ -28,7 +28,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### CoD IR Core pilot
 
-The [compiled lookup](workloads/booter/jit/README.md) and [interpreter](workloads/booter/labels/README.md) both report 0/2/1 for the swapped offsets. The interpreter builds without LLVM. The [native entry comparison](workloads/booter/word/README.md#run-the-same-graph-two-ways) gave the same 11 answers with in-process LLVM compilation and a temporary linked program. Both reproduced the faulty call after a one-edge edit. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans but needed a Lean change to rebuild the translator. The [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remains open.
+The [compiled binder](workloads/booter/jit/README.md) and [interpreter](workloads/booter/labels/README.md) both report 0/2/1 for the swapped offsets and 1/2/0 for the three-cycle. The interpreter builds without LLVM. The [native entry comparison](workloads/booter/word/README.md#run-the-same-graph-two-ways) gave the same 11 answers with in-process LLVM compilation and a temporary linked program. Both reproduced the faulty call after a one-edge edit. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans but needed a Lean change to rebuild the translator. The [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remains open.
 
 ### Lean seed acceptance
 

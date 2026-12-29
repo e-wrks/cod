@@ -1,5 +1,5 @@
 /* Private x86-64 Linux adapter. One immutable revision supplies all four
-   views. The five aggregates stay intact inside the emitted program. */
+   views. The call and its result use scalar buffers only at this boundary. */
 #include "compiler/core/LLVM.c"
 #include "bundled/os/file/InputPosix.c"
 #include <llvm-c/ExecutionEngine.h>
@@ -9,16 +9,19 @@
 #error "the pilot uses the x86-64 Linux LP64 target"
 #endif
 
-typedef uint64_t (*Choose)(const uint8_t *, uint64_t, uint64_t, uint64_t,
-                           const uint8_t *, uint64_t, const uint8_t *, uint64_t,
-                           const uint8_t *, uint64_t);
+typedef void (*Assign)(uint64_t *, const uint8_t *, uint64_t, const uint8_t *, uint64_t,
+                       const uint8_t *, uint64_t, const uint8_t *, uint64_t,
+                       uint64_t, const uint64_t *);
 typedef struct {
     uint8_t *data;
     uint64_t size;
 } View;
 typedef struct {
     LLVMExecutionEngineRef engine;
-    Choose choose;
+    Assign assign;
+    uint64_t actuals[12], plan[4];
+    unsigned items;
+    bool executed;
     View source, names[3];
     unsigned count;
 } Session;
@@ -30,27 +33,46 @@ static void release(void *payload) {
     free(s);
 }
 
+static LLVMValueRef address(NativeModule *m, LLVMValueRef words, unsigned i) {
+    LLVMValueRef index = LLVMConstInt(m->word, i, false);
+    return LLVMBuildGEP2(m->builder, m->word, words, &index, 1, "");
+}
+
 static bool adapter(NativeModule *m, LLVMValueRef entry) {
-    if (LLVMGetReturnType(LLVMGlobalGetValueType(entry)) != m->word ||
-        LLVMCountParams(entry) != 5) return false;
-    LLVMTypeRef parts[10];
-    for (unsigned i = 0; i < 5; ++i) {
-        if (LLVMTypeOf(LLVMGetParam(entry, i)) != (i == 1 ? m->span : m->bytes))
-            return false;
-        parts[2 * i] = i == 1 ? m->word : m->pointer;
-        parts[2 * i + 1] = m->word;
-    }
-    LLVMTypeRef type = LLVMFunctionType(m->word, parts, 10, false);
-    LLVMValueRef shim = LLVMAddFunction(m->module, "choose", type);
+    if (LLVMGetReturnType(LLVMGlobalGetValueType(entry)) != m->product ||
+        LLVMCountParams(entry) != 14) return false;
+    LLVMTypeRef parts[] = {m->pointer, m->pointer, m->word, m->pointer, m->word,
+                           m->pointer, m->word, m->pointer, m->word, m->word, m->pointer};
+    LLVMTypeRef type = LLVMFunctionType(LLVMVoidTypeInContext(m->context), parts, 11, false);
+    LLVMValueRef shim = LLVMAddFunction(m->module, "assign", type);
     LLVMPositionBuilderAtEnd(m->builder, LLVMAppendBasicBlockInContext(m->context, shim, ""));
-    LLVMValueRef args[5];
-    for (unsigned i = 0; i < 5; ++i) {
-        LLVMValueRef pair = LLVMGetUndef(LLVMTypeOf(LLVMGetParam(entry, i)));
-        pair = LLVMBuildInsertValue(m->builder, pair, LLVMGetParam(shim, 2 * i), 0, "");
-        args[i] = LLVMBuildInsertValue(m->builder, pair, LLVMGetParam(shim, 2 * i + 1), 1, "");
+    LLVMValueRef args[14];
+    for (unsigned i = 0; i < 4; ++i) {
+        LLVMValueRef pair = LLVMGetUndef(m->bytes);
+        pair = LLVMBuildInsertValue(m->builder, pair, LLVMGetParam(shim, 1 + 2 * i), 0, "");
+        args[i] = LLVMBuildInsertValue(m->builder, pair, LLVMGetParam(shim, 2 + 2 * i), 1, "");
     }
-    LLVMBuildRet(m->builder, LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(entry),
-                                            entry, args, 5, ""));
+    args[4] = LLVMGetParam(shim, 9);
+    LLVMValueRef actuals = LLVMGetParam(shim, 10);
+    for (unsigned i = 0; i < 3; ++i) {
+        LLVMValueRef item[4];
+        for (unsigned j = 0; j < 4; ++j)
+            item[j] = LLVMBuildLoad2(m->builder, m->word, address(m, actuals, 4 * i + j), "");
+        args[5 + 3 * i] = LLVMBuildTrunc(m->builder, item[0], m->bit, "");
+        args[6 + 3 * i] = LLVMBuildTrunc(m->builder, item[1], m->bit, "");
+        LLVMValueRef pair = LLVMBuildInsertValue(m->builder, LLVMGetUndef(m->span), item[2], 0, "");
+        args[7 + 3 * i] = LLVMBuildInsertValue(m->builder, pair, item[3], 1, "");
+    }
+    for (unsigned i = 0; i < 14; ++i)
+        if (LLVMTypeOf(LLVMGetParam(entry, i)) != LLVMTypeOf(args[i])) return false;
+    LLVMValueRef result = LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(entry),
+                                         entry, args, 14, "");
+    for (unsigned i = 0; i < 4; ++i) {
+        LLVMValueRef part = LLVMBuildExtractValue(m->builder, result, i, "");
+        if (!i) part = LLVMBuildZExt(m->builder, part, m->word, "");
+        LLVMBuildStore(m->builder, part, address(m, LLVMGetParam(shim, 0), i));
+    }
+    LLVMBuildRetVoid(m->builder);
     return true;
 }
 
@@ -75,19 +97,19 @@ NativeStatus cod_native_ir_compile(void *handle, uint64_t id) {
         finish_message(message, true);
         return failed;
     }
-    uint64_t address = LLVMGetFunctionAddress(s->engine, "choose");
+    uint64_t address = LLVMGetFunctionAddress(s->engine, "assign");
     if (LLVMExecutionEngineGetErrMsg(s->engine, &message)) {
         finish_message(message, true);
         return failed;
     }
     if (!address) return failed;
-    s->choose = (Choose)(uintptr_t)address;
+    s->assign = (Assign)(uintptr_t)address;
     return ok;
 }
 
 NativeStatus cod_native_ir_copy(void *handle, NativeInput bytes) {
     Session *s = ((NativeModule *)handle)->session;
-    if (!s || !s->choose || s->source.data) return invalid;
+    if (!s || !s->assign || s->source.data) return invalid;
     uint8_t *data = malloc(bytes.size ? bytes.size : 1);
     if (!data) return failed;
     if (bytes.size) memcpy(data, input_bytes(bytes), bytes.size);
@@ -103,11 +125,33 @@ NativeStatus cod_native_ir_view(void *handle, uint64_t first, uint64_t past) {
     return ok;
 }
 
-NativeStatus cod_native_ir_apply(void *handle, uint64_t first, uint64_t past, uint64_t *out) {
+NativeStatus cod_native_ir_actual(void *handle, uint64_t present, uint64_t labelled,
+                                  uint64_t first, uint64_t past) {
     Session *s = ((NativeModule *)handle)->session;
-    if (!s || s->count != 3 || first > past || past > s->source.size) return invalid;
-    *out = s->choose(s->source.data, s->source.size, first, past,
-                     s->names[0].data, s->names[0].size, s->names[1].data, s->names[1].size,
-                     s->names[2].data, s->names[2].size);
+    if (!s || !s->source.data || s->items == 3 || present > 1 || labelled > 1 ||
+        first > past || past > s->source.size) return invalid;
+    uint64_t *item = &s->actuals[4 * s->items++];
+    item[0] = present;
+    item[1] = labelled;
+    item[2] = first;
+    item[3] = past;
+    return ok;
+}
+
+NativeStatus cod_native_ir_bind(void *handle, uint64_t arity, uint64_t *out) {
+    Session *s = ((NativeModule *)handle)->session;
+    if (!s || s->count != 3 || s->items != 3 || s->executed) return invalid;
+    s->assign(s->plan, s->source.data, s->source.size,
+              s->names[0].data, s->names[0].size, s->names[1].data, s->names[1].size,
+              s->names[2].data, s->names[2].size, arity, s->actuals);
+    s->executed = true;
+    *out = s->plan[0];
+    return ok;
+}
+
+NativeStatus cod_native_ir_result(void *handle, uint64_t index, uint64_t *out) {
+    Session *s = ((NativeModule *)handle)->session;
+    if (!s || !s->executed || !s->plan[0] || index >= 3) return invalid;
+    *out = s->plan[1 + index];
     return ok;
 }

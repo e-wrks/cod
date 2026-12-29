@@ -9,9 +9,9 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler" { ReachedText, Revision, Unit, Document }
 using "compiler/Discovery.cod" SourceRole
 using "compiler/Syntax.cod" { Routine, Argument, Statement, Block, Expression, ExpressionKind, Parameter }
-using "compiler/Spelling.cod" named
+using "compiler/Spelling.cod" { named, same_word }
 using "compiler/core" InputIndex
-using "compiler/core/Requests.cod" Request
+using "compiler/core/Requests.cod" { Actual, ArgumentCount, Invocation, Positions, new_invocation, new_positions }
 symbol from "std:io" @print
 
 data Link {
@@ -20,118 +20,101 @@ data Link {
 }
 data Links { ptr first:Link, ptr last:Link }
 
-func occupied(links:const Links in N, formal:const Parameter in N) -> bool ∀[const owner N] {
-    ptr cursor:const Link in N = links.first
-    while (true) {
-        case cursor of {
-            null -> { return false }
-            ref prior:const Link in N -> {
-                if (prior.formal is formal) return true
-                cursor = prior.next
-            }
-        }
-    }
-    return false
-}
-
 func attach(links:Links in N, actual:const Argument in N, formal:const Parameter in N, position:InputIndex)
-    -> bool ∀[owner N] {
-    if (occupied(links, formal)) return false
+    -> void ∀[owner N] {
     const ref item = make Link in N { actual = actual; formal = formal; position <- position; next = null }
     case links.last of {
         null -> { links.first = item }
         ref tail:Link in N -> { tail.next = item }
     }
     links.last = item
-    return true
 }
-
 
 export data Trial {
     const ref source:const SourceBytes, const ref call:const Expression,
-    const ref a:const Parameter, const ref b:const Parameter, const ref c:const Parameter,
-    ptr requests:Request,
+    const ref target:const Routine, const ref a:const Parameter, const ref b:const Parameter, const ref c:const Parameter,
+    const ref inputs:Invocation, const ref result:Positions,
 }
 
-# A request borrows the same revision as the three names. No spelling
-# comparison or argument permutation here.
-func collect(trial:Trial in N) -> bool ∀[owner N] {
-    ptr cursor:const Argument in N = trial.call.arguments
-    ptr last:Request in N = null
-    val i <- 0:UInt64
-    while (true) {
-        case cursor of {
-            null -> { return i == 3 }
-            ref arg:const Argument in N -> {
-                if (i == 3) return false
-                if (arg.value.kind == (DefaultRequest:ExpressionKind)) return false
-                case arg.mode of { null -> {}; _ -> { return false } }
-                case arg.ellipsis of { null -> {}; _ -> { return false } }
-                case arg.label of {
-                    null -> {}
-                    ref label:const ByteSpan in N -> {{
-                        const ref request = make Request in N {
-                            first <- label.first; past <- label.past; answer <- 3:InputIndex; next = null
-                        }
-                        case last of {
-                            null -> { trial.requests = request }
-                            ref tail:Request in N -> { tail.next = request }
-                        }
-                        last = request
-                    }}
-                }
-                cursor = arg.next
-                i <-:+ 1
-            }
+func capture(item:Actual in N, arg:const Argument in N) -> void ∀[owner N] {
+    item.present <- arg.value.kind != (DefaultRequest:ExpressionKind)
+    case arg.label of {
+        null -> {}
+        ref label:const ByteSpan in N -> {
+            item.labelled <- true
+            item.first <- label.first
+            item.past <- label.past
         }
     }
-    return false
 }
 
-func route(trial:const Trial in N, links:Links in N) -> bool ∀[owner N] {
-    ptr replies:const Request in N = trial.requests
+func collect(trial:Trial in N) -> bool ∀[owner N] {
     ptr cursor:const Argument in N = trial.call.arguments
-    val i <- 0:UInt64
-    val labelled <- false
-    val slot <- 0:InputIndex
+    val count <- 0:ArgumentCount
     while (true) {
         case cursor of {
             null -> {
-                case replies of { null -> { return true }; _ -> { return false } }
+                trial.inputs.count <- count
+                return true
             }
             ref arg:const Argument in N -> {
-                case arg.label of {
-                    null -> {
-                        if (labelled) return false
-                        slot <- i:InputIndex
-                    }
-                    ref label:const ByteSpan in N -> {
-                        case replies of {
-                            null -> { return false }
-                            ref response:const Request in N -> {
-                                assert response.first == label.first && response.past == label.past
-                                slot <- response.answer
-                                replies = response.next
-                            }
-                        }
-                        if (slot:UInt64 != i) { labelled <- true }
-                    }
-                }
-                if (slot:UInt64 == 0) {
-                    if (!attach(links, arg, trial.a, slot)) return false
-                } else {
-                    if (slot:UInt64 == 1) {
-                        if (!attach(links, arg, trial.b, slot)) return false
-                    } else {
-                        if (slot:UInt64 != 2 || !attach(links, arg, trial.c, slot)) return false
-                    }
-                }
+                case arg.mode of { null -> {}; _ -> { return false } }
+                case arg.ellipsis of { null -> {}; _ -> { return false } }
+                if (count == 0:ArgumentCount) { capture(trial.inputs.a, arg) }
+                if (count == 1:ArgumentCount) { capture(trial.inputs.b, arg) }
+                if (count == 2:ArgumentCount) { capture(trial.inputs.c, arg) }
+                count <-:+ 1:ArgumentCount
                 cursor = arg.next
-                i <-:+ 1
             }
         }
     }
     return false
+}
+
+# Follow the prepared positions. Only the graph decides which slot to
+# use and whether all three can be occupied together.
+func follow(trial:Trial in N, links:Links in N, arg:const Argument in N, position:InputIndex)
+    -> void ∀[owner N] {
+    if (position == 0:InputIndex) {
+        attach(links, arg, trial.a, position)
+    } else {
+        if (position == 1:InputIndex) {
+            attach(links, arg, trial.b, position)
+        } else {
+            assert position == 2:InputIndex
+            attach(links, arg, trial.c, position)
+        }
+    }
+}
+
+func route(trial:Trial in N, links:Links in N) -> void ∀[owner N] {
+    case trial.call.arguments of {
+        null -> { assert false }
+        ref first:const Argument in N -> {
+            follow(trial, links, first, trial.result.first)
+            case first.next of {
+                null -> { assert false }
+                ref second:const Argument in N -> {
+                    follow(trial, links, second, trial.result.second)
+                    case second.next of {
+                        null -> { assert false }
+                        ref third:const Argument in N -> { follow(trial, links, third, trial.result.third) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func required(arg:const Parameter in N) -> bool ∀[const owner N] {
+    case arg.place of { null -> {}; _ -> { return false } }
+    case arg.mode of { null -> {}; _ -> { return false } }
+    case arg.demand of { null -> {}; _ -> { return false } }
+    case arg.raw of { null -> {}; _ -> { return false } }
+    case arg.default_value of { null -> {}; _ -> { return false } }
+    case arg.ellipsis of { null -> {}; _ -> { return false } }
+    case arg.target of { null -> { return false }; _ -> {} }
+    return arg.name.first < arg.name.past
 }
 
 func selected(source:const SourceBytes in N,
@@ -154,8 +137,16 @@ func selected(source:const SourceBytes in N,
                         null -> { return null in N }
                         ref c:const Parameter in N -> {
                             case c.next of { null -> {}; _ -> { return null in N } }
+                            if (!required(a) || !required(b) || !required(c)) return null in N
+                            if (same_word(source, a.name.first, a.name.past, b.name.first, b.name.past)) return null in N
+                            if (same_word(source, a.name.first, a.name.past, c.name.first, c.name.past)) return null in N
+                            if (same_word(source, b.name.first, b.name.past, c.name.first, c.name.past)) return null in N
+                            const ref inputs = new_invocation() where [N]
+                            const ref result = new_positions() where [N]
                             return make Trial in N {
-                                source = source; call = call; a = a; b = b; c = c; requests = null
+                                source = source; call = call; target = target
+                                a = a; b = b; c = c
+                                inputs = inputs; result = result
                             }
                         }
                     }
@@ -262,8 +253,9 @@ export func select(doc:const Document in N) -> ptr Trial in N ∀[owner N] {
 }
 
 export proc report(trial:Trial in N) -> Int32 ∀[owner N] {
+    if (!trial.result.accepted) return 2
     const ref links = make Links in N { first = null; last = null }
-    if (!route(trial, links)) return 2
+    route(trial, links)
     show(links)
     return 0
 }

@@ -1,4 +1,4 @@
-"""Compile the same lookup on demand for one signature in one revision."""
+"""Compile the three-input binder on demand for one call in one revision."""
 default {}
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
@@ -6,16 +6,17 @@ using "compiler" { SyntaxTree, new_tree, read_project }
 using "compiler/Syntax.cod" Parameter
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/core" new_places
-using "compiler/core/Requests.cod" Request
-using "compiler/core/Emission.cod" lookup
+using "compiler/core/Requests.cod" { Invocation, Positions }
+using "compiler/core/Emission.cod" bind_call
 using "workloads/booter/word/Wire.cod" build
 using "workloads/booter/labels/Select.cod" { Trial, select, report }
 
-proc execute(trial:const Trial in N, first:Request in N) -> void throws IOException ∀[owner N] {
+proc execute(trial:Trial in N) -> void throws IOException ∀[owner N] {
     const ref program = build(true) where [here -> G]
     const ref places = new_places() where [here -> G]
-    lookup(program, places, trial.source, trial.a.name.first, trial.a.name.past,
-        trial.b.name.first, trial.b.name.past, trial.c.name.first, trial.c.name.past, first)
+    bind_call(program, places, trial.source, trial.a.name.first, trial.a.name.past,
+        trial.b.name.first, trial.b.name.past, trial.c.name.first, trial.c.name.past,
+        trial.inputs, trial.result)
 }
 
 export proc run() -> Int32 {
@@ -26,10 +27,7 @@ export proc run() -> Int32 {
         case select(read.root) of {
             null -> { return 2 }
             ref trial:Trial in read -> {
-                case trial.requests of {
-                    null -> {}
-                    ref first:Request in read -> { execute(trial, first) }
-                }
+                execute(trial)
                 return report(trial)
             }
         }
