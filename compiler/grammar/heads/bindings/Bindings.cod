@@ -305,6 +305,10 @@ func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "for")) {
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
+        if (spells(source, next, "exception") &&
+            binding_or_transfer(InStatement:HeadSite, source, next) == (OwnedException:StatementKind)) {
+            return Iteration:StatementKind
+        }
         if (spells(source, next, "(")) {
             scan(source, next.past, source.size, next)
             if (identifier(source, next)) {

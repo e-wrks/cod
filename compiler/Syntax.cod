@@ -150,7 +150,8 @@ export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, V
 # Its marker is separate from any transfer in the initializer.
 export data RegionBorrow { keyword:ByteSpan, marker:ByteSpan }
 # Both spellings bind one holder. Statement.target and value retain
-# its receiving type and initializer. Only own is optional here.
+# its receiving type and initializer. On Iteration they retain the
+# receiving type and generator, with the loop body in Statement.group.
 export data ExceptionReceipt { ptr own:const ByteSpan, keyword:ByteSpan, colon:ByteSpan, marker:ByteSpan }
 export data ActionPlacement { keyword:ByteSpan, owner_name:ByteSpan }
 # A payload keeps = or <- and a name-only installation keeps proc.

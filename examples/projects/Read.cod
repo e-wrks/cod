@@ -2844,7 +2844,21 @@ proc view_annotations() -> void {
         "use text:const String in O -> void const owner O\n{\nview symbol:Cursor[<argument>,O] := text.iter()\nview empty:Cursor[<argument>] := ?\ncall symbol.advance()\n}\n")
 }
 
+proc missing_handoff() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("DrainGaps.cod:2:22: error\n      for exception e: <- {{ report_or_retry(e) }}\n  unexpected \"<-\"\n  expected label \"binding type\"\n")
+    messages.append("DrainGaps.cod:2:25: error\n      for exception e: <- {{ report_or_retry(e) }}\n  unexpected \"{\"\n  expected label \"generator\"\n")
+    messages.append("DrainGaps.cod:3:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("types", "DrainGaps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 1, 0, 1,
+        "consume -> void\n{\nfor exception e:? <- ?\n{{\ncall report_or_retry(e)\n}}\nval later ?\n}\n")
+}
+
 export proc missing_local_types() -> void {
+    missing_handoff()
     view_annotations()
     own region damaged:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()

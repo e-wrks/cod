@@ -702,6 +702,8 @@ source_routines("Upload.cod", 2, 1, 2,
     "proc send_job id:u64 throws UploadInterrupted\nfunc pick u64:UInt64\n{\nval n 10\ntail u64;\n}\n")
 source_routines("Audit.cod", 2, 0, 1,
     "proc send_failure id:u64 exception failure:UploadInterrupted throws UploadInterrupted\n{\ncall audit_id(id)\nthrow failure\n}\nproc fail_job throws UploadInterrupted\n")
+source_routines("Drain.cod", 1, 0, 1,
+    "consume -> void\n{\ncall batch.exceptions.visit() (index,v)=> full {{\n    report(index, v);\n}}\nexception selected:Error <- batch.exceptions.take_at(i)\ncall retry(selected)\nfor exception e:Error <- batch.exceptions.drain()\n{\ncall report_or_retry(e)\n}\n}\n")
 source_routines("Take.cod", 1, 0, 1, "take_tip exception x:Exception -> exception : Exception\n{\nreturn x\n}\n")
 source_routines("Diagnostic.cod", 1, 0, 1,
     "diagnostic id:u64 budget:u64 -> exception : SaveException\n{\nreturn make exception SaveException in region (budget -> capacity){job_id<-id}\n}\n")

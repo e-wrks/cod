@@ -53,7 +53,7 @@ export enum Edge:UInt8 {
     Free, Parenthesized, CallItem, SuppliedItem, BracketItem, BeforeArrow, BeforeBrace, BracedItem, CodeItem, ModuleItem,
     Destination, Source, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
     GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound,
-    ConstructorArgument, SingleExpression, CaseSubject, BeforeFields,
+    ConstructorArgument, SingleExpression, CaseSubject, BeforeFields, BeforeLoop,
 }
 
 # A lower rank may end this range before the contextual word.
