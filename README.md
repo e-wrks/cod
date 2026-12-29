@@ -16,7 +16,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **Delivered** `cod-ir` — [Result ownership](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-region-did-this-call-return) is recorded. The three-input call is next.
+- **Verified** `cod-ir` — In the [independent Lean graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-argument-supplies-the-line-start), arguments target slots 1/2/0 in written order. The callee reads the saved values in order 2/0/1. Swapping the two offsets can still bind legally and fail the origin check.
+- **Delivered** `cod-ir` — [Result ownership](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-region-did-this-call-return) is recorded.
 - **Delivered** `cod-ir` — [The owning relay](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-forwards-the-upload-failure) and [the retry](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-cause-does-the-retry-keep) retain distinct causes. The [receiving overlap](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#what-still-reads-the-payload) records which borrowed payload is still read. An overlap checker remains open.
 - **Delivered** `cod-ir` — The [deferred factory](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-receiver-did-the-factory-return) keeps the saved action and uses the live supplies. A [transparent catch](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-object-does-the-holder-take) distinguishes two wrapper selections.
 - **Delivered** `cod-ir` — [Argument order and defaults](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-offset-starts-the-line) distinguish preparing 1, 9, 7 from binding 1, 7, 9 at entry.
