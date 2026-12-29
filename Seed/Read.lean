@@ -17,9 +17,9 @@ private def decimalSuffix (bytes : ByteArray) (c : Char) (next : Nat) : Bool :=
   else false
 
 /-- Scan original bytes. Only LF advances the line in a CRLF pair. -/
-private def scan (file : String) (bytes : ByteArray) : Except String (Array Token) := do
+private def scan (file : String) (bytes : ByteArray) (loose : Option String) : Except String (Array Token) := do
   let mut tokens := #[]
-  let mut pos : Site := { file }
+  let mut pos : Site := { file, loose }
   let mut beginAt := pos
   let mut buf := ""
   let mut comment := false
@@ -98,8 +98,8 @@ structure Fixities where
 
 namespace Read
 
-private def start (file : String) (bytes : ByteArray) : Except String Cursor := do
-  return { tokens := ← scan file bytes }
+private def start (file : String) (bytes : ByteArray) (loose : Option String := none) : Except String Cursor := do
+  return { tokens := ← scan file bytes loose }
 
 private abbrev Parser := StateT Cursor (Except String)
 
@@ -1886,9 +1886,9 @@ private def commands (ops : Vocabulary) : Parser (List Command) := do
 
 abbrev Load (σ : Type) := ExceptT String (StateT σ BaseIO)
 
-private def readHeader (file : String) (bytes : ByteArray) :
+private def readHeader (file : String) (bytes : ByteArray) (loose : Option String) :
     Except String ((Vocabulary × List Selection) × Cursor) := do
-  header.run (← start file bytes)
+  header.run (← start file bytes loose)
 
 -- Retain the public spelling before resolution lowers builtins and file uses
 -- differently. The same marks apply to a library and an executable entry.
@@ -1898,10 +1898,10 @@ private def exportImports (selections : List Selection) : List Token :=
 
 -- Dependency resolution can see the selections. Only the reader keeps the
 -- token position that follows them, and runs the body with the answer.
-def library (file : String) (bytes : ByteArray)
+def library (file : String) (bytes : ByteArray) (loose : Option String)
     (resolve : List Selection → Load σ (Fixities × α)) :
     Load σ (Vocabulary × Fixities × α × List Declaration × List Command) := do
-  let ((declared, selections), rest) ← ofExcept (readHeader file bytes)
+  let ((declared, selections), rest) ← ofExcept (readHeader file bytes loose)
   let (ops, inputs) ← resolve selections
   for (key, op) in declared do
     if (ops.bare.lookup key).isSome then throw (op.token.error "cannot redeclare a selected fixity")
@@ -1909,9 +1909,9 @@ def library (file : String) (bytes : ByteArray)
   let marks := (exportImports selections).map fun t => Declaration.mk true (.publication t)
   return (declared, ops, inputs, marks ++ items, initializers)
 
-def entry (file : String) (bytes : ByteArray)
+def entry (file : String) (bytes : ByteArray) (loose : Option String)
     (resolve : List Selection → Load σ (Fixities × α)) : Load σ (α × List Token × List Command) := do
-  let ((declared, selections), rest) ← ofExcept (readHeader file bytes)
+  let ((declared, selections), rest) ← ofExcept (readHeader file bytes loose)
   let (ops, inputs) ← resolve selections
   if let (_, op) :: _ := declared then throw (op.token.error "entry cannot declare fixities")
   return (inputs, exportImports selections, ← ofExcept ((commands ops.bare).run' rest))

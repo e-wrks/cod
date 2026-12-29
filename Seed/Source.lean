@@ -8,6 +8,8 @@ structure Site where
   offset : Nat := 0
   line : Nat := 1
   start : Nat := 0
+  /-- Root-relative spelling of a loose source. The display name may be qualified. -/
+  loose : Option String := none
   deriving Inhabited
 
 def Site.describe (s : Site) : String :=

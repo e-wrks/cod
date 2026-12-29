@@ -2,6 +2,7 @@
 default {}
 
 using "bytes" ByteOffset
+using "cod/lang" { SourceLocation, source_location as origin }
 using "cod/operators" { (==), (+) }
 using "std:exceptions" IOException
 using "compiler/Files.cod" read_file
@@ -93,8 +94,20 @@ proc read_answer(root:const String in R, entry:const String in E, doc:Document i
     assert !clean
 }
 
+# This is where the compiler submits the report. The excerpt and
+# diagnostic position still belong to the reached user revision.
+func check_origin(site:const SourceLocation in S, finding:const ProjectFinding in N)
+    -> void ∀[const owner S, const owner N] {
+    assert site.pkg_uuid.high == 0 && site.pkg_uuid.low == 0
+    assert site.line == 110 && site.byte_column == 18
+    const ref path = text_bytes(site.filename) where [here -> W]
+    const ref expected = text_bytes("workloads/delivery/Answer.cod") where [here -> W]
+    assert same(path, expected) && !same(path, finding.client.path)
+}
+
 proc send_finding(finding:const ProjectFinding in N) -> void throws IOException ∀[const owner N] {
     const ref message = make StringBuilder()
+    check_origin(origin(), finding)
     val rendered <- render_finding(message, finding)
     assert rendered
     send_record(message)

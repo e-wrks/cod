@@ -19,6 +19,11 @@ private def Source.displayName (s : Source) (project : System.FilePath) : String
     "project/" ++ s.logical
   else s.logical
 
+-- Only the loose compilation root has an adhoc identity. Neither a
+-- bundled source nor a staged package acquires it by path qualification.
+private def Source.looseName (s : Source) (project : System.FilePath) : Option String :=
+  if s.root == project && !s.logical.startsWith ".cod/packages/" then some s.logical else none
+
 private structure Plan where
   catalog : Option Vocabulary := none
   fixities : Array Fixities := #[]
@@ -160,11 +165,14 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
       | some i => pure i
       | none => do
         let (declared, vocab, inputs, items, initializers) ← Read.library (src.displayName root) (← bytes src)
-          (dependencies root src (src :: active))
+          (src.looseName root) (dependencies root src (src :: active))
         let published ← ofExcept (publication declared vocab items)
-        let intrinsic := if src.root != root && src.logical == "os/__modu__.cod" then
-            [("argv", Fact.arguments), ("exit", Fact.hostExit)]
-          else []
+        let intrinsic : Form.Intrinsics :=
+          if src.root == root then .none
+          else match src.logical with
+            | "os/__modu__.cod" => .host
+            | "cod/lang/__modu__.cod" => .language
+            | _ => .none
         let lib := Form.Library.mk inputs items initializers intrinsic
         let i := (← get).libraries.size
         modify fun p => { p with
@@ -190,7 +198,8 @@ private def translate (root : System.FilePath) (entry : String) : Load Program :
   unless sourceName entry && (entry.splitOn "/").getLast? == some "__main__.cod" do
     throw "expected a logical __main__.cod path under the source root"
   let src : Source := ⟨root, entry⟩
-  let (uses, marks, commands) ← Read.entry (src.displayName root) (← bytes src) (dependencies root src [])
+  let (uses, marks, commands) ← Read.entry (src.displayName root) (← bytes src)
+    (src.looseName root) (dependencies root src [])
   ofExcept (Form.translate (← get).libraries uses marks commands)
 
 private def prepare (args : List String) : IO (Except String Program) := do
