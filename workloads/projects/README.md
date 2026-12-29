@@ -5814,6 +5814,33 @@ prevents grouping and `hi` already fills the stop.
 outer call. The independent initializer error remains at 4:28.
 The visitor also sees the later loop over `1 ..= 5 by 2` and its body.
 
+## Keep the representation and unit together
+
+[Quantities.cod](prepare.sh) puts a unit on both the index of
+`array Rates[UInt32(Neuron)]:Float32` and the fields of a separate
+record. The [declaration observer](../declarations/Check.cod) reads
+the index head, the unit between its parentheses and the end of the
+axis. The element is still the separate name `Float32`.
+
+[Read.quantities](Read.cod) then reads three formals from the same
+revision. Under CoD v0.11.0 [Units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#units-and-nominal-scalar-domains),
+`Float64(m)` names an exact unit. In `Float64(s*)` the star permits
+conversion. In `Float64(m* <- cm <- mm)` the arrows describe a route
+from `mm` through `cm` to `m`. The [visitor](../syntax/Infix.cod)
+reads the retained names in written order, starting with `m`. It
+uses the individual arrow and star spans. Reading only the endpoint
+units would lose the intermediate choice. The compact observer output
+omits spaces between tokens. In source, keep a space between `*` and
+`<-` so they remain separate [symbolic tokens](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#symbolic-tokens-and-operations).
+
+The [same reader](../../compiler/grammar/targets/Targets.cod) retains
+the unit in the result, the typed local and the ordinary and
+[mirrored](#keep-the-guard-after-a-slice-pattern) case bindings.
+`func(T)->T` still selects a callable signature and `Cell[Row]`
+in a parameter still has a type argument. The fixture supplies
+names for reading. Resolving a unit and checking any conversions
+remain separate work.
+
 ## Keep the guard after a slice pattern
 
 [Mirror.cod](prepare.sh) imports equality for

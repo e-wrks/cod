@@ -2833,6 +2833,15 @@ proc checked_delivery() -> void {
         "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws ? -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws ? -> void throws IOException\n{\ncall with_stderr(send)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc quantities() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "Quantities.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, "array Rates[UInt32(Neuron)]:Float32\ndata Cell row:UInt32(Row) column:UInt32(Col)\n")
+    compiler_routines(tree.root, 2, 0, 2,
+        "measure a:Float64(m) b:Float64(s*) c:Float64(m*<-cm<-mm) -> UInt32(Row)\n{\nval i:UInt32(Row) row()\nreturn i\n}\naxis -> T\n{\nreturn case(s){(val t:UInt32(Row))->one;(val lo:UInt32(Row) .. by _)->start;(.. val hi:UInt32(Col))->stop;(.. by val d:UInt32(Step))->step;_->other}\n}\n")
+}
+
 proc mirrored_heads() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -3243,6 +3252,7 @@ export proc missing_signature_parts() -> void {
     selector_steps()
     saved_steps()
     mirrored_heads()
+    quantities()
     exit_result()
     quote_result()
     result_gaps()

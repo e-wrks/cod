@@ -22,7 +22,7 @@ using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_
 using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, PrefixSite, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
-using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
+using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type, scalar_type, quantity }
 using "./grammar/signatures/actions" action_contract
 using "./grammar/signatures/names" { check_action_field, check_operation, check_routine }
 using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs, named_throws }
@@ -3274,8 +3274,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             val head <- if (spells(source, token, "<-")) {
                 missing_name("binding type", source, run, issue, token)
             } else { type_name(source, run, issue, token) }
-            const ref written = plain_type_use(head) where [N -> N]
-            ty = written
+            view r := current_reader(source, run, issue, token)
+            ty = scalar_type(r, head) where [N -> N]
         }
         if (owned || pointer || (optional && spells(source, token, ":"))) {
             view r := current_reader(source, run, issue, token)
@@ -3739,7 +3739,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
         doclet = doclet; first <- first; mode <- mode; raw = raw; fixed <- fixed; readonly = null
         region_marker = region_marker
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        field_type = null; brackets = null; type_arguments = null; owner_name = null; code = null; contract = null; function = null; next = null
+        field_type = null; quantity = null; brackets = null; type_arguments = null; owner_name = null; code = null; contract = null; function = null; next = null
     }
     if (!product && spells(source, token, "=")) {
         const ref code = enum_code(source, run, issue, token) where [N -> N]
@@ -3776,11 +3776,13 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             val fn <- mode == (Plain:FieldMode) && spells(source, token, "func")
             val ty <- type_name(source, run, issue, token)
             field.past <- ty.past
-            if (fn && spells(source, token, "(")) {
+            if (spells(source, token, "(")) {
                 view r := current_reader(source, run, issue, token)
-                const ref signature = function_type(r, FunctionField:ClauseSite) where [N -> N]
-                entry.function = signature
-                field_owner(entry, source, run, issue, token)
+                if (fn) {
+                    const ref signature = function_type(r, FunctionField:ClauseSite) where [N -> N]
+                    entry.function = signature
+                    field_owner(entry, source, run, issue, token)
+                } else { entry.quantity = quantity(r, PlainType:TypeSite) where [N -> N] }
             } else {
                 if (spells(source, token, "[")) {
                     const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
@@ -3924,8 +3926,8 @@ proc type_declaration(source:const SourceBytes in I,
             # The axis is one type, independent of the family binder list.
             expect("[", source, run, issue, token)
             val index <- type_name(source, run, issue, token)
-            const ref axis = make ByteSpan in N { first <- index.first; past <- index.past }
-            decl.axis = axis
+            view axis := current_reader(source, run, issue, token)
+            decl.axis = scalar_type(axis, index) where [N -> N]
             expect("]", source, run, issue, token)
         }
         if (array_decl || enumeration) {

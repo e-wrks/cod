@@ -65,7 +65,7 @@ export proc symbol_output(view r:Reader[I,P,L], ptr mode:const ByteSpan in N,
     -> ref const FunctionOutput in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref target = make TypeUse in N {
         operator_name <- false; symbolic_owner <- false; type_name <- head; past <- head.past
-        readonly = qualifier; brackets = null; arguments = null; owner_name = null; function = null
+        readonly = qualifier; brackets = null; arguments = null; owner_name = null; function = null; quantity = null
     }
     if (r.at("[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }

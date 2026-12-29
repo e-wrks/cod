@@ -6,7 +6,7 @@ using "pcl" ByteSpan
 using "./../../Lexer.cod" TokenKind
 using "./../../TokenReader.cod" require
 using "./../../Families.cod" { NameSite, family_name }
-using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head }
+using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head, Quantity, UnitConversion, UnitStep }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
 using "./../heads" { NameRun, target_follows, reference_target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
@@ -27,8 +27,54 @@ func bare_type(ty:const TypeUse in N) -> bool ∀[const owner N] {
 func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
     return make TypeUse in N {
         operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past
-        brackets = null; arguments = null; readonly = null; owner_name = null; function = null
+        brackets = null; arguments = null; readonly = null; owner_name = null; function = null; quantity = null
     }
+}
+
+proc unit_name(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (r.at(")") || r.at("*") || r.at("<-")) return r.missing("unit name")
+    return r.name()
+}
+
+proc quantity(view r:Reader[I,P,L], site:TypeSite)
+    -> ref const Quantity in N ∀[owner N, const owner I, owner P, const owner L] {
+    val open <- r.expect("(")
+    val unit <- unit_name(r)
+    ptr conversion:const UnitConversion in N = null
+    if (site == (FormalType:TypeSite) && r.at("*")) {
+        val star <- r.take()
+        ptr first:UnitStep in N = null
+        ptr last:UnitStep in N = null
+        while (r.at("<-")) {{
+            val arrow <- r.take()
+            val name <- unit_name(r)
+            const ref step = make UnitStep in N { arrow <- arrow; name <- name; next = null }
+            case last of {
+                null -> { first = step }
+                ref previous:UnitStep in N -> { previous.next = step }
+            }
+            last = step
+        }}
+        conversion = make UnitConversion in N { star <- star; first = first }
+    }
+    val close <- r.expect(")")
+    return make Quantity in N {
+        parentheses <- make ByteSpan { first <- open.first; past <- close.past }
+        unit_name <- unit; conversion = conversion
+    }
+}
+
+# The axis and a local val have a simple type head. Leave callable
+# signatures and type applications to their respective callers.
+proc scalar_type(view r:Reader[I,P,L], head:ByteSpan)
+    -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref ty = plain_type_use(head) where [N -> N]
+    if (r.at("(")) {
+        const ref suffix = quantity(r, PlainType:TypeSite) where [N -> N]
+        ty.quantity = suffix
+        ty.past <- suffix.parentheses.past
+    }
+    return ty
 }
 
 func arm_boundary(view r:Reader[I,P,L], site:TypeSite)
@@ -122,6 +168,12 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
         current.brackets = extent
         current.arguments = args.first
         current.past <- extent.past
+    } else {
+        if ((formal || site == (ArmType:TypeSite) || site == (DirectResult:TypeSite)) && r.at("(")) {
+            const ref suffix = quantity(r, site) where [N -> N]
+            current.quantity = suffix
+            current.past <- suffix.parentheses.past
+        }
     }
     if (alias || view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
     val end <- r.take().past

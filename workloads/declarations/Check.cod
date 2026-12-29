@@ -14,7 +14,7 @@ using "compiler/grammar" { with_progress, reported_here, dependency_failed }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole, note_source }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TransferPolicy, TransferFieldKind, TransferField, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TypeUse, Quantity, TransferPolicy, TransferFieldKind, TransferField, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position, ParseOutcome, ExpectedItem, Expectation, CustomMessage, UnexpectedKind }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -45,6 +45,23 @@ func append(out:StringBuilder in D, source:const SourceBytes in N, first:ByteOff
     -> void ∀[owner D, const owner N] {
     val copied <- try_append_utf8_span(out, source, first, past)
     assert copied
+}
+
+func exact_unit(out:StringBuilder in D, source:const SourceBytes in S, head:ByteSpan, ptr suffix:const Quantity in N)
+    -> ByteOffset ∀[owner D, const owner S, const owner N] {
+    case suffix of {
+        null -> { return head.past }
+        ref unit:const Quantity in N -> {
+            case unit.conversion of { null -> {}; _ -> { assert false } }
+            val pair <- unit.parentheses
+            assert head.past <= pair.first && pair.first < unit.unit_name.first && unit.unit_name.past < pair.past
+            assert source[pair.first] == 40 && source[pair.past - 1:ByteLength] == 41
+            out.append("(")
+            append(out, source, unit.unit_name.first, unit.unit_name.past)
+            out.append(")")
+            return pair.past
+        }
+    }
 }
 
 func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:const Argument in N)
@@ -218,6 +235,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                             out.append("?")
                         } else {
                             append(out, source, field.first, field.past)
+                            exact_unit(out, source, field, entry.quantity)
                             case entry.type_arguments of {
                                 null -> { case entry.brackets of { null -> {}; _ -> { assert false } } };
                                 ref head:const Argument in N -> {
@@ -436,10 +454,12 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
     }
     case decl.axis of {
         null -> { assert decl.form != (NamedArray:TypeForm) };
-        ref axis:const ByteSpan in N -> {
+        ref axis:const TypeUse in N -> {
             assert decl.form == (NamedArray:TypeForm)
             out.append("[")
-            append(out, source, axis.first, axis.past)
+            append(out, source, axis.type_name.first, axis.type_name.past)
+            val past <- exact_unit(out, source, axis.type_name, axis.quantity)
+            assert past == axis.past
             out.append("]")
         }
     }

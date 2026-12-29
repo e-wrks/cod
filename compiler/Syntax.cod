@@ -249,11 +249,17 @@ export func output_head(fn:const FunctionType in N) -> val ByteSpan ∀[const ow
     }
 }
 
+# The itinerary is written from the target unit back to the source.
+# A star alone permits conversion without naming an indirect route.
+export data UnitStep { arrow:ByteSpan, name:ByteSpan, ptr next:UnitStep }
+export data UnitConversion { star:ByteSpan, ptr first:const UnitStep }
+export data Quantity { parentheses:ByteSpan, unit_name:ByteSpan, ptr conversion:const UnitConversion }
+
 # On a ref or ptr symbol, symbolic_owner distinguishes the
 # entire @name in owner_name from a lexical owner name.
 export data TypeUse {
     operator_name:bool, symbolic_owner:bool, type_name:ByteSpan, past:ByteOffset, ptr brackets:const ByteSpan, ptr arguments:const Argument,
-    ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType,
+    ptr readonly:const ByteSpan, ptr owner_name:const ByteSpan, ptr function:const FunctionType, ptr quantity:const Quantity,
 }
 
 export data ContractSet { keyword:ByteSpan, first:ByteSpan, ptr bar:const ByteSpan, ptr second:const ByteSpan }
@@ -447,7 +453,7 @@ export data RawMode { qualifier:ByteSpan, marker:ByteSpan }
 export data Member {
     first:ByteOffset, mode:FieldMode, fixed:bool, ptr readonly:const ByteSpan,
     ptr doclet:const ByteSpan, ptr raw:const RawMode, ptr region_marker:const ByteSpan,
-    name:ByteSpan, ptr field_type:const ByteSpan, ptr brackets:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
+    name:ByteSpan, ptr field_type:const ByteSpan, ptr quantity:const Quantity, ptr brackets:const ByteSpan, ptr type_arguments:const Argument, ptr owner_name:const ByteSpan,
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }
 
@@ -457,7 +463,7 @@ export data Variant {
 
 export data TypeDeclaration {
     form:TypeForm, operator_name:bool, published:bool, ptr doclet:const ByteSpan, ptr default_export:const ByteSpan, first:ByteOffset, past:ByteOffset,
-    name:ByteSpan, ptr axis:const ByteSpan, ptr relation:const ByteSpan, ptr base:const ByteSpan, ptr arguments:const Argument,
+    name:ByteSpan, ptr axis:const TypeUse, ptr relation:const ByteSpan, ptr base:const ByteSpan, ptr arguments:const Argument,
     ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 

@@ -374,6 +374,21 @@ func bad()->T { return f(lo .. hi by(k,), j) }
 func later()->T { val x <- ; return 9 }
 proc loop()->void { for (i in 1 ..= 5 by 2) { show(i) } }
 END
+cat > "$work/writers/Quantities.cod" <<'END'
+export array Rates[UInt32(Neuron)]:Float32
+export data Cell { row:UInt32(Row), column:UInt32(Col) }
+func measure(a:Float64(m), b:Float64(s*), c:Float64(m* <- cm <- mm))->UInt32(Row) {
+    val i:UInt32(Row) <- row()
+    return i
+}
+func axis()->T { return case s of {
+    (val t:UInt32(Row)) -> one;
+    (val lo:UInt32(Row) .. by _) -> start;
+    (.. val hi:UInt32(Col)) -> stop;
+    (.. by val d:UInt32(Step)) -> step;
+    _ -> other
+} }
+END
 cat > "$work/writers/Mirror.cod" <<'END'
 using "cod/operators" { (==) }
 func axis()->T { return case s of {
