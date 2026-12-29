@@ -335,6 +335,10 @@ mixed("1500", "case x of { Both { val lo:Int64, _, } -> lo; Neither -> 0 }", "ca
 mixed("1500", "case code of { ; 0 -> 10; -1 -> 20; _ -> code }", "case(code){;0->10;-1->20;_->code}")
 mixed("1500", "case code of { 0 -> 10; ; (-1) -> case x of { ; _ -> 20 }; _ -> code; }", "case(code){0->10;;(-1)->case(x){;_->20};_->code;}")
 mixed("1500", "case x of { ; ( # trivia\r\n ) | -> {{ return 1 }} }", "case(x){;()| ->{{return 1}}}")
+mixed("1500", "case s of { (..) -> all; (.. _) -> stop; (_ .. by _) -> from; (_) -> any; _ -> other }",
+    "case(s){(..)->all;(.. _)->stop;(_ .. by _)->from;(_)->any;_->other}")
+mixed("1500", "case s of { (val lo:T .. by _) -> a; (..= val by) -> b; (.. # 界\r\n by val by:T) | ok(by) -> c }",
+    "case(s){(val lo:T .. by _)->a;(..= val by)->b;(.. by val by:T)|ok(by) ->c}")
 mixed("1500", "case x of { (_) | ready() -> x; () -> y }", "case(x){(_)|ready() ->x;()->y}")
 mixed("1500", "case ne of { OldRejected -> 1; FormUnsupported -> 2; _ -> throw; }", "case(ne){OldRejected->1;FormUnsupported->2;_-><throw>;}")
 mixed("1500", "case r of { (_) | bad() -> throw; () | -> throw # 界\r\n ; }", "case(r){(_)|bad() ->throw;()| -><throw>;}")

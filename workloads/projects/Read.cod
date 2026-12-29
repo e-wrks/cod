@@ -2833,6 +2833,19 @@ proc checked_delivery() -> void {
         "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws ? -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws ? -> void throws IOException\n{\ncall with_stderr(send)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc mirrored_heads() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("Mirror.cod:8:11: error\n      (.. by) -> gap;\n  unexpected \")\"\n  expected label \"slice field\"\n")
+    messages.append("Mirror.cod:9:12: error\n      (_ ..= val hi) -> both;\n  unexpected \"val\"\n  expected label \"omitted slice stop\"\n")
+    messages.append("Mirror.cod:14:28: error\n  func later()->T { val x <- ; return 9 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "Mirror.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 2, 0, 2,
+        "axis -> T\n{\nreturn case(s){(..)->all;(.. by val d:Int64)|(d==-1) ->rev;(val lo .. by _)->some;(..= val by)->last;(.. by val by)->step;(.. by ?)->gap;(_ ..= val hi)->both;(.. _)->end;(_)->any;_->other}\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\n")
+}
+
 proc saved_steps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -3226,6 +3239,7 @@ export proc missing_signature_parts() -> void {
     input_close()
     selector_steps()
     saved_steps()
+    mirrored_heads()
     exit_result()
     quote_result()
     result_gaps()

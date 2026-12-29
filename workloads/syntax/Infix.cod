@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, SliceStep, Alternatives, CaseItems, CaseArm, TypeAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, SliceStep, Alternatives, CaseItems, CaseArm, SlicePattern, SliceField, PatternStep, TypeAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -115,6 +115,69 @@ export func show_misplaced(out:StringBuilder in D, text:const String in T,
     return cursor
 }
 
+func show_field(out:StringBuilder in D, text:const String in T, field:const SliceField in N, first:ByteOffset)
+    -> ByteOffset ∀[owner D, const owner T, const owner N] {
+    val site <- field.head
+    assert first <= site.first
+    if (site.first == site.past) {
+        assert byte_at(text, site.first) == 41
+        out.append("?")
+    } else { append_written(out, text, site.first, site.past) }
+    case field.binding of {
+        null -> {
+            case field.annotation of { null -> {}; _ -> { assert false } }
+            return site.past
+        };
+        ref label:const ByteSpan in N -> {
+            assert site.past <= label.first
+            out.append(" ")
+            if (label.first == label.past) { out.append("?") }
+            else { append_written(out, text, label.first, label.past) }
+            case field.annotation of {
+                null -> { return label.past };
+                ref mark:const TypeAnnotation in N -> {
+                    assert label.past <= mark.colon.first && mark.colon.past <= mark.target.type_name.first
+                    append_written(out, text, mark.colon.first, mark.colon.past)
+                    append_written(out, text, mark.colon.past, mark.target.past)
+                    return mark.target.past
+                }
+            }
+        }
+    }
+}
+
+func show_slice(out:StringBuilder in D, text:const String in T, pair:const ByteSpan in N,
+    separator:ByteSpan, slice:const SlicePattern in N) -> void ∀[owner D, const owner T, const owner N] {
+    case slice.start of {
+        null -> {};
+        ref start:const SliceField in N -> {
+            val end <- show_field(out, text, start, pair.first + 1:ByteLength)
+            assert end <= separator.first
+            out.append(" ")
+        }
+    }
+    append_written(out, text, separator.first, separator.past)
+    val past <- separator.past
+    case slice.stop of {
+        null -> {};
+        ref stop:const SliceField in N -> {
+            out.append(" ")
+            past <- show_field(out, text, stop, past)
+        }
+    }
+    case slice.step of {
+        null -> {};
+        ref step:const PatternStep in N -> {
+            assert past <= step.keyword.first
+            out.append(" ")
+            append_written(out, text, step.keyword.first, step.keyword.past)
+            out.append(" ")
+            past <- show_field(out, text, step.field, step.keyword.past)
+        }
+    }
+    assert past < pair.past
+}
+
 export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:const CaseArm in N, past:ByteOffset)
     -> void ∀[owner D, const owner T, const owner N] {
     case arm.parentheses of {
@@ -137,6 +200,18 @@ export func show_arm_prefix(out:StringBuilder in D, text:const String in T, arm:
             case arm.receipt of { null -> {}; ref list:const Receipt in N -> { assert list.past < pair.past } }
             case arm.guard of { null -> {}; ref test:const CaseGuard in N -> { assert pair.past <= test.bar.first } }
             out.append("(")
+        }
+    }
+    case arm.slice of {
+        null -> {};
+        ref slice:const SlicePattern in N -> {
+            case arm.binding of { null -> {}; _ -> { assert false } }
+            case arm.annotation of { null -> {}; _ -> { assert false } }
+            case arm.parentheses of {
+                null -> { assert false };
+                ref pair:const ByteSpan in N -> { show_slice(out, text, pair, arm.head, slice) }
+            }
+            return
         }
     }
     case arm.raw of {

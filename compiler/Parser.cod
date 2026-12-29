@@ -29,7 +29,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, grouped, array_value, prefer_advance }
@@ -2553,7 +2553,8 @@ func at_arm_boundary(list:const CaseItems in N, source:const SourceBytes in I)
 proc pattern_name(list:const CaseItems in N, enclosed:bool, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[const owner N, const owner I, owner P, const owner L] {
-    if (enclosed && spells(source, token, ")")) {
+    # An empty head or blank start leaves its delimiter for the arm.
+    if (enclosed && (spells(source, token, ")") || spells(source, token, "..") || spells(source, token, "..="))) {
         return make ByteSpan { first <- token.first; past <- token.first }
     }
     if (!enclosed && spells(source, token, "->") && at_arm_boundary(list, source)) {
@@ -2596,6 +2597,51 @@ proc direct_arm(site:StatementSite, arrow:ByteSpan, catch_all:bool, ptr guard:co
     # Once an operator needs an operand, either arm can leave
     # the separator or closing brace to the surrounding case.
     return expression(draft, source, run, issue, token, BracedItem:Edge)
+}
+
+proc arm_annotation(view r:Reader[I,P,L]) -> ptr const TypeAnnotation in N
+    ∀[owner N, const owner I, owner P, const owner L] {
+    if (!r.at(":")) return null in N
+    val colon <- r.take()
+    const ref named = named_type(r, ArmType:TypeSite) where [N -> N]
+    return make TypeAnnotation in N { colon <- colon; target = named }
+}
+
+proc slice_field(view r:Reader[I,P,L]) -> ref const SliceField in N
+    ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.at("_") || r.at(")")) {
+        val head <- if (r.at(")")) { r.missing("slice field") } else { r.take() }
+        return make SliceField in N { head <- head; binding = null; annotation = null }
+    }
+    val mode <- r.expect("val")
+    val local <- if (r.at(")")) { r.missing("identifier") } else { r.name() }
+    const ref label = make ByteSpan in N { first <- local.first; past <- local.past }
+    ptr declared:const TypeAnnotation in N = arm_annotation(r) where [N -> N]
+    return make SliceField in N { head <- mode; binding = label; annotation = declared }
+}
+
+# Both endpoints written is a damaged axis-relative pattern. Keep
+# the second field so the guard and following arms can still be read.
+proc slice_pattern(ptr start:const SliceField in N, view r:Reader[I,P,L])
+    -> ref const SlicePattern in N ∀[owner N, const owner I, owner P, const owner L] {
+    ptr stop:const SliceField in N = null
+    if (r.at("val") || r.at("_")) {
+        case start of {
+            null -> {};
+            _ -> {
+                r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Label:Expectation, "omitted slice stop")
+                r.run.register_diagnostic(r.issue)
+            }
+        }
+        stop = slice_field(r) where [N -> N]
+    }
+    ptr step:const PatternStep in N = null
+    if (r.at("by")) {
+        val word <- r.take()
+        const ref field = slice_field(r) where [N -> N]
+        step = make PatternStep in N { keyword <- word; field = field }
+    }
+    return make SlicePattern in N { start = start; stop = stop; step = step }
 }
 
 proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:const SourceBytes in I,
@@ -2644,15 +2690,28 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
         val local <- name(source, run, issue, token)
         const ref span = make ByteSpan in N { first <- local.first; past <- local.past }
         binding = span
-        if (!pointer && spells(source, token, ":")) {
-            val colon <- take(source, run, token)
+        if (!pointer) {
             view r := current_reader(source, run, issue, token)
-            const ref named = named_type(r, ArmType:TypeSite) where [N -> N]
-            declared = make TypeAnnotation in N { colon <- colon; target = named }
+            declared = arm_annotation(r) where [N -> N]
         }
     }
+    ptr slice:const SlicePattern in N = null
+    if (enclosed && (spells(source, token, "..") || spells(source, token, "..=")) &&
+        (head.first == head.past || wildcard || (receiving && named(source, head.first, head.past, "val")))) {
+        ptr start:const SliceField in N = null
+        if (head.first != head.past) {
+            start = make SliceField in N { head <- head; binding = binding; annotation = declared }
+            binding = null
+            declared = null
+        }
+        head_start <- token.first
+        head <- take(source, run, token)
+        view r := current_reader(source, run, issue, token)
+        slice = slice_pattern(start, r)
+    }
+    val mirrored <- case slice of { null -> false; _ -> true }
     ptr fields:Receipt in N = null
-    if (!wildcard && !receiving && !numeric && spells(source, token, "{")) {
+    if (!mirrored && !wildcard && !receiving && !numeric && spells(source, token, "{")) {
         val start <- take(source, run, token)
         const ref received = receipt(ArmPayload:ReceiptSite, start.first, source, run, issue, token) where [N -> N]
         fields = received
@@ -2676,10 +2735,10 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
     }
     # A lone expression at a delimiter need not have been an arm.
     # Require evidence from the pattern or its written guard bar.
-    val catch_all <- wildcard || (enclosed && head.first == head.past)
+    val catch_all <- !mirrored && (wildcard || (enclosed && head.first == head.past))
     val destructured <- case fields of { null -> false; _ -> true }
     view r := current_reader(source, run, issue, token)
-    val arrow <- if ((catch_all || receiving || destructured || guarded) && ends_statement(site, source, token)) {
+    val arrow <- if ((catch_all || mirrored || receiving || destructured || guarded) && ends_statement(site, source, token)) {
         r.missing_token("->")
     } else { r.expect("->") }
     case fields of {
@@ -2694,7 +2753,7 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
     ptr terminator:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
     const ref arm = make CaseArm in N {
         prefix = prefix; parentheses = parentheses
-        raw = raw; head <- make ByteSpan { first <- head_start; past <- head.past }; integer = integer
+        raw = raw; head <- make ByteSpan { first <- head_start; past <- head.past }; integer = integer; slice = slice
         binding = binding; annotation = declared
         arrow <- arrow
         receipt = fields; guard = guard; body = body; value = value
