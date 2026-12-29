@@ -201,24 +201,30 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
             null -> { more <- false };
             ref stmt:const Statement in N -> {
                 assert block.first <= stmt.first && stmt.past <= block.past
-                if (stmt.kind == (Rethrow:StatementKind)) {
-                    throw_site(out, " wrap", stmt.first, stmt.past)
-                    case stmt.cause of {
-                        null -> {};
-                        ref cause:const CauseClause in N -> {
-                            throw_site(out, " from", cause.keyword.first, cause.keyword.past)
-                            throw_site(out, " cause", cause.value.first, cause.value.past)
-                        }
-                    }
-                }
-                if (stmt.kind == (Throw:StatementKind)) {
+                if (stmt.kind == (Rethrow:StatementKind) || stmt.kind == (Throw:StatementKind)) {
                     case stmt.value of {
-                        null -> { throw_site(out, " forward", stmt.first, stmt.past) };
+                        null -> {
+                            if (stmt.kind == (Rethrow:StatementKind)) { throw_site(out, " wrap", stmt.first, stmt.past) }
+                            else { throw_site(out, " forward", stmt.first, stmt.past) }
+                        };
                         ref operand:const Expression in N -> {
                             if (operand.kind == (Name:ExpressionKind)) {
                                 throw_site(out, " throw", stmt.first, stmt.past)
                                 throw_site(out, " name", operand.first, operand.past)
                             }
+                            if (operand.kind == (PositionalException:ExpressionKind)) {
+                                if (stmt.kind == (Rethrow:StatementKind)) {
+                                    throw_site(out, " rethrow", stmt.first, stmt.past)
+                                } else { throw_site(out, " throw", stmt.first, stmt.past) }
+                                throw_site(out, " constructor", operand.first, operand.past)
+                            }
+                        }
+                    }
+                    case stmt.cause of {
+                        null -> {};
+                        ref cause:const CauseClause in N -> {
+                            throw_site(out, " from", cause.keyword.first, cause.keyword.past)
+                            throw_site(out, " cause", cause.value.first, cause.value.past)
                         }
                     }
                 }

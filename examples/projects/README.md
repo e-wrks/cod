@@ -5571,6 +5571,26 @@ exception, or whether the wrapper is `RethrownException` or
 `RethrownError`. See CoD v0.11.0
 [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
 
+## Construct an exception with a cause
+
+In `Domain.cod`, change the wrapper in `retry_layer` to
+`rethrow DomainError() from echo(caught);`, adapting the
+[identity example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L645)
+to the existing catch binding. After the read, the [visitor](Returns.cod)
+finds the statement at [310,350), the constructor at [318,331), the
+keyword at [332,336) and the call at [337,349). The constructor ends
+at its own closing parenthesis even when the cause needs repair.
+
+The verb matters when the clause is absent. In a catch,
+`rethrow DomainError(details);` requests the incoming tip as its
+cause. `throw DomainError(details);` asks for no cause. In
+`throw from(caught);`, `from` is the constructor name. With
+`rethrow from(caught);` the parentheses instead group the cause
+of a standard wrapper. These are [CoD v0.11.0 construction and
+propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation)
+examples for the reader. The edit supplies neither the implementation
+of `echo` nor a definition of `DomainError`.
+
 ## Keep an omitted routine result
 
 In `Upload.cod`, the [published upload example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L450-L461)
