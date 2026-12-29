@@ -460,7 +460,18 @@ private def parameter : Parser (Token × ParamType) := do
   let args ← typeArguments
   if !byRef && !readonly && args.isEmpty && (← peek).text != "in" then return (n, .named ty)
   expect "in"
-  return (n, .borrow ty (← name) (!readonly) args byRef)
+  let owner ← name
+  if readonly && !byRef && args.isEmpty && owner.text == "static" && (← accept "{") then
+    expect "{"
+    expect "return"
+    let intrinsic ← name
+    expect "("
+    expect ")"
+    discard (accept ";")
+    expect "}"
+    expect "}"
+    return (n, .callerSite ty intrinsic)
+  return (n, .borrow ty owner (!readonly) args byRef)
 
 private def callbackAhead : Parser Bool := do
   let s ← get
@@ -741,6 +752,7 @@ private partial def callbackArgument (block : Scope → Parser (List Command)) :
 private partial def inlineArguments (ops : Vocabulary) (block : Scope → Parser (List Command)) :
     Parser (List Actual) :=
   commaList "(" ")" do
+    if ← accept "->" then return .request (← name)
     if ← callbackAhead then callbackArgument block
     else pure (.expression (← expression ops (inList := true)))
 
@@ -751,7 +763,7 @@ private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (call
   if receiver.isNone && clause.isNone then
     let ordinary := args.filterMap fun
       | .expression e => some e
-      | .callback .. => none
+      | .callback .. | .request _ => none
     if ordinary.length == args.length then return .call callee ordinary
   return .invocation receiver callee args clause
 

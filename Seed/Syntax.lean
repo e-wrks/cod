@@ -113,6 +113,7 @@ structure RootInit where
   fields : List (Token × Initializer)
 
 inductive Actual where
+  | request (label : Token)
   | expression (value : Expr)
   | callback (inputs : List Token) (body : List Command)
 
@@ -207,6 +208,7 @@ inductive HereResult (Ty Role : Type) where
   | borrow (target : Ty) (owner : Role) (writable : Bool)
 
 inductive ParamType where
+  | callerSite (ty intrinsic : Token)
   | pointer (target : Pattern) (fixed : Bool)
   | lexical (ty : Token) (roles : List Token) (writable : Bool)
   | handle (ty role : Token)

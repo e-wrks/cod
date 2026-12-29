@@ -257,6 +257,7 @@ private def operandOf : Expr → Expr
 -- Inspect only the syntax and the lexical binding. Looking up a
 -- capture through localBinding here would already prepare part of a call.
 private def hereActual (env : Env) : Actual → Bool
+  | .request _ => false
   | .callback .. => true
   | .expression e => match operandOf e with
     | .atom t => (env.lookup t.text matches some (.observer ..) | some (.outerCallback ..))
@@ -303,7 +304,9 @@ private def arrayActual? (env : Env) (arg : Actual) : Option Bool := do
 private def candidates (env : Env) (heads : List Signature) (args : List Actual)
     (inputs : Signature → List Formal := Signature.params) : List Signature := Id.run do
   let arity := args.length
-  let choices := heads.filter fun h => (inputs h).length == arity
+  let choices := heads.filter fun h =>
+    let count := (inputs h).length
+    count == arity || (count == arity + 1 && h.callerSite?.isSome)
   unless choices matches _ :: _ :: _ do return choices
   -- Only competing heads need positional access. Keep the original
   -- signatures for checking the actual types, owners and callback bodies.
@@ -1123,6 +1126,7 @@ private def actionSource (view : View X) (env : Env) (e : Expr) (shape : ActionT
 private def actionInputs (name : Token) (args : List Actual) : Build (List Expr) :=
   args.mapM fun
     | .expression e => pure e
+    | .request t => throw (t.error "unexpected default request")
     | .callback .. => throw (name.error "unexpected here argument")
 
 private def invokeAction (t : Token) (action : Action) (args : List Expr)
@@ -1264,6 +1268,27 @@ private def wordReceiver (env : Env) (e : Expr) (lend : Expr → LentSlot → Bu
       return ← lendSlot (automaticSlot id home)
   lend e (.word none false)
 
+private def locationLoan (uuid : RecordShape) (name : Token) : Build Loan := do
+  let some file := name.site.loose | throw (name.error "seed needs a loose source for source_location")
+  let id ← fresh fun i => .location i file name.site.line (name.site.offset - name.site.start + 1)
+  return ⟨.location uuid, .image, false, .temporary id⟩
+
+-- In this subset the one optional site comes after every ordinary input.
+-- Supplying a value skips the default, even in a file without a loose site.
+private def bindTrailingSite (callee : Token) (sig : Signature) (args : List Actual) :
+    Build (List Actual × Option RecordShape) := do
+  let count := sig.params.length
+  if args.length == count then
+    if let some (.request label) := args.getLast? then
+      let some (expected, uuid) := sig.callerSite? | throw (label.error "no location default")
+      unless label.text == expected do throw (label.error "expected the trailing location parameter")
+      return (args.dropLast, some uuid)
+    return (args, none)
+  if args.length + 1 == count then
+    if let some (.request label) := args.getLast? then throw (label.error "missing required argument")
+    if let some (_, uuid) := sig.callerSite? then return (args, some uuid)
+  throw (callee.error s!"expected {count} arguments")
+
 private def prepareCall (view : View X) (env : Env)
     (transfer : Expr → ValueType → Build Value) (lend : Expr → LentSlot → Build Slot)
     (borrow : Expr → Layout → Build Loan) (stored : Expr → Build (Option StoredRef))
@@ -1282,8 +1307,7 @@ private def prepareCall (view : View X) (env : Env)
       | .unavailable => throw (callee.error "IOException requires a handler or a throws clause")
       | .deferred => throw (callee.error "seed needs IOException handled within deferred work")
       | .caller => pure (if ctx.inObserver then .supplier else .propagate)
-  if args.length != sig.params.length then
-    throw (callee.error s!"expected {sig.params.length} arguments")
+  let (args, requested) ← bindTrailingSite callee sig args
   let mut owners : List (String × Owner) := []
   let flexible := sig.parameters.map Prod.snd
   let mut equations := []
@@ -1366,7 +1390,8 @@ private def prepareCall (view : View X) (env : Env)
         let target ← lend e slot
         owners ← bindOwner owners binder target.owner e
         pure (.slot slot target)
-      | .staticInput layout => do
+      | .staticInput input => do
+        let layout := input.layout
         let l ← borrow e layout
         equations ← matchLoan (exprSite e) flexible equations layout l.layout
         unless l.owner.shares .image do throw ((exprSite e).error "expected a loan in static")
@@ -1380,6 +1405,9 @@ private def prepareCall (view : View X) (env : Env)
         owners ← bindOwner owners binder l.owner e
         pure (.loan { l with writable })
     inputs := (fun _ _ => pure arg) :: inputs
+  if let some uuid := requested then
+    let site ← locationLoan uuid callee
+    inputs := (fun _ _ => pure (.loan site)) :: inputs
   -- Merge with all ordinary evidence before checking the supplied
   -- bodies. Naming an owner does not supply an allocation grant.
   let explicit ← explicitArguments sig clause
@@ -1854,9 +1882,7 @@ private partial def boundLoan? (view : View X) (env : Env) (e : Expr) : Build (O
   | none =>
     let some (.sourceLocation uuid) := lookup view name.text | return none
     unless args.isEmpty do throw (name.error "source_location takes no arguments")
-    let some file := name.site.loose | throw (name.error "seed needs a loose source for source_location")
-    let id ← fresh fun i => .location i file name.site.line (name.site.offset - name.site.start + 1)
-    return some ⟨.location uuid, .image, false, .temporary id⟩
+    return some (← locationLoan uuid name)
 
 private partial def textInput (view : View X) (env : Env) (e : Expr) : Build Loan := do
   if let .index .. := operandOf e then
@@ -3161,7 +3187,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
           -- Rebinding the local slot cannot change the incoming carrier.
           let slot ← fresh fun j => .pointer j (some initial)
           pure (.pointer { initial with operand := .temporary slot } false)
-      | .staticInput layout => pure (.loan ⟨layout, .image, false, .parameter i⟩)
+      | .staticInput input => pure (.loan ⟨input.layout, .image, false, .parameter i⟩)
       | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
     env := (p.text, arg) :: env
   if fn.constructorHeader.isSome then

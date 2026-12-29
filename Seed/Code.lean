@@ -354,9 +354,18 @@ def LentSlot.valueType : LentSlot → ValueType
 def LentSlot.writable : LentSlot → Bool
   | .word _ w | .boolean w | .enumeration _ w => w
 
+/-- An explicit static input always borrows an image. Only a resolved
+    location intrinsic can supply the omitted trailing argument. -/
+inductive ImageInput where
+  | required (layout : Layout)
+  | callerSite (label : String) (uuid : RecordShape)
+
+def ImageInput.layout : ImageInput → Layout
+  | .required ty => ty
+  | .callerSite _ uuid => .location uuid
+
 inductive Formal where
-  /-- A concrete readonly owner. There is no formal owner to infer or grant. -/
-  | staticInput (layout : Layout)
+  | staticInput (input : ImageInput)
   | pointer (target : Target) (owner : String) (fixed writable : Bool)
   | constrained (query : ConstrainedView)
   | lexical (shape : LexicalRecord) (writable : Bool)
@@ -432,6 +441,10 @@ structure Signature where
   /-- A qualified direct call needs the full ceiling even if the body reads less. -/
   rule : Option (FunctorHead (Token × Capability)) := none
   implements : Option ViewContract := none
+
+def Signature.callerSite? (sig : Signature) : Option (String × RecordShape) := do
+  let .staticInput (.callerSite label uuid) ← sig.params.getLast? | none
+  return (label, uuid)
 
 def Signature.parameters (sig : Signature) : List (String × Link) := typeSlots sig.slots
 
