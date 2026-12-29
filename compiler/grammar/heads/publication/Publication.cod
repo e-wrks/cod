@@ -8,7 +8,7 @@ using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind }
 using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, past_inputs, declaration_after_as }
-using "./../bindings" { statement_head, catch_input, prefix, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
+using "./../bindings" { statement_head, catch_input, prefix, PrefixSite, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
 
 enum SelectionBoundary:UInt8 { ItemStart, AfterPath, GroupName, MemberName, AfterExport, AfterGroupComma }
@@ -261,7 +261,7 @@ func throw_boundary(source:const SourceBytes in I, token:const Lexeme in L)
     # A statement or a prefix can take from as its operand. The primary
     # forms case from ... and make from ... can also start here.
     return statement_head(source, head) == (ValueTransfer:StatementKind) &&
-        prefix(source, head, false) == (Ungrouped:ExpressionKind) &&
+        prefix(source, head, Operand:PrefixSite) == (Ungrouped:ExpressionKind) &&
         !spells(source, head, "case") && !spells(source, head, "make")
 }
 

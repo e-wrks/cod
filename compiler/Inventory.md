@@ -1920,7 +1920,9 @@ The [grouped owner projection](../examples/projects/README.md#separate-a-project
 `(cb -> state)` in an argument or delivered value retains a `Group`
 around an `OwnerProjection`. Its child is a simple name. Its `label`
 covers the arrow and `placement` the owner name, possibly empty on
-the inner close. An outer argument can have its own arrow and label.
+the inner close. Each additional enclosing pair retains its own group.
+A name such as `not` before the projection arrow remains the child.
+An outer argument can have its own arrow and label.
 A standalone projection, wider receiver expressions and the
 [ambiguous statement head](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
 remain outside this recognition. Owner and permission checking remain open.

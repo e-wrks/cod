@@ -2296,15 +2296,19 @@ proc available() -> void {
 }
 
 proc projected_owner() -> void {
+    own region grouped:SyntaxTree <- new_tree(32)
     own region original:SyntaxTree <- new_tree(32)
     own region edited:SyntaxTree <- new_tree(32)
     try {
         observe("types", "Projection.cod", "bundled", true, "", original.root)
+        observe("types", "GroupedOwner.cod", "bundled", true, "", grouped.root)
         observe("types", "MissingOwner.cod", "bundled", false,
             "MissingOwner.cod:2:12: error\n  use((cb -> ) -> arena);\n  unexpected \")\"\n  expected label \"projected owner\"\nMissingOwner.cod:8:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
     } catch (failure:const IOException) { assert false }
     executable_prefix(original.root, "call use([cb->state])\ncall use([cb->state]->arena)\ncall use(cb->state)\n", 0, true)
     executable_prefix(edited.root, "call use([cb->state])\ncall use([cb->?]->arena)\ncall use(cb->state)\nval later ?\n", 2, true)
+    executable_prefix(grouped.root, "call use([cb->state])\ncall use([[not->state]]->arena)\ncall use(cb->state)\n", 0, true)
+    results(grouped.root, "func describe\n{\n[[callback->O]] -> owner_field\n}\n")
     const ref expected = "func describe\n{\n[callback->O] -> owner_field\n}\n"
     results(original.root, expected)
     results(edited.root, expected)

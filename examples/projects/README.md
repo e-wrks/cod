@@ -5200,6 +5200,14 @@ finding at 8:14. A mismatch with a parameter name cannot change the
 reading. The final routine also keeps the inner arrow separate from
 the [result field label](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#L331).
 
+[GroupedOwner.cod](prepare.sh) puts another pair around both projections
+with outer labels. The second call now supplies `((not -> state))` to
+`arena`. Both groups survive. The inner arrow identifies `not` as the
+holder name. In `(not x)` it still introduces negation. In `(not)` the
+reader still reports a missing operand at the close. This leaves the
+[statement-head ambiguity](../../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
+open.
+
 This is syntax for a simple name in an explicitly grouped delivery.
 A [functor](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableViewsAndCaptures.md#owner-projection)
 can carry the owner of its bound receiver. The reader neither gives a
