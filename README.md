@@ -16,13 +16,14 @@ No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-w
 ### Proof
 
 - **Verified** `cod-ir` — [Four Lean proofs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover a native Lean graph in memory. Redirecting the past operand to the first projection is rejected even when both offsets are equal.
+- **Verified** `cod-ir` — The [Lean-only named loop](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) stops after 0, 1 or 11 byte pairs on a length, first-byte or last-byte mismatch. Resuming on a mismatch accepts both misspellings.
 - **Delivered** `cod-ir` — [Direct iteration](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-cursor-for-two-names) keeps one cursor per opening. [Zip](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-complete-pair) keeps both prepared inputs even when the body receives only one.
 
 ## Milestones
 
 ### CoD IR Core pilot
 
-In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. The [independent Lean check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) rejected the miswire. Running the actual CoD graph and its mutation and completing the [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remain open.
+In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. The [independent Lean checks](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover the miswired call and the loop’s mismatch edge. Running the actual CoD graph and its mutation and completing the [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remain open.
 
 ### Lean seed acceptance
 
@@ -33,9 +34,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2513559c](https://github.com/e-wrks/cod/tree/2513559ce1f4faa4eb9b46800d86672e717d9b81) | **2/2** Lean builds. **46/46** generated C comparisons matched. All **46/46** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2513559c](https://github.com/e-wrks/cod/tree/2513559ce1f4faa4eb9b46800d86672e717d9b81) | **7/7** groups passed, including **182/182** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2513559c](https://github.com/e-wrks/cod/tree/2513559ce1f4faa4eb9b46800d86672e717d9b81) | **56/56** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **2/2** Lean builds. **47/47** generated C comparisons matched. **46** direct entries ran. The separate [LLVM run](workloads/booter/projection/README.md) linked and exercised the **47th**. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **7/7** groups passed, including **184/184** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **56/56** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
