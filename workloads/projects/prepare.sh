@@ -410,6 +410,21 @@ unit unit;
 unit(x)
 unit <- value
 END
+cat > "$work/writers/PublishUnit.cod" <<'END'
+unit unit; export unit unit func;
+END
+cat > "$work/writers/SelectUnit.cod" <<'END'
+using "./PublishUnit.cod" unit unit proc;
+export unit ;
+END
+cat > "$work/writers/MeasureGaps.cod" <<'END'
+unit ;
+unit ;
+unit x
+unit x;
+export x
+func later()->T { val bad <- ; return 1 }
+END
 cat > "$work/writers/MeasureErrors.cod" <<'END'
 using "./Measures.cod" { m, missing }
 using "./Measures.cod" m as length

@@ -4432,7 +4432,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
     val declares_type <- type_start(r.source, r.token)
     val declares_knowhow <- r.at("knowhow")
     val declares_cap <- declaration_head(r.source, r.token, "cap")
-    val measure <- declaration_head(r.source, r.token, "unit")
+    val measure <- !owned && !mark && r.at("unit")
     val default_list <- !published && r.at("default")
     case doclet of {
         null -> {};
@@ -4517,7 +4517,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
             publication = make ByteSpan in N { first <- export_first; past <- export_past }
         }
         val keyword <- r.take()
-        val name <- r.name()
+        val name <- if (r.at(";")) { r.missing("unit name") } else { r.name() }
         val end <- if (r.at(";")) { r.take() } else { r.missing_token(";") }
         const ref decl = make UnitDeclaration in N {
             doclet = doclet; publication = publication
