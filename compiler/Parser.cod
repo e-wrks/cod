@@ -1359,6 +1359,13 @@ proc group_value(edge:Edge, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
     }
 }
 
+# Inside a round list this group cannot be a separate statement.
+# The range marker and a connective need the same operand start.
+func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "{") && (round_item(edge) || opens_scope(source, token))
+}
+
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1373,8 +1380,8 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
     # At a statement head the receipt rule has already taken :=.
     # In a round list only a callback head supplies an inline body.
     # A single group can carry a postfix just like a full invocation.
-    if (spells(source, token, "{") && (edge == (Destination:Edge) ||
-        edge == (GroupDestination:Edge) || admits_tail(edge) || round_item(edge) || opens_scope(source, token))) {
+    if (brace_operand(edge, source, token) || (spells(source, token, "{") &&
+        (edge == (Destination:Edge) || edge == (GroupDestination:Edge) || admits_tail(edge)))) {
         const ref body = read_group(TailStatement:StatementSite, draft, source, run, issue, token)
         if (spells(source, token, ":=")) {
             reject(source, run, issue, token, Label:Expectation, "standalone receiving statement")
@@ -1606,7 +1613,7 @@ func bare_advance(edge:Edge, source:const SourceBytes in I, next:const Lexeme in
         if (range_end(edge, source, after)) return true
         return continues(source, after, edge) && !spells(source, after, "!") && !round_operand(source, after)
     }
-    return opens_scope(source, next) || spells(source, next, "!") || round_operand(source, next) ||
+    return brace_operand(edge, source, next) || spells(source, next, "!") || round_operand(source, next) ||
         next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind) ||
         next.kind == (SymbolName:TokenKind) || next.kind == (Quoted:TokenKind) ||
         next.kind == (TripleQuoted:TokenKind)
@@ -1684,7 +1691,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         # an arrow. After a direct case result a word may start the next arm.
         if (spells(source, next, "->")) return edge == (BeforeArrow:Edge) || supplied_item(edge)
         if (spells(source, next, "|")) return false
-        if (spells(source, next, "{")) return opens_scope(source, next)
+        if (spells(source, next, "{")) return brace_operand(edge, source, next)
         return !name_suffix(source, next)
     }
     return spells(source, token, "(") || spells(source, token, "[")
