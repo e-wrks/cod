@@ -667,15 +667,24 @@ func missing_name(expected:const String in T, source:const SourceBytes in I, run
     return make ByteSpan { first <- token.first; past <- token.first }
 }
 
-proc clause_actual(clause:CallClause in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
-    token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
+# After a delivery arrow commits a clause, its label and the list
+# can both end at the same enclosing statement delimiter.
+func clause_boundary(host:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return (spells(source, token, ";") || spells(source, token, "}") || spells(source, token, "'")) &&
+        operand_boundary(host, source, token)
+}
+
+proc clause_actual(clause:CallClause in N, host:Edge, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
     val actual <- if (spells(source, token, ",") || spells(source, token, "->")) {
         missing_name("generic argument", source, run, issue, token)
     } else { name(source, run, issue, token) }
     ptr binding:const ClauseLabel in N = null
     if (spells(source, token, "->")) {
         val arrow <- take(source, run, token)
-        val label <- if (spells(source, token, ",") || spells(source, token, "]")) {
+        val label <- if (spells(source, token, ",") || spells(source, token, "]") ||
+            clause_boundary(host, source, token)) {
             missing_name("identifier", source, run, issue, token)
         } else { name(source, run, issue, token) }
         const ref written = make ClauseLabel in N { arrow <- arrow; label <- label }
@@ -700,8 +709,8 @@ proc call_clause(edge:Edge, host:Edge, draft:Draft in N, args:Arguments in N, so
     advance(source, run, token)
     const ref clause = make CallClause in N { first <- first; past <- first; items = null; last = null }
     view r := current_reader(source, run, issue, token)
-    val brackets <- r.squares() {{
-        clause_actual(clause, source, run, issue, token)
+    val brackets <- r.squares(() => {{ return clause_boundary(host, source, token) }}) {{
+        clause_actual(clause, host, source, run, issue, token)
     }}
     if (spells(source, token, "where") && claim_clause(edge, host, draft, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")

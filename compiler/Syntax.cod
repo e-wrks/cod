@@ -43,6 +43,8 @@ export data CallbackParameter { name:ByteSpan, ptr next:CallbackParameter }
 export data CallbackHead { parameters:ByteSpan, ptr first:const CallbackParameter, arrow:ByteSpan }
 export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const Block }
 
+# The clause spans its introducer through ] or up to the insertion
+# site at a statement end. The call retains its own parentheses.
 export data CallClause {
     first:ByteOffset, past:ByteOffset, ptr items:ClauseActual, ptr last:ClauseActual,
 }
@@ -51,7 +53,7 @@ export data CallClause {
 # second comma without a binding. Before a written arrow, the missing
 # actual sits at the arrow and keeps its binding. Only an ordinary
 # argument list can request a default. A missing label is empty at
-# the comma or close.
+# the comma, close or inserted closing site.
 export data ClauseActual {
     actual:ByteSpan, ptr binding:const ClauseLabel, ptr next:ClauseActual,
 }

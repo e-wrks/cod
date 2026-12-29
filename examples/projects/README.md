@@ -6954,8 +6954,9 @@ The distinction comes from the closing span returned by
 `Reader.through_close`. A closed `where [items[i]];` without a transfer
 still stops. So does `where[i](cache[);`, where only an inner bracket
 is unclosed. Neither edit authorizes a choice of call clause or indexed
-operation. A labelled clause such as `where [N -> A;` is already
-committed and currently stops on its own missing close.
+operation. A labelled clause such as `where [N -> A;` already belongs
+to the call under [CoD v0.11.0 Calls § Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
+The missing bracket leaves the clause on that call.
 
 In [ClauseGaps.cod](types/ClauseGaps.cod), the arrow in
 `g() where [X -> , , Y]` settles the role of the brackets. The first
@@ -6968,8 +6969,16 @@ and renders the items as `X->?,?,Y`.
 The outer invocation keeps `[N, T -> ,]` and its trailing callback.
 The one trailing comma ends the list after T's missing label.
 [The list reader](../../bundled/pcl/Parsing.cod) consumes each separator.
-The clause reader reports the missing name without advancing. The next
-routine still reports the missing initializer and retains `return 42`.
+The clause reader reports the missing name without advancing.
+
+In `apply` a final label or actual can end at the semicolon where
+`]` is missing. A trailing comma adds no argument. At 12:21 the
+missing bracket and missing label share the semicolon. At 13:30
+the missing `)` of `inspect` and the missing `]` of the inner clause
+share another semicolon. The inner `g()` keeps both parentheses.
+The read retains `audit()`, the missing initializer at 16:30 and
+`return 42`. A bare EOF or an enclosing `)` still cannot supply
+that statement boundary.
 
 Compare the two arrows without a preceding value on the same invocation.
 
