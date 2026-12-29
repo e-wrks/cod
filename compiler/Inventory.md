@@ -2026,9 +2026,15 @@ runs on committed items, independently of grouping and reachability.
 A local `val` or `ref` binding with its initializer marker takes the
 same path. A short receiving arm can share everything up to that
 marker. The probe admits simple value targets and ordinary named
-reference targets with flat arguments and an optional owner. Other
-expression starts, further declarations including place aliases, and
-an extra separator before another misplaced call remain open.
+reference targets with flat arguments and an optional owner.
+
+An unannotated [place alias](../examples/projects/README.md#distinguish-a-slot-alias-from-a-receiving-arm)
+retains its optional slot qualifier and mode, `var` and arrow in
+`Statement.alias`. Only the extra name before the arrow distinguishes
+`ref var selected -> current` from the short receiving head `ref var ->`.
+The optional target and owner, other expression starts, further
+declarations and an extra separator before another misplaced call
+remain open.
 
 For the [explicit throwing fallback](../examples/syntax/README.md#distinguish-an-explicit-throwing-fallback)
 the direct arm keeps a `ThrowingFallback` leaf at the written `throw`

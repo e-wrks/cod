@@ -159,6 +159,9 @@ export data ExceptionMake {
     ptr cause:const CauseClause, ptr fresh:const FreshRegion,
 }
 export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow, OwnedException }
+# The leading const fixes the slot. The optional mode precedes var.
+# Statement.binding names the alias and value supplies the place.
+export data PlaceAliasSite { ptr fixed:const ByteSpan, ptr mode:const ByteSpan, keyword:ByteSpan, arrow:ByteSpan }
 # A local region borrow uses Statement.binding and the optional target.
 # Its marker is separate from any transfer in the initializer.
 export data RegionBorrow { keyword:ByteSpan, marker:ByteSpan }
@@ -183,7 +186,7 @@ export data Statement {
     # A direct throwing fallback belongs to the arm instead.
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
-    ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr borrow:const RegionBorrow, ptr holder:const ExceptionReceipt,
+    ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr alias:const PlaceAliasSite, ptr borrow:const RegionBorrow, ptr holder:const ExceptionReceipt,
     ptr group:const Block, ptr alternative:const Block, ptr arms:const CaseItems, ptr handlers:const HandlerList, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
 }
 

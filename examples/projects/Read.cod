@@ -1729,12 +1729,14 @@ proc direct_items() -> void {
     messages.append("DirectItems.cod:10:33: error\n      val level <- case flag of { val n:UInt8 <- ; val n:UInt8 -> n }\n")
     messages.append(placement)
     messages.append("DirectItems.cod:10:48: error\n      val level <- case flag of { val n:UInt8 <- ; val n:UInt8 -> n }\n  unexpected \";\"\n  expected label \"initializer\"\n")
-    messages.append("DirectItems.cod:11:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("DirectItems.cod:11:20: error\n      case flag of { ref var selected -> current; ref var -> handle(var) }\n")
+    messages.append(placement)
+    messages.append("DirectItems.cod:12:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref findings = make String(messages)
     try { observe("types", "DirectItems.cod", "installed", false, findings, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 3, 0, 3,
-        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\ncase flag\nref item:const Node in O = source;\nref var ->\nhandle(var)\nval level case(flag){val n:UInt8 <- ;\nval n:UInt8->n}\nval later ?\n}\n")
+    compiler_routines(tree.root, 4, 0, 4,
+        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\ncase flag\nref item:const Node in O = source;\nref var ->\nhandle(var)\nval level case(flag){val n:UInt8 <- ;\nval n:UInt8->n}\ncase flag\nref var selected -> current;\nref var ->\nhandle(var)\nval later ?\n}\nstock -> void\n{\nval available:UInt64 10\nval reserved:UInt64 3\nval before available\nref current available\ncurrent<-8\nref retained current\nref var selected -> current\nselected=reserved\nselected<-4\n}\n")
 }
 
 export proc missing_arms() -> void {
