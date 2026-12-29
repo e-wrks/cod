@@ -1,0 +1,7 @@
+use((cb -> state));
+use((cb -> state) -> arena);
+use(cb -> state);
+
+func describe() {
+    return { (callback -> O) -> owner_field }
+}

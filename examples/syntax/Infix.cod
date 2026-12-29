@@ -1134,7 +1134,33 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 }
                 return
             }
+            if (kind == (OwnerProjection:ExpressionKind)) {
+                assert child.kind == (Name:ExpressionKind) && value.first == child.first
+                show(out, text, child)
+                case value.label of {
+                    null -> { assert false };
+                    ref arrow:const ByteSpan in N -> {
+                        assert child.past <= arrow.first && arrow.past == arrow.first + 2:ByteLength
+                        append_written(out, text, arrow.first, arrow.past)
+                        case value.placement of {
+                            null -> { assert false };
+                            ref name:const ByteSpan in N -> {
+                                assert arrow.past <= name.first && name.past == value.past
+                                if (name.first == name.past) {
+                                    assert byte_at(text, name.first) == 41
+                                    out.append("?")
+                                } else { append_written(out, text, name.first, name.past) }
+                            }
+                        }
+                    }
+                }
+                return
+            }
             if (kind == (Group:ExpressionKind)) {
+                if (child.kind == (OwnerProjection:ExpressionKind)) {
+                    assert value.first < child.first && child.past < value.past
+                    assert byte_at(text, value.first) == 40 && byte_at(text, value.past - 1:ByteLength) == 41
+                }
                 out.append("[")
                 show(out, text, child)
                 out.append("]")

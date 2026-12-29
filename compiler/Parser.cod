@@ -1318,6 +1318,23 @@ func retired_number(view r:Reader[I,P,L], number:const Expression in N, target:c
     }
 }
 
+# In use((cb -> state) -> arena) the first arrow belongs to the
+# grouped value. Leave the enclosing delivery to its own list.
+proc group_value(edge:Edge, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref inner = expression(draft, r.source, r.run, r.issue, r.token, Parenthesized:Edge)
+    if (inner.kind != (Name:ExpressionKind) || !r.at("->")) return inner
+    if (!supplied_item(edge) && !(edge == (BeforeArrow:Edge) && host == edge)) return inner
+    const ref arrow = saved(r.take()) where [N -> N]
+    val member <- if (r.at(")")) { r.missing("projected owner") } else { r.name() }
+    return make Expression in N {
+        kind <- OwnerProjection:ExpressionKind; first <- inner.first; past <- member.past
+        child = inner; label = arrow; placement = saved(member) where [N -> N]
+        manager = null; access = null; arguments = null; clause = null; operation = null; alternatives = null
+        arms = null; made = null; options = null; qualification = null; literal = null; type_arguments = null
+    }
+}
+
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1367,7 +1384,8 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
                 operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
             }
         }
-        const ref inner = expression(draft, source, run, issue, token, Parenthesized:Edge)
+        view r := current_reader(source, run, issue, token)
+        const ref inner = group_value(edge, host, draft, r)
         if (spells(source, token, ",")) {
             reject_span(source, run, issue, inner.first, inner.past, "callback binding name")
         }

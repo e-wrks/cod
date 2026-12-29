@@ -1916,6 +1916,15 @@ in `label`, through the close or up to the insertion site. The call's
 extent can also include a clause and supplier. For `PerformCall` and
 `BehaveCall` the label continues to identify the verb.
 
+The [grouped owner projection](../examples/projects/README.md#separate-a-projected-owner-from-a-delivery-label)
+`(cb -> state)` in an argument or delivered value retains a `Group`
+around an `OwnerProjection`. Its child is a simple name. Its `label`
+covers the arrow and `placement` the owner name, possibly empty on
+the inner close. An outer argument can have its own arrow and label.
+A standalone projection, wider receiver expressions and the
+[ambiguous statement head](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
+remain outside this recognition. Owner and permission checking remain open.
+
 An [explicit operator call](../examples/projects/README.md#keep-each-clause-on-its-call)
 such as `(<|>)(p,q)` retains an `OperatorName` expression. Its extent
 includes the parentheses and its label covers the symbol. Grouping checks
