@@ -594,7 +594,7 @@ At [5d23196d](https://github.com/e-wrks/cod/tree/5d23196d4a9a454b6e513dec435b4dc
 matched 53 translations in two clean builds. All 47 direct runs, six
 LLVM provider checks and seven frontend groups passed, including 215/215
 direct reads. The trace again covered 62/62 compiler, 38/68 bundled and
-25/25 pcl sources. The isolated [renderer](../workloads/booter/header/README.md#count-the-work)
+25/25 pcl sources. The isolated [renderer](https://github.com/e-wrks/cod/blob/1fd9c7b35966974a83b78637b840f0e90f8a925a/workloads/booter/header/README.md#count-the-work)
 still builds with 14 CoD inputs and no reader or pcl. Its linked probe
 now finishes the custom visitor and stops at the expected entry.
 

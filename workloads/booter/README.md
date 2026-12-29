@@ -18,11 +18,12 @@ From the root, run the five production methods with
 For the next three methods, the [position renderer](decimal/README.md)
 accepts a supplied point and live builder. Run it independently with
 `python3 workloads/booter/decimal/check.py .lake/build/bin/cod-lean`.
-The [connected diagnostic prefix](header/README.md) creates its own
+The [connected diagnostic renderer](header/README.md) creates its own
 point, reads the line and renders the header and visible excerpt.
 The [custom arm](header/README.md#which-custom-message-comes-next) renders
 distinct messages in byte order through the final newline. The ordinary
-arm may quote the unexpected bytes and stops at expected list entry. Run
+arm may quote the unexpected bytes and renders the [expected list](header/README.md#which-lf-ends-the-expected-list).
+Both use supplied finding and revision data. Run
 `python3 workloads/booter/header/check.py .lake/build/bin/cod-lean`.
 Set `LLVM_CONFIG` to the matching LLVM development installation's
 `llvm-config` executable. The [isolated replay](line/README.md#run-the-component)

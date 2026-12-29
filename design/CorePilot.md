@@ -161,7 +161,7 @@ uses whole-append outcomes and makes no claim about backing movement.
 
 The [connected component](../workloads/booter/header/README.md)
 runs [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L239)
-through custom output or up to the expected list. It allocates the actual local point
+through either list visitor. It allocates the actual local point
 and scalar, then uses a readonly loan of the point after success.
 A failed lookup can leave the point written without appending a position.
 A refused header must skip the excerpt index. A later failure at that
@@ -180,8 +180,16 @@ builder. The [custom visitor](../workloads/booter/header/README.md#which-custom-
 counts links and scans for the next distinct spelling. The winning
 node supplies both the bytes and their size. It becomes the previous
 node only after LF succeeds. The same storage operations accept a live
-view of the revision or of a supplied payload. Producing these chains
-and running the expected visitor remain open.
+view of the revision or of a supplied payload.
+
+The [expected visitor](../workloads/booter/header/README.md#which-lf-ends-the-expected-list)
+compares kinds first and bytes within each kind. It appends one LF
+on early exhaustion of distinct spellings or after a nonempty traversal.
+An empty list adds nothing. The linked probe now runs both visitors to
+return. It receives populated chains. Reversing a copy can leave every
+rendered byte unchanged because the visitor sorts the items. The next
+caller, [retaining a diagnostic](../bundled/pcl/DiagnosticStorage.cod#L43-L108),
+must preserve traversal order, ownership and bytes independently.
 
 A duplicate result in the prepared graph once replaced the test of
 presence with true. [Place assignment](../compiler/core/Places.cod)

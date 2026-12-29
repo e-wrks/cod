@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Follow the [expected list](bundled/pcl/Diagnostics.cod#L76-L151) through kind ordering, duplicate exhaustion and final LF.
+- **In progress** `core-pilot` — Follow [copy_payload](bundled/pcl/DiagnosticStorage.cod#L43-L48) into the read owner. Check the destination before the source and keep the returned loan live across growth.
+- **Delivered** `core-pilot` — The [expected visitor](workloads/booter/header/README.md#which-lf-ends-the-expected-list) finishes both LF paths. Refusing `⊕` preserves 59 bytes. The finding and revision are supplied.
 - **Delivered** `core-pilot` — The [custom visitor](workloads/booter/header/README.md#which-custom-message-comes-next) prints distinct messages in byte order. Refusing the embedded escape or final LF leaves 268 or 273 bytes.
 - **Delivered** `core-pilot` — The [linked excerpt](workloads/booter/header/README.md#which-bytes-are-tried) renders [2,21) through LF. Malformed UTF-8 escapes one byte at a time. A refused rocket write leaves 17 bytes and stops.
 - **Delivered** `core-pilot` — The [linked renderer](workloads/booter/decimal/README.md) prints both fields across four backing moves. With room for nine more bytes, refusal of digit 7 preserves `file.cod:184467440`.
@@ -22,6 +23,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Verified** `cod-ir` — The independent Lean [working issue](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#what-changes-on-the-same-working-issue) supplies [registered headers](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-header-reaches-the-callback). The [retained finding](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-owner-supplies-the-retained-finding) keeps both chains while note selection uses the original registration.
 - **Verified** `cod-ir` — The [independent Lean expected list](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-ends-the-expected-list) emits one LF on duplicate exhaustion and nothing for an empty list.
 - **Verified** `cod-ir` — The [independent Lean selection](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-custom-message-comes-next) compares custom spellings. [Output](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-completes-the-custom-line) separates the embedded escape from the final LF.
 - **Verified** `cod-ir` — The [independent Lean continuation](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-message-follows-the-excerpt) distinguishes a custom message from ordinary EOF and checks nine refusal points after LF.
@@ -45,7 +47,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 | Evidence | Result |
 | --- | --- |
 | [Isolated construction](workloads/booter/line/README.md#count-the-construction-work) | The line probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 6,847 bytes of LLVM IR. The linked probe receives its inputs. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
-| [Connected renderer](workloads/booter/header/README.md#count-the-work) | 1,487 explicit allocations cover 18 methods including one stopping entry. The 14-file host emits 31,609 bytes of IR. The observer still supplies the finding, links and revision. |
+| [Connected renderer](workloads/booter/header/README.md#count-the-work) | 1,928 explicit allocations cover 22 methods through both visitors. The 14-file host emits 39,780 bytes of IR. The observer supplies the finding, links and revision. |
 | [Position rendering](workloads/booter/decimal/README.md#count-the-work) | A separate 14-file host with the same isolation emits three recursive and ordinary methods in 3,344 bytes of LLVM IR. The linked observer supplies a point and storage. |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
 | [Maintaining G₀](design/CorePilot.md#when-to-revisit-a-dbmr) | Rebuild from explicit CoD source in memory. Compare versioned DBMRs only once Core ADTs are sufficiently stable. Every required step must work without a production compiler. |
