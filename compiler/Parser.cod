@@ -2531,6 +2531,18 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
     list.last = arm
 }
 
+# init(a, b) is a call to init. An infix word can continue a
+# preceding operand named init, as in init and(ready).
+func in_place_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "init")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next) || continues(source, next, Destination:Edge)) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(")
+}
+
 # A short pattern can receive a name or fields. It cannot continue
 # with a call, projection, index or a write to that name.
 func direct_statement(source:const SourceBytes in I, token:const Lexeme in L)
@@ -2545,6 +2557,7 @@ func direct_statement(source:const SourceBytes in I, token:const Lexeme in L)
     if (number) return false
     if (transfer_marker(source, next) || spells(source, next, "(") ||
         spells(source, next, ".") || spells(source, next, "[")) return true
+    if (in_place_head(source, token)) return true
     return binding_or_transfer(BesideArm:HeadSite, source, token) != (ValueTransfer:StatementKind)
 }
 
@@ -2628,6 +2641,7 @@ func call_opener(source:const SourceBytes in I, token:const Lexeme in L)
 proc statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     if (case_head(source, token)) return Match:StatementKind
+    if (in_place_head(source, token)) return InPlaceConstruction:StatementKind
     if (spells(source, token, "defer") && deferred_call(source, token)) return Deferred:StatementKind
     return statement_head(source, token)
 }
@@ -2843,18 +2857,18 @@ proc installation_inputs(view r:Reader[I,P,L], draft:Draft in N, selected:Statem
     selected.past <- span.past
 }
 
-# The symbol supplies the type. The braces enclose statements, while
-# parentheses supply ordinary arguments to the selected constructor.
-proc direct_installation(view r:Reader[I,P,L], draft:Draft in N, first:ByteOffset, site:InstallationSite in N,
+# A reserved reference and an effect symbol both take constructor
+# arguments. Only effect init also admits an installation block.
+proc direct_construction(kind:StatementKind, view r:Reader[I,P,L], draft:Draft in N, first:ByteOffset, site:InstallationSite in N,
     ptr binding:const ByteSpan in N, ptr qualification:const Qualification in N)
     -> ref Statement in N ∀[const owner I, owner P, const owner L, owner N] {
     const ref selected = make Statement in N {
-        kind <- DirectInstallation:StatementKind; first <- first; past <- first
+        kind <- kind; first <- first; past <- first
         binding = binding; qualification = qualification; installation = site; alias = null; borrow = null; holder = null
         value = null; group = null; target = null; receipt = null; raw = null; transfer = null
         placement = null; alternative = null; arms = null; handlers = null; cause = null; fresh = null; fields = null; slots = null; next = null
     }
-    if (r.at("{")) {
+    if (kind == (DirectInstallation:StatementKind) && r.at("{")) {
         const ref body = group(draft, r.source, r.run, r.issue, r.token)
         selected.group = body
         selected.past <- body.past
@@ -3099,6 +3113,13 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     if (kind == (ProcedureInstallation:StatementKind) || kind == (MethodInstallation:StatementKind)) {
         return installed_procedure(kind, draft, source, run, issue, token)
     }
+    if (kind == (InPlaceConstruction:StatementKind)) {
+        view r := current_reader(source, run, issue, token)
+        const ref keyword = saved(r.take()) where [N -> N]
+        binding = saved(r.name()) where [N -> N]
+        const ref site = make InstallationSite in N { marker = keyword; signature = null; inputs = null }
+        return direct_construction(kind, r, draft, first, site, binding, null)
+    }
     if (kind == (Installation:StatementKind) || kind == (DirectInstallation:StatementKind)) {
         view r := current_reader(source, run, issue, token)
         r.advance()
@@ -3113,7 +3134,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         if (kind == (DirectInstallation:StatementKind)) {
             const ref site = make InstallationSite in N { marker = keyword; signature = null; inputs = null }
-            return direct_installation(r, draft, first, site, binding, qualification)
+            return direct_construction(kind, r, draft, first, site, binding, qualification)
         }
         const ref marker = make ByteSpan in N { first <- token.first; past <- token.past }
         const ref site = make InstallationSite in N { marker = marker; signature = null; inputs = null }

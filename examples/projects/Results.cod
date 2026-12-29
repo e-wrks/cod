@@ -2058,34 +2058,54 @@ func show_installation_inputs(out:StringBuilder in D, text:const String in S, in
             null -> { out.append(")"); return };
             ref arg:const Argument in N -> {
                 assert past < arg.value.first && arg.value.past < extent.past
-                case arg.marker of { null -> {}; _ -> { assert false } }
-                case arg.label of { null -> {}; _ -> { assert false } }
                 case arg.ellipsis of { null -> {}; _ -> { assert false } }
                 if (past != extent.first) { out.append(",") }
-                show(out, text, arg.value)
+                if (arg.value.kind == (MissingArgument:ExpressionKind)) {
+                    assert arg.value.first == arg.value.past && byte_at(text, arg.value.first) == 44
+                    out.append("?")
+                } else { show(out, text, arg.value) }
                 past <- arg.value.past
+                case arg.marker of {
+                    null -> { case arg.label of { null -> {}; _ -> { assert false } } };
+                    ref arrow:const ByteSpan in N -> {
+                        assert past <= arrow.first
+                        append_written(out, text, arrow.first, arrow.past)
+                        case arg.label of {
+                            null -> { assert false };
+                            ref label:const ByteSpan in N -> {
+                                assert arrow.past <= label.first && label.past < extent.past
+                                append_written(out, text, label.first, label.past)
+                                past <- label.past
+                            }
+                        }
+                    }
+                }
                 cursor = arg.next
             }
         }
     }
 }
 
-func show_installation(out:StringBuilder in D, text:const String in S, item:const Statement in N)
+func show_construction_or_installation(out:StringBuilder in D, text:const String in S, item:const Statement in N)
     -> void ∀[owner D, const owner S, const owner N] {
     val local <- item.kind == (MethodInstallation:StatementKind)
     val direct <- item.kind == (DirectInstallation:StatementKind)
     val body <- false
-    assert local || direct || item.kind == (ProcedureInstallation:StatementKind)
-    val past <- item.first + 6:ByteLength
-    append_written(out, text, item.first, past)
+    val in_place <- item.kind == (InPlaceConstruction:StatementKind)
+    val past <- item.first
+    if (!in_place) {
+        assert local || direct || item.kind == (ProcedureInstallation:StatementKind)
+        past <- item.first + 6:ByteLength
+        append_written(out, text, item.first, past)
+    }
     case item.installation of {
         null -> { assert false };
         ref site:const InstallationSite in N -> {
             case site.marker of {
                 null -> { assert local };
                 ref word:const ByteSpan in N -> {
-                    assert past < word.first
-                    out.append(" ")
+                    if (in_place) { assert past == word.first }
+                    else { assert past < word.first; out.append(" ") }
                     append_written(out, text, word.first, word.past)
                     past <- word.past
                 }
@@ -2112,9 +2132,9 @@ func show_installation(out:StringBuilder in D, text:const String in S, item:cons
                 }
             }
             case site.inputs of {
-                null -> { body <- local || direct };
+                null -> { assert !in_place; body <- local || direct };
                 ref inputs:const InstallationInputs in N -> {
-                    assert direct && past <= inputs.parentheses.first
+                    assert (direct || in_place) && past <= inputs.parentheses.first
                     show_installation_inputs(out, text, inputs)
                     past <- inputs.parentheses.past
                 }
@@ -2234,7 +2254,7 @@ func without_value(out:StringBuilder in D, text:const String in S, item:const St
             if (item.kind == (Fallthrough:StatementKind)) { out.append("resume ") }
             append_written(out, text, item.first, item.past)
             out.append("\n")
-        } else { show_installation(out, text, item) }
+        } else { show_construction_or_installation(out, text, item) }
     }
 }
 
