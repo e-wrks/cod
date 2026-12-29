@@ -325,6 +325,37 @@ proc propagation(out:StringBuilder in D, stmt:const Statement in N, operand:cons
     }
 }
 
+# The final call owns a list even when it receives no arguments.
+# Its callee and any argument calls are separate expressions.
+proc call_sites(out:StringBuilder in D, call:const Expression in N) -> void ∀[owner D, const owner N] {
+    if (call.kind != (Call:ExpressionKind)) return;
+    case call.child of {
+        null -> { assert false };
+        ref callee:const Expression in N -> {
+            assert callee.first == call.first
+            call_sites(out, callee)
+            case call.label of {
+                null -> { assert false };
+                ref inputs:const ByteSpan in N -> {
+                    assert callee.past <= inputs.first && inputs.past <= call.past
+                    throw_site(out, " list", inputs.first, inputs.past)
+                }
+            }
+        }
+    }
+    ptr cursor:const Argument in N = call.arguments
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref arg:const Argument in N -> {
+                call_sites(out, arg.value)
+                cursor = arg.next
+            }
+        }
+    }
+}
+
 proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, const owner N] {
     ptr cursor:const Statement in N = block.body
     val more <- true
@@ -395,11 +426,21 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                     null -> {
                         assert stmt.kind != (Try:StatementKind)
                         if (stmt.kind == (Deferred:StatementKind)) {
-                            out.append(" visit")
-                            position(stmt.first)
                             case stmt.handlers of {
-                                null -> { assert false };
+                                null -> {
+                                    case stmt.value of {
+                                        null -> { assert false };
+                                        ref call:const Expression in N -> {
+                                            assert call.kind == (Call:ExpressionKind) && call.past <= stmt.past
+                                            throw_site(out, " invoke", call.first, call.past)
+                                            call_sites(out, call)
+                                        }
+                                    }
+                                };
                                 ref list:const HandlerList in N -> {
+                                    case stmt.value of { null -> {}; _ -> { assert false } }
+                                    out.append(" visit")
+                                    position(stmt.first)
                                     case list.first of { null -> { assert false }; _ -> {} }
                                     handler_sites(out, list, stmt.first + 5:ByteLength, stmt.past)
                                 }

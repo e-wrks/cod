@@ -1639,8 +1639,11 @@ proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in 
 # Only the statement's own chain can reconsider a provisional split.
 # A nested call argument can finish a different chain in the meantime.
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L, edge:Edge, host:Edge, ptr statement:Statement in N, pending:PendingCases)
+    issue:Diagnostic in P, token:Lexeme in L, site:Edge, host:Edge, ptr statement:Statement in N, pending:PendingCases)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    # Use the ordinary enclosing delimiters and clause rules. The
+    # deferred call requirement applies only to the grouped root.
+    val edge <- if (site == (DeferredCall:Edge)) { host } else { site }
     val first <- token.first
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
@@ -1667,16 +1670,15 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     if (admits_tail(edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
-    if (chain.edge == (Destination:Edge)) {
-        if (spells(source, token, "<-")) { chain.split = statement }
-        if (!transfer_marker(source, token)) {
-            # A missing operand has its own finding. Group the written
-            # operators without requiring a completed statement form.
-            chain.edge <- case last_operand(chain) of {
-                null -> Standalone:Edge;
-                ref last:const Expression in N ->
-                    if (last.kind == (MissingOperand:ExpressionKind)) { Free:Edge } else { Standalone:Edge }
-            }
+    if (chain.edge == (Destination:Edge) && spells(source, token, "<-")) { chain.split = statement }
+    if (site == (DeferredCall:Edge) || (chain.edge == (Destination:Edge) && !transfer_marker(source, token))) {
+        # A missing operand has its own finding. Group the written
+        # operators without requiring a completed statement form.
+        val role <- if (site == (DeferredCall:Edge)) { DeferredCall:Edge } else { Standalone:Edge }
+        chain.edge <- case last_operand(chain) of {
+            null -> role;
+            ref last:const Expression in N ->
+                if (last.kind == (MissingOperand:ExpressionKind)) { Free:Edge } else { role }
         }
     }
     return chain.result
@@ -2513,14 +2515,26 @@ proc raw_mode(source:const SourceBytes in I, run:ParseSession in P, issue:Diagno
     return words
 }
 
+# A second name and its call opener introduce a prepared invocation.
+# Keep defer(x), defer.field and the left operand of defer is(x).
+func deferred_call(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!identifier(source, next) || continues(source, next, Destination:Edge)) return false
+    scan(source, next.past, source.size, next)
+    while (spells(source, next, ".")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+    }
+    return spells(source, next, "(")
+}
+
 proc statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     if (case_head(source, token)) return Match:StatementKind
-    if (spells(source, token, "defer")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (handler_follows(source, next)) return Deferred:StatementKind
-    }
+    if (spells(source, token, "defer") && deferred_call(source, token)) return Deferred:StatementKind
     return statement_head(source, token)
 }
 
@@ -2777,8 +2791,14 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         # The deferred handler visits pending failures. Even an empty
         # written group would instead register its own delayed work.
-        if (kind == (Deferred:StatementKind) && spells(source, token, "catch")) {
-            read_handlers(nested, GroupItem:StatementSite, draft, source, run, issue, token)
+        if (kind == (Deferred:StatementKind) && !spells(source, token, "{")) {
+            if (handler_follows(source, token)) {
+                read_handlers(nested, GroupItem:StatementSite, draft, source, run, issue, token)
+            } else {
+                const ref call = expression(draft, source, run, issue, token, DeferredCall:Edge, payload_edge(context, false))
+                nested.value = call
+                nested.past <- call.past
+            }
             return nested
         }
         val site <- if (kind == (Try:StatementKind)) { control_site(context, source, token) }
