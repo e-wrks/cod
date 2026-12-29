@@ -16,8 +16,8 @@
 
 ### Proof
 
-- **In progress** `cod-ir` — Represent [range and slice values](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#range-and-slice-values).
-- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) records [separate targets per yield](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-yields-two-targets) and [who retains or receives ownership](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-still-owns-a).
+- **In progress** `cod-ir` — Represent the [nominal Iterable contract](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#direct-iteration-over-an-iterable) for Jo and Lin.
+- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) records [ownership across handoffs](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-still-owns-a) and [separate traversals of one saved slice](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-slice-several-uses).
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
@@ -31,9 +31,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [59b11527](https://github.com/e-wrks/cod/tree/59b1152746537d0b7c89c44973d3ba67695d05ee) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [59b11527](https://github.com/e-wrks/cod/tree/59b1152746537d0b7c89c44973d3ba67695d05ee) | **7/7** groups passed, including **179/179** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [59b11527](https://github.com/e-wrks/cod/tree/59b1152746537d0b7c89c44973d3ba67695d05ee) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [84e3153f](https://github.com/e-wrks/cod/tree/84e3153fb3522553e859d0b2ac721b8b6b23a026) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [84e3153f](https://github.com/e-wrks/cod/tree/84e3153fb3522553e859d0b2ac721b8b6b23a026) | **7/7** groups passed, including **179/179** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [84e3153f](https://github.com/e-wrks/cod/tree/84e3153fb3522553e859d0b2ac721b8b6b23a026) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
