@@ -15,8 +15,8 @@
 
 ### Proof
 
-- **In progress** `cod-ir` — Represent the [`build_index` launch](https://github.com/e-wrks/cod-lang/blob/main/spec/Concurrency.md#ownership-and-transfer) with one placement for both owners.
-- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) represents [DBMR publication](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-writers-one-filename), [one correspondence for two roots](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-roots-one-correspondence) and [embedded selections](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-children-and-one-shared-selection).
+- **In progress** `cod-ir` — Represent [typed messages](https://github.com/e-wrks/cod-lang/blob/main/spec/Concurrency.md#typed-messages) with an ordinary packet and a separately validated receipt.
+- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) represents [one placement for both owners in `build_index`](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-placement-for-two-owners), [DBMR publication](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-writers-one-filename), [one correspondence for two roots](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-roots-one-correspondence) and [embedded selections](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-children-and-one-shared-selection).
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
@@ -30,9 +30,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [736c4fa4](https://github.com/e-wrks/cod/tree/736c4fa41def296cd71fb3847b49fdf7b054de59) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [736c4fa4](https://github.com/e-wrks/cod/tree/736c4fa41def296cd71fb3847b49fdf7b054de59) | **7/7** groups passed, including **179/179** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [736c4fa4](https://github.com/e-wrks/cod/tree/736c4fa41def296cd71fb3847b49fdf7b054de59) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [62dba408](https://github.com/e-wrks/cod/tree/62dba4085b50481c5cda7033c7a874d31cf09519) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [62dba408](https://github.com/e-wrks/cod/tree/62dba4085b50481c5cda7033c7a874d31cf09519) | **7/7** groups passed, including **179/179** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [62dba408](https://github.com/e-wrks/cod/tree/62dba4085b50481c5cda7033c7a874d31cf09519) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **6 open checks** for record overloads and five public library routes. Both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) now run. |
 
 ### Production compiler
