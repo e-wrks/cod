@@ -3255,6 +3255,34 @@ keeps the [clause on the call](#keep-each-clause-on-its-call), as do
 Three opening braces with an immediate invocation first in a group
 remain unsupported.
 
+## Which body does the discard follow?
+
+The [Standalone.cod fixture](prepare.sh) uses the conditional from
+CoD v0.11.0 [Symbolic dynamic scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L1394).
+The [postfix](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+belongs to a different operand in each spelling.
+
+| Source with the conditional abbreviated | Operand in the [saved tree](Returns.cod) |
+| --- | --- |
+| `act(); { … }:void` | `BlockValue` with a group at [46,87) |
+| `act() { … }:void` | Call at [98,145) with a trailing group at [104,145) |
+| `act(); {{ … }}:void` | `Immediate` with a full scope at [163,206) |
+
+The first group keeps the enclosing control destinations. The full
+scope has its own invocation. On the call, the selected parameter
+determines the callback result. [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+explains why each arm can end in a value. The reader retains the arms
+and makes no judgment about which value will be used.
+
+The [workload](__main__.cod) also checks that `{ work() }` ends at
+234, before a comment containing 界 and CRLF. The discard reaches
+251. `{ x <- y }:void` keeps an assignment in a group. With `:= fetch()`
+the same braces hold receiving destinations. The second pair of
+braces on the temporary receipt stays visible. The unsuffixed
+`{ return; }` keeps one return at 338 in a group before `done()`.
+The [three-opening case](../../compiler/Inventory.md#a-group-starting-with-a-full-scope)
+remains separate.
+
 ## Keep the current parse session private
 
 The [project observer](__main__.cod) reads the routines of

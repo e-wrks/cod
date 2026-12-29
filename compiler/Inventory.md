@@ -510,6 +510,43 @@ direct project reads. In the separate [survey](#baseline-before-the-checked-call
 all 286 entries reached EOF, with 286 clean outlines and 282 clean
 project reads. The same four bundled files failed as project copies.
 
+### Single-brace operands
+
+At [add2db12](https://github.com/e-wrks/cod/tree/add2db127d5be7a0554595effa7f835d4e053415)
+a [standalone group](../workloads/projects/README.md#which-body-does-the-discard-follow)
+can start a statement and take postfixes. The [statement head](grammar/heads/bindings/Bindings.cod)
+recognizes the flat destinations and `:=` first. A single group and an
+immediate invocation keep different expression and block forms.
+An attached body stays on the call. The [parser](Parser.cod) lets
+both arms of an `if` in these bodies supply a normal tail. It leaves
+the result and control checks to later work.
+
+The 360-byte project case retained the three distinct operands after
+the parse session ended. In 24 further reads with a later bad
+initializer, all reached EOF and reported that error. The clean
+counterparts kept the individual arm spans across LF, multibyte
+comments and CRLF. This included an explicit `() =>` callback.
+
+Two boundaries still fail at this pin.
+
+- `pass({ work() })` and `pass({ x <- y })` stop at the single opening.
+  [Inline here arguments](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#inline-here-arguments)
+  write a niladic callback as `() => { work() }`. A group in the list
+  must remain an ordinary operand, including before `-> slot`.
+- Inside `act(); { BODY }:void`, direct arms in
+  `case flag of { true -> true; _ -> 17:UInt64 }` work. Bracing the
+  two results loses the later error, as do
+  `try { true } catch (e:const E) { missing() }` and
+  `try { work() } catch (e:const E) { 17:UInt64 }`. The same gaps
+  occur in an immediate invocation and supplied bodies. Carry the
+  normal result sites through arms, protected bodies and handlers.
+  Keep arm control, finalizers and deferred work distinct.
+
+With the verified seed from `ef06e4a4` all seven frontend groups passed,
+including 220 direct project reads. The 288-file survey reached EOF
+throughout, with 288 clean outlines and 284 clean projects. The same
+four bundled files have findings as project copies.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
