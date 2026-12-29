@@ -384,6 +384,10 @@ func axis()->T { return case s of {
     (.. by val by) -> step;
     (.. by) -> gap;
     (_ ..= val hi) -> both;
+    (val ..) -> name;
+    (val lo: ..= by _) -> ty;
+    (.. by val :T) -> item;
+    (val by .. by val by) -> ok;
     (.. _) -> end;
     (_) -> any;
     _ -> other

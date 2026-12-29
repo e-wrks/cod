@@ -5823,12 +5823,21 @@ and the guard outside the pair. An initial `val lo` or `_` becomes
 the start field only when followed by a range separator inside the
 parentheses. This lets the ordinary heads keep their own bindings.
 
-[Read.mirrored_heads](Read.cod) checks all ten arms after the read
+[Read.mirrored_heads](Read.cod) checks all fourteen arms after the read
 fails. At 8:11, `(.. by)` has a written marker and an empty field
 site at the close. At 9:12 the second endpoint of `(_ ..= val hi)`
 violates the requirement that at least one bound be blank. The reader
-reports `val` and retains both fields. The final arms, the later
-initializer finding at 14:28 and its following return all survive.
+reports `val` and retains both fields.
+
+The next three arms leave one hole each. The missing name in
+`(val ..)` sits at 10:10 on the separator. In `(val lo: ..= by _)`
+the colon survives and the missing type ends at 11:14, where the
+inclusive separator starts. In `(.. by val :T)` the name is missing
+at 12:16 and the annotation still belongs to the step. The
+[visitor](../syntax/Infix.cod) prints `?` for these zero-width sites.
+In `(val by .. by val by)` the first and last `by` name bindings.
+The final arms, the initializer finding at 18:28 in the next routine
+and its following return all survive.
 
 ## Resume an open list at the result arrow
 

@@ -131,14 +131,22 @@ func show_field(out:StringBuilder in D, text:const String in T, field:const Slic
         ref label:const ByteSpan in N -> {
             assert site.past <= label.first
             out.append(" ")
-            if (label.first == label.past) { out.append("?") }
+            if (label.first == label.past) {
+                val at <- byte_at(text, label.first)
+                assert at == 46 || at == 58 || at == 41
+                out.append("?")
+            }
             else { append_written(out, text, label.first, label.past) }
             case field.annotation of {
                 null -> { return label.past };
                 ref mark:const TypeAnnotation in N -> {
                     assert label.past <= mark.colon.first && mark.colon.past <= mark.target.type_name.first
                     append_written(out, text, mark.colon.first, mark.colon.past)
-                    append_written(out, text, mark.colon.past, mark.target.past)
+                    if (mark.target.type_name.first == mark.target.type_name.past) {
+                        val at <- byte_at(text, mark.target.type_name.first)
+                        assert at == 46 || at == 41
+                        out.append("?")
+                    } else { append_written(out, text, mark.colon.past, mark.target.past) }
                     return mark.target.past
                 }
             }

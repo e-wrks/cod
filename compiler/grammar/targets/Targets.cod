@@ -33,7 +33,7 @@ func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
 
 func arm_boundary(view r:Reader[I,P,L], site:TypeSite)
     -> bool ∀[const owner I, owner P, const owner L] {
-    return site == (ArmType:TypeSite) && (r.at("->") || r.at("|") || r.at(")"))
+    return site == (ArmType:TypeSite) && (r.at("->") || r.at("|") || r.at(")") || r.at("..") || r.at("..="))
 }
 
 # A colon or binding marker can commit to a type before its head is
