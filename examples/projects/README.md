@@ -2044,8 +2044,8 @@ receipts still start separate statements.
 
 The reader retains both [written callback headers](#locate-the-bindings-in-callback-headers)
 and trailing blocks without a header. It recognizes a deferred block
-separately from a call to a routine named `defer`. Deferred invocations
-and execution remain separate. See CoD
+separately from a call to a routine named `defer`. It also locates
+[prepared calls](#locate-the-final-deferred-call). Execution remains separate. See CoD
 v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access)
@@ -6035,8 +6035,37 @@ handler body, the readonly type rules out an ordinary call. An
 unfinished alias then gets its own finding without loading Actions.
 
 The handler form requires a catch. A call such as `defer catch(e);`
-has no handler block. Prepared invocations, failure coverage and
-execution remain separate. See [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+has no handler block. Failure coverage and execution remain separate.
+See [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+## Locate the final deferred call
+
+[DeferredCalls.cod](prepare.sh) uses the native cleanup form from
+[CoD v0.11.0 NativeInterop](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NativeInterop.md#L111)
+and the [nested factory](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L775).
+In `defer init(res_var)()`, the [visitor](Returns.cod) finds the
+acquisition list at [31,40) and the empty final list at [55,57),
+after the comment. In `defer factory(a())(b())` the outer call
+has the factory call as its callee and the call to `b` as its argument.
+The eventual executor must prepare both argument calls and the
+factory at registration. Only the final invocation waits.
+
+A named or dotted callee followed by a call opener starts this form.
+The [grouping step](../../compiler/Grouping.cod) checks the outer
+operation using the completed vocabulary. Appending `.field`,
+`:void` or `+ other` with visible addition fails at the operand.
+An unresolved operator or missing right operand keeps its own
+finding. The enclosing statement retains later errors.
+
+A handler body distinguishes a deferred visit from `defer catch(e);`.
+The name `defer` can itself be called or used as a receiver or an
+infix operand. After a path or `log as`, `defer` can complete the
+selection before a separate call. A path terminator starts a new
+statement. Wider callee forms and execution remain open. A missing
+close immediately after an opener still stops at a semicolon or brace.
+An ordinary module-level `init(res_var)() where [Item] { log() }`
+can also stop at `where`. The same positional clause inside a
+procedure and a labeled `where [N -> W]` at module level both read.
 
 ## Read the generic expression drafts
 

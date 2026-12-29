@@ -715,6 +715,8 @@ source_routines("RelayBatch.cod", 1, 0, 1,
     "relay -> void\n{\ncall inspect(failure:BatchError<Batch[UInt64]>->problem,audit)\ncall consume(failure:BatchError<Batch[UInt64]>[slot])\ncall log(failure:BatchError<ptr Batch>.tip)\n}\n")
 control_source("Catch.cod", 133:ByteOffset,
     "recover_batch try36{40-54 catch59(65:66-75 const76:82-92 list92-107 applied93-106)108{109-130\n")
+control_source("DeferredCalls.cod", 136:ByteOffset,
+    "release invoke27-57 list31-40 list55-57 invoke69-86 list76-81 list78-80 list81-86 list83-85 invoke98-112 list110-112 invoke124-132 list129-132\n")
 control_source("DeferredVisit.cod", 431:ByteOffset,
     "drain visit104 catch110(116:117-118 const119:125-134)135{136-150 finally162{170-186 d187{193-213 throw195-211 name201-210 d238{244-264 throw246-262 name252-261\n")
 control_source("DeferredGroup.cod", 98:ByteOffset,

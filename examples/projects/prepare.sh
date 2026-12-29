@@ -577,6 +577,15 @@ proc recover_batch(id:UInt64) {
     catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
 }
 END
+cat > "$work/types/DeferredCalls.cod" <<'END'
+proc release() {
+    defer init(res_var) # 界
+        ();
+    defer factory(a())(b());
+    defer device.close();
+    defer catch(e);
+}
+END
 cat > "$work/types/DeferredVisit.cod" <<'END'
 proc drain() {
 # Helpers handle their checked failures; error_one/error_two are unchecked Error values.

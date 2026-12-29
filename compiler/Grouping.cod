@@ -53,7 +53,7 @@ export enum Edge:UInt8 {
     Free, Parenthesized, CallItem, SuppliedItem, BracketItem, BeforeArrow, BeforeBrace, BracedItem, CodeItem, ModuleItem,
     Destination, Source, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
     GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound,
-    ConstructorArgument, SingleExpression, CaseSubject, BeforeFields, BeforeLoop,
+    ConstructorArgument, SingleExpression, CaseSubject, BeforeFields, BeforeLoop, DeferredCall,
 }
 
 # A lower rank may end this range before the contextual word.
@@ -444,6 +444,10 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     case chain.value of {
         null -> { assert false };
         ref done:const Expression in N -> {
+            if (chain.edge == (DeferredCall:Edge) && done.kind != (Call:ExpressionKind)) {
+                issue.expected_failure(source, done.first, byte_distance(done.first, done.past), Label:Expectation, "deferred call")
+                run.register_diagnostic(issue)
+            }
             if (chain.edge == (Standalone:Edge) && done.kind != (Call:ExpressionKind) &&
                 !handler_call(done.kind) && done.kind != (Discard:ExpressionKind)) {
                 # A transfer alias keeps its written binary node. Only
