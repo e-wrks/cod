@@ -19,8 +19,8 @@ For the next three methods, the [position renderer](decimal/README.md)
 accepts a supplied point and live builder. Run it independently with
 `python3 workloads/booter/decimal/check.py .lake/build/bin/cod-lean`.
 The [connected diagnostic prefix](header/README.md) creates its own
-point, reads the line and renders the header. It stops at the first
-excerpt entry. Run
+point, reads the line and renders the header and visible excerpt. It
+stops after appending the newline. Run
 `python3 workloads/booter/header/check.py .lake/build/bin/cod-lean`.
 Set `LLVM_CONFIG` to the matching LLVM development installation's
 `llvm-config` executable. The [isolated replay](line/README.md#run-the-component)

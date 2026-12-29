@@ -1,4 +1,4 @@
-"""Emit the prefix of the production diagnostic renderer."""
+"""Emit production diagnostic rendering through the excerpt's newline."""
 default {}
 using "std:exceptions" IOException
 using "compiler/core" new_places

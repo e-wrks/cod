@@ -1,4 +1,4 @@
-"""Run the diagnostic prefix through entry to append_visible_bytes."""
+"""Run the diagnostic prefix through the newline after the excerpt."""
 from pathlib import Path
 import re
 from subprocess import check_output, run
@@ -24,19 +24,23 @@ def instrument(ir):
 def signature(ir):
     target = re.search(rb'^target triple = "(x86_64-.*linux-.*)"', ir, re.M)
     report = re.search(rb"zeroext i1 @report\(([^)]*)\)", ir)
-    excerpt = re.search(rb"void @excerpt\(([^)]*)\)", ir)
-    if not target or not report or not excerpt:
-        raise ValueError("expected the private x86-64 Linux entry and excerpt boundary")
+    valid = re.search(rb"i64 @valid_span\(([^)]*)\)", ir)
+    copy = re.search(rb"i64 @append_span\(([^)]*)\)", ir)
+    if not target or not report or not valid or not copy:
+        raise ValueError("expected the private x86-64 Linux entry and UTF-8 leaves")
     def types(match):
         return [arg.split()[0] for arg in match[1].split(b",")]
 
-    return target[1], types(report), types(excerpt)
+    return target[1], types(report), types(valid), types(copy)
 
 
 # The 22 bytes and three starts of workloads/render/Report.cod.
 SOURCE = b"?\n" + "界🚀".encode() + b'AB\t\0\xff\xc2\x80\\"\xe2\x82\r\n'
 PREFIX = "界:".encode()
 HEADER = b": error\n  "
+DETAIL = b"2:10" + HEADER + "界🚀AB".encode() + br'\t\x00\xFF\xC2\x80\\\"\xE2\x82\r' + b"\n"
+FIRST = "span 2 5 1\nspan 5 9 1\n"
+ATTEMPTS = FIRST + "span 9 10 1\nspan 10 11 1\nspan 18 21 0\n"
 
 
 def visit(probes, start, end, lookup, events, suffix, *, code=0, limit=128, prefix=PREFIX,
@@ -67,17 +71,29 @@ def check(home, clang, ir):
         visit(probes, 11, 23, "", silent, b"")
         visit(probes, 11, 14, "lookup 0 0 0 0\n", silent, b"", starts=())
         visit(probes, 11, 14, "lookup 0 2 10 0\n", silent, b"", starts=(0, 2, 23))
-        visit(probes, 11, 14, "lookup 1 2 10 21\n", "excerpt 2 21\n5 calls 4 moves\n",
-              b"2:10" + HEADER, prefix=b"")
-        visit(probes, 22, 22, "lookup 1 3 1 22\n", "excerpt 22 22\n4 calls 2 moves\n",
-              b"3:1" + HEADER)
-        visit(probes, 0, 0, "lookup 1 1 1 0\n", "excerpt 0 0\n4 calls 2 moves\n",
-              b"1:1" + HEADER, starts=(0,), source=b"")
+        point = "lookup 1 2 10 21\n"
+        visit(probes, 11, 14, point, ATTEMPTS + "boundary\n32 calls 6 moves\n", DETAIL, prefix=b"")
+        visit(probes, 22, 22, "lookup 1 3 1 22\n", "boundary\n5 calls 3 moves\n",
+              b"3:1" + HEADER + b"\n")
+        visit(probes, 0, 0, "lookup 1 1 1 0\n", "boundary\n5 calls 3 moves\n",
+              b"1:1" + HEADER + b"\n", starts=(0,), source=b"")
+        visit(probes, 0, 0, "lookup 1 1 1 1\n", "boundary\n8 calls 3 moves\n",
+              b"1:1" + HEADER + b"\\xC2\n", starts=(0, 2), source=b"\xc2\n")
+        visit(probes, 0, 0, "lookup 1 1 1 1\n", "span 0 1 1\nboundary\n6 calls 3 moves\n",
+              b"1:1" + HEADER + b"?\n", starts=(0,), source=b"?")
+        visit(probes, 0, 0, "lookup 1 1 1 2\n", "span 0 2 1\nboundary\n6 calls 3 moves\n",
+              b"1:1" + HEADER + b"\xc2\xa0\n", starts=(0,), source=b"\xc2\xa0")
         visit(probes, 11, 14, "lookup 1 2 10 21\n", "refused byte 48\n4 calls 1 moves\n",
               b"2:1", code=88, limit=7)
         visit(probes, 22, 22, "lookup 1 3 1 22\n", "refused byte 58\n4 calls 1 moves\n",
               b"3:1", code=88, limit=16)
-        print(opt, "verified both copies, early and late misses, two refusals and four excerpt inputs")
+        visit(probes, 11, 14, point, FIRST + "refused byte 240\n7 calls 5 moves\n",
+              DETAIL[:17], code=88, prefix=b"", limit=17)
+        visit(probes, 11, 14, point, ATTEMPTS + "refused byte 50\n27 calls 6 moves\n",
+              DETAIL[:48], code=88, prefix=b"", limit=48)
+        visit(probes, 11, 14, point, ATTEMPTS + "refused byte 10\n32 calls 6 moves\n",
+              DETAIL[:55], code=88, prefix=b"", limit=55)
+        print(opt, "verified both copies, early and late misses, five refusals and the visible excerpt")
 
 
 if __name__ == "__main__":

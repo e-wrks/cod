@@ -568,8 +568,17 @@ At [84de7627](https://github.com/e-wrks/cod/tree/84de76273f2dcefb642b2690636d781
 translations across two clean builds. The 47 direct entries and six separate
 LLVM provider checks passed. The frontend passed seven groups with 215/215
 project reads. Translating all entries opened 62/62 compiler and 38/68 bundled
-files including 25/25 pcl. Building the [connected diagnostic prefix](../workloads/booter/header/README.md#count-the-work)
+files including 25/25 pcl. Building the [connected diagnostic prefix](https://github.com/e-wrks/cod/blob/2c889e1bc28defb9a103053c03ec40611a4ada81/workloads/booter/header/README.md#count-the-work)
 alone opened 14 CoD files with the reader and pcl absent.
+
+At [49092cf4](https://github.com/e-wrks/cod/tree/49092cf46517b42850bdcb0a31f8a31737f3c74d)
+[independent acceptance](https://github.com/e-wrks/cod/pull/886) again
+matched 53 translations in two clean builds. All 47 direct runs, six
+LLVM provider checks and seven frontend groups passed, including 215/215
+direct reads. The trace again covered 62/62 compiler, 38/68 bundled and
+25/25 pcl sources. The isolated [excerpt](../workloads/booter/header/README.md#count-the-work)
+still builds with 14 CoD inputs and no reader or pcl. Its linked probe
+now completes the visible bytes and newline.
 
 ## Open caller checks
 
