@@ -2221,9 +2221,9 @@ The reader admits the juxtaposition `'unless (opt "name") {'` statements
 the unexpected-token diagnostic. A missing initializer, assignment,
 transfer or installation payload can recover at `'}`, as can a missing
 operator operand in a direct statement payload. Nested calls and
-indexes with a written element can leave the close to the block.
-A call can also stop there immediately after `(`. A bare `[` still
-requires a first element, though a written `[]` can be empty.
+indexes can leave the close to the block even immediately after
+`(` or `[`. A missing `]` at that boundary adds no element.
+A written comma with a missing value keeps its own argument gap.
 An ordinary nested group keeps its own closing brace. A bare `}` or the opening quote of
 a following guard cannot end the code block.
 
@@ -2399,7 +2399,13 @@ The [routine binder change](../examples/projects/README.md#keep-routine-binders-
 and [formal application change](../examples/projects/types/FormalCloses.cod)
 also preserve the next declaration after `forall[]` and `Box[Box[T])`
 respectively. The same list boundary now preserves the operand and
-closing gaps in `g(x + }`. The unstarted `m[}` still stops.
+closing gaps in `g(x + }`. In `return m[}` the bracket list now
+keeps its empty extent at the block close and reports a missing `]`.
+A separate `where [` after a call can still stop the read. For example,
+in `proc test() { x <- f() where [; audit() }` the reader cannot
+commit a generic clause. The indexed destination reports “call clause
+or indexed transfer” at 1:24 and a missing `]` at 1:31. Before empty
+bracket recovery it stopped on an expected expression at 1:31.
 
 * In `return g(m[x;` the inner bracket lacks a direct statement boundary.
   The missing `]` is terminal. Restoring either close lets the other
