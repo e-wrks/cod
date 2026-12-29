@@ -2614,7 +2614,7 @@ proc slice_field(view r:Reader[I,P,L]) -> ref const SliceField in N
         return make SliceField in N { head <- head; binding = null; annotation = null }
     }
     val mode <- r.expect("val")
-    val local <- if (r.at(")")) { r.missing("identifier") } else { r.name() }
+    val local <- if (r.at(")") || r.at(":")) { r.missing("identifier") } else { r.name() }
     const ref label = make ByteSpan in N { first <- local.first; past <- local.past }
     ptr declared:const TypeAnnotation in N = arm_annotation(r) where [N -> N]
     return make SliceField in N { head <- mode; binding = label; annotation = declared }
@@ -2683,11 +2683,16 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
         }
         integer = make IntegerPattern in N { digits <- head; annotation = annotation }
     }
-    val receiving <- pointer || (mode && identifier(source, token))
+    # A separator can follow a damaged start binding. A word such as
+    # by still names the binding before any step marker is read.
+    val gap <- enclosed && mode && named(source, head.first, head.past, "val") &&
+        (spells(source, token, "..") || spells(source, token, "..=") || spells(source, token, ":"))
+    val receiving <- pointer || gap || (mode && identifier(source, token))
     ptr binding:const ByteSpan in N = null
     ptr declared:const TypeAnnotation in N = null
     if (receiving) {
-        val local <- name(source, run, issue, token)
+        val local <- if (gap) { missing_name("identifier", source, run, issue, token) }
+            else { name(source, run, issue, token) }
         const ref span = make ByteSpan in N { first <- local.first; past <- local.past }
         binding = span
         if (!pointer) {
