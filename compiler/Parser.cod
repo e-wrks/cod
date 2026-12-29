@@ -597,11 +597,14 @@ proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, nex
     # In reserve() where [D] @transfer.register(...) the symbol
     # starts another statement. It cannot extend an indexed place.
     if (written && next.kind == (SymbolName:TokenKind)) return true
-    if (identifier(source, next) || spells(source, next, "while")) {
+    val name <- identifier(source, next)
+    if (name || spells(source, next, "while")) {
         if (continues(source, next, site)) return false
         # A second where [ can also begin an independent indexed write.
         val clause <- spells(source, next, "where")
         scan(source, next.past, source.size, next)
+        # A qualified symbol can start a separate call or destination.
+        if (written && name && symbol_after(source, next, "::")) return true
         return (clause && spells(source, next, "[")) || (written && spells(source, next, "("))
     }
     # A plain (x) can extend an indexed destination. (x) => cannot.
