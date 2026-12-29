@@ -2,6 +2,13 @@
 
 [Run the caller](../../README.md#run-the-first-caller) · [Bootstrap stages](../../design/Bootstrap.md) · [Lean seed decisions](../../design/LeanSeed.md)
 
+The [launch client](../launch/Read.cod) also runs against both clean builds.
+The [script](check.sh) passes `__main__.cod`, an empty argument, two copies
+of `账单` and the program spelling. The dependency checks the six arguments
+including index zero before the entry reads both billing projects. Expect
+`6` and `0` on separate lines for the count and diagnostic byte length.
+See [host argument ownership](../../design/LeanSeed.md#read-the-host-vector-before-the-first-initializer).
+
 A diagnostic needs the line and byte column of the selected token. A reader already
 tracking the line start can supply three zero-based quantities from one revision.
 [`source_position`](../../bundled/pcl/SourceStorage.cod) converts those quantities

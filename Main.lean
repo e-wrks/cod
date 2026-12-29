@@ -162,7 +162,10 @@ private partial def dependencies (root : System.FilePath) (caller : Source)
         let (declared, vocab, inputs, items, calls) ← Read.library (src.displayName root) (← bytes src)
           (dependencies root src (src :: active))
         let published ← ofExcept (publication declared vocab items)
-        let lib := Form.Library.mk inputs items calls
+        let intrinsic := if src.root != root && src.logical == "os/__modu__.cod" then
+            [("argv", Fact.arguments)]
+          else []
+        let lib := Form.Library.mk inputs items calls intrinsic
         let i := (← get).libraries.size
         modify fun p => { p with
           libraries := p.libraries.push lib, fixities := p.fixities.push published,

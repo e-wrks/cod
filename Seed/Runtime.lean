@@ -322,4 +322,31 @@ static inline Departure native_failure(NativeStatus status) {
 
 "#
 
+/-- Only a program that reads launch arguments needs this host adapter.
+    Both the table and its texts keep offsets while reserve_array can move them. -/
+def launchMain : String := r#"static bool prepare_arguments(Frame *owner, int argc, char **argv, Ref *args) {
+    const uint64_t width = owner->wide ? 8 : 4;
+    if (!reserve_array(owner, argc, width, args)) return false;
+    for (int i = 0; i < argc; ++i) {
+        uint64_t n = strlen(argv[i]);
+        Ref text;
+        if (!reserve_array(owner, n, 1, &text)) return false;
+        memcpy(owner->data + text.offset + 8, argv[i], n);
+        if (!valid_span(text, 0, n)) return false;
+        write_edge(*args, 8 + i * width, text.offset);
+    }
+    return true;
+}
+
+int main(int argc, char **argv) {
+    Frame launch = {0};
+    Ref arguments;
+    if (!prepare_arguments(&launch, argc, argv, &arguments)) {
+        cleanup(&launch);
+        return EXIT_FAILURE;
+    }
+    Departure d = start(arguments);
+    cleanup(&launch);
+"#
+
 end Seed.Emit

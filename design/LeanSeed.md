@@ -163,9 +163,48 @@ method also has a distinct allocating receiver owner. Different demands
 or additional roles exceed this comparison. Every visible sibling still
 contributes its symbol requirements, even when a different body runs.
 
-The caller uses [a literal operand](../examples/projects/__main__.cod).
-Reading host arguments, supplying a stable trailing zero for native
-borrowing and delivering command status are separate operations.
+The project client uses [a literal operand](../examples/projects/__main__.cod).
+The [launch client](../examples/launch/__main__.cod) supplies a host argument
+to the same reader.
+
+### Read the host vector before the first initializer
+
+A [dependency](../examples/launch/Read.cod) compares the first and last
+argument, checks an empty element and two copies of `账单`, and prints
+the count. The entry passes the relative filename at index one to the
+billing reader, with project and bundled roots still explicit.
+[CoD v0.11.0 Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules)
+distinguishes the host vector of this executable from the written selector
+used at index zero for a source launch. Neither the translator's arguments
+nor a reconstructed source path supply this executable's program spelling.
+
+[Resolution](../Main.lean) adds the global to the installed builtin
+`os/__modu__.cod`. The [ordinary selection](../Seed/Form.lean) survives
+renaming and forwarding. A local binding can shadow it. At an actual
+read, [selection](../Seed/Select.lean) requires a procedure context,
+including in supplied bodies. A function can relay another caller's
+callback, but a locally authored callback may receive a null context.
+An unrelated callback input cannot make the function eligible. A
+function can still receive an argument as an ordinary readonly loan.
+
+The [C host adapter](../Seed/Runtime.lean) copies the vector and its
+UTF-8 bytes into one private launch owner. Borrowing native strings could
+avoid the copy but would require another way to read lengths, bounds and
+bytes. Copying lets ordinary indexed access check the count and follow a
+required edge. Reservations can move the backing. Only owner-relative
+offsets survive between copies. The launcher rejects malformed UTF-8 or
+an allocation failure before entering the first initializer and releases
+even a partially filled owner.
+
+[Generated startup](../Seed/Emit.lean) lends the completed vector through
+one fixed field on the existing invocation context. It requires no dynamic
+symbol. All elements share this owner, distinct from a literal image and a
+caller's frame. No write or allocation right follows. The launcher releases
+the owner after `start` and its cleanup return, including failure. Without
+a selected read the generated program retains its previous entry and
+does no argument preparation. This is a private seed representation.
+It promises no native trailing zero. The [command status](Diagnostics.md#delivery)
+and an explicit `exit`, which skips CoD cleanup, remain separate work.
 
 ### Deliver a file request once
 
