@@ -370,13 +370,14 @@ export func build(labels:bool) -> ref const Program in G ∀[owner G] {
 
     const ref choose_source = make Operand in G { position <- 0:InputIndex; source = hay; formal = input_source; next = null }
     const ref choose_span = make Operand in G { position <- 1:InputIndex; source = key; formal = input_label; next = null }
-    const ref choose_a = make Operand in G { position <- 2:InputIndex; source = x; formal = input_a; next = null }
-    const ref choose_b = make Operand in G { position <- 3:InputIndex; source = y; formal = input_b; next = null }
-    const ref choose_c = make Operand in G { position <- 4:InputIndex; source = z; formal = input_c; next = null }
+    # choose(hay, key, y -> b, z -> c, x -> a)
+    const ref choose_b = make Operand in G { position <- 2:InputIndex; source = y; formal = input_b; next = null }
+    const ref choose_c = make Operand in G { position <- 3:InputIndex; source = z; formal = input_c; next = null }
+    const ref choose_a = make Operand in G { position <- 4:InputIndex; source = x; formal = input_a; next = null }
     choose_source.next = choose_span
-    choose_span.next = choose_a
-    choose_a.next = choose_b
+    choose_span.next = choose_b
     choose_b.next = choose_c
+    choose_c.next = choose_a
     const ref chosen = make Value in G { shape <- InputSlot:Shape }
     const ref search = make Instruction in G {
         opcode <- Call:Opcode; output = chosen; inputs = choose_source

@@ -120,17 +120,36 @@ export func input_number(p:const Places in G, op:const Instruction in G, positio
     return 0:ValueNumber
 }
 
-# Both consumers follow the actual formal link. A slot with an equal
-# representation in another method is not the required formal.
-export func argument_number(p:const Places in G, arg:const Operand in G, target:const Formal in G)
-    -> ValueNumber ∀[const owner G] {
+func supplies(arg:const Operand in G, target:const Formal in G) -> bool ∀[const owner G] {
     case arg.formal of {
-        null -> { assert false }
-        ref link:const Formal in G -> {
-            assert link is target
-            assert arg.position == target.position
-            assert arg.source.shape == target.value.shape
+        null -> { return false }
+        ref link:const Formal in G -> { return link is target }
+    }
+}
+
+# Both consumers walk equally long lists. Check the written and declared
+# order at each step. Every formal needs a witness. With equal counts
+# a duplicate or foreign link necessarily leaves some formal without one.
+export func argument_number(p:const Places in G, op:const Instruction in G, index:InputIndex,
+    written:const Operand in G, target:const Formal in G) -> ValueNumber ∀[const owner G] {
+    assert written.position == index
+    assert target.position == index
+    if (supplies(written, target)) {
+        assert written.source.shape == target.value.shape
+        return value_number(p, written.source)
+    }
+    ptr cursor:const Operand in G = op.inputs
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:ValueNumber }
+            ref arg:const Operand in G -> {
+                if (supplies(arg, target)) {
+                    assert arg.source.shape == target.value.shape
+                    return value_number(p, arg.source)
+                }
+                cursor = arg.next
+            }
         }
     }
-    return value_number(p, arg.source)
+    return 0:ValueNumber
 }
