@@ -1339,10 +1339,10 @@ export proc source_routines(path:const String in T, count:UInt64, first:UInt64, 
 export proc grouping_source(expected:const String in E) -> void ∀[const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
     try { read("types", "compiler/Grouping.cod", tree.root) } catch (failure:const IOException) { assert false }
-    const ref fits = make BodyRange { first <- 16; past <- 17; next = null }
-    const ref rank = make BodyRange { first <- 11; past <- 12; next = fits }
+    const ref fits = make BodyRange { first <- 20; past <- 21; next = null }
+    const ref rank = make BodyRange { first <- 14; past <- 15; next = fits }
     const ref arguments = make BodyRange { first <- 0; past <- 1; next = rank }
-    selected_routines(tree.root, 22, arguments, expected)
+    selected_routines(tree.root, 26, arguments, expected)
 }
 
 export proc installed_sites(path:const String in T, size:ByteOffset, expected:const String in E)
@@ -2833,6 +2833,18 @@ proc checked_delivery() -> void {
         "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws ? -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws ? -> void throws IOException\n{\ncall with_stderr(send)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc selector_steps() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("Steps.cod:5:37: error\n  func gap()->T { return m[lo .. hi by, j] }\n  unexpected \",\"\n  expected label \"operand\"\n")
+    messages.append("Steps.cod:6:33: error\n  func later()->UInt64 { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "Steps.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 5, 0, 5,
+        "axis -> T\n{\nreturn m[((lo+1)..(hi-1) by (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(by-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> by -1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi by <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
+}
+
 proc input_close() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -3200,6 +3212,7 @@ export proc missing_signature_parts() -> void {
     here_gaps()
     checked_delivery()
     input_close()
+    selector_steps()
     exit_result()
     quote_result()
     result_gaps()

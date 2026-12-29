@@ -32,7 +32,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, set_operand, last_operand, append_postfix }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -1594,6 +1594,31 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
     set_operand(chain, atom)
 }
 
+func bare_advance(source:const SourceBytes in I, next:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (next.kind == (Word:TokenKind)) {
+        return !spells(source, next, "and") && !spells(source, next, "or") && !spells(source, next, "is")
+    }
+    return next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind) ||
+        next.kind == (SymbolName:TokenKind) || next.kind == (Quoted:TokenKind) ||
+        next.kind == (TripleQuoted:TokenKind)
+}
+
+# With no stop yet, by can itself name the stop. In lo .. by by 2
+# only the second word can introduce the advance.
+func open_stop(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (spells(source, token, ",") || spells(source, token, "]")) return true
+    if (!spells(source, token, "by")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (spells(source, next, "by")) {
+        scan(source, next.past, source.size, next)
+        return !bare_advance(source, next)
+    }
+    return bare_advance(source, next) || prefix(source, next, Operand:PrefixSite) != (Ungrouped:ExpressionKind)
+}
+
 proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -1610,6 +1635,11 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
             advance(source, run, token)
         }
         append_operator(chain, Binary:ExpressionKind, first, past, negation)
+        if (range && bracket_item(chain.edge) && open_stop(source, token)) {
+            const ref omitted = leaf(OmittedBound:ExpressionKind, past, past) where [N -> N]
+            set_operand(chain, omitted)
+            return
+        }
     } else {
         val spelling <- operator_span(source, run, issue, token)
         append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past, null in N)
@@ -1697,14 +1727,22 @@ proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in 
     # Only the last written range in this chain could still be pending.
     val last_range <- source.size
     val range <- false
-    while (continues(source, token, chain.edge)) {
+    while (continues(source, token, chain.edge) ||
+        (bracket_item(chain.edge) && last_range != source.size && spells(source, token, "by"))) {
         range <- spells(source, token, "..") || spells(source, token, "..=")
-        if (range || token.kind == (Word:TokenKind) ||
-            (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":"))) {
-            if (range) { last_range <- token.first }
-            continuation(chain, range, host, pending, draft, source, run, issue, token)
+        if (spells(source, token, "by")) {
+            append_stride(chain, last_range, token.first, token.past)
+            last_range <- source.size
+            advance(source, run, token)
+            operand(prefix(source, token, operand_site(chain.edge)), chain, host, pending, draft, source, run, issue, token)
         } else {
-            postfix(chain, host, draft, source, run, issue, token)
+            if (range || token.kind == (Word:TokenKind) ||
+                (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":"))) {
+                if (range) { last_range <- token.first }
+                continuation(chain, range, host, pending, draft, source, run, issue, token)
+            } else {
+                postfix(chain, host, draft, source, run, issue, token)
+            }
         }
     }
     if (last_range != source.size && spells(source, token, "by")) {
@@ -1734,10 +1772,14 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     # A Behavior statement has already recognized behave and its symbol.
     val position <- if (edge == (DeliveredGroup:Edge)) { GroupStart:PrefixSite } else { operand_site(edge) }
     val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token, position) }
-    if (start == (Ungrouped:ExpressionKind)) {
-        const ref atom = primary(edge, host, pending, draft, source, run, issue, token)
-        if (!continues(source, token, edge)) return atom
-        initial = atom
+    if (bracket_item(edge) && (spells(source, token, "..") || spells(source, token, "..="))) {
+        initial = leaf(OmittedBound:ExpressionKind, first, first) where [N -> N]
+    } else {
+        if (start == (Ungrouped:ExpressionKind)) {
+            const ref atom = primary(edge, host, pending, draft, source, run, issue, token)
+            if (!continues(source, token, edge)) return atom
+            initial = atom
+        }
     }
     const ref chain = begin_chain(draft, first, edge, initial)
     case initial of {

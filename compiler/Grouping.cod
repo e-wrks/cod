@@ -9,7 +9,7 @@ using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Spelling.cod" indexed_family
-using "./Syntax.cod" { Expression, ExpressionKind, Operation, Statement, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
+using "./Syntax.cod" { Expression, ExpressionKind, Operation, SliceStep, Statement, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
 # have the same ordinal even when they occupy different rows.
@@ -47,6 +47,7 @@ data Step {
     kind:ExpressionKind, first:ByteOffset, past:ByteOffset, ptr next:Step,
     ptr operand:const Expression, ptr suffix:const Arguments, ptr negation:const ByteSpan,
     row:UInt64, ptr left:const Expression, ptr below:Step,
+    ptr stride:const PossibleStep,
 }
 
 export enum Edge:UInt8 {
@@ -69,7 +70,7 @@ func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOf
     -> ref Step in N ∀[owner N] {
     const ref step = make Step in N {
         kind <- kind; first <- first; past <- past; next = null
-        operand = null; suffix = null; negation = null; row <- 0; left = null; below = null
+        operand = null; suffix = null; negation = null; row <- 0; left = null; below = null; stride = null
     }
     case chain.last of {
         null -> { chain.first = step };
@@ -85,6 +86,11 @@ export func append_operator(chain:Chain in N, kind:ExpressionKind, first:ByteOff
     -> void ∀[owner N] {
     const ref step = append(chain, kind, first, past)
     step.negation = negation
+}
+
+export func append_stride(chain:Chain in N, marker:ByteOffset, first:ByteOffset, past:ByteOffset) -> void ∀[owner N] {
+    const ref step = append(chain, Binary:ExpressionKind, first, past)
+    step.stride = make PossibleStep in N { range <- marker; first <- first; past <- past }
 }
 
 # The atom belongs to the last prefix, or directly to the infix
@@ -113,13 +119,14 @@ export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:ByteOffs
 }
 
 func reduce(chain:Chain in N, first:ByteOffset, past:ByteOffset, ptr negation:const ByteSpan in N,
-    left:const Expression in N, right:const Expression in N)
+    left:const Expression in N, right:const Expression in N, ptr stride:const SliceStep in N)
     -> void ∀[owner N] {
     const ref op = make Operation in N {
-        first <- first; past <- past; negation = negation; left = left; right = right
+        first <- first; past <- past; negation = negation; left = left; right = right; stride = stride
     }
+    val end <- case stride of { null -> right.past; ref by_word:const SliceStep in N -> by_word.value.past }
     const ref node = make Expression in N {
-        kind <- Binary:ExpressionKind; first <- left.first; past <- right.past
+        kind <- Binary:ExpressionKind; first <- left.first; past <- end
         label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = op; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     chain.value = node
@@ -149,26 +156,54 @@ func sign(node:Expression in N, right:const Expression in N) -> void ∀[owner N
     }
 }
 
-func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
-    case chain.value of {
-        null -> { assert false };
-        ref right:const Expression in N -> {
+func finish(chain:Chain in N, step:Step in N, right:const Expression in N,
+    ptr stride:const SliceStep in N) -> void ∀[owner N] {
+    case step.left of {
+        null -> {
+            const ref unary = make Expression in N {
+                kind <- step.kind; first <- step.first; past <- right.past
+                label = null; placement = null; manager = null; access = null; child = right; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
+            }
+            if (step.kind == (Negative:ExpressionKind) && step.past == right.first) {
+                sign(unary, right)
+            }
+            chain.value = unary
+        };
+        ref left:const Expression in N -> { reduce(chain, step.first, operator_end(step), step.negation, left, right, stride) }
+    }
+    chain.top = step.below
+}
+
+# A pending by holds the grouped stop and sits immediately above the
+# range marker. They form one operation after the advance has grouped.
+func finish_stride(chain:Chain in N, step:Step in N, stride:const SliceStep in N) -> void ∀[owner N] {
+    case step.below of {
+        null -> { assert false }
+        ref marker:Step in N -> {
             case step.left of {
-                null -> {
-                    const ref unary = make Expression in N {
-                        kind <- step.kind; first <- step.first; past <- right.past
-                        label = null; placement = null; manager = null; access = null; child = right; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
-                    }
-                    if (step.kind == (Negative:ExpressionKind) && step.past == right.first) {
-                        sign(unary, right)
-                    }
-                    chain.value = unary
-                };
-                ref left:const Expression in N -> { reduce(chain, step.first, operator_end(step), step.negation, left, right) }
+                null -> { assert false }
+                ref stop:const Expression in N -> { finish(chain, marker, stop, stride) }
             }
         }
     }
-    chain.top = step.below
+}
+
+func pop(chain:Chain in N, step:Step in N) -> void ∀[owner N] {
+    case chain.value of {
+        null -> { assert false }
+        ref right:const Expression in N -> {
+            case step.stride of {
+                null -> { finish(chain, step, right, null in N) }
+                ref word:const PossibleStep in N -> {
+                    const ref stride = make SliceStep in N {
+                        keyword <- make ByteSpan { first <- word.first; past <- word.past }
+                        value = right
+                    }
+                    finish_stride(chain, step, stride)
+                }
+            }
+        }
+    }
 }
 
 func rank_of(table:const InfixTable in G, step:const Step in N)
@@ -178,6 +213,10 @@ func rank_of(table:const InfixTable in G, step:const Step in N)
 
 func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_rank:RankOrdinal)
     -> bool ∀[owner N, const owner G] {
+    case step.stride of {
+        null -> {}
+        ref word:const PossibleStep in N -> { return push_stride(chain, step, word) }
+    }
     val rank <- rank_of(table, step)
     val direction <- table.rows[step.row].associativity
     val ready <- false
@@ -205,6 +244,30 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
     chain.top = step
     chain.value = step.operand
     return true
+}
+
+# A weaker infix may already have closed the range. Only its own
+# pending marker can supply the rank and start for this by.
+func push_stride(chain:Chain in N, step:Step in N, word:const PossibleStep in N)
+    -> bool ∀[owner N] {
+    while (true) {
+        case chain.top of {
+            null -> { return false }
+            ref top:Step in N -> {
+                if (top.first == word.range) {
+                    step.row <- top.row
+                    step.left = chain.value
+                    step.below = top
+                    chain.top = step
+                    chain.value = step.operand
+                    return true
+                }
+                if (top.first < word.range) return false
+                pop(chain, top)
+            }
+        }
+    }
+    return false
 }
 
 func handler_call(kind:ExpressionKind) -> bool {
@@ -323,7 +386,7 @@ func join_transfer(chain:Chain in N, item:const Statement in N) -> void ∀[owne
                     case chain.value of {
                         null -> { assert false };
                         ref left:const Expression in N -> {
-                            reduce(chain, target.marker.first, target.marker.past, null in N, left, source)
+                            reduce(chain, target.marker.first, target.marker.past, null in N, left, source, null in N)
                         }
                     }
                 }
@@ -354,8 +417,13 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
             null -> { more <- false };
             ref step:Step in N -> {
                 if (step.kind == (Binary:ExpressionKind)) {
-                    step.row <- operator_row(blocked, step.first, step.past, table, source, run, issue)
-                    if (step.row == table.count) { grouping <- false }
+                    case step.stride of {
+                        null -> {
+                            step.row <- operator_row(blocked, step.first, step.past, table, source, run, issue)
+                            if (step.row == table.count) { grouping <- false }
+                        }
+                        _ -> {}
+                    }
                     if (grouping && !push(chain, step, table, ranks.prefix)) {
                         issue.expected_failure(source, step.first, byte_distance(step.first, operator_end(step)), Label:Expectation,
                             "explicit parentheses")
