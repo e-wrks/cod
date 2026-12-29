@@ -2004,8 +2004,8 @@ in its own slot. The second type ends at the written `in`, before any
 trivia leading to the absent owner. Outside a case head the typed
 [standalone declaration](../examples/projects/types/CreateNode.cod)
 `ref node:Node in arena;` has no initializer. Inserting `=` before
-the semicolon leaves a located missing initializer. The adjacent
-call without a separator still stops at the call name.
+the semicolon leaves a located missing initializer. Without either
+token the adjacent `create(node)` still starts a separate statement.
 In the miss arm a symbol can begin the next statement after
 `make Link in D`. An ordinary name as in `fresh.next = fresh` or
 `y = make Link in D` still needs a separator there. An exception

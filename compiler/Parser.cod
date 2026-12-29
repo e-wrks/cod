@@ -3030,9 +3030,10 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
                     val keyword <- make ByteSpan { first <- keyword_first; past <- keyword_past }
                     return reference_group(context, keyword, label, colon, named, r, draft)
                 }
-                # An uninitialized slot ends with its target type. A written
-                # equals sign still commits the binding to an initializer.
-                if (ends_statement(context, source, token) || token.kind == (End:TokenKind)) {
+                # The target is complete, including any written owner. Only
+                # = introduces an initializer. Leave an adjacent call or
+                # write for the enclosing statement list.
+                if (!r.at("=")) {
                     return make Statement in N {
                         kind <- kind; first <- first; past <- named.past
                         binding = saved(label) where [N -> N]; target = named; value = null
