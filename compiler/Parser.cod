@@ -2520,13 +2520,22 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
     list.last = arm
 }
 
-# An ordinary call keeps its labeled inputs. A binding needs its
-# initializer marker since a short arm can also receive a name.
+# A short pattern can receive a name or fields. It cannot continue
+# with a call, projection, index or a write to that name.
+func direct_statement(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!identifier(source, token)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (transfer_marker(source, next) || spells(source, next, "(") ||
+        spells(source, next, ".") || spells(source, next, "[")) return true
+    return binding_or_transfer(BesideArm:HeadSite, source, token) != (ValueTransfer:StatementKind)
+}
+
 proc case_item(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    if (identifier(source, token) && (call_opener(source, token) ||
-        binding_or_transfer(BesideArm:HeadSite, source, token) != (ValueTransfer:StatementKind))) {
+    if (direct_statement(source, token)) {
         const ref item = read_statement(DirectItem:StatementSite, draft, source, run, issue, token)
         if (spells(source, token, ";")) { item.past <- take(source, run, token).past }
         case list.last_misplaced of {
