@@ -19,7 +19,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call, ca
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
-using "./grammar/heads/bindings" { statement_head, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
+using "./grammar/heads/bindings" { statement_head, begins_binding, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -1445,6 +1445,9 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         # ordinary placement in r available for a type named exception.
         if (spells(source, token, "exception") && identifier(source, open) &&
             !named_placement(source, open)) {
+            # In val id <- make exception d:T <- diagnostic(id), the
+            # colon starts d's annotation. Leave the whole declaration.
+            if (begins_binding(source, token)) return leaf(form, first, past) where [N -> N]
             view r := current_reader(source, run, issue, token)
             return make_exception(first, edge, r, draft)
         }

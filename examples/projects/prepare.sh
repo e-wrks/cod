@@ -502,6 +502,18 @@ proc submit(id:u64) {
     inspect(d);
     throw d;
 }
+
+proc retry(make:UInt64) {
+    val id <- make
+    exception d:SaveError <- diagnostic(id);
+    inspect(d);
+    throw d;
+}
+
+func failed_batch(id:UInt64) -> exception :BatchError[Batch[UInt64]] {
+    own exception saved:BatchError[Batch[UInt64]] <- make exception BatchError[Batch[UInt64]] { job_id <- id; };
+    return saved;
+}
 END
 cat > "$work/types/Wrapper.cod" <<'END'
 using "std:exceptions" NullPointerException;

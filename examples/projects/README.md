@@ -5739,7 +5739,13 @@ in `Translate.cod` borrows `detail` in `original`, receives the result
 of `make exception` in `wrapped` and returns it. In
 [submit](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L239-L251)
 in `Failure.cod`, `exception d:SaveError <- diagnostic(id)` precedes
-a call to `inspect(d)` and a separate `throw d`.
+a call to `inspect(d)` and a separate `throw d`. The `retry` variation
+first copies a parameter named `make` to `id`. In
+`val id <- make exception d:SaveError <- diagnostic(id)`, the colon
+keeps `make` as the first initializer and starts the annotation of
+`d` in the next statement. The `failed_batch` syntax example uses the
+long spelling and keeps the same nested application
+`BatchError[Batch[UInt64]]` on the result, the local and the factory.
 
 Both [declaration spellings](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L234)
 give an `OwnedException` statement. The visitor follows the binding,

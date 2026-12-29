@@ -55,8 +55,8 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val formal <- site == (FormalType:TypeSite)
     val explicit <- site == (ExplicitReceiver:TypeSite)
-    val nested <- formal || site == (DirectResult:TypeSite) || site == (ArmType:TypeSite) ||
-        explicit || site == (ShortReceiver:TypeSite)
+    val nested <- formal || site == (DirectResult:TypeSite) || site == (HolderAnnotation:TypeSite) ||
+        site == (ArmType:TypeSite) || explicit || site == (ShortReceiver:TypeSite)
     val member <- site == (CapBorrow:TypeSite)
     val borrowed <- member || site == (BorrowedSymbol:TypeSite)
     ptr qualifier:const ByteSpan in N = null
