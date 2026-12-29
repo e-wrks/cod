@@ -187,6 +187,12 @@ LLVM IR for the prepared production operations in G₀. The linked native
 booter must then translate those sources and emit the compiler.
 The [direct build](#what-each-build-establishes) remains in effect.
 
+The [production roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-lean-4)
+starts without an installed CoD compiler. Apply that constraint to
+maintenance as well as the first build. Reconstruct G₀ explicitly in
+memory today. Even a [future comparison with a DBMR](CorePilot.md#when-to-revisit-a-dbmr)
+must let a maintainer revise and reproduce the booter before production exists.
+
 The [workloads](../workloads/booter/README.md) separate compiler edits
 from application edits. [Source lookup](BooterAssessment.md#a-saved-translator-and-a-clean-rebuild)
 ran through a fixed CoD translator. A shared library edit then broke
