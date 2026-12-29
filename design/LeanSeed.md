@@ -151,7 +151,8 @@ inferred initializers or expand the set of supported applications.
 [Score](../workloads/worlds/Score.cod) accepts either the whole document
 or a revision. In [lookup](../workloads/booter/README.md#direct-lookup-with-both-heads)
 the distinguishing operand can be `provider.revision` before the caller
-gives it a name. See CoD v0.11.0 [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
+gives it a name. See CoD v0.11.0 [Overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution)
+and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
 
 For two free heads of equal arity, a position with distinct plain
 readonly record types establishes disjoint inputs. Compare resolved

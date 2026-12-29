@@ -341,8 +341,8 @@ writes 74 through two nested supplied bodies. Failure during preparation
 leaves the previous 55 intact. A checked file read through one to three
 supplied bodies also left 55 visible to cleanup on failure. This closes
 one targeted check within the existing reader and command estimate.
-The six remaining cases below and the two retained syntax edits still
-stopped before C on this revision.
+The grouping overload, the five library cases and the two retained
+syntax edits still stopped before C on this revision.
 
 At [a0724830](https://github.com/e-wrks/cod/tree/a072483003cc13edea36b177f77d5665d897c9a5),
 the [grouping visitor](../workloads/worlds/Score.cod) delegates
