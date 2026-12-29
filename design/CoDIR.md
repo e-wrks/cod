@@ -371,6 +371,11 @@ and [From module worlds to execution](https://github.com/e-wrks/cod-lang/blob/v0
 
 ## Carry the checked program to both commands
 
+The [Core pilot](CorePilot.md#what-belongs-in-core) starts with a prepared
+booter graph here. Follow a call through the same emission operations the
+production compiler needs. The compiler still has to establish these facts
+from its sources.
+
 [Replay](../workloads/projects/writers/Replay.cod), [ReplayBits](../workloads/projects/writers/ReplayBits.cod)
 and [checkSupply](../Seed/Supply.lean) exercise the seed's closed subset.
 Its local links and single-method trials cannot establish production
