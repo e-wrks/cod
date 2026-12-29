@@ -412,6 +412,18 @@ including the separate argument-order check. With the verified seed
 reads. A separate trace of the 46 entries reached all 56 compiler
 sources and 38 of 68 bundled files, including all 25 pcl files.
 
+At [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a)
+the [independent milestone](https://github.com/e-wrks/cod/pull/866#issuecomment-8186598947) matched 47 generated C units
+across two clean builds. All 47 checked-in workload entries ran on this host,
+including the separate argument-order check. With the verified seed
+`aa86d1ce`, all seven frontend groups passed, including 184 direct project
+reads. A separate trace of the 47 entries reached all 56 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
+The 47 include 46 direct entries and one [LLVM projection](../workloads/booter/projection/README.md).
+The separate provider check linked and ran the projection with LLVM and
+Clang 19.1.7. Without that installation the two builds still compare
+its C units and report translation only.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

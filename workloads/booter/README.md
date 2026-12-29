@@ -13,6 +13,10 @@ compare recognition of a nonempty name. The
 from the independent in-memory Lean example and from translating an
 edited compiler dependency.
 
+The [projection caller](projection/README.md) sends two dynamic offsets
+through a private LLVM session. Check both fields, a wide invalid index,
+the verifier and failed publication independently of the graph experiment.
+
 ## Earlier comparisons
 
 The [lookup trial](lookup/Location.cod) changes the compiler's caller and

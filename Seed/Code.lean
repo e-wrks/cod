@@ -961,6 +961,12 @@ inductive TextPiece where
   | builder (source : Loan)
   deriving Inhabited
 
+/-- The leading handle is borrowed in either form. -/
+inductive NativeInputs where
+  | words (count : Nat)
+  | bytes (writable : Bool)
+  deriving Inhabited
+
 inductive NativeResult where
   | unit | boolean | word
   deriving Inhabited
@@ -987,7 +993,7 @@ inductive Step where
   | acquire (id : Nat) (name : String)
   | installHandle (symbol : Link) (id : Nat)
   | readHandle (id : Nat) (symbol : Link)
-  | native (name : String) (bytes : Option Bool) (result : NativeResult)
+  | native (name : String) (inputs : NativeInputs) (result : NativeResult)
   | protect (id : Nat) (body handler : Array Step)
   | readAction (id : Nat) (base : Loan) (delta : Measure)
   | writeAction (base : Loan) (delta : Measure) (value : StoredCallable)
