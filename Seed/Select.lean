@@ -310,8 +310,8 @@ private def arrayActual? (env : Env) (arg : Actual) : Option Bool := do
 
 /-- Each entry names the formal occupied by that written operand.
     The caller supplies the unique parameter names of one fixed head. -/
-def bindFixedInputs (site : Token) (names : List String) (labels : List (Option Token)) :
-    Except String (List Nat) := do
+def bindFixedInputs (site : Token) (names : List String) (labels : List (Option Token))
+    (defaultName : Option String := none) : Except String (List Nat) := do
   let mut used := []
   let mut displaced := false
   for label in labels, position in [:labels.length] do
@@ -328,7 +328,8 @@ def bindFixedInputs (site : Token) (names : List String) (labels : List (Option 
     used := slot :: used
   if labels.length != names.length then
     for (name, i) in names.zipIdx do
-      unless used.contains i do throw (site.error s!"missing argument '{name}'")
+      unless used.contains i || defaultName == some name do
+        throw (site.error s!"missing argument '{name}'")
   return used.reverse
 
 -- A permutation is needed only for labelled inputs. Always reorder after
@@ -349,18 +350,25 @@ private def candidates (env : Env) (site : Token) (heads : List Signature) (args
   let labelled := args.any (· matches .labelled ..)
   let mut choices := []
   if labelled then
-    -- Only explicitly supplied expressions on direct, fixed heads.
-    -- A missing required input cannot be replaced by a named default site.
+    -- A request occupies its named slot and participates in displacement,
+    -- but supplies no operand. Only the trailing location has a default.
     let some supplied := args.mapM (fun
       | .expression e => some (Actual.expression e, none)
       | .labelled e name => some (.expression e, some name)
-      | _ => none) | return []
+      | .request name => some (.request name, some name)
+      | .callback .. => none) | return []
     let (written, labels) := supplied.unzip
     for head in heads do
       if head.inputNames.length != head.params.length then continue
-      match bindFixedInputs site head.inputNames labels with
+      let location := head.locationDefault?.map (·.label)
+      match bindFixedInputs site head.inputNames labels location with
       | .error reason => if heads.length == 1 then throw reason
-      | .ok slots => choices := ({sig := head, args := written, slots} : BoundCall) :: choices
+      | .ok slots =>
+        if written.any (fun a => match a with
+            | .request n => location != some n.text
+            | _ => false) then continue
+        let (actuals, order) := ((written.zip slots).filter fun (a, _) => !(a matches .request _)).unzip
+        choices := ({sig := head, args := actuals, slots := order} : BoundCall) :: choices
   else
     choices := heads.filterMap fun h => do
       let count := (inputs h).length
@@ -1477,6 +1485,9 @@ private def prepareCall (view : View X) (env : Env)
         owners ← bindOwner owners binder l.owner e
         pure (.loan { l with writable })
     inputs := (fun _ _ => pure arg) :: inputs
+  -- Reorder only saved inputs. Each delayed use receives its own
+  -- instantiated formal. A default has no written operand to permute.
+  let mut saved := inFormalOrder call.slots inputs.reverse
   if let some source := requested then
     -- Only this intrinsic has an immutable answer with no callee-entry
     -- computation. General definition defaults belong in the callee.
@@ -1487,7 +1498,7 @@ private def prepareCall (view : View X) (env : Env)
         let .expression base :: _ := args | throw (callee.error "expected a receiver")
         pure (receiverStart base)
     let site ← locationLoan source.uuid start
-    inputs := (fun _ _ => pure (.loan site)) :: inputs
+    saved := saved.concat fun _ _ => pure (.loan site)
   -- Merge with all ordinary evidence before checking the supplied
   -- bodies. Naming an owner does not supply an allocation grant.
   let explicit ← explicitArguments sig clause
@@ -1512,9 +1523,6 @@ private def prepareCall (view : View X) (env : Env)
     if (slot matches .owner) && (owners.lookup name).isNone then
       throw (callee.error s!"unbound owner '{name}'")
   let sig ← instantiate view callee sig equations
-  -- Only reorder saved inputs. Each delayed use now sees its own
-  -- instantiated formal, including the selected allocator position.
-  let saved := inFormalOrder call.slots inputs.reverse
   let prepared ← (saved.zip sig.params).mapM fun (build, formal) => build formal owners
   -- The receipt and the emitted invocation share the same instantiation.
   return (sig, ← invokePrepared callee sig prepared destination handler, owners)
