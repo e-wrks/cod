@@ -37,7 +37,7 @@ These are review questions about a CoD program that happens to be a compiler. Ap
 | A second visit begins | Can it overwrite a live position needed by the first? Are consulted fields initialized before a reader uses them? |
 | Two worlds reuse a definition | Does the result still have the right interpretation and permissions? A local table position cannot stand in for a declaration UUID. |
 
-Keep the table layout and navigation mechanism open. The next decision fixes which revisions a consumer must still be able to visit.
+Keep the physical table layout open. The decisions below establish which revisions a consumer can visit and for how long.
 
 ## Keep a request connected to the revision it read
 
@@ -75,6 +75,57 @@ has no definition site to visit.
   can eventually retain immutable facts across sessions. Session work
   must neither change an image nor keep a reference into released storage.
 
+### Keep full syntax for each project read
+
+[Main.cod](../examples/projects/graph/Main.cod) selects `⊗` from
+[Math.cod](../examples/projects/graph/low/Math.cod) directly and through
+[the helper module](../examples/projects/graph/low/__modu__.cod).
+The helper uses the alias `⊙` and Main selects it back as `⊗`. Edit
+only the rank in the same `Math.cod`. Neither caller changes its bytes,
+but clicking through to the helper must show the grouping of the
+selected project read.
+
+| Selected read | Rank of `⊗` with `+` at 1500 | Tree for the helper at 2, 3, 4 |
+| --- | ---: | --- |
+| Earlier | 1450 | `2 ⊙ (3 + 4)` gives 14 |
+| After the edit | 1550 | `(2 ⊙ 3) + 4` gives 10 |
+
+Evaluate the two known operations on the located trees as in the
+[worlds example](../examples/worlds/README.md). Multiplication gives
+the same two answers in Main under the spelling `⊗`. Reopening the
+path could show 10 in the older read. Reusing a tree keyed only by
+helper bytes could show 14 in the new one. See CoD v0.11.0 [infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity)
+and [operator selection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-user-defined-infix-operators).
+
+**[Decision #829](https://github.com/e-wrks/cod/issues/829#issuecomment-8179792480).**
+On every requested project read, parse all reachable modules of the
+active project and its manual dependencies afresh. Within that read,
+requests for the same selected revision may share the completed work.
+Keep one full, read-only syntax snapshot per reached file through the
+last use of that read. Keep the bytes, line index, grouped syntax and
+request sites together, including the available syntax of a damaged
+file. A failed request can lead to a location without admitting a binding.
+A missing file has no snapshot.
+
+A read can own these snapshots together. Each module world still owns
+its own semantic objects. While grouping, use the bindings of that world.
+Keep enough of the result for later navigation without storing a regional
+edge into another owner. For example, a denial needs a site in the
+client and a site in the provider even after formation finishes. A
+navigation link cannot serve as a grant.
+
+Full reads keep the first implementation simple. They avoid tracking
+which interpretations survive an edit and copying finished trees into
+a second layout. They cost parsing time on each read and keep more
+storage live while an editor compares revisions. Defer incremental
+parsing and syntax-tree compaction until a real application workload
+demonstrates a need for either. Revisit the affected operation with
+its measured time and memory costs. The [managed package cache policy](Packages.md#select-before-looking-in-the-cache)
+and its [delivery order](Packages.md#decide-whether-a-result-still-applies)
+are unchanged.
+
+### Current reader and acceptance
+
 **Current boundary.** In the [worlds client](../examples/worlds/Score.cod),
 `compare` owns the tree for `low/__modu__.cod`. After [load](../examples/worlds/Read.cod)
 releases its run, A selects through that file. The caller reads B and
@@ -85,7 +136,7 @@ the re-export path `./Math.cod` occupied bytes [15,25), and `helper`
 occupied [77,83), starting at line 3, byte column 6. The lookup used
 copied publication facts. The visitor used the caller's retained tree.
 
-In [Project.request](../compiler/Project.cod) the child tree instead dies
+In [Project.request at 30d8336](https://github.com/e-wrks/cod/blob/30d8336fafbe367bf3f5b80488cf77c0e5610a18/compiler/Project.cod#L35-L55) the child tree instead dies
 on return from the request. `analyze` renders the bundle while the run
 is live. [Discovery](../compiler/Discovery.cod) keeps availability and
 copied publication facts. The caller’s fresh `Document` also keeps
@@ -115,15 +166,21 @@ interpretation unavailable after request return. Moving all worlds into
 the entry region would break isolation. In particular, [formation](../compiler/Formation.cod)
 currently stores links to syntax beside local bindings in pending symbol,
 cap and operation checks. Review those lifetimes before changing owners.
-The physical representation remains open.
+The new lifetime requires separating those connections.
 
-**Next acceptance.** After a real recursive request returns and both
-runs have ended, follow the request from the entry to the child's own
-syntax, bytes and line index. Repeat with a failed child and no admitted
-entries. Check a shared dependency reached twice, a later independent
-finding, an edited provider and a fresh repair. Visit both readings
-after the repair, release one and revisit the other. No second open or
-parse may supply the missing source.
+**Next acceptance.** After recursive reading and parsing have finished,
+follow direct and forwarded requests to the same revision. Inspect the
+helper’s own grouped tree at the same path before and after the edit.
+Read 14 and 10 from the respective trees without opening or parsing any
+file again. Release either read first and revisit the survivor. Repeat
+with a failed provider, a later independent finding and a repair. Keep
+both request sites and verify that the failed provider supplied no names.
+
+Use the [compiler workload](../compiler/Inventory.md#cost-with-three-results-live)
+to compare the same inputs and edits with the same results live. Measure
+elapsed time, peak memory, retained backing and release. Adding up child
+allocations before disposal would also count temporary data and duplicate
+texts. It cannot establish the cost of the new reader.
 
 ## Never restart a pass from entry
 

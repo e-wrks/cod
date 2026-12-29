@@ -17,5 +17,5 @@ None pending.
 ## Current work
 
 - **Delivered in [#833](https://github.com/e-wrks/cod/pull/833)** — The seed [restores a borrowed session](design/LeanSeed.md#borrow-one-installed-handle-across-diagnostic-writes) after a nested call succeeds or fails. In a private trial the host could still write to stderr afterward.
-- **In progress** — Implement [full syntax snapshots for editor navigation](https://github.com/e-wrks/cod/issues/829#issuecomment-8179792480). A fresh read after editing `Math.cod` should show 10 while the earlier read still shows 14.
+- **In progress** — Implement [full syntax snapshots for editor navigation](design/CompilerState.md#keep-full-syntax-for-each-project-read). Parse reachable project and manual dependency sources afresh on each read. After editing `Math.cod`, keep 14 in the earlier read and 10 in the new one.
 - **Next** — Check navigation after a failed dependency, repair and release of either read. [Diagnostic delivery](design/Diagnostics.md#delivery) still needs a file provider and command integration.
