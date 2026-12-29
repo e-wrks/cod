@@ -292,8 +292,8 @@ production owns both delimiters, its draft and any missing node.
   missing. In `Box[T,)` only the close is missing. The same rule
   applies to a handler input or [annotation inside parentheses](../examples/projects/README.md#annotate-a-failed-batch).
   Other application sites and binder lists still require the written
-  close. A committed call clause can insert its close at an enclosing
-  statement end.
+  close. A committed call clause can insert its close at a statement
+  end or before an enclosing right parenthesis.
 * For value brackets, `value_brackets` supplies `bracket_argument` and
   the outside observation to the same `value_list`. That rule takes
   the current opener and returns the closing site from
@@ -1908,8 +1908,8 @@ and competing indexed suffixes outside their scope.
 Once a call clause is established, a [missing generic argument](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
 between commas has no binding. Before a written arrow the empty argument
 keeps its binding. A missing label stays with the arrow at a comma,
-close or enclosing statement end. At that end the list also reports
-its own missing `]`. A trailing comma creates no additional argument.
+close or enclosing statement end. At that end or before an enclosing
+`)` the list also reports its own missing `]`. A trailing comma creates no additional argument.
 An initial `[-> S]` gives no such commitment and can still stop the read.
 
 [Selection recovery](../examples/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../examples/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../examples/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.

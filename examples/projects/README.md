@@ -6976,9 +6976,13 @@ In `apply` a final label or actual can end at the semicolon where
 missing bracket and missing label share the semicolon. At 13:30
 the missing `)` of `inspect` and the missing `]` of the inner clause
 share another semicolon. The inner `g()` keeps both parentheses.
-The read retains `audit()`, the missing initializer at 16:30 and
-`return 42`. A bare EOF or an enclosing `)` still cannot supply
-that statement boundary.
+
+At 14:29 the written `)` belongs to `inspect`. The inner clause ends
+just before it with an empty label and a missing bracket. At 15:36
+both the clause and the surrounding index need a closing bracket.
+The read retains `audit()`, the missing initializer at 18:30 and
+`return 42`. A right parenthesis outside a round context and a bare
+EOF still cannot supply that boundary.
 
 Compare the two arrows without a preceding value on the same invocation.
 

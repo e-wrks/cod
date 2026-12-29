@@ -44,7 +44,8 @@ export data CallbackHead { parameters:ByteSpan, ptr first:const CallbackParamete
 export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const Block }
 
 # The clause spans its introducer through ] or up to the insertion
-# site at a statement end. The call retains its own parentheses.
+# site at a statement end or an enclosing right parenthesis.
+# The call retains its own parentheses.
 export data CallClause {
     first:ByteOffset, past:ByteOffset, ptr items:ClauseActual, ptr last:ClauseActual,
 }

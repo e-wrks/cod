@@ -11,6 +11,8 @@ proc apply() -> void {
     g() where [N -> A,;
     g() where [N -> ;
     inspect(g() where [N -> A;
+    inspect(g() where [N -> );
+    inspect(cache[g() where [N -> A);
     audit()
 }
 proc later() -> T { val x <- ; return 42 }
