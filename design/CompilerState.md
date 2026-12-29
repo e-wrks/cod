@@ -126,31 +126,27 @@ are unchanged.
 
 ### Current reader and acceptance
 
-**Current boundary.** In the [worlds client](../examples/worlds/Score.cod),
-`compare` owns the tree for `low/__modu__.cod`. After [load](../examples/worlds/Read.cod)
-releases its run, A selects through that file. The caller reads B and
-damaged clients before scoring the helper's own grouped expression.
-Both supply orders give 14. In a separate visit at the same point on
-[ca25c34](https://github.com/e-wrks/cod/tree/ca25c343e275622d88b18e66e188331fae94ff0c),
-the re-export path `./Math.cod` occupied bytes [15,25), and `helper`
-occupied [77,83), starting at line 3, byte column 6. The lookup used
-copied publication facts. The visitor used the caller's retained tree.
+[Project.request](../compiler/Project.cod) builds every reached
+revision in the caller's read owner. `Document.texts` begins at the
+entry and its first `revision` is the same object as `Document.revision`.
+Each `FileUse` carries its own site and outcome. Its optional provider
+leads to the exact bytes, line starts and syntax used during that read.
+The recursive call can finish, release its world and parse run, and
+leave the grouped result available. Errors can leave a partial unit.
+The caller still owns a separate message buffer.
 
-In [Project.request at 30d8336](https://github.com/e-wrks/cod/blob/30d8336fafbe367bf3f5b80488cf77c0e5610a18/compiler/Project.cod#L35-L55) the child tree instead dies
-on return from the request. `analyze` renders the bundle while the run
-is live. [Discovery](../compiler/Discovery.cod) keeps availability and
-copied publication facts. The caller’s fresh `Document` also keeps
-[the texts reached in that read](../compiler/Project.cod). Its entry
-shares the bytes and line starts of the retained revision. Each actual
-child read supplies a copy before disposal, including the denied-access
-sites in a failed child. A probe or absence supplies no text. A second
-request for a completed file uses the existing record.
+[Discovery](../compiler/Discovery.cod) records a file in progress
+before reading its dependencies. A repeated request for a completed
+file uses the existing answer. Once the entry is complete, link the
+routes to the reached revisions, including back edges. A probe or
+absence supplies no revision. Each new project read starts with a
+fresh acquisition set.
 
 For [Private.cod](../examples/projects/writers/Private.cod), follow
 `declared_in` from each denial to the matching package and resolved path.
-Both arguments belong to the same read. Location uses that copy’s line
-starts even after a second read moves the member. The diagnostic copy
-grants no access.
+Both arguments belong to the same read. Location uses that revision’s
+line starts even after a second read moves the member. The link grants
+no access.
 
 The document's `conflicts` are session errors. Each names one reached
 provider and a span in it. Its requests link to the client texts and
@@ -174,10 +170,8 @@ Before returning, copy the denial chain into the revision including
 registration positions, both spans, package, path and original name.
 This lets the client print the provider's declaration and link back to
 the exact requesting site even when an intervening selection renamed
-the cap. The world retires on return or failure. The recursive project
-reader still copies the child's diagnostic facts a second time when it
-releases that child's tree. Retaining the child revision in the read
-owner will remove that second copy.
+the cap. The world retires on return or failure. The project visitor
+uses the revision's own chain directly.
 
 For example, [a forward synonym](../examples/projects/types/Forward.cod)
 can refer to a later declaration. Store its name and base spans and
@@ -209,19 +203,12 @@ Likewise the [shared equality operation](../bundled/cod/operators/Vocabulary.cod
 needs its name and publication marks after selection. Its full signature
 stays in the syntax tree.
 
-**Next acceptance.** After recursive reading and parsing have finished,
-follow direct and forwarded requests to the same revision. Inspect the
-helper’s own grouped tree at the same path before and after the edit.
-Read 14 and 10 from the respective trees without opening or parsing any
-file again. Release either read first and revisit the survivor. Repeat
-with a failed provider, a later independent finding and a repair. Keep
-both request sites and verify that the failed provider supplied no names.
-
-Use the [compiler workload](../compiler/Inventory.md#cost-with-three-results-live)
-to compare the same inputs and edits with the same results live. Measure
-elapsed time, peak memory, retained backing and release. Adding up child
-allocations before disposal would also count temporary data and duplicate
-texts. It cannot establish the cost of the new reader.
+The [project visitor](../examples/projects/Read.cod) checks the
+grouping of both helper and entry, the damaged provider's final
+return, the two ungrouped uses and the repair. It also visits the
+compiler’s TokenReader bodies in the three saved Project graphs.
+See the [same-path edit and three live results](../compiler/Inventory.md#full-revisions-through-the-last-project-visit)
+for independent release and the cost of retaining full syntax.
 
 ## Never restart a pass from entry
 

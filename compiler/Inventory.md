@@ -32,7 +32,7 @@ I/O exception. Diagnostic delivery to a command's caller remains
 * The grammar is compiled CoD routines using [pcl](../bundled/pcl/__modu__.cod). There is no runtime grammar graph to build between reads. Each file has its own selection and operator tables. Reusing the grammar never reuses another file's bindings.
 * The [file reader](Files.cod) acquires bytes via [os/file](../bundled/os/file/Input.cod). [SourcePosition](SourcePosition.cod) indexes the original bytes, including CRLF. Offsets are zero-based and ranges exclude their upper bound. [read_revision](Revision.cod) copies borrowed arrays for independent retention. The lower-level reader can borrow input separately from syntax storage.
 * Each [revision](Revision.cod) keeps the bytes, line starts, unit, error count, retained `cursor:ByteOffset` and completion flag in the caller's result owner. Give each request a fresh document. The caller can retain or release the entry independently of the parse session. A recovered revision can be complete and have errors. A terminal rejection can leave a partial unit with earlier closed items. Neither is a clean read.
-* [Revision](Revision.cod) calls [Discovery](Discovery.cod) as each file request commits during collection. A child has its own tree. The acquisition set keeps copied publication facts, including defining keys and selected contracts, and the file routes observed during collection. Failed sources contribute no usable bindings. A diamond reuses a completed record. The set retires before return. The entry keeps its written requests, qualified uses and grouped expressions. Its [project document](Project.cod) also retains the reached texts, line indexes, [file requests](../examples/projects/README.md#follow-a-file-request-after-the-read) and denied cap accesses. It cannot retrieve a child's private syntax or resume collection. [read_outline](Parser.cod) serves a separate request and supplies no publications.
+* [Revision](Revision.cod) calls [Discovery](Discovery.cod) as each file request commits during collection. Each module forms its own bindings in a separate region. The acquisition set keeps copied publication facts, including defining keys and selected contracts, and the file routes observed during collection. Failed sources contribute no usable bindings. A diamond reuses a completed record. The set retires before return. The [project document](Project.cod) retains one full revision per reached file. Follow a [file request](../examples/projects/README.md#follow-a-file-request-after-the-read) to its provider’s `revision` to inspect its own grouped expressions, private declarations and any denials. A saved revision gives no permission to select a declaration or resume collection. [read_outline](Parser.cod) serves a separate request and supplies no publications.
 * [Project](Project.cod) visits each file's ordered bundle while its parse run is live. It appends reports to the caller's builder in dependency completion order. The builder has its own lifetime. The retained entry error count covers that entry alone. The structured child reports expire with the run. Tool retention and delivery through a command logger remain open.
 * A command can start at `__main__.cod`. Discovery refuses that final path component in a dependency before opening either candidate. See CoD v0.8.8 [Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#project-roots-and-entry-files).
 * An absent entry produces a missing-entry message, false and no revision. A logical path with two candidates fails locally before either competing body is needed. A confirmed hit that disappears supplies no target. An installed sibling requested through `./` stays in its package. [Leading parent segments](../examples/projects/README.md) after `./` can reach the package root. Bare `../`, ascent above the root and embedded dot segments are refused. A relative request in the distribution cannot cross the builtin boundary. A checked I/O error propagates, including probe or finish failure. A caller must not treat a partially filled output or earlier messages as success. See [acquisition and cleanup](../examples/files/README.md#delivery-and-cleanup).
@@ -1653,7 +1653,7 @@ parent access together through `here found`. It has no
 access to the receiving scope.
 
 To change what a renamed selection grants, follow `select_group` in
-Formation. It checks the public spelling first. Before a clean child tree
+Formation. It checks the public spelling first. Before a clean child’s world
 retires, Formation separately copies its private ordinary families, enums,
 lexical records and plain products. A product must have a nominal binding
 and the plain product shape. A shared default nominal form would also
@@ -1670,9 +1670,10 @@ keeps every `std:` request in Formation.
 ## Reader survey for CoD v0.11.0
 
 Can an author open the compiler, follow a dependency, break a selection
-and then inspect the earlier read after repair? The shared reader can
-still show the entry tree and navigate to the child's text. It cannot
-yet return the child's grouped tree after the request has ended.
+and then inspect the earlier read after repair? The shared reader keeps
+the entry and all reached syntax together. See the [same-path edit and
+cost comparison](#full-revisions-through-the-last-project-visit).
+The earlier survey below used a reader that released each child tree.
 
 ### Recheck the compiler after the call and list changes
 
@@ -1739,11 +1740,10 @@ messages. They give no bound for retaining every dependency's syntax.
 
 ### What an editor or command still needs
 
-* The editor can inspect the entry again after repair, follow the
-  recorded request and locate a denial in the earlier provider text.
-  The child tree and its full structured findings expire.
-  The [full snapshots chosen for each read](../design/CompilerState.md#keep-full-syntax-for-each-project-read)
-  still need implementation. Reopening a changed file cannot supply the earlier tree.
+* The editor can now follow the request after repair and inspect the
+  earlier provider's grouped syntax and denial sites. General structured
+  findings still expire with the individual parse runs. The project
+  caller keeps the rendered messages separately.
 * [List recovery](#where-collection-still-stops) has improved since the
   initial inventory. A damaged positional clause and a committed
   delivery have different evidence. At 3495a94 a missing `]`
@@ -1835,8 +1835,7 @@ session error links back to all three uses. The provider stays usable.
 The other 36 errors each give one dependency path. The entry's path
 runs through Revision and Parser to TokenReader. The visitor saw the
 same routes, locations and messages with the 8beae65 and a036cc7
-readers. [Retaining child syntax](../design/CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
-is a separate obligation.
+readers. Those runs predate [retained dependency syntax](#full-revisions-through-the-last-project-visit).
 
 ### Cost with three results live
 
@@ -1867,6 +1866,54 @@ row. Counts track requested backing sizes at generated reallocations
 and frees, including prior live results. They exclude stack, allocator
 overhead and native file internals. They cannot establish process RSS
 or a speed comparison with a hand-written implementation.
+
+### Full revisions through the last project visit
+
+For [#829](https://github.com/e-wrks/cod/issues/829),
+[6af453e](https://github.com/e-wrks/cod/tree/6af453e826e2ca3672a69a56ebef0989354036ce)
+keeps the syntax behind both routes in [Main.cod](../examples/projects/graph/Main.cod).
+The [project visitor](../examples/projects/Read.cod) follows them after
+repair. A separate same-path caller replaced only `low/Math.cod` at
+each entry open. For each release order, the four reads used the
+original rank, changed rank, damaged definition and repair. Each read
+acquired four bodies through the bundled file API. Both Main and the
+unchanged helper gave 14, then 10. The damaged provider recorded two
+initializer errors and retained the final return. Neither client could group
+the operation. Repair restored 14. The caller released the earlier or
+later read and rescored the other without another open.
+
+For the [three-read workload](#cost-with-three-results-live) fix
+the **inputs** at [3dbdee1](https://github.com/e-wrks/cod/tree/3dbdee1bfe067a963c00a02bd48e1a3948dc6e75).
+Use its prepared Project, TokenReader edit and repair. Compare three
+**readers** on those same files. The first released child trees with
+their bindings. [4fbcf3a](https://github.com/e-wrks/cod/tree/4fbcf3a9e6646aa179ad4c4f4a04ce865f79148e)
+separated the worlds and still released the child trees. The last
+reader keeps all reached revisions, including failed ones.
+
+| Reader | Read | CPU ms | Peak bytes | Live after call |
+| --- | --- | ---: | ---: | ---: |
+| 3dbdee1 | Original | 209.867 | 5,620,194 | 1,482,028 |
+| 3dbdee1 | Damaged | 205.480 | 6,836,423 | 3,120,204 |
+| 3dbdee1 | Repaired | 210.067 | 8,740,542 | 4,602,216 |
+| 4fbcf3a | Original | 215.793 | 5,535,565 | 1,466,732 |
+| 4fbcf3a | Damaged | 209.727 | 6,761,906 | 3,084,364 |
+| 4fbcf3a | Repaired | 214.461 | 8,620,073 | 4,551,080 |
+| 6af453e | Original | 210.171 | 14,785,878 | 14,186,148 |
+| 6af453e | Damaged | 209.535 | 36,428,441 | 36,127,644 |
+| 6af453e | Repaired | 214.343 | 50,914,530 | 50,314,640 |
+
+On Linux x86-64 with GCC 14.2 at `-O1` and seed `f57f599c`, rotate
+which reader runs first and take the median of three five-sequence
+means. Time each `read_project` by process CPU clock. Each call made
+97 open attempts and collected 84 bodies, totaling 1,057,944 bytes for
+the original and 1,058,075 for each edit. After all three reads the
+message buffers matched byte for byte across readers (0, 8,760 and 0
+bytes, 40 errors on the edit). Peak and live bytes count requested
+runtime backing, including earlier results and messages, with the
+same exclusions as above. Each sequence returned to zero. The growth
+buys access to 83 dependency trees per read. The earlier readers
+delivered less, so this comparison cannot establish performance against
+a hand-optimized implementation delivering the same result.
 
 ### Released forms beyond the earlier survey
 
