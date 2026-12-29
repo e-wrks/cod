@@ -3540,6 +3540,23 @@ method at `@estimate`. Moving the import to another spelling leaves
 this method without permission. See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
 and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
 
+## Distinguish a withheld free symbol from a cap member
+
+The [prepared](prepare.sh) `PricingMiss.cod` requests
+`{ Pricing { @quote }, Unknown }`. The provider is available. The
+unknown name prevents the entire group from taking effect. The
+[Pricing](writers/Pricing.cod) candidate for `@quote` is a free symbol,
+so correcting `Unknown` will also fix `cap Local { using @quote }`.
+The reader reports the failed selection once. The call to
+`Local::@quote` still has no visible member at 3:46 and the later
+initializer still fails at 4:14.
+
+Repeat with [Quotes](writers/Quotes.cod). That cap declares its own
+member. Even after repairing the group, the author needs
+`using Quotes::@quote` for that inclusion. `QuotesMiss.cod` keeps the
+independent finding at 2:26. See CoD v0.11.0
+[Cap declarations and binders](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#cap-declarations-and-binders).
+
 ## Keep the written result of a cap procedure
 
 [Quotes](writers/Quotes.cod) declares four members. The observer

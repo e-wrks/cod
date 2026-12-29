@@ -280,6 +280,15 @@ printf 'val later <- ;\n' >> "$work/score-gap/Typo.cod"
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
 cp -R examples/projects/writers/scoring examples/projects/writers/cartons "$work/writers/"
+# Pricing includes a free symbol. Quotes declares its own member.
+for cap in Pricing Quotes; do
+    cat > "$work/writers/${cap}Miss.cod" <<END
+using "./$cap.cod" { $cap { @quote }, Unknown }
+export cap Local { using @quote }
+proc ask() -> UInt64 { return perform Local::@quote(1) }
+val later <- ;
+END
+done
 # An independent edit moves the declaration while an earlier reader still owns its text.
 cp -R bundled "$work/shifted"
 { printf '# π\r\n'; cat bundled/pcl/Parsing.cod; } > "$work/shifted/pcl/Parsing.cod"
