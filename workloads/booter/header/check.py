@@ -1,4 +1,4 @@
-"""Run the diagnostic renderer through custom output or expected entry."""
+"""Render a supplied diagnostic with its source, starts and list links."""
 from pathlib import Path
 import re
 from subprocess import check_output, run
@@ -26,13 +26,12 @@ def signature(ir):
     report = re.search(rb"zeroext i1 @report\(([^)]*)\)", ir)
     valid = re.search(rb"i64 @valid_span\(([^)]*)\)", ir)
     copy = re.search(rb"i64 @append_span\(([^)]*)\)", ir)
-    observe = re.search(rb"void @observe_entry\(([^)]*)\)", ir)
-    if not target or not report or not valid or not copy or not observe:
-        raise ValueError("expected the private x86-64 Linux entry, UTF-8 leaves and observer")
+    if not target or not report or not valid or not copy:
+        raise ValueError("expected the private x86-64 Linux entry and UTF-8 leaves")
     def types(match):
         return [arg.split()[0] for arg in match[1].split(b",")]
 
-    return target[1], types(report), types(valid), types(copy), types(observe)
+    return target[1], types(report), types(valid), types(copy)
 
 
 # The 22 bytes and three starts of workloads/render/Report.cod.
@@ -41,23 +40,78 @@ PREFIX = "界:".encode()
 HEADER = b": error\n  "
 DETAIL = b"2:10" + HEADER + "界🚀AB".encode() + br'\t\x00\xFF\xC2\x80\\\"\xE2\x82\r' + b"\n"
 QUOTED = DETAIL + br'  unexpected "\t\x00\xFF"' + b"\n"
-PRIOR = (2 * b'1:1: error\n  ?\n  unexpected "?"\n  expected label "name"\n' + QUOTED +
-         b'  expected "a" or "z" or label "value" or end of input\n')
+NAME = b'1:1: error\n  ?\n  unexpected "?"\n  expected label "name"\n'
+FULL = QUOTED + b'  expected "a" or "z" or label "value" or end of input\n'
+PRIOR = 2 * NAME + FULL
 FIRST = "span 2 5 1\nspan 5 9 1\n"
 ATTEMPTS = FIRST + "span 9 10 1\nspan 10 11 1\nspan 18 21 0\n"
 
 
 def visit(probes, start, end, lookup, events, suffix, *, code=0, limit=128, prefix=PREFIX,
-          starts=(0, 2, 22), source=SOURCE, flags=(), messages=()):
+          starts=(0, 2, 22), source=SOURCE, flags=(), messages=(), items=()):
     args = (len(source), len(starts), start, end, 24, limit, len(prefix), *starts)
     if messages:
         args += (len(messages), *map(len, messages))
         flags += ("--messages",)
-    data = (" ".join(map(str, args)) + "\n").encode() + source + b"".join(messages) + prefix
+    if items:
+        args += (len(items),)
+        for kind, text in items:
+            args += (kind, len(text))
+        flags += ("--expected",)
+    data = ((" ".join(map(str, args)) + "\n").encode() + source + b"".join(messages) +
+            b"".join(text for _, text in items) + prefix)
     for path, trace in zip(probes, ("", lookup)):
         result = run([path, *flags], input=data, capture_output=True)
         if (result.returncode, result.stdout, result.stderr) != (code, prefix + suffix, (trace + events).encode()):
             raise ValueError((path, args, result.returncode, result.stdout, result.stderr))
+
+
+def ascii_spans(length):
+    return "".join(f"span {i} {i + 1} 1\n" for i in range(length))
+
+
+def expectations(probes):
+    token, label, end = 0, 1, 2
+    one = ascii_spans(1)
+    byte = ("--bytes",)
+    # Two distinct nodes exhaust the distinct spellings before the count.
+    names = ((label, b"name"), (label, b"name"))
+    name_events = 2 * one + ascii_spans(4)
+    visit(probes, 0, 1, "lookup 1 1 1 1\n", name_events + "true\n18 calls 7 moves\n",
+          NAME, prefix=b"", flags=byte, items=names)
+    visit(probes, 0, 1, "lookup 1 1 1 1\n", name_events + "refused byte 10\n18 calls 7 moves\n",
+          NAME[:-1], prefix=b"", flags=byte, items=names, limit=55, code=88)
+    # The detail report has no duplicates. Refuse the separator, l in value, or final LF.
+    choices = ((label, b"value"), (end, b""), (token, b"z"), (token, b"a"))
+    point = "lookup 1 2 10 21\n"
+    events = ATTEMPTS + 2 * one + ascii_spans(5)
+    visit(probes, 11, 14, point, events + "true\n61 calls 8 moves\n",
+          FULL, prefix=b"", flags=byte, items=choices, limit=137)
+    for cap, attempts, refused, calls, moves in (
+            (96, ATTEMPTS + one, 32, 46, 7), (116, ATTEMPTS + 2 * one + ascii_spans(3), 108, 55, 8),
+            (136, events, 10, 61, 8)):
+        trace = attempts + f"refused byte {refused}\n{calls} calls {moves} moves\n"
+        visit(probes, 11, 14, point, trace, FULL[:cap], prefix=b"", flags=byte, items=choices,
+              limit=cap, code=88)
+    visit(probes, 0, 0, "lookup 1 1 1 0\n", 2 * one + "true\n14 calls 6 moves\n",
+          b'1:1' + HEADER + b'\n  expected "a" or "z"\n', prefix=b"", source=b"", starts=(0,),
+          items=((token, b"z"), (token, b"a")))
+    visit(probes, 0, 0, "lookup 1 1 1 0\n", 2 * one + "true\n15 calls 6 moves\n",
+          b'1:1' + HEADER + b'\n  expected "a" or label "a"\n', prefix=b"", source=b"", starts=(0,),
+          items=((label, b"a"), (token, b"a")))
+
+    # The Delimited expression workload. A whole span must fit before the closing quote.
+    expression = ((token, b"+"), (token, "⊕".encode()), (token, b"<"), (label, b"semicolon"))
+    rendered = '1:2: error\n  a?\n  unexpected "?"\n  expected "+" or "<" or "⊕" or label "semicolon"\n'.encode()
+    until_operator = ascii_spans(2) + "span 1 2 1\n" + 2 * one + "span 0 3 1\n"
+    options = dict(prefix=b"", flags=byte, items=expression, starts=(0,), source=b"a?")
+    visit(probes, 1, 2, "lookup 1 1 2 2\n", until_operator + ascii_spans(9) + "true\n36 calls 7 moves\n",
+          rendered, **options)
+    for limit in (59, 60, 61):
+        visit(probes, 1, 2, "lookup 1 1 2 2\n", until_operator + "refused byte 226\n21 calls 7 moves\n",
+              rendered[:59], code=88, limit=limit, **options)
+    visit(probes, 1, 2, "lookup 1 1 2 2\n", until_operator + "refused byte 34\n22 calls 7 moves\n",
+          rendered[:62], code=88, limit=62, **options)
 
 
 def check(home, clang, ir):
@@ -79,16 +133,16 @@ def check(home, clang, ir):
         visit(probes, 11, 14, "lookup 0 0 0 0\n", silent, b"", starts=())
         visit(probes, 11, 14, "lookup 0 2 10 0\n", silent, b"", starts=(0, 2, 23))
         point = "lookup 1 2 10 21\n"
-        visit(probes, 11, 14, point, ATTEMPTS + "expected\n32 calls 6 moves\n", DETAIL, prefix=b"")
-        visit(probes, 22, 22, "lookup 1 3 1 22\n", "expected\n5 calls 3 moves\n",
+        visit(probes, 11, 14, point, ATTEMPTS + "true\n32 calls 6 moves\n", DETAIL, prefix=b"")
+        visit(probes, 22, 22, "lookup 1 3 1 22\n", "true\n5 calls 3 moves\n",
               b"3:1" + HEADER + b"\n")
-        visit(probes, 0, 0, "lookup 1 1 1 0\n", "expected\n5 calls 3 moves\n",
+        visit(probes, 0, 0, "lookup 1 1 1 0\n", "true\n5 calls 3 moves\n",
               b"1:1" + HEADER + b"\n", starts=(0,), source=b"")
-        visit(probes, 0, 0, "lookup 1 1 1 1\n", "expected\n8 calls 3 moves\n",
+        visit(probes, 0, 0, "lookup 1 1 1 1\n", "true\n8 calls 3 moves\n",
               b"1:1" + HEADER + b"\\xC2\n", starts=(0, 2), source=b"\xc2\n")
-        visit(probes, 0, 0, "lookup 1 1 1 1\n", "span 0 1 1\nexpected\n6 calls 3 moves\n",
+        visit(probes, 0, 0, "lookup 1 1 1 1\n", "span 0 1 1\ntrue\n6 calls 3 moves\n",
               b"1:1" + HEADER + b"?\n", starts=(0,), source=b"?")
-        visit(probes, 0, 0, "lookup 1 1 1 2\n", "span 0 2 1\nexpected\n6 calls 3 moves\n",
+        visit(probes, 0, 0, "lookup 1 1 1 2\n", "span 0 2 1\ntrue\n6 calls 3 moves\n",
               b"1:1" + HEADER + b"\xc2\xa0\n", starts=(0,), source=b"\xc2\xa0")
         visit(probes, 11, 14, "lookup 1 2 10 21\n", "refused byte 48\n4 calls 1 moves\n",
               b"2:1", code=88, limit=7)
@@ -121,19 +175,21 @@ def check(home, clang, ir):
         visit(probes, 22, 22, found, first + whole * 2 + "true\n28 calls 1 moves\n",
               eof + b"  bad\n  bad\\tend\n" + text, prefix=PRIOR, limit=300, flags=("--end",),
               messages=(b"bad\nend", b"bad\tend", b"bad", b"bad\nend"))
-        visit(probes, 22, 22, "lookup 1 3 1 22\n", "expected\n6 calls 4 moves\n",
+        visit(probes, 22, 22, "lookup 1 3 1 22\n", "true\n6 calls 4 moves\n",
               eof + b"  unexpected end of input\n", flags=("--end",))
-        details = ("--bytes", "--expected")
+        details = ("--bytes",)
         visit(probes, 11, 14, point, ATTEMPTS + whole + "true\n41 calls 7 moves\n",
-              DETAIL + b"  bad\\tend\n", prefix=b"", flags=details, messages=(b"bad\tend",))
-        visit(probes, 11, 14, point, ATTEMPTS + "expected\n41 calls 7 moves\n",
+              DETAIL + b"  bad\\tend\n", prefix=b"", flags=details, messages=(b"bad\tend",),
+              items=((1, b"hidden"),))
+        visit(probes, 11, 14, point, ATTEMPTS + "true\n41 calls 7 moves\n",
               QUOTED, prefix=b"", flags=details)
         for attempt, (limit, byte) in enumerate(((56, 32), (70, 92), (72, 92), (74, 48), (75, 48),
                                                  (76, 92), (78, 70), (79, 70), (80, 34)), 33):
             events = f"refused byte {byte}\n{attempt} calls {6 if limit == 56 else 7} moves\n"
             visit(probes, 11, 14, point, ATTEMPTS + events, QUOTED[:limit],
                   code=88, prefix=b"", limit=limit, flags=details)
-        print(opt, "verified both copies, ordered custom bytes, expected entry and both sets of nine refusals")
+        expectations(probes)
+        print(opt, "verified both copies, custom and expected output, duplicate and final LF, refused UTF-8")
 
 
 if __name__ == "__main__":

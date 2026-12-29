@@ -10,13 +10,13 @@ export type FieldIndex =: UInt64
 
 # Each readonly loan formal introduces its own owner for this invocation.
 # The caller retains the backing through the synchronous call.
-# ReadRecord and ReadNode each have one selected layout. The two nullable list heads
-# use different node types. Only the untagged head is opened in this cut.
+# Each record role has one selected layout. A tagged node and an
+# untagged node keep distinct links, even where both lower to pointers.
 export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
     LineLoan, Coordinates, Unsigned, PointLoan, Unit, NestedView, LoanPair, OffsetLoan,
     ReadPoint, BuilderLoan, StringLoan, ReadRecord, Tag, OptionalNode, OptionalTaggedNode, ReadNode,
-    NodeSlot, Order
+    NodeSlot, Order, ReadTaggedNode, TaggedSlot, ItemKind
 }
 
 export data Value { shape:Shape }
@@ -54,7 +54,7 @@ export data Instruction {
     ptr field:const LayoutField, ptr target:const Method, ptr next:const Instruction,
 }
 
-export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure, StorageFailure, Stop, Unreachable }
+export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure, StorageFailure }
 export data Exit {
     transfer:Transfer, ptr value:const Value, ptr destination:const Block, ptr other:const Block,
 }
@@ -192,6 +192,7 @@ export func check_field(layouts:const Layout in G, base:Shape, field:const Layou
                         }
                         ReadRecord -> { check_member(layout, field) }
                         ReadNode -> { check_member(layout, field) }
+                        ReadTaggedNode -> { check_member(layout, field) }
                         Coordinates -> {
                             check_pair(layout, field)
                             assert field.result == (Unsigned:Shape)

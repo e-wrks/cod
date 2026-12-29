@@ -2,11 +2,10 @@
 #include "../Builder.h"
 #include <stdbool.h>
 
-/* The issue and the supplied custom chain stay live in one owner.
-   The expected visitor stops on entry. */
+/* The issue and both supplied chains stay live in one owner. */
 typedef struct { const unsigned char *data; uint64_t size; } Bytes;
 typedef struct Custom { Bytes bytes; const struct Custom *next; } Custom;
-typedef struct { unsigned char identity; } Expected;
+typedef struct Expected { uint8_t kind; Bytes bytes; const struct Expected *next; } Expected;
 typedef struct {
     uint64_t offset;
     uint8_t unexpected;
@@ -18,7 +17,9 @@ typedef struct {
 enum { MaxMessages = 32 };
 static struct {
     Issue issue;
-    Expected expected;
+    Expected expected[MaxMessages];
+    unsigned char names[MaxMessages][256];
+    uint64_t items;
     Custom custom[MaxMessages];
     unsigned char payload[MaxMessages][256];
     uint64_t supplied;
@@ -39,6 +40,8 @@ void snapshot(bool found, const Point *position, const uint64_t *past) {
 
 static bool live(const unsigned char *base, uint64_t count) {
     if (base == source) return count == size;
+    for (uint64_t i = 0; i < fixture.items; ++i)
+        if (base == fixture.names[i]) return count == fixture.expected[i].bytes.size;
     for (uint64_t i = 0; i < fixture.supplied; ++i)
         if (base == fixture.payload[i]) return count == fixture.custom[i].bytes.size;
     return false;
@@ -46,24 +49,17 @@ static bool live(const unsigned char *base, uint64_t count) {
 
 #include "Span.h"
 
-_Noreturn void observe_entry(Owner *owner, uint64_t slot, const void *argument) {
-    if (owner != &caller || slot != caller.slot) abort();
-    if (argument != &fixture.issue) abort();
-    fputs("expected\n", stderr);
-    exit(finish(0));
-}
-
 _Noreturn void assertion_failed(void) { exit(finish(86)); }
 
 int main(int argc, char **argv) {
     uint64_t count, prefix;
     Issue *issue = &fixture.issue;
-    bool messages = false;
+    bool messages = false, expected = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--bytes") && !issue->unexpected) issue->unexpected = 1;
         else if (!strcmp(argv[i], "--end") && !issue->unexpected) issue->unexpected = 2;
         else if (!strcmp(argv[i], "--messages") && !messages) messages = true;
-        else if (!strcmp(argv[i], "--expected")) issue->expected = &fixture.expected;
+        else if (!strcmp(argv[i], "--expected") && !expected) expected = true;
         else return 2;
     }
     if (scanf("%" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64,
@@ -84,10 +80,27 @@ int main(int argc, char **argv) {
             else issue->custom = node;
         }
     }
+    if (expected) {
+        if (scanf("%" SCNu64, &fixture.items) != 1 || fixture.items > MaxMessages) return 2;
+        for (uint64_t i = 0; i < fixture.items; ++i) {
+            Expected *node = &fixture.expected[i];
+            uint64_t kind;
+            if (scanf("%" SCNu64 " %" SCNu64, &kind, &node->bytes.size) != 2 ||
+                kind > 2 || node->bytes.size > sizeof fixture.names[i]) return 2;
+            node->kind = (uint8_t)kind;
+            node->bytes.data = fixture.names[i];
+            if (i) fixture.expected[i - 1].next = node;
+            else issue->expected = node;
+        }
+    }
     if (getchar() != '\n' || fread(source, 1, size, stdin) != size) return 2;
     for (uint64_t i = 0; i < fixture.supplied; ++i) {
         uint64_t n = fixture.custom[i].bytes.size;
         if (fread(fixture.payload[i], 1, n, stdin) != n) return 2;
+    }
+    for (uint64_t i = 0; i < fixture.items; ++i) {
+        uint64_t n = fixture.expected[i].bytes.size;
+        if (fread(fixture.names[i], 1, n, stdin) != n) return 2;
     }
     Builder b = {prefix, prefix, caller.slot + sizeof b};
     caller.base = calloc(1, b.data + b.capacity);

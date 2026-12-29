@@ -14,7 +14,7 @@ typedef struct {
     LLVMContextRef context;
     LLVMModuleRef module;
     LLVMBuilderRef builder;
-    LLVMTypeRef byte, word, bit, pointer, bytes, span, product, views, nested, records[2];
+    LLVMTypeRef byte, word, bit, pointer, bytes, span, product, views, nested, records[3];
     Table methods, blocks, values;
     LLVMTypeRef *inputs;
     LLVMValueRef *arguments;
@@ -142,7 +142,8 @@ NativeStatus cod_native_ir_pointer(void *handle) {
 /* Finish the selected readonly record before declaring functions. */
 NativeStatus cod_native_ir_record(void *handle, uint64_t role) {
     NativeModule *m = handle;
-    if (!m->input_count || role >= 2 || m->records[role] || m->methods.count) return invalid;
+    if (!m->input_count || role >= sizeof m->records / sizeof *m->records ||
+        m->records[role] || m->methods.count) return invalid;
     m->records[role] = LLVMStructTypeInContext(m->context, m->inputs, m->input_count, false);
     m->input_count = 0;
     return ok;
@@ -517,17 +518,6 @@ NativeStatus cod_native_ir_storage_failed(void *handle) {
     return departure(handle, "storage_failed");
 }
 
-NativeStatus cod_native_ir_stop(void *handle) {
-    return departure(handle, "stop_at_cut");
-}
-
-NativeStatus cod_native_ir_unreachable(void *handle) {
-    NativeModule *m = handle;
-    if (!open_block(m)) return invalid;
-    LLVMBuildUnreachable(m->builder);
-    return ok;
-}
-
 NativeStatus cod_native_ir_bounds_error(void *handle, uint64_t index, uint64_t count) {
     NativeModule *m = handle;
     LLVMValueRef args[] = {at(&m->values, index), at(&m->values, count)};
@@ -670,7 +660,7 @@ NativeStatus cod_native_ir_load_field(void *handle, uint64_t dst, uint64_t sourc
 NativeStatus cod_native_ir_member(void *handle, uint64_t dst, uint64_t source, uint64_t role, uint64_t field) {
     NativeModule *m = handle;
     LLVMValueRef base = at(&m->values, source);
-    if (!output(m, dst) || !has_type(base, m->pointer) || role >= 2 ||
+    if (!output(m, dst) || !has_type(base, m->pointer) || role >= sizeof m->records / sizeof *m->records ||
         !(LLVMIsAArgument(base) || LLVMIsALoadInst(base))) return invalid;
     LLVMTypeRef layout = m->records[role];
     if (!layout || field >= LLVMCountStructElementTypes(layout)) return invalid;
