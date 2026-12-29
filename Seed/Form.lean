@@ -809,6 +809,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut storedSums := []
   let mut builders := []
   let mut conformances := []
+  let mut handleSymbols := []
   let mut variables := []
   let mut references := []
   let mut procedures := []
@@ -879,6 +880,10 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | .lexical name roles fields =>
         if d.published then publish := name :: publish
         views := (name, roles, fields) :: views
+        continue
+      | .handleSymbol name ty =>
+        if d.published then publish := name :: publish
+        handleSymbols := (name, ty) :: handleSymbols
         continue
       | .bitsSymbol name ty =>
         if d.published then publish := name :: publish
@@ -1424,6 +1429,11 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for (name, parent) in conformances do
     ofExcept (checkConformance bindings name parent)
 
+  for (symbol, ty) in handleSymbols do
+    if (bindings.lookup symbol.text).isSome then throw (symbol.error "duplicate symbol")
+    let some (.handle id _) := types.lookup ty.text | throw (ty.error "expected a native handle type")
+    let slot := SymbolSlot.mk ⟨← fresh next, symbol.text⟩ (.handle id)
+    bindings := (symbol.text, .variable slot) :: bindings
   for (symbol, ty) in variables do
     if (bindings.lookup symbol.text).isSome then throw (symbol.error "duplicate symbol")
     let slot := SymbolSlot.mk ⟨← fresh next, symbol.text⟩ (← ofExcept (bitsSymbol ty (types.lookup ty.text)))
@@ -1470,6 +1480,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
     if fact matches .prefixValue then throw (name.error "seed needs private prefix values")
     if fact matches .handle .. then throw (name.error "seed needs private handles")
+    if let .variable slot := fact then
+      if slot.contract matches .handle .. then throw (name.error "seed needs private handle symbols")
     let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text <|>
       accessible.lookup name.text).getD fact
     let exposed := match exposed with

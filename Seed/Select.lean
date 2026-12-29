@@ -1288,9 +1288,18 @@ private def prepareCall (view : View X) (env : Env)
         owners := roles
         pure (.lexical record.place)
       | .handle identity role => do
-        let .atom name := e | throw ((exprSite e).error "expected a handle")
-        let some (.handle actual id) ← localBinding env name | throw (name.error "expected an owning handle")
-        unless identity == actual do throw (name.error "wrong native handle type")
+        let id ← match e with
+          | .atom name => do
+            let some (.handle actual id) ← localBinding env name | throw (name.error "expected an owning handle")
+            unless identity == actual do throw (name.error "wrong native handle type")
+            pure id
+          | .active none name => do
+            let slot ← symbolSlot view none name
+            let .handle actual := slot.contract | throw (name.error "expected an owning handle symbol")
+            unless identity == actual do throw (name.error "wrong native handle type")
+            requireSymbol name slot.toSymbolRef
+            fresh fun i => .readHandle i slot.link
+          | _ => throw ((exprSite e).error "expected a handle")
         owners ← bindOwner owners role (.handle id) e
         pure (Argument.handle id)
       | .observer _ => throw (callee.error "expected a here argument")
@@ -1752,6 +1761,21 @@ private inductive CommandSite where
   | full
   | callable
   | group (outerCount : Nat)
+
+-- Both forms own the same single disposal slot. The new handle is
+-- available to its binding only after successful preparation.
+private def acquireHandle (view : View X) (site : CommandSite) (name : Token)
+    (identity : Link) (ctor : Token) : Build Nat := do
+  unless (site matches .callable) && !(← get).ownsHandle do
+    throw (name.error "seed supports one owning handle in the callable scope")
+  let .handle actual throwsIO ← ofExcept (resolve view ctor) | throw (ctor.error "expected a handle constructor")
+  unless identity == actual do throw (ctor.error "wrong handle constructor")
+  if throwsIO then
+    unless (← get).propagation matches .caller do
+      throw (ctor.error "seed needs a throws clause for checked handle acquisition")
+  let index ← fresh fun i => .acquire i ctor.text
+  modify fun s => { s with ownsHandle := true }
+  return index
 
 private inductive VoidUse where
   | statement
@@ -2531,17 +2555,15 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
   for cmd in cmds do
     match cmd with
     | .ownHandle n ty ctor =>
-      unless (site matches .callable) && !(← get).ownsHandle do
-        throw (n.error "seed supports one owning handle in the callable scope")
       let .handle id _ ← ofExcept (resolve view ty) | throw (ty.error "expected a handle type")
-      let .handle actual throwsIO ← ofExcept (resolve view ctor) | throw (ctor.error "expected a handle constructor")
-      unless id == actual do throw (ctor.error "wrong handle constructor")
-      if throwsIO then
-        unless (← get).propagation matches .caller do
-          throw (ctor.error "seed needs a throws clause for checked handle acquisition")
-      let index ← fresh fun i => .acquire i ctor.text
-      modify fun s => { s with ownsHandle := true }
+      let index ← acquireHandle view site n id ctor
       env ← bind env n (.handle id index)
+    | .installHandle sym ctor =>
+      let slot ← symbolSlot view none sym
+      let .handle id := slot.contract | throw (sym.error "expected an owning handle symbol")
+      let index ← acquireHandle view site sym id ctor
+      emit (.installHandle slot.link index)
+      modify fun s => { s with supplied := slot.link :: s.supplied }
     | .protectedCall error ty body handler =>
       ofExcept (requireIOException ty (lookup view ty.text))
       unless site matches .callable do throw (ty.error "seed needs a callable-level try")

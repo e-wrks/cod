@@ -456,6 +456,7 @@ structure TypeView where
   contracts : List Link := []
 
 inductive SymbolValue where
+  | handle (identity : Link)
   | reference (kind : LentSlot) (allocates : Bool)
   | scalar (kind : Element)
   | bits (shape : RecordShape) (ctor : Option ProductConstructor)
@@ -933,6 +934,8 @@ inductive ScopeStorage where
 inductive Step where
   | invokeEvidence (formal : Nat) (source : Loan) (offset : Value)
   | acquire (id : Nat) (name : String)
+  | installHandle (symbol : Link) (id : Nat)
+  | readHandle (id : Nat) (symbol : Link)
   | native (name : String) (bytes : Option Bool) (result : NativeResult)
   | protect (id : Nat) (body handler : Array Step)
   | readAction (id : Nat) (base : Loan) (delta : Measure)
