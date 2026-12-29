@@ -16,11 +16,11 @@ using "./TokenReader.cod" {
     reserved, identifier, name, symbol_name,
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
-using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
-using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
-using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, requires_input_list, named_continuation }
+using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, mark_unresolved, defaults, export_name }
+using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
+using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, requires_input_list }
 using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, PrefixSite, fresh_head, transfer_marker, value_binding, temporary_list }
-using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
+using "./grammar/heads/publication" { declaration_head, type_start, starts_statement, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type, scalar_type, quantity }
 using "./grammar/signatures/actions" action_contract
@@ -32,7 +32,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, operand_after_unit, grouped, array_value, prefer_advance }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -4858,58 +4858,25 @@ proc declaration(here committed(ref request:Request in N) -> void,
     r.run.state.published <- r.run.state.published + 1
 }
 
-# A module has the same grammar whether selected directly or as a dependency.
-func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (token.kind != (Word:TokenKind)) {
-        return token.kind == (SymbolName:TokenKind) || spells(source, token, "{") ||
-            spells(source, token, "(") || spells(source, token, "[")
-    }
-    val form <- name_form(source, token)
-    if (owned_rule(form)) return false
-    if (form != (Neither:NameForm) || !declaration_start(source, token)) return true
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (spells(source, token, "ref")) return !symbol_definition(source, token)
-    if (!spells(source, next, "(")) return false
-    if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
-        scan(source, next.past, source.size, next)
-        if (bracket_family(source, next, spells(source, token, "export"))) return false
-        # A symbolic name is enclosed on its own. Leave e.g. proc(-1) a call.
-        if (next.kind == (Symbolic:TokenKind)) {
-            scan(source, next.past, source.size, next)
-            return !spells(source, next, ")")
-        }
-        if (spells(source, token, "export")) return true
-        # A name or application can start a receiver or an argument.
-        # Only (op)[ introduces a symbolic type. Keep (op)(x) a call.
-        if (identifier(source, next)) {
-            val qualifier <- spells(source, next, "const")
-            scan(source, next.past, source.size, next)
-            if (qualifier && (identifier(source, next) || symbolic_head(source, next, false))) return false
-        } else {
-            if (!symbolic_suffix(source, next, false, next)) return true
-        }
-        if (!receiver_arguments(source, next)) return true
-        if (spells(source, next, "in")) return false
-        if (!spells(source, next, ")")) return true
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, ".")) return true
-        return named_continuation(source, next)
-    }
-    return !spells(source, token, "data") || !symbolic_head(source, next, false)
-}
-
 # A nested argument can have a later chain than its containing call.
 # Stay inside this one statement, including a transfer's destination.
-func opening_chain(draft:const Draft in N, first:ByteOffset) -> ptr const Chain in N ∀[const owner N] {
+# Return the leading operand only when the rest could stand alone.
+func before_statement(draft:const Draft in N, item:const Statement in N, source:const SourceBytes in I)
+    -> ptr const Expression in N ∀[const owner N, const owner I] {
     ptr cursor:const Chain in N = draft.latest
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref chain:const Chain in N -> {
-                if (chain.result.first < first) return null in N
-                if (chain.result.first == first) return chain
+                if (chain.result.first < item.first) return null in N
+                if (chain.result.first == item.first) {
+                    if (statement_suffix((past) => {{
+                        const ref close = new_lexeme() where [here -> L]
+                        scan(source, past, source.size, close)
+                        return spells(source, close, ")")
+                    }}, chain, item)) return chain.value
+                    return null in N
+                }
                 cursor = chain.previous
             }
         }
@@ -4930,27 +4897,38 @@ proc after_base(decl:const TypeDeclaration in N, current:const Statement in N, d
     const ref next = new_lexeme() where [here -> L]
     scan(source, decl.past, source.size, next)
     if (next.first != current.first || !spells(source, next, "(")) { return }
-    case opening_chain(draft, current.first) of {
+    case before_statement(draft, current, source) of {
         null -> {}
-        ref chain:const Chain in N -> {
-            val second <- operand_after_unit((past) => {{
-                scan(source, past, source.size, next)
-                return spells(source, next, ")")
-            }}, chain, current)
-            if (!second) { return }
-            case chain.value of {
-                null -> {}
-                ref group:const Expression in N -> {
-                    if (group.kind != (Group:ExpressionKind)) { return }
-                    case group.child of {
-                        null -> { return }
-                        ref name:const Expression in N -> { if (name.kind != (Name:ExpressionKind)) { return } }
-                    }
-                    issue.custom_failure(group.first, "This reader needs a semicolon before or after the parenthesized name to separate the type and statement.")
-                    issue.unexpected_at(source, group.first, byte_distance(group.first, group.past))
-                    run.register_diagnostic(issue)
-                }
+        ref group:const Expression in N -> {
+            if (group.kind != (Group:ExpressionKind)) { return }
+            case group.child of {
+                null -> { return }
+                ref name:const Expression in N -> { if (name.kind != (Name:ExpressionKind)) { return } }
             }
+            issue.custom_failure(group.first, "This reader needs a semicolon before or after the parenthesized name to separate the type and statement.")
+            issue.unexpected_at(source, group.first, byte_distance(group.first, group.past))
+            run.register_diagnostic(issue)
+        }
+    }
+}
+
+# The path has already been visited. Neither possible selection may
+# grant names if a statement can start on both sides of this word.
+proc after_path(request:Request in N, current:const Statement in N, draft:const Draft in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    case request.first of { null -> {}; _ -> { return } }
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, request.path.past + 1:ByteLength, source.size, next)
+    if (next.first != current.first || !identifier(source, next)) { return }
+    case before_statement(draft, current, source) of {
+        null -> {}
+        ref word:const Expression in N -> {
+            if (word.kind != (Name:ExpressionKind)) { return }
+            mark_unresolved(request, make ByteSpan { first <- word.first; past <- word.past })
+            issue.custom_failure(word.first, "This reader needs a semicolon before or after the name to separate the request and statement.")
+            issue.unexpected_at(source, word.first, byte_distance(word.first, word.past))
+            run.register_diagnostic(issue)
         }
     }
 }
@@ -4962,6 +4940,16 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
     draft.indexed_where <- pending.indexed_where
     const ref current = read_statement(ModulePrefix:StatementSite, draft, source, run, issue, token)
     statement_end(draft, current, null in N)
+    case unit.last_selection of {
+        null -> {}
+        ref request:Request in N -> {
+            val adjacent <- case pending.last_statement of {
+                null -> true
+                ref prior:const Statement in N -> (prior.first < request.path.first)
+            }
+            if (adjacent) { after_path(request, current, draft, source, run, issue) }
+        }
+    }
     case pending.last_type of {
         null -> {};
         ref decl:const TypeDeclaration in N -> {

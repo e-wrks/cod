@@ -426,6 +426,13 @@ using "./Lengths.cod" distance
 using "./Lengths.cod" other
 using "./Another.cod"
 END
+cat > "$work/writers/RequestTie.cod" <<'END'
+using "./Measures.cod" unit(k)()
+using "./Measures.cod" cm
+using "./Another.cod" m as other
+func later()->T { val bad <- ; return 1 }
+END
+sed '1s/(k)/(k,)/' "$work/writers/RequestTie.cod" > "$work/writers/RequestCall.cod"
 cat > "$work/writers/Quantities.cod" <<'END'
 export array Rates[UInt32(Neuron)]:Float32(Value)
 export type Mass =: Float32(kg)

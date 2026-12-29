@@ -137,6 +137,10 @@ func append_selection(list:Request in N, selected:Selection in N) -> void ∀[ow
     list.last = selected
 }
 
+func mark_unresolved(request:Request in N, site:ByteSpan) -> void ∀[owner N] {
+    append_selection(request, new_selection(Unresolved:SelectionKind, site, site) where [N -> N])
+}
+
 proc selector(here factory_continues() -> bool, view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel in R)
     -> ref Selection in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     val grouped <- site == (GroupedSelector:SelectorSite)
@@ -210,7 +214,7 @@ proc selection(here factory_continues() -> bool, view r:Reader[I,P,L], published
         return group
     }
     const ref list = new_request(path, extend, published) where [N -> N]
-    if (identity || (!brace && (!omitted(r.source, r.token) || factory_continues()))) {
+    if (identity || (!brace && (!omitted(list, r.source, r.token) || factory_continues()))) {
         val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
         append_selection(list, selector(factory_continues, r, site, level) where [N -> N])
     } else {
