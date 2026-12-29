@@ -1,3 +1,4 @@
 func f() -> T { return g() where [T; }
 proc retry() -> void { g() where [items[i]; audit() }
+func end() -> T { return g() where [T}
 func later() -> T { val x <- ; return 42 }

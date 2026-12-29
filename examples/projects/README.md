@@ -6944,8 +6944,9 @@ The failed read retains the call without a clause, then the provisional
 brackets as a separate expression. The missing `]` belongs to that first
 bracket after `where`. In `retry` the written `]` in
 `g() where [items[i]; audit()` belongs to `items[i]`. The outer gap
-is at 2:43 before the semicolon. The observer visits both expressions,
-`audit()`, and the independent initializer gap at 3:30.
+is at 2:43 before the semicolon. In `end` the bracket and statement
+both end at the closing brace. The observer visits the recovered
+expressions, `audit()`, and the independent initializer gap at 4:30.
 
 The distinction comes from the closing span returned by
 `Reader.through_close`. A closed `where [items[i]];` without a transfer
