@@ -3949,6 +3949,14 @@ and `init is(b) <- value`. A single labelled argument such as
 `init and(x -> key)` still stops at the arrow. A damaged pair without
 a matching close also lacks the evidence used here.
 
+[NotPeer.cod](prepare.sh) renames the first slot to `not`. In
+`init b(2:UInt64, not)`, the second argument is the peer's name.
+The argument reader also keeps that name before a comma or a delivery
+arrow, as in `f(not -> peer)`. In `f(not ready)` the prefix still
+applies to `ready`. A [reference identity comparison](#recognize-a-saved-diagnosis)
+has a separate probe for the second word of `is not`. See CoD v0.11.0
+[Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
+
 In [UnclosedPeer.cod](prepare.sh) the first invocation ends in
 `init a(f(;`. Both lists end at the semicolon with missing `)` at
 13:14. The semicolon ends the statement. Its sibling `init b` survives,

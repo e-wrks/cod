@@ -2181,7 +2181,9 @@ close leaves two gaps at the semicolon. For a destination named
 comma in a closed list unless a callback arrow follows. A single
 grouped operand keeps the infix reading. A lone labelled argument
 without a comma still stops at the arrow.
-A bare argument named `not` in `f(not)` gets a prefix operand finding.
+An argument named `not` can end at a comma, `)` or its label arrow.
+The expression `f((not))` still gets a prefix operand finding inside
+the group. See the [identity comparison boundary](../design/Parsing.md#an-argument-ending-in-is-not).
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
 selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)

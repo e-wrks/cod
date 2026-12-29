@@ -142,6 +142,23 @@ is a checking concern. Failure there cannot retry the parse. Revisit
 with language design before relying on either priority for ungrouped
 source or dropping parentheses in a formatter.
 
+### An argument ending in is not
+
+In [the two-node caller](../examples/projects/README.md#reserve-the-slots-of-a-reference-group),
+a reserved reference can be named `not`. In `f(x is not)`, an author
+could be comparing `x` to that reference or could have deleted the
+right operand from `f(x is not other)`. The first reading supplies a
+complete comparison. The second calls for an operand finding at `)`.
+
+CoD v0.11.0 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+leaves the name available. [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#reference-identity)
+describes both operators. The current reader keeps the two-word
+operator here and reports the missing operand. In `f(x is not.field)`
+and `f(x is not::@member)` the right operand starts at `not`. The
+reader makes no lookup to decide. Revisit the bare comparison with
+language design before depending on that priority for recovery or
+formatting.
+
 ### Read committed inputs once
 
 For the [cap procedure and exit reader at 295014a](https://github.com/e-wrks/cod/blob/295014a4128164441c1c5cb51ab60376cef8dbab/compiler/Parser.cod#L4998-L5007),
