@@ -74,6 +74,8 @@ Reuse a verified seed only when its build inputs, configuration, recipe and tool
 
 Include the [project board](README.md) update in each PR before merge. Describe the result a caller can observe, the current work and the next unmet check. Update affected milestones and keep only unresolved human decisions at the top. Link to the owning issue, PR or maintained documentation. Keep build instructions in the [examples guide](examples/README.md) and temporary worklogs outside the repository.
 
+Label each current work item after its status with the component that changes, such as `lean-seed`, `prod-compiler` or `pcl`. Keep [seed acceptance](design/Bootstrap.md#lean-seed-acceptance-evidence) tied to the verified revision and the callers that ran. Refresh affected counts and the [estimate](design/Bootstrap.md#remaining-lean-seed-work) when coverage or assumptions change.
+
 Check affected callers against independent expectations. Reuse relevant evidence. Add a case only for an observable failure. Formal verification is optional during CoD¹. Keep CoD¹ design counterexamples with the affected rule as candidates for CoD² proof work. Report the revision, what ran, results and remaining gaps. Keep intended behavior separate from delivery.
 
 Use the default pointer width unless representation affects the result. Vary the actual owner's width where it matters. Change `--ptr-bits` only for lexical pointer width.

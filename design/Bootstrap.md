@@ -96,9 +96,103 @@ four results separately.
 | Independent builds | Rebuild the seed twice from the pinned toolchain, compare the results and identify which production clients ran. Building both commands from their trusted sources and dependencies remains the bootstrap criterion. |
 
 The [syntax delivery](https://github.com/e-wrks/cod/pull/625) establishes
-the first row. [Read.progress](../examples/projects/Read.cod) now also
-runs the same source through the [seed's live table](LeanSeed.md#install-progress-for-one-read).
-The compiler grammar still needs its own installation per module read.
+the first row. [Read.progress](../examples/projects/Read.cod) runs the
+same source through the [seed's live table](LeanSeed.md#install-progress-for-one-read).
+The [grammar](Parsing.md#keep-progress-for-one-module) now installs fresh
+flags for each module read. The project client checks the originating
+findings through failed requests. The independent builds and remaining
+command work are recorded below.
+
+## Remaining Lean seed work
+
+**Budget roughly 60–130 changes at the scale of recent seed work.**
+This is a low-confidence estimate for the Lean translator and its
+verification through the first build of both commands. Count the CoD
+that maintainers would naturally write for the compiler **and its
+dependencies**, including features a narrower spelling avoids today.
+Exclude writing the production checker, CoD IR, backend and libraries
+themselves. Include the seed work their CoD sources expose. Independent
+self-hosting is a later milestone.
+
+### Basis of the estimate
+
+For scale, take the eight changes to `Main.lean` or `Seed/` from [#820](https://github.com/e-wrks/cod/pull/820)
+through [#833](https://github.com/e-wrks/cod/pull/833). The billing entry
+needed a readonly CString, overload selection, host arguments, dependency
+initialization, a signed status and host exit. Reporting needed checked
+handle construction and a borrowed session. Each change included checking
+its caller and failure paths. Count shared work once. For example, the
+same `Hashable` declaration blocks both dictionary lookup and formatting.
+
+| CoD the seed must support | Estimated effort relative to those eight changes | What drives the range |
+| --- | ---: | --- |
+| Reader and command control flow | 1–2× | Distinct record overloads, scoped locals, signed capture, the [logger](Diagnostics.md#delivery) and source locations. The high end includes new interactions among callbacks, cleanup and checked exits. |
+| Public UUID and formatted identifiers | 1–2× | [Defining identities](CoDIR.md#start-at-publication) through the library, defaults, derived operations, parsing and formatting. Shared interface work is counted below. |
+| Shared container and text dependencies | 2–4× | Method requirements, generic element modes, indexed access and growth. More work if the compiler needs several distinct ownership and reuse policies. |
+| Paths and file operations | 1–2× | Component construction, typed failures and host calls beyond today's [file input](Native.md#reading-compiler-source-files). |
+| CoD used to check and represent a program | 2–4× | Extend stored alternatives, generic calls, owner relationships and module selection as the [checked graph](CoDIR.md#carry-the-checked-program-to-both-commands) takes shape. |
+| CoD calling native tools and building both entries | 1–2× | [Handle and result contracts](Native.md#what-crossed-the-c-boundary), failed preparation, cleanup, linking and clean rebuilds. The actual lowering interface is still uncertain. |
+
+The six ranges add up to 8–16 times that effort. Multiplying by eight
+gives 64–128 similar changes, or about 60–130 rounded to tens. The lower end assumes substantial reuse of translated
+operations. The upper end allows for additional forms within those
+callers. A new class of operations can exceed this range.
+PR sizes vary too much to infer a deadline or percentage complete.
+Re-estimate when the public library routes run, when the first checked
+operation reaches native lowering, or when a new caller changes a row.
+A newly exposed gap belongs in this estimate even if another spelling
+already works.
+
+## Lean seed acceptance evidence
+
+The [board](../README.md#lean-seed-acceptance) separates repeatable
+builds, exercised callers and the two required outputs. The last count
+advances when a clean build starting with Lean and the trusted sources
+produces the actual command with its dependencies.
+
+* On [19023e96](https://github.com/e-wrks/cod/tree/19023e968599b95ca78856362bbec4e1e6d50c03),
+  `examples/verify.sh 19023e96 milestone` passed with two clean Lean
+  4.37.1 builds. The [script](../examples/positions/check.sh) compared
+  generated C for 41 checked-in example entries and the assembled
+  `require_operand` entry. It ran those callers and separately checked
+  [argument order](../examples/predicates/order/__main__.cod), covering
+  all 42 checked-in entries. Only 41 entries belong to both sets.
+* The [frontend checks](../examples/README.md#verify-a-committed-frontend-change)
+  passed on 19023e96 and on [#838](https://github.com/e-wrks/cod/pull/838).
+  The latter used the matching pair from [#833](https://github.com/e-wrks/cod/pull/833).
+  The seven groups include one visitor that reads 160 project roots.
+  Those roots are inputs to the production reader.
+* On 19023e96 and the code in 4fbcf3a9 from #838, translating each checked-in `examples/**/__main__.cod`
+  succeeded. Trace successful source opens by `cod-lean` during translation
+  alone and take the union of relative `.cod` paths across entries.
+  The union covered 54 of 54 compiler files and 37 of 67 bundled files,
+  including all 25 [pcl files](../bundled/pcl/Inventory.md#from-source-to-native-calls).
+  The launch entry alone reached 53 compiler files and 33 bundled files.
+  Count no runtime fixture reads here. Unused bodies may remain untranslated,
+  and the final command dependency set is still growing.
+
+## Open caller checks
+
+At [#838](https://github.com/e-wrks/cod/pull/838), the verified seed
+(SHA-256 prefix `f57f599c`) stopped before emitting C on all seven cases below. These
+targeted checks identify specific gaps. Clear each one by running the
+intended operation with its original types and checking the result.
+Passing the first failing token alone leaves the caller open.
+
+| Caller | Observed boundary | Result needed |
+| --- | --- | --- |
+| [Command status](Diagnostics.md#delivery) | A direct assignment of 74 to an `Int32` local originally holding 55 works. Writing the same local inside `during() { status <- command_status() }` fails at the capture. The UInt64 control runs. | The caller sees 74 on return. A failed right operand leaves the previous status intact. |
+| [Grouping visitor](../examples/worlds/Score.cod) | Delegate `result(Document)` to a second `result(Revision)` with a readonly input. The seed reports overlapping inputs. With a distinct helper name the visitor prints 14 and 10. | Both overloads select by their actual inputs and preserve 14 and 10. |
+| [Compiler IDs](../compiler/Identities.cod) | Replace `using "cod/lang" UUID` with `using "uuid" UUID`. The library default group fails at 2:11. | Keep the two words and all five nominal roles through the public route. |
+| [Text](../bundled/string/__modu__.cod) | `using "string" str` reaches the unsupported `Hashable` requirement at 12:19 in the interfaces module. | Format a request ID and recover it through [the public operations](../examples/projects/types/RequestId.cod). |
+| [Dictionary](../bundled/containers/dict/__modu__.cod) | `using "containers/dict" dict` reaches the same requirement. | Find a declaration by name after growth and distinguish a missing key. |
+| [Vector](../bundled/containers/vector/__modu__.cod) | `using "containers/vector" vector` stops at the element modes in `Backing.cod` at 1:26. | Replacing an operator row changes only that row, including across growth. |
+| [Paths](../bundled/os/path/__modu__.cod) | `using "os/path" FullPath` stops at `init val var` in `PathComponents.cod` at 19:16. | Resolve a component against the selected root and preserve the reason and byte offset on invalid input. |
+
+For the last four rows use the selection alone in a fresh entry to
+isolate the first refusal. The examples model likely dependencies.
+The set of concrete collections and host operations the finished compiler
+will use remains open.
 
 ## What the seed needs
 
