@@ -648,8 +648,6 @@ func call_closed(value:const Expression in N, text:const String in T, last:ByteO
     return false
 }
 
-# Print each binary node in parentheses, each explicit group in brackets,
-# and each call with its callee first. Read the leaves from their byte spans.
 func exception_placement(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     case value.made of {
@@ -679,6 +677,8 @@ func exception_placement(out:StringBuilder in D, text:const String in T, value:c
     }
 }
 
+# Print each binary node in parentheses, each explicit group in brackets,
+# and each call with its callee first. Read the leaves from their byte spans.
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     # Only the argument's arrow and label carry a default request.

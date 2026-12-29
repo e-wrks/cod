@@ -42,6 +42,7 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
     if (spells(source, token, "val")) { kind <- ValueBinding:StatementKind }
     if (spells(source, token, "ptr")) { kind <- PointerBinding:StatementKind }
     if (spells(source, token, "ref")) { kind <- ReferenceBinding:StatementKind }
+    if (spells(source, token, "exception")) { kind <- OwnedException:StatementKind }
     if (spells(source, token, "region")) { kind <- RegionBinding:StatementKind }
     if (!fixed && !raw && kind == (ValueTransfer:StatementKind)) return kind
     const ref next = new_lexeme() where [here -> L]
@@ -58,7 +59,8 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
     # Only const ref and const val statements commit before the name.
     # A const ptr needs the colon even in statement position.
     # A region schema opens with a brace. A borrow needs : or =.
-    val need_marker <- kind == (RegionBinding:StatementKind) || site == (BesideSelector:HeadSite) || kind == (FixedPointer:StatementKind)
+    val need_marker <- kind == (RegionBinding:StatementKind) || kind == (OwnedException:StatementKind) ||
+        site == (BesideSelector:HeadSite) || kind == (FixedPointer:StatementKind)
     if (!need_marker && fixed) return kind
     if (!identifier(source, next)) return ValueTransfer:StatementKind
     if (!need_marker) return kind
@@ -247,6 +249,9 @@ func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (form == (Dotted:NameForm) || form == (SymbolUse:NameForm) || form == (CallHead:NameForm)) return ValueTransfer:StatementKind
     if (form == (LocalFunction:NameForm)) return FunctionBinding:StatementKind
     if (form == (LocalAction:NameForm) || action_head(source, token) != (NoAction:ActionHead)) return ActionBinding:StatementKind
+    # Only at a statement start. After a path, own can complete the
+    # selector before the short declaration exception e:T <- value.
+    if (named_head(source, token, "own", "exception")) return OwnedException:StatementKind
     if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
     if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
     if (throw_head(InStatement:HeadSite, source, token)) {

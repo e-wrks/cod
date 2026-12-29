@@ -690,10 +690,10 @@ source_routines("Audit.cod", 2, 0, 1,
 source_routines("Take.cod", 1, 0, 1, "take_tip exception x:Exception -> exception : Exception\n{\nreturn x\n}\n")
 source_routines("Diagnostic.cod", 1, 0, 1,
     "diagnostic id:u64 budget:u64 -> exception : SaveException\n{\nreturn make exception SaveException in region (budget -> capacity){job_id<-id}\n}\n")
-source_routines("Translate.cod", 2, 0, 2,
-    "translate exception original:WriteException -> exception : SaveException\n{\nreturn make exception SaveException from original{job_id<-original.job_id}\n}\nreport audit:Audit -> Status\n{\nreturn record(make exception SaveException(f()) from g(),audit)\n}\n")
-source_routines("Failure.cod", 1, 0, 1,
-    "diagnostic id:u64 -> exception : SaveError\n{\nreturn make exception SaveError{job_id<-id}\n}\n")
+source_routines("Translate.cod", 3, 0, 3,
+    "translate exception original:WriteException -> exception : SaveException\n{\nreturn make exception SaveException from original{job_id<-original.job_id}\n}\nreport audit:Audit -> Status\n{\nreturn record(make exception SaveException(f()) from g(),audit)\n}\ntranslate_for_job exception original:WriteException -> exception : SaveException\n{\nref detail:const WriteException in original original\nexception wrapped:SaveException <- make exception SaveException from original{job_id<-original.job_id}\ncall report(detail.job_id)\nreturn wrapped\n}\n")
+source_routines("Failure.cod", 3, 0, 3,
+    "diagnostic id:u64 -> exception : SaveError\n{\nreturn make exception SaveError{job_id<-id}\n}\nproc inspect ref x:const SaveError in O const owner O\n{\ncall report(x.job_id)\n}\nproc submit id:u64\n{\nexception d:SaveError <- diagnostic(id)\ncall inspect(d)\nthrow d\n}\n")
 control_source("Wrapper.cod", 335:ByteOffset,
     "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-332 wrap310-330 from318-322 cause323-329\n")
 control_source("Domain.cod", 355:ByteOffset,

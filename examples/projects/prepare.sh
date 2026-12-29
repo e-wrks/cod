@@ -478,12 +478,29 @@ func translate(exception original:WriteException) -> exception :SaveException {
 func report(audit:Audit) -> Status {
     return record(make exception SaveException(f()) from g(), audit)
 }
+
+func translate_for_job(exception original:WriteException) -> exception :SaveException {
+    ref detail:const WriteException in original = original;
+    exception wrapped:SaveException <- make exception SaveException from original {
+        job_id <- original.job_id;
+    };
+    report(detail.job_id);
+    return wrapped;
+}
 END
 cat > "$work/types/Failure.cod" <<'END'
 data SaveError <: Error { job_id:u64 }
 
 func diagnostic(id:u64) -> exception :SaveError {
     return make exception SaveError { job_id <- id; };
+}
+
+proc inspect(ref x:const SaveError in O) ∀[const owner O] { report(x.job_id); }
+
+proc submit(id:u64) {
+    exception d:SaveError <- diagnostic(id);
+    inspect(d);
+    throw d;
 }
 END
 cat > "$work/types/Wrapper.cod" <<'END'
