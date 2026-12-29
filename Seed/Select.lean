@@ -2754,6 +2754,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .receiveRef fixed n e =>
       let ref ← match e with
         | .atom source => loan env source
+        | .field .. => container view env e
         | .text .. => directLoan view env e .text
         | .index parent _ =>
           unless launchVector view env parent do throw ((exprSite e).error "expected a call returning a reference")
