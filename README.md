@@ -9,15 +9,15 @@
 ### Dev
 
 - **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. Rebuilding against the edited pcl required extending Lean. A translator built with [earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) could process the edited target.
-- **In progress** `lean-seed` — Keep the written receiver start separate from the [method name](design/LeanSeed.md#supply-the-requested-logging-site).
-- **Delivered** `lean-seed` — The [delivery observer](workloads/delivery/README.md#two-owners-of-the-same-findings) distinguishes the caller, the intrinsic in the declaration and an explicitly supplied site.
+- **In progress** `lean-seed` — Carry the checked [delivery failure](design/Diagnostics.md#delivery) through a Boolean callback with a declared exception.
+- **Delivered** `lean-seed` — A [location default](design/LeanSeed.md#supply-the-requested-logging-site) can select the written receiver or the declaring intrinsic. An explicit value preserves its site.
 - **Delivered** `prod-compiler` — Read the [source location helper](workloads/projects/types/ReportSite.cod) with both builtin names selected in its own file. Callers can request the default through a rename.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery of the third leaves the same read available for replay.
 
 ### Proof
 
-- **In progress** `cod-ir` — Represent the [nominal Iterable contract](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#direct-iteration-over-an-iterable) for Jo and Lin.
-- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) records [ownership across handoffs](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-still-owns-a) and [separate traversals of one saved slice](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-slice-several-uses).
+- **In progress** `cod-ir` — Represent zip with unequal input lengths.
+- **Delivered** `cod-ir` — [Direct array iteration](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-cursor-for-two-names) retains the selected Iterable contract, one cursor per opening and repeated literal slots.
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
@@ -31,9 +31,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9c8ae93d](https://github.com/e-wrks/cod/tree/9c8ae93d9903fc815a6a7a18a2d2a9b1c311645e) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [9c8ae93d](https://github.com/e-wrks/cod/tree/9c8ae93d9903fc815a6a7a18a2d2a9b1c311645e) | **7/7** groups passed, including **179/179** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9c8ae93d](https://github.com/e-wrks/cod/tree/9c8ae93d9903fc815a6a7a18a2d2a9b1c311645e) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [6c082eac](https://github.com/e-wrks/cod/tree/6c082eac55234bdf943ec87f2032dd8b24924015) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [6c082eac](https://github.com/e-wrks/cod/tree/6c082eac55234bdf943ec87f2032dd8b24924015) | **7/7** groups passed, including **179/179** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [6c082eac](https://github.com/e-wrks/cod/tree/6c082eac55234bdf943ec87f2032dd8b24924015) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler

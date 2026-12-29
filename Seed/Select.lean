@@ -1148,7 +1148,7 @@ private def closedCall (clause : Option CallClause) : Build Unit := do
 private def fieldCall? (env : Env) (receiver : Expr) (name : Token) (args : List Actual)
     (read : Expr → ValueType → Build Value) (clause : Option CallClause := none) :
     Build (Option Value) := do
-  let .atom t := receiver | return none
+  let .atom t := operandOf receiver | return none
   let layout ← match ← localBinding env t with
     | some (.loan base) => pure base.layout
     | some (.required layout _) => pure layout
@@ -1267,6 +1267,13 @@ private def wordReceiver (env : Env) (e : Expr) (lend : Expr → LentSlot → Bu
       let id ← fresh fun i => .localVal i v
       return ← lendSlot (automaticSlot id home)
   lend e (.word none false)
+
+-- Use only the written receiver, even if preparing another input has
+-- since changed the target of a field.
+private def receiverStart : Expr → Token
+  | .field parent _ => receiverStart parent
+  | .active (some qualifier) _ => qualifier
+  | e => exprSite e
 
 private def locationLoan (uuid : RecordShape) (name : Token) : Build Loan := do
   let some file := name.site.loose | throw (name.error "seed needs a loose source for source_location")
@@ -1408,7 +1415,13 @@ private def prepareCall (view : View X) (env : Env)
   if let some source := requested then
     -- Only this intrinsic has an immutable answer with no callee-entry
     -- computation. General definition defaults belong in the callee.
-    let site ← locationLoan source.uuid (source.definition.getD callee)
+    let start ← match source.site with
+      | .definition intrinsic => pure intrinsic
+      | .callee => pure callee
+      | .receiver => do
+        let .expression base :: _ := args | throw (callee.error "expected a receiver")
+        pure (receiverStart base)
+    let site ← locationLoan source.uuid start
     inputs := (fun _ _ => pure (.loan site)) :: inputs
   -- Merge with all ordinary evidence before checking the supplied
   -- bodies. Naming an owner does not supply an allocation grant.
@@ -1497,6 +1510,7 @@ private def selectMember (view : View X) (env : Env) (name : Token) (methods : M
 private def method (view : View X) (env : Env) (base : Expr) (name : Token)
     (args : List Actual) : Build Signature := do
   let receiver := exprSite base
+  let base := operandOf base
   if let .atom t := base then
     if let some (.lexical record) ← localBinding env t then
       let some row := view.record record.identity | throw (t.error "unknown view receiver")
