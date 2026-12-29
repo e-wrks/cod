@@ -1768,7 +1768,7 @@ unrelated same-spelled routine. Resolving the name again in the client
 would change the answer.
 
 The seed admits this default on one trailing static input of a single
-free procedure. Prepare the preceding arguments once in order. For
+free procedure or record procedure method. Prepare the preceding arguments once in order. For
 omission or a matching `-> site`, `{{ return source_location() }}` selects
 the first token of the written call. A wrapper calling the helper
 without a location therefore reports
@@ -1790,6 +1790,20 @@ object identity. Supplying the selected constant when requested needs
 no extra parameter or branch in the generated C. This shortcut cannot
 evaluate a computed default.
 
-Methods and competing heads still require separate work. The single-head
+For a record method, carry the selection of the receiver separately
+from the token used to look up the method. The actual receiver is
+already the first prepared argument. Use its syntax for the position
+without evaluating it a second time. For example, a private delivery
+observer can take a message and a trailing default.
+
+| Request | First token selected by the caller-context intrinsic |
+| --- | --- |
+| `state.submit(message)` | `state` |
+| `batch.state.submit(message, -> site)` | `batch` |
+| `(state).submit(message)` | the opening parenthesis |
+| `(state.submit(message)):void` | `state` |
+
+An unknown member or wrong arity still points to the method name.
+An unknown requested label points to that label. The single-head
 restriction says nothing about language
 [overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution).
