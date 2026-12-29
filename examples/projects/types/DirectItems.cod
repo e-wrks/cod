@@ -44,3 +44,13 @@ proc update(flag:bool) -> void {
     val next <- case flag of { slots[choose(mid <- input)] = ; ; _ -> 0 }
     val later <- ;
 }
+proc pending(flag:bool) -> void {
+    val available <- 10:UInt64
+    ref current = available
+    ref var if -> current
+    ref assert = current
+    case flag of { if; true -> accept(); _ -> skip() }
+    val score <- case flag of { true -> 1; false -> 0; assert }
+    val next <- case flag of { 42 }
+    val later <- ;
+}

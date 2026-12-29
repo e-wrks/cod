@@ -2039,6 +2039,14 @@ destination such as `return <- 6`. An indexed destination such as
 statement reader. An opening bracket can start an array result
 after `return`.
 
+A lone name or unsigned integer at a semicolon or closing brace
+can be a direct expression. A complete bare statement keeps its
+ordinary role. `throw;` in that position is distinct from the
+throwing fallback in an arm. A written receiver, guard or wildcard
+still supplies arm evidence. Missing arrows on such heads can stop
+the read. Signed and annotated integer expressions and general
+infix starts remain separate.
+
 A local `val` or `ref` binding with its initializer marker takes the
 same path. A short receiving arm can share everything up to that
 marker. The probe admits simple value targets and ordinary named
