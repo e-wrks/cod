@@ -2162,7 +2162,10 @@ func reference_group(out:StringBuilder in D, text:const String in S, item:const 
                         out.append(" ")
                         append_written(out, text, slot.name.first, slot.name.past)
                         append_written(out, text, slot.colon.first, slot.colon.past)
-                        target(out, text, slot.target)
+                        if (slot.target.type_name.first == slot.target.type_name.past) {
+                            assert slot.target.type_name.first == slot.comma.first
+                            out.append("?")
+                        } else { target(out, text, slot.target) }
                         append_written(out, text, slot.comma.first, slot.comma.past)
                         past <- slot.comma.past
                         cursor = slot.next

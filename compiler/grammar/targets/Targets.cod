@@ -9,13 +9,13 @@ using "./../../Families.cod" { NameSite, family_name }
 using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
-using "./../heads" { NameRun, target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
+using "./../heads" { NameRun, target_follows, reference_target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
 using "./../reader" { Reader, saved }
 using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
 
 enum TypeSite:UInt8 {
     PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
-    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, DirectResult, HolderAnnotation, CatchTarget, AliasTarget,
+    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, HolderAnnotation, CatchTarget, AliasTarget,
 }
 
 # A default and a delayed contract both distinguish a bare spelling
@@ -49,7 +49,8 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
     if (site == (CatchTarget:TypeSite) && r.at(")")) return r.missing("catch type")
     if (site == (AliasTarget:TypeSite) && r.at("->")) return r.missing("alias target type")
     if (site == (HolderAnnotation:TypeSite) && r.at("<-")) return r.missing("binding type")
-    if (site == (LocalAnnotation:TypeSite) && r.at("=")) return r.missing("binding type")
+    if (site == (ReferenceAnnotation:TypeSite) && r.at(",")) return r.missing("binding type")
+    if ((site == (LocalAnnotation:TypeSite) || site == (ReferenceAnnotation:TypeSite)) && r.at("=")) return r.missing("binding type")
     return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
 }
 
@@ -67,8 +68,11 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     val view_contract <- site == (ViewAnnotation:TypeSite)
     if (!view_contract && !alias && r.at("const")) {
         val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
-        val qualified <- if (borrowed) { borrow_target_follows(member, r.source, r.token) }
-            else { target_follows(form, r.source, r.token) }
+        val qualified <- case site of {
+            ReferenceAnnotation -> reference_target_follows(r.source, r.token);
+            _ -> if (borrowed) { borrow_target_follows(member, r.source, r.token) }
+                else { target_follows(form, r.source, r.token) }
+        }
         if (qualified) { qualifier = saved(r.take()) where [N -> N] }
     }
     val maybe_func <- r.at("func")
@@ -82,7 +86,8 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !r.at("[")) return current
     val plain <- alias || explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
-        site == (ArmType:TypeSite) || handler || site == (LocalAnnotation:TypeSite) || site == (HolderAnnotation:TypeSite)
+        site == (ArmType:TypeSite) || handler || site == (LocalAnnotation:TypeSite) ||
+        site == (ReferenceAnnotation:TypeSite) || site == (HolderAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
     val function <- maybe_func && r.at("(")
     if (function) {
@@ -124,7 +129,8 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # A written receiver on a function-valued symbol still needs
     # its own site when the owner is missing.
     val receiver <- function && site == (SymbolType:TypeSite)
-    val gap <- arm_boundary(r, site) || ((borrowed || receiver) && borrow_owner_boundary(member, r.source, r.token))
+    val gap <- arm_boundary(r, site) || (site == (ReferenceAnnotation:TypeSite) && r.at(",")) ||
+        ((borrowed || receiver) && borrow_owner_boundary(member, r.source, r.token))
     val role <- if (current.symbolic_owner) { r.symbol_name() }
         else {
             if (gap || (formal && formal_delimiter(r.source, r.token))) { r.missing("identifier") }

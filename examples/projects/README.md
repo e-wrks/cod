@@ -3864,6 +3864,16 @@ comma site and a finding. The example stops before the initializing
 calls. The reader still needs `init a(...)` and `not init ref`.
 Both reservations together establish no evidence of readiness.
 
+[Preparation](prepare.sh) also removes the first target and the
+second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps
+the two comma sites at 2:11 and 2:23, both reservations and the
+independent initializer at 6:18. In a local reference annotation
+`throws`, `throwing` and `from` can name the target after `const`
+even when the owner is missing. Compare `ref a:const in , {`,
+where `in` names the type. In `ref a:const in in , {` the reader
+still takes the last `in` as the owner and diagnoses the forbidden
+type name `const`. These are observations of the written forms.
+
 ### Read a path component and its rejection
 
 [PathClient.cod](types/PathClient.cod) selects the public functions, types

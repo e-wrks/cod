@@ -5,7 +5,7 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind }
-using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, transfer_marker, place_mode, named_head, target_follows, followed_by_name, following_symbol, behavior_head }
+using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, transfer_marker, place_mode, named_head, target_follows, reference_target_follows, followed_by_name, following_symbol, behavior_head }
 using "./../callables" method_arrow
 using "cod/operators" (==)
 
@@ -42,19 +42,23 @@ func binding_follows(kind:StatementKind, source:const SourceBytes in I, next:Lex
     val bits <- value_binding(kind)
     if (spells(source, next, ":")) {
         scan(source, next.past, source.size, next)
-        if (!bits && spells(source, next, "const") && target_follows(FlatTypes:NameRun, source, next)) {
-            scan(source, next.past, source.size, next)
+        if (!bits && spells(source, next, "const")) {
+            val qualified <- if (kind == (ReferenceBinding:StatementKind)) { reference_target_follows(source, next) }
+                else { target_follows(FlatTypes:NameRun, source, next) }
+            if (qualified) { scan(source, next.past, source.size, next) }
         }
         if (identifier(source, next)) {
             scan(source, next.past, source.size, next)
             if (!bits && !past_target_arguments(FlatTypes:NameRun, source, next)) return false
             if (!bits && spells(source, next, "in")) {
                 scan(source, next.past, source.size, next)
-                if (!identifier(source, next)) return false
+                if (!identifier(source, next)) {
+                    return kind == (ReferenceBinding:StatementKind) && spells(source, next, ",")
+                }
                 scan(source, next.past, source.size, next)
             }
-            if (kind == (ReferenceBinding:StatementKind) && spells(source, next, ",")) return true
         }
+        if (kind == (ReferenceBinding:StatementKind) && spells(source, next, ",")) return true
     }
     if (bits) return spells(source, next, "<-")
     return spells(source, next, "=")
