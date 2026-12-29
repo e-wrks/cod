@@ -52,6 +52,28 @@ Track each gap from its caller to a verified revision in the
    [clean builds](Bootstrap.md#lean-seed-acceptance-evidence) on the
    integrated changes. Count grammar evidence and seed execution separately.
 
+### Recovery before self-hosting
+
+Prioritize valid released forms and building the compiler. Until
+[independent self-hosting](Bootstrap.md#what-each-build-establishes)
+succeeds, use pcl's existing commitment and recovery operations at a
+boundary the enclosing grammar already knows. Keep the smallest
+located gap that identifies the missing part. Continue through the
+input by default, report later independent errors and fail the read.
+
+For example, in [an opened parameter list](../compiler/Inventory.md#an-open-list-before-the-result),
+the parameter consumes its own callable arrows. The routine can then
+use its result arrow to locate a missing `)` without consuming the arrow.
+A missing callback exception type can occupy the same byte position.
+Retain both roles, the outer result and the bad initializer that follows.
+A valid [open slice](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
+instead omits a bound by design. It needs ordinary syntax coverage.
+
+Revisit ambiguous repairs, speculative searches for a better edit,
+cascade refinement and editor explanations after successful self-hosting.
+This timing leaves the [pcl contract](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md)
+and existing diagnostic guarantees intact.
+
 ## Use the compiler to improve pcl
 
 Start with [three proposed rules](GrammarRules.md) and derive the

@@ -8,11 +8,11 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **First priority** `prod-compiler` — [Complete the production CoD lexer and parser](design/Parsing.md#complete-the-production-parser) using [bundled pcl](bundled/pcl/Inventory.md). Cover the released language and library forms, recover through the whole input and retain located syntax across project reads.
+- **First priority** `prod-compiler` — [Complete the production CoD lexer and parser](design/Parsing.md#complete-the-production-parser) using [bundled pcl](bundled/pcl/Inventory.md). Cover valid language and library forms and retain their syntax across project reads. [Keep recovery simple before self-hosting](design/Parsing.md#recovery-before-self-hosting), with whole-input coverage and located errors.
 - **In progress** `prod-compiler` — [Open and stepped slices](compiler/Inventory.md#what-still-fails-on-that-reader) need distinct bounds, a located step and the following selector.
 - **Delivered** `prod-compiler` — A [missing parameter close](workloads/projects/README.md#resume-an-open-list-at-the-result-arrow) leaves the outer result, later initializer error and following routine available.
 - **Delivered** `prod-compiler` — The [checked callback](workloads/projects/README.md#whose-throws-clause-is-it) keeps its own `throws` site. A missing type leaves the enclosing clause and later errors visible.
-- **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader). A labelled call can read cleanly and still block a rebuild when used inside pcl.
+- **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader). Support a [local parse run](compiler/Inventory.md#keep-the-outline-run-in-its-full-scope) through cleanup. For larger gaps, [study both earlier compilers](design/LeanSeed.md#study-the-earlier-compilers) and reimplement suitable algorithms in idiomatic Lean.
 - **Deferred** `core-pilot` — Preserve the [completed comparisons](#cod-ir-core-pilot). Further booter work follows the parser. Direct bootstrap stays in place.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before another binding or a return.
 - **Delivered** `lean-seed` — Two [emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
