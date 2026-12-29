@@ -2065,8 +2065,8 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let b ← identityTarget view env right
       unless a.owner.shares b.owner do throw (site.error "reference identity needs a proven shared owner")
       -- A record and its first embedded field can start at the same offset.
-      unless a.target == b.target do throw (site.error "seed compares only records of the same type")
-      let id ← fresh fun i => .sameRecord i a.operand b.operand
+      unless a.layout.sameType b.layout do throw (site.error "seed compares only targets of the same type")
+      let id ← fresh fun i => .sameTarget i a.operand b.operand
       pure ⟨.boolean, .temporary id⟩
     | .logical _ conjunction left right => do
       let a ← value view env left (some .boolean)
@@ -2382,19 +2382,28 @@ private partial def presence (view : View X) (env : Env) (subject : Expr) (bindi
   let scope ← bind env p.name (.loan ⟨layout, target.owner, p.writable, target.operand⟩)
   return (⟨.boolean, .temporary id⟩, scope)
 
--- Retain each selection before preparing the next. Required references to
--- one nonempty concrete record type cannot nest inline within themselves.
-private partial def identityTarget (view : View X) (env : Env) (e : Expr) : Build StoredRef := do
+-- Keep the layout of the selected loan. Converting it to a stored edge
+-- loses the named array shape, which a record lookup cannot recover.
+private partial def identityTarget (view : View X) (env : Env) (e : Expr) : Build Loan := do
+  let e := operandOf e
   let site := exprSite e
-  let some src ← storedSource view env (operandOf e)
-    | throw (site.error "seed needs a required record reference")
-  if src.nullable || !src.target.arguments.isEmpty then
-    throw (site.error "seed needs a required plain record reference")
-  let .record shape ← nodeType view site src.target.head
-    | throw (site.error "seed needs a concrete record reference")
-  unless shape.target == src.target && shape.size.narrow > 0 && shape.size.wide > 0 do
-    throw (site.error "seed needs a nonempty concrete record")
-  return src
+  let src ← match e with
+    | .placedRecord ty owner fields => makeRecord view env ty [] (some owner) fields
+    | .call .. | .invocation .. => do
+      if let some ref ← boundLoan? view env e then pure ref
+      else
+        let (sig, res) ← invokeResult view env e
+        returned site sig res
+    | _ => container view env e
+  -- Distinct arrays reserve separate headers even at length zero.
+  -- A nonempty record cannot nest inline within its own type.
+  match src.layout with
+  | .array .. => return src
+  | .record shape =>
+    unless shape.target.arguments.isEmpty && shape.size.narrow > 0 && shape.size.wide > 0 do
+      throw (site.error "seed needs a nonempty plain record")
+    return src
+  | _ => throw (site.error "seed needs a required record or named array reference")
 
 private partial def linkSource (view : View X) (env : Env) (e : Expr) (target : Target) (owner : Owner)
     (nullable writable : Bool) : Build (Option StoredRef) := do

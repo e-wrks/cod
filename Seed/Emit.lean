@@ -441,12 +441,15 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .lendView i record shape j writable =>
         let base := viewAddress record
         let offset := s!"offsetof(view{shape.index}, f{j})"
+        -- Keep the same automatic base through every synchronous loan.
+        -- A temporary write controller supplies access only.
+        let selected := s!"(const unsigned char *){base}, {offset}"
         if writable then
           -- Automatic storage. Never reserve, attach or release it.
           s!"Frame slot{i} = \{.data = (unsigned char *){base}};\n" ++
-          s!"Ref v{i} = \{&slot{i}, NULL, {offset}};\n"
+          s!"Ref v{i} = \{&slot{i}, {selected}};\n"
         else
-          s!"Ref v{i} = \{NULL, (const unsigned char *){base}, {offset}};\n"
+          s!"Ref v{i} = \{NULL, {selected}};\n"
       | .writeView place j v => s!"{operand (.viewField place j)} = {scalar v};\n"
       | .returnView fields =>
         let slots := fields.zipIdx.map fun (field, j) => s!"out->f{j} = {operand field};\n"
@@ -556,8 +559,8 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .writeEdge base delta source =>
         let offset := source.map (fun r => s!"{operand r.operand}.offset") |>.getD "0"
         s!"write_edge({operand base.operand}, {fieldOffset base delta}, {offset});\n"
-      | .sameRecord i left right =>
-        s!"bool v{i} = {operand left}.offset == {operand right}.offset;\n"
+      | .sameTarget i left right =>
+        s!"bool v{i} = same_target({operand left}, {operand right});\n"
       | .present i r => s!"bool v{i} = {operand r.operand}.offset != 0;\n"
       | .load i p =>
         let read := s!"read{p.kind.width * 8}({operand p.base.operand}, {displacement p.base p.offset})"

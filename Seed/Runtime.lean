@@ -23,9 +23,16 @@ typedef struct Frame {
 
 typedef struct {
     Frame *frame;
+    /* Stable base of immutable or borrowed automatic storage.
+       Managed targets keep this null across backing movement. */
     const unsigned char *image;
     uint64_t offset;
 } Ref;
+
+/* One proven owner can contain several immutable images. */
+static inline bool same_target(Ref left, Ref right) {
+    return left.image == right.image && left.offset == right.offset;
+}
 
 /* Detach each controller while its declaring C block is still live. */
 static inline void attach(Frame *frame, Frame *region) {

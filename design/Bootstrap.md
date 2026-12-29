@@ -626,6 +626,16 @@ including 218/218 direct project reads. Independent acceptance matched
 bundled files, including 25/25 pcl. The [reader survey](../compiler/Inventory.md#keep-the-outline-run-in-its-full-scope)
 also uses every bundled file as a project entry.
 
+At [dd758f6b](https://github.com/e-wrks/cod/tree/dd758f6b977575d243fa411050eecffd686d02c1)
+the [outline caller](LeanSeed.md#compare-the-arrays-kept-by-an-outline)
+checked array identity. Review exposed a [static image collision](LeanSeed.md#distinguish-two-images-and-recognize-one-borrowed-slot)
+on the earlier `c2367140` despite its passing scripts. After the
+correction two clean Lean 4.37.1 builds matched at `2248594a`. The
+seven frontend groups passed with 218 direct project reads. All 54
+translation pairs matched, 47 direct entries ran and the seven LLVM
+19.1.7 comparisons passed separately. Translation opened 62/62 compiler,
+38/68 bundled and 25/25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
