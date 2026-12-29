@@ -2833,6 +2833,20 @@ proc checked_delivery() -> void {
         "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws ? -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws ? -> void throws IOException\n{\ncall with_stderr(send)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc return_numbers() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("ReturnNumber.cod:1:32: error\n  func direct()->UInt64 { return 10u64; }\n  Numeric type suffixes are retired. Write 10:UInt64.\n")
+    messages.append("ReturnNumber.cod:2:42: error\n  func local()->Float32 { return {{ return 1.5f32; }} }\n  Numeric type suffixes are retired. Write 1.5:Float32.\n")
+    messages.append("ReturnNumber.cod:5:65: error\n  func braced(flag:bool, u64:UInt64)->UInt64 { if (flag) { return 10u64; } u64 }\n  Numeric type suffixes are retired. Write 10:UInt64.\n")
+    messages.append("ReturnNumber.cod:7:30: error\n  func later()->T { val bad <- ; return x }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "ReturnNumber.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 7, 0, 7,
+        "direct -> UInt64\n{\nreturn 10<retired u64>\n}\nlocal -> Float32\n{\nreturn immediate full {{ return 1.5f32; }}\n}\nguarded flag:bool u64:UInt64 -> UInt64\n{\nif flag\nsingle return 10\ntail u64;\n}\nsplit flag:bool u64:UInt64 -> UInt64\n{\nif flag\nsingle return 10\ntail u64\n}\nbraced flag:bool u64:UInt64 -> UInt64\n{\nif flag\n{\nreturn 10<retired u64>\n}\ntail u64\n}\ncall -> UInt64\n{\nreturn 10\ncall u64()\n}\nlater -> T\n{\nval bad ?\nreturn x\n}\n")
+}
+
 proc quantities() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { observe("writers", "Quantities.cod", "bundled", true, "", tree.root) }
@@ -3253,6 +3267,7 @@ export proc missing_signature_parts() -> void {
     saved_steps()
     mirrored_heads()
     quantities()
+    return_numbers()
     exit_result()
     quote_result()
     result_gaps()
