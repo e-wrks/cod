@@ -24,6 +24,17 @@ replaced the other header completely. Its explicit `make bool` reserves
 lexical storage. The input and expectation byte arrays keep the sizes,
 relative offsets and lifetimes of their own backings.
 
+For a consumer in another owner, `keep` selects the diagnostic while the
+run is live, then calls `retain_diagnostic` through `pcl`. After both runs
+retire, `check_saved` visits the unexpected bytes at [1, 4), the token
+界 followed by an end-of-input item with zero payload bytes, and the
+custom messages `note` then 界. Prepending during the copy would reverse
+these orders. A header alone would leave dangling links.
+
+Each [iteration](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope)
+binds one node locally. Its [placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement)
+in the receiving owner keeps the node and its bytes alive for the visitor.
+
 The client exercises [working diagnostics](../../bundled/pcl/WorkingDiagnostics.cod).
 It does not yet run the choice combinator or [render](../../bundled/pcl/Diagnostics.cod)
 the selected diagnostic.

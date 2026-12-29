@@ -17,7 +17,7 @@ has a `SourcePosition`. A direct selection from that child still offers
 
 The second column lists the shared names by child. The same name can appear on several rows
 through re-export. The third column adds 48 names available directly
-from children, two operator spellings and 20 methods listed where they
+from children, two operator spellings and 21 methods listed where they
 are declared. Methods travel with the selected type. For example,
 `ParseSession` at the entry includes `finish_diagnostics`.
 
@@ -38,7 +38,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 | [Choice](Choice.cod) | `OptionalMatch`, `attempt`, `look_ahead`, `succeed`, `sequence`, `sequence_with_diagnostics`, `continue_with`, `end_of_input`, `label`, `observing`, `ordered_choice`, `choice_of_three`, `optional`, `with_recovery`, `repeat_to_end`, `repeat_until` | `include_continuation`, `RuleReturn`, `resume_result`, `ordered_result` |
 | [DiagnosticBundles](DiagnosticBundles.cod) | `ParseSession`, `DiagnosticBundle` | `ParseSession.finish_diagnostics`, `DiagnosticBundle.visit` |
 | [DiagnosticByteOrder](DiagnosticByteOrder.cod) | — | `ByteOrder`, `compare_bytes` |
-| [DiagnosticStorage](DiagnosticStorage.cod) | `Expectation`, `ExpectedItem`, `UnexpectedKind`, `CustomMessage`, `Diagnostic` | `Diagnostic.snapshot_failure` |
+| [DiagnosticStorage](DiagnosticStorage.cod) | `Expectation`, `ExpectedItem`, `UnexpectedKind`, `CustomMessage`, `Diagnostic` | `Diagnostic.snapshot_failure`, `Diagnostic.retain_diagnostic` |
 | [Diagnostics](Diagnostics.cod) | `Expectation`, `ExpectedItem`, `UnexpectedKind`, `CustomMessage`, `Diagnostic`, `render_diagnostic` | `diagnostic_scratch`, `continuation_label`, `select_choice_failure`, `merge_choice_failure` |
 | [ExpressionOperators](ExpressionOperators.cod) | `OperatorSpan`, `classify_operator`, `expression_exit` | — |
 | [ExpressionSlots](ExpressionSlots.cod) | `ResultSlot` | — |
