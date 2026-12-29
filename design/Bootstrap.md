@@ -357,6 +357,20 @@ including the separate argument-order check. With the verified seed
 reads. A separate trace of the 45 entries reached all 54 compiler
 sources and 38 of 68 bundled files, including all 25 pcl files.
 
+Requiring an explicit static loan in the same observer stopped the
+previous seed at Answer.cod 106:48. At [3ef8e629](https://github.com/e-wrks/cod/tree/3ef8e629bc37a4d7805b9efbdf53f2ff9fcb346b)
+the observer and its filename helper passed. Through an installed view,
+the filename and a literal retained their image owner. An argument from
+`argv` with identical bytes still failed before emission.
+
+At [59b11527](https://github.com/e-wrks/cod/tree/59b1152746537d0b7c89c44973d3ba67695d05ee)
+the [independent milestone](https://github.com/e-wrks/cod/pull/860#issuecomment-8185265681) matched 45 generated C units
+across two clean builds. All 45 checked-in workload entries ran,
+including the separate argument-order check. With the verified seed
+`fdf5aaf2`, all seven frontend groups passed, including 179 direct project
+reads. A separate trace of the 45 entries reached all 54 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

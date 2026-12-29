@@ -47,9 +47,11 @@ inputs in the workload. They set no command policy.
 
 Before the checked write of each project finding, `send_finding`
 passes the result of the renamed [location intrinsic](../../design/LeanSeed.md#preserve-real-source-locations)
-to `check_origin`. It checks both words of the loose package marker,
+to `check_origin` through a readonly `in static` input. Its helper
+`check_filename` borrows both the filename and the expected literal
+with the same restriction. Together they check both words of the loose package marker,
 the filename `workloads/delivery/Answer.cod` and the position of the
-first byte of `origin()` at 110:18. If the call moves, check its new
+first byte of `origin()` at 115:18. If the call moves, check its new
 position against the written bytes. The independently expected user
 messages still start with their own paths.
 

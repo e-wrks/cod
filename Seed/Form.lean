@@ -186,6 +186,13 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
         return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable), output⟩
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
+    -- A written binder of the same spelling stays abstract.
+    if o.text == "static" && !owners.any (·.text == o.text) then
+      if w then throw (o.error "the static owner is readonly")
+      let (target, _) ← concreteType (fun key => types.lookup key) t
+      unless args.isEmpty && (target matches .location _ | .text) do
+        throw (t.error "seed needs a SourceLocation or String in static")
+      return .staticInput target
     if !args.isEmpty then return .borrow (← resolveType (fun key => types.lookup key) t args) (← owner o) w
     match scalarType? types t with
     | some .word =>

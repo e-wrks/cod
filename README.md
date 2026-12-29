@@ -9,15 +9,15 @@
 ### Dev
 
 - **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. Rebuilding against the edited pcl required extending Lean. A translator built with [earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) could process the edited target.
-- **In progress** `lean-seed` — Pass the [logging origin](design/Diagnostics.md#which-source-location) through an explicit `in static` parameter, then a caller-context default.
-- **Delivered** `lean-seed` — A [direct call](design/LeanSeed.md#preserve-real-source-locations) in a loose source returns the compiler filename, package marker, line and byte column. The user's diagnostic still names the reached file.
+- **In progress** `lean-seed` — Select the [logging origin](design/Diagnostics.md#which-source-location) at a caller requesting a default.
+- **Delivered** `lean-seed` — The [delivery observer](design/LeanSeed.md#preserve-real-source-locations) borrows the direct origin and its filename through readonly `in static` parameters. The user’s diagnostic still names the reached file.
 - **Delivered** `prod-compiler` — Read the [source location helper](workloads/projects/types/ReportSite.cod) with both builtin names selected in its own file. Callers can request the default through a rename.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery of the third leaves the same read available for replay.
 
 ### Proof
 
-- **In progress** `cod-ir` — Represent retention or transfer of owning controls in [receiving headers](https://github.com/e-wrks/cod-lang/blob/main/design/RangedForAndGenerators.md#one-receiving-header-for-both-call-forms).
-- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) shares [receiving headers](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-header-for-each-handoff) and keeps [separate targets per yield](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-yields-two-targets).
+- **In progress** `cod-ir` — Represent [range and slice values](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#range-and-slice-values).
+- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) records [separate targets per yield](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-yields-two-targets) and [who retains or receives ownership](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-still-owns-a).
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
@@ -31,9 +31,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a4030e9c](https://github.com/e-wrks/cod/tree/a4030e9c1c987980d3362050869de9aaf3dc497c) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [a4030e9c](https://github.com/e-wrks/cod/tree/a4030e9c1c987980d3362050869de9aaf3dc497c) | **7/7** groups passed, including **179/179** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a4030e9c](https://github.com/e-wrks/cod/tree/a4030e9c1c987980d3362050869de9aaf3dc497c) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [59b11527](https://github.com/e-wrks/cod/tree/59b1152746537d0b7c89c44973d3ba67695d05ee) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [59b11527](https://github.com/e-wrks/cod/tree/59b1152746537d0b7c89c44973d3ba67695d05ee) | **7/7** groups passed, including **179/179** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [59b11527](https://github.com/e-wrks/cod/tree/59b1152746537d0b7c89c44973d3ba67695d05ee) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
