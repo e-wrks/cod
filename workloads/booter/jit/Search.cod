@@ -1,0 +1,169 @@
+"""Prepare the local initializers, loop test, transfers and final branch
+of locate_source_position. Both branch arms resume at the same test.
+"""
+default {}
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "compiler/Syntax.cod" { Block as Body, Statement, StatementKind, Transfer as Write, Expression, ExpressionKind }
+using "compiler/core" { Sequence, Opcode, Shape, Value, Block, Transfer, Exit, store, unary }
+using "workloads/booter/lookup/Methods.cod" word
+using "./Expressions.cod" { Frame, bind, resolve }
+using "./Procedures.cod" evaluate
+
+func local(frame:Frame in N, code:Sequence in N, item:const Statement in N)
+    -> bool ∀[owner N] {
+    case item.target of { null -> {}; _ -> { return false } }
+    case item.binding of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            case evaluate(code, frame, item) of {
+                null -> { return false }
+                ref value:const Value in N -> {
+                    if (value.shape != (Unsigned:Shape)) return false
+                    const ref slot = unary(code, Local:Opcode, value, LocalIndex:Shape)
+                    return bind(frame, name, slot)
+                }
+            }
+        }
+    }
+    return false
+}
+
+func assign(frame:const Frame in N, code:Sequence in N, item:const Statement in N)
+    -> bool ∀[owner N] {
+    if (item.kind != (ValueTransfer:StatementKind)) return false
+    case item.transfer of {
+        null -> { return false }
+        ref write:const Write in N -> {
+            if (!word(frame.text, write.marker, "<-") || write.destination.kind != (Name:ExpressionKind)) return false
+            val name <- make ByteSpan { first <- write.destination.first; past <- write.destination.past }
+            case resolve(frame, name) of {
+                null -> { return false }
+                ref slot:const Value in N -> {
+                    if (slot.shape != (LocalIndex:Shape)) return false
+                    case evaluate(code, frame, item) of {
+                        null -> { return false }
+                        ref value:const Value in N -> {
+                            if (value.shape != (Unsigned:Shape)) return false
+                            store(code, slot, value)
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
+func updates(frame:const Frame in N, ptr body:const Body in N, test:const Block in N)
+    -> ptr Block in N ∀[owner N] {
+    const ref code = make Sequence in N { first = null; last = null }
+    ptr cursor:const Statement in N = null
+    case body of {
+        null -> { return null in N }
+        ref block:const Body in N -> { cursor = block.body }
+    }
+    const ref again = make Exit in N { transfer <- Jump:Transfer; value = null; destination = test; other = null }
+    while (true) {
+        case cursor of {
+            null -> { return make Block in N { first = code.first; exit = again; next = null } }
+            ref stmt:const Statement in N -> {
+                if (!assign(frame, code, stmt)) return null in N
+                cursor = stmt.next
+            }
+        }
+    }
+    return null in N
+}
+
+func split(frame:const Frame in N, code:Sequence in N, branch:const Statement in N,
+    test:const Block in N, after:const Block in N) -> ptr const Block in N ∀[owner N] {
+    case branch.next of { null -> {}; _ -> { return null in N } }
+    case evaluate(code, frame, branch) of {
+        null -> { return null in N }
+        ref condition:const Value in N -> {
+            if (condition.shape != (Truth:Shape)) return null in N
+            case updates(frame, branch.group, test) of {
+                null -> { return null in N }
+                ref yes:Block in N -> {
+                    case updates(frame, branch.alternative, test) of {
+                        null -> { return null in N }
+                        ref no:Block in N -> {
+                            yes.next = no
+                            no.next = after
+                            const ref choice = make Exit in N {
+                                transfer <- Branch:Transfer; value = condition; destination = yes; other = no
+                            }
+                            return make Block in N { first = code.first; exit = choice; next = yes }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func iteration(frame:const Frame in N, body:const Body in N, test:const Block in N,
+    after:const Block in N) -> ptr const Block in N ∀[owner N] {
+    const ref code = make Sequence in N { first = null; last = null }
+    ptr cursor:const Statement in N = body.body
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const Statement in N -> {
+                if (item.kind == (Branch:StatementKind)) return split(frame, code, item, test, after)
+                if (!assign(frame, code, item)) return null in N
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+export func search(frame:const Frame in N, loop:const Statement in N, after:const Block in N)
+    -> ptr const Block in N ∀[owner N] {
+    case loop.alternative of { null -> {}; _ -> { return null in N } }
+    const ref code = make Sequence in N { first = null; last = null }
+    case evaluate(code, frame, loop) of {
+        null -> { return null in N }
+        ref condition:const Value in N -> {
+            if (condition.shape != (Truth:Shape)) return null in N
+            const ref choice = make Exit in N {
+                transfer <- Branch:Transfer; value = condition; destination = null; other = after
+            }
+            const ref test = make Block in N { first = code.first; exit = choice; next = null }
+            case loop.group of {
+                null -> { return null in N }
+                ref body:const Body in N -> {
+                    case iteration(frame, body, test, after) of {
+                        null -> { return null in N }
+                        ref step:const Block in N -> {
+                            choice.destination = step
+                            test.next = step
+                            return test
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func initialize(frame:Frame in N, code:Sequence in N, check:const Statement in N)
+    -> ptr const Statement in N ∀[owner N] {
+    ptr cursor:const Statement in N = check.next
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref stmt:const Statement in N -> {
+                if (stmt.kind == (Loop:StatementKind)) return stmt
+                if (stmt.kind != (ValueBinding:StatementKind) || !local(frame, code, stmt)) return null in N
+                cursor = stmt.next
+            }
+        }
+    }
+    return null in N
+}

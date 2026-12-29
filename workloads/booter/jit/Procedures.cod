@@ -60,12 +60,24 @@ export func returning(code:const Sequence in N, value:const Value in N)
     return make Block in N { first = code.first; exit = end; next = null }
 }
 
-func evaluate(code:Sequence in N, frame:const Frame in N, stmt:const Statement in N)
+export func evaluate(code:Sequence in N, frame:const Frame in N, stmt:const Statement in N)
     -> ptr const Value in N ∀[owner N] {
     case stmt.value of {
         null -> { return null in N }
         ref value:const Expression in N -> { return expression(code, frame, value) }
     }
+}
+
+export func guarded(check:const Sequence in N, condition:const Value in N, success:const Block in N)
+    -> ref const Block in N ∀[owner N] {
+    const ref error = make Exit in N {
+        transfer <- AssertionFailure:Transfer; value = null; destination = null; other = null
+    }
+    const ref fail = make Block in N { first = null; exit = error; next = success }
+    const ref choose = make Exit in N {
+        transfer <- Branch:Transfer; value = condition; destination = success; other = fail
+    }
+    return make Block in N { first = check.first; exit = choose; next = fail }
 }
 
 func checked_return(frame:const Frame in N, test:const Statement in N, result:const Statement in N)
@@ -83,14 +95,7 @@ func checked_return(frame:const Frame in N, test:const Statement in N, result:co
                 ref length:const Value in N -> {
                     if (length.shape != (Length:Shape)) return null in N
                     const ref success = returning(compute, length)
-                    const ref error = make Exit in N {
-                        transfer <- AssertionFailure:Transfer; value = null; destination = null; other = null
-                    }
-                    const ref fail = make Block in N { first = null; exit = error; next = success }
-                    const ref choose = make Exit in N {
-                        transfer <- Branch:Transfer; value = condition; destination = success; other = fail
-                    }
-                    return make Block in N { first = check.first; exit = choose; next = fail }
+                    return guarded(check, condition, success)
                 }
             }
         }
@@ -142,8 +147,8 @@ export func deliver(values:Results in N, text:const SourceBytes in N, label:Byte
     return false
 }
 
-export func finish(values:const Results in N, code:Sequence in N, inputs:const Formal in N)
-    -> ptr const Method in N ∀[owner N] {
+export func finish(values:const Results in N, code:Sequence in N)
+    -> ptr const Block in N ∀[owner N] {
     case values.line of {
         null -> { return null in N }
         ref line:const Value in N -> {
@@ -151,8 +156,7 @@ export func finish(values:const Results in N, code:Sequence in N, inputs:const F
                 null -> { return null in N }
                 ref column:const Value in N -> {
                     const ref pair = binary(code, Pair:Opcode, line, column, Coordinates:Shape)
-                    const ref body = returning(code, pair)
-                    return make Method in N { inputs = inputs; result <- Coordinates:Shape; entry = body }
+                    return returning(code, pair)
                 }
             }
         }
@@ -207,7 +211,12 @@ export func position(def:const Definition in N, measure:const Method in N)
                 null -> { return null in N }
                 ref expr:const Expression in N -> {
                     if (!fields(frame, code, values, expr)) return null in N
-                    return finish(values, code, index)
+                    case finish(values, code) of {
+                        null -> { return null in N }
+                        ref entry:const Block in N -> {
+                            return make Method in N { inputs = index; result <- Coordinates:Shape; entry = entry }
+                        }
+                    }
                 }
             }
         }

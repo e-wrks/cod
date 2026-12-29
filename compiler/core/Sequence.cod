@@ -23,6 +23,14 @@ export func argument(args:Arguments in G, value:const Value in G, target:const F
     return true
 }
 
+func record(code:Sequence in G, op:Instruction in G) -> void ∀[owner G] {
+    case code.last of {
+        null -> { code.first = op }
+        ref end:Instruction in G -> { end.next = op }
+    }
+    code.last = op
+}
+
 func append(code:Sequence in G, operation:Opcode, shape:Shape, ptr inputs:const Operand in G,
     ptr field:const PairField in G, ptr target:const Method in G)
     -> ref const Value in G ∀[owner G] {
@@ -30,11 +38,7 @@ func append(code:Sequence in G, operation:Opcode, shape:Shape, ptr inputs:const 
     const ref op = make Instruction in G {
         opcode <- operation; output = output; inputs = inputs; field = field; target = target; next = null
     }
-    case code.last of {
-        null -> { code.first = op }
-        ref end:Instruction in G -> { end.next = op }
-    }
-    code.last = op
+    record(code, op)
     return output
 }
 
@@ -49,6 +53,10 @@ export func project(code:Sequence in G, base:const Value in G, field:const PairF
     return append(code, Project:Opcode, field.result, input, field, null in G)
 }
 
+export func zero(code:Sequence in G) -> ref const Value in G ∀[owner G] {
+    return append(code, Zero:Opcode, Unsigned:Shape, null in G, null in G, null in G)
+}
+
 export func one(code:Sequence in G) -> ref const Value in G ∀[owner G] {
     return append(code, One:Opcode, Unsigned:Shape, null in G, null in G, null in G)
 }
@@ -60,8 +68,19 @@ export func binary(code:Sequence in G, operation:Opcode, left:const Value in G, 
     return append(code, operation, result, a, null in G, null in G)
 }
 
-export func rebrand(code:Sequence in G, value:const Value in G, result:Shape)
+export func unary(code:Sequence in G, operation:Opcode, value:const Value in G, result:Shape)
     -> ref const Value in G ∀[owner G] {
     const ref input = make Operand in G { position <- 0:InputIndex; source = value; formal = null; next = null }
-    return append(code, Rebrand:Opcode, result, input, null in G, null in G)
+    return append(code, operation, result, input, null in G, null in G)
+}
+
+export func store(code:Sequence in G, slot:const Value in G, value:const Value in G) -> void ∀[owner G] {
+    assert slot.shape == (LocalIndex:Shape)
+    assert value.shape == (Unsigned:Shape)
+    const ref b = make Operand in G { position <- 1:InputIndex; source = value; formal = null; next = null }
+    const ref a = make Operand in G { position <- 0:InputIndex; source = slot; formal = null; next = b }
+    const ref op = make Instruction in G {
+        opcode <- Store:Opcode; output = null; inputs = a; field = null; target = null; next = null
+    }
+    record(code, op)
 }

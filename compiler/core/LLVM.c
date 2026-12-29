@@ -172,6 +172,13 @@ static bool output(const NativeModule *m, uint64_t id) {
     return id == m->values.count && open_block(m);
 }
 
+NativeStatus cod_native_ir_fragment(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    if (!open_block(m) || id != m->blocks.count) return invalid;
+    LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(m->builder));
+    return append(&m->blocks, LLVMAppendBasicBlockInContext(m->context, fn, ""));
+}
+
 NativeStatus cod_native_ir_extract(void *handle, uint64_t dst, uint64_t source, uint64_t field) {
     NativeModule *m = handle;
     LLVMValueRef value = at(&m->values, source);
@@ -257,6 +264,14 @@ NativeStatus cod_native_ir_add(void *handle, uint64_t dst, uint64_t left, uint64
     return append(&m->values, LLVMBuildAdd(m->builder, a, b, ""));
 }
 
+NativeStatus cod_native_ir_divide(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
+    if (!has_type(a, m->word) || !has_type(b, m->word) || !output(m, dst) ||
+        !LLVMIsAConstantInt(b) || LLVMConstIntGetZExtValue(b) == 0) return invalid;
+    return append(&m->values, LLVMBuildUDiv(m->builder, a, b, ""));
+}
+
 NativeStatus cod_native_ir_equal(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
     NativeModule *m = handle;
     LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
@@ -315,6 +330,20 @@ NativeStatus cod_native_ir_assertion_failed(void *handle) {
     if (!sink) sink = LLVMAddFunction(m->module, "assertion_failed", type);
     if (LLVMGlobalGetValueType(sink) != type) return invalid;
     LLVMBuildCall2(m->builder, type, sink, NULL, 0, "");
+    LLVMBuildUnreachable(m->builder);
+    return ok;
+}
+
+NativeStatus cod_native_ir_bounds_error(void *handle, uint64_t index, uint64_t count) {
+    NativeModule *m = handle;
+    LLVMValueRef args[] = {at(&m->values, index), at(&m->values, count)};
+    if (!open_block(m) || !has_type(args[0], m->word) || !has_type(args[1], m->word)) return invalid;
+    LLVMTypeRef fields[] = {m->word, m->word};
+    LLVMTypeRef type = LLVMFunctionType(LLVMVoidTypeInContext(m->context), fields, 2, false);
+    LLVMValueRef sink = LLVMGetNamedFunction(m->module, "bounds_error");
+    if (!sink) sink = LLVMAddFunction(m->module, "bounds_error", type);
+    if (LLVMGlobalGetValueType(sink) != type) return invalid;
+    LLVMBuildCall2(m->builder, type, sink, args, 2, "");
     LLVMBuildUnreachable(m->builder);
     return ok;
 }
