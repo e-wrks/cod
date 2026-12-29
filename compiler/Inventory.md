@@ -1609,7 +1609,11 @@ For [a free inclusion](../examples/projects/README.md#trace-a-failed-symbol-sele
 `include_free` checks actual bindings first. On a miss, either symbol
 selector can account for the name, including `symbol from` and a
 written short member selection. This diagnostic use never inserts a
-member. An available provider with a rejected group is separate.
+member. For a [refused group from an available provider](../examples/projects/README.md#distinguish-a-withheld-free-symbol-from-a-cap-member),
+only a unique free requirement under its original spelling explains
+that omission. The same kind and contract check applies to an admitted
+binding. A direct member keeps its declaring cap. The reader still
+requires the original free spelling for unqualified inclusion.
 The project driver supplies reads and presence checks. Discovery owns
 the acquisition records. Each collecting read has its own sequence of
 answers, including failures. At formation, `deliver` checks the path

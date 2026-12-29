@@ -5267,6 +5267,15 @@ func pending_target(pending:PendingUses in N, base:CapLayer in N) -> bool ∀[ow
     return false
 }
 
+# A short name received through a cap can still denote a free symbol.
+# A direct member has its own declaring cap and cannot supply this key.
+func free_requirement(head:const Binding in N) -> ptr const Requirement in N ∀[const owner N] {
+    if (head.kind == (Variable:Head) || head.kind == (HereSymbol:Head) || head.kind == (ProcedureSymbol:Head)) {
+        return head.contract
+    }
+    return null in N
+}
+
 func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in N,
     scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
@@ -5279,28 +5288,35 @@ func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in 
             # failed request can explain this spelling but adds no member.
             if (blocked_name(failed, Variable:SelectionKind, item.entry.name, source) ||
                 blocked_name(failed, Procedure:SelectionKind, item.entry.name, source)) { return }
+            case withheld(scope, source, item.entry.name) of {
+                null -> {};
+                ref denied:const Binding in N -> {
+                    case free_requirement(denied) of {
+                        null -> {};
+                        _ -> { if (same(denied.original, denied.spelling)) return }
+                    }
+                }
+            }
             issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "free symbol")
             run.register_diagnostic(issue)
         };
         ref head:Binding in N -> {
-            if (head.kind == (Variable:Head) || head.kind == (HereSymbol:Head) || head.kind == (ProcedureSymbol:Head)) {
-                case head.contract of {
-                    null -> {};
-                    ref contract:const Requirement in N -> {
-                        if (same(head.original, head.spelling)) {
-                            const ref key = make DefinitionKey in N {
-                                package <- head.package; filename = head.filename; original = head.original
-                            }
-                            include_symbol(item.layer, key, contract)
-                        } else {
-                            type_denial("original free symbol spelling", head, source, first, past, run, issue)
-                        }
+            case free_requirement(head) of {
+                null -> {
+                    type_denial("free symbol with a supported contract",
+                        head, source, first, past, run, issue)
+                };
+                ref contract:const Requirement in N -> {
+                    if (!same(head.original, head.spelling)) {
+                        type_denial("original free symbol spelling", head, source, first, past, run, issue)
                         return
                     }
+                    const ref key = make DefinitionKey in N {
+                        package <- head.package; filename = head.filename; original = head.original
+                    }
+                    include_symbol(item.layer, key, contract)
                 }
             }
-            type_denial("free symbol with a supported contract",
-                head, source, first, past, run, issue)
         }
     }
 }

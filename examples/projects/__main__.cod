@@ -513,6 +513,10 @@ installed_client("writers", "Quotes.cod", 0, 0, 0,
     "export cap Quotes\nexport proc @quote(n:UInt64)->UInt64\nexport proc @flush()->void\nexport proc @trace(site:UInt64)\nexport here @reject(site:UInt64)->⊥\n")
 installed_client("writers", "Pricing.cod", 1, 0, 1,
     "export cap Pricing\nusing @quote\nexport symbol @quote:proc n:UInt64 -> UInt64\n;\n")
+in_roots("writers", "PricingMiss.cod", "bundled", false,
+    "PricingMiss.cod:1:45: error\n  using \\\"./Pricing.cod\\\" { Pricing { @quote }, Unknown }\n  unexpected \"Unknown\"\n  expected label \"published name\"\nPricingMiss.cod:3:46: error\n  proc ask() -> UInt64 { return perform Local::@quote(1) }\n  no visible member Local::@quote from PricingMiss.cod Local\nPricingMiss.cod:4:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+in_roots("writers", "QuotesMiss.cod", "bundled", false,
+    "QuotesMiss.cod:1:43: error\n  using \\\"./Quotes.cod\\\" { Quotes { @quote }, Unknown }\n  unexpected \"Unknown\"\n  expected label \"published name\"\nQuotesMiss.cod:2:26: error\n  export cap Local { using @quote }\n  unexpected \"@quote\"\n  expected label \"free symbol\"\nQuotesMiss.cod:3:46: error\n  proc ask() -> UInt64 { return perform Local::@quote(1) }\n  no visible member Local::@quote from QuotesMiss.cod Local\nQuotesMiss.cod:4:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 installed_client("writers", "Price.cod", 1, 0, 1,
     "proc @estimate n:UInt64 -> UInt64\n{\nreturn n\n}\n")
 installed_client("writers", "Quote.cod", 2, 0, 2,
