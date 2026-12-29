@@ -11,9 +11,9 @@ using "./../../Spelling.cod" check_type_name
 using "./../heads" { element_mode, followed_by_name }
 using "./../reader" { Reader, saved }
 
-# A callable or catch input admits nested applications. Its formal
-# list still owns the current ) at every depth.
-enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, FormalArgument }
+# In a parenthesized input or expression, each nested application
+# leaves the enclosing ) to its caller.
+enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, InParentheses }
 
 proc argument_value(view r:Reader[I,P,L], site:ArgumentSite, marked:bool)
     -> ref const Expression in N ∀[const owner I, owner P, const owner L, owner N] {
@@ -34,7 +34,7 @@ proc argument_value(view r:Reader[I,P,L], site:ArgumentSite, marked:bool)
 
 proc input_close(view r:Reader[I,P,L], site:ArgumentSite)
     -> bool ∀[const owner I, owner P, const owner L] {
-    return site == (FormalArgument:ArgumentSite) && r.at(")")
+    return site == (InParentheses:ArgumentSite) && r.at(")")
 }
 
 proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)

@@ -276,11 +276,13 @@ production owns both delimiters, its draft and any missing node.
   retains a missing argument in `T[]` and between the commas of
   `T[K,,V,]`. The final comma adds no item.
   At a [formal parameter](../examples/projects/types/FormalCloses.cod)
-  `FormalArgument` keeps the nested application rules and leaves a
+  `InParentheses` keeps the nested application rules and leaves a
   current `)` for the parameter list. Each missing `]` ends its own
   list at that byte. In `Box[)` the required first argument is also
-  missing. In `Box[T,)` only the close is missing. Other application sites, binder
-  lists and call clauses still require the written close.
+  missing. In `Box[T,)` only the close is missing. The same rule
+  applies to a handler input or [annotation inside parentheses](../examples/projects/README.md#annotate-a-failed-batch).
+  Other application sites, binder lists and call clauses still
+  require the written close.
 * For value brackets, `value_brackets` supplies `bracket_argument` and
   the outside observation to the same `value_list`. That rule takes
   the current opener and handles an immediate written close. Otherwise
@@ -572,10 +574,13 @@ annotation, construction, type declaration or implementation pattern
 uses it directly. Only a nested list admits an applied argument. Its
 `AppliedType` keeps the head spelling and ends at the inner close
 or its insertion site. An interrupted list can leave earlier arguments
-allocated. A gap and a wrong close each keep their own finding. Both callable and catch inputs use
-`FormalArgument` to recognize an enclosing `)` even before the first
-required argument. Other wrong closes still stop this reader. [Binders](grammar/binders/Binders.cod) reads the
-bound using `type_arguments`.
+allocated. A gap and a wrong close each keep their own finding.
+Callable inputs, catch inputs and annotations inside parentheses use
+`InParentheses` to recognize an enclosing `)` even before the first
+required argument. At an annotation the same expression boundary as
+a value bracket establishes whether there is such an enclosing list.
+Other wrong closes still stop this reader. [Binders](grammar/binders/Binders.cod)
+reads the bound using `type_arguments`.
 
 At a call argument, `forward_name` first checks a bare name, exact
 `...` and a following comma or closing parenthesis without advancing.

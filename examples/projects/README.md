@@ -5890,6 +5890,27 @@ defaults before this loop. Reading the header leaves validation of the
 handoff and [loop scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope)
 to checking.
 
+## Annotate a failed batch
+
+The [prepared](prepare.sh) `RelayBatch.cod` passes a batch failure
+to `inspect`. The first argument in
+`inspect(failure:BatchError[Batch[UInt64]] -> problem, audit)` keeps
+the applied `Batch[UInt64]` inside the annotation. The call keeps
+the label and its second argument. In the next call, `[slot]` after
+the completed application indexes the annotated value. In the last
+call `ptr` belongs to the argument of `BatchError` and `.tip` selects
+a field on the value. The [visitor](../syntax/Infix.cod) uses angle
+brackets around an annotation's arguments so that a following indexed
+read remains visible. See CoD v0.11.0
+[Source, Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
+
+In `inspect(failure:BatchError[Batch[UInt64)`, both lists end at
+the insertion site before the call's closing parenthesis. The same
+input close survives in `cache[inspect(failure:BatchError[Batch[UInt64)]`.
+In `inspect(cache[failure:BatchError[Batch[UInt64)` the index needs
+its own missing close too. Outside parentheses a stray `)` does
+not supply that boundary.
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

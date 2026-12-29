@@ -314,13 +314,15 @@ proc value_list(here element() -> void, view r:Reader[I,P,L],
     return make ByteSpan { first <- first; past <- end.past }
 }
 
+func enclosing_round(edge:Edge) -> bool {
+    return round_item(edge) || edge == (ControlTest:Edge) || edge == (BracketInRound:Edge)
+}
+
 proc value_brackets(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     view r := current_reader(source, run, issue, token)
-    val item <- if (round_item(edge) || edge == (ControlTest:Edge) || edge == (BracketInRound:Edge)) {
-        BracketInRound:Edge
-    } else { BracketItem:Edge }
+    val item <- if (enclosing_round(edge)) { BracketInRound:Edge } else { BracketItem:Edge }
     return value_list(r, "]", () => {{
         return list_boundary(item, host, source, token)
     }}) {{
@@ -980,7 +982,8 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
     }
     if (kind == (Annotation:ExpressionKind)) {
         view r := current_reader(source, run, issue, token)
-        val span <- type_arguments(r, FlatArgument:ArgumentSite, args)
+        val site <- if (enclosing_round(chain.edge)) { InParentheses:ArgumentSite } else { NestedArgument:ArgumentSite }
+        val span <- type_arguments(r, site, args)
         append_postfix(chain, kind, first, span.past, args)
         return
     }
