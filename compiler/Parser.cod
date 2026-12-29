@@ -17,9 +17,9 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
-using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule, following_symbol, behavior_head }
+using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
-using "./grammar/heads/bindings" { HeadSite, binding_or_transfer, throw_head, installation_or_transfer, view_head, transfer_marker, value_binding, temporary_list }
+using "./grammar/heads/bindings" { statement_head, name_suffix, prefix, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -1461,41 +1461,6 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
 
 # A destination or a qualified name may start the next statement.
 # None of these suffixes starts an operand after a word operator.
-func name_suffix(source:const SourceBytes in I, next:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, next, ".") || spells(source, next, "[") ||
-        spells(source, next, "::") || spells(source, next, ":") || transfer_marker(source, next)
-}
-
-func prefix(source:const SourceBytes in I, token:const Lexeme in L)
-    -> ExpressionKind ∀[const owner I, const owner L] {
-    if (token.kind == (Symbolic:TokenKind)) {
-        if (spells(source, token, "-")) return Negative:ExpressionKind
-        if (spells(source, token, "+")) return Positive:ExpressionKind
-        if (spells(source, token, "!")) return Bang:ExpressionKind
-        return Ungrouped:ExpressionKind
-    }
-    if (token.kind != (Word:TokenKind)) return Ungrouped:ExpressionKind
-    if (spells(source, token, "not")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (!name_suffix(source, next)) return Not:ExpressionKind
-    }
-    # The word alone is a contextual name. A complete symbol and
-    # opening parenthesis give the first call its invocation mode.
-    val replay <- spells(source, token, "perform")
-    if (replay || spells(source, token, "behave")) {
-        const ref next = new_lexeme() where [here -> L]
-        if (following_symbol(source, token.past, next)) {
-            scan(source, next.past, source.size, next)
-            if (spells(source, next, "(")) {
-                return if (replay) { PerformCall:ExpressionKind } else { BehaveCall:ExpressionKind }
-            }
-        }
-    }
-    return Ungrouped:ExpressionKind
-}
-
 proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -2381,52 +2346,8 @@ proc raw_mode(source:const SourceBytes in I, run:ParseSession in P, issue:Diagno
 
 proc statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
-    # A dotted or qualified operand can begin with a contextual word.
-    val form <- name_form(source, token)
-    if (form == (Dotted:NameForm) || form == (SymbolUse:NameForm) || form == (CallHead:NameForm)) return ValueTransfer:StatementKind
-    if (form == (LocalFunction:NameForm)) return FunctionBinding:StatementKind
-    if (form == (LocalAction:NameForm) || action_head(source, token) != (NoAction:ActionHead)) return ActionBinding:StatementKind
-    if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
-    if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
-    if (throw_head(InStatement:HeadSite, source, token)) {
-        if (spells(source, token, "rethrow")) return Rethrow:StatementKind
-        return Throw:StatementKind
-    }
-    if (spells(source, token, "return")) return Return:StatementKind
-    if (view_head(source, token, false)) return ViewBinding:StatementKind
-    if (spells(source, token, "{")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (!spells(source, next, "{") || temporary_list(source, next)) return Reception:StatementKind
-    }
-    val install <- installation_or_transfer(source, token)
-    if (install != (ValueTransfer:StatementKind)) return install
-    if (behavior_head(source, token)) return Behavior:StatementKind
-    if (spells(source, token, "var") && followed_by_name(source, token)) return PlaceAlias:StatementKind
-    if (spells(source, token, "assert")) return Assertion:StatementKind
-    if (spells(source, token, "defer") || spells(source, token, "try")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (spells(source, next, "{")) {
-            if (spells(source, token, "try")) return Try:StatementKind
-            return Deferred:StatementKind
-        }
-    }
     if (case_head(source, token)) return Match:StatementKind
-    if (spells(source, token, "if")) return Branch:StatementKind
-    if (spells(source, token, "while")) return Loop:StatementKind
-    if (spells(source, token, "for")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (spells(source, next, "(")) {
-            scan(source, next.past, source.size, next)
-            if (identifier(source, next)) {
-                scan(source, next.past, source.size, next)
-                if (spells(source, next, "in")) return Iteration:StatementKind
-            }
-        }
-    }
-    return binding_or_transfer(InStatement:HeadSite, source, token)
+    return statement_head(source, token)
 }
 
 # Immediately after a handler or deferred group, a catch input and

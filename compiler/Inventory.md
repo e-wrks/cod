@@ -1400,8 +1400,13 @@ exercises both forms. Storage checks and execution remain separate.
 
 `installation_or_transfer` asks callables for `method_arrow` on an
 unqualified symbol with a list. A qualified `effect Cap::@name = x`
-needs the symbol and transfer marker. Parser still chooses the
-statement kind and reads the written raw pointer markers.
+needs the symbol and transfer marker. Parser reads the written raw
+pointer markers. It shares `statement_head` and the expression `prefix`
+probe with selection recovery through the bindings entry. The
+[braced exception](../examples/projects/README.md#construct-an-exception-with-a-cause)
+probe can then leave a selector named `throw` before an assertion or
+a qualified symbol call. The case subject probe stays with Parser,
+where it can use the live input to follow a symbol's suffix.
 
 For a [following receipt](../examples/projects/types/ReceivePosition.cod),
 `separate_braces` leaves the actual opening untouched. It accepts a

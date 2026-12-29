@@ -5625,8 +5625,10 @@ After a defaulted selection, `throw SaveException from original`
 begins a statement. After an unfinished alias it leaves a missing
 name at `throw`. A selector can still finish in `throw as from` or
 `log as throw` before `rethrow from failure;` or `val from <- 3`.
+In `log as throw` followed by `assert from()`, the assertion owns the
+call. The reader uses the ordinary statement and prefix probes here.
 End the selection explicitly if a contextual type name can start
-a separate declaration there.
+a separate item there.
 
 ## Keep an omitted routine result
 
