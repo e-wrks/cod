@@ -31,6 +31,15 @@ func view_head(source:const SourceBytes in I, token:const Lexeme in L, declarati
 
 enum HeadSite:UInt8 { InStatement, BesideSelector, BesideArm }
 
+func past_target_arguments(form:NameRun, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, next, "[")) return true
+    const ref word = new_lexeme() where [here -> L]
+    if (!name_run(form, source, next.past, word, next) || !spells(source, next, "]")) return false
+    scan(source, next.past, source.size, next)
+    return true
+}
+
 # A short arm can start with the same name and annotation. Only the
 # initializer marker after a local target distinguishes the binding.
 func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme in L)
@@ -42,11 +51,7 @@ func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme i
         }
         if (identifier(source, next)) {
             scan(source, next.past, source.size, next)
-            if (!bits && spells(source, next, "[")) {
-                const ref word = new_lexeme() where [here -> L]
-                if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
-                scan(source, next.past, source.size, next)
-            }
+            if (!bits && !past_target_arguments(FlatTypes:NameRun, source, next)) return false
             if (!bits && spells(source, next, "in")) {
                 scan(source, next.past, source.size, next)
                 if (!identifier(source, next)) return false
@@ -56,6 +61,19 @@ func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme i
     }
     if (bits) return spells(source, next, "<-")
     return spells(source, next, "=")
+}
+
+# After :const only a slot owner or the arrow can replace the
+# target. In particular throws and from cannot introduce clauses.
+# Keep a type named in unless a complete owner follows it.
+func alias_target(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "in")) return !spells(source, token, "->")
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "in")) return !identifier(source, next)
+    scan(source, next.past, source.size, next)
+    return identifier(source, next)
 }
 
 # In "ref var ->" an arm receives a name. A slot alias needs
@@ -77,6 +95,22 @@ func alias_head(source:const SourceBytes in I, token:const Lexeme in L)
     }
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
+    if (spells(source, next, ":")) {
+        scan(source, next.past, source.size, next)
+        val typed <- true
+        if (spells(source, next, "const")) {
+            scan(source, next.past, source.size, next)
+            typed <- alias_target(source, next)
+        }
+        if (typed && identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (!past_target_arguments(NestedTypes:NameRun, source, next)) return false
+        }
+    }
+    if (spells(source, next, "in")) {
+        scan(source, next.past, source.size, next)
+        if (identifier(source, next)) { scan(source, next.past, source.size, next) }
+    }
     return spells(source, next, "->")
 }
 

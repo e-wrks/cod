@@ -6226,9 +6226,28 @@ See CoD v0.11.0 [Module worlds](https://github.com/e-wrks/cod-lang/blob/v0.11.0/
 After a path, `ref` can itself be the selector or the receiving name
 in `log as ref`. In either reading a following `var selected -> current`
 has an inferred mode. A terminator immediately after the path allows
-the next statement to begin at `ref`. This reader covers the
-unannotated form. Alias target and owner annotations and checking of
-slot kind, access and lifetime remain separate.
+the next statement to begin at `ref`.
+
+In `slots`, `var a in O -> p` claims that the binding slot of `p`
+belongs to O. The target annotation on the formal `ref p:Node in O`
+alone cannot prove that. In `const ref var item:const Node in O -> box.item`
+the field's owner matters. The leading `const` restricts changes
+through the slot alias. The second restricts access to the target.
+The [two owner roles](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableViewsAndCaptures.md#L156)
+must remain available to checking.
+
+The [reader](../../compiler/Parser.cod) keeps each `const` separately.
+In `var in:const in O -> box.item`, the first `in` names the alias.
+Only the second introduces a slot owner. Here the writer restricted
+target access without specifying a type. In `var a:const in -> p`
+the complete type name is `in`. In `:const in in ->` the last
+word names the owner. A result clause cannot follow the target
+here, so `:const throws in ->` keeps the type `throws` and diagnoses
+the missing owner. A bare colon or a written owner
+clause with no name before the arrow gives an empty type or owner
+at that arrow. Both edits in `slots` leave the later initializer
+visible. The probe recognizes named types including nested arguments.
+Checking slot kind, access and lifetime remains separate.
 
 In `visit`, deleting the place from `var cuts ->` before a semicolon
 leaves an empty `MissingOperand` at the semicolon. The reader keeps

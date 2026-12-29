@@ -159,9 +159,16 @@ export data ExceptionMake {
     ptr cause:const CauseClause, ptr fresh:const FreshRegion,
 }
 export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow, OwnedException }
-# The leading const fixes the slot. The optional mode precedes var.
-# Statement.binding names the alias and value supplies the place.
-export data PlaceAliasSite { ptr fixed:const ByteSpan, ptr mode:const ByteSpan, keyword:ByteSpan, arrow:ByteSpan }
+# The in clause names the slot owner, even for a reference to a
+# target in another owner. Statement.target holds only the written type.
+export data SlotOwner { keyword:ByteSpan, name:ByteSpan }
+# The leading const fixes the slot. The const after the colon
+# restricts the target and can stand alone without a written type.
+export data PlaceAliasSite {
+    ptr fixed:const ByteSpan, ptr mode:const ByteSpan, keyword:ByteSpan,
+    ptr colon:const ByteSpan, ptr readonly:const ByteSpan, ptr slot:const SlotOwner,
+    arrow:ByteSpan,
+}
 # A local region borrow uses Statement.binding and the optional target.
 # Its marker is separate from any transfer in the initializer.
 export data RegionBorrow { keyword:ByteSpan, marker:ByteSpan }
