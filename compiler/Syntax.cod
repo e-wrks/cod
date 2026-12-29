@@ -77,7 +77,8 @@ export data RegionOptions { first:ByteOffset, past:ByteOffset, ptr entries:const
 # is empty at the comma or close. An unlabeled value has neither site.
 # Under NamedReturn a whole missing item has MissingArgument at the
 # comma with neither edge. A missing value sits at the written arrow
-# and keeps both edges.
+# and keeps both edges. A fresh region budget can also lose both
+# the arrow and label together, leaving two empty spans at its end.
 export data Argument { ptr mode:const ByteSpan, const ref value:const Expression, ptr label:const ByteSpan, ptr marker:const ByteSpan, ptr ellipsis:const ByteSpan, ptr next:Argument }
 
 # A val receiver can have a type after its local name. A positional
@@ -134,6 +135,8 @@ export data CatchClause {
 }
 # A written from supplies a cause even if its operand still needs repair.
 export data CauseClause { keyword:ByteSpan, const ref value:const Expression }
+# A fresh exception's budget is distinct from the constructor inputs.
+export data FreshRegion { keyword:ByteSpan, region_name:ByteSpan, const ref options:const RegionOptions }
 export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow }
 # A local region borrow uses Statement.binding and the optional target.
 # Its marker is separate from any transfer in the initializer.
@@ -156,7 +159,7 @@ export data Statement {
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr borrow:const RegionBorrow,
-    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr cause:const CauseClause, ptr fields:const ByteSpan, ptr next:Statement,
+    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
 }
 
 # No input link means (). An empty site at the comma keeps the

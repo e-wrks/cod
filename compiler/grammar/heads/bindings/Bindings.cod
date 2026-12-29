@@ -80,6 +80,17 @@ func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
         binding_or_transfer(BesideSelector:HeadSite, source, token) != (ValueTransfer:StatementKind)
 }
 
+# A call to in() after the constructor remains a separate item.
+func fresh_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "in")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "region")) return false
+    scan(source, next.past, source.size, next)
+    return spells(source, next, "(")
+}
+
 # After a path or as, throw can finish the selector before a call T().
 # It can also finish before rethrow from e or a definition of from.
 # A selector can itself end in ;.
@@ -105,7 +116,7 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
     if (spells(source, next, "{")) return true
     return site == (InStatement:HeadSite) &&
         (next.kind == (End:TokenKind) || spells(source, next, "(") || spells(source, next, "from") ||
-            spells(source, next, ";") || spells(source, next, "}"))
+            fresh_head(source, next) || spells(source, next, ";") || spells(source, next, "}"))
 }
 
 func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme in L)
@@ -191,6 +202,7 @@ func temporary_list(source:const SourceBytes in I, next:Lexeme in L)
     return spells(source, next, ":=")
 }
 
+# None of these suffixes starts an operand after a word operator.
 func name_suffix(source:const SourceBytes in I, next:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, next, ".") || spells(source, next, "[") ||

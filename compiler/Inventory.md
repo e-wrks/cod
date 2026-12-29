@@ -2074,9 +2074,13 @@ keep the verb, constructor and optional cause separate. Their arguments
 share label and gap handling with direct installations. A braced throw
 retains the type, optional cause, field list and statement extent.
 An outer cause call with a trailing single-brace body still needs
-grouping before the fields. Other propagation operands, fresh region placement,
-checking the catch lifetime and choosing the standard wrapper type
-remain open.
+grouping before the fields. A [fresh exception budget](../examples/projects/README.md#locate-a-fresh-exception-budget)
+follows the positional arguments or precedes the fields. Its arrow
+and label belong to the allocator. The verb and a preceding cause
+remain available for the placement check. The reader still needs
+`make exception`, braced named rethrows and more general propagation
+operands. Checking the catch lifetime, validating placement and
+choosing the standard wrapper type remain open.
 
 The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
 retains `exception` in the parameter's mode span when a name follows.

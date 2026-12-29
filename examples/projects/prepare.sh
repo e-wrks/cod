@@ -474,6 +474,16 @@ proc retry() -> void {
     };
 }
 END
+cat > "$work/types/Cost.cod" <<'END'
+proc quota(requested:UInt64) {
+    throw QuotaError(requested -> capacity) in region (50000000:UInt64 -> capacity);
+}
+data SaveError <: Error { job_id:u64 }
+proc fail_job(id:u64, diagnostic_bytes:u64) {
+    throw SaveError in region (diagnostic_bytes -> capacity) { job_id <- id; };
+}
+END
+
 cat > "$work/types/Tip.cod" <<'END'
 using "std:exceptions" NullPointerException;
 proc relay() -> void {
