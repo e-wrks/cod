@@ -6332,6 +6332,16 @@ the arrow and a missing result at the semicolon. The arm
 `_ | -> ! }` has a bare bar and a missing operand at the brace.
 Each gap has zero width.
 
+The final `inspect` routine reuses the `Decoded` receipt from
+`match_word`. In the edited statement, `following(value) &&;`
+lacks both an operand and the rest of the arm. The missing arrow
+and operand are reported at 36:73. The receipt marker and the
+arrow are both empty there, and the arm has a missing body.
+In the result case, `val n:UInt8 |;` has a bare bar. Only the
+arrow is reported at 39:46, with an empty result at that same
+position. Both wildcard arms and the later 40:18 initializer
+remain visible. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+
 In `update`, `case active <- of of { ... }` copies the parameter
 named `of` and tests the new value. Delete just the first `of`.
 At 6:27 the remaining `of` and the next significant token `{` introduce
