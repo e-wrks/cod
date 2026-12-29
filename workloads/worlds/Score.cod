@@ -1,0 +1,321 @@
+"""Observe grouping for the two supplied operator meanings with a=2, b=3, c=4."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "workloads/syntax/Body.cod" first_statement
+
+using "cod/operators" { (*), (==) }
+using "pcl" SourceBytes
+using "compiler/Discovery.cod" Sources
+using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, parsed_cleanly }
+using "compiler/Syntax.cod" { Unit, Request, Routine, Block, Statement, Expression, ExpressionKind, Operation }
+using "./Read.cod" { load, supply, catalog, rejected, retain_rejection, recover_group }
+
+func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
+    if (expr.kind == (Name:ExpressionKind)) {
+        assert expr.past == expr.first + 1:ByteLength
+        if (bytes[expr.first] == 97) return 2:UInt64
+        if (bytes[expr.first] == 98) return 3:UInt64
+        assert bytes[expr.first] == 99
+        return 4:UInt64
+    }
+    assert expr.kind == (Binary:ExpressionKind)
+    case expr.operation of {
+        null -> { assert false };
+        ref op:const Operation in N -> {
+            val left <- value(op.left, bytes)
+            val right <- value(op.right, bytes)
+            if (bytes[op.first] == 43) {
+                assert op.past == op.first + 1:ByteLength
+                return left + right
+            }
+            if (bytes[op.first] == 42) {
+                assert op.past == op.first + 1:ByteLength
+                return left * right
+            }
+            assert op.past == op.first + 3:ByteLength && bytes[op.first] == 226 &&
+                bytes[op.first + 1:ByteLength] == 138 && (bytes[op.first + 2:ByteLength] == 151 || bytes[op.first + 2:ByteLength] == 153)
+            return left * right
+        }
+    }
+    return 0:UInt64
+}
+
+func returned(rev:const Revision in N) -> ptr const Expression in N ∀[const owner N] {
+    case rev.syntax.first of {
+        null -> { assert false };
+        ref routine:const Routine in N -> {
+            case first_statement(routine) of {
+                null -> { assert false };
+                ref stmt:const Statement in N -> { return stmt.value }
+            }
+        }
+    }
+    return null in N
+}
+
+# Even a failed revision can contain an independently grouped expression.
+export func score(rev:const Revision in N) -> UInt64 ∀[const owner N] {
+    case returned(rev) of {
+        null -> { assert false };
+        ref expr:const Expression in N -> { return value(expr, rev.source) }
+    }
+    return 0:UInt64
+}
+
+export func ungrouped(rev:const Revision in N) -> void ∀[const owner N] {
+    case returned(rev) of {
+        null -> { assert false };
+        ref expr:const Expression in N -> { assert expr.kind == (Ungrouped:ExpressionKind) }
+    }
+}
+
+export func result(doc:const Document in N) -> UInt64 ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert parsed_cleanly(rev)
+            return score(rev)
+        }
+    }
+    return 0:UInt64
+}
+
+proc low(sources:Sources in D) -> void ∀[owner D] {
+    supply(sources, "low/Math.cod", "using \"cod/operators\" (*)\ninfix left 1450 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64) -> UInt64 { return x * y }")
+}
+
+proc high(sources:Sources in D) -> void ∀[owner D] {
+    supply(sources, "high/Math.cod", "using \"cod/operators\" (*)\ninfix left 1550 (⊗)\nexport func (⊗)(x:UInt64,y:UInt64) -> UInt64 { return x * y }")
+}
+
+func check_tail(here selected() -> ref const Request in N, unit:const Unit in N) -> void ∀[const owner N] {
+    const ref last = selected()
+    assert last.path.first == 158:ByteOffset && last.path.past == 171:ByteOffset
+    case unit.last_selection of {
+        null -> { assert false };
+        ref tail:const Request in N -> {
+            assert tail.path.first == last.path.first && tail.path.past == last.path.past
+        }
+    }
+    case last.next of { null -> {}; _ -> { assert false } }
+}
+
+func retained(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.revision of {
+        null -> { assert false };
+        ref rev:const Revision in N -> {
+            assert rev.complete && !parsed_cleanly(rev) && rev.errors == 3
+            assert score(rev) == 10
+            case rev.syntax.selections of {
+                null -> { assert false };
+                ref first:const Request in N -> {
+                    assert first.path.first == 7:ByteOffset && first.path.past == 20:ByteOffset
+                    case first.next of {
+                        null -> { assert false };
+                        ref last:const Request in N -> {
+                            check_tail(() => {{ return last }}, rev.syntax)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc conflicts(sources:Sources in D) -> void ∀[owner D] {
+    # A wildcard cannot rescue a failed list after its first name.
+    rejected(sources, "Members.cod", "using \"./Missing.cod\" { E { X, .. } }",
+        31:ByteOffset, 33:ByteOffset, "")
+    rejected(sources, "Named.cod", "using \"low/Math.cod\" Item as Local",
+        21:ByteOffset, 25:ByteOffset, "")
+    rejected(sources, "Conflict.cod", "using \"low\" (⊙) as (⊗)\nusing \"high/Math.cod\" (⊗)",
+        50:ByteOffset, 53:ByteOffset, "conflicting operator ⊗ from low/Math.cod (⊗) and high/Math.cod (⊗)")
+    rejected(sources, "Reverse.cod", "using \"high/Math.cod\" (⊗)\nusing \"low\" (⊙) as (⊗)",
+        50:ByteOffset, 53:ByteOffset, "conflicting operator ⊗ from high/Math.cod (⊗) and low/Math.cod (⊗)")
+    supply(sources, "other/Math.cod", "infix left 1450 (⊗)\nexport func (⊗)(a:T,b:T)->T { return a }")
+    rejected(sources, "Equal.cod", "using \"low/Math.cod\" (⊗)\nusing \"other/Math.cod\" (⊗)",
+        51:ByteOffset, 54:ByteOffset, "conflicting operator ⊗ from low/Math.cod (⊗) and other/Math.cod (⊗)")
+    supply(sources, "Distinct.cod", "using \"low/Math.cod\" (⊗)\nusing \"other/Math.cod\" (⊗) as (⊙)")
+    rejected(sources, "Whole.cod", "using \"low\" (⊙) as (⊗)\nusing \"cod/operators\" (+)\nfunc f(甲:T,乙:T)->T { return 甲⊗+乙 }",
+        88:ByteOffset, 92:ByteOffset, "")
+}
+
+# A project read at the reserved spelling has no catalog privileges.
+# Neither a successful nor a failed read settles the logical request.
+proc reserved_catalog(operators:const String in S, damaged:bool) -> void ∀[const owner S] {
+    const ref sources = make Sources { first = null }
+    catalog(sources, operators)
+    if (damaged) {
+        rejected(sources, "cod/operators/__modu__.cod", "infix left 1500 (+)\ninfix left 7 (⊕)\nexport func (⊕)(x:T,y:T)->T {return x}", 17:ByteOffset, 18:ByteOffset, "")
+    } else {
+        supply(sources, "cod/operators/__modu__.cod",
+            "infix left 70 (⊕)\nexport func (⊕)(a:T,b:T)->T { return b }")
+    }
+    rejected(sources, "After.cod", "using \"cod/operators\" (+)", 7:ByteOffset, 20:ByteOffset,
+        "project/cod/operators/__modu__.cod conflicts with builtin cod/operators/__modu__.cod")
+    rejected(sources, "Hidden.cod", "using \"cod/operators/__modu__.cod\" (⊕)", 7:ByteOffset, 33:ByteOffset,
+        "project/cod/operators/__modu__.cod conflicts with builtin cod/operators/__modu__.cod")
+}
+
+proc compare(operators:const String in S, reverse:bool)
+    -> { loose:UInt64, tight:UInt64 } ∀[const owner S] {
+    const ref sources = make Sources { first = null }
+    catalog(sources, operators)
+    if (reverse) {
+        high(sources)
+        low(sources)
+    } else {
+        low(sources)
+        high(sources)
+    }
+    own region helper:SyntaxTree <- new_tree(64)
+    load(sources, "low/__modu__.cod", "export import \"./Math.cod\" { (⊗) as (⊙) }\nusing \"cod/operators\" (+)\nfunc helper(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊙ b + c }", helper.root)
+    own region a:SyntaxTree <- new_tree(32)
+    own region b:SyntaxTree <- new_tree(64)
+    load(sources, "A.cod", "using \"low\" (⊙) as (⊗)\nusing \"low/Math.cod\" (⊗)\nusing \"cod/operators\" (+)\nfunc score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }", a.root)
+    load(sources, "B.cod", "using \"cod/operators\" (+)\nusing \"high/Math.cod\" (⊗)\nfunc score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }", b.root)
+    own region damaged:SyntaxTree <- new_tree(32)
+    recover_group(sources, damaged.root)
+    retained(damaged.root)
+    # This group parsed completely. The unavailable second name must
+    # still leave the later selection in charge of the operator.
+    own region refused:SyntaxTree <- new_tree(32)
+    retain_rejection(sources, "Group.cod",
+        "using \"low/Math.cod\" { (⊗), Absent }\nusing \"high/Math.cod\" (⊗)\nusing \"cod/operators\" (+)\nfunc score(a:T,b:T,c:T)->T { return a ⊗ b + c }",
+        30:ByteOffset, 36:ByteOffset, "", refused.root)
+    case refused.root.revision of {
+        null -> { assert false };
+        ref rev:const Revision in refused -> {
+            assert rev.complete && !parsed_cleanly(rev) && rev.errors == 1
+            assert score(rev) == 10
+        }
+    }
+    conflicts(sources)
+    rejected(sources, "Miss.cod", "using \"./cod/operators\" (+)", 7:ByteOffset, 22:ByteOffset, "")
+    assert result(helper.root) == 14
+    return { result(a.root) -> loose, result(b.root) -> tight }
+}
+
+# Only Id is a default here. The same UUID is public as Other too.
+proc type_defaults() -> void {
+    const ref sources = make Sources { first = null }
+    supply(sources, "Ids.cod", "default { UUID }\nexport data UUID { high:UInt64, low:UInt64 }")
+    supply(sources, "Wire.cod", "default { Id }\ndata Id {}\nexport from \"./Ids.cod\" { UUID as Id, UUID as Other }")
+    supply(sources, "Receive.cod", "import \"./Wire.cod\"; func Id.valid() -> bool { return true }")
+    supply(sources, "Same.cod", "using \"./Wire.cod\"; using \"./Ids.cod\" UUID as Id; using \"./Ids.cod\"; export Id; export UUID;")
+    rejected(sources, "NotSelected.cod", "using \"./Wire.cod\"; export Other;", 27:ByteOffset, 32:ByteOffset, "")
+    rejected(sources, "NoGrant.cod", "using \"./Wire.cod\"; func Id.valid() -> bool { return true }", 25:ByteOffset, 27:ByteOffset, "")
+}
+
+proc operation_aliases() -> void {
+    const ref sources = make Sources { first = null }
+    supply(sources, "Compare.cod", "default { ByWeight {..}, ByVolume {..} }\nknowhow ByWeight[T] { func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }\nknowhow ByVolume[T] { func cross_cmp(a:const T in N,b:const T in N) -> bool ∀[const owner N] }\nexport ByWeight { cross_cmp, }\nexport ByVolume {..}")
+    rejected(sources, "WrongHead.cod", "using \"./Compare.cod\" { ByWeight as array, ByVolume { cross_cmp } }\nexport array { cross_cmp }",
+        83:ByteOffset, 92:ByteOffset, "expected a publishable operation of array from Compare.cod ByWeight")
+    supply(sources, "Both.cod", "export import \"./Compare.cod\" { ByWeight { cross_cmp as by_mass }, ByVolume { cross_cmp as by_volume } }")
+    supply(sources, "Client.cod", "using \"./Both.cod\" { by_mass, by_volume }")
+    supply(sources, "Relay.cod", "export from \"./Compare.cod\" { ByWeight { cross_cmp }, ByVolume { cross_cmp } }")
+    supply(sources, "Pair.cod", "using \"./Relay.cod\" { ByWeight { cross_cmp as by_mass }, ByVolume { cross_cmp as by_volume } }")
+    rejected(sources, "Flat.cod", "using \"./Relay.cod\" cross_cmp",
+        20:ByteOffset, 29:ByteOffset,
+        "conflicting family cross_cmp from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")
+    rejected(sources, "Local.cod", "export import \"./Compare.cod\" { ByWeight { cross_cmp }, ByVolume { cross_cmp } }",
+        67:ByteOffset, 76:ByteOffset,
+        "conflicting family cross_cmp from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")
+    supply(sources, "Scales.cod", "default { H { mass } }\nexport from \"./Compare.cod\" ByWeight as H { cross_cmp as mass, cross_cmp as weight }\nfunc mass()->UInt64 {return 1:UInt64}")
+    supply(sources, "Expanded.cod", "using \"./Scales.cod\" H {..}\nexport mass; export weight;")
+    supply(sources, "Again.cod", "using \"./Scales.cod\" H { mass as compare_text }\nexport compare_text;")
+    supply(sources, "Omitted.cod", "using \"./Scales.cod\"; export mass;")
+    rejected(sources, "Other.cod", "using \"./Scales.cod\"; export weight;",
+        29:ByteOffset, 35:ByteOffset, "")
+    rejected(sources, "Original.cod", "using \"./Scales.cod\" H { cross_cmp }",
+        25:ByteOffset, 34:ByteOffset, "expected a public operation of H from Compare.cod ByWeight")
+    rejected(sources, "OmittedBoth.cod", "using \"./Compare.cod\";",
+        7:ByteOffset, 20:ByteOffset,
+        "conflicting family cross_cmp from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")
+    rejected(sources, "ExpandedBoth.cod", "using \"./Compare.cod\" { ByWeight {..}, ByVolume {..} }",
+        49:ByteOffset, 51:ByteOffset,
+        "conflicting family cross_cmp from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")
+    rejected(sources, "Collision.cod", "using \"./Compare.cod\" { ByWeight { cross_cmp as compare }, ByVolume { cross_cmp as compare } }",
+        83:ByteOffset, 90:ByteOffset,
+        "conflicting family compare from Compare.cod ByWeight::cross_cmp and Compare.cod ByVolume::cross_cmp. Qualify the operation or select distinct aliases.")
+}
+
+# The Gate alias carries accept from the implementation, without a short binding.
+proc public_operation() -> void {
+    const ref sources = make Sources { first = null }
+    supply(sources, "Ops.cod", "infix left 500 (>>=)\nexport knowhow H[T] { func (>>=)(x:const T in N,y:const T in N)->bool ∀[const owner N] }")
+    supply(sources, "Free.cod", "infix left 500 (>>=)\nexport func (>>=)(x:T,y:T)->T{return x}")
+    rejected(sources, "Private.cod", "using \"./Ops.cod\" H as M\nusing \"./Free.cod\" (>>=)\nM::(>>=)(p,q)",
+        54:ByteOffset, 57:ByteOffset, "no visible member M::(>>=) from Ops.cod H")
+    supply(sources, "Base.cod", "export knowhow Admission[T] {\nfunc accept(k:const T in S) -> bool ∀[const owner S]\nfunc deny(k:const T in S) -> bool ∀[const owner S]\n}")
+    supply(sources, "Offer.cod", "import \"./Base.cod\" Admission\nexport data Key { ready:bool }\nexport accept;\nexport knowhow Admission[Key] {\nfunc deny(k:const Key in S) -> bool ∀[const owner S] { return !Admission::accept(k) }\nfunc accept(k:const Key in S) -> bool ∀[const owner S] { return k.ready }\n}")
+    supply(sources, "Gate.cod", "export from \"./Base.cod\" Admission as Gate\nexport from \"./Offer.cod\" { Admission as Gate, Key }")
+    supply(sources, "Call.cod", "using \"./Gate.cod\" { Gate, Key }\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Gate::accept(k) }")
+    supply(sources, "Selected.cod", "using \"./Offer.cod\" Admission { accept }; export accept;")
+    supply(sources, "NoShort.cod", "using \"./Gate.cod\" Gate {..}\nexport Gate;")
+    rejected(sources, "NoAccept.cod", "using \"./Gate.cod\" Gate {..}\nexport accept;",
+        36:ByteOffset, 42:ByteOffset, "")
+    rejected(sources, "NotOffered.cod", "using \"./Gate.cod\" Gate { accept }",
+        26:ByteOffset, 32:ByteOffset, "expected a public operation of Gate from Base.cod Admission")
+    rejected(sources, "NotForwarded.cod", "export from \"./Gate.cod\" Gate { accept }",
+        32:ByteOffset, 38:ByteOffset, "expected a public operation of Gate from Base.cod Admission")
+    rejected(sources, "Hidden.cod", "using \"./Gate.cod\" { Gate, Key }\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Gate::deny(k) }",
+        103:ByteOffset, 107:ByteOffset, "no visible member Gate::deny from Base.cod Admission")
+    rejected(sources, "Short.cod", "using \"./Gate.cod\" accept",
+        19:ByteOffset, 25:ByteOffset, "")
+    rejected(sources, "Original.cod", "using \"./Base.cod\" Admission\nusing \"./Offer.cod\" Key\nfunc test(k:const Key in S) -> bool ∀[const owner S] { return Admission::accept(k) }",
+        128:ByteOffset, 134:ByteOffset, "no visible member Admission::accept from Base.cod Admission")
+    # Only the outgoing head combines the local and forwarded contributions.
+    supply(sources, "Open.cod", "default { Gate { accept } }\nexport import \"./Base.cod\" Admission as Gate\nexport from \"./Offer.cod\" Admission as Gate\nexport import \"./Offer.cod\" accept")
+    supply(sources, "Implicit.cod", "using \"./Open.cod\"; export Gate; export accept;")
+    rejected(sources, "Unrelated.cod", "default { Gate { accept } }\nexport from \"./Gate.cod\" Gate\nexport func accept() -> bool { return true }",
+        17:ByteOffset, 23:ByteOffset, "expected a public operation of Gate from Base.cod Admission")
+}
+
+# A private homonym must not replace a public selection, even in defaults.
+proc publication(operators:const String in S) -> void ∀[const owner S] {
+    const ref sources = make Sources { first = null }
+    supply(sources, "Core.cod", "export func answer()->UInt64 {return 1:UInt64}")
+    supply(sources, "Facade.cod", "default { answer }\nfunc answer()->UInt64 {return 2:UInt64}\nexport from \"./Core.cod\" { answer, answer as original }")
+    supply(sources, "Answers.cod", "using \"./Facade.cod\"; using \"./Facade.cod\" original as answer; using \"./Core.cod\" answer")
+    rejected(sources, "Collision.cod", "export from \"./Core.cod\" answer\nexport func answer()->UInt64 {return 2:UInt64}", 25:ByteOffset, 31:ByteOffset,
+        "conflicting family answer from Collision.cod answer and Core.cod answer")
+
+    catalog(sources, operators)
+    supply(sources, "Mix.cod", "import \"cod/operators\" (==)\nexport from \"cod/operators\" (==) as (⊗)\ninfix left 900 (⊗)\nexport knowhow H[T] {\n    export func (⊗)(a:const T in L, b:const T in R) -> bool ∀[const owner L, const owner R]\n    export using proc (==)(a:const T in L, b:const T in R) -> bool ∀[const owner L, const owner R]\n}")
+    rejected(sources, "Ambiguous.cod", "using \"./Mix.cod\" H { (⊗) as (⊕) }\nusing \"cod/operators\" (==) as (⊕)",
+        23:ByteOffset, 26:ByteOffset,
+        "conflicting operator ⊗ from bundled/cod/operators/__modu__.cod (==) and Mix.cod H::(⊗)")
+    supply(sources, "All.cod", "export from \"./Mix.cod\" H { # 界\n    .. }")
+    supply(sources, "Head.cod", "using \"./All.cod\" H\nfunc f()->T{return H::(⊗)(x,y)}")
+    rejected(sources, "Expanded.cod", "using \"./All.cod\" H {..}",
+        21:ByteOffset, 23:ByteOffset,
+        "conflicting operator ⊗ from bundled/cod/operators/__modu__.cod (==) and Mix.cod H::(⊗)")
+    rejected(sources, "Third.cod", "export from \"./Mix.cod\" H { # 界\n    .. }\ninfix left 900 (⊗)\nexport func (⊗)(x:T,y:T)->T{return x}",
+        38:ByteOffset, 40:ByteOffset,
+        "conflicting operator ⊗ from Third.cod (⊗) and bundled/cod/operators/__modu__.cod (==)")
+    rejected(sources, "Missing.cod", "export from \"cod/operators\" (+)\nfunc f(a:UInt64,b:UInt64)->UInt64 { return a + b }", 77:ByteOffset, 78:ByteOffset, "")
+    own region facade:SyntaxTree <- new_tree(32)
+    own region client:SyntaxTree <- new_tree(64)
+    load(sources, "Math.cod", "export from \"cod/operators\" (+)\nusing \"cod/operators\" (*)\ninfix left 1700 (+)\nfunc f(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a + b * c }\nfunc (+)(a:UInt64,b:UInt64)->UInt64 {return a}", facade.root)
+    load(sources, "Use.cod", "using \"./Math.cod\" (+)\nusing \"cod/operators\" (*)\nfunc f(a:UInt64,b:UInt64,c:UInt64)->UInt64 { return a + b * c }", client.root)
+    supply(sources, "Both.cod", "using \"./Math.cod\" (+)\nusing \"cod/operators\" (+)")
+    assert result(client.root) == 14
+    assert result(facade.root) == 20
+}
+
+export proc verify(operators:const String in S)
+    -> { loose:UInt64, tight:UInt64 } ∀[const owner S] {
+    { val loose <-, val tight <- } := compare(operators, false)
+    { val other <- loose, val another <- tight } := compare(operators, true)
+    assert loose == other && tight == another
+    type_defaults()
+    operation_aliases()
+    public_operation()
+    publication(operators)
+    reserved_catalog(operators, true)
+    reserved_catalog(operators, false)
+    return { loose -> loose, tight -> tight }
+}

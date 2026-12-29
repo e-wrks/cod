@@ -49,7 +49,7 @@ A brand distinguishes roles. It establishes neither authenticity nor access.
 
 ### What runs today
 
-[Issued.cod](../examples/projects/types/Issued.cod) selects `TypeId` from
+[Issued.cod](../workloads/projects/types/Issued.cod) selects `TypeId` from
 the compiler, constructs it by the UUID labels and passes it by value
 to its own `first_word`. The seed distinguishes that argument from both
 `UUID` and `SymbolId`. This exercises nominal types before key creation.
@@ -62,7 +62,7 @@ On the compiler sources at `7e732e1`, the bundled file API and
 and aliased UUID selection and `make TypeId(7 -> low, 3 -> high)`.
 They also read the TypeId field pattern, a mismatched SymbolId argument
 and a sum backing. Those last two require rejection during checking.
-The [same_id caller](../examples/projects/types/RequestId.cod) reads both
+The [same_id caller](../workloads/projects/types/RequestId.cod) reads both
 constructor orders. In isolation, selecting UUID alone leaves its bare
 `==` unbound. Selecting the operator too or using the defaults succeeds.
 
@@ -72,7 +72,7 @@ the backing declaration locally with its two fields reached the seed's
 UInt64 restriction at the UUID in `type TypeId =: UUID`. Neither trial
 executed the constructor. The production reader at that revision also lost a following
 initializer error after `type Ends =: Pair[UInt64]`. It expected a transfer
-marker at the next declaration. [Applied backing syntax](../examples/projects/types/Brand.cod)
+marker at the next declaration. [Applied backing syntax](../workloads/projects/types/Brand.cod)
 now reads independently of deciding whether the backing is bits.
 
 ### Delivery checks
@@ -80,7 +80,7 @@ now reads independently of deciding whether the backing is bits.
 1. Build the actual compiler caller and its selected library dependencies
    with the seed. Exercise default and explicit selection. Publish the
    grouped UUID constructor explicitly alongside the product in
-   `cod/lang`. The [projects caller](../examples/projects/README.md#keep-constructor-labels-separate-from-arm-names)
+   `cod/lang`. The [projects caller](../workloads/projects/README.md#keep-constructor-labels-separate-from-arm-names)
    now executes both argument orders through that direct selection.
    The reader follows the library re-export, retains the group separately
    and excludes it from free families in `collect_routine`. Native seed
@@ -118,7 +118,7 @@ applies to changes in the receiving world. Three boundaries matter.
   must leave the receiving interpretation unchanged.
 
 At `f8fda12` the last boundary failed. Put these selections before the
-[score body](../examples/projects/graph/Main.cod).
+[score body](../workloads/projects/graph/Main.cod).
 
 ```cod
 using "low/Math.cod" { (⊗), Absent }
@@ -126,14 +126,14 @@ using "high/Math.cod" (⊗)
 using "cod/operators" (+)
 ```
 
-The read fails. After the run, the [score visitor](../examples/worlds/Score.cod)
+The read fails. After the run, the [score visitor](../workloads/worlds/Score.cod)
 on the retained syntax gives 14 using the rejected rank 1450. Reversing
 the first group still gives 14. Selecting only `Absent` first gives the
 required 10 using rank 1550. With providers reversed the rejected group
 gives 10 instead of 14. A conflict report about both written names alone
 would not prove which rank was admitted.
 
-**What the receiving world keeps.** The [retained comparison](../examples/worlds/README.md#reject-a-complete-selection-during-formation)
+**What the receiving world keeps.** The [retained comparison](../workloads/worlds/README.md#reject-a-complete-selection-during-formation)
 now gives 10. A selection of `X` by `using` followed by a rejected
 `import` of `{ X, Absent }` must also leave X without an extension
 grant. Dropping only the new names would still allow that extension.
@@ -333,7 +333,7 @@ must agree for the same interpretation and call facts, in both commands.
 | The known method accesses two polymorphic fields. | Within that method, **micro-dispatch** may still use runtime evidence for an individual field operation. A native specialization keeps the same `MethodId`. |
 
 A reader can already group a call without settling any method. In the
-[operator edit](../examples/worlds/README.md), module selection brings
+[operator edit](../workloads/worlds/README.md), module selection brings
 the family and its rank into the world. The rank determines how to group
 `a ⊗ b + c`. Checking the operands comes later. Likewise a qualified
 knowhow operation fixes the family but supplies no implementation
@@ -355,7 +355,7 @@ and [From module worlds to execution](https://github.com/e-wrks/cod-lang/blob/v0
 
 ## Carry the checked program to both commands
 
-[Replay](../examples/projects/writers/Replay.cod), [ReplayBits](../examples/projects/writers/ReplayBits.cod)
+[Replay](../workloads/projects/writers/Replay.cod), [ReplayBits](../workloads/projects/writers/ReplayBits.cod)
 and [checkSupply](../Seed/Supply.lean) exercise the seed's closed subset.
 Its local links and single-method trials cannot establish production
 fusion or an actor runtime. Keep these checks at the next boundaries.

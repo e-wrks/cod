@@ -71,7 +71,7 @@ distributed catalog with no activated replacement. It must enforce the
 same conflict rules. The shared reader still discovers source requests
 as they commit. A package plan does not require a source prescan.
 
-[Main's two Math routes](../examples/projects/README.md#follow-a-file-request-after-the-read)
+[Main's two Math routes](../workloads/projects/README.md#follow-a-file-request-after-the-read)
 already preserve the requesting site and observed outcome after the
 reader returns. Today's join by root category and path cannot distinguish
 two stable branches. Preserve the route through the requested package
@@ -119,7 +119,7 @@ The copied names in the visitor establish no authority to reuse an
 interpretation. The trial adds no supported package input or installation
 format.
 
-The [Iterable edit](../examples/projects/writers/Interfaces.cod) exercises the
+The [Iterable edit](../workloads/projects/writers/Interfaces.cod) exercises the
 other half of [route validation](CoDIR.md#when-the-provider-or-route-changes)
 in the ordinary reader. Direct, interfaces and aggregate selections
 reach one `cod/lang` file. Withdrawing the aggregate re-export breaks
@@ -155,7 +155,7 @@ supplies only Parsing.cod, the second selection fails at `"pcl"` because
 the replacement lacks its entry. Scalar is a builtin takeover even if
 the project offers a compatible definition. Refuse it without granting
 intrinsic access. Keep these controls in both readers as the existing
-[seed](../examples/positions/check.sh) and [project](../examples/projects/prepare.sh)
+[seed](../workloads/positions/check.sh) and [project](../workloads/projects/prepare.sh)
 fixtures migrate.
 
 * Give the [19 bundled keys](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#bundled-package-identities)

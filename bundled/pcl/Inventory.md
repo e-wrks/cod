@@ -1,9 +1,9 @@
 # What the Lean seed builds for pcl
 
-[Client observations](README.md) · [Run every example](../../examples/README.md#run-the-first-caller) · [CoD v0.8.8 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
+[Client observations](README.md) · [Run every example](../../workloads/README.md#run-the-first-caller) · [CoD v0.8.8 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
 
 [Unicode data](README.md#unicode-data) supplies the predicates.
-The [operator client](../../examples/context/Grammar.cod) checks both
+The [operator client](../../workloads/context/Grammar.cod) checks both
 the Symbol boundary and literal matching under one installed input.
 
 ## Select a source
@@ -58,15 +58,15 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 ## From source to native calls
 
 The 25 sources contain 248 callable bodies, including private helpers.
-The [client suite](../../examples/positions/check.sh) exercises the seed
+The [client suite](../../workloads/positions/check.sh) exercises the seed
 on these sources. Distinguish authored bodies from emitted calls.
 The two Rules constructors and the two operation bodies
 are translated at the uses into allocation, field initialization and
 action presentation. They add four source bodies without adding four
 out-of-line calls.
 
-- [Slots](../../examples/slots/README.md) use `ResultSlot[Name]` and
-  `ResultSlot[Decimal]`. The [expression grammar](../../examples/expressions/README.md)
+- [Slots](../../workloads/slots/README.md) use `ResultSlot[Name]` and
+  `ResultSlot[Decimal]`. The [expression grammar](../../workloads/expressions/README.md)
   uses `ResultSlot[Node]`. Recursive parsing exercises
   `parenthesized_expression`, `expression_arguments`, `climb`,
   `infix_expression`, `infix_expression_line` and `infix_phrase`.
@@ -76,18 +76,18 @@ out-of-line calls.
   `build_arguments`. The missing-result check deliberately withholds
   the leaf after reading a name. It observes a diagnostic at column 2
   for `a` and column 3 for `(a)`, both followed by LF, with no tree.
-- The [request reader](../../examples/rules/Requests.cod) binds the
+- The [request reader](../../workloads/rules/Requests.cod) binds the
   Boolean from a choice of two named rules to another named rule and
   delivers a ModuleHead containing the grant and a ByteSpan. The
   stored action and its formal carry that type through nested sessions.
-  The [rename reader](../../examples/rules/Names.cod) uses the same
+  The [rename reader](../../workloads/rules/Names.cod) uses the same
   choice operation at ByteSpan and keeps both results across two calls.
-  The [quota reader](../../examples/rules/README.md) invokes
+  The [quota reader](../../workloads/rules/README.md) invokes
   `Alternative[Parsing]` at bool and UInt64. It invokes `Monad[Parsing]`
   from bool to UInt64 and from UInt64 to bool. It uses the same bind
   family for `Monad[Ordinary]` from UInt64 to UInt64. Its receivers take
   zero or one scalar input and have no checked departures.
-- All [four recovery inputs](../../examples/manifest/README.md) use
+- All [four recovery inputs](../../workloads/manifest/README.md) use
   their complete source bytes. They preserve the sole route hint at
   entry and the saved diagnostics at offsets 14, 22, 16 and 17. The
   ordered reports render to 332, 83, 123 and 98 bytes. The published
@@ -117,21 +117,21 @@ and bodies together in their defining environment. These are 13 data
 declarations and 29 callable bodies for `pure`, `join`, `both`, `either`,
 mapping, composition and partial application. Their published spellings
 also include `(<$>)`, `(<&>)`, `(·)`, `($)`, `(\)`, `BoundValue`,
-`BoundReference` and `BoundAction`. [Names](../../examples/rules/README.md#keep-the-spans-of-two-names)
+`BoundReference` and `BoundAction`. [Names](../../workloads/rules/README.md#keep-the-spans-of-two-names)
 uses the shared mapping receiver with a ready parser and a named unary
 function. Both factory orders support that nonthrowing case.
-[Fields](../../examples/rules/README.md#read-a-quota) binds the cut
+[Fields](../../workloads/rules/README.md#read-a-quota) binds the cut
 policy through the value overload. The seed supports either binding
 operator for a named rule taking one Boolean, one
 UInt64 or one numeric brand on UInt64, as in the
-[frame reader](../../examples/actions/README.md). The other templates remain
+[frame reader](../../workloads/actions/README.md). The other templates remain
 uninstantiated. Unsupported demands stop at the use.
 See [capabilities for composition](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Monad.md#capabilities-for-composition).
 
 ## Inherit parser operations
 
 A caller of [Rules](Rules.cod) can use a sub-cap of `Parsing` for both
-verbs and the continuation in the [request example](../../examples/rules/Requests.cod).
+verbs and the continuation in the [request example](../../workloads/rules/Requests.cod).
 For example, a grammar that records a trace on successful reception
 can require its own trace in addition to the current parse session.
 The ordinary example needs only `Parsing`.
@@ -149,7 +149,7 @@ implementation. The [composition](../../Seed/Select.lean) keeps the
 actual cap of its two operands. Its private fields store their original
 receiver edges and invocation tags. The template's fresh result types
 prevent handing a field to an independently fixed scalar action parameter.
-Each [native result variant](../../examples/rules/README.md#translation-boundary)
+Each [native result variant](../../workloads/rules/README.md#translation-boundary)
 forwards the current bindings. Invoking the
 composed action still requires the whole child cap, even when a branch
 will never run. See CoD v0.8.6 [Inheriting knowhow implementations through caps](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#inheriting-knowhow-implementations-through-caps).
@@ -161,14 +161,14 @@ and a C11 compiler.
 
 ```sh
 git rev-parse HEAD
-examples/positions/check.sh
+workloads/positions/check.sh
 lake build
 (
     set -eu
     d=$(mktemp -d)
     trap 'rm -rf "$d"' EXIT
     for example in rules manifest expressions; do
-        .lake/build/bin/cod-lean . "examples/$example/__main__.cod" > "$d/$example.c"
+        .lake/build/bin/cod-lean . "workloads/$example/__main__.cod" > "$d/$example.c"
         cc -std=c11 -O1 -Wall -Wextra -Werror "$d/$example.c" -o "$d/$example"
         "$d/$example"
         readelf -d "$d/$example" | grep NEEDED
@@ -178,21 +178,21 @@ lake build
 
 The script builds the seed twice in fresh directories, compares generated
 C and checks each listed top-level client twice, plus the nested
-[argument-order caller](../../examples/predicates/order/__main__.cod),
+[argument-order caller](../../workloads/predicates/order/__main__.cod),
 source edits and failures. On Linux the three
 programs above required only libc. The quota reader printed `5 4 4 2 0`.
-The [example instructions](../../examples/README.md#run-the-first-caller) list the
+The [example instructions](../../workloads/README.md#run-the-first-caller) list the
 other expected outputs.
 
 Before the shared token failure helper, a disposable build associated each selected link
 with its source declaration. Its C matched the normal build before adding
 a trace at each selected C function entry. The unchanged examples reached
 228 distinct bodies. The missing-leaf edit also reached `missing_result`.
-The [context client](../../examples/context/README.md) now also reaches
+The [context client](../../workloads/context/README.md) now also reaches
 `reject_with_hints` directly after a missing optional suffix.
-The [choice client](../../examples/choice/README.md) reaches
+The [choice client](../../workloads/choice/README.md) reaches
 `choice_hints` at entry and after recovery at the failed frame field.
-The [byte client](../../examples/bytes/README.md) reaches
+The [byte client](../../workloads/bytes/README.md) reaches
 `include_continuation` on immediate keyword, name and end-of-input misses.
 These observations establish that the calls ran. They do not exhaust
 possible inputs, type arguments, failures or branches.

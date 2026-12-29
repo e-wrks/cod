@@ -1,0 +1,35 @@
+# Borrow the active contract
+
+The [member client](Member.cod) puts a required reference to a completed
+contract on a list element. Two elements in one world can share the same
+contract with different successors. The six alternatives correspond to
+the [formation caller](../../compiler/Formation.cod). The payload records
+here keep only fields needed by the observer.
+
+Run `workloads/verify.sh HEAD milestone` from the repository root. The
+[driver](../positions/check.sh) expects `3` twice. It also rejects giving
+the receiver an edge into the provider, writing through an arm, choosing
+a wrong target, using the empty exit as bits, omitting an alternative and
+falling through the fallback of a guarded return.
+
+* `classify` matches both named arrays and records. All six arms return.
+  The fieldless exit belongs to the same non-bits type.
+* `copy` checks the selected function case at a required field. It grows
+  the provider after binding the payload. The later byte and length reads
+  must continue to use that owner's current storage.
+* `publish` disposes of the provider before `result` observes the new
+  contract. The provider and client use opposite region widths on each
+  run. This example copies the selected function case. The production
+  copy needs an explicit arm for every alternative.
+
+[CoD v0.8.8 Storage, Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#bits-payloads)
+excludes a sum containing a stored reference from bits transfer.
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#stored-fields)
+and [case heads](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#case-heads-and-control)
+govern the loans. The seed admits at most 256 stored alternatives here,
+each empty or containing one labeled, fixed reference to a readonly
+record or named array. The seed places the tag in byte zero and reserves
+one aligned offset at byte 4 or 8 in the actual owner. An empty arm
+reads only the tag. A binding uses `const ref local = label`.
+A wildcard alone still evaluates the subject once. The [Rune reader](../runes/Probe.cod) continues
+to receive a bits sum by value.
