@@ -5732,6 +5732,49 @@ named `exception`. To construct an exception of type `from`, write
 These are syntax examples. They do not supply implementations of
 `record`, `f` and `g` or verify placement, transfer or cleanup.
 
+## Receive an exception holder
+
+The [translate_for_job helper](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L168-L175)
+in `Translate.cod` borrows `detail` in `original`, receives the result
+of `make exception` in `wrapped` and returns it. In
+[submit](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L239-L251)
+in `Failure.cod`, `exception d:SaveError <- diagnostic(id)` precedes
+a call to `inspect(d)` and a separate `throw d`. The `retry` variation
+first copies a parameter named `make` to `id`. In
+`val id <- make exception d:SaveError <- diagnostic(id)`, the colon
+keeps `make` as the first initializer and starts the annotation of
+`d` in the next statement. The `failed_batch` syntax example uses the
+long spelling and keeps the same nested application
+`BatchError[Batch[UInt64]]` on the result, the local and the factory.
+
+Both [declaration spellings](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L234)
+give an `OwnedException` statement. The visitor follows the binding,
+receiving type and initializer on that statement. Its `holder` records
+the optional `own`, the `exception` keyword, the colon and the transfer
+marker. Deleting just the receiving type leaves an empty type at
+`<-`. Deleting the initializer before a semicolon keeps a separate
+initializer gap.
+
+The [selector boundary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ModuleWorlds.md#L730)
+matters when the declaration follows a path. Compare these two edits.
+
+```cod
+using "./Actions.cod" own
+exception d:SaveError <- diagnostic(id)
+```
+
+```cod
+using "./Actions.cod";
+own exception d:SaveError <- diagnostic(id)
+```
+
+In the first, a provider exporting only a default `log` lacks the
+requested `own`. In the second the semicolon ends the directive and
+the declaration retains `own`. Removing the line breaks changes neither
+reading. A complete `log as own` also leaves a short declaration.
+After just `log as`, the short declaration still starts at `exception`
+and the alias is missing.
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

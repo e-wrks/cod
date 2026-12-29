@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, ArmAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, ArmAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -1488,7 +1488,7 @@ func binding_type(out:StringBuilder in D, text:const String in S, named:const By
         if (kind == (ViewBinding:StatementKind)) {
             assert byte_at(text, ty.past) == 58 && byte_at(text, ty.past + 1:ByteLength) == 61
         } else {
-            if (kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)) {
+            if (kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) || kind == (OwnedException:StatementKind)) {
                 assert byte_at(text, ty.past) == 60 && byte_at(text, ty.past + 1:ByteLength) == 45
             } else { assert byte_at(text, ty.past) == 61 }
         }
@@ -1712,7 +1712,27 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     out.append(" ")
                 }
             }
-            val typed <- item.kind == (PointerBinding:StatementKind) || item.kind == (FixedPointer:StatementKind) ||
+            case item.holder of {
+                null -> { assert item.kind != (OwnedException:StatementKind) };
+                ref site:const ExceptionReceipt in N -> {
+                    assert item.kind == (OwnedException:StatementKind)
+                    case site.own of {
+                        null -> { assert site.keyword.first == item.first };
+                        ref prefix:const ByteSpan in N -> {
+                            assert prefix.first == item.first && prefix.past < site.keyword.first
+                            append_written(out, text, prefix.first, prefix.past)
+                            out.append(" ")
+                        }
+                    }
+                    append_written(out, text, site.keyword.first, site.keyword.past)
+                    out.append(" ")
+                    assert site.keyword.past < variable.first && variable.past <= site.colon.first
+                    assert site.colon.past == site.colon.first + 1:ByteLength && byte_at(text, site.colon.first) == 58
+                    assert site.colon.past <= site.marker.first && site.marker.past <= expr.first
+                }
+            }
+            val typed <- item.kind == (OwnedException:StatementKind) ||
+                item.kind == (PointerBinding:StatementKind) || item.kind == (FixedPointer:StatementKind) ||
                 item.kind == (OwnedHandle:StatementKind) || item.kind == (OwnedRegion:StatementKind)
             append_written(out, text, variable.first, variable.past)
             case item.placement of {
@@ -1738,6 +1758,13 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                 }
             }
             if (item.kind == (ViewBinding:StatementKind)) { out.append(" :=") }
+            case item.holder of {
+                null -> {};
+                ref site:const ExceptionReceipt in N -> {
+                    out.append(" ")
+                    append_written(out, text, site.marker.first, site.marker.past)
+                }
+            }
             case item.borrow of {
                 null -> {};
                 ref site:const RegionBorrow in N -> {

@@ -15,7 +15,7 @@ using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
 
 enum TypeSite:UInt8 {
     PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
-    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, DirectResult,
+    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, DirectResult, HolderAnnotation,
 }
 
 # A default and a delayed contract both distinguish a bare spelling
@@ -46,6 +46,7 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
     }
     if (arm_boundary(r, site)) return r.missing("receiver type")
     if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
+    if (site == (HolderAnnotation:TypeSite) && r.at("<-")) return r.missing("binding type")
     if (site == (LocalAnnotation:TypeSite) && r.at("=")) return r.missing("binding type")
     return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
 }
@@ -54,8 +55,8 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     val formal <- site == (FormalType:TypeSite)
     val explicit <- site == (ExplicitReceiver:TypeSite)
-    val nested <- formal || site == (DirectResult:TypeSite) || site == (ArmType:TypeSite) ||
-        explicit || site == (ShortReceiver:TypeSite)
+    val nested <- formal || site == (DirectResult:TypeSite) || site == (HolderAnnotation:TypeSite) ||
+        site == (ArmType:TypeSite) || explicit || site == (ShortReceiver:TypeSite)
     val member <- site == (CapBorrow:TypeSite)
     val borrowed <- member || site == (BorrowedSymbol:TypeSite)
     ptr qualifier:const ByteSpan in N = null
@@ -77,7 +78,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !r.at("[")) return current
     val plain <- explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
-        site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite)
+        site == (ArmType:TypeSite) || site == (LocalAnnotation:TypeSite) || site == (HolderAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
     val function <- maybe_func && r.at("(")
     if (function) {

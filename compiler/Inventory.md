@@ -2088,9 +2088,16 @@ of a type named `exception`. An extra type name introduces the holder.
 Its site includes the target through any type arguments and the actual
 input list. An intact delimiter in place of the list gives
 `MissingExceptionInputs`. A nested call can keep a missing cause and
-missing inputs at the same comma. The reader still needs local holder
-receipt and more general propagation operands, including direct
-`throw make exception`.
+missing inputs at the same comma.
+
+[Local holders](../examples/projects/README.md#receive-an-exception-holder)
+retain the receiving type, including a written `const`, and the optional
+`own`. The reader distinguishes a local declaration in a
+[catch](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L489-L499)
+from borrowing a field or passing a helper parameter. It does not
+decide which object transfers, whether access permits it or who cleans up.
+More general propagation operands, including direct
+`throw make exception`, remain open.
 Checking the catch lifetime, validating placement and
 choosing the standard wrapper type remain open.
 
