@@ -34,7 +34,7 @@ proc number_inputs(p:Places in G, method:const Method in G) -> void ∀[owner G]
     }
 }
 
-proc number_body(p:Places in G, layout:const Layout in G, method:const Method in G) -> void ∀[owner G] {
+proc number_body(p:Places in G, ptr layout:const Layout in G, method:const Method in G) -> void ∀[owner G] {
     ptr cursor:const Block in G = method.entry
     ptr item:const Instruction in G = null
     while (true) {
@@ -62,8 +62,13 @@ proc number_body(p:Places in G, layout:const Layout in G, method:const Method in
 
 export proc number(p:Places in G, root:const Program in G) -> void ∀[owner G] {
     # This entry executes the binder. Its pair inputs are byte spans.
-    assert root.layout.kind == (SpanBits:Shape)
-    case root.layout.next of { null -> {}; _ -> { assert false } }
+    case root.layout of {
+        null -> { assert false }
+        ref layout:const Layout in G -> {
+            assert layout.kind == (SpanBits:Shape)
+            case layout.next of { null -> {}; _ -> { assert false } }
+        }
+    }
     ptr cursor:const Family in G = root.families
     while (true) {
         case cursor of {

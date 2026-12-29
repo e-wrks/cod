@@ -25,6 +25,9 @@ distinct messages in byte order through the final newline. The ordinary
 arm may quote the unexpected bytes and renders the [expected list](header/README.md#which-lf-ends-the-expected-list).
 Both use supplied finding and revision data. Run
 `python3 workloads/booter/header/check.py .lake/build/bin/cod-lean`.
+The separate [payload copy](payload/README.md) retains a byte array
+through growth of the receiving owner. Run it with
+`python3 workloads/booter/payload/check.py .lake/build/bin/cod-lean`.
 Set `LLVM_CONFIG` to the matching LLVM development installation's
 `llvm-config` executable. The [isolated replay](line/README.md#run-the-component)
 shows when the input fixture becomes available.

@@ -8,7 +8,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Follow [copy_payload](bundled/pcl/DiagnosticStorage.cod#L43-L48) into the read owner. Check the destination before the source and keep the returned loan live across growth.
+- **Delivered** `core-pilot` — [Payload retention](workloads/booter/payload/README.md) checks the destination before the source and preserves earlier bytes through backing movement. The linked probe assumes distinct owners.
 - **Delivered** `core-pilot` — The [expected visitor](workloads/booter/header/README.md#which-lf-ends-the-expected-list) finishes both LF paths. Refusing `⊕` preserves 59 bytes. The finding and revision are supplied.
 - **Delivered** `core-pilot` — The [custom visitor](workloads/booter/header/README.md#which-custom-message-comes-next) prints distinct messages in byte order. Refusing the embedded escape or final LF leaves 268 or 273 bytes.
 - **Delivered** `core-pilot` — The [linked excerpt](workloads/booter/header/README.md#which-bytes-are-tried) renders [2,21) through LF. Malformed UTF-8 escapes one byte at a time. A refused rocket write leaves 17 bytes and stops.
@@ -23,6 +23,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Verified** `cod-ir` — Independent Lean graphs separate [the two index failures](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-subscript-fails-first) and keep the [earlier tail](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-links-survive-an-interrupted-copy) on a later failure.
 - **Verified** `cod-ir` — The independent Lean [working issue](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#what-changes-on-the-same-working-issue) supplies [registered headers](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-header-reaches-the-callback). The [retained finding](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-owner-supplies-the-retained-finding) keeps both chains while note selection uses the original registration.
 - **Verified** `cod-ir` — The [independent Lean expected list](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-ends-the-expected-list) emits one LF on duplicate exhaustion and nothing for an empty list.
 - **Verified** `cod-ir` — The [independent Lean selection](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-custom-message-comes-next) compares custom spellings. [Output](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-completes-the-custom-line) separates the embedded escape from the final LF.
@@ -63,9 +64,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a13d55c6](https://github.com/e-wrks/cod/tree/a13d55c605c4fedb68fe4a37777c4317074c3960) | **2/2** Lean builds. **53/53** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md), [position rendering](workloads/booter/decimal/README.md) and [diagnostic rendering](workloads/booter/header/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [a13d55c6](https://github.com/e-wrks/cod/tree/a13d55c605c4fedb68fe4a37777c4317074c3960) | **7/7** groups passed, including **215/215** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a13d55c6](https://github.com/e-wrks/cod/tree/a13d55c605c4fedb68fe4a37777c4317074c3960) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **2/2** Lean builds. **54/54** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md), [position rendering](workloads/booter/decimal/README.md), [diagnostic rendering](workloads/booter/header/README.md) and [payload retention](workloads/booter/payload/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **7/7** groups passed, including **218/218** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler

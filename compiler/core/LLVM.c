@@ -180,6 +180,11 @@ NativeStatus cod_native_ir_pair_function(void *handle, uint64_t id) {
     return declare(m, id, m->span);
 }
 
+NativeStatus cod_native_ir_loan_function(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    return declare(m, id, m->bytes);
+}
+
 NativeStatus cod_native_ir_block(void *handle, uint64_t id, uint64_t fn) {
     NativeModule *m = handle;
     LLVMValueRef f = at(&m->methods, fn);
@@ -516,6 +521,89 @@ NativeStatus cod_native_ir_assertion_failed(void *handle) {
 
 NativeStatus cod_native_ir_storage_failed(void *handle) {
     return departure(handle, "storage_failed");
+}
+
+NativeStatus cod_native_ir_reservation_failed(void *handle) {
+    return departure(handle, "reservation_failed");
+}
+
+/* Regional arrays use {owner, offset}. The offset survives movement.
+   Pass byte arguments as words at the private C boundary. */
+static LLVMValueRef storage_call(NativeModule *m, const char *name, LLVMTypeRef result,
+                                 LLVMValueRef args[], unsigned count) {
+    LLVMTypeRef fields[] = {m->pointer, m->word, m->word, m->word};
+    if (count > 4) return NULL;
+    for (unsigned i = 0; i < count; ++i)
+        if (!has_type(args[i], fields[i])) return NULL;
+    LLVMTypeRef type = LLVMFunctionType(result, fields, count, false);
+    LLVMValueRef fn = LLVMGetNamedFunction(m->module, name);
+    if (!fn) fn = LLVMAddFunction(m->module, name, type);
+    if (LLVMGlobalGetValueType(fn) != type) return NULL;
+    return LLVMBuildCall2(m->builder, type, fn, args, count, "");
+}
+
+NativeStatus cod_native_ir_reserve_bytes(void *handle, uint64_t dst, uint64_t region,
+                                         uint64_t count, uint64_t fill) {
+    NativeModule *m = handle;
+    LLVMValueRef byte = at(&m->values, fill);
+    if (!output(m, dst) || !has_type(byte, m->byte)) return invalid;
+    LLVMValueRef args[] = {at(&m->values, region), at(&m->values, count),
+                           LLVMBuildZExt(m->builder, byte, m->word, "")};
+    LLVMValueRef offset = storage_call(m, "reserve_bytes", m->word, args, 3);
+    return offset ? append(&m->values, offset) : invalid;
+}
+
+static NativeStatus aggregate(NativeModule *m, LLVMTypeRef type, LLVMValueRef a, LLVMValueRef b) {
+    LLVMValueRef pair = LLVMBuildInsertValue(m->builder, LLVMGetUndef(type), a, 0, "");
+    return append(&m->values, LLVMBuildInsertValue(m->builder, pair, b, 1, ""));
+}
+
+NativeStatus cod_native_ir_byte_loan(void *handle, uint64_t dst, uint64_t region, uint64_t offset) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, region), b = at(&m->values, offset);
+    if (!output(m, dst) || !has_type(a, m->pointer) || !has_type(b, m->word)) return invalid;
+    return aggregate(m, m->bytes, a, b);
+}
+
+NativeStatus cod_native_ir_read_bytes(void *handle, uint64_t dst, uint64_t loan) {
+    NativeModule *m = handle;
+    LLVMValueRef ref = at(&m->values, loan);
+    if (!output(m, dst) || !has_type(ref, m->bytes)) return invalid;
+    return append(&m->values, ref);
+}
+
+NativeStatus cod_native_ir_byte_count(void *handle, uint64_t dst, uint64_t loan) {
+    NativeModule *m = handle;
+    LLVMValueRef ref = at(&m->values, loan);
+    if (!output(m, dst) || !has_type(ref, m->bytes)) return invalid;
+    LLVMValueRef args[] = {LLVMBuildExtractValue(m->builder, ref, 0, ""),
+                           LLVMBuildExtractValue(m->builder, ref, 1, "")};
+    LLVMValueRef size = storage_call(m, "byte_count", m->word, args, 2);
+    return size ? append(&m->values, size) : invalid;
+}
+
+static LLVMTypeRef byte_destination(NativeModule *m) {
+    LLVMTypeRef fields[] = {m->bytes, m->word};
+    return LLVMStructTypeInContext(m->context, fields, 2, false);
+}
+
+NativeStatus cod_native_ir_byte_destination(void *handle, uint64_t dst, uint64_t loan, uint64_t index) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, loan), b = at(&m->values, index);
+    if (!output(m, dst) || !has_type(a, m->bytes) || !has_type(b, m->word)) return invalid;
+    return aggregate(m, byte_destination(m), a, b);
+}
+
+NativeStatus cod_native_ir_write_byte(void *handle, uint64_t dest, uint64_t value) {
+    NativeModule *m = handle;
+    LLVMValueRef slot = at(&m->values, dest), byte = at(&m->values, value);
+    if (!open_block(m) || !has_type(slot, byte_destination(m)) || !has_type(byte, m->byte)) return invalid;
+    LLVMValueRef loan = LLVMBuildExtractValue(m->builder, slot, 0, "");
+    LLVMValueRef args[] = {LLVMBuildExtractValue(m->builder, loan, 0, ""),
+                           LLVMBuildExtractValue(m->builder, loan, 1, ""),
+                           LLVMBuildExtractValue(m->builder, slot, 1, ""),
+                           LLVMBuildZExt(m->builder, byte, m->word, "")};
+    return storage_call(m, "write_byte", LLVMVoidTypeInContext(m->context), args, 4) ? ok : invalid;
 }
 
 NativeStatus cod_native_ir_bounds_error(void *handle, uint64_t index, uint64_t count) {
