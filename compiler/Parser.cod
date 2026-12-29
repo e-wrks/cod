@@ -1648,6 +1648,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
             advance(source, run, token)
         }
         append_operator(chain, Binary:ExpressionKind, first, past, negation)
+        if (range) { prefer_advance(chain, source) }
         if (range && open_stop(chain.edge, source, token)) {
             const ref omitted = leaf(OmittedBound:ExpressionKind, past, past) where [N -> N]
             set_operand(chain, omitted)
@@ -1729,7 +1730,7 @@ func begin_chain(draft:Draft in N, first:ByteOffset, edge:Edge, ptr initial:cons
         label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     const ref chain = make Chain in N {
-        edge <- edge; split = null; item = null; block = null; guard = null; result = result; value = initial; first = null; last = null; stop = null; top = null; previous = draft.latest
+        edge <- edge; split = null; item = null; block = null; guard = null; result = result; value = initial; first = null; last = null; stop = null; following = null; top = null; previous = draft.latest
     }
     draft.latest = chain
     return chain
@@ -1780,17 +1781,13 @@ proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in 
         } else {
             if (range || token.kind == (Word:TokenKind) ||
                 (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":"))) {
-                if (range) {
-                    prefer_advance(chain, source)
-                    last_range <- token.first
-                }
+                if (range) { last_range <- token.first }
                 continuation(chain, range, host, pending, draft, source, run, issue, token)
             } else {
                 postfix(chain, host, draft, source, run, issue, token)
             }
         }
     }
-    prefer_advance(chain, source)
 }
 
 # Only the statement's own chain can reconsider a provisional split.

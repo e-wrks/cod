@@ -112,13 +112,15 @@ a nested step in `lo .. by(k .. d by 2)` and the loop input in
 `for (i in 1 ..= 5 by 2)`. A following statement can take a
 call that cannot fit the step. In an [argument list](../workloads/projects/README.md#keep-the-next-argument-after-a-step)
 the same damaged step must leave the next argument intact and fail the read.
+At [4094562f](https://github.com/e-wrks/cod/tree/4094562f8700a179304e22b2321ff9808afd98ac)
+the [two-marker comparison](../workloads/syntax/README.md#two-possible-step-markers)
+also keeps the first step when a later call can stand alone.
 The Lean seed builds this reader without needing to execute stepped
 traversal in its implementation.
 
-On [87c15ea5](https://github.com/e-wrks/cod/tree/87c15ea539b4e2adfb7fc7aac1f56fad17df99ca)
-and again on [7c435aa9](https://github.com/e-wrks/cod/tree/7c435aa9b0f26acd92d15a1e8c95b43d6ab62b9f)
-the [same survey](#baseline-before-the-checked-callback) with verified
-seed `2248594a` reached EOF on all 286 entries. All outlines were
+The [same survey](#baseline-before-the-checked-callback) with verified
+seed `2248594a` reached EOF on all 286 entries at `87c15ea5`,
+`7c435aa9` and `4094562f`. All outlines were
 clean. The 62 compiler files and 156 workload files read cleanly as
 projects. The four bundled files read as project copies still failed.
 

@@ -63,7 +63,7 @@ export data PossibleStep { range:ByteOffset, first:ByteOffset, past:ByteOffset }
 export data Chain {
     edge:Edge, ptr split:Statement, ptr item:Statement, ptr block:Block, ptr guard:Block,
     const ref result:Expression, ptr value:const Expression,
-    ptr first:Step, ptr last:Step, ptr stop:Step, ptr top:Step, ptr previous:Chain,
+    ptr first:Step, ptr last:Step, ptr stop:Step, ptr following:Step, ptr top:Step, ptr previous:Chain,
 }
 
 func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
@@ -84,20 +84,28 @@ func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOf
 export func append_operator(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset,
     ptr negation:const ByteSpan in N)
     -> void ∀[owner N] {
+    # A later prefix or infix no longer leaves a standalone
+    # postfix call after the first possible advance.
+    case chain.following of { null -> {}; _ -> { chain.stop = null; chain.following = null } }
     const ref step = append(chain, kind, first, past)
     step.negation = negation
 }
 
 export func append_stride(chain:Chain in N, marker:ByteOffset, first:ByteOffset, past:ByteOffset) -> void ∀[owner N] {
-    # In by(k) by 2 the call must be the stop. In by by and(k)
-    # both words can still introduce the step until the list closes.
+    const ref step = append(chain, Binary:ExpressionKind, first, past)
     case chain.stop of {
         null -> {};
         ref range:Step in N -> {
-            case range.next of { null -> {}; _ -> { chain.stop = null } }
+            case range.next of {
+                null -> { assert false };
+                ref next:Step in N -> {
+                    # Adjacent words in by by(k) share the second
+                    # word. In by(k) by(m), the latter can stand alone.
+                    if (next is not step) { chain.following = step }
+                }
+            }
         }
     }
-    const ref step = append(chain, Binary:ExpressionKind, first, past)
     step.stride = make PossibleStep in N { range <- marker; first <- first; past <- past }
 }
 
@@ -280,9 +288,27 @@ func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, 
     marker.operand = leaf(OmittedBound:ExpressionKind, marker.past, marker.past) where [N -> N]
 }
 
-# Resolve the remaining candidate before another range starts, or
-# at the end of this chain. Nested lists have their own chains.
+# A written second by can leave the first marker in place only
+# when the enclosing sequence can take its call as a statement.
+func following_call(chain:const Chain in N, word:const Step in N) -> bool ∀[const owner N] {
+    case chain.item of { null -> { return false }; _ -> {} }
+    case word.suffix of { null -> { return false }; _ -> {} }
+    return case chain.last of {
+        null -> false;
+        ref last:const Step in N -> last is word || last.kind == (Call:ExpressionKind) || last.kind == (Discard:ExpressionKind)
+    }
+}
+
+# A new range has already ruled out the separate call in append_operator.
+# At grouping the guard and any else have settled the actual slot.
 export func prefer_advance(chain:Chain in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+    case chain.following of {
+        null -> {};
+        ref word:Step in N -> {
+            chain.following = null
+            if (!following_call(chain, word)) { chain.stop = null }
+        }
+    }
     case chain.stop of {
         null -> {};
         ref marker:Step in N -> {
@@ -731,6 +757,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
+    prefer_advance(chain, source)
     ptr cursor:Step in N = chain.first
     ptr prior:const Expression in N = null
     # Every spelling has an independent lookup. Once the chain cannot

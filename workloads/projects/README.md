@@ -6836,7 +6836,7 @@ The [project entry](pcl/__modu__.cod) also re-exports `Fixity`,
 and [Grouping.cod](../../compiler/Grouping.cod) unchanged. Reading Vocabulary
 selects `Ranks` and `RankOrdinal` from Grouping and the operators from Formation.
 
-The [visitor](Results.cod) follows the [selected bodies](Read.cod) and compares four routine names in Vocabulary and 40 in Grouping
+The [visitor](Results.cod) follows the [selected bodies](Read.cod) and compares four routine names in Vocabulary and 41 in Grouping
 in source order. In `Arguments.append` it checks both insertion paths
 and the common tail update. A prepared argument already contains its
 mode, ellipsis or written label and marker. Linking it needs only
