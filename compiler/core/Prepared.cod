@@ -13,7 +13,7 @@ export type FieldIndex =: UInt64
 export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
     LineLoan, Coordinates, Unsigned, PointLoan, Unit, NestedView, LoanPair, OffsetLoan,
-    ReadPoint, BuilderLoan, StringLoan
+    ReadPoint, BuilderLoan, StringLoan, OffsetPair, ReadOffsets
 }
 
 export data Value { shape:Shape }
@@ -42,7 +42,7 @@ export data Operand {
 export enum Opcode:UInt8 {
     Project, Call, Count, Distance, Equal, Below, Sum, Element,
     Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField, LoadField,
-    Constant, Remainder, Slice, AppendUtf8
+    Constant, Remainder, Slice, AppendUtf8, AllocatePair, Readonly
 }
 
 export data Instruction {
@@ -50,7 +50,7 @@ export data Instruction {
     ptr field:const LayoutField, ptr target:const Method, ptr next:const Instruction,
 }
 
-export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure, StorageFailure }
+export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure, StorageFailure, External, Unreachable }
 export data Exit {
     transfer:Transfer, ptr value:const Value, ptr destination:const Block, ptr other:const Block,
 }
@@ -102,6 +102,10 @@ export func check_field(layouts:const Layout in G, base:Shape, field:const Layou
                             assert field.result == (LoanPair:Shape)
                         }
                         SpanBits -> {
+                            check_pair(layout, field)
+                            assert field.result == (Offset:Shape)
+                        }
+                        OffsetPair -> {
                             check_pair(layout, field)
                             assert field.result == (Offset:Shape)
                         }

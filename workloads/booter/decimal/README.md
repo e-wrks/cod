@@ -9,8 +9,9 @@ With room for just nine more bytes, rendering the largest UInt64 line
 leaves `file.cod:184467440`. The next attempted byte is 55, the digit 7.
 
 This [component of G₀](../../../design/CorePilot.md#what-should-the-authored-graph-look-like)
-wires three actual methods by hand. It takes a supplied point. Connecting
-the [preceding lookup](../line/README.md), header and excerpt remains open.
+wires three actual methods by hand. It takes a supplied point. The [connected prefix](../header/README.md)
+adds the [preceding lookup](../line/README.md) and header and reaches
+the excerpt arguments.
 The executable exercises this one component. A standalone booter still
 needs the reader, lowering and its own emission logic.
 
@@ -97,7 +98,7 @@ while the loan is live. This bounded stack allocation has no separately
 fallible heap request. Stack exhaustion is outside the probe.
 
 **Where the builder lives.** The [entry](Entry.c) packs the caller's
-owner and nonzero offset. The [storage leaf](Caller.c) resolves the
+owner and nonzero offset. The [storage leaf](../Builder.h) resolves the
 builder in the current backing on each call. Its record contains a size,
 capacity and data offset. On growth it allocates new backing while the
 previous one is live, copies the record and prior bytes, replaces the
@@ -159,8 +160,10 @@ opened a production reader or pcl file.
   three methods, seven blocks, 17 instructions and 25 operands.
 - Reusable changes include [typed literal and storage operations](../../../compiler/core/Prepared.cod),
   remainder, readonly point loads and the shared bounds departure.
-  The 19-line [adapter](Entry.c) and 85-line [observer and bounded storage](Caller.c)
-  are private to this component.
+  The 19-line [adapter](Entry.c) and the original 85-line
+  [observer and bounded storage](https://github.com/e-wrks/cod/blob/816037b3e01e5de3369851fd1343ba5b0df9e1c4/workloads/booter/decimal/Caller.c)
+  served the linked comparison. The [observer](Caller.c) now shares
+  its [storage implementation](../Builder.h) with the prefix.
 - The direct CoD spelling `data Literal { text:String, }` stopped
   `aa86d1ce` on `String` with `expected a declared type` and zero C,
   even with a same-owner copy made for the initializer. A UInt64 control

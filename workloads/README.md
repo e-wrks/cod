@@ -140,7 +140,8 @@ workloads/verify.sh HEAD milestone
 * `milestone` runs [independent acceptance](positions/check.sh)
   in the archive, bypassing the cache. The [LLVM projection](booter/projection/README.md),
   [hand-wired caller](booter/word/README.md), [native lookup](booter/jit/README.md),
-  [line lookup](booter/line/README.md) and [position renderer](booter/decimal/README.md) always participate
+  [line lookup](booter/line/README.md), [position renderer](booter/decimal/README.md)
+  and [diagnostic prefix](booter/header/README.md) always participate
   in the translation comparison. Without LLVM the script reports those
   entries as translated only. Set `LLVM_CONFIG` for the provider runs. Run the stage's end-to-end callers too.
 
