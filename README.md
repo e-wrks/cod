@@ -8,7 +8,8 @@ No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-w
 
 ### Dev
 
-- **In progress** `core-pilot` — [Build and invoke the translator’s graph in one CoD process](design/CorePilot.md#build-and-invoke-in-one-cod-process). Wire the call that recognizes `SourceLines` by hand. No saved DBMR.
+- **In progress** `core-pilot` — [Trace the cold build](design/CorePilot.md#compare-cold-builds) from the two operations to a translator that can rebuild changed sources on fixed Lean. A local loop `break` in the emitter still needs seed support.
+- **Delivered** `core-pilot` — [Hand-wired word and named](workloads/booter/word/README.md) emit in one CoD process with no saved DBMR. Redirecting one operand loses two nonempty matches in the linked program.
 - **Delivered** `lean-seed` — [Two emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
 - **Delivered** `core-pilot` — [Project either offset through LLVM](workloads/booter/projection/README.md). Invalid fields stop before publication. A failed write returns 74 after release.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery leaves the same read available for replay.
@@ -17,13 +18,13 @@ No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-w
 
 - **Verified** `cod-ir` — [Four Lean proofs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover a native Lean graph in memory. Redirecting the past operand to the first projection is rejected even when both offsets are equal.
 - **Verified** `cod-ir` — The [Lean-only named loop](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) stops after 0, 1 or 11 byte pairs on a length, first-byte or last-byte mismatch. Resuming on a mismatch accepts both misspellings.
-- **Delivered** `cod-ir` — [Direct iteration](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-cursor-for-two-names) keeps one cursor per opening. [Zip](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-complete-pair) keeps both prepared inputs even when the body receives only one.
+- **Verified** `cod-ir` — [Byte origins in Lean](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-bytes-reached-the-comparison) distinguish the source at `first + i` from the name at `i`.
 
 ## Milestones
 
 ### CoD IR Core pilot
 
-In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. The [independent Lean checks](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover the miswired call and the loop’s mismatch edge. Running the actual CoD graph and its mutation and completing the [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remain open.
+In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. The [independent Lean checks](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover the miswired call and the loop’s mismatch edge. The [CoD graph](workloads/booter/word/README.md) and its mutation both emitted verified bitcode. The [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remains open.
 
 ### Lean seed acceptance
 

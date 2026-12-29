@@ -1,0 +1,313 @@
+/* Private LLVM C leaves for the prepared, synchronous scalar caller.
+   CoD chooses the operation, destination and operands of each instruction. */
+#include <errno.h>
+#include <limits.h>
+#include <unistd.h>
+#include <llvm-c/Analysis.h>
+#include <llvm-c/BitWriter.h>
+#include <llvm-c/Core.h>
+#include <llvm-c/TargetMachine.h>
+
+typedef struct {
+    void **items;
+    size_t count, capacity;
+} Table;
+
+typedef struct {
+    LLVMContextRef context;
+    LLVMModuleRef module;
+    LLVMBuilderRef builder;
+    LLVMTypeRef byte, word, bit, pointer, bytes, span;
+    Table methods, blocks, values;
+    LLVMTypeRef *inputs;
+    LLVMValueRef *arguments;
+    unsigned input_count, argument_count;
+} NativeModule;
+
+static const NativeStatus ok = {COD_NATIVE_OK, 0};
+static const NativeStatus invalid = {COD_NATIVE_BOUNDARY_ERROR, 0};
+static const NativeStatus failed = {COD_NATIVE_FAILED, 0};
+
+static NativeStatus append(Table *t, void *item) {
+    if (t->count == t->capacity) {
+        if (t->capacity > SIZE_MAX / 2 / sizeof *t->items) return failed;
+        size_t capacity = t->capacity ? t->capacity * 2 : 8;
+        void **items = realloc(t->items, capacity * sizeof *items);
+        if (!items) return failed;
+        t->capacity = capacity;
+        t->items = items;
+    }
+    t->items[t->count++] = item;
+    return ok;
+}
+
+static void *at(const Table *t, uint64_t id) {
+    return id < t->count ? t->items[id] : NULL;
+}
+
+void cod_dispose_NativeModule(void *handle) {
+    NativeModule *m = handle;
+    free(m->inputs);
+    free(m->arguments);
+    free(m->methods.items);
+    free(m->blocks.items);
+    free(m->values.items);
+    if (m->builder) LLVMDisposeBuilder(m->builder);
+    if (m->module) LLVMDisposeModule(m->module);
+    if (m->context) LLVMContextDispose(m->context);
+    free(m);
+}
+
+NativeStatus cod_new_NativeModule(void **out) {
+    NativeModule *m = calloc(1, sizeof *m);
+    if (!m) return failed;
+    m->context = LLVMContextCreate();
+    if (!m->context) goto rollback;
+    m->module = LLVMModuleCreateWithNameInContext("program", m->context);
+    m->builder = LLVMCreateBuilderInContext(m->context);
+    if (!m->module || !m->builder) goto rollback;
+    char *target = LLVMGetDefaultTargetTriple();
+    LLVMSetTarget(m->module, target);
+    LLVMDisposeMessage(target);
+    m->byte = LLVMInt8TypeInContext(m->context);
+    m->word = LLVMInt64TypeInContext(m->context);
+    m->bit = LLVMInt1TypeInContext(m->context);
+    m->pointer = LLVMPointerTypeInContext(m->context, 0);
+    LLVMTypeRef loan[] = {m->pointer, m->word};
+    LLVMTypeRef span[] = {m->word, m->word};
+    m->bytes = LLVMStructTypeInContext(m->context, loan, 2, false);
+    m->span = LLVMStructTypeInContext(m->context, span, 2, false);
+    *out = m;
+    return ok;
+rollback:
+    cod_dispose_NativeModule(m);
+    return failed;
+}
+
+static NativeStatus input_type(NativeModule *m, LLVMTypeRef type) {
+    if (m->input_count == UINT_MAX) return invalid;
+    size_t size = m->input_count + 1;
+    LLVMTypeRef *inputs = realloc(m->inputs, size * sizeof *inputs);
+    if (!inputs) return failed;
+    m->inputs = inputs;
+    m->inputs[m->input_count++] = type;
+    return ok;
+}
+
+NativeStatus cod_native_ir_span(void *handle) {
+    NativeModule *m = handle;
+    return input_type(m, m->span);
+}
+
+NativeStatus cod_native_ir_bytes(void *handle) {
+    NativeModule *m = handle;
+    return input_type(m, m->bytes);
+}
+
+NativeStatus cod_native_ir_word(void *handle) {
+    NativeModule *m = handle;
+    return input_type(m, m->word);
+}
+
+NativeStatus cod_native_ir_function(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    if (id != m->methods.count) return invalid;
+    LLVMTypeRef type = LLVMFunctionType(m->bit, m->inputs, m->input_count, false);
+    m->input_count = 0;
+    LLVMValueRef f = LLVMAddFunction(m->module, "method", type);
+    LLVMSetLinkage(f, LLVMInternalLinkage);
+    return append(&m->methods, f);
+}
+
+NativeStatus cod_native_ir_block(void *handle, uint64_t id, uint64_t fn) {
+    NativeModule *m = handle;
+    LLVMValueRef f = at(&m->methods, fn);
+    if (!f || id != m->blocks.count) return invalid;
+    return append(&m->blocks, LLVMAppendBasicBlockInContext(m->context, f, ""));
+}
+
+NativeStatus cod_native_ir_position(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    LLVMBasicBlockRef block = at(&m->blocks, id);
+    if (!block || LLVMGetBasicBlockTerminator(block)) return invalid;
+    LLVMPositionBuilderAtEnd(m->builder, block);
+    return ok;
+}
+
+NativeStatus cod_native_ir_parameter(void *handle, uint64_t id, uint64_t fn, uint64_t input) {
+    NativeModule *m = handle;
+    LLVMValueRef f = at(&m->methods, fn);
+    if (!f || id != m->values.count || input >= LLVMCountParams(f)) return invalid;
+    return append(&m->values, LLVMGetParam(f, (unsigned)input));
+}
+
+static bool open_block(const NativeModule *m) {
+    LLVMBasicBlockRef block = LLVMGetInsertBlock(m->builder);
+    return block && !LLVMGetBasicBlockTerminator(block);
+}
+
+static bool output(const NativeModule *m, uint64_t id) {
+    return id == m->values.count && open_block(m);
+}
+
+NativeStatus cod_native_ir_extract(void *handle, uint64_t dst, uint64_t source, uint64_t field) {
+    NativeModule *m = handle;
+    LLVMValueRef value = at(&m->values, source);
+    if (!value || !output(m, dst)) return invalid;
+    LLVMTypeRef type = LLVMTypeOf(value);
+    if (LLVMGetTypeKind(type) != LLVMStructTypeKind ||
+        field >= LLVMCountStructElementTypes(type)) return invalid;
+    return append(&m->values, LLVMBuildExtractValue(m->builder, value, (unsigned)field, ""));
+}
+
+NativeStatus cod_native_ir_argument(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    LLVMValueRef value = at(&m->values, id);
+    if (!value || m->argument_count == UINT_MAX) return invalid;
+    size_t size = m->argument_count + 1;
+    LLVMValueRef *args = realloc(m->arguments, size * sizeof *args);
+    if (!args) return failed;
+    m->arguments = args;
+    m->arguments[m->argument_count++] = value;
+    return ok;
+}
+
+NativeStatus cod_native_ir_call(void *handle, uint64_t dst, uint64_t fn) {
+    NativeModule *m = handle;
+    LLVMValueRef f = at(&m->methods, fn);
+    if (!f || !output(m, dst) || LLVMCountParams(f) != m->argument_count) return invalid;
+    for (unsigned i = 0; i < m->argument_count; ++i)
+        if (LLVMTypeOf(LLVMGetParam(f, i)) != LLVMTypeOf(m->arguments[i])) return invalid;
+    LLVMValueRef call = LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(f), f,
+                                       m->arguments, m->argument_count, "");
+    m->argument_count = 0;
+    return append(&m->values, call);
+}
+
+NativeStatus cod_native_ir_return(void *handle, uint64_t value) {
+    NativeModule *m = handle;
+    LLVMValueRef v = at(&m->values, value);
+    if (!v || LLVMTypeOf(v) != m->bit || !open_block(m)) return invalid;
+    LLVMBuildRet(m->builder, v);
+    return ok;
+}
+
+static bool local_block(const NativeModule *m, LLVMBasicBlockRef block) {
+    return block && open_block(m) &&
+           LLVMGetBasicBlockParent(LLVMGetInsertBlock(m->builder)) == LLVMGetBasicBlockParent(block);
+}
+
+NativeStatus cod_native_ir_branch(void *handle, uint64_t test, uint64_t yes, uint64_t no) {
+    NativeModule *m = handle;
+    LLVMValueRef cond = at(&m->values, test);
+    LLVMBasicBlockRef a = at(&m->blocks, yes), b = at(&m->blocks, no);
+    if (!cond || LLVMTypeOf(cond) != m->bit || !local_block(m, a) || !local_block(m, b))
+        return invalid;
+    LLVMBuildCondBr(m->builder, cond, a, b);
+    return ok;
+}
+
+NativeStatus cod_native_ir_jump(void *handle, uint64_t dst) {
+    NativeModule *m = handle;
+    LLVMBasicBlockRef block = at(&m->blocks, dst);
+    if (!local_block(m, block)) return invalid;
+    LLVMBuildBr(m->builder, block);
+    return ok;
+}
+
+static bool has_type(LLVMValueRef value, LLVMTypeRef type) {
+    return value && LLVMTypeOf(value) == type;
+}
+
+NativeStatus cod_native_ir_subtract(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
+    if (!has_type(a, m->word) || !has_type(b, m->word) || !output(m, dst)) return invalid;
+    return append(&m->values, LLVMBuildSub(m->builder, a, b, ""));
+}
+
+NativeStatus cod_native_ir_add(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
+    if (!has_type(a, m->word) || !has_type(b, m->word) || !output(m, dst)) return invalid;
+    return append(&m->values, LLVMBuildAdd(m->builder, a, b, ""));
+}
+
+NativeStatus cod_native_ir_equal(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
+    if (!a || !b || !output(m, dst) || LLVMTypeOf(a) != LLVMTypeOf(b) ||
+        LLVMGetTypeKind(LLVMTypeOf(a)) != LLVMIntegerTypeKind) return invalid;
+    return append(&m->values, LLVMBuildICmp(m->builder, LLVMIntEQ, a, b, ""));
+}
+
+NativeStatus cod_native_ir_less(void *handle, uint64_t dst, uint64_t left, uint64_t right) {
+    NativeModule *m = handle;
+    LLVMValueRef a = at(&m->values, left), b = at(&m->values, right);
+    if (!has_type(a, m->word) || !has_type(b, m->word) || !output(m, dst)) return invalid;
+    return append(&m->values, LLVMBuildICmp(m->builder, LLVMIntULT, a, b, ""));
+}
+
+NativeStatus cod_native_ir_byte_at(void *handle, uint64_t dst, uint64_t base, uint64_t offset) {
+    NativeModule *m = handle;
+    LLVMValueRef ptr = at(&m->values, base), i = at(&m->values, offset);
+    if (!has_type(ptr, m->pointer) || !LLVMIsAExtractValueInst(ptr) ||
+        !has_type(i, m->word) || !output(m, dst)) return invalid;
+    LLVMValueRef addr = LLVMBuildGEP2(m->builder, m->byte, ptr, &i, 1, "");
+    return append(&m->values, LLVMBuildLoad2(m->builder, m->byte, addr, ""));
+}
+
+NativeStatus cod_native_ir_constant(void *handle, uint64_t dst, uint64_t value) {
+    NativeModule *m = handle;
+    if (!output(m, dst)) return invalid;
+    return append(&m->values, LLVMConstInt(m->word, value, false));
+}
+
+NativeStatus cod_native_ir_bit(void *handle, uint64_t dst, uint64_t bit) {
+    NativeModule *m = handle;
+    if (!output(m, dst) || bit > 1) return invalid;
+    return append(&m->values, LLVMConstInt(m->bit, bit, false));
+}
+
+NativeStatus cod_native_ir_local(void *handle, uint64_t dst) {
+    NativeModule *m = handle;
+    if (!output(m, dst)) return invalid;
+    return append(&m->values, LLVMBuildAlloca(m->builder, m->word, ""));
+}
+
+NativeStatus cod_native_ir_load(void *handle, uint64_t dst, uint64_t source) {
+    NativeModule *m = handle;
+    LLVMValueRef slot = at(&m->values, source);
+    if (!slot || !LLVMIsAAllocaInst(slot) || !output(m, dst)) return invalid;
+    return append(&m->values, LLVMBuildLoad2(m->builder, m->word, slot, ""));
+}
+
+NativeStatus cod_native_ir_store(void *handle, uint64_t dest, uint64_t source) {
+    NativeModule *m = handle;
+    LLVMValueRef slot = at(&m->values, dest), value = at(&m->values, source);
+    if (!slot || !LLVMIsAAllocaInst(slot) || !has_type(value, m->word) || !open_block(m))
+        return invalid;
+    LLVMBuildStore(m->builder, value, slot);
+    return ok;
+}
+
+/* The linked caller supplies only the platform-specific entry adapter. */
+static bool adapt_entry(NativeModule *m, LLVMValueRef entry);
+
+NativeStatus cod_native_ir_publish(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    LLVMValueRef entry = at(&m->methods, id);
+    if (!entry || m->argument_count || m->input_count || !adapt_entry(m, entry)) return invalid;
+    char *message = NULL;
+    LLVMBool error = LLVMVerifyModule(m->module, LLVMReturnStatusAction, &message);
+    if (error) fputs(message, stderr);
+    LLVMDisposeMessage(message);
+    if (error) return invalid;
+    LLVMMemoryBufferRef buffer = LLVMWriteBitcodeToMemoryBuffer(m->module);
+    size_t size = LLVMGetBufferSize(buffer);
+    ssize_t sent = write(STDOUT_FILENO, LLVMGetBufferStart(buffer), size);
+    int cause = sent < 0 ? errno : EIO;
+    LLVMDisposeMemoryBuffer(buffer);
+    if (sent < 0 || (size_t)sent != size) return (NativeStatus){COD_NATIVE_IO, cause};
+    return ok;
+}

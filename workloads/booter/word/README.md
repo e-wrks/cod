@@ -1,0 +1,73 @@
+# Run the hand-wired call and loop
+
+Does [word](../lookup/Methods.cod) still recognize `SourceLines` if the
+third operand to [named](../../../compiler/Spelling.cod) points to the
+first projection? Both offsets have the same type. The result changes
+even though both graphs pass LLVM verification.
+
+On x86-64 Linux with Lean 4.37.1, a C11 compiler, LLVM development
+headers and matching Clang, run from the checkout root
+
+```sh
+lake build
+LLVM_CONFIG=llvm-config-19 python3 workloads/booter/word/check.py .lake/build/bin/cod-lean
+```
+
+[The driver](check.py) uses Clang and llvm-dis from the selected LLVM
+installation. With no setting it searches PATH for llvm-config.
+The [milestone](../../positions/check.sh) compares both clean translations
+even when llvm-config is absent. In that case it reports translation
+only. A configured provider failure stops the run.
+
+## Where the work happens
+
+1. The direct Lean seed translates [the entry](__main__.cod) and its
+   dependencies. [Wire.cod](Wire.cod) constructs a prepared interpretation
+   explicitly in memory. Each family has one method. The two distinct
+   span fields have the same base. The third operand holds both the
+   projected value and its own formal link. Both mismatches share a
+   return block. The increment has a back edge to the test.
+2. In the same CoD process [Core](../../../compiler/core/__modu__.cod)
+   receives the read-only graph and fresh scratch space in the live owner.
+   [Emission](../../../compiler/core/Emission.cod) declares the definitions
+   before calls and allocates blocks before branches. It follows the
+   actual formal, argument and control links. The writable counter and
+   [identity tables](../../../compiler/core/Places.cod) number positions
+   in this emission only. No handles are stored in the graph.
+3. [Private LLVM calls](../../../compiler/core/LLVM.c) build the requested
+   instructions in one session. The session verifies the module before
+   one write to a private regular file. A failed write leaves no usable
+   output. The caller returns 74 after disposal. No DBMR is saved.
+4. [Entry.c](Entry.c) packs six scalar inputs for the internal entry and
+   marks its Boolean result zero-extended. The driver checks the target
+   and signature against Clang's declaration before linking. Both methods
+   stay internal. [Caller.c](Caller.c) passes stable, counted loans and
+   valid ranges through each synchronous call and prints the results.
+   All comparisons and loop control execute in the emitted code.
+
+## Change one edge
+
+The driver changes only `arg_past.source` from `right` to `left` in a
+disposable copy. Both projections remain allocated. The actual span
+passed to `named` becomes empty.
+
+| Source and range | Name | Original | Rewired |
+| --- | --- | --- | --- |
+| `x SourceLines` [2,13) | `SourceLines` | 1 | 0 |
+| Same | short or differing at the start, middle or end | 0 | 0 |
+| Same [2,2) and [13,13) | empty | 1 | 1 |
+| Same empty ranges | `SourceLines` | 0 | 0 |
+| `a界` [1,4) | `界` | 1 | 0 |
+| Same | `畍` | 0 | 0 |
+
+This is a trusted prepared graph with ordered definitions, finite
+instruction lists, valid control links and live backing. Each byte view
+has a distinct readonly loan role. An invalid graph need not be
+diagnosed. The private ABI and bitcode sink serve this caller only.
+See CoD v0.11.0 [Native interop](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/NativeInterop.md)
+and [Calls](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md).
+
+The [Core pilot](../../../design/CorePilot.md#compare-cold-builds) still
+needs a native translator that reads changed compiler and library sources.
+These two emitted operations perform no such translation. The independent
+Lean graph neither observes this graph nor gates emission.

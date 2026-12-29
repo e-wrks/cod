@@ -6,7 +6,7 @@
 
 Build the graph and invoke its owned callables in one CoD process.
 Start with the [translator’s own call](lookup/Methods.cod) to
-[`named`](../../compiler/Spelling.cod). Wire its operands explicitly.
+[`named`](../../compiler/Spelling.cod). Run the [hand-wired call and loop](word/README.md).
 Change the end projection to the start in a disposable copy and
 compare recognition of a nonempty name. The
 [pilot plan](../../design/CorePilot.md) separates this native result

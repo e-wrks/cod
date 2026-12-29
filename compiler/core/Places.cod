@@ -1,0 +1,106 @@
+"""Assign positions in one emission. Keys are the selected objects.
+Only this scratch table links a graph object to a position.
+"""
+default {}
+
+using "cod/operators" (+)
+using "./Values.cod" { ValueNumber, ValueNumbers }
+using "./Prepared.cod" { Method, Block, Value }
+
+export type FunctionNumber =: UInt64
+export type BlockNumber =: UInt64
+
+data FunctionEntry {
+    const ref key:const Method, number:FunctionNumber, ptr next:const FunctionEntry,
+}
+data BlockEntry {
+    const ref key:const Block, number:BlockNumber, ptr next:const BlockEntry,
+}
+data ValueEntry {
+    const ref key:const Value, number:ValueNumber, ptr next:const ValueEntry,
+}
+
+export data Places {
+    ptr functions:const FunctionEntry, ptr blocks:const BlockEntry, ptr values:const ValueEntry,
+    const ref numbers:ValueNumbers,
+}
+
+export func new_places() -> ref Places in G ∀[owner G] {
+    const ref numbers = make ValueNumbers in G { next <- 0:ValueNumber }
+    return make Places in G { functions = null; blocks = null; values = null; numbers = numbers }
+}
+
+export func add_function(p:Places in G, key:const Method in G)
+    -> FunctionNumber ∀[owner G] {
+    val index <- 0:FunctionNumber
+    case p.functions of {
+        null -> {}
+        ref last:const FunctionEntry in G -> { index <- (last.number:UInt64 + 1):FunctionNumber }
+    }
+    p.functions = make FunctionEntry in G { key = key; number <- index; next = p.functions }
+    return index
+}
+
+export func add_block(p:Places in G, key:const Block in G)
+    -> BlockNumber ∀[owner G] {
+    val index <- 0:BlockNumber
+    case p.blocks of {
+        null -> {}
+        ref last:const BlockEntry in G -> { index <- (last.number:UInt64 + 1):BlockNumber }
+    }
+    p.blocks = make BlockEntry in G { key = key; number <- index; next = p.blocks }
+    return index
+}
+
+export proc add_value(p:Places in G, key:const Value in G)
+    -> ValueNumber ∀[owner G] {
+    const ref numbers = p.numbers
+    val index <- numbers()
+    p.values = make ValueEntry in G { key = key; number <- index; next = p.values }
+    return index
+}
+
+export func function_number(p:const Places in G, key:const Method in G)
+    -> FunctionNumber ∀[const owner G] {
+    ptr cursor:const FunctionEntry in G = p.functions
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:FunctionNumber }
+            ref entry:const FunctionEntry in G -> {
+                if (key is entry.key) return entry.number
+                cursor = entry.next
+            }
+        }
+    }
+    return 0:FunctionNumber
+}
+
+export func block_number(p:const Places in G, key:const Block in G)
+    -> BlockNumber ∀[const owner G] {
+    ptr cursor:const BlockEntry in G = p.blocks
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:BlockNumber }
+            ref entry:const BlockEntry in G -> {
+                if (key is entry.key) return entry.number
+                cursor = entry.next
+            }
+        }
+    }
+    return 0:BlockNumber
+}
+
+export func value_number(p:const Places in G, key:const Value in G)
+    -> ValueNumber ∀[const owner G] {
+    ptr cursor:const ValueEntry in G = p.values
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:ValueNumber }
+            ref entry:const ValueEntry in G -> {
+                if (key is entry.key) return entry.number
+                cursor = entry.next
+            }
+        }
+    }
+    return 0:ValueNumber
+}

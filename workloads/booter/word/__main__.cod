@@ -1,0 +1,4 @@
+using "os" exit
+using "./Wire.cod" build
+val status <- build()
+exit(status)

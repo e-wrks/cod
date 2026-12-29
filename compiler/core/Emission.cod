@@ -1,0 +1,315 @@
+"""Lower one selected interpretation. Assign all function positions before
+calls and allocate all blocks of each body before emitting its branches.
+"""
+default {}
+
+using "std:exceptions" IOException
+using "cod/operators" { (==), (+) }
+using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField, Shape,
+    InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
+using "./Places.cod" { Places, FunctionNumber, BlockNumber,
+    add_function, add_block, add_value, function_number, block_number, value_number }
+using "./Values.cod" { ValueNumber, ValueNumbers }
+
+handle type NativeModule
+func "C" NativeModule();
+symbol @module:own handle NativeModule;
+
+proc "C" ir_span(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_bytes(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_word(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_block(handle m:NativeModule in S, id:UInt64, fn:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_position(handle m:NativeModule in S, block:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_parameter(handle m:NativeModule in S, dst:UInt64, fn:UInt64, input:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_extract(handle m:NativeModule in S, dst:UInt64, source:UInt64, field:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_argument(handle m:NativeModule in S, value:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_call(handle m:NativeModule in S, dst:UInt64, fn:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_return(handle m:NativeModule in S, value:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_branch(handle m:NativeModule in S, test:UInt64, yes:UInt64, no:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_jump(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_publish(handle m:NativeModule in S, entry:UInt64) -> void throws IOException ∀[const owner S];
+
+proc "C" ir_subtract(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_add(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_equal(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_less(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_byte_at(handle m:NativeModule in S, dst:UInt64, base:UInt64, index:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_constant(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_bit(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_load(handle m:NativeModule in S, dst:UInt64, slot:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_store(handle m:NativeModule in S, slot:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
+
+func input(p:const Places in G, op:const Instruction in G, position:InputIndex)
+    -> ValueNumber ∀[const owner G] {
+    ptr cursor:const Operand in G = op.inputs
+    while (true) {
+        case cursor of {
+            null -> { assert false; return 0:ValueNumber }
+            ref arg:const Operand in G -> {
+                if (arg.position == position) return value_number(p, arg.source)
+                cursor = arg.next
+            }
+        }
+    }
+    return 0:ValueNumber
+}
+
+proc arguments(p:const Places in G, op:const Instruction in G, callee:const Method in G)
+    -> void throws IOException ∀[const owner G] {
+    ptr cursor:const Operand in G = op.inputs
+    ptr parameter:const Formal in G = callee.inputs
+    while (true) {
+        case cursor of {
+            null -> {
+                case parameter of { null -> { return }; _ -> { assert false } }
+            }
+            ref arg:const Operand in G -> {
+                case parameter of {
+                    null -> { assert false }
+                    ref target:const Formal in G -> {
+                        case arg.formal of {
+                            null -> { assert false }
+                            ref link:const Formal in G -> {
+                                assert link is target
+                                assert arg.position == target.position
+                                assert arg.source.shape == target.value.shape
+                                ir_argument(@module, value_number(p, arg.source):UInt64)
+                                parameter = target.next
+                            }
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+}
+
+proc projection(p:const Places in G, program:const Program in G, op:const Instruction in G, result:ValueNumber)
+    -> void throws IOException ∀[const owner G] {
+    case op.field of {
+        null -> { assert false }
+        ref field:const SpanField in G -> {
+            assert (field is program.first) || (field is program.past)
+            val base <- input(p, op, 0:InputIndex)
+            ir_extract(@module, result:UInt64, base:UInt64, field.position:UInt64)
+        }
+    }
+}
+
+proc instruction(p:Places in G, program:const Program in G, op:const Instruction in G)
+    -> void throws IOException ∀[owner G] {
+    case op.output of {
+        null -> {
+            assert op.opcode == (Store:Opcode)
+            val slot <- input(p, op, 0:InputIndex)
+            val value <- input(p, op, 1:InputIndex)
+            ir_store(@module, slot:UInt64, value:UInt64)
+        }
+        ref output:const Value in G -> {
+            if (op.opcode == (Element:Opcode)) {
+                val bytes <- input(p, op, 0:InputIndex)
+                val index <- input(p, op, 1:InputIndex)
+                const ref numbers = p.numbers
+                val address <- numbers()
+                ir_extract(@module, address:UInt64, bytes:UInt64, 0)
+                val loaded <- add_value(p, output)
+                ir_byte_at(@module, loaded:UInt64, address:UInt64, index:UInt64)
+                return
+            }
+            val id <- add_value(p, output)
+            case op.opcode of {
+                Project -> { projection(p, program, op, id) }
+                Call -> {
+                    case op.target of {
+                        null -> { assert false }
+                        ref method:const Method in G -> {
+                            assert method.result == output.shape
+                            arguments(p, op, method)
+                            ir_call(@module, id:UInt64, function_number(p, method):UInt64)
+                        }
+                    }
+                }
+                Zero -> { ir_constant(@module, id:UInt64, 0) }
+                One -> { ir_constant(@module, id:UInt64, 1) }
+                Yes -> { ir_bit(@module, id:UInt64, 1) }
+                No -> { ir_bit(@module, id:UInt64, 0) }
+                Local -> {
+                    ir_local(@module, id:UInt64)
+                    ir_store(@module, id:UInt64, input(p, op, 0:InputIndex):UInt64)
+                }
+                Load -> { ir_load(@module, id:UInt64, input(p, op, 0:InputIndex):UInt64) }
+                Count -> {
+                    val bytes <- input(p, op, 0:InputIndex)
+                    ir_extract(@module, id:UInt64, bytes:UInt64, 1)
+                }
+                _ -> {
+                    val a <- input(p, op, 0:InputIndex)
+                    val b <- input(p, op, 1:InputIndex)
+                    case op.opcode of {
+                        Distance -> { ir_subtract(@module, id:UInt64, b:UInt64, a:UInt64) }
+                        Sum -> { ir_add(@module, id:UInt64, a:UInt64, b:UInt64) }
+                        Equal -> { ir_equal(@module, id:UInt64, a:UInt64, b:UInt64) }
+                        Below -> { ir_less(@module, id:UInt64, a:UInt64, b:UInt64) }
+                        _ -> { assert false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc declare(p:Places in G, method:const Method in G) -> void throws IOException ∀[owner G] {
+    assert method.result == (Truth:Shape)
+    ptr input:const Formal in G = method.inputs
+    val index <- 0:UInt64
+    while (true) {
+        case input of {
+            null -> {
+                ir_function(@module, add_function(p, method):UInt64)
+                return
+            }
+            ref f:const Formal in G -> {
+                assert f.position:UInt64 == index
+                case f.value.shape of {
+                    SourceLoan -> { ir_bytes(@module) }
+                    TextLoan -> { ir_bytes(@module) }
+                    SpanBits -> { ir_span(@module) }
+                    Offset -> { ir_word(@module) }
+                    _ -> { assert false }
+                }
+                input = f.next
+                index <-:+ 1
+            }
+        }
+    }
+}
+
+proc parameters(p:Places in G, method:const Method in G) -> void throws IOException ∀[owner G] {
+    val fn <- function_number(p, method)
+    ptr formal:const Formal in G = method.inputs
+    while (true) {
+        case formal of {
+            null -> { return }
+            ref item:const Formal in G -> {{
+                val id <- add_value(p, item.value)
+                ir_parameter(@module, id:UInt64, fn:UInt64, item.position:UInt64)
+                formal = item.next
+            }}
+        }
+    }
+}
+
+proc allocate_blocks(p:Places in G, method:const Method in G) -> void throws IOException ∀[owner G] {
+    val fn <- function_number(p, method)
+    ptr cursor:const Block in G = method.entry
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref block:const Block in G -> {{
+                val id <- add_block(p, block)
+                ir_block(@module, id:UInt64, fn:UInt64)
+                cursor = block.next
+            }}
+        }
+    }
+}
+
+proc signatures(p:Places in G, program:const Program in G) -> void throws IOException ∀[owner G] {
+    ptr cursor:const Family in G = program.families
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref family:const Family in G -> {
+                declare(p, family.method)
+                cursor = family.next
+            }
+        }
+    }
+}
+
+proc bodies(p:Places in G, program:const Program in G) -> void throws IOException ∀[owner G] {
+    ptr cursor:const Family in G = program.families
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref family:const Family in G -> {
+                lower(p, program, family.method)
+                cursor = family.next
+            }
+        }
+    }
+}
+
+export proc emit(program:const Program in G, places:Places in G) -> void throws IOException ∀[owner G] {
+    effect @module <- make own handle NativeModule()
+    signatures(places, program)
+    bodies(places, program)
+    val entry <- function_number(places, program.entry)
+    ir_publish(@module, entry:UInt64)
+}
+
+func destination(p:const Places in G, ptr next:const Block in G)
+    -> BlockNumber ∀[const owner G] {
+    case next of {
+        null -> { assert false }
+        ref target:const Block in G -> { return block_number(p, target) }
+    }
+    return 0:BlockNumber
+}
+
+proc terminate(p:const Places in G, exit:const Exit in G)
+    -> void throws IOException ∀[const owner G] {
+    case exit.value of {
+        null -> {
+            assert exit.transfer == (Jump:Transfer)
+            ir_jump(@module, destination(p, exit.destination):UInt64)
+        }
+        ref operand:const Value in G -> {
+            assert operand.shape == (Truth:Shape)
+            val test <- value_number(p, operand)
+            if (exit.transfer == (Return:Transfer)) {
+                ir_return(@module, test:UInt64)
+            } else {
+                assert exit.transfer == (Branch:Transfer)
+                val yes <- destination(p, exit.destination)
+                val no <- destination(p, exit.other)
+                ir_branch(@module, test:UInt64, yes:UInt64, no:UInt64)
+            }
+        }
+    }
+}
+
+proc instructions(p:Places in G, program:const Program in G, block:const Block in G)
+    -> void throws IOException ∀[owner G] {
+    val id <- block_number(p, block)
+    ir_position(@module, id:UInt64)
+    ptr cursor:const Instruction in G = block.first
+    while (true) {
+        case cursor of {
+            null -> { terminate(p, block.exit); return }
+            ref op:const Instruction in G -> {
+                instruction(p, program, op)
+                cursor = op.next
+            }
+        }
+    }
+}
+
+proc lower(p:Places in G, program:const Program in G, method:const Method in G)
+    -> void throws IOException ∀[owner G] {
+    parameters(p, method)
+    allocate_blocks(p, method)
+    ptr cursor:const Block in G = method.entry
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref block:const Block in G -> {
+                instructions(p, program, block)
+                cursor = block.next
+            }
+        }
+    }
+}

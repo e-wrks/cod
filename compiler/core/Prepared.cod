@@ -1,0 +1,56 @@
+"""Prepared scalar operations for one interpretation. Instructions and
+operands refer to values by identity. Numbering belongs to the emitter.
+"""
+default {}
+
+export type InputIndex =: UInt64
+export type FieldIndex =: UInt64
+
+# Each readonly loan formal introduces its own owner for this invocation.
+# The caller retains the backing through the synchronous call.
+export enum Shape:UInt8 {
+    SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex
+}
+
+export data Value { shape:Shape }
+export data Formal {
+    position:InputIndex, const ref value:const Value, ptr next:const Formal,
+}
+
+# The field objects belong to the selected ByteSpan layout.
+export data SpanField { position:FieldIndex }
+export data Operand {
+    position:InputIndex, const ref source:const Value,
+    ptr formal:const Formal, ptr next:const Operand,
+}
+
+export enum Opcode:UInt8 {
+    Project, Call, Count, Distance, Equal, Below, Sum, Element,
+    Zero, One, Yes, No, Local, Load, Store
+}
+
+export data Instruction {
+    opcode:Opcode, ptr output:const Value, ptr inputs:const Operand,
+    ptr field:const SpanField, ptr target:const Method, ptr next:const Instruction,
+}
+
+export enum Transfer:UInt8 { Return, Jump, Branch }
+export data Exit {
+    transfer:Transfer, ptr value:const Value, ptr destination:const Block, ptr other:const Block,
+}
+export data Block {
+    ptr first:const Instruction, const ref exit:const Exit, ptr next:const Block,
+}
+
+# In this cut each family has one prepared definition. Call instructions
+# point to the method directly, independent of the family's position.
+export data Method {
+    const ref inputs:const Formal, result:Shape, const ref entry:const Block,
+}
+export data Family {
+    const ref method:const Method, ptr next:const Family,
+}
+export data Program {
+    const ref families:const Family, const ref entry:const Method,
+    const ref first:const SpanField, const ref past:const SpanField,
+}

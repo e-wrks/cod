@@ -139,9 +139,9 @@ workloads/verify.sh HEAD milestone
   layouts and lifetimes affected by the change.
 * `milestone` runs [independent acceptance](positions/check.sh)
   in the archive, bypassing the cache. The [LLVM projection](booter/projection/README.md)
-  always participates in the translation comparison. Without LLVM
-  the script reports that entry as translated only. Set `LLVM_CONFIG`
-  for the separate provider run. Run the stage's end-to-end callers too.
+  and [hand-wired caller](booter/word/README.md) always participate
+  in the translation comparison. Without LLVM the script reports those
+  entries as translated only. Set `LLVM_CONFIG` for the provider runs. Run the stage's end-to-end callers too.
 
 For a revision from before the move, run its own launcher. It expects
 the scripts inside that revision at their original paths. For example,
