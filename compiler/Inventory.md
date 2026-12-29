@@ -2038,7 +2038,10 @@ The optional colon, target restriction and slot owner stay on the
 alias. A named target and its type arguments use `Statement.target`.
 An owner without a type and a target restriction alone are both
 valid spellings. Omitted syntax differs from a missing name at the
-arrow. The alias probe covers named targets with nested arguments.
+arrow. The alias probe covers ordinary named targets with nested arguments.
+An unprefixed statement can also read a symbolic application or a
+function type. A mode prefix or a choice beside a selector or arm
+still needs the narrower probe.
 Other expression starts, further declarations and an extra separator
 before another misplaced call remain open.
 

@@ -19,7 +19,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call, ca
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
-using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
+using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -2986,8 +2986,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
                     # :const in O -> there is only a slot owner.
                     val typed <- true
                     if (r.at("const")) {
-                        typed <- target_follows(NestedTypes:NameRun, source, token)
                         readonly = saved(r.take()) where [N -> N]
+                        typed <- alias_target(source, token)
                     }
                     if (typed) { ty = named_type(r, AliasTarget:TypeSite) where [N -> N] }
                 }

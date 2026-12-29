@@ -6240,7 +6240,10 @@ The [reader](../../compiler/Parser.cod) keeps each `const` separately.
 In `var in:const in O -> box.item`, the first `in` names the alias.
 Only the second introduces a slot owner. Here the writer restricted
 target access without specifying a type. In `var a:const in -> p`
-the complete type name is `in`. A bare colon or a written owner
+the complete type name is `in`. In `:const in in ->` the last
+word names the owner. A result clause cannot follow the target
+here, so `:const throws in ->` keeps the type `throws` and diagnoses
+the missing owner. A bare colon or a written owner
 clause with no name before the arrow gives an empty type or owner
 at that arrow. Both edits in `slots` leave the later initializer
 visible. The probe recognizes named types including nested arguments.

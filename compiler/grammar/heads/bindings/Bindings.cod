@@ -63,6 +63,19 @@ func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme i
     return spells(source, next, "=")
 }
 
+# After :const only a slot owner or the arrow can replace the
+# target. In particular throws and from cannot introduce clauses.
+# Keep a type named in unless a complete owner follows it.
+func alias_target(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "in")) return !spells(source, token, "->")
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "in")) return !identifier(source, next)
+    scan(source, next.past, source.size, next)
+    return identifier(source, next)
+}
+
 # In "ref var ->" an arm receives a name. A slot alias needs
 # another name before its own arrow. Leave a possible selector
 # or rename to its caller when var can start a separate alias.
@@ -86,8 +99,8 @@ func alias_head(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         val typed <- true
         if (spells(source, next, "const")) {
-            typed <- target_follows(NestedTypes:NameRun, source, next)
             scan(source, next.past, source.size, next)
+            typed <- alias_target(source, next)
         }
         if (typed && identifier(source, next)) {
             scan(source, next.past, source.size, next)
