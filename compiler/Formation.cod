@@ -11,7 +11,7 @@ using "./formation" { Package, append, append_filename, resource_request, Failed
 using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
-export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
+export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
 
 # Vocabulary consumes only the operator rows. A type has no rank.
 export data Operator {
@@ -20,7 +20,7 @@ export data Operator {
     ptr next:const Operator,
 }
 
-enum Head:UInt8 { Nominal, Family, Variable, ProcedureSymbol, HereSymbol, CapSymbol, Capability, Constraint }
+enum Head:UInt8 { Nominal, Family, Global, Variable, ProcedureSymbol, HereSymbol, CapSymbol, Capability, Constraint }
 export Package
 
 # A sum constructor or enum member belongs to its original nominal parent.
@@ -799,6 +799,7 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
         if (existing.kind == (Capability:Head)) { out.append("conflicting cap ") }
         if (existing.kind == (Constraint:Head)) { out.append("conflicting knowhow ") }
         if (existing.kind == (Nominal:Head)) { out.append("conflicting type ") }
+        if (existing.kind == (Global:Head)) { out.append("conflicting global ") }
         if (existing.kind == (Family:Head)) {
             case existing.fixity of {
                 null -> { out.append("conflicting family ") };
@@ -6298,6 +6299,12 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     -> ref const Bindings in N ∀[owner N, const owner I, owner P] {
     val package <- file_package(role)
     const ref scope = bindings() where [N -> B]
+    # argv is an ordinary global. A symbolic variable would require a
+    # different selector and an installation that the caller never makes.
+    if (role == (HostCatalog:SourceRole)) {
+        resource_head(scope, file, "argv", Global:Head)
+        resource_head(scope, file, "exit", Family:Head)
+    }
     # Only the checked transfer entry can supply this borrowed session.
     # Publish its name with the catalog, without inventing a source type.
     if (role == (LanguageCatalog:SourceRole)) {

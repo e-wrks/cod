@@ -1,0 +1,10 @@
+using "cod/operators" { (>), (<=) };
+using "os" { argv, exit };
+
+val has_operands <- argv.size > 1;
+
+proc require_operand() -> void {
+    if (argv.size <= 1) { exit(64) }
+};
+
+require_operand();

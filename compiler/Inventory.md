@@ -1757,7 +1757,10 @@ messages. They give no bound for retaining every dependency's syntax.
 * Both [command entries](../design/Building.md#one-compiler-two-entries)
   still need integration. On 3495a94, selecting `argv` or `exit` alone
   with `using "os"` opens the installed file but fails at 1:12. The
-  matching seed refuses those selections too. See CoD v0.11.0
+  matching seed refuses those selections too. The production reader
+  now [selects both published names](../examples/projects/README.md#select-the-launch-arguments-in-a-dependency)
+  from the installed builtin. Reading the [dependency](../examples/projects/types/RequireOperand.cod)
+  establishes no runtime argument vector. See CoD v0.11.0
   [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules).
   A [clean project read](../examples/projects/README.md#distinguish-read-failures)
   permits checking. A damaged entry, failed dependency or I/O failure
