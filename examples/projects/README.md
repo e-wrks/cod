@@ -3843,10 +3843,25 @@ In [LinkTarget.cod](types/LinkTarget.cod), `connect` keeps the
 miss arm's `ref fresh:Link, {` and the four following statements.
 The comma commits the typed slot to the group. In contrast,
 `ref fresh:Link = child` binds a reference and `ref fresh:Link ->`
-can start a case arm. Without a comma the reader still expects
-`=` after `ref fresh:Link` outside an arm. This leaves a coverage
-gap for a [standalone slot](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#sum-object-construction-and-reference-storage)
-such as `ref r:Node in graph;`.
+can start a case arm. A [standalone slot](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#sum-object-construction-and-reference-storage)
+can end at the type without an initializer.
+
+[CreateNode.cod](types/CreateNode.cod) takes the v0.11.0
+[caller of create](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#L221-L231)
+with `UInt64` and [current literal spellings](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#L28).
+In `ref node:Node in arena; create(node);` the first statement
+declares a slot with no reference identity. The reader retains its
+name, target type and owner with no value expression. A written
+`= current` supplies an initializer. In the [prepared](prepare.sh)
+`UnfinishedNode.cod`, `= ;` keeps a missing initializer at 9:26 and
+the same following call. The read fails. Checking what the call
+establishes through `init ref var n` is separate.
+
+The reader currently recognizes the standalone form at a semicolon,
+block close or end of input. Without a separator it still expects
+`=` before an adjacent `create(node)` or `node = make Node in arena`.
+Directly among case heads, `ref node:Node;` still reports a missing
+arm arrow.
 
 In `fresh = make Link in D`
 the right side ends at `D`. The symbol in `@transfer.register(child, fresh)`

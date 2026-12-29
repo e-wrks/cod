@@ -2001,8 +2001,11 @@ keeps one ordered list of typed slots and a single body. A comma
 after a typed `ref` also distinguishes a misplaced group from a
 receiver arm. In `ref a:, b:Node in , {` each comma keeps the gap
 in its own slot. The second type ends at the written `in`, before any
-trivia leading to the absent owner. Without a comma, `ref a:T;`
-still stops at the missing assignment outside a case.
+trivia leading to the absent owner. Outside a case head the typed
+[standalone declaration](../examples/projects/types/CreateNode.cod)
+`ref node:Node in arena;` has no initializer. Inserting `=` before
+the semicolon leaves a located missing initializer. The adjacent
+call without a separator still stops at the call name.
 In the miss arm a symbol can begin the next statement after
 `make Link in D`. An ordinary name as in `fresh.next = fresh` or
 `y = make Link in D` still needs a separator there. An exception
