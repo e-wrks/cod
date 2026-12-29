@@ -11,9 +11,18 @@ proc clear(init ptr var output:Link in O) ∀[owner O] {
     output = null
 }
 
-proc connect(init ref var fresh:Link in D, dst:Link in D, child:const Link in S) ∀[owner D, const owner S] {
-    fresh = make Link in D
-    @transfer.register(child, fresh)
-    fresh <- child
-    dst.next = fresh
+proc connect(dst:Link in D, child:const Link in S) ∀[owner D, const owner S] {
+    ref fresh:Link, {
+        fresh = make Link in D
+        @transfer.register(child, fresh)
+        fresh <- child
+        dst.next = fresh
+    }
+}
+
+proc reserve() {
+    ref a:Node in graph, b:Node in graph, {
+        a = make Link in graph;
+        b = make Link in graph;
+    }
 }
