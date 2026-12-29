@@ -577,6 +577,18 @@ proc recover_batch(id:UInt64) {
     catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
 }
 END
+cat > "$work/types/DeferredVisit.cod" <<'END'
+proc drain() {
+# Helpers handle their checked failures; error_one/error_two are unchecked Error values.
+defer catch (e:const Exception) { report(e); }  # H
+      finally { close_log(); }
+defer { throw error_one; }                    # D1
+defer { throw error_two; }                    # D2
+# Registration: H, D1, D2.
+# Drain: D2 appends error_two; D1 appends error_one;
+# H handles error_two, then error_one; close_log runs once.
+}
+END
 cat > "$work/types/DeferredGroup.cod" <<'END'
 proc attempt() {
     defer { body(); } catch (e:const E) { recover(e); } finally { cleanup(); }

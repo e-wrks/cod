@@ -5996,11 +5996,37 @@ with a supplier as a separate call. A receipt after the call stays
 separate too.
 
 A deferred block and its clauses cannot use an outer case arm's
-fallthrough destination. At the module boundary, write a terminator
+fallthrough destination. Moving a bare `fallthrough` there in
+[`add_sheet`](#receive-a-tally-slot-and-a-byte) still stops at the
+closing brace expecting a transfer marker and loses the later
+initializer. At the module boundary, write a terminator
 after a path-only directive before `defer { body() }`. Otherwise
 the reader can take `defer` as a selector with a member list and
-stop at the call's opening parenthesis. Bodyless handlers, prepared
-invocations, failure coverage and execution remain separate.
+stop at the call's opening parenthesis.
+
+## Visit deferred failures without a delayed block
+
+[DeferredVisit.cod](prepare.sh) wraps the [CoD v0.11.0 H-541
+example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L893-L900)
+in `proc drain()`. The [visitor](Returns.cod) follows the three
+registrations in written order. H starts at byte 104 and has no
+delayed group. Its catch and optional finalizer share the clause list
+at [110,186). D1 and D2 start at 187 and 238, each with its own
+block. Even `defer {}` retains a group. The distinction matters when
+checking which failures can reach a handler.
+
+At a statement start, `defer catch(e) { report(e) }` supplies a catch
+binding with omitted annotation. After `using "./Actions.cod" log as`,
+`defer` instead completes the alias and the following call has a
+supplier. The same choice holds after the path alone and for
+`catch(e:E)`. A terminator immediately after the path leaves the whole
+registration for the statement reader. With `catch(e:const E)` and a
+handler body, the readonly type rules out an ordinary call. An
+unfinished alias then gets its own finding without loading Actions.
+
+The handler form requires a catch. A call such as `defer catch(e);`
+has no handler block. Prepared invocations, failure coverage and
+execution remain separate. See [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
 
 ## Read the generic expression drafts
 
