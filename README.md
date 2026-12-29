@@ -18,6 +18,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Delivered** `cod-ir` — [Bounded results](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-owner-did-the-producer-select) have separate openings even when the caller leaves an owner unnamed.
 - **Delivered** `cod-ir` — The [owner guard](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-can-the-targets-be-compared) precedes target comparison. Equal offsets in distinct regions do not establish identity.
 - **Delivered** `cod-ir` — [Two diagnostics](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-diagnostics-with-one-span) retain distinct snapshots even at identical byte offsets.
 - **Delivered** `cod-ir` — [Result fields](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-value-reaches-the-column) remain distinct before the caller reorders or omits either one.
@@ -34,7 +35,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### CoD IR Core pilot
 
-The [compiled binder](workloads/booter/jit/README.md) and [interpreter](workloads/booter/labels/README.md) both report 0/2/1 for the swapped offsets and 1/2/0 for the three-cycle. The interpreter builds without LLVM. The [native entry comparison](workloads/booter/word/README.md#run-the-same-graph-two-ways) gave the same 11 answers with in-process LLVM compilation and a temporary linked program. Both reproduced the faulty call after a one-edge edit. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans but needed a Lean change to rebuild the translator. The [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remains open.
+Both entries [prepare the three-cycle](workloads/booter/labels/README.md#run-the-prepared-call) in written order and pass saved values 2/0/1 to the existing C target. The two entries still require the original pcl to build. The [cold rebuild and shared LLVM target](design/CorePilot.md#compare-cold-builds) remain open. [Independent Lean graphs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) do not inspect the running CoD graph.
 
 ### Lean seed acceptance
 

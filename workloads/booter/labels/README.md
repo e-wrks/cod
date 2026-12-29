@@ -189,6 +189,40 @@ result-edge swap on the correct source both passed 9 before 7. Both
 hit the original `byte_distance` assertion. Only the second fault
 changed the plan for unchanged source. Neither established a column.
 
+### Cost to a link-only caller
+
+The optional comparison adds a dependency even without `--emit`.
+At [a309a0f9](https://github.com/e-wrks/cod/tree/a309a0f973100319d550629b681f6d84f02fc68b),
+both host builds opened **104** distinct CoD files, up from 96 at
+[e2d09b1b](https://github.com/e-wrks/cod/tree/e2d09b1bc538e449a98135398602ac71de45d817).
+The eight extra sources are the sink and seven lookup modules.
+Neither entry builds the other. The checked comparison also builds the
+old lookup driver for its independent sample indexes and positional
+control. Ordinary launches skip that build.
+
+| Default report | Generated C bytes | Seed | Link | Launch | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Interpreter before | 3,251,587 | 461 | 2,117 | 832 | 3,410 |
+| Interpreter with emission available | 3,389,059 | 476 | 2,279 | 844 | 3,598 |
+| MCJIT before | 3,266,360 | 478 | 2,569 | 842 | 3,886 |
+| MCJIT with emission available | 3,403,748 | 484 | 2,632 | 845 | 3,955 |
+
+Times are rounded medians in milliseconds for three alternating pairs
+per entry on the development host. Each interval used a monotonic clock
+around one child, from creation through exit. Seed covers translation
+with verified `aa86d1ce`, link includes compilation with matching
+Clang 19.1.7 at `-O0`, and launch includes reading the mixed project
+and writing the same 60 bytes. Total is the median of per-run sums.
+These measurements exclude building Lean, preparing inputs and tracing.
+
+A separate `strace -f -qq -s 2048 -e trace=openat` comparison on the new
+pin used one tree for both roles. After editing pcl, each already built
+entry with `--emit` read 80 CoD files, 79 shared with its build. Only
+`trial/Location.cod` was unique to the target. Both emitted the same
+1,861 bytes of C. Each attempt to build the host itself from that
+edited tree stopped at **37:72** after 13 opens and produced no C.
+Repair restored byte-identical host C and the original opened files.
+
 ## What does binding the whole call cost?
 
 At [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3)
