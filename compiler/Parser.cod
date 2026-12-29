@@ -311,28 +311,26 @@ func list_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:co
 }
 
 # Calls, direct constructors and value brackets admit an empty list.
-# At a confirmed outer delimiter only the missing close is owed.
+# Return the closing token itself. An enclosing delimiter supplies
+# an empty closing site, even just after a written inner close.
 proc value_list(here element() -> void, view r:Reader[I,P,L],
     close:const String in S, here outside() -> bool)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, const owner S] {
-    val first <- r.take().first
-    val end <- r.through_close(element, close, outside, AllowEmpty:FirstItem)
-    return make ByteSpan { first <- first; past <- end.past }
+    r.take():void
+    return r.through_close(element, close, outside, AllowEmpty:FirstItem)
 }
 
 func enclosing_round(edge:Edge) -> bool {
     return round_item(edge) || edge == (ControlTest:Edge) || edge == (BracketInRound:Edge)
 }
 
-proc value_brackets(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
-    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+proc value_brackets(edge:Edge, host:Edge, args:Arguments in N, draft:Draft in N, view r:Reader[I,P,L])
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
-    view r := current_reader(source, run, issue, token)
     val item <- if (enclosing_round(edge)) { BracketInRound:Edge } else { BracketItem:Edge }
     return value_list(r, "]", () => {{
-        return list_boundary(item, host, source, token)
+        return list_boundary(item, host, r.source, r.token)
     }}) {{
-        bracket_argument(item, host, args, draft, source, run, issue, token)
+        bracket_argument(item, host, args, draft, r.source, r.run, r.issue, r.token)
     }}
 }
 
@@ -887,9 +885,25 @@ proc access_site(colon:ByteSpan, source:const SourceBytes in I, run:ParseSession
     }
 }
 
+# Only resolution can tell a typed array from indexing or application.
+# Return the close of this list, independent of any inner list.
+proc bracket_suffix(chain:Chain in N, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
+    -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- r.token.first
+    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
+    val close <- value_brackets(chain.edge, host, args, draft, r)
+    append_postfix(chain, Brackets:ExpressionKind, first, close.past, args)
+    return close
+}
+
 proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, "[")) {
+        view r := current_reader(source, run, issue, token)
+        bracket_suffix(chain, host, draft, r):void
+        return
+    }
     val first <- token.first
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
     # Keep the gaps until the suffix decides which list owns them.
@@ -902,13 +916,13 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         val input <- if (bracket_item(chain.edge) || chain.edge == (BracketArgument:Edge)) {
             BracketArgument:Edge
         } else { SuppliedItem:Edge }
-        val extent <- value_list(r, ")", () => {{
+        val close <- value_list(r, ")", () => {{
             return list_boundary(input, host, source, token)
         }}) {{
             if (call_argument(input, host, args, draft, r)) { gaps <- true }
             trailing <- r.at(",")
         }}
-        val past <- extent.past
+        val past <- close.past
         # A bare header would have joined the preceding call. Report the
         # first non-name from the closed list before publishing this draft.
         if (spells(source, token, "=>")) {
@@ -969,46 +983,37 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
                 past <- supplied.body.past
             }
         }
-        const ref parentheses = make ByteSpan in N { first <- extent.first; past <- extent.past }
+        const ref parentheses = make ByteSpan in N { first <- first; past <- close.past }
         args.label = parentheses
         append_postfix(chain, Call:ExpressionKind, first, past, args)
         return
     }
-    val kind <- Brackets:ExpressionKind
-    if (!spells(source, token, "[")) {
-        kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
-        val marker <- take(source, run, token)
-        if (kind == (Annotation:ExpressionKind)) {
-            val erase <- erasure_head(source, token)
-            if (erase || access_head(chain.edge, source, token)) {
-                const ref site = access_site(marker, source, run, issue, token) where [N -> N]
-                args.access = site
-                kind <- if (erase) { Erasure:ExpressionKind } else { AccessAnnotation:ExpressionKind }
-                append_postfix(chain, kind, first, site.owner.past, args)
-                return
-            }
-        }
-        val discard <- kind == (Annotation:ExpressionKind) && spells(source, token, "void")
-        val label <- name(source, run, issue, token)
-        if (kind == (Annotation:ExpressionKind)) { check_type_name(source, label.first, label.past, run, issue) }
-        const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
-        args.label = span
-        if (discard && !spells(source, token, "[")) { kind <- Discard:ExpressionKind }
-        if (kind == (Field:ExpressionKind) || !spells(source, token, "[")) {
-            append_postfix(chain, kind, first, label.past, args)
+    val kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
+    val marker <- take(source, run, token)
+    if (kind == (Annotation:ExpressionKind)) {
+        val erase <- erasure_head(source, token)
+        if (erase || access_head(chain.edge, source, token)) {
+            const ref site = access_site(marker, source, run, issue, token) where [N -> N]
+            args.access = site
+            kind <- if (erase) { Erasure:ExpressionKind } else { AccessAnnotation:ExpressionKind }
+            append_postfix(chain, kind, first, site.owner.past, args)
             return
         }
     }
-    if (kind == (Annotation:ExpressionKind)) {
-        view r := current_reader(source, run, issue, token)
-        val site <- if (enclosing_round(chain.edge)) { InParentheses:ArgumentSite } else { NestedArgument:ArgumentSite }
-        val span <- type_arguments(r, site, args)
-        append_postfix(chain, kind, first, span.past, args)
+    val discard <- kind == (Annotation:ExpressionKind) && spells(source, token, "void")
+    val label <- name(source, run, issue, token)
+    if (kind == (Annotation:ExpressionKind)) { check_type_name(source, label.first, label.past, run, issue) }
+    const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
+    args.label = span
+    if (discard && !spells(source, token, "[")) { kind <- Discard:ExpressionKind }
+    if (kind == (Field:ExpressionKind) || !spells(source, token, "[")) {
+        append_postfix(chain, kind, first, label.past, args)
         return
     }
-    # Only resolution can tell a typed array from indexing or application.
-    val span <- value_brackets(chain.edge, host, args, draft, source, run, issue, token)
-    append_postfix(chain, kind, first, span.past, args)
+    view r := current_reader(source, run, issue, token)
+    val site <- if (enclosing_round(chain.edge)) { InParentheses:ArgumentSite } else { NestedArgument:ArgumentSite }
+    val application <- type_arguments(r, site, args)
+    append_postfix(chain, kind, first, application.past, args)
 }
 
 # Field initialization and a simple existing receiver both require
@@ -1353,9 +1358,10 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
     val past <- token.past
     if (spells(source, token, "[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val span <- value_brackets(edge, host, args, draft, source, run, issue, token)
+        view r := current_reader(source, run, issue, token)
+        val close <- value_brackets(edge, host, args, draft, r)
         return make Expression in N {
-            kind <- ArrayLiteral:ExpressionKind; first <- span.first; past <- span.past; arguments = args.first
+            kind <- ArrayLiteral:ExpressionKind; first <- first; past <- close.past; arguments = args.first
             label = null; placement = null; manager = null; access = null; child = null; clause = null
             operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
         }
@@ -1693,6 +1699,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     # deferred call requirement applies only to the grouped root.
     val edge <- if (site == (DeferredCall:Edge) || site == (CaseItem:Edge)) { host } else { site }
     val first <- token.first
+    val past <- token.past
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
     val position <- if (edge == (DeliveredGroup:Edge)) { GroupStart:PrefixSite } else { operand_site(edge) }
@@ -1710,7 +1717,26 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         };
         _ -> {}
     }
+    # Only a declined clause immediately after a call starts this
+    # destination. Its own first bracket can leave a statement end.
+    val indexed <- case statement of {
+        null -> false;
+        _ -> first != 0:ByteOffset && first == draft.indexed_where
+    }
+    if (indexed) {
+        view r := current_reader(source, run, issue, token)
+        val close <- bracket_suffix(chain, host, draft, r)
+        if (close.first == close.past && operand_boundary(host, source, token)) {
+            issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "call clause or indexed transfer")
+            run.register_diagnostic(issue)
+            chain.edge <- Free:Edge
+            return chain.result
+        }
+    }
     suffixes(chain, host, pending, draft, source, run, issue, token)
+    if (indexed && !transfer_marker(source, token)) {
+        reject_span(source, run, issue, first, past, "call clause or indexed transfer")
+    }
     # Delimiters and the possibility of a value tail matter only during
     # collection. Restore the transfer edges before classifying a standalone call.
     if (edge == (GroupDestination:Edge)) { chain.edge <- Destination:Edge }
@@ -2877,11 +2903,13 @@ proc constructor_inputs(view r:Reader[I,P,L], draft:Draft in N, args:Arguments i
     val gaps <- false
     defer { if (gaps) { report_gaps(args, r.source, r.run, r.issue) } }
     require("(", r.source, r.run, r.issue, r.token)
-    return value_list(r, ")", () => {{
+    val first <- r.token.first
+    val close <- value_list(r, ")", () => {{
         return list_boundary(ConstructorArgument:Edge, host, r.source, r.token)
     }}) {{
         if (call_argument(ConstructorArgument:Edge, host, args, draft, r)) { gaps <- true }
     }}
+    return make ByteSpan { first <- first; past <- close.past }
 }
 
 proc installation_inputs(context:StatementSite, view r:Reader[I,P,L], draft:Draft in N, selected:Statement in N, site:InstallationSite in N)
@@ -3246,9 +3274,6 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         return current
     }
     if (kind == (ValueTransfer:StatementKind)) {
-        # An indexed where following a call cannot begin at byte zero.
-        val indexed <- first != 0:ByteOffset && first == draft.indexed_where
-        val past <- token.past
         val site <- statement_edge(context)
         val host <- case site of {
             Destination -> payload_edge(context, false)
@@ -3270,9 +3295,6 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         if ((dest.kind == (Ungrouped:ExpressionKind) || last || site == (CaseItem:Edge)) &&
             !transfer_marker(source, token)) {
-            if (indexed) {
-                reject_span(source, run, issue, first, past, "call clause or indexed transfer")
-            }
             current.kind <- ExpressionStatement:StatementKind
             current.past <- dest.past
             current.value = dest

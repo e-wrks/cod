@@ -6940,7 +6940,20 @@ finding expects a “call clause or indexed transfer” at `where`. The
 second expects `]` at the semicolon. Adding just the bracket gives
 `return g() where [T];`, a positional clause under CoD v0.8.8
 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
-The damaged form can still stop collection before a later routine.
+The failed read retains the call without a clause, then the provisional
+brackets as a separate expression. The missing `]` belongs to that first
+bracket after `where`. In `retry` the written `]` in
+`g() where [items[i]; audit()` belongs to `items[i]`. The outer gap
+is at 2:43 before the semicolon. In `end` the bracket and statement
+both end at the closing brace. The observer visits the recovered
+expressions, `audit()`, and the independent initializer gap at 4:30.
+
+The distinction comes from the closing span returned by
+`Reader.through_close`. A closed `where [items[i]];` without a transfer
+still stops. So does `where[i](cache[);`, where only an inner bracket
+is unclosed. Neither edit authorizes a choice of call clause or indexed
+operation. A labelled clause such as `where [N -> A;` is already
+committed and currently stops on its own missing close.
 
 In [ClauseGaps.cod](types/ClauseGaps.cod), the arrow in
 `g() where [X -> , , Y]` settles the role of the brackets. The first
