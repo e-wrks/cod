@@ -429,6 +429,24 @@ NativeStatus cod_native_ir_load(void *handle, uint64_t dst, uint64_t source) {
     return append(&m->values, LLVMBuildLoad2(m->builder, m->word, slot, ""));
 }
 
+NativeStatus cod_native_ir_load_field(void *handle, uint64_t dst, uint64_t source, uint64_t field) {
+    NativeModule *m = handle;
+    LLVMValueRef base = at(&m->values, source);
+    if (!output(m, dst) || !has_type(base, m->pointer) || !LLVMIsAArgument(base) ||
+        field >= LLVMCountStructElementTypes(m->span)) return invalid;
+    LLVMValueRef address = LLVMBuildStructGEP2(m->builder, m->span, base, (unsigned)field, "");
+    return append(&m->values, LLVMBuildLoad2(m->builder, m->word, address, ""));
+}
+
+NativeStatus cod_native_ir_write_loan(void *handle, uint64_t dst, uint64_t src) {
+    NativeModule *m = handle;
+    LLVMValueRef base = at(&m->values, dst), value = at(&m->values, src);
+    if (!open_block(m) || !has_type(base, m->pointer) || !LLVMIsAArgument(base) ||
+        !has_type(value, m->word)) return invalid;
+    LLVMBuildStore(m->builder, value, base);
+    return ok;
+}
+
 NativeStatus cod_native_ir_store_field(void *handle, uint64_t dst, uint64_t field, uint64_t src) {
     NativeModule *m = handle;
     LLVMValueRef base = at(&m->values, dst), value = at(&m->values, src);
