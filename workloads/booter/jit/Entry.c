@@ -159,29 +159,30 @@ NativeStatus cod_native_ir_result(void *handle, uint64_t index, uint64_t *out) {
 
 #include "../Bitcode.h"
 
-/* A separate session can publish the target. Clang splits the source
-   and line table and returns the two words directly on this private boundary. */
+/* Clang splits each counted input. Pass the remaining arguments through
+   unchanged, including two possibly identical destination pointers. */
 NativeStatus cod_native_ir_publish(void *handle, uint64_t id) {
     NativeModule *m = handle;
     LLVMValueRef entry = at(&m->methods, id);
+    LLVMTypeRef unit = LLVMVoidTypeInContext(m->context);
     if (!m->module || !entry || m->argument_count || m->input_count ||
-        LLVMGetReturnType(LLVMGlobalGetValueType(entry)) != m->span ||
-        LLVMCountParams(entry) != 3 ||
-        LLVMTypeOf(LLVMGetParam(entry, 0)) != m->bytes ||
-        LLVMTypeOf(LLVMGetParam(entry, 1)) != m->bytes ||
-        LLVMTypeOf(LLVMGetParam(entry, 2)) != m->word) return invalid;
-    LLVMTypeRef parts[] = {m->pointer, m->word, m->pointer, m->word, m->word};
-    LLVMTypeRef type = LLVMFunctionType(m->span, parts, 5, false);
+        LLVMGetReturnType(LLVMGlobalGetValueType(entry)) != unit ||
+        LLVMCountParams(entry) != 6) return invalid;
+    LLVMTypeRef parts[] = {m->pointer, m->word, m->pointer, m->word,
+                           m->word, m->word, m->pointer, m->pointer};
+    LLVMTypeRef type = LLVMFunctionType(unit, parts, 8, false);
     LLVMValueRef boundary = LLVMAddFunction(m->module, "locate", type);
     LLVMPositionBuilderAtEnd(m->builder, LLVMAppendBasicBlockInContext(m->context, boundary, ""));
-    LLVMValueRef inputs[3];
+    LLVMValueRef inputs[6];
     for (unsigned i = 0; i < 2; ++i) {
         LLVMValueRef view = LLVMGetUndef(m->bytes);
         view = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 2*i), 0, "");
         inputs[i] = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 2*i+1), 1, "");
     }
-    inputs[2] = LLVMGetParam(boundary, 4);
-    LLVMValueRef result = LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(entry), entry, inputs, 3, "");
-    LLVMBuildRet(m->builder, result);
+    for (unsigned i = 2; i < 6; ++i) inputs[i] = LLVMGetParam(boundary, i + 2);
+    for (unsigned i = 0; i < 6; ++i)
+        if (LLVMTypeOf(LLVMGetParam(entry, i)) != LLVMTypeOf(inputs[i])) return invalid;
+    LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(entry), entry, inputs, 6, "");
+    LLVMBuildRetVoid(m->builder);
     return publish_bitcode(m);
 }

@@ -513,6 +513,16 @@ verified seed `aa86d1ce` passed 203 direct reads across the seven
 frontend groups. The translation trace reached 62 compiler sources and
 38 bundled files including all 25 pcl sources.
 
+At [9f091f98](https://github.com/e-wrks/cod/tree/9f091f988197b72d90954f92e71281c3339ace2f)
+[independent acceptance](https://github.com/e-wrks/cod/pull/878#issuecomment-8191298978)
+matched all 50 C units across two clean Lean 4.37.1 builds. All 47
+direct workloads ran. LLVM and Clang 19.1.7 ran the separate projection,
+word and native binder checks. Six [span programs](../workloads/booter/jit/README.md#write-both-ends-of-a-span)
+matched 4,206 spans each at both optimization levels. Six more exercised
+specific edits and failures. The seven frontend groups included 205
+direct reads with the verified seed `aa86d1ce`. Translation opened
+62 compiler sources and 38 bundled files including all 25 pcl sources.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

@@ -43,8 +43,8 @@ func plain(arg:const Argument in N) -> bool ∀[const owner N] {
     return true
 }
 
-func distance_call(code:Sequence in N, frame:const Frame in N, target:const Method in N,
-    first:const Argument in N) -> ptr const Value in N ∀[owner N] {
+export func positional(code:Sequence in N, frame:const Frame in N, target:const Method in N,
+    first:const Argument in N) -> ptr const Arguments in N ∀[owner N] {
     const ref args = make Arguments in N { first = null; last = null; count <- 0:InputIndex }
     ptr cursor:const Argument in N = first
     ptr formal:const Formal in N = target.inputs
@@ -52,7 +52,7 @@ func distance_call(code:Sequence in N, frame:const Frame in N, target:const Meth
         case cursor of {
             null -> {
                 case formal of {
-                    null -> { return invoke(code, target, args) }
+                    null -> { return args }
                     _ -> { return null in N }
                 }
             }
@@ -109,7 +109,12 @@ func postfix(code:Sequence in N, frame:const Frame in N, expr:const Expression i
             ref target:const Method in N -> {
                 case expr.arguments of {
                     null -> { return null in N }
-                    ref arg:const Argument in N -> { return distance_call(code, frame, target, arg) }
+                    ref arg:const Argument in N -> {
+                        case positional(code, frame, target, arg) of {
+                            null -> { return null in N }
+                            ref args:const Arguments in N -> { return invoke(code, target, args) }
+                        }
+                    }
                 }
             }
         }

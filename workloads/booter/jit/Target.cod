@@ -9,6 +9,7 @@ using "compiler/core/Emission.cod" emit
 using "workloads/booter/lookup/Methods.cod" { Methods, Method as Definition, Plan, gather, word }
 using "./Procedures.cod" { distance, position }
 using "./Receipt.cod" locate
+using "./Span.cod" span
 
 func unique(methods:const Methods in N, name:const String in T)
     -> ptr const Definition in N ∀[const owner N, const owner T] {
@@ -28,18 +29,24 @@ func unique(methods:const Methods in N, name:const String in T)
     return null in N
 }
 
-func lower(caller:const Definition in N, plan:const Plan in N, callee:const Method in N,
+func lower(wrapper:const Definition in N, caller:const Definition in N, plan:const Plan in N, callee:const Method in N,
     measure:const Method in N) -> ptr const Program in N ∀[owner N] {
     const ref line = make PairField in N { position <- 0:FieldIndex; result <- Unsigned:Shape }
     const ref column = make PairField in N { position <- 1:FieldIndex; result <- Unsigned:Shape }
     const ref pair = make PairLayout in N { kind <- Coordinates:Shape; first = line; second = column }
     case locate(caller, plan, pair, callee) of {
         null -> { return null in N }
-        ref entry:const Method in N -> {
-            const ref bytes = make Family in N { method = measure; next = null }
-            const ref position = make Family in N { method = callee; next = bytes }
-            const ref main = make Family in N { method = entry; next = position }
-            return make Program in N { families = main; entry = entry; layout = pair }
+        ref lookup:const Method in N -> {
+            case span(wrapper, lookup) of {
+                null -> { return null in N }
+                ref entry:const Method in N -> {
+                    const ref bytes = make Family in N { method = measure; next = null }
+                    const ref position = make Family in N { method = callee; next = bytes }
+                    const ref endpoint = make Family in N { method = lookup; next = position }
+                    const ref main = make Family in N { method = entry; next = endpoint }
+                    return make Program in N { families = main; entry = entry; layout = pair }
+                }
+            }
         }
     }
     return null in N
@@ -56,7 +63,14 @@ func prepare(methods:const Methods in N, plan:const Plan in N, measure:const Met
                 ref callee:const Method in N -> {
                     case unique(methods, "locate_source_position") of {
                         null -> { return null in N }
-                        ref caller:const Definition in N -> { return lower(caller, plan, callee, measure) }
+                        ref caller:const Definition in N -> {
+                            case unique(methods, "locate_span") of {
+                                null -> { return null in N }
+                                ref wrapper:const Definition in N -> {
+                                    return lower(wrapper, caller, plan, callee, measure)
+                                }
+                            }
+                        }
                     }
                 }
             }

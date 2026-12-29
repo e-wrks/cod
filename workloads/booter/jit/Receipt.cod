@@ -4,15 +4,14 @@ still points into this caller's syntax.
 default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "compiler/Spelling.cod" named
 using "compiler/Syntax.cod" { Statement, StatementKind, Parameter, Routine, Argument, Expression, ExpressionKind,
     Receipt, Receiver, Transfer }
 using "compiler/core" { Method, Formal, Shape, InputIndex, Arguments, Sequence, Block, Exit, Transfer as Edge,
-    Value, PairLayout, PairField, argument, invoke, project }
-using "workloads/booter/lookup/Methods.cod" { Method as Definition, Link, Plan, word, formal, Shape as Kind }
-using "./Expressions.cod" { Frame, expression, bind, resolve }
+    Value, PairLayout, PairField, argument, invoke, project, store_field }
+using "workloads/booter/lookup/Methods.cod" { Method as Definition, Link, Plan, word, Shape as Kind }
+using "./Expressions.cod" { Frame, expression, bind }
 using "./Search.cod" { initialize, search }
-using "./Procedures.cod" { Results, parameter, deliver, finish, statements, guarded, evaluate }
+using "./Procedures.cod" { parameter, inputs, returning, statements, guarded, evaluate }
 
 # Follow both signatures together by declaration. The chosen source
 # parameter, rather than the written argument number, identifies the slot.
@@ -63,6 +62,14 @@ func prepare(frame:const Frame in N, code:Sequence in N, args:Arguments in N,
     return false
 }
 
+# Both names have a fixed position in the private two-word layout.
+func coordinate(text:const SourceBytes in N, fields:const PairLayout in N, name:ByteSpan)
+    -> ptr const PairField in N ∀[const owner N] {
+    if (word(text, name, "line")) return fields.first
+    if (word(text, name, "byte_column")) return fields.second
+    return null in N
+}
+
 func receive(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
     pair:const Value in N, item:const Receiver in N) -> bool ∀[owner N] {
     case item.mode of {
@@ -77,15 +84,13 @@ func receive(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
     case item.type_name of { null -> {}; _ -> { return false } }
     val name <- item.name
     case item.label of { null -> {}; ref label:const ByteSpan in N -> { name <- label } }
-    if (word(frame.text, name, "line")) {
-        const ref line = project(code, pair, fields.first)
-        return bind(frame, item.name, line)
+    case coordinate(frame.text, fields, name) of {
+        null -> { return false }
+        ref field:const PairField in N -> {
+            const ref value = project(code, pair, field)
+            return bind(frame, item.name, value)
+        }
     }
-    if (word(frame.text, name, "byte_column")) {
-        const ref column = project(code, pair, fields.second)
-        return bind(frame, item.name, column)
-    }
-    return false
 }
 
 func read_pair(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
@@ -107,30 +112,48 @@ func read_pair(frame:Frame in N, code:Sequence in N, fields:const PairLayout in 
     return false
 }
 
-func output(frame:const Frame in N, stmt:const Statement in N, values:Results in N)
-    -> bool ∀[owner N] {
-    if (stmt.kind != (ValueTransfer:StatementKind)) return false
+func destination_point(frame:const Frame in N, code:Sequence in N, dst:const Transfer in N)
+    -> ptr const Value in N ∀[owner N] {
+    if (!word(frame.text, dst.marker, "<-") || dst.destination.kind != (Field:ExpressionKind)) return null in N
+    case dst.destination.child of {
+        null -> { return null in N }
+        ref base:const Expression in N -> {
+            if (base.kind != (Name:ExpressionKind)) return null in N
+            return expression(code, frame, base)
+        }
+    }
+}
+
+func write(frame:const Frame in N, code:Sequence in N, point:const Value in N, field:const PairField in N,
+    stmt:const Statement in N) -> ptr const PairField in N ∀[owner N] {
+    if (point.shape != (PointLoan:Shape)) return null in N
+    case evaluate(code, frame, stmt) of {
+        null -> { return null in N }
+        ref value:const Value in N -> {
+            if (value.shape != field.result) return null in N
+            store_field(code, point, field, value)
+            return field
+        }
+    }
+}
+
+# Resolve the field from this transfer independently of the received name.
+# Return its identity to check this workload's two distinct writes.
+func output(frame:const Frame in N, code:Sequence in N, fields:const PairLayout in N,
+    stmt:const Statement in N) -> ptr const PairField in N ∀[owner N] {
+    if (stmt.kind != (ValueTransfer:StatementKind)) return null in N
     case stmt.transfer of {
-        null -> { return false }
+        null -> { return null in N }
         ref dst:const Transfer in N -> {
-            if (!word(frame.text, dst.marker, "<-") || dst.destination.kind != (Field:ExpressionKind)) return false
-            case dst.destination.child of {
-                null -> { return false }
-                ref base:const Expression in N -> {
-                    if (base.kind != (Name:ExpressionKind) || !named(frame.text, base.first, base.past, "result")) return false
-                }
-            }
             case dst.destination.label of {
-                null -> { return false }
+                null -> { return null in N }
                 ref name:const ByteSpan in N -> {
-                    case stmt.value of {
-                        null -> { return false }
-                        ref rhs:const Expression in N -> {
-                            if (rhs.kind != (Name:ExpressionKind)) return false
-                            val local <- make ByteSpan { first <- rhs.first; past <- rhs.past }
-                            case resolve(frame, local) of {
-                                null -> { return false }
-                                ref field:const Value in N -> { return deliver(values, frame.text, name, field) }
+                    case coordinate(frame.text, fields, name) of {
+                        null -> { return null in N }
+                        ref field:const PairField in N -> {
+                            case destination_point(frame, code, dst) of {
+                                null -> { return null in N }
+                                ref point:const Value in N -> { return write(frame, code, point, field, stmt) }
                             }
                         }
                     }
@@ -138,7 +161,7 @@ func output(frame:const Frame in N, stmt:const Statement in N, values:Results in
             }
         }
     }
-    return false
+    return null in N
 }
 
 func continuation(frame:Frame in N, code:Sequence in N, stmt:const Statement in N,
@@ -151,13 +174,25 @@ func continuation(frame:Frame in N, code:Sequence in N, stmt:const Statement in 
             if (!read_pair(frame, code, fields, pair, receipt)) return null in N
         }
     }
-    const ref values = make Results in N { line = null; column = null }
+    ptr previous:const PairField in N = null
     ptr cursor:const Statement in N = stmt.next
     while (true) {
         case cursor of {
-            null -> { return finish(values, code) }
+            null -> { return null in N }
             ref write:const Statement in N -> {
-                if (!output(frame, write, values)) return null in N
+                case output(frame, code, fields, write) of {
+                    null -> { return null in N }
+                    ref field:const PairField in N -> {
+                        case previous of {
+                            null -> { previous = field }
+                            ref first:const PairField in N -> {
+                                if (first is field) return null in N
+                                case write.next of { null -> {}; _ -> { return null in N } }
+                                return returning(code, null in N)
+                            }
+                        }
+                    }
+                }
                 cursor = write.next
             }
         }
@@ -225,51 +260,22 @@ func begin(frame:Frame in N, check:const Statement in N, fields:const PairLayout
     return null in N
 }
 
-func live_inputs(frame:Frame in N, def:const Definition in N, source:const Formal in N)
-    -> bool ∀[owner N] {
-    ptr cursor:const Parameter in N = def.routine.parameters
-    ptr slot:const Formal in N = source
-    while (true) {
-        case cursor of {
-            null -> { return false }
-            ref item:const Parameter in N -> {
-                case slot of {
-                    null -> {
-                        case item.next of { null -> {}; _ -> { return false } }
-                        return word(frame.text, item.name, "result") && formal(frame.text, item) == (Point:Kind)
-                    }
-                    ref arg:const Formal in N -> {
-                        case arg.value.shape of {
-                            SourceLoan -> { if (formal(frame.text, item) != (Bytes:Kind)) return false }
-                            LineLoan -> { if (formal(frame.text, item) != (Lines:Kind)) return false }
-                            Offset -> { if (formal(frame.text, item) != (Offset:Kind)) return false }
-                            _ -> { return false }
-                        }
-                        if (!bind(frame, item.name, arg.value)) return false
-                        slot = arg.next
-                    }
-                }
-                cursor = item.next
-            }
-        }
-    }
-    return false
-}
-
 export func locate(def:const Definition in N, plan:const Plan in N, fields:const PairLayout in N,
     target:const Method in N) -> ptr const Method in N ∀[owner N] {
-    const ref offset = parameter(Offset:Shape, 2:InputIndex, null in N)
+    if (def.result != (UnitResult:Kind)) return null in N
+    const ref result = parameter(PointLoan:Shape, 3:InputIndex, null in N)
+    const ref offset = parameter(Offset:Shape, 2:InputIndex, result)
     const ref table = parameter(LineLoan:Shape, 1:InputIndex, offset)
     const ref source = parameter(SourceLoan:Shape, 0:InputIndex, table)
     const ref frame = make Frame in N { text = def.text; bindings = null; distance = null }
-    if (!live_inputs(frame, def, source)) return null in N
+    if (!inputs(frame, def, source)) return null in N
     case statements(def) of {
         null -> { return null in N }
         ref check:const Statement in N -> {
             case begin(frame, check, fields, target, plan) of {
                 null -> { return null in N }
                 ref entry:const Block in N -> {
-                    return make Method in N { inputs = source; result <- Coordinates:Shape; entry = entry }
+                    return make Method in N { inputs = source; result <- Unit:Shape; entry = entry }
                 }
             }
         }

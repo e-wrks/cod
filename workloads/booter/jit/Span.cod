@@ -1,0 +1,106 @@
+"""Lower both assertions and the two ordered, synchronous calls in locate_span."""
+default {}
+using "cod/operators" { (==), (+), (-) }
+using "compiler/Syntax.cod" { Statement, StatementKind, Argument, Expression, ExpressionKind }
+using "compiler/Spelling.cod" named
+using "compiler/core" { Method, Shape, InputIndex, Sequence, Arguments, Value, Block, invoke_void }
+using "workloads/booter/lookup/Methods.cod" { Method as Definition, Shape as Kind }
+using "./Expressions.cod" { Frame, positional }
+using "./Procedures.cod" { statements, inputs, parameter, guarded, evaluate, returning }
+
+func endpoint(code:Sequence in N, frame:const Frame in N, target:const Method in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    if (expr.kind != (Call:ExpressionKind)) return false
+    case expr.literal of { null -> {}; _ -> { return false } }
+    case expr.clause of { null -> {}; _ -> { return false } }
+    case expr.child of {
+        null -> { return false }
+        ref head:const Expression in N -> {
+            if (head.kind != (Name:ExpressionKind)) return false
+            if (!named(frame.text, head.first, head.past, "locate_source_position")) return false
+        }
+    }
+    case expr.arguments of {
+        null -> { return false }
+        ref first:const Argument in N -> {
+            case positional(code, frame, target, first) of {
+                null -> { return false }
+                ref args:const Arguments in N -> {
+                    invoke_void(code, target, args)
+                    return true
+                }
+            }
+        }
+    }
+    return false
+}
+
+func visits(frame:const Frame in N, target:const Method in N, ptr first:const Statement in N)
+    -> ptr const Block in N ∀[owner N] {
+    const ref code = make Sequence in N { first = null; last = null }
+    ptr cursor:const Statement in N = first
+    val count <- 0:UInt64
+    while (true) {
+        case cursor of {
+            null -> {
+                if (count != 2) return null in N
+                return returning(code, null in N)
+            }
+            ref stmt:const Statement in N -> {
+                if (stmt.kind != (ExpressionStatement:StatementKind)) return null in N
+                case stmt.value of {
+                    null -> { return null in N }
+                    ref expr:const Expression in N -> {
+                        if (!endpoint(code, frame, target, expr)) return null in N
+                    }
+                }
+                cursor = stmt.next
+                count <-:+ 1
+            }
+        }
+    }
+    return null in N
+}
+
+func checks(frame:const Frame in N, target:const Method in N, ptr first:const Statement in N,
+    remaining:UInt64) -> ptr const Block in N ∀[owner N] {
+    if (remaining == 0) return visits(frame, target, first)
+    case first of {
+        null -> { return null in N }
+        ref stmt:const Statement in N -> {
+            if (stmt.kind != (Assertion:StatementKind)) return null in N
+            const ref code = make Sequence in N { first = null; last = null }
+            case evaluate(code, frame, stmt) of {
+                null -> { return null in N }
+                ref test:const Value in N -> {
+                    if (test.shape != (Truth:Shape)) return null in N
+                    case checks(frame, target, stmt.next, remaining - 1) of {
+                        null -> { return null in N }
+                        ref rest:const Block in N -> { return guarded(code, test, rest) }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func span(def:const Definition in N, target:const Method in N)
+    -> ptr const Method in N ∀[owner N] {
+    if (def.result != (UnitResult:Kind)) return null in N
+    const ref finish = parameter(PointLoan:Shape, 5:InputIndex, null in N)
+    const ref start = parameter(PointLoan:Shape, 4:InputIndex, finish)
+    const ref past = parameter(Offset:Shape, 3:InputIndex, start)
+    const ref first = parameter(Offset:Shape, 2:InputIndex, past)
+    const ref lines = parameter(LineLoan:Shape, 1:InputIndex, first)
+    const ref source = parameter(SourceLoan:Shape, 0:InputIndex, lines)
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null }
+    if (!inputs(frame, def, source)) return null in N
+    case checks(frame, target, statements(def), 2) of {
+        null -> { return null in N }
+        ref entry:const Block in N -> {
+            return make Method in N { inputs = source; result <- Unit:Shape; entry = entry }
+        }
+    }
+    return null in N
+}

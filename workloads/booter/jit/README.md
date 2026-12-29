@@ -24,16 +24,16 @@ Keep the original source templates except for the argument and receipt edits
 there. A nonzero exit invalidates all output. The command without the
 switch still prints links. The native check includes the C comparison.
 
-## Compute the predecessor
+## Write both ends of a span
 
 Use the [mixed call in the edited copy](../labels/README.md#try-an-edit).
 Keep the surrounding declarations, imports, loan lifetimes and input
-types fixed. The private `--bitcode` option compiles
-[locate_source_position](../../../bundled/pcl/SourceStorage.cod#L23),
-including its size assertion and search. Its caller supplies source
-bytes, the matching starts table and an offset. The
-[previous form](https://github.com/e-wrks/cod/blob/fd211386b7b085440b092f96699b906a7591655f/workloads/booter/jit/README.md#emit-the-call-after-the-search)
-took the predecessor as a separate argument.
+types fixed. The private `--bitcode` option now starts at
+[locate_span](../../../compiler/SourcePosition.cod#L59). It compiles
+both assertions and both calls of
+[locate_source_position](../../../bundled/pcl/SourceStorage.cod#L23).
+The [earlier single-position trial](https://github.com/e-wrks/cod/blob/b2ac3a7d27424fdc52e067afef06ac4bd218dfa8/workloads/booter/jit/README.md#compute-the-predecessor)
+used the same search with a different entry signature.
 
 From the repository root with the same tools, run
 
@@ -46,36 +46,74 @@ From the repository root with the same tools, run
         --bitcode >"$tmp/target.bc"
     "$("$LLVM_CONFIG" --bindir)/clang" -std=c11 -O2 \
         workloads/booter/jit/Caller.c "$tmp/target.bc" -o "$tmp/look"
-    printf '18 3\n0\n7\n18\n# 界\r\nval x <- 3\n7\n9\n18\n' | "$tmp/look"
+    printf '18 3\n0\n7\n18\n# 界\r\nval x <- 3\n7 9\n18 18\n' | "$tmp/look"
 )
 ```
 
 The example uses UTF-8 and CRLF. The first line gives byte size and
 start count. Three lines give the starts, followed by exactly 18
-source bytes, then three requested offsets. Use only matching buffers
+source bytes, then two requested spans. Use only matching buffers
 and valid start tables, including the single zero for an empty source.
 The [probe](Caller.c) holds both loans through the last call. There is no
-search or LF scan in C. The subshell runs only after successful translation
-and linking, then removes its files. A write to `/dev/full` returned 74.
+search or LF scan in C. The subshell runs the probe only after successful
+translation and linking, then removes its files. A write to `/dev/full` returned 74.
 A closed pipe can instead terminate the host with `SIGPIPE`. Any nonzero
 exit invalidates the entire output.
 
-| Requested offset | Original `lines[middle] <= offset` | Change only `<=` here to `<` |
+The probe supplies two writable records in one array. The first two
+numbers on each output line are the line and byte column in the first
+record. The last two are the contents of the second record.
+
+| Span | Ordinary call | Add `--alias` to `"$tmp/look"` |
 | --- | --- | --- |
-| 7 | `2 1` | `1 8` |
-| 9 | `2 3` | `2 3` |
-| 18 (EOF) | `3 1` | `2 12` |
+| [7, 9) | `2 1 2 3` | `2 3 201 202` |
+| Empty at EOF | `3 1 3 1` | `3 1 201 202` |
+
+With `--alias`, the caller supplies the first record twice. The second
+invocation overwrites the first record. The other record keeps its
+initial values. Changing only the second call's destination in the
+source from `finish` to `start` has the same effect without that switch.
+
+[Span.cod](Span.cod) lowers the two assertions and two positional calls
+in source order. [Receipt.cod](Receipt.cod) resolves each received name
+and each destination independently. Each of the two ordinary field
+transfers writes through the selected writable loan when it runs. The
+two calls are separate statements. The overlap rule for simultaneous
+reception does not apply across them. See CoD v0.11.0
+[Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation)
+and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
+For these failures request just one span. The observer prints the two
+records to stderr on the failure path. Status 86 produces no normal
+output. The first two requests fail before either write. In the last
+two, swap only the offset labels in the mixed call as shown below.
+
+| Request | Cause | Records at departure |
+| --- | --- | --- |
+| `9 7` | First exceeds past | `101 102 201 202` |
+| `7 19` | Past exceeds source size | `101 102 201 202` |
+| `9 9` | First call asserts 9 ≤ 7 | `101 102 201 202` |
+| `7 9` | Second call asserts 9 ≤ 7 | `2 1 201 202` with either destination choice |
+
+The last observation would be lost if the generated entry waited to
+return four numbers together. The independent [Lean span](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-record-received-the-end-position)
+uses a separate native Lean graph.
+
+## Compute the predecessor
 
 [Search.cod](Search.cod) reads the local initializers, loop condition,
 middle assignment, comparison and both transfers. Both paths return to
-the loop test. Equality decides the result at an exact start. See the
+the loop test. Changing only `lines[middle] <= offset` to a strict
+comparison changes the first row to `1 8 2 3` and the empty EOF row to
+`2 12 2 12`. Equality decides the result at an exact start. See the
 [independent Lean case](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-line-owns-an-exact-start).
 
 For a failure, change the comparison's `lines[middle]` to `lines[high]`
-and request only 9. Expect status 87, no coordinates, and
-`index 3 count 3` on stderr. Requesting 19 instead takes the source-size
-assertion first (86). Alternatively, leave the comparison intact and
-change only the receipt's `lines[low]` to `lines[high]`. Request 18 to
+and request `9 9`. Expect status 87, no normal output, and
+`index 3 count 3` before the unchanged records on stderr. Requesting
+`7 19` instead takes the size assertion in `locate_span` first (86).
+Alternatively, leave the comparison intact and change only the receipt's
+`lines[low]` to `lines[high]`. Request `18 18` to
 exercise the bounds failure on the final read.
 
 CoD v0.11.0 [Bounds and indexed destinations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#bounds-and-indexed-destinations)
@@ -91,14 +129,13 @@ Neither failure status defines general exception handling.
 The check command uses [Inputs.cod](../lookup/Inputs.cod) to obtain size
 and starts for each exact fixture from the production reader. It passes
 the original bytes alongside them. [target.py](target.py) compares
-all 4,206 individual positions, including each EOF, with an independent
-byte walk at both `-O0` and `-O2`. The C route still checks both ends of
-each span. The LLVM route currently checks one position per invocation.
+both ends of 4,206 spans with an independent byte walk at `-O0` and
+`-O2`. Each byte supplies one span and each EOF an empty span.
 
 ### Further edits to the same call
 
 Edit the **copy** of [SourceStorage.cod](../../../bundled/pcl/SourceStorage.cod).
-Use only offset 9 in the request for the following trials.
+Request `7 9` and observe the second call for these trials.
 
 | Change | Outcome |
 | --- | --- |
@@ -106,7 +143,7 @@ Use only offset 9 in the request for the following trials.
 | Write `offset -> offset, low -> line_index, lines[low] -> line_start` | The inverse cycle also returns `2 3`. |
 | Receive into `{ val byte_column <-, val line <- }` | The caller selects by name and still returns `2 3`. |
 | Change only `+ 1 -> byte_column` to `+ 2 -> byte_column` | Different bitcode returns `2 4`. |
-| Write `low, offset -> line_start, lines[low] -> offset` | Both offsets still type check. Translation and linking succeed. The program exits 86 with no pair. |
+| Write `low, offset -> line_start, lines[low] -> offset` | Both offsets still type check. Translation and linking succeed. The program exits 86 with the first point written. |
 
 For that last call, offset 7 still gives `2 1`. The selected
 [byte_distance](../../../bundled/bytes/Storage.cod#L15) checks 7 ≤ 7
@@ -114,7 +151,7 @@ there, and 9 ≤ 7 at byte 9. Swapping the operands of **only** the
 assertion has the same effect on the original mixed call.
 [CoD v0.11.0, Moving between endpoints](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Bytes.md#moving-between-endpoints)
 requires an unchecked `AssertionFailedError`. The prepared failure
-exit precedes subtraction, the caller's receipt and both writes. The
+exit precedes subtraction, receipt and both writes in the failing call. The
 handler-free program terminates at a private sink. This demonstrates
 the departure and absent delivery. Catching, trace construction and
 general exceptional cleanup are outside this probe.
@@ -152,8 +189,10 @@ The line table and bytes also share a pointer and count. The line loan
 takes an unsigned index and loads a 64-bit offset. A byte loan loads one
 byte. The caller keeps the backing stable for the whole call.
 
-The [C adapter](Entry.c) packs the source and line loans and passes the offset.
-It has no search, argument binding, assertion predicate or coordinate
+The [C adapter](Entry.c) packs the source and line loans and passes
+both offsets and destination pointers unchanged. The private target
+signature is `void (ptr, i64, ptr, i64, i64, i64, ptr, ptr)` on this host.
+There is no disjointness promise. The adapter has no search, argument binding, assertion predicate or coordinate
 computation. The final signature and failure status are local to this
 trial. The independent [Lean check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-a-prepared-line-reach-its-receiver)
 runs on a separate native Lean graph.
@@ -344,3 +383,22 @@ translate and 2.898 s to compile and link. With the same timing scopes,
 the median of three launches through bitcode output was 0.884 s.
 The private lookup unit grew from 1,700 to 1,956 bytes to include the
 search and bounds failures. Its single measured link took 0.113 s.
+
+
+At [9f091f98](https://github.com/e-wrks/cod/tree/9f091f988197b72d90954f92e71281c3339ace2f)
+the interpreter host opened 105 files and the native host 111,
+including [Span.cod](Span.cod). With the same timing scopes and an
+independent build running concurrently, the native host took 0.557 s
+to translate (3,574,675 C bytes) and 3.095 s to compile and link.
+Median launch through bitcode output took 0.913 s for the 2,088-byte
+unit. The link took 0.134 s. Both hosts read 80 target files, 79
+shared with their own translation. Both still stopped at 37:72 after
+13 opens when rebuilt on the mixed edit. Repair restored the original
+open sets and byte-identical C.
+
+Against [the single-position implementation](https://github.com/e-wrks/cod/compare/b2ac3a7d...9f091f98),
+reusable Core changed by 152 additions and 27 deletions across its CoD
+operations and LLVM leaves. The trial's CoD source lowering changed by
+225 additions and 91 deletions. The remaining edits cover the private
+adapter, caller and observer. The hand-wired binding program is unchanged.
+The earlier C comparison still covers the outer `Location.cod` calls.
