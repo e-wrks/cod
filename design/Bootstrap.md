@@ -470,6 +470,15 @@ The verified seed `aa86d1ce` passed all seven frontend groups including
 197 direct reads. A trace across the 50 entries reached all 61 compiler
 files and 38 of 68 bundled files including all 25 pcl files.
 
+At [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) the [independent run](https://github.com/e-wrks/cod/pull/873#issuecomment-8189662411) repeated all 50 C
+comparisons across two clean Lean builds and ran the 47 direct entries.
+The projection, word and native binding providers ran separately with
+LLVM and Clang 19.1.7. Each [binding entry](../workloads/booter/labels/README.md#run-the-prepared-call)
+checked four C targets over 4,206 spans each. These targets still use
+the earlier C emitter. The verified seed `aa86d1ce` passed all seven
+frontend groups with 198 direct reads. The translation trace reached
+61 compiler and 38 bundled files, including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

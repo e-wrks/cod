@@ -18,6 +18,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Delivered** `cod-ir` — [A returned reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-does-the-reader-supply-h) can open an owner once on selection or separately on each read.
 - **Delivered** `cod-ir` — [Bounded results](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-owner-did-the-producer-select) have separate openings even when the caller leaves an owner unnamed.
 - **Delivered** `cod-ir` — The [owner guard](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-can-the-targets-be-compared) precedes target comparison. Equal offsets in distinct regions do not establish identity.
 - **Delivered** `cod-ir` — [Two diagnostics](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-diagnostics-with-one-span) retain distinct snapshots even at identical byte offsets.
@@ -35,7 +36,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### CoD IR Core pilot
 
-Both entries [prepare the three-cycle](workloads/booter/labels/README.md#run-the-prepared-call) in written order and pass saved values 2/0/1 to the existing C target. The two entries still require the original pcl to build. The [cold rebuild and shared LLVM target](design/CorePilot.md#compare-cold-builds) remain open. [Independent Lean graphs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) do not inspect the running CoD graph.
+At byte 9 both entries [prepare the three-cycle](workloads/booter/labels/README.md#run-the-prepared-call) as 7, 9, 1. The C target uses saved positions 2/0/1 to pass 1, 7, 9. The two entries still require the original pcl to build. The [cold rebuild and shared LLVM target](design/CorePilot.md#compare-cold-builds) remain open. [Independent Lean graphs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) do not inspect the running CoD graph.
 
 ### Lean seed acceptance
 
@@ -46,9 +47,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3) | **7/7** groups passed, including **197/197** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3) | **61/61** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **7/7** groups passed, including **198/198** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **61/61** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
