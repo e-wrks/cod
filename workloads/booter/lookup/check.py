@@ -111,15 +111,14 @@ def build(seed, project, entry, executable, sink=False):
 
 
 def direct_control(seed, project, work, name):
-    failure = {"loan": b"16:31: expected a call returning a reference",
-               "overload": b"7:6: seed does not resolve overlapping callable inputs"}
+    failure = {"overload": b"7:6: seed does not resolve overlapping callable inputs"}
     failure.update(both=failure["overload"], combined=failure["overload"])
     if name in failure:
         error = run([seed, ".", "__main__.cod"], project, status=1)
         if b"trial/Location.cod:" + failure[name] not in error:
             raise SystemExit(error)
         print("direct", name, error.decode().strip())
-    elif name in ("original", "helper"):
+    elif name in ("original", "loan", "helper"):
         exe = work / "direct"
         size = build(seed, project, "__main__.cod", exe)
         if run([exe], project) != b"3\n":
