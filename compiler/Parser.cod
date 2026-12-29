@@ -4468,6 +4468,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
     val named_routine <- !owned && !native && !family && !symbol_method && !operator_name
     val ordinary <- named_routine && !method
     val extent <- make ByteSpan { first <- r.token.first; past <- r.token.first }
+    ptr missing_input_close:const ByteSpan in N = null
     val has_default <- false
     if (ordinary) {
         if (r.at("->")) {
@@ -4475,13 +4476,17 @@ proc declaration(here committed(ref request:Request in N) -> void,
             r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Label:Expectation, "parameter list")
             r.run.register_diagnostic(r.issue)
         } else {
-            extent <- r.round() {{
+            val input_open <- r.expect("(")
+            # A callback or function type consumes its own arrow inside parameter.
+            val input_close <- r.through_close(")", () => {{ return r.at("->") }}, AllowEmpty:FirstItem) {{
                 const ref input = parameter(r, inputs)
                 if (r.at("{")) {
                     formal_default(input, draft, r.source, r.run, r.issue, r.token)
                     has_default <- true
                 }
             }}
+            extent <- make ByteSpan { first <- input_open.first; past <- input_close.past }
+            if (input_close.first == input_close.past) { missing_input_close = saved(input_close) where [N -> N] }
         }
     } else {
         if (start == (HereType:SymbolStart)) {
@@ -4610,6 +4615,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         first <- first; past <- past
         name <- make ByteSpan { first <- name_start; past <- label.past }
         inputs <- extent; operator_name <- operator_name; marker_kind <- marker_kind; result_marker <- marker; result <- result
+        missing_input_close = missing_input_close
         qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark
         result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders

@@ -371,6 +371,8 @@ export data Routine {
     # A native or grouped constructor and an ordinary definition omitting
     # its result have no marker and an empty result at inputs.past.
     inputs:ByteSpan, operator_name:bool, marker_kind:ResultMarker, result_marker:ByteSpan,
+    # Only an opened list recovered at the result arrow has this insertion.
+    ptr missing_input_close:const ByteSpan,
     # In T.@label the accessor marks @ and name covers label.
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr accessor:const ByteSpan,
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,

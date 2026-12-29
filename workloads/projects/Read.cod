@@ -2833,6 +2833,23 @@ proc checked_delivery() -> void {
         "\nsymbol @destination:own handle StandardError;\nwith_stderr here deliver()->bool throws ? -> void throws IOException\n{\neffect @destination <- make own handle StandardError()\nif deliver()\n{\ncall error_flush(@destination)\n}\n}\nrelay here send()->bool throws ? -> void throws IOException\n{\ncall with_stderr(send)\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc input_close() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("InputClose.cod:1:17: error\n  func f(x:UInt64 -> UInt64 { return x }\n  unexpected \"->\"\n  expected \")\"\n")
+    messages.append("InputClose.cod:2:44: error\n  proc check(here body() -> void throws Inner-> void throws Outer { body() }\n  unexpected \"->\"\n  expected \")\"\n")
+    messages.append("InputClose.cod:3:39: error\n  proc relay(here send() -> bool throws -> void throws Outer {}\n  unexpected \"->\"\n  expected \")\"\n")
+    messages.append("InputClose.cod:3:39: error\n  proc relay(here send() -> bool throws -> void throws Outer {}\n  unexpected \"->\"\n  expected label \"type name\"\n")
+    messages.append("InputClose.cod:5:5: error\n      -> UInt64 { return x }\n  unexpected \"->\"\n  expected \")\"\n")
+    messages.append("InputClose.cod:6:13: error\n  proc empty( -> void {}\n  unexpected \"->\"\n  expected \")\"\n")
+    messages.append("InputClose.cod:7:10: error\n  val n <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try { observe("writers", "InputClose.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 6, 0, 6,
+        "f x:UInt64 <)> -> UInt64\n{\nreturn x\n}\ncheck here body()->void throws Inner <)> -> void throws Outer\n{\ncall body()\n}\nrelay here send()->bool throws ? <)> -> void throws Outer\n{\n}\nstep x:UInt64 <)> -> UInt64\n{\nreturn x\n}\nempty <)> -> void\n{\n}\nlater -> UInt64\n{\nreturn 42\n}\n")
+}
+
 proc here_gaps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
@@ -3182,6 +3199,7 @@ export proc missing_signature_parts() -> void {
     here_results()
     here_gaps()
     checked_delivery()
+    input_close()
     exit_result()
     quote_result()
     result_gaps()
