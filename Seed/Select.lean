@@ -302,11 +302,10 @@ private def candidates (env : Env) (heads : List Signature) (args : List Actual)
         rows.any (fun r => expects r == some false) then
       let body := hereActual env arg
       rows := rows.filter fun r => (expects r).all (· == body)
-    else
-      let nominal := fun (row : Signature × Array Formal) => row.2[i]?.bind Formal.readonlyRecord?
-      unless rows.all (fun r => (nominal r).isSome) do continue
-      let some actual := recordInput? env arg | continue
-      rows := rows.filter fun r => nominal r == some actual
+    -- A Rune sibling may be distinguished only by a later here input.
+    -- Reject known mismatches independently of the other columns.
+    if let some actual := recordInput? env arg then
+      rows := rows.filter fun r => (r.2[i]?.bind Formal.readonlyRecord?).all (· == actual)
     if rows.length <= 1 then break
   return rows.map Prod.fst
 
