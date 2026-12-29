@@ -354,12 +354,17 @@ def LentSlot.valueType : LentSlot → ValueType
 def LentSlot.writable : LentSlot → Bool
   | .word _ w | .boolean w | .enumeration _ w => w
 
-/-- A fixed intrinsic needs only its own source token. Otherwise the
-    caller supplies the site. Neither case looks up a name at the use. -/
+/-- No lookup at the request. A method call starts at its receiver,
+    although the method name itself is used for binding and diagnostics. -/
+inductive LocationSite where
+  | callee
+  | receiver
+  | definition (intrinsic : Token)
+
 structure LocationDefault where
   label : String
   uuid : RecordShape
-  definition : Option Token
+  site : LocationSite
 
 /-- An explicit static input always borrows an image. Only a resolved
     location intrinsic can supply the omitted trailing argument. -/

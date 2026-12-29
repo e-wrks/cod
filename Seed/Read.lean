@@ -797,6 +797,14 @@ private partial def returned (ops : Vocabulary) (site : Token) : Parser Command 
     return .returnNull site (← name)
   return .deliver site (← expression ops)
 
+private partial def methodStatement (ops : Vocabulary) (block : Scope → Parser (List Command))
+    (receiver : Expr) : Parser Command := do
+  expect "."
+  let method ← name
+  let (args, clause) ← arguments ops block true
+  if ← accept ":" then expect "void"
+  return .invoke (some receiver) method args clause
+
 private partial def statement (ops : Vocabulary) (block : Scope → Parser (List Command))
     (scope : Scope := .ordinary) : Parser Command := do
   let t ← peek
@@ -1066,12 +1074,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .invoke none fn args clause
   if t.isName && cursor.tokens[cursor.next+1]?.any (·.text == ".") &&
       cursor.tokens[cursor.next+3]?.any (·.text == "(") then
-    let receiver ← name
-    expect "."
-    let method ← name
-    let (args, clause) ← arguments ops block true
-    if ← accept ":" then expect "void"
-    return .invoke (some (.atom receiver)) method args clause
+    return ← methodStatement ops block (.atom (← name))
   let grouped ← accept "("
   let dest ← expression ops
   if ← accept "=" then
@@ -1101,6 +1104,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       return .store dest (.binary op family dest rhs)
   if grouped then
     expect ")"
+    if (← peek).text == "." then return ← methodStatement ops block (.group t dest)
     -- The transfer is outside the group. Only (place <- value):void
     -- above has parentheses around the whole operation.
     if ← accept "<-" then return .store (.group t dest) (← expression ops)

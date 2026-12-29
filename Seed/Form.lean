@@ -1312,21 +1312,24 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         ofExcept (fn.params.zipIdx.mapM fun ((label, ty), i) => do
           let .locationDefault t call context := ty
             | return ← formal localTypes owners ty (fn.receiver.isSome && i == 0)
-          unless fn.kind == .procedure && fn.receiver.isNone && fn.rule.isNone &&
+          unless fn.kind == .procedure && fn.rule.isNone &&
               !fn.native && !fn.requirement && i + 1 == fn.params.length do
-            throw (call.error "seed needs a trailing default on a free procedure")
+            throw (call.error "seed needs a trailing procedure default")
+          if let some receiver := fn.receiver then
+            unless (← layout localTypes receiver) matches .record _ do
+              throw (receiver.error "seed needs a record method for a location default")
           if owners.any (·.text == "static") then throw (t.error "expected the static image owner")
           let some (.sourceLocation uuid) := localTypes.lookup call.text
             | throw (call.error "seed needs the source_location intrinsic")
           unless (← layout localTypes t).sameType (.location uuid) do
             throw (t.error "expected SourceLocation")
-          let definition ← match context with
-            | .caller => pure none
+          let site : LocationSite ← match context with
+            | .caller => pure (if fn.receiver.isSome then .receiver else .callee)
             | .definition => do
               if (fn.params.take i).any (·.1.text == call.text) then
                 throw (call.error "seed needs an unshadowed source_location intrinsic")
-              pure (some call)
-          return .staticInput (.locationDefault ⟨label.text, uuid, definition⟩))
+              pure (.definition call)
+          return .staticInput (.locationDefault ⟨label.text, uuid, site⟩))
       else pure [← ofExcept (constrainedFormal localTypes fn parameters)]
     for (n, input) in fn.params do
       if fn.native && (input matches .lexical ..) then
