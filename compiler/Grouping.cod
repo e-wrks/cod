@@ -29,7 +29,7 @@ export func (Arguments in N).append(current:Argument in N) -> void ∀[const own
 }
 
 export func (Arguments in N).append_value(value:const Expression in N) -> void ∀[owner N] {
-    const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = null; marker = null; next = null }
+    const ref current = make Argument in N { quantity = null; ellipsis = null; mode = null; value = value; label = null; marker = null; next = null }
     self.append(current)
 }
 

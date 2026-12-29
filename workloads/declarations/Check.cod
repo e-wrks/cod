@@ -87,8 +87,18 @@ func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:cons
                 } else {
                     case item.value.type_arguments of {
                         null -> {
-                            assert item.value.kind == (Name:ExpressionKind)
-                            append(out, source, item.value.first, item.value.past)
+                            case item.value.label of {
+                                null -> {
+                                    assert item.value.kind == (Name:ExpressionKind)
+                                    append(out, source, item.value.first, item.value.past)
+                                }
+                                ref head:const ByteSpan in N -> {
+                                    assert item.value.kind == (QuantityType:ExpressionKind)
+                                    assert head.first == item.value.first && head.past < item.value.past
+                                    append(out, source, head.first, head.past)
+                                    assert exact_unit(out, source, head, item.quantity) == item.value.past
+                                }
+                            }
                         };
                         ref inner:const Argument in N -> {
                             assert item.value.kind == (AppliedType:ExpressionKind)

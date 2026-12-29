@@ -2960,9 +2960,19 @@ proc quantities() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { observe("writers", "Quantities.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
-    check_declarations(tree.root, "array Rates[UInt32(Neuron)]:Float32(Value)\nbrand Mass:Float32(kg)\ndata Cell row:UInt32(Row) column:UInt32(Col)\n")
-    compiler_routines(tree.root, 2, 0, 2,
-        "measure a:Float64(m) b:Float64(s*) c:Float64(m*<-cm<-mm) -> UInt32(Row)\n{\nval i:UInt32(Row) row()\nreturn i\n}\naxis -> T\n{\nreturn case(s){(val t:UInt32(Row))->one;(val lo:UInt32(Row) .. by _)->start;(.. val hi:UInt32(Col))->stop;(.. by val d:UInt32(Step))->step;_->other}\n}\n")
+    check_declarations(tree.root, "array Rates[UInt32(Neuron)]:Float32(Value)\nbrand Mass:Float32(kg)\ndata Cell row:UInt32(Row) column:UInt32(Col)\nprivate data Grid rows:Rows[Cell[UInt32(Row)],Float64(m)]\n")
+    compiler_routines(tree.root, 3, 0, 3,
+        "read rows:Rows[Cell[UInt32(Row)]] -> Cell[UInt32(Col)]\n{\nreturn rows[UInt32(Row)]\n}\nmeasure a:Float64(m) b:Float64(s*) c:Float64(m*<-cm<-mm) -> UInt32(Row)\n{\nval i:UInt32(Row) row()\nreturn i\n}\naxis -> T\n{\nreturn case(s){(val t:UInt32(Row))->one;(val lo:UInt32(Row) .. by _)->start;(.. val hi:UInt32(Col))->stop;(.. by val d:UInt32(Step))->step;_->other}\n}\n")
+}
+
+proc quantity_arguments() -> void {
+    own region plain:SyntaxTree <- new_tree(32)
+    own region measured:SyntaxTree <- new_tree(64)
+    try {
+        observe("writers", "ProductAlias.cod", "bundled", true, "", plain.root)
+        observe("writers", "QuantityArgument.cod", "bundled", false,
+            "QuantityArgument.cod:3:16: error\n  type One = Box[Rep(m)]\n  This reader cannot yet resolve a quantity argument.\nQuantityArgument.cod:4:13: error\n  type Copy = One\n  unexpected \"One\"\n  expected label \"declared or selected nominal type\"\n", measured.root)
+    } catch (failure:const IOException) { assert false }
 }
 
 proc quantity_bases() -> void {
@@ -3392,6 +3402,7 @@ export proc missing_signature_parts() -> void {
     saved_steps()
     mirrored_heads()
     quantities()
+    quantity_arguments()
     quantity_bases()
     measure_sites()
     measure_choices()

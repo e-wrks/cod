@@ -6,17 +6,12 @@ using "pcl" ByteSpan
 using "./../../Lexer.cod" TokenKind
 using "./../../TokenReader.cod" require
 using "./../../Families.cod" { NameSite, family_name }
-using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head, Quantity, UnitConversion, UnitStep }
+using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
 using "./../heads" { NameRun, target_follows, reference_target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
 using "./../reader" { Reader, saved }
-using "./../types" { ClauseSite, function_type, ArgumentSite, type_arguments }
-
-enum TypeSite:UInt8 {
-    PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
-    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, HolderAnnotation, CatchTarget, AliasTarget,
-}
+using "./../types" { TypeSite, quantity, ClauseSite, function_type, ArgumentSite, type_arguments }
 
 # A default and a delayed contract both distinguish a bare spelling
 # from an application, a qualified target or a function signature.
@@ -28,39 +23,6 @@ func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
     return make TypeUse in N {
         operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past
         brackets = null; arguments = null; readonly = null; owner_name = null; function = null; quantity = null
-    }
-}
-
-proc unit_name(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (r.at(")") || r.at("*") || r.at("<-")) return r.missing("unit name")
-    return r.name()
-}
-
-proc quantity(view r:Reader[I,P,L], site:TypeSite)
-    -> ref const Quantity in N ∀[owner N, const owner I, owner P, const owner L] {
-    val open <- r.expect("(")
-    val unit <- unit_name(r)
-    ptr conversion:const UnitConversion in N = null
-    if (site == (FormalType:TypeSite) && r.at("*")) {
-        val star <- r.take()
-        ptr first:UnitStep in N = null
-        ptr last:UnitStep in N = null
-        while (r.at("<-")) {{
-            val arrow <- r.take()
-            val name <- unit_name(r)
-            const ref step = make UnitStep in N { arrow <- arrow; name <- name; next = null }
-            case last of {
-                null -> { first = step }
-                ref previous:UnitStep in N -> { previous.next = step }
-            }
-            last = step
-        }}
-        conversion = make UnitConversion in N { star <- star; first = first }
-    }
-    val close <- r.expect(")")
-    return make Quantity in N {
-        parentheses <- make ByteSpan { first <- open.first; past <- close.past }
-        unit_name <- unit; conversion = conversion
     }
 }
 
