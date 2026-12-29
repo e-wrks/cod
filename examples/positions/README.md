@@ -6,7 +6,8 @@ The [launch client](../launch/Read.cod) also runs against both clean builds.
 The [script](check.sh) passes `__main__.cod`, an empty argument, two copies
 of `账单` and the program spelling. The dependency initializes its private
 `argument_count` by checking the six arguments including index zero. The
-entry then reads both billing projects. Expect
+entry then reads both billing projects and checks the returned status
+after [deferred reporting](../../design/LeanSeed.md#return-a-signed-status-through-cleanup). Expect
 `6` and `0` on separate lines for the count and diagnostic byte length.
 See [host argument ownership](../../design/LeanSeed.md#read-the-host-vector-before-the-first-initializer).
 

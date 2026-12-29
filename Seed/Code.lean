@@ -31,7 +31,7 @@ mutual
     | product (id : Link) (fields : List ProductField) (backing : Option Target)
     | brand (id : Link)
     | enumeration (id : Link)
-    | byte | word | boolean | rune | u32 | sum (id : Link)
+    | byte | word | boolean | rune | u32 | i32 | sum (id : Link)
     deriving BEq, Inhabited
 
   structure ProductField where
@@ -669,6 +669,7 @@ def resolveScalar? (find : String → Option Fact) (t : Token) : Option ValueTyp
   | none => match t.text with
     | "UInt64" => some .word
     | "UInt8" => some .byte
+    | "Int32" => some .i32
     | "Rune" => some .rune
     | "bool" => some .boolean
     | _ => none
@@ -711,6 +712,7 @@ inductive Operand where
   | capturedPointer (index : Nat) (fixed : Bool)
   | captured (index : Nat)
   | literal (n : UInt64)
+  | signed (n : Int32)
   | parameter (index : Nat)
   | temporary (index : Nat)
   | arguments

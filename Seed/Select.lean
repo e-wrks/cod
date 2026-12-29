@@ -403,6 +403,10 @@ private def load (p : Place) : Build Value := do
   return ⟨p.kind.valueType, .temporary (← fresh fun i => .load i p)⟩
 
 private def literal (t : Token) (kind : ValueType) : Build Value := do
+  if kind == .i32 then
+    let some n := t.text.toInt? | throw (t.error "expected a decimal integer")
+    unless -(2^31) ≤ n && n < 2^31 do throw (t.error "integer outside Int32")
+    return ⟨.i32, .signed n.toInt32⟩
   let some n := t.text.toNat? | throw (t.error "expected a decimal integer")
   if kind matches .brand _ then throw (t.error "a branded numeral needs its explicit type")
   if (kind != .byte && kind != .word) || n >= (if kind == .byte then 256 else 2^64) then
@@ -1683,7 +1687,7 @@ private def applyOperator (view : View X) (op : Token) (family : Operator)
     -- Addition and subtraction retain the operand brand.
     | .brand _ => family == .add || family == .sub || family.result == .boolean
     | .byte => family.result == .boolean || family == .sub
-    | .boolean | .enumeration _ => family == .eq
+    | .boolean | .i32 | .enumeration _ => family == .eq
     | _ => false
   unless supported do
     throw (op.error "unsupported operand type")
@@ -1858,14 +1862,16 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       else readProduct (← activePayload slot sym) sym
     | .rune _ c => pure ⟨.rune, .literal c.toNat.toUInt64⟩
     | .cast t arg => do
-      if let some (.type (.record target) _) := lookup view t.text then
+      let annotation := lookup view t.text
+      if let some (.type (.record target) _) := annotation then
         let converted ← convertProduct t (← value view env arg) target
         return ← requireKind e converted expected
-      let kind ← match t.text with
-        | "UInt8" => pure ValueType.byte
-        | "UInt32" => pure ValueType.u32
-        | "UInt64" => pure ValueType.word
-        | _ => do
+      let kind ← match t.text, annotation with
+        | "UInt8", _ => pure ValueType.byte
+        | "UInt32", _ => pure ValueType.u32
+        | "UInt64", _ => pure ValueType.word
+        | "Int32", none => pure ValueType.i32
+        | _, _ => do
           match ← ofExcept (resolve view t) with
           | .type (.brand id) _ => pure (.brand id)
           | .type (.enumeration id members) _ =>
@@ -2038,7 +2044,7 @@ private partial def value (view : View X) (env : Env) (e : Expr)
           let (_, id, _) ← invoke view env t sig actuals
           pure ⟨kind, .temporary id⟩
     | .atom t => do
-      if t.text.toNat?.isSome then
+      if t.text.toInt?.isSome then
         let some kind := expected <|> numeralDefault | throw (t.error "seed needs a typed integer context")
         literal t kind
       else
@@ -2545,9 +2551,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
         | .callable => true
         | .group n => n == env.length
       let ctx ← get
-      let product := result matches some (.bits (.product ..))
-      unless valid && ((ctx.destination matches .localVoid) || product) && ctx.drain.isNone do
-        throw (token.error "seed needs one nonrepeated defer with function locals and a void or bits product result")
+      let direct := result matches some (.bits (.product ..)) | some (.bits .i32)
+      unless valid && ((ctx.destination matches .localVoid) || direct) && ctx.drain.isNone do
+        throw (token.error "seed needs one nonrepeated defer with function locals and a void, Int32 or bits product result")
       modify fun s => { s with destination := .unavailable, propagation := .deferred }
       let (_, drain) ← nested do
         -- A later installation may be current when this action runs.

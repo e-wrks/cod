@@ -1,4 +1,6 @@
+using "cod/operators" (==)
 using "os" argv
 using "./Read.cod" inspect
 
-inspect(argv[1])
+val status <- inspect(argv[1])
+assert status == 0:Int32

@@ -24,6 +24,7 @@ private def operand : Operand → String
   | .capturedBits i => s!"self->values[{i}].word"
   | .captured i => s!"self->refs[{i}]"
   | .literal n => s!"UINT64_C({n})"
+  | .signed n => s!"((int32_t)({n}))"
   | .parameter i => s!"p{i}"
   | .temporary i => s!"v{i}"
 
@@ -94,6 +95,7 @@ private def cType : ValueType → String
   | .byte | .enumeration _ => "uint8_t"
   | .boolean => "bool"
   | .rune | .u32 => "uint32_t"
+  | .i32 => "int32_t"
   | .product link .. => s!"product{link.index}"
   | .sum link => s!"sum{link.index}"
 
