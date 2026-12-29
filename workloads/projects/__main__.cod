@@ -816,7 +816,7 @@ fixture_source(SpellingSource:Fixture, "compiler/Spelling.cod", spelling_text)
 
 const ref lookup = make StringBuilder()
 lookup.append("bindings -> ref Bindings in B owner B\n{\nconst ref rows make Operators in B{first=null}\nreturn bindings(rows)\n}\n")
-lookup.append("bindings rows:Operators in B -> ref Bindings in B owner B\n{\nconst ref scope make Bindings in B{first=null;private_names=null;fresh=null;forwarded=null;rejected=null;blocked=null;denied=null;operators=rows}\nreturn scope\n}\n")
+lookup.append("bindings rows:Operators in B -> ref Bindings in B owner B\n{\nconst ref scope make Bindings in B{first=null;bundles=null;private_names=null;fresh=null;forwarded=null;rejected=null;blocked=null;denied=null;operators=rows}\nreturn scope\n}\n")
 lookup.append("copy anchor:Bindings in W source:const SourceBytes in I first:ByteOffset past:ByteOffset -> ref const SourceBytes in W owner W const owner I\n")
 lookup.append("{\nval length byte_distance(first,past)\nconst ref bytes make SourceBytes((0:ByteOffset+length),0) in W\n")
 lookup.append("for delta (0:ByteLength..length)\n{\nbytes[(0:ByteOffset+delta)]<-source[(first+delta)]\n}\nreturn bytes\n}\n")
@@ -839,7 +839,7 @@ in_roots("original-reader", "PrivateInputs.cod", "bundled", false,
 const ref requests = make StringBuilder()
 requests.append("obtain here request_file(ref query:const FileRequest in N)->void sources:Sources in D query:FileRequest in N demand:Demand -> ptr const Publication in D const owner D owner N\n")
 requests.append("discover here request_file(ref query:const FileRequest in N)->void pending:Resolutions in D sources:Sources in D file:const SourceBytes in W role:SourceRole source:const SourceBytes in I request:Request in N -> ptr const FileRoute in D owner D const owner W owner N const owner I\n")
-requests.append("deliver here found(ref entries:const Bindings in D,parent:bool)->void pending:Resolutions in D source:const SourceBytes in I request:const Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D const owner I const owner N owner P\n")
+requests.append("deliver here found(ref entries:const Bindings in D,parent:bool,ref origin:const FileOrigin in D)->void pending:Resolutions in D source:const SourceBytes in I request:const Request in N run:ParseSession in P issue:Diagnostic in P -> void const owner D const owner I const owner N owner P\n")
 const ref discovery_text = make String(requests)
 fixture_source(DiscoverySource:Fixture, "compiler/Discovery.cod", discovery_text)
 source_routines("compiler/Vocabulary.cod", 4, 2, 3,

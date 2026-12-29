@@ -16,7 +16,7 @@ using "compiler/Discovery.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan, SourcePosition, locate_source_position }
 using "workloads/worlds/Score.cod" { result, ungrouped }
 using "workloads/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
-using "compiler/Syntax.cod" { InfixDeclaration, Statement, Block, Routine, ContractSet, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
+using "compiler/Syntax.cod" { InfixDeclaration, Statement, Block, Routine, ContractSet, UnitDeclaration, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
 using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
 using "./types/Issued.cod" check_issued
@@ -2847,6 +2847,67 @@ proc return_numbers() -> void {
         "direct -> UInt64\n{\nreturn 10<retired u64>\n}\nlocal -> Float32\n{\nreturn immediate full {{ return 1.5f32; }}\n}\nguarded flag:bool u64:UInt64 -> UInt64\n{\nif flag\nsingle return 10\ntail u64;\n}\nsplit flag:bool u64:UInt64 -> UInt64\n{\nif flag\nsingle return 10\ntail u64\n}\nbraced flag:bool u64:UInt64 -> UInt64\n{\nif flag\n{\nreturn 10<retired u64>\n}\ntail u64\n}\ncall -> UInt64\n{\nreturn 10\ncall u64()\n}\nlater -> T\n{\nval bad ?\nreturn x\n}\n")
 }
 
+proc measure_sites() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "Measures.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    case tree.root.revision of {
+        null -> { assert false }
+        ref rev:const Revision in tree -> {
+            case rev.syntax.measures of {
+                null -> { assert false }
+                ref m:const UnitDeclaration in tree -> {
+                    case m.doclet of {
+                        null -> { assert false }
+                        ref doc:const ByteSpan in tree -> { assert doc.first == 0:ByteOffset && doc.past == 15:ByteOffset }
+                    }
+                    case m.default_export of {
+                        null -> { assert false }
+                        ref mark:const ByteSpan in tree -> { assert mark.first == 16:ByteOffset && mark.past == 30:ByteOffset }
+                    }
+                    case m.publication of {
+                        null -> { assert false }
+                        ref mark:const ByteSpan in tree -> { assert mark.first == 24:ByteOffset && mark.past == 30:ByteOffset }
+                    }
+                    assert m.keyword.first == 31:ByteOffset && m.keyword.past == 35:ByteOffset
+                    assert named(rev.source, m.name.first, m.name.past, "m")
+                    assert m.terminator.first == 37:ByteOffset && m.terminator.past == 38:ByteOffset
+                    case m.next of {
+                        null -> { assert false }
+                        ref cm:const UnitDeclaration in tree -> {
+                            case cm.publication of { null -> {}; _ -> { assert false } }
+                            assert named(rev.source, cm.name.first, cm.name.past, "cm")
+                            assert cm.terminator.first == 46:ByteOffset && cm.terminator.past == 47:ByteOffset
+                            case cm.next of { null -> {}; _ -> { assert false } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    check_declarations(tree.root, "brand Plain:UInt32\n")
+}
+
+proc measure_choices() -> void {
+    own region use:SyntaxTree <- new_tree(32)
+    own region batch:SyntaxTree <- new_tree(32)
+    own region errors:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    messages.append("MeasureErrors.cod:1:29: error\n  using \\\"./Measures.cod\\\" { m, missing }\n  unexpected \"missing\"\n  expected label \"published name\"\n")
+    messages.append("MeasureErrors.cod:3:22: error\n  using \\\"Measures.cod\\\" cm\n  Select the units from this source together.\n")
+    messages.append("MeasureErrors.cod:4:23: error\n  using \\\"./Lengths.cod\\\" distance\n  This unit has already been selected.\n")
+    messages.append("MeasureErrors.cod:8:17: error\n  type NotAType = length\n  unexpected \"length\"\n  expected label \"declared or selected nominal type\"\n")
+    messages.append("MeasureErrors.cod:9:30: error\n  func later()->T { val bad <- ; return x }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try {
+        observe("writers", "MeasureUse.cod", "bundled", true, "", use.root)
+        observe("writers", "MeasureBatch.cod", "bundled", false,
+            "MeasureBatch.cod:2:23: error\n  using \\\"./Lengths.cod\\\" other\n  Select the units from this source together.\n", batch.root)
+        observe("writers", "MeasureErrors.cod", "bundled", false, expected, errors.root)
+    } catch (failure:const IOException) { assert false }
+    retained_declarations(errors.root, "private type Copy:Plain\nprivate type NotAType:length\n", 5)
+}
+
 proc quantities() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { observe("writers", "Quantities.cod", "bundled", true, "", tree.root) }
@@ -3284,6 +3345,8 @@ export proc missing_signature_parts() -> void {
     mirrored_heads()
     quantities()
     quantity_bases()
+    measure_sites()
+    measure_choices()
     return_numbers()
     exit_result()
     quote_result()

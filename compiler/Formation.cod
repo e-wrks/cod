@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
 using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -20,7 +20,7 @@ export data Operator {
     ptr next:const Operator,
 }
 
-enum Head:UInt8 { Nominal, Family, Global, Variable, ProcedureSymbol, HereSymbol, CapSymbol, Capability, Constraint }
+enum Head:UInt8 { Nominal, Measure, Family, Global, Variable, ProcedureSymbol, HereSymbol, CapSymbol, Capability, Constraint }
 export Package
 
 # A sum constructor or enum member belongs to its original nominal parent.
@@ -202,7 +202,12 @@ export data DeniedAccess {
     ptr prior:const DeniedAccess,
 }
 
+# Each receiving world remembers its own successful unit selections.
+# The supplying file can re-export units from several defining files.
+data UnitBundle { package:Package, const ref path:const SourceBytes, ptr next:const UnitBundle }
+
 export data Bindings {
+    ptr bundles:const UnitBundle,
     ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
     ptr rejected:const Refused, ptr blocked:const BlockedPublication, ptr denied:const DeniedAccess,
     # Separate from the public names, even when an ordinary client
@@ -225,7 +230,7 @@ func bindings() -> ref Bindings in B ∀[owner B] {
 
 func bindings(rows:Operators in B) -> ref Bindings in B ∀[owner B] {
     const ref scope = make Bindings in B {
-        first = null; private_names = null; fresh = null; forwarded = null; rejected = null; blocked = null; denied = null; operators = rows
+        first = null; bundles = null; private_names = null; fresh = null; forwarded = null; rejected = null; blocked = null; denied = null; operators = rows
     }
     return scope
 }
@@ -811,6 +816,7 @@ func conflict(existing:const Binding in W, other:const Binding in D, source:cons
         if (existing.kind == (Capability:Head)) { out.append("conflicting cap ") }
         if (existing.kind == (Constraint:Head)) { out.append("conflicting knowhow ") }
         if (existing.kind == (Nominal:Head)) { out.append("conflicting type ") }
+        if (existing.kind == (Measure:Head)) { out.append("conflicting unit ") }
         if (existing.kind == (Global:Head)) { out.append("conflicting global ") }
         if (existing.kind == (Family:Head)) {
             case existing.fixity of {
@@ -1288,6 +1294,7 @@ data Grant { const ref item:Binding, extend:bool, published:bool, ptr next:Grant
 data Visibility { const ref head:Binding, const ref slot:Binding, ptr next:Visibility }
 data Contribution { const ref item:Binding, const ref parent:Parent, ptr next:Contribution }
 data Admission {
+    ptr first_measure:const ByteSpan,
     const ref admitted:Bindings, const ref rows:Bindings, ptr grants:Grant, ptr visible:Visibility,
     ptr exposures:Exposure, ptr first:Contribution, ptr last:Contribution, ptr conflicts:const Contested,
 }
@@ -1432,12 +1439,43 @@ func contested(scope:Admission in W, spelling:const SourceBytes in W) -> void �
     scope.conflicts = make Contested in W { spelling = spelling; next = scope.conflicts }
 }
 
+func included_measure(scope:const Bindings in W, unit:const Binding in D)
+    -> bool ∀[const owner W, const owner D] {
+    ptr cursor:const Binding in W = scope.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref prior:const Binding in W -> {
+                if (same_head(prior, unit)) return true
+                cursor = prior.next
+            }
+        }
+    }
+    return false
+}
+
 func select_name(scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
     site:ByteSpan, spelling:const SourceBytes in S, start:ByteOffset, stop:ByteOffset,
     item:const Binding in D, run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Binding in W ∀[owner W, const owner I, const owner N, const owner S, const owner D, owner P] {
     if (publication_only(request)) {
         return forward(scope, source, site, spelling, start, stop, item, run, issue)
+    }
+    if (item.kind == (Measure:Head)) {
+        if (request.extend || included_measure(scope.admitted, item) || included_measure(scope.rows, item)) {
+            if (request.extend) {
+                issue.custom_failure(site.first, "This reader supports using for units. Unit import is unavailable.")
+            } else {
+                issue.custom_failure(site.first, "This unit has already been selected.")
+            }
+            issue.unexpected_at(source, site.first, byte_distance(site.first, site.past))
+            run.register_diagnostic(issue)
+            return null in W
+        }
+        case scope.first_measure of {
+            null -> { scope.first_measure = make ByteSpan in W { first <- site.first; past <- site.past } }
+            _ -> {}
+        }
     }
     ptr prior:Binding in W = local_entry(scope.admitted, spelling, start, stop)
     case prior of {
@@ -1819,17 +1857,60 @@ func admit_forwarded(scope:Bindings in W, rows:Bindings in W) -> void ∀[const 
     }
 }
 
+# The provider's resolved route and the selected unit's definition
+# answer different questions. Reserve this route only after the whole
+# request has succeeded, before exposing any names in this world.
+func include_bundle(scope:Bindings in W, package:Package, path:const SourceBytes in D, source:const SourceBytes in I,
+    site:ByteSpan, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner W, const owner D, const owner I, owner P] {
+    ptr cursor:const UnitBundle in W = scope.bundles
+    while (true) {
+        case cursor of {
+            null -> {
+                scope.bundles = make UnitBundle in W {
+                    package <- package; path = copy(scope, path, 0:ByteOffset, path.size); next = scope.bundles
+                }
+                return
+            }
+            ref prior:const UnitBundle in W -> {
+                if (prior.package == package && same(prior.path, path)) {
+                    issue.custom_failure(site.first, "Select the units from this source together.")
+                    issue.unexpected_at(source, site.first, byte_distance(site.first, site.past))
+                    run.register_diagnostic(issue)
+                    return
+                }
+                cursor = prior.next
+            }
+        }
+    }
+}
+
 export func select_group(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
+    request:const Request in N, from_parent:bool, package:Package, path:const SourceBytes in D,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
+    receive_names((site) => {
+        include_bundle(scope, package, path, source, site, run, issue)
+    }, entries, scope, source, request, from_parent, run, issue)
+}
+
+func receive_names(here bundle(ref site:const ByteSpan in W) -> void, entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     val before <- run.state.registered
     const ref rows = bindings() where [W -> B]
     rows.operators.first = scope.operators.first
     const ref group = make Admission in W {
-        admitted = scope; rows = rows; grants = null; visible = null
+        admitted = scope; rows = rows; first_measure = null; grants = null; visible = null
         exposures = null; first = null; last = null; conflicts = null
     }
     receive_group(entries, group, source, request, from_parent, run, issue)
+    if (before == run.state.registered) {
+        case group.first_measure of {
+            null -> {}
+            ref site:const ByteSpan in W -> { bundle(site) }
+        }
+    }
     if (before != run.state.registered) {
         scope.rejected = make Refused in W { candidates = rows; conflicts = group.conflicts; prior = scope.rejected }
         return
@@ -1850,6 +1931,13 @@ func resource_head(entries:Bindings in D, resource:const SourceBytes in D, text:
     kind:Head) -> void ∀[owner D, const owner T] {
     const ref name = text_bytes(text) where [here -> W]
     const ref head = define_head(entries, resource, Builtin:Package, name, 0:ByteOffset, name.size, kind, true)
+}
+
+# Resource catalogs contain no measurement units and have no file route.
+func select_catalog(entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
+    request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[const owner D, owner W, const owner I, const owner N, owner P] {
+    receive_names((site) => { assert false }, entries, scope, source, request, false, run, issue)
 }
 
 func select_resource(scope:Bindings in W, source:const SourceBytes in I, request:const Request in N,
@@ -1876,7 +1964,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
     if (named(source, first, past, "std:io")) {
         const ref io = text_bytes("std:io") where [here -> W]
         resource_head(entries, io, "@print", ProcedureSymbol:Head)
-        select_group(entries, scope, source, request, false, run, issue)
+        select_catalog(entries, scope, source, request, run, issue)
         return
     }
     if (named(source, first, past, "std:exceptions")) {
@@ -1905,7 +1993,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
         resource_head(entries, exceptions, "RethrownException", Nominal:Head)
         resource_head(entries, exceptions, "RethrownError", Nominal:Head)
         resource_head(entries, exceptions, "UnhandledDeferError", Nominal:Head)
-        select_group(entries, scope, source, request, false, run, issue)
+        select_catalog(entries, scope, source, request, run, issue)
         return
     }
     # Private bootstrap linkage used by the path library.
@@ -1913,7 +2001,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
         const ref os = text_bytes("std:os-storage") where [here -> W]
         resource_head(entries, os, "raise_lookup_io", Family:Head)
         resource_head(entries, os, "raise_lookup_oom", Family:Head)
-        select_group(entries, scope, source, request, false, run, issue)
+        select_catalog(entries, scope, source, request, run, issue)
         return
     }
     const ref resource = text_bytes("std:text-storage") where [here -> W]
@@ -1934,7 +2022,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
     resource_head(entries, resource, "Utf8BuilderStorage", Nominal:Head)
     resource_head(entries, resource, "append_utf8", Family:Head)
     resource_head(entries, resource, "try_append_utf8_span", Family:Head)
-    select_group(entries, scope, source, request, false, run, issue)
+    select_catalog(entries, scope, source, request, run, issue)
 }
 
 func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, unit:const Unit in N,
@@ -3761,7 +3849,7 @@ func check_default(entries:Bindings in D, entry:const DefaultEntry in N, scope:c
             }
             case entry.members of {
                 null -> {
-                    if (parent.kind == (Nominal:Head) || parent.kind == (Constraint:Head) ||
+                    if (parent.kind == (Nominal:Head) || parent.kind == (Measure:Head) || parent.kind == (Constraint:Head) ||
                         parent.kind == (Family:Head)) { eligible <- true }
                 };
                 ref first:const SelectedMember in N -> {
@@ -6414,6 +6502,21 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
             ref head:const Knowhow in N -> {
                 if (!head.implementation) { collect_knowhow(scope, pending, file, package, source, head, run, issue) }
                 heads = head.next
+            }
+        }
+    }
+    ptr measures:const UnitDeclaration in N = unit.measures
+    more <- true
+    while (more) {
+        case measures of {
+            null -> { more <- false }
+            ref decl:const UnitDeclaration in N -> {
+                if (decl.terminator.first != decl.terminator.past) {
+                    declare_name(scope, file, package, source, decl.name.first, decl.name.past,
+                        Measure:Head, case decl.publication of { null -> false; _ -> true },
+                        case decl.default_export of { null -> false; _ -> true }, run, issue):void
+                }
+                measures = decl.next
             }
         }
     }

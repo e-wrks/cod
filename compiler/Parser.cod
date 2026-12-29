@@ -30,7 +30,7 @@ using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
-using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
+using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, operand_after_unit, grouped, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -42,7 +42,7 @@ data Pending {
     ptr misplaced:const Misplacement,
     ptr last_statement:Statement, ptr last_use:Qualification, indexed_where:ByteOffset,
     ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:VariableSymbol,
-    ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_policy:TransferPolicy, ptr last_default:DefaultGroup, ptr last_export:ExportName,
+    ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_measure:UnitDeclaration, ptr last_policy:TransferPolicy, ptr last_default:DefaultGroup, ptr last_export:ExportName,
 }
 
 data Draft {
@@ -4412,6 +4412,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         default_past <- r.token.past
     }
     val export_first <- r.token.first
+    val export_past <- r.token.past
     val intro <- name_form(r.source, r.token)
     val published <- !owned_rule(intro) && r.at("export")
     val forward <- published && public_selection(r.source, r.token)
@@ -4443,12 +4444,13 @@ proc declaration(here committed(ref request:Request in N) -> void,
     val declares_type <- type_start(r.source, r.token)
     val declares_knowhow <- r.at("knowhow")
     val declares_cap <- declaration_head(r.source, r.token, "cap")
+    val measure <- declaration_head(r.source, r.token, "unit")
     val default_list <- !published && r.at("default")
     case doclet of {
         null -> {};
         _ -> {
             val callable <- owned || r.at("proc") || r.at("func")
-            if (mark || !(callable || symbolic || declares_type || declares_knowhow || declares_cap || (initial && default_list))) {
+            if (mark || !(callable || symbolic || declares_type || declares_knowhow || declares_cap || measure || (initial && default_list))) {
                 reject(r.source, r.run, r.issue, r.token, Label:Expectation, "documented definition")
             }
         }
@@ -4518,6 +4520,27 @@ proc declaration(here committed(ref request:Request in N) -> void,
             ref prior:Cap in N -> { prior.next = decl }
         }
         pending.last_cap = decl
+        r.run.state.published <- r.run.state.published + 1
+        return
+    }
+    if (measure) {
+        ptr publication:const ByteSpan in N = null
+        if (published) {
+            publication = make ByteSpan in N { first <- export_first; past <- export_past }
+        }
+        val keyword <- r.take()
+        val name <- r.name()
+        val end <- if (r.at(";")) { r.take() } else { r.missing_token(";") }
+        const ref decl = make UnitDeclaration in N {
+            doclet = doclet; publication = publication
+            default_export = default_mark(first, default_past) where [N -> N]
+            keyword <- keyword; name <- name; terminator <- end; next = null
+        }
+        case pending.last_measure of {
+            null -> { unit.measures = decl }
+            ref prior:UnitDeclaration in N -> { prior.next = decl }
+        }
+        pending.last_measure = decl
         r.run.state.published <- r.run.state.published + 1
         return
     }
@@ -5006,7 +5029,7 @@ export proc collect(here committed(ref request:Request in N) -> void,
     const ref pending = make Pending in N {
         misplaced = null
         last_statement = null; last_use = null; indexed_where <- 0:ByteOffset
-        last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_policy = null; last_default = null; last_export = null
+        last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_measure = null; last_policy = null; last_default = null; last_export = null
     }
     const ref ends = make Endings { first = null }
     view local := boundaries(ends)
@@ -5041,7 +5064,7 @@ export proc collect(here committed(ref request:Request in N) -> void,
 export func new_unit() -> ref Unit in N ∀[owner N] {
     const ref unit = make Unit in N {
         statements = null; uses = null
-        heads = null; caps = null; symbols = null; exports = null; doclet = null; defaults = null; types = null; policies = null
+        heads = null; caps = null; symbols = null; exports = null; doclet = null; defaults = null; types = null; measures = null; policies = null
         first = null; last = null; fixities = null; last_fixity = null
         selections = null; last_selection = null
     }

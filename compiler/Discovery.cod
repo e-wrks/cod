@@ -397,7 +397,7 @@ func report_conflict(issue:Diagnostic in P, first:ByteOffset, path:const SourceB
 }
 
 # Formation consumes each observed answer once, at the original selection site.
-export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> void,
+export func deliver(here found(ref entries:const Bindings in D, parent:bool, ref origin:const FileOrigin in D) -> void,
     pending:Resolutions in D, source:const SourceBytes in I, request:const Request in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, const owner I, const owner N, owner P] {
@@ -412,7 +412,12 @@ export func deliver(here found(ref entries:const Bindings in D, parent:bool) -> 
                 Available -> {
                     case answer.entries of {
                         null -> { assert false };
-                        ref entries:const Bindings in D -> { found(entries, answer.parent) }
+                        ref entries:const Bindings in D -> {
+                            case answer.route.target of {
+                                null -> { assert false }
+                                ref origin:const FileOrigin in D -> { found(entries, answer.parent, origin) }
+                            }
+                        }
                     }
                     return
                 }
