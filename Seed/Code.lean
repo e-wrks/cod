@@ -37,6 +37,7 @@ mutual
   structure ProductField where
     name : String
     kind : ValueType
+    writable : Bool
     offset : Measure
     deriving BEq, Inhabited
 end
@@ -202,11 +203,13 @@ def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordS
   -- An embedded type is already complete. Keep its nominal description
   -- with this field, including when the caller cannot name that type.
   let product := placed.mapM fun field => do
-    let kind ← match field.kind with
-      | .bits k _ => if k matches .word | .brand _ | .boolean | .enumeration _ then some k.valueType else none
-      | .embedded child => child.valueType?
+    let (kind, writable) ← match field.kind with
+      | .bits k writable => do
+        guard (k matches .word | .brand _ | .boolean | .enumeration _)
+        pure (k.valueType, writable)
+      | .embedded child => do pure (← child.valueType?, true)
       | _ => none
-    return ProductField.mk field.name kind field.offset
+    return ProductField.mk field.name kind writable field.offset
   return { link := id, fields := placed, size := offset.zip alignment align, alignment, product }
 
 def Operator.result : Operator → ValueType
@@ -974,6 +977,7 @@ inductive Step where
   | localVal (id : Nat) (init : Value)
   | readSlot (id : Nat) (kind : ValueType) (target : Slot)
   | assign (target : Slot) (value : Value)
+  | writeLocalField (localId index : Nat) (value : Value)
   | image (id : Nat) (bytes : List UInt8)
   | array (id : Nat) (site : Site) (backing : Backing) (element : ArrayElement) (size : Value) (fill : List Cell)
   | record (id : Nat) (site : Site) (backing : Backing) (size : Measure)

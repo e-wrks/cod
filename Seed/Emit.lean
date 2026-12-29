@@ -484,6 +484,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         -- A saved local can be unused after a caller edit. Still run its initializer.
         s!"{cType v.kind} v{i} = {scalar v};\n(void)v{i};\n"
       | .readSlot i k target => s!"{cType k} v{i} = {readSlot target};\n"
+      | .writeLocalField i j v => s!"v{i}.f{j} = {scalar v};\n"
       | .assign target v => match slot target with
         | .direct place => s!"{place} = {scalar v};\n"
         | .receipt k t => s!"store_{slotField k}({t}, {scalar v});\n"
