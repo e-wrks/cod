@@ -16,6 +16,7 @@ structure Library where
   uses : List Use
   declarations : List Declaration
   calls : List Command
+  intrinsic : List (String × Fact)
 
 private abbrev Bindings := List (String × Fact)
 private abbrev Build (σ : Type) := ExceptT String (ST σ)
@@ -759,9 +760,11 @@ private def slotBehavior (types : Bindings) (fact : Fact) : Fact :=
   | .cap cap members => .cap cap (members.map fun (name, slot) => (name, complete slot))
   | _ => fact
 
-private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) :
+private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) (intrinsic : Bindings) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
-  let mut types := selected.visible
+  for (name, _) in intrinsic do
+    if (selected.visible.lookup name).isSome then throw s!"duplicate builtin name '{name}'"
+  let mut types := intrinsic ++ selected.visible
   let mut publish : List Token := []
   let mut sums := []
   let mut products := []
@@ -1444,7 +1447,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
     ofExcept (checkSymbolKind name kind fact)
     publish := name :: publish
-  let mut exports := []
+  let mut exports := intrinsic
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
     if fact matches .handle .. then throw (name.error "seed needs private handles")
@@ -1476,6 +1479,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .constructor a i, .constructor b j => a.link == b.link && i == j
   | .storedConstructor a i, .storedConstructor b j => a.link == b.link && i == j
   | .hostPrint x, .hostPrint y => x.link == y.link
+  | .arguments, .arguments => true
   | .exceptionType a, .exceptionType b => a == b
   | .utf8Slice, .utf8Slice | .appendSpan, .appendSpan
   | .builderStorage, .builderStorage | .appendUtf8, .appendUtf8
@@ -1580,11 +1584,11 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         -- Changing the receiving spelling introduces no new symbols.
         unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
-        unless fact matches .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
-          throw (item.binding.error "seed renames only symbols, caps, ordinary routine families, abstract types, enums, plain products and lexical records")
+        unless fact matches .arguments | .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
+          throw (item.binding.error "seed renames only globals, symbols, caps, ordinary routine families, abstract types, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
-          throw (t.error "seed forwards only symbols, caps, ordinary routines, view operation heads, abstract types, enums, plain products and lexical records")
+        unless named || (fact matches .arguments | .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
+          throw (t.error "seed forwards only globals, symbols, caps, ordinary routines, view operation heads, abstract types, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue
       if mode == .extend || mode == .exportImport then imports := item.binding.text :: imports
@@ -1625,7 +1629,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let mut procedures := []
   for lib in libraries do
     let (selected, forwarded) ← ofExcept (merge output earlier lib.uses)
-    let (localBodies, published, accessible, shapes) ← collect next selected lib.declarations
+    let (localBodies, published, accessible, shapes) ← collect next selected lib.declarations lib.intrinsic
     work := work.push (localBodies, lib.calls)
     products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
@@ -1647,11 +1651,13 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   -- Keep the defining environments live while checking their consumers.
   let mut definitions := []
   let mut initializers := #[]
+  let mut usesArguments := false
   let mut needs := []
   for (localBodies, calls) in work do
-    let (bodies, steps, demands) ← withWorld localBodies.bindings fun view => do
+    let (bodies, steps, demands, launch) ← withWorld localBodies.bindings fun view => do
       let bodies ← localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
       return (bodies, ← Select.entry view calls)
+    usesArguments := usesArguments || launch || bodies.any (·.usesArguments)
     definitions := definitions ++ bodies
     if !steps.isEmpty then
       initializers := initializers.push (Step.scope .empty steps)
@@ -1662,7 +1668,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   -- entry has no declarations, so its marks select directly from local scope.
   let published := entryScope.visible.filter fun (name, _) => marks.any (·.text == name)
   discard <| ofExcept (publish ⟨published, []⟩ forwarded)
-  let (entry, demands) ← withWorld entryScope.visible fun view => Select.entry view cmds
+  let (entry, demands, launch) ← withWorld entryScope.visible fun view => Select.entry view cmds
   let variables := writers.map Writer.toSymbolRef ++ slots.map SymbolSlot.toSymbolRef
   let selected := entryScope.visible.filterMap fun (_, fact) => match fact with
     | .procedure symbol => some symbol
@@ -1673,7 +1679,7 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let handlers := procedures.filterMap fun s => match s.contract with
     | .niladicWord => some (s.link, plans.lookup s.link)
     | .openPair .. => none
-  return ⟨actions, handlers, slots, writers, records, products, sums, definitions, entry⟩
+  return ⟨actions, handlers, slots, writers, records, products, sums, definitions, entry, usesArguments || launch⟩
 
 def translate (libraries : Array Library) (uses : List Use) (marks : List Token)
     (cmds : List Command) :

@@ -103,6 +103,7 @@ private structure Context where
   -- A new observer starts with none, even when it shares a lexical owner.
   localScopes : List Nat := []
   needsBacking : Bool := false
+  usesArguments : Bool := false
   supplier : Option Link := none
   observers : Array HereBody := #[]
   captures : Array (Token × SlotKind) := #[]
@@ -372,10 +373,11 @@ private def field (base : Loan) (name : Token) : Build Place := do
 private def edge (base : Loan) (name : Token) : Build StoredRef := do
   let f ← member base name
   let .edge target mode _ := f.kind | throw (name.error "expected a stored reference")
-  let id ← fresh fun i => .readEdge i base f.offset
+  let id ← fresh fun i => .readEdge i base (.field f.offset)
   return ⟨target, base.owner, mode.nullable, mode.writable && base.writable, .temporary id⟩
 
 private def arrayShape? : Layout → Option ArrayShape
+  | .arguments => some ⟨none, .cstring⟩
   | .bytes => some ⟨none, .scalar .byte⟩
   | .array _ shape => some shape
   | _ => none
@@ -653,12 +655,23 @@ private def projectLoan (view : View X) (base : Loan) (label : Token) : Build Lo
     return ⟨layout, ref.owner, ref.writable, ref.operand⟩
   | _ => throw (label.error "expected an embedded record or required reference")
 
+private def launchVector (view : View X) (env : Env) (e : Expr) : Bool :=
+  match operandOf e with
+  | .atom n => (env.lookup n.text).isNone && (lookup view n.text matches some .arguments)
+  | _ => false
+
 private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
   -- A borrowed container keeps its owner and access. A subsequent
   -- field or index can select a new place on that view.
   match e with
   | .group _ inner => container view env inner
-  | .atom n => loan env n
+  | .atom n =>
+    if !launchVector view env e then return ← loan env n
+    -- A function may relay a caller's bindings through a here parameter,
+    -- but that does not supply launch access to its own body or callbacks.
+    if (← get).caller != .procedure then throw (n.error "seed needs a procedure for launch arguments")
+    modify fun s => { s with usesArguments := true }
+    return ⟨.arguments, .launch, false, .arguments⟩
   | .field parent label =>
     if let some l ← component? view env parent label then return l
     let base ← container view env parent
@@ -668,10 +681,15 @@ private def container (view : View X) (env : Env) (e : Expr) : Build Loan := do
 private def object (view : View X) (env : Env) (e : Expr) (read : Expr → ValueType → Build Value) : Build Loan := do
   if let .index parent idx := operandOf e then
     let base ← container view env parent
-    let (.record shape, delta) ← indexAt (exprSite parent).site base (read idx)
-      | throw ((exprSite parent).error "expected a record element")
-    let id ← fresh fun i => .embedded i base (.element delta)
-    return ⟨.record shape, base.owner, base.writable, .temporary id⟩
+    let (kind, delta) ← indexAt (exprSite parent).site base (read idx)
+    match kind with
+    | .cstring =>
+      let id ← fresh fun i => .readEdge i base (.element delta)
+      return ⟨.cstring, base.owner, false, .temporary id⟩
+    | .record shape =>
+      let id ← fresh fun i => .embedded i base (.element delta)
+      return ⟨.record shape, base.owner, base.writable, .temporary id⟩
+    | .scalar _ => throw ((exprSite parent).error "expected a record element")
   container view env e
 
 private def directLoan (view : View X) (env : Env) (e : Expr) (expected : Layout) : Build Loan := do
@@ -772,7 +790,7 @@ private def bindPayload (env : Env) (subject : CaseSubject) (ctor : Token) (fact
     let [.loan dest label] := bindings | throw (ctor.error "expected a fixed reference binding")
     let some (name, target) := shape.variants[tag]!.2 | throw (label.error "empty alternative")
     unless label.text == name do throw (label.error "unknown payload field")
-    let id ← fresh fun i => .readEdge i base StoredSum.payload
+    let id ← fresh fun i => .readEdge i base (.field StoredSum.payload)
     let loan := Loan.mk (payloadType target) base.owner false (.temporary id)
     return (tag, shape.variants.length, ← bind env dest (.loan loan))
   | _, _ => throw (ctor.error "expected a constructor of the subject type")
@@ -898,6 +916,7 @@ private def backing (site : Token) (owner : Owner) : Build Backing := do
   | .restricted _ => throw (site.error "owner role does not grant allocation")
   | .incoming .. => throw (site.error "expected a named allocation owner")
   | .slot .. => throw (site.error "view slot does not grant allocation")
+  | .launch => throw (site.error "cannot allocate in the launch owner")
   | .image => throw (site.error "cannot allocate in the image")
   | .handle _ => throw (site.error "a handle supplies no allocation backing")
 
@@ -1322,18 +1341,6 @@ private def prepareCall (view : View X) (env : Env)
   -- The receipt and the emitted invocation share the same instantiation.
   return (sig, ← invokePrepared callee sig prepared destination handler, owners)
 
-private def textLoan (view : View X) (env : Env) (e : Expr) : Build Loan := do
-  let input ← directLoan view env e .text
-  unless input.layout matches .text | .cstring do throw ((exprSite e).error "expected a String")
-  return input
-
-private def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece := do
-  let input ← directLoan view env e .text
-  match input.layout with
-  | .text | .cstring => return .immutable input
-  | .builder .. => return .builder input
-  | _ => throw ((exprSite e).error "expected a String or builder")
-
 /-- Only inspect the selected input type. Ordinary invocation prepares the
     receiver and argument in order, including any nested call, exactly once. -/
 private def bindingLayout (env : Env) (name : Token) : Build Layout := do
@@ -1352,6 +1359,9 @@ private def pieceInputs (view : View X) (env : Env) (arg : Expr) : Build (List L
   | _ => pure ()
   let actual ← match operand with
     | .atom t => bindingLayout env t
+    | .index parent _ =>
+      unless launchVector view env parent do throw ((exprSite arg).error "unsupported method input")
+      pure .cstring
     | .cast t _ => do
       if t.text != "UInt64" then throw (t.error "expected a UInt64")
       pure .word
@@ -1757,6 +1767,23 @@ private partial def suppliedLoan? (view : View X) (env : Env) (e : Expr) : Build
   let .call name args := e | return none
   let some (.observer cb contract) ← localBinding env name | return none
   return some (← observeLoan (transferValue view env) (reference view env) name cb contract (args.map .expression))
+
+private partial def textInput (view : View X) (env : Env) (e : Expr) : Build Loan := do
+  if let .index .. := operandOf e then
+    return ← object view env e (fun input k => value view env input (some k))
+  directLoan view env e .text
+
+private partial def textLoan (view : View X) (env : Env) (e : Expr) : Build Loan := do
+  let input ← textInput view env e
+  unless input.layout matches .text | .cstring do throw ((exprSite e).error "expected a String")
+  return input
+
+private partial def textPiece (view : View X) (env : Env) (e : Expr) : Build TextPiece := do
+  let input ← textInput view env e
+  match input.layout with
+  | .text | .cstring => return .immutable input
+  | .builder .. => return .builder input
+  | _ => throw ((exprSite e).error "expected a String or builder")
 
 private partial def reference (view : View X) (env : Env)
     (e : Expr) (expected : Layout) : Build Loan := do
@@ -2251,6 +2278,7 @@ private partial def linkField (view : View X) (env : Env) (base : Loan) (label :
 private partial def fillCells (view : View X) (env : Env) (kind : ArrayElement) (fill : Expr) :
     Build (List Cell) := do
   match kind with
+  | .cstring => throw ((exprSite fill).error "seed cannot construct launch arguments")
   | .scalar k => return [⟨k, .fixed 0, ← transferValue view env fill k.valueType⟩]
   | .record shape =>
     let .construct name fields := fill | throw ((exprSite fill).error "expected an inline record fill")
@@ -2685,6 +2713,9 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let ref ← match e with
         | .atom source => loan env source
         | .text .. => directLoan view env e .text
+        | .index parent _ =>
+          unless launchVector view env parent do throw ((exprSite e).error "expected a call returning a reference")
+          object view env e (fun input k => value view env input (some k))
         | _ => do
           if let some ref ← suppliedLoan? view env e then pure ref
           else
@@ -2972,6 +3003,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   let inherited := !full && ctx.scopeId.isSome && state.needsBacking
   modify fun s =>
     { s with next := state.next, needsBacking := s.needsBacking || inherited
+             usesArguments := s.usesArguments || state.usesArguments
              observers := state.observers.push ⟨localReturn, inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
@@ -3068,7 +3100,7 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
       | some (.bits .boolean) => pure .boolean
       | some (.bits .word) => pure .word
       | _ => throw (fn.name.error "unsupported native result")
-    return ⟨sig, [], #[.native fn.name.text bytes result], [], #[], none⟩
+    return ⟨sig, [], #[.native fn.name.text bytes result], [], #[], none, false⟩
   let allocators := sig.allocators.map fun (role, source) =>
     let backing := match source with
       | .destination => Backing.destination
@@ -3087,11 +3119,11 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
     ownerParameters := fn.owners, allocators, destination }
   if sig.single.isSome && !completes state.steps then
     throw (fn.name.error "seed needs a final value return or bottom call")
-  return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain⟩
+  return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain, state.usesArguments⟩
 
-def entry (view : View X) (cmds : List Command) : Except String (Array Step × List Demand) := do
+def entry (view : View X) (cmds : List Command) : Except String (Array Step × List Demand × Bool) := do
   let (_, state) ← (commands view [] cmds none .full).run {}
-  return (state.steps, state.demands)
+  return (state.steps, state.demands, state.usesArguments)
 
 end Select
 end Seed

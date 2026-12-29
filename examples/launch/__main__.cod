@@ -1,0 +1,4 @@
+using "os" argv
+using "./Read.cod" inspect
+
+inspect(argv[1])

@@ -31,7 +31,10 @@ run_file_case() {
     "$seed" "$work" "examples/$1/__main__.cod" > "$work/$build-$1.c"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O1 -D_POSIX_C_SOURCE=200809L \
         -include "$work/$build-$1.c" "$work/bundled/os/file/InputPosix.c" -o "$work/$build-$1"
-    (cd "$2" && "$work/$build-$1") > "$work/actual"
+    local_binary=$work/$build-$1
+    run_dir=$2
+    shift 2
+    (cd "$run_dir" && "$local_binary" "$@") > "$work/actual"
     diff -u "$work/expected" "$work/actual"
 }
 
@@ -170,9 +173,11 @@ for build in first second; do
     run_file_case sources "$work"
     echo 10 > "$work/expected"
     run_file_case projects "$work"
+    printf '%s\n' 6 0 > "$work/expected"
+    run_file_case launch "$work" __main__.cod "" 账单 账单 "$work/$build-launch"
 done
 cmp "$work/first.c" "$work/second.c"
-for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects; do
+for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 

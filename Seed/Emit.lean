@@ -14,6 +14,7 @@ private def viewAddress : ViewPlace → String
 private def pointerMember (fixed : Bool) : String := if fixed then "fixed" else "pointer"
 
 private def operand : Operand → String
+  | .arguments => "active->arguments"
   | .viewField (.received call) i => s!"v{call}.f{i}"
   | .viewField place i => s!"{viewAddress place}->f{i}"
   | .component call i => s!"v{call}.f{i}"
@@ -531,7 +532,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .readPointer i src => s!"Ref v{i} = {operand src.operand};\n"
       | .setPointer dest src => s!"{operand dest.operand} = {pointer src};\n"
       | .readEdge i base delta =>
-        s!"Ref v{i} = read_edge({operand base.operand}, {fieldOffset base delta});\n(void)v{i};\n"
+        s!"Ref v{i} = read_edge({operand base.operand}, {displacement base delta});\n(void)v{i};\n"
       | .writeEdge base delta source =>
         let offset := source.map (fun r => s!"{operand r.operand}.offset") |>.getD "0"
         s!"write_edge({operand base.operand}, {fieldOffset base delta}, {offset});\n"
@@ -783,7 +784,7 @@ private def handlerCode (id : Link) (plan : HandlerPlan) : String :=
   s!"    Handler{n} saved = \{.perform = replay{n}, .behave = call{plan.method.index}};\n" ++
   String.join capture ++ "    return saved;\n}\n"
 
-private def bindingType (writers : List Writer) (slots : List SymbolSlot)
+private def bindingType (usesArguments : Bool) (writers : List Writer) (slots : List SymbolSlot)
     (handlers : List (Link × Option HandlerPlan)) : String :=
   let fields := writers.map fun writer =>
     let methods := writer.methods.map fun (_, head) => s!"Write m{head.link.index}; "
@@ -794,6 +795,7 @@ private def bindingType (writers : List Writer) (slots : List SymbolSlot)
     | .bits .. => s!"    Ref s{slot.link.index};\n"
     | .lexical shape _ => s!"    Ref s{slot.link.index}[{shape.components.length}];\n"
     | .exit => s!"    ReturnSite s{slot.link.index};\n"
+  let fields := if usesArguments then "    const Ref arguments;\n" :: fields else fields
   let fields := fields ++ fixed ++ handlers.map fun (id, _) => s!"    const Handler{id.index} *s{id.index};\n"
   "typedef struct { Frame *frame; bool value; } ReturnSite;\n" ++
   "typedef struct Bindings Bindings;\ntypedef Departure (*Write)(Bindings *, Ref, Ref);\n" ++
@@ -929,7 +931,7 @@ def program (p : Program) : String :=
       (specialize shape).map fun result => (some result, fn)
   let types := String.join (p.products.map productType) ++ deliveryType products
   runtime types ++ savedType (p.products.map Prod.fst) p.records ++
-  slotTypes ++ bindingType p.writers p.slots p.handlers ++ observerTypes ++
+  slotTypes ++ bindingType p.usesArguments p.writers p.slots p.handlers ++ observerTypes ++
   String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++
@@ -940,9 +942,12 @@ def program (p : Program) : String :=
   emitActionEntry p.actions none ++ String.join (entryProducts.map fun id => emitActionEntry p.actions (some id)) ++
   String.join (p.definitions.map (definition none)) ++
   String.join (extra.map fun (spec, fn) => definition spec fn) ++
-  "static Departure start(void) {\n    Frame frame = {0};\n    Bindings actor = {0};\n    Bindings *const active = &actor;\n    (void)active;\n" ++ indent (steps none p.entry) ++
+  "static Departure start(" ++ (if p.usesArguments then "Ref arguments" else "void") ++
+  ") {\n    Frame frame = {0};\n    Bindings actor = " ++
+  (if p.usesArguments then "{.arguments = arguments}" else "{0}") ++
+  ";\n    Bindings *const active = &actor;\n    (void)active;\n" ++ indent (steps none p.entry) ++
   indent success ++ "}\n\n" ++
-  "int main(void) {\n    Departure d = start();\n" ++
+  (if p.usesArguments then launchMain else "int main(void) {\n    Departure d = start();\n") ++
   "    return d.failed || d.target || fflush(stdout) != 0 ? EXIT_FAILURE : EXIT_SUCCESS;\n}\n"
 
 end Seed.Emit

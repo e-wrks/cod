@@ -1,0 +1,41 @@
+"""Read the same entry spelling against two prepared billing projects."""
+default {}
+
+using "os" argv
+using "cod/operators" { (==), (-) }
+using "std:text-storage" { utf8_size, utf8_byte }
+using "std:exceptions" IOException
+using "compiler" { SyntaxTree, new_tree, read_project }
+using "string/Builder.cod" StringBuilder
+symbol from "std:io" @print
+
+func same(left:const String in L, right:const String in R) -> bool ∀[const owner L, const owner R] {
+    if (utf8_size(left) != utf8_size(right)) return false
+    for (i in 0:UInt64 .. utf8_size(left)) {
+        if (utf8_byte(left, i) != utf8_byte(right, i)) return false
+    }
+    return true
+}
+
+proc check_launch() -> void {
+    assert argv.size == 6
+    assert same(argv[0], argv[argv.size - 1:UInt64])
+    assert utf8_size(argv[2]) == 0
+    assert same(argv[3], "账单")
+    assert same(argv[3], argv[4])
+    behave @print(argv.size)
+}
+
+check_launch()
+
+export proc inspect(entry:const CString in T) -> void ∀[const owner T] {
+    own region original:SyntaxTree <- new_tree(32)
+    own region revised:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    try {
+        assert read_project("rates", entry, "bundled", original.root, messages)
+        assert read_project("revised", entry, "bundled", revised.root, messages)
+    } catch (failure:const IOException) { assert false }
+    const ref reports = make String(messages)
+    behave @print(utf8_size(reports))
+}

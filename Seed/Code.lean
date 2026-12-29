@@ -92,6 +92,7 @@ mutual
   inductive ArrayElement where
     | scalar (kind : Element)
     | record (shape : RecordShape)
+    | cstring  -- a required readonly edge in the launch owner
     deriving Inhabited
 
   /-- Preserve the declared axis when a field supplies another loan of the array.
@@ -175,6 +176,7 @@ def ArrayShape.indexType (shape : ArrayShape) : ValueType :=
   .wordOf shape.indexBrand
 
 def ArrayElement.stride : ArrayElement → Measure
+  | .cstring => ⟨4, 8⟩
   | .scalar kind => .fixed kind.width
   | .record shape => shape.size
 
@@ -255,6 +257,7 @@ inductive Layout where
   | sum (shape : SumShape)
   | storedSum (shape : StoredSum)
   | text
+  | arguments
   | cstring  -- NUL-free text, with the same managed representation
   | bytes  -- intrinsic array[UInt8, UInt64]
   | array (id : Link) (shape : ArrayShape)
@@ -273,7 +276,7 @@ def Layout.target? : Layout → Option Target
   | _ => none
 
 def Layout.sameType : Layout → Layout → Bool
-  | .word, .word => true
+  | .arguments, .arguments | .word, .word => true
   | .builder a, .builder b | .contract a, .contract b => a == b
   | .sum a, .sum b => a.link == b.link
   | .storedSum a, .storedSum b => a.link == b.link
@@ -561,6 +564,7 @@ inductive StandardException where
   deriving BEq
 
 inductive Fact where
+  | arguments
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
   | exceptionType (identity : StandardException)
@@ -707,6 +711,7 @@ inductive Operand where
   | literal (n : UInt64)
   | parameter (index : Nat)
   | temporary (index : Nat)
+  | arguments
   deriving Inhabited
 
 structure Value where
@@ -735,7 +740,7 @@ inductive Owner where
   | scope (index : Nat)
   | region (index : Nat)
   | handle (acquisition : Nat)
-  | image | frame | parameter (binder : String)
+  | launch | image | frame | parameter (binder : String)
   deriving Inhabited
 
 -- Compare actual owners only. Keep the original path for allocation checks.
@@ -748,7 +753,7 @@ def Owner.shares : Owner → Owner → Bool
   | .incoming d s r, .incoming e t q => d == e && s == t && r == q
   | .scope i, .scope j | .region i, .region j | .handle i, .handle j => i == j
   | .parameter a, .parameter b => a == b
-  | .image, .image | .frame, .frame => true
+  | .launch, .launch | .image, .image | .frame, .frame => true
   | _, _ => false
 
 structure Action where
@@ -991,7 +996,7 @@ inductive Step where
   | pointer (id : Nat) (source : Option StoredRef)
   | readPointer (id : Nat) (source : StoredRef)
   | setPointer (target : StoredRef) (source : Option StoredRef)
-  | readEdge (id : Nat) (base : Loan) (offset : Measure)
+  | readEdge (id : Nat) (base : Loan) (offset : Displacement)
   | writeEdge (base : Loan) (offset : Measure) (source : Option StoredRef)
   | sameRecord (id : Nat) (left right : Operand)
   | present (id : Nat) (ref : StoredRef)
@@ -1047,6 +1052,7 @@ structure Definition where
   observers : Array HereBody
   /-- One nonrepeated registration in the callable scope, drained before owner release. -/
   drain : Option (Array Step)
+  usesArguments : Bool
 
 /-- The body of a named rule has no receiver parameter. -/
 structure ActionEntry where
@@ -1085,5 +1091,6 @@ structure Program where
   sums : List SumShape
   definitions : List Definition
   entry : Array Step
+  usesArguments : Bool
 
 end Seed
