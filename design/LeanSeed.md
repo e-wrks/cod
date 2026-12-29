@@ -4,6 +4,36 @@
 
 A maintainer has the [pinned Lean toolchain](../lean-toolchain) and the production compiler's CoD sources. The seed must translate those trusted sources faithfully. Their actual uses drive coverage. The examples below show how to preserve meaning when a form is needed.
 
+## Study the earlier compilers
+
+When extending the Lean seed for generics or another substantial gap, start with the operation a production caller needs. Study the corresponding algorithms in **both** the C++ seed and the CoD booter in `cod-seed`. Reimplement the compatible parts from scratch in idiomatic Lean over the current typed operations. Use the [released contract](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md), the caller and a counterexample to check the result independently. Keep both earlier compilers, their library snapshots and their generated products outside the build.
+
+Take [readonly dictionary lookup](../bundled/containers/dict/__modu__.cod#L24-L27). The [index](../bundled/containers/HashIndex.cod#L225-L242) uses `K` for both the stored key and the search key. They can have different owners. The matching `Entry[K,V]` supplies a readonly loan of its value in the table owner. Matching two unrelated key types merely because both implement `Hashable` would lose the repeated `K` requirement. CoD v0.11.0 also requires [the selected key operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#selecting-key-operations), including `Eq[K]`.
+
+| Question for this call | Earlier algorithms to examine |
+| --- | --- |
+| Which parameters can this judgment solve? | Compare [recursive matching and repeated substitutions](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_declarations.hh#L466-L527) with [matching nested applications](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/GenericTypes.cod#L1048-L1129). Keep each candidate's bindings separate. |
+| Which positions share an owner? | Compare [correspondence in callable signatures](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_declarations.hh#L539-L565) with [access and repeated roles](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/GenericInterfaces.cod#L3851-L3883). Check binder correspondence across positions even when the names differ. |
+| How does the backing array represent the entry? | Trace [type defaults](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_declarations.hh#L1925-L1945), [element modes and recursive layout](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_nominal_layouts.hh#L320-L375) and the booter's treatment of modes in the application match above. A pointer to another entry leaves a finite record layout. |
+
+Form one effective definition per identity in the [receiving world](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#a-type-in-the-receiving-module-world). Two aliases see the same contributions there. A contribution in this world must leave an independent importer unchanged. Leave the old [local versus imported choice](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/GenericBodyChecking.cod#L2877-L2899) out of checking. Consume formed facts without [restarting an earlier pass](CompilerState.md#never-restart-a-pass-from-entry). A declaration identity alone cannot identify a specialization across interpretations. Include the actual type arguments, interpretation and selected evidence wherever they affect the result.
+
+Exercise insertion, growth and lookup through both aliases. Follow [the backing cells](../bundled/containers/Backing.cod) through [index growth](../bundled/containers/HashIndex.cod#L172-L223) and [vector growth](../bundled/containers/vector/__modu__.cod#L77-L150). Keep the live owner and offset across relocation. Check the value or selected target afterwards. The earlier [String conformance gap](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_seed_bodies.hh#L1295-L1301) cannot decide today's [String key](../bundled/containers/interfaces/__modu__.cod#L11-L30).
+
+Use the same approach for checked callbacks, defaults, text, paths, UUIDs and native cleanup as actual uses arise. For example, compare [labelled slot selection](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_seed_bodies.hh#L4926-L4964) with the booter's [call preparation](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/GenericBodyChecking.cod#L2660-L2696). Check [written evaluation order and delivery](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults) separately. If the operands in source order select formal positions 1, 2, 0, supply saved operands 2, 0, 1 in declaration order. Swapping just two would hide using the same map twice.
+
+### Generic declarations on the parser build
+
+At [55256fc9](https://github.com/e-wrks/cod/tree/55256fc90271eaa158bef5d3a42b07e90710ac3a) with the verified Lean 4.37.1 seed `aa86d1ce`, put one declaration prefixed by `export` in `trial/Types.cod`. In `trial/__main__.cod` write `using "./Types.cod" Entry`, substituting `Vec` or `A` as appropriate. Run `cod-lean . trial/__main__.cod` from the project root. Each left-hand case produced C. Each right-hand edit independently stopped translation with zero C.
+
+| Accepted declaration | Change and first refusal |
+| --- | --- |
+| `data Entry[K,V] { const ref key:const K, const ref value:const V }` | Replace the second field by `value:V`, or keep both references and add `hash:UInt64`. Both hit [the reference field restriction](https://github.com/e-wrks/cod/blob/55256fc90271eaa158bef5d3a42b07e90710ac3a/Seed/Form.lean#L1048). |
+| `array Vec[UInt64]:UInt64` | `array Vec[T][UInt64]:T` stops at the second opening bracket, even without a default or mode choice. `array Vec[T, I = UInt32][I]:T` stops at the comma. The [full mode choice](../bundled/containers/Backing.cod#L1) stops at the opening parenthesis. |
+| `type A[T];` | `type A[K,V];` exceeds the single abstract parameter. Separately, after `export type A;` the seed refuses `export const func A.hash() -> UInt64;` because it expects a `const proc` renderer. |
+
+These probes measure declaration admission only. Extend the seed when the parser or a dependency needs the operation. Continue [production parser work](Parsing.md#complete-the-production-parser) without waiting for a general redesign of generics.
+
 ## Interleave work on isolated module worlds
 
 In the [declaration cycle](https://github.com/e-wrks/cod-lang/blob/v0.8.4/design/ModuleWorlds.md#declaration-only-cycles), `even` calls `odd` and `odd` calls `even`. Establish both declarations, public aliases and independently available signatures before checking either body. Each world keeps its local state while the other makes progress.
