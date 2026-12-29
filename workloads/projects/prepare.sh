@@ -383,6 +383,49 @@ func braced(flag:bool, u64:UInt64)->UInt64 { if (flag) { return 10u64; } u64 }
 func call()->UInt64 { return 10u64(); }
 func later()->T { val bad <- ; return x }
 END
+cat > "$work/writers/Measures.cod" <<'END'
+"""Distance."""
+default export unit m;
+unit cm;
+export cm
+export type Plain =: UInt32
+END
+cat > "$work/writers/Another.cod" <<'END'
+default { m }
+export unit m;
+END
+cat > "$work/writers/Lengths.cod" <<'END'
+export from "./Measures.cod" m as distance
+export from "./Another.cod" m as other
+END
+cat > "$work/writers/Step.cod" <<'END'
+using "./Measures.cod" cm as step
+export step
+END
+cat > "$work/writers/MeasureUse.cod" <<'END'
+using "./Lengths.cod" distance
+using "./Step.cod" step as delta
+using "./Another.cod" m as scale
+unit unit;
+unit(x)
+unit <- value
+END
+cat > "$work/writers/MeasureErrors.cod" <<'END'
+using "./Measures.cod" { m, missing }
+using "./Measures.cod" m as length
+using "Measures.cod" cm
+using "./Lengths.cod" distance
+using "./Lengths.cod" other
+using "./Measures.cod" Plain
+type Copy = Plain
+type NotAType = length
+func later()->T { val bad <- ; return x }
+END
+cat > "$work/writers/MeasureBatch.cod" <<'END'
+using "./Lengths.cod" distance
+using "./Lengths.cod" other
+using "./Another.cod"
+END
 cat > "$work/writers/Quantities.cod" <<'END'
 export array Rates[UInt32(Neuron)]:Float32(Value)
 export type Mass =: Float32(kg)

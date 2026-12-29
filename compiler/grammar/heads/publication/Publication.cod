@@ -21,6 +21,13 @@ func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, wo
     if (!identifier(source, next)) return false
     val alias <- spells(source, next, "as")
     scan(source, next.past, source.size, next)
+    if (spells(source, token, "unit")) {
+        # The selector unit as length ends at the alias. The declaration
+        # unit as; instead names the unit itself as.
+        if (spells(source, next, ";")) return true
+        if (alias) return false
+        return next.kind == (End:TokenKind) || spells(source, next, "func") || spells(source, next, "proc")
+    }
     if (spells(source, next, "{")) return true
     if (!spells(source, token, "cap")) return false
     if (spells(source, next, ";")) return true
@@ -59,7 +66,7 @@ func type_start(source:const SourceBytes in I, token:const Lexeme in L)
 func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "knowhow") || const_method(source, token) || declaration_head(source, token, "cap") || type_start(source, token) ||
-        declaration_head(source, token, "transfer") || spells(source, token, "default") ||
+        declaration_head(source, token, "transfer") || declaration_head(source, token, "unit") || spells(source, token, "default") ||
         spells(source, token, "symbol") || spells(source, token, "ref") || symbol_definition(source, token) ||
         spells(source, token, "using") || spells(source, token, "import") ||
         spells(source, token, "export") || spells(source, token, "infix") ||
@@ -86,7 +93,7 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     # A selector named default can precede a public declaration.
     # A semicolon after the path forces omission before the prefix.
     if (site != (AfterPath:SelectionBoundary)) {
-        if (view_head(source, next, true) || owned_rule(name_form(source, next))) return true
+        if (declaration_head(source, next, "unit") || view_head(source, next, true) || owned_rule(name_form(source, next))) return true
         # For region, handle and cap, standalone already checks the full opening.
         if (spells(source, next, "region") || spells(source, next, "handle") || spells(source, next, "cap")) {
             return !standalone(source, next)
@@ -285,8 +292,8 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, site
         installation_or_transfer(source, token) != (ValueTransfer:StatementKind)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (!declaration_start(source, token)) return false
-    # declaration_start already checked the contextual cap head.
-    if (spells(source, token, "cap")) return true
+    # declaration_start already checked both contextual heads.
+    if (spells(source, token, "cap") || spells(source, token, "unit")) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, token, "using") || spells(source, token, "import")) {
@@ -325,6 +332,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
     val routine <- spells(source, token, "func") || spells(source, token, "proc")
     val braced <- spells(source, token, "cap") || spells(source, token, "region") ||
         spells(source, token, "view")
+    if (spells(source, token, "unit")) return !declaration_head(source, token, "unit")
     if (spells(source, token, "handle")) return !handle_declaration(source, token)
     if (!selection && !routine && !type_start(source, token) && !declaration_head(source, token, "cap")) return true
     const ref next = new_lexeme() where [here -> L]

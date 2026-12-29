@@ -123,5 +123,6 @@ export func syntax_types(expected:StringBuilder in D) -> void ∀[owner D] {
     expected.append("enum TransferFieldKind:UInt8 FieldName MissingField RejectedPath\n")
     expected.append("data TransferField kind:TransferFieldKind spelling:ByteSpan ptr next:TransferField\n")
     expected.append("data TransferPolicy keyword:ByteSpan product:ByteSpan opening:ByteSpan closing:ByteSpan ptr fields:TransferField ptr next:TransferPolicy\n")
-    expected.append("data Unit ptr statements:Statement ptr uses:Qualification ptr heads:Knowhow ptr caps:Cap ptr symbols:VariableSymbol ptr exports:ExportName ptr doclet:const ByteSpan ptr defaults:DefaultGroup ptr types:TypeDeclaration ptr policies:TransferPolicy ptr selections:Request ptr last_selection:Request ptr first:Routine ptr last:Routine ptr fixities:InfixDeclaration ptr last_fixity:InfixDeclaration\n")
+    expected.append("data UnitDeclaration ptr doclet:const ByteSpan ptr default_export:const ByteSpan ptr publication:const ByteSpan keyword:ByteSpan name:ByteSpan terminator:ByteSpan ptr next:UnitDeclaration\n")
+    expected.append("data Unit ptr statements:Statement ptr uses:Qualification ptr heads:Knowhow ptr caps:Cap ptr symbols:VariableSymbol ptr exports:ExportName ptr doclet:const ByteSpan ptr defaults:DefaultGroup ptr types:TypeDeclaration ptr measures:UnitDeclaration ptr policies:TransferPolicy ptr selections:Request ptr last_selection:Request ptr first:Routine ptr last:Routine ptr fixities:InfixDeclaration ptr last_fixity:InfixDeclaration\n")
 }
