@@ -2,6 +2,7 @@
    views. The call and its result use scalar buffers only at this boundary. */
 #include "compiler/core/LLVM.c"
 #include "bundled/os/file/InputPosix.c"
+#include "workloads/booter/Sink.c"
 #include <llvm-c/ExecutionEngine.h>
 #include <llvm-c/Target.h>
 

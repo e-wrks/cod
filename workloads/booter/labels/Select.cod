@@ -12,17 +12,15 @@ using "compiler/Syntax.cod" { Routine, Argument, Statement, Block, Expression, E
 using "compiler/Spelling.cod" { named, same_word }
 using "compiler/core" InputIndex
 using "compiler/core/Requests.cod" { Actual, ArgumentCount, Invocation, Positions, new_invocation, new_positions }
+using "os" argv
+using "std:exceptions" IOException
+using "workloads/booter/lookup/Methods.cod" { Link, Plan }
+using "workloads/booter/lookup/Translate.cod" emit
 symbol from "std:io" @print
 
-data Link {
-    const ref actual:const Argument, const ref formal:const Parameter,
-    position:InputIndex, ptr next:Link,
-}
-data Links { ptr first:Link, ptr last:Link }
-
-func attach(links:Links in N, actual:const Argument in N, formal:const Parameter in N, position:InputIndex)
+func attach(links:Plan in N, actual:const Argument in N, formal:const Parameter in N)
     -> void ∀[owner N] {
-    const ref item = make Link in N { actual = actual; formal = formal; position <- position; next = null }
+    const ref item = make Link in N { actual = actual; formal = formal; next = null }
     case links.last of {
         null -> { links.first = item }
         ref tail:Link in N -> { tail.next = item }
@@ -73,21 +71,21 @@ func collect(trial:Trial in N) -> bool ∀[owner N] {
 
 # Follow the prepared positions. Only the graph decides which slot to
 # use and whether all three can be occupied together.
-func follow(trial:Trial in N, links:Links in N, arg:const Argument in N, position:InputIndex)
+func follow(trial:Trial in N, links:Plan in N, arg:const Argument in N, position:InputIndex)
     -> void ∀[owner N] {
     if (position == 0:InputIndex) {
-        attach(links, arg, trial.a, position)
+        attach(links, arg, trial.a)
     } else {
         if (position == 1:InputIndex) {
-            attach(links, arg, trial.b, position)
+            attach(links, arg, trial.b)
         } else {
             assert position == 2:InputIndex
-            attach(links, arg, trial.c, position)
+            attach(links, arg, trial.c)
         }
     }
 }
 
-func route(trial:Trial in N, links:Links in N) -> void ∀[owner N] {
+func route(trial:Trial in N, links:Plan in N) -> void ∀[owner N] {
     case trial.call.arguments of {
         null -> { assert false }
         ref first:const Argument in N -> {
@@ -121,6 +119,10 @@ func selected(source:const SourceBytes in N,
     call:const Expression in N, target:const Routine in N)
     -> ptr Trial in N ∀[owner N] {
     if (call.kind != (Call:ExpressionKind)) return null in N
+    # This trial binds only the written argument list. A clause or
+    # trailing supplier would require a separate binding decision.
+    case call.clause of { null -> {}; _ -> { return null in N } }
+    case call.literal of { null -> {}; _ -> { return null in N } }
     case call.child of {
         null -> { return null in N }
         ref head:const Expression in N -> {
@@ -213,7 +215,7 @@ func inspect(revision:const Revision in N)
     return null in N
 }
 
-proc show(links:const Links in N) -> void ∀[const owner N] {
+proc show(trial:const Trial in N, links:const Plan in N) -> void ∀[const owner N] {
     ptr cursor:const Link in N = links.first
     while (true) {
         case cursor of {
@@ -221,7 +223,11 @@ proc show(links:const Links in N) -> void ∀[const owner N] {
             ref item:const Link in N -> {
                 behave @print(item.actual.value.first:UInt64)
                 behave @print(item.actual.value.past:UInt64)
-                behave @print(item.position:UInt64)
+                if (item.formal is trial.a) { behave @print(0:UInt64) }
+                else {
+                    if (item.formal is trial.b) { behave @print(1:UInt64) }
+                    else { assert item.formal is trial.c; behave @print(2:UInt64) }
+                }
                 behave @print(item.formal.name.first:UInt64)
                 behave @print(item.formal.name.past:UInt64)
                 cursor = item.next
@@ -252,10 +258,12 @@ export func select(doc:const Document in N) -> ptr Trial in N ∀[owner N] {
     return null in N
 }
 
-export proc report(trial:Trial in N) -> Int32 ∀[owner N] {
+export proc report(doc:Document in N, trial:Trial in N) -> Int32 throws IOException ∀[owner N] {
     if (!trial.result.accepted) return 2
-    const ref links = make Links in N { first = null; last = null }
+    const ref links = make Plan in N { call = trial.call; target = trial.target; first = null; last = null }
     route(trial, links)
-    show(links)
+    # The private launchers pass only the optional --emit switch.
+    if (argv.size == 2) return emit(doc, links)
+    show(trial, links)
     return 0
 }

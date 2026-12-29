@@ -35,12 +35,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("seed", type=Path)
     parser.add_argument("project", type=Path, nargs="?")
+    parser.add_argument("--emit", action="store_true", help="emit C for the fixed trusted lookup trial")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--unit", type=Path, help="already compared C for --check")
     parser.add_argument("--if-available", action="store_true")
     args = parser.parse_args()
-    if bool(args.project) == args.check or (not args.check and (args.unit or args.if_available)):
-        parser.error("supply a project or use --check")
+    if (bool(args.project) == args.check or (args.check and args.emit)
+            or (not args.check and (args.unit or args.if_available))):
+        parser.error("supply a project [--emit] or use --check")
     config = os.environ.get("LLVM_CONFIG", which("llvm-config"))
     if config is None and args.if_available and args.unit:
         print("jit translated only, set LLVM_CONFIG to run the native lookup")
@@ -51,18 +53,20 @@ def main():
         home = Path(directory).resolve()
         host = build(home, config, args.seed, args.unit)
         if args.project:
-            return run([host], cwd=args.project).returncode
+            command = [host, "--emit"] if args.emit else [host]
+            return run(command, cwd=args.project).returncode
 
         # Only the test harness has access to the independent oracle.
         sys.dont_write_bytecode = True
         sys.path.insert(0, str(HERE.parent / "labels"))
-        from check import check
+        from check import check, downstream
 
         for folder in ("compiler", "bundled"):
             copytree(ROOT / folder, home / folder)
         (home / "trial").mkdir()
         copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
         check(home, host)
+        downstream(home, host, args.seed.resolve())
         print("verified in-process native binding, refusals and repair")
     return 0
 

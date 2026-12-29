@@ -28,7 +28,7 @@ export proc run() -> Int32 {
             null -> { return 2 }
             ref trial:Trial in read -> {
                 execute(trial)
-                return report(trial)
+                return report(read.root, trial)
             }
         }
     } catch (failure:const IOException) { return 74 }

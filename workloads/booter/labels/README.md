@@ -99,8 +99,8 @@ No separator or line break is required. In contrast,
 The frontend reads both entries and their dependencies from source.
 
 The read and its syntax stay alive until the last link is printed.
-Operand typing, evaluation and translating the callee remain
-[separate obligations](../../../design/CorePilot.md#compare-cold-builds).
+The default visitor stops here. The optional comparison below uses
+the links to prepare the arguments and emit the callee.
 
 ## Which direction do the positions go?
 
@@ -115,6 +115,114 @@ all three positions would be distinct and the types would fit. The
 positional last input is still illegal after the first displacement.
 Writing `offset -> offset` repairs it. By contrast, an initial
 `low -> line_index` keeps the ordinary positional path open.
+
+## Run the prepared call
+
+Use only the trusted project above. Keep the original compiler, libraries,
+imports, declarations and bodies, with the one `source_position` call
+and its two fresh value receivers as the edit sites. An extra call
+clause or trailing supplier on that call rejects both modes. The surrounding
+source and its interfaces are assumptions of this experiment. **Do not
+run the resulting C on arbitrary input projects.** This is the earlier
+[CoD-to-C lookup comparison](../README.md#earlier-comparisons), with a
+binding plan from the graph. LLVM in the native entry compiles the
+binder. Emitting the lookup target through shared LLVM and rebuilding
+the host with the edited pcl are still open.
+
+For either entry append `--emit` to the invocation with the project.
+Without it the same invocation prints the retained links. The checks
+build only the chosen entry and compare the result with an independent
+walk over the sample bytes. For example, from the repository root
+with the mixed edit still in the copy, use
+
+```sh
+(
+    set -eu
+    work=$(mktemp -d)
+    trap 'rm -r -- "$work"' EXIT
+    workloads/booter/labels/run.sh .lake/build/bin/cod-lean "$project" --emit >"$work/unit.c"
+    cc -std=c11 -O2 -include workloads/booter/lookup/Boundary.h -include "$work/unit.c" \
+       workloads/booter/lookup/Visit.c -o "$work/visit"
+    printf '18 3\n0\n7\n18\n' | "$work/visit"
+)
+```
+
+This small invocation supplies the already known index of the 18-byte
+sample in [check.py](../lookup/check.py). The automated comparison gets
+the index from the production reader. At byte 9 the tenth row must be
+`2 3 2 4`. To use the [native entry](../jit/README.md), replace only
+the line producing `unit.c` with
+
+```sh
+python3 workloads/booter/jit/run.py .lake/build/bin/cod-lean "$project" --emit >"$work/unit.c"
+```
+
+### From a plan to a receipt
+
+1. One project read keeps the chosen declaration, the call, the written
+   arguments and their formal parameters alive through emission. The
+   selected family has one signature. A second candidate in the supplier
+   is unsupported. No type of the first written argument selects this
+   method. The comparison without a plan still takes the earlier
+   positional route and refuses the mixed edit.
+2. [Bound.cod](../lookup/Bound.cod) finds the gathered method by routine
+   identity. For each link it checks the expression against its actual
+   formal type and emits one temporary in written order. At the call
+   each formal retrieves its temporary by parameter identity. For the
+   cycle **1, 2, 0**, these are `prepared2, prepared0, prepared1`.
+3. [Bodies.cod](../lookup/Bodies.cod) receives the single `Coordinates`
+   result. An omitted source label selects the receiver's own name
+   under CoD v0.11.0 [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+   Reversing the receivers to `{ val byte_column <-, val line <- }`
+   must still give **2 3 2 4**. Choosing by list position gave **3 2 4 2**.
+4. [Translate.cod](../lookup/Translate.cod) stages the complete unit.
+   A failed read or selection, rejected plan, or unsupported signature
+   or body publishes no C. A checked output failure returns 74. Discard
+   any bytes on failure. The example uses a fresh directory and stops
+   before linking or launching if an earlier step failed.
+
+The two checks separately exercise positional, mixed, three-cycle and
+mixed with reversed receivers. Each compares all 4,206 spans, including
+empty input, UTF-8 and EOF. A labelled spelling can still ask for the
+wrong values. At offset 9 in the sample, the containing line starts at
+7. In a disposable run the legal wrong labels and, separately, the
+result-edge swap on the correct source both passed 9 before 7. Both
+hit the original `byte_distance` assertion. Only the second fault
+changed the plan for unchanged source. Neither established a column.
+
+### Cost to a link-only caller
+
+The optional comparison adds a dependency even without `--emit`.
+At [a309a0f9](https://github.com/e-wrks/cod/tree/a309a0f973100319d550629b681f6d84f02fc68b),
+both host builds opened **104** distinct CoD files, up from 96 at
+[e2d09b1b](https://github.com/e-wrks/cod/tree/e2d09b1bc538e449a98135398602ac71de45d817).
+The eight extra sources are the sink and seven lookup modules.
+Neither entry builds the other. The checked comparison also builds the
+old lookup driver for its independent sample indexes and positional
+control. Ordinary launches skip that build.
+
+| Default report | Generated C bytes | Seed | Link | Launch | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Interpreter before | 3,251,587 | 461 | 2,117 | 832 | 3,410 |
+| Interpreter with emission available | 3,389,059 | 476 | 2,279 | 844 | 3,598 |
+| MCJIT before | 3,266,360 | 478 | 2,569 | 842 | 3,886 |
+| MCJIT with emission available | 3,403,748 | 484 | 2,632 | 845 | 3,955 |
+
+Times are rounded medians in milliseconds for three alternating pairs
+per entry on the development host. Each interval used a monotonic clock
+around one child, from creation through exit. Seed covers translation
+with verified `aa86d1ce`, link includes compilation with matching
+Clang 19.1.7 at `-O0`, and launch includes reading the mixed project
+and writing the same 60 bytes. Total is the median of per-run sums.
+These measurements exclude building Lean, preparing inputs and tracing.
+
+A separate `strace -f -qq -s 2048 -e trace=openat` comparison on the new
+pin used one tree for both roles. After editing pcl, each already built
+entry with `--emit` read 80 CoD files, 79 shared with its build. Only
+`trial/Location.cod` was unique to the target. Both emitted the same
+1,861 bytes of C. Each attempt to build the host itself from that
+edited tree stopped at **37:72** after 13 opens and produced no C.
+Repair restored byte-identical host C and the original opened files.
 
 ## What does binding the whole call cost?
 

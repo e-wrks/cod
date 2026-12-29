@@ -8,7 +8,8 @@ using "compiler/Syntax.cod" { Routine, Parameter, Statement, StatementKind, Bloc
     Expression, ExpressionKind, Receiver, Receipt }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
-using "./Methods.cod" { Shape, Method, Methods, word, formal }
+using "./Methods.cod" { Shape, Method, Methods, word, formal, Plan }
+using "./Bound.cod" bound_pair
 using "./Scope.cod" { Scope, Local, bind, function_name, write_type }
 using "./Values.cod" { expression, numeric }
 
@@ -34,19 +35,46 @@ proc binding(out:StringBuilder in D, scope:Scope in N, stmt:const Statement in N
     return true
 }
 
+# Only fresh val receivers of the two UInt64 fields are admitted here.
+proc receive_field(out:StringBuilder in D, text:const SourceBytes in N, item:const Receiver in N)
+    -> bool ∀[owner D, const owner N] {
+    val field <- item.name
+    case item.label of {
+        null -> {}
+        ref label:const ByteSpan in N -> { field <- label }
+    }
+    if (word(text, field, "line")) { out.append(" = pair.line;\n"); return true }
+    if (word(text, field, "byte_column")) { out.append(" = pair.byte_column;\n"); return true }
+    return false
+}
+
 proc receive(out:StringBuilder in D, scope:Scope in N, receipt:const Receipt in N, value:const Expression in N)
     -> bool ∀[owner D, owner N] {
     case receipt.outer of { null -> {}; _ -> { return false } }
-    out.append("Coordinates pair = ")
-    if (expression(out, scope, value) != (Pair:Shape)) return false
-    out.append(";\n")
+    case scope.methods.plan of {
+        null -> {
+            out.append("Coordinates pair = ")
+            if (expression(out, scope, value) != (Pair:Shape)) return false
+            out.append(";\n")
+        }
+        ref plan:const Plan in N -> {
+            if (!bound_pair(out, scope, plan, value)) return false
+        }
+    }
     val count <- 0:UInt64
     ptr cursor:const Receiver in N = receipt.items
     while (true) {
         case cursor of {
             null -> { return count == 2 };
             ref item:const Receiver in N -> {
-                case item.label of { null -> {}; _ -> { return false } }
+                case item.marker of {
+                    null -> { return false }
+                    ref mark:const ByteSpan in N -> {
+                        if (!word(scope.method.text, mark, "<-")) return false
+                    }
+                }
+                case item.qualifier of { null -> {}; _ -> { return false } }
+                case item.type_name of { null -> {}; _ -> { return false } }
                 case item.mode of {
                     null -> { return false };
                     ref mode:const ByteSpan in N -> {
@@ -54,8 +82,7 @@ proc receive(out:StringBuilder in D, scope:Scope in N, receipt:const Receipt in 
                     }
                 }
                 if (!bind(out, scope, item.name, Word:Shape)) return false
-                if (count == 0) { out.append(" = pair.line;\n") }
-                else { out.append(" = pair.byte_column;\n") }
+                if (!receive_field(out, scope.method.text, item)) return false
                 count <-:+ 1
                 cursor = item.next
             }

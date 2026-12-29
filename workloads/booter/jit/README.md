@@ -19,6 +19,11 @@ and three names differing only in their last byte. It also checks damaged
 and unsupported calls and a subsequent repair. The [interpreter](../labels/README.md)
 runs the same checks independently, without LLVM.
 
+Append `--emit` after the project to [emit the trusted lookup trial](../labels/README.md#run-the-prepared-call).
+Keep the original source templates except for the argument and receipt edits
+there. A nonzero exit invalidates all output. The command without the
+switch still prints links. The native check includes the C comparison.
+
 ## Where the decision happens
 
 [Run.cod](Run.cod) reads the complete project. The [shared visitor](../labels/Select.cod)

@@ -35,13 +35,13 @@ export proc run() -> Int32 {
     const ref messages = make StringBuilder()
     try {
         if (!read_project(".", "trial/Location.cod", "bundled", read.root, messages)) { return 1 }
-    } catch (failure:const IOException) { return 74 }
-    case select(read.root) of {
-        null -> { return 2 }
-        ref trial:Trial in read -> {
-            if (!interpret(trial)) return 2
-            return report(trial)
+        case select(read.root) of {
+            null -> { return 2 }
+            ref trial:Trial in read -> {
+                if (!interpret(trial)) return 2
+                return report(read.root, trial)
+            }
         }
-    }
+    } catch (failure:const IOException) { return 74 }
     return 2
 }

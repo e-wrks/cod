@@ -163,6 +163,21 @@ def admitted(project, original, caller, supplier):
             and (project / STORAGE).read_bytes() == supplier.encode())
 
 
+def visit(work, generated, fixtures, shift=0):
+    path = work / "lookup.c"
+    path.write_bytes(generated)
+    exe = work / "visit"
+    run(CC + ["-O2", "-include", HERE / "Boundary.h", "-include", path,
+              HERE / "Visit.c", "-o", exe], work)
+    total = 0
+    for data, encoded in fixtures:
+        actual = run([exe], work, data=encoded)
+        if actual != expected(data, shift):
+            raise SystemExit(f"wrong start/end for {data[:20]!r}")
+        total += len(data) + 1
+    return total
+
+
 def verify_cases(seed, work, translator, project, cases, direct):
     fixtures = list(samples(translator, project))
     original = fixed_files(ROOT)
@@ -179,17 +194,7 @@ def verify_cases(seed, work, translator, project, cases, direct):
             continue
         if not generated:
             raise SystemExit(f"{name}: empty translation")
-        path = work / "lookup.c"
-        path.write_bytes(generated)
-        exe = work / "visit"
-        run(CC + ["-O2", "-include", HERE / "Boundary.h", "-include", path,
-                  HERE / "Visit.c", "-o", exe], work)
-        total = 0
-        for data, encoded in fixtures:
-            actual = run([exe], work, data=encoded)
-            if actual != expected(data, int(name == "shifted")):
-                raise SystemExit(f"{name}: wrong start/end for {data[:20]!r}")
-            total += len(data) + 1
+        total = visit(work, generated, fixtures, int(name == "shifted"))
         print(translator.name, name, len(generated), "C bytes", total, "spans in %.2fs" %
               (monotonic() - begin), flush=True)
         if direct:
