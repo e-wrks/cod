@@ -163,9 +163,28 @@ would let an unrelated client inherit the conflict. See the
 
 This interim choice leaves the child syntax and its
 interpretation unavailable after request return. Moving all worlds into
-the entry region would break isolation. In particular, [formation](../compiler/Formation.cod)
-still stores links to syntax beside local bindings for pending symbol
-contracts and type synonyms.
+the entry region would break isolation. [Formation](../compiler/Formation.cod)
+can separate a question about written syntax from the identity it
+resolves to in one world.
+
+For example, [a forward synonym](../examples/projects/types/Forward.cod)
+can refer to a later declaration. Store its name and base spans and
+publication marks with the world's resolution state. For a unary
+application retain the site that matters after resolving the family.
+A missing first argument rules out an application immediately. With a
+first argument and a gap after a comma, the head still needs its shape
+check. The parser has already reported the gap.
+
+A symbol contract needs the original declaration after selection and
+publication. Queue the syntax only when declaring that symbol introduced
+a new binding. A failed duplicate cannot complete an earlier unsupported
+declaration. For example, declare an owning handle symbol and then a
+plain value symbol named `@score`. Including it in a cap must still
+report the unsupported contract. In the other order the first
+declaration supplies the value contract and its exact name span.
+A selection can extend an existing binding or fail with a conflict.
+It cannot replace that binding, so a queued declaration finds its
+original head in the same scope by its written name.
 
 In [Monitor.cod](../examples/projects/writers/Monitor.cod), `Service`
 extends `Clock` and `Logging`. Keep those two name spans in written
