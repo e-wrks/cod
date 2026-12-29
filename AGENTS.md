@@ -34,7 +34,9 @@ For both compilers, [make the invalid operation impossible](design/CompilerState
 
 ## Use the CoD¹ IR reference
 
-Proofing leads the [executable semantic reference](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#executable-semantic-reference) in `cod-lang/ir/`. Design reviews the architecture and accepts changes. Use the same [billing call](design/CoDIR.md) to trace a discrepancy. Compare the available family and selected method even when the price agrees. Start from the released specification.
+Proofing leads [CoD¹ IR design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work) in `cod-lang/ir/`. Prioritize comprehensive coverage of the semantic graph with algebraic data types (ADTs). Design reviews the architecture and accepts changes.
+
+Share the next production caller and the failure it must prevent during ordinary design review. Develop reference semantics and proofs just ahead of that feature. For [billing](design/CoDIR.md), compare the available family and selected method even when the price agrees. Follow the released specification. Report ADT coverage, executable reference behavior and compiler acceptance separately.
 
 Keep production storage, algorithms, execution preparation, lowering and bootstrap here. There is no automatic translation or verified correspondence between the two. Production proofs remain optional. A [targeted assessment of executable seed code](design/LeanProofs.md#assess-a-proof-opportunity) is secondary to IR work. Keep exploratory artifacts out of Git.
 
