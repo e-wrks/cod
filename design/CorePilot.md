@@ -6,7 +6,9 @@ with the same change in its reader and Lean stops at 37:72. Can we keep
 Lean fixed by taking the reader and pcl out of the host's source inputs
 while keeping their actual operations in the native booter?
 
-Run the **CoD IR Core pilot** in [workloads/booter](../workloads/booter/README.md).
+**Further expansion is deferred.** [Complete the production parser](Parsing.md#complete-the-production-parser)
+first. The existing [pilot workloads](../workloads/booter/README.md)
+remain available for comparison.
 The [direct Lean build](Bootstrap.md) remains the baseline. Whether to add
 a booter stays [open](BooterAssessment.md#should-we-add-a-cod-booter).
 
