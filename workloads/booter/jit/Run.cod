@@ -9,7 +9,11 @@ using "compiler/core" new_places
 using "compiler/core/Requests.cod" { Invocation, Positions }
 using "compiler/core/Emission.cod" bind_call
 using "workloads/booter/word/Wire.cod" build
-using "workloads/booter/labels/Select.cod" { Trial, select, report }
+using "./Target.cod" publish
+using "std:text-storage" { utf8_size, utf8_byte }
+using "os" argv
+using "cod/operators" (==)
+using "workloads/booter/labels/Select.cod" { Trial, select, report, plan }
 
 proc execute(trial:Trial in N) -> void throws IOException ∀[owner N] {
     const ref program = build(true) where [here -> G]
@@ -28,9 +32,22 @@ export proc run() -> Int32 {
             null -> { return 2 }
             ref trial:Trial in read -> {
                 execute(trial)
+                if (argv.size == 2 && same(argv[1], "--bitcode")) {
+                    if (!trial.result.accepted) return 2
+                    const ref links = plan(trial)
+                    return publish(read.root, links)
+                }
                 return report(read.root, trial)
             }
         }
     } catch (failure:const IOException) { return 74 }
     return 2
+}
+
+func same(left:const String in L, right:const String in R) -> bool ∀[const owner L, const owner R] {
+    if (utf8_size(left) != utf8_size(right)) return false
+    for (i in 0:UInt64 .. utf8_size(left)) {
+        if (utf8_byte(left, i) != utf8_byte(right, i)) return false
+    }
+    return true
 }

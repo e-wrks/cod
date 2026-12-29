@@ -208,6 +208,17 @@ works in the target alone. Applying it to the build of either host
 stopped translation at `SourceStorage.cod:37:72` after 13 files. No C
 was emitted.
 
+At [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339)
+the native host can also [publish the call after the search](../workloads/booter/jit/README.md#emit-the-call-after-the-search).
+It releases the binder engine, keeps the selected plan and bodies in
+the read and opens another session of the shared LLVM emitter. The
+linked target takes the table, a valid predecessor and the offset.
+Giving line start 9 and offset 7 to `byte_distance` takes the prepared
+assertion failure before either result reaches the receiver. This is a
+handler-free trial. Its [build and run costs](../workloads/booter/jit/README.md#cost-with-the-llvm-target)
+include the source lowering that Lean still needs to translate. The
+edited supplier still stops both clean rebuilds at 37:72.
+
 Keep the interpreter for short edits without LLVM and MCJIT for comparing
 [repeated use of a prepared binder](../workloads/booter/labels/README.md#what-does-binding-the-whole-call-cost).
 Reconsider the C comparison and its eight dependencies once the shared

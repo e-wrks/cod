@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Use the selected pcl call, its two result fields and the byte distance assertion in the [shared LLVM emitter](design/CorePilot.md#compare-cold-builds).
+- **In progress** `core-pilot` — Include the [predecessor search](bundled/pcl/SourceStorage.cod#L25-L36) before the native location call. The [cold rebuild](design/CorePilot.md#compare-cold-builds) with the edited dependency remains open.
+- **Delivered** `core-pilot` — Given the live line index, the [LLVM target](workloads/booter/jit/README.md#emit-the-call-after-the-search) computes both fields. At byte 9 the mixed call gives 2:3. Exchanging the labels builds but fails before either field is delivered.
 - **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
 - **Delivered** `core-pilot` — The [interpreter](workloads/booter/labels/README.md#run-the-prepared-call) and [MCJIT](workloads/booter/jit/README.md) both drive the existing C comparison. At byte 9 they prepare 7, 9, 1 in the three-cycle. Passing saved positions 2/0/1 gives the callee 1, 7, 9.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before another binding or a return.
@@ -16,7 +17,9 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **In progress** `cod-ir` — Follow [byte_distance](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Bytes.md#moving-between-endpoints) through the independent Lean graph. Reversing 7 and 9 must raise `AssertionFailedError` before either coordinate is delivered.
+- **Verified** `cod-ir` — In the [independent Lean search](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-line-owns-an-exact-start), the exact start belongs to the next line. A strict comparison keeps the prior line.
+- **Verified** `cod-ir` — On the [independent Lean graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-a-prepared-line-reach-its-receiver), reversing 7 and 9 raises `AssertionFailedError` before receipt.
+- **Delivered** `cod-ir` — The [result views](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-two-trees-share-an-owner) retain shared or independent owner bindings. The [selected reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-reader-supplies-the-tree) can supply one tree or choose among three owners.
 - **Delivered** `cod-ir` — The [reader contracts](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-does-the-reader-supply-h) distinguish choosing an owner once from choosing one on each call. The [combined reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-owners-can-abc-supply) retains all three possible owners. The data types represent these facts. Inferring them remains open.
 - **Verified** `cod-ir` — In the [Lean argument check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-argument-supplies-the-line-start), written arguments target slots 1/2/0. The callee reads saved positions 2/0/1. Exchanging two offsets can satisfy binding and fail the independent origin check.
 
@@ -27,7 +30,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 | Evidence | Result |
 | --- | --- |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
-| [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target, including a reversed receipt. Rebuilding either entry with the edited pcl still fails at 37:72. The shared LLVM target remains open. |
+| [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. The shared LLVM emitter covers the call after the search, including a reversed receipt. Rebuilding either entry with the edited pcl still fails at 37:72. |
 | [Lean reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) | Checks cover operand origins, a byte loop and argument order on native Lean graphs in memory. They never inspect a CoD process or DBMR. The [coverage map](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks the ADTs separately. |
 
 ### Lean seed acceptance
@@ -39,9 +42,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **7/7** groups passed, including **198/198** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451) | **61/61** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339) | **7/7** groups passed, including **198/198** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler

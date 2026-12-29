@@ -3,9 +3,10 @@ default {}
 
 using "./Values.cod" { ValueNumber, ValueNumbers }
 
-using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField,
+using "./Prepared.cod" { Program, Family, Method, Formal, Value, PairField, PairLayout,
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, new_places }
+using "./Sequence.cod" { Sequence, Arguments, argument, invoke, project, one, binary, rebrand }
 export ValueNumber
 export ValueNumbers
 export Program
@@ -13,7 +14,8 @@ export Family
 export Method
 export Formal
 export Value
-export SpanField
+export PairField
+export PairLayout
 export Shape
 export InputIndex
 export FieldIndex
@@ -25,3 +27,11 @@ export Exit
 export Transfer
 export Places
 export new_places
+export Sequence
+export Arguments
+export argument
+export invoke
+export project
+export one
+export binary
+export rebrand

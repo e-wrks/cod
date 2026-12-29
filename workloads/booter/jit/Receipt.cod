@@ -1,0 +1,240 @@
+"""Lower the continuation after the predecessor search with its three
+live inputs. The selected plan still points into this caller's syntax.
+"""
+default {}
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/Spelling.cod" named
+using "compiler/Syntax.cod" { Statement, StatementKind, Parameter, Routine, Argument, Expression, ExpressionKind,
+    Receipt, Receiver, Transfer }
+using "compiler/core" { Method, Formal, Shape, InputIndex, Arguments, Sequence,
+    Value, PairLayout, PairField, argument, invoke, project }
+using "workloads/booter/lookup/Methods.cod" { Method as Definition, Link, Plan, word, formal, Shape as Kind }
+using "./Expressions.cod" { Frame, expression, bind, resolve }
+using "./Procedures.cod" { Results, parameter, deliver, finish, statements }
+
+# Follow both signatures together by declaration. The chosen source
+# parameter, rather than the written argument number, identifies the slot.
+func destination(plan:const Plan in N, target:const Method in N, selected:const Parameter in N)
+    -> ptr const Formal in N ∀[const owner N] {
+    ptr cursor:const Parameter in N = plan.target.parameters
+    ptr slot:const Formal in N = target.inputs
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const Parameter in N -> {
+                case slot of {
+                    null -> { return null in N }
+                    ref input:const Formal in N -> {
+                        if (item is selected) return input
+                        slot = input.next
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+func prepare(frame:const Frame in N, code:Sequence in N, args:Arguments in N,
+    target:const Method in N, plan:const Plan in N) -> bool ∀[owner N] {
+    ptr cursor:const Link in N = plan.first
+    while (true) {
+        case cursor of {
+            null -> { return args.count == 3:InputIndex }
+            ref link:const Link in N -> {
+                case destination(plan, target, link.formal) of {
+                    null -> { return false }
+                    ref input:const Formal in N -> {
+                        case expression(code, frame, link.actual.value) of {
+                            null -> { return false }
+                            ref value:const Value in N -> {
+                                if (!argument(args, value, input)) return false
+                            }
+                        }
+                    }
+                }
+                cursor = link.next
+            }
+        }
+    }
+    return false
+}
+
+func receive(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
+    pair:const Value in N, item:const Receiver in N) -> bool ∀[owner N] {
+    case item.mode of {
+        null -> { return false }
+        ref mode:const ByteSpan in N -> { if (!word(frame.text, mode, "val")) return false }
+    }
+    case item.marker of {
+        null -> { return false }
+        ref arrow:const ByteSpan in N -> { if (!word(frame.text, arrow, "<-")) return false }
+    }
+    case item.qualifier of { null -> {}; _ -> { return false } }
+    case item.type_name of { null -> {}; _ -> { return false } }
+    val name <- item.name
+    case item.label of { null -> {}; ref label:const ByteSpan in N -> { name <- label } }
+    if (word(frame.text, name, "line")) {
+        const ref line = project(code, pair, fields.first)
+        return bind(frame, item.name, line)
+    }
+    if (word(frame.text, name, "byte_column")) {
+        const ref column = project(code, pair, fields.second)
+        return bind(frame, item.name, column)
+    }
+    return false
+}
+
+func read_pair(frame:Frame in N, code:Sequence in N, fields:const PairLayout in N,
+    pair:const Value in N, receipt:const Receipt in N) -> bool ∀[owner N] {
+    case receipt.outer of { null -> {}; _ -> { return false } }
+    case receipt.items of {
+        null -> { return false }
+        ref first:const Receiver in N -> {
+            if (!receive(frame, code, fields, pair, first)) return false
+            case first.next of {
+                null -> { return false }
+                ref second:const Receiver in N -> {
+                    case second.next of { null -> {}; _ -> { return false } }
+                    return receive(frame, code, fields, pair, second)
+                }
+            }
+        }
+    }
+    return false
+}
+
+func output(frame:const Frame in N, stmt:const Statement in N, values:Results in N)
+    -> bool ∀[owner N] {
+    if (stmt.kind != (ValueTransfer:StatementKind)) return false
+    case stmt.transfer of {
+        null -> { return false }
+        ref dst:const Transfer in N -> {
+            if (!word(frame.text, dst.marker, "<-") || dst.destination.kind != (Field:ExpressionKind)) return false
+            case dst.destination.child of {
+                null -> { return false }
+                ref base:const Expression in N -> {
+                    if (base.kind != (Name:ExpressionKind) || !named(frame.text, base.first, base.past, "result")) return false
+                }
+            }
+            case dst.destination.label of {
+                null -> { return false }
+                ref name:const ByteSpan in N -> {
+                    case stmt.value of {
+                        null -> { return false }
+                        ref rhs:const Expression in N -> {
+                            if (rhs.kind != (Name:ExpressionKind)) return false
+                            val local <- make ByteSpan { first <- rhs.first; past <- rhs.past }
+                            case resolve(frame, local) of {
+                                null -> { return false }
+                                ref field:const Value in N -> { return deliver(values, frame.text, name, field) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
+func continuation(frame:Frame in N, code:Sequence in N, stmt:const Statement in N,
+    fields:const PairLayout in N, pair:const Value in N, table:const Formal in N)
+    -> ptr const Method in N ∀[owner N] {
+    if (stmt.kind != (Reception:StatementKind)) return null in N
+    case stmt.receipt of {
+        null -> { return null in N }
+        ref receipt:const Receipt in N -> {
+            if (!read_pair(frame, code, fields, pair, receipt)) return null in N
+        }
+    }
+    const ref values = make Results in N { line = null; column = null }
+    ptr cursor:const Statement in N = stmt.next
+    while (true) {
+        case cursor of {
+            null -> { return finish(values, code, table) }
+            ref write:const Statement in N -> {
+                if (!output(frame, write, values)) return null in N
+                cursor = write.next
+            }
+        }
+    }
+    return null in N
+}
+
+# The predecessor search runs outside this target. Take its low variable
+# at the receipt, and the same table and offset that reached the search.
+func live_inputs(frame:Frame in N, def:const Definition in N, table:const Formal in N,
+    offset:const Formal in N) -> bool ∀[owner N] {
+    ptr cursor:const Parameter in N = def.routine.parameters
+    val lines <- false
+    val position <- false
+    val result <- false
+    while (true) {
+        case cursor of {
+            null -> { return lines && position && result }
+            ref item:const Parameter in N -> {
+                if (word(frame.text, item.name, "lines")) {
+                    if (formal(frame.text, item) != (Lines:Kind)) return false
+                    lines <- bind(frame, item.name, table.value)
+                }
+                if (word(frame.text, item.name, "offset")) {
+                    if (formal(frame.text, item) != (Offset:Kind)) return false
+                    position <- bind(frame, item.name, offset.value)
+                }
+                if (word(frame.text, item.name, "result")) {
+                    result <- formal(frame.text, item) == (Point:Kind)
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+export func locate(def:const Definition in N, plan:const Plan in N, fields:const PairLayout in N,
+    target:const Method in N) -> ptr const Method in N ∀[owner N] {
+    const ref offset = parameter(Offset:Shape, 2:InputIndex, null in N)
+    const ref low = parameter(Unsigned:Shape, 1:InputIndex, offset)
+    const ref table = parameter(LineLoan:Shape, 0:InputIndex, low)
+    const ref frame = make Frame in N { text = def.text; bindings = null; distance = null }
+    if (!live_inputs(frame, def, table, offset)) return null in N
+    const ref code = make Sequence in N { first = null; last = null }
+    const ref args = make Arguments in N { first = null; last = null; count <- 0:InputIndex }
+    ptr cursor:const Statement in N = statements(def)
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref stmt:const Statement in N -> {
+                if (stmt.kind == (ValueBinding:StatementKind)) {
+                    case stmt.binding of {
+                        null -> { return null in N }
+                        ref name:const ByteSpan in N -> {
+                            if (word(def.text, name, "low") && !bind(frame, name, low.value)) return null in N
+                        }
+                    }
+                }
+                case stmt.value of {
+                    null -> {}
+                    ref expr:const Expression in N -> {
+                        if (expr is plan.call) {
+                            return caller(frame, code, args, plan, target, fields, stmt, table)
+                        }
+                    }
+                }
+                cursor = stmt.next
+            }
+        }
+    }
+    return null in N
+}
+
+func caller(frame:Frame in N, code:Sequence in N, args:Arguments in N, plan:const Plan in N,
+    target:const Method in N, fields:const PairLayout in N, stmt:const Statement in N,
+    table:const Formal in N) -> ptr const Method in N ∀[owner N] {
+    if (!prepare(frame, code, args, target, plan)) return null in N
+    const ref pair = invoke(code, target, args)
+    return continuation(frame, code, stmt, fields, pair, table)
+}
