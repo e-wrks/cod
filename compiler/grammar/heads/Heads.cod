@@ -77,19 +77,22 @@ func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> boo
     return spells(source, token, "val") || spells(source, token, "ref")
 }
 
-enum NameRun:UInt8 { BareNames, ClauseNames, FlatTypes, NestedTypes }
+enum NameRun:UInt8 { BareNames, ClauseNames, FlatTypes, NestedTypes, CatchTypes }
 
 # Look to the first distinction in a run of comma-separated names.
 # On true, after is the token following the last item. A call clause
 # or type list may have its closing bracket immediately after a final comma.
+# Only CatchTypes admits an enclosing ) where a bracket is missing.
+# The caller still needs to distinguish a handler block from a receipt.
 # On false, word holds the token in a name position, possibly a closer.
 func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
-    val nested <- form == (NestedTypes:NameRun)
+    val handler <- form == (CatchTypes:NameRun)
+    val nested <- handler || form == (NestedTypes:NameRun)
     val modes <- nested || form == (FlatTypes:NameRun)
     scan(source, start, source.size, word)
     val closing <- nested
-    while (!spells(source, word, "]")) {
+    while (!spells(source, word, "]") && !(handler && spells(source, word, ")"))) {
         # Leave holes for the committed reader. The following token
         # after the outer close still has to establish the role.
         if (nested && spells(source, word, ",")) {
@@ -102,7 +105,9 @@ func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, wor
                 scan(source, after.past, source.size, after)
             }
             if (nested && spells(source, after, "[")) {
-                if (!name_run(form, source, after.past, word, after) || !spells(source, after, "]")) return false
+                if (!name_run(form, source, after.past, word, after)) return false
+                if (handler && spells(source, after, ")")) return true
+                if (!spells(source, after, "]")) return false
                 scan(source, after.past, source.size, after)
             }
             if (!spells(source, after, ",")) return true

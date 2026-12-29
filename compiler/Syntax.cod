@@ -132,8 +132,10 @@ export data CaseArm {
 export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
     # Only a written colon gives the binding an annotation.
-    ptr annotation:const TypeAnnotation, const ref body:const Block,
+    ptr annotation:const TypeAnnotation, const ref body:const Block, ptr next:const CatchClause,
 }
+export data FinallyClause { keyword:ByteSpan, const ref body:const Block }
+export data HandlerList { ptr first:const CatchClause, ptr finalizer:const FinallyClause }
 # A written from supplies a cause even if its operand still needs repair.
 export data CauseClause { keyword:ByteSpan, const ref value:const Expression }
 # A fresh exception's budget is distinct from the constructor inputs.
@@ -172,7 +174,7 @@ export data Statement {
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr borrow:const RegionBorrow, ptr holder:const ExceptionReceipt,
-    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
+    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handlers:const HandlerList, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
 }
 
 # A symbol can have an owning or applied result. Keep the whole
