@@ -56,6 +56,7 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
         return r.name()
     }
     if (arm_boundary(r, site)) return r.missing("receiver type")
+    if (site == (FieldResult:TypeSite) && (r.at(",") || r.at("}"))) return r.missing("result field type")
     if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
     if (site == (CatchTarget:TypeSite) && r.at(")")) return r.missing("catch type")
     if (site == (AliasTarget:TypeSite) && r.at("->")) return r.missing("alias target type")
@@ -72,14 +73,15 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     val explicit <- site == (ExplicitReceiver:TypeSite)
     val alias <- site == (AliasTarget:TypeSite)
     val bits <- site == (ValueAnnotation:TypeSite)
-    val allows_unit <- bits || formal || arm_type(site) || site == (DirectResult:TypeSite)
+    val field <- site == (FieldResult:TypeSite)
+    val allows_unit <- bits || field || formal || arm_type(site) || site == (DirectResult:TypeSite)
     val nested <- allows_unit || alias || site == (HolderAnnotation:TypeSite) ||
         handler || explicit || site == (ShortReceiver:TypeSite)
     val member <- site == (CapBorrow:TypeSite)
     val borrowed <- member || site == (BorrowedSymbol:TypeSite)
     ptr qualifier:const ByteSpan in N = null
     val view_contract <- site == (ViewAnnotation:TypeSite)
-    if (!view_contract && !alias && !bits && r.at("const")) {
+    if (!view_contract && !alias && !bits && !field && r.at("const")) {
         val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
         val qualified <- case site of {
             ReferenceAnnotation -> reference_target_follows(r.source, r.token);
@@ -101,11 +103,12 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     val plain <- bits || alias || explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
         arm_type(site) || handler || site == (LocalAnnotation:TypeSite) ||
         site == (ReferenceAnnotation:TypeSite) || site == (HolderAnnotation:TypeSite)
-    if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
+    if (field || plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
     val function <- maybe_func && r.at("(") && !(allows_unit && unit_after_func(r, site))
     if (function) {
         val position <- PlainFunction:ClauseSite
         if (site == (DirectResult:TypeSite)) { position <- ResultType:ClauseSite }
+        if (field) { position <- BracedResult:ClauseSite }
         if (formal) { position <- FunctionParameter:ClauseSite }
         if (site == (SymbolType:TypeSite)) { position <- TypedSymbolResult:ClauseSite }
         const ref fn = function_type(r, position) where [N -> N]
@@ -142,7 +145,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
             current.past <- suffix.parentheses.past
         }
     }
-    if (bits || alias || view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
+    if (bits || field || alias || view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
     val end <- r.take().past
     current.symbolic_owner <- borrowed && r.token.kind == (SymbolName:TokenKind)
     # A written receiver on a function-valued symbol still needs

@@ -83,27 +83,23 @@ func fields(out:StringBuilder in D, text:const String in S, routine:const Routin
             null -> { more <- false };
             ref item:const ResultField in N -> {
                 out.append(" ")
-                if (item.label.first == item.type_name.past) {
-                    assert item.label.first == item.label.past && item.type_name.first == item.type_name.past
+                if (item.label.first == item.target.type_name.past) {
+                    assert item.label.first == item.label.past && item.target.type_name.first == item.target.type_name.past
                     assert byte_at(text, item.label.first) == 44
                     out.append("<field>")
                 } else {
-                    assert item.label.past < item.type_name.first
+                    assert item.label.past < item.target.type_name.first
                     if (item.label.first == item.label.past) {
                         assert byte_at(text, item.label.first) == 58
                         out.append("?")
                     } else { append_written(out, text, item.label.first, item.label.past) }
                     out.append(":")
-                    if (item.type_name.first == item.type_name.past) {
-                        assert byte_at(text, item.type_name.first) == 44 || byte_at(text, item.type_name.first) == 125
+                    if (item.target.type_name.first == item.target.type_name.past) {
+                        assert byte_at(text, item.target.type_name.first) == 44 || byte_at(text, item.target.type_name.first) == 125
                         out.append("?")
-                    } else { append_written(out, text, item.type_name.first, item.type_name.past) }
-                }
-                case item.function of {
-                    null -> {};
-                    ref fn:const FunctionType in N -> {
-                        case fn.exits of { null -> {}; _ -> { assert false } }
-                        function_signature(out, text, fn, item.type_name.past, routine.result.past)
+                    } else {
+                        assert item.target.past <= routine.result.past
+                        target(out, text, item.target)
                     }
                 }
                 cursor = item.next

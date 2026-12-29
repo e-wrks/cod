@@ -111,7 +111,7 @@ func check_field_outputs(ptr binders:const Binder in N, ptr cursor:const ResultF
         case cursor of {
             null -> { return }
             ref field:const ResultField in N -> {
-                case field.function of {
+                case field.target.function of {
                     null -> {}
                     ref fn:const FunctionType in N -> {
                         check_result_name(binders, source, fn.output.first, fn.output.past, run, issue)

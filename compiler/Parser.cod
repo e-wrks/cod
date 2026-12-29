@@ -159,32 +159,22 @@ proc comma_list(here element() -> void, first:FirstItem, close:Rune,
     separated(element, () => {{ look(source, run, token) }}, ",":Rune, close, first)
 }
 
+# A wholly absent field leaves its comma to the list. A written
+# colon distinguishes an absent label from an absent target.
+proc result_target(view r:Reader[I,P,L], label:ByteSpan)
+    -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (label.first == label.past && r.at(",")) return plain_type_use(label) where [N -> N]
+    r.expect(":"):void
+    return named_type(r, FieldResult:TypeSite) where [N -> N]
+}
+
 proc result_field(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val missing <- spells(source, token, ",")
-    val label <- if (missing) {
-        missing_name("result field", source, run, issue, token)
-    } else {
-        if (spells(source, token, ":")) { missing_name("identifier", source, run, issue, token) }
-        else { name(source, run, issue, token) }
-    }
-    # Only a wholly missing field has both sites at the same comma.
-    val ty <- label
-    if (!missing) {
-        expect(":", source, run, issue, token)
-        ty <- if (spells(source, token, ",") || spells(source, token, "}")) {
-            missing_name("result field type", source, run, issue, token)
-        } else { type_name(source, run, issue, token) }
-    }
-    const ref field = make ResultField in N {
-        label <- label; type_name <- ty
-        function = null; next = null
-    }
-    if (spells(source, token, "(") && named(source, ty.first, ty.past, "func")) {
-        view r := current_reader(source, run, issue, token)
-        const ref signature = function_type(r, BracedResult:ClauseSite) where [N -> N]
-        field.function = signature
-    }
+    view r := current_reader(source, run, issue, token)
+    val label <- if (r.at(",")) { r.missing("result field") }
+        else { if (r.at(":")) { r.missing("identifier") } else { r.name() } }
+    const ref target = result_target(r, label) where [N -> N]
+    const ref field = make ResultField in N { label <- label; target = target; next = null }
     case draft.last_field of {
         null -> { draft.fields = field };
         ref previous:ResultField in N -> { previous.next = field }
