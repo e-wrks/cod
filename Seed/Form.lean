@@ -1075,10 +1075,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     types ← ofExcept (addType types name (if region then .region shape else .record shape))
 
   if catalog matches .language then
-    -- The embedded UUID has the installed catalog's own nominal identity.
+    -- The completed types include imports. Only a link issued to this
+    -- catalog's own public record can identify the embedded UUID.
     let some (.type (.record uuid) _) := types.lookup "UUID"
       | throw "seed needs the builtin UUID for SourceLocation"
-    unless uuid.fields.map (·.name) == ["high", "low"] &&
+    unless heads.lookup "UUID" == some uuid.link && publish.any (·.text == "UUID") do
+      throw "seed needs UUID defined and published by cod/lang for SourceLocation"
+    unless !uuid.ownerParameterized && uuid.fields.map (·.name) == ["high", "low"] &&
         uuid.fields.all (fun f => f.kind matches .bits .word _) do
       throw "seed needs the two-word UUID layout"
     intrinsic := [("SourceLocation", .type (.location uuid) {}), ("source_location", .sourceLocation uuid)]

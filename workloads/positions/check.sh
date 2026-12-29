@@ -261,6 +261,38 @@ diff -u "$work/expected" "$work/actual"
 echo 'status/Capture.cod:7:13: assertion failed' >"$work/expected"
 diff -u "$work/expected" "$work/error"
 
+# The UUID loan in the location must belong to the installed catalog.
+# A client may forward its public definition, but a foreign record with
+# identical fields cannot take its place in the catalog itself.
+origin="$work/origin"
+mkdir -p "$origin/bundled/cod/lang"
+cat >"$origin/Bridge.cod" <<'COD'
+export from "cod/lang" { UUID as ID, source_location as origin }
+COD
+cat >"$origin/Check.cod" <<'COD'
+using "./Bridge.cod" { ID, origin }
+symbol from "std:io" @print
+proc inspect(id:const ID in S) -> void ∀[const owner S] { behave @print(id.high) }
+export proc check() -> void {
+    const ref site = origin()
+    inspect(site.pkg_uuid)
+}
+COD
+printf '%s\n' 'using "./Check.cod" check' 'check()' >"$origin/__main__.cod"
+language="$origin/bundled/cod/lang/__modu__.cod"
+printf '%s\n' 'data UUID { high:UInt64, low:UInt64 }' 'export UUID' >"$language"
+"$seed" "$origin" __main__.cod >"$origin/site.c"
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O1 "$origin/site.c" -o "$origin/site"
+"$origin/site" >"$work/actual"
+echo 0 >"$work/expected"
+diff -u "$work/expected" "$work/actual"
+mv "$language" "$origin/Foreign.cod"
+echo 'export import "Foreign.cod" UUID' >"$language"
+expect_status 1 "$seed" "$origin" __main__.cod >"$work/rejected.c" 2>"$work/actual"
+test ! -s "$work/rejected.c"
+echo 'seed needs UUID defined and published by cod/lang for SourceLocation' >"$work/expected"
+diff -u "$work/expected" "$work/actual"
+
 # Keep every throws clause and catch in the real file observer on the
 # selected IOException. A different type under that alias has no seed ABI.
 reader=workloads/files/Read.cod
