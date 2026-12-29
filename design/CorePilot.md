@@ -220,9 +220,13 @@ include the source lowering that Lean still needs to translate. The
 edited supplier still stops both clean rebuilds at 37:72.
 
 The [LLVM search](../workloads/booter/jit/README.md#compute-the-predecessor)
-now takes the source, its matching line table and an offset. It covers
-one position at a time. The C comparison still exercises both endpoints
-of each span and the caller's two writes.
+computes the predecessor in the translated body. The
+[span caller](../workloads/booter/jit/README.md#write-both-ends-of-a-span)
+writes each point through the caller's writable loan. If the second call
+fails, the first writes remain visible. Supplying the same point twice
+allows the later call to overwrite it. Each of six LLVM targets matched
+both ends of 4,206 spans. The C comparison still includes the two
+outer calls in [Location.cod](../workloads/booter/lookup/Location.cod).
 
 Keep the interpreter for short edits without LLVM and MCJIT for comparing
 [repeated use of a prepared binder](../workloads/booter/labels/README.md#what-does-binding-the-whole-call-cost).

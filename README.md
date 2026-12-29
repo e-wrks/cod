@@ -8,8 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Follow [locate_span](compiler/SourcePosition.cod) to two writable destinations, including failure after the first write.
-- **Delivered** `core-pilot` — The [LLVM search](workloads/booter/jit/README.md#compute-the-predecessor) computes the predecessor and checks the index before each read. Byte 7 now exercises the exact start and EOF can begin an empty line.
+- **In progress** `core-pilot` — Follow the provider's retained revision through both [location calls](workloads/booter/lookup/Location.cod).
+- **Delivered** `core-pilot` — [LLVM span lookup](workloads/booter/jit/README.md#write-both-ends-of-a-span) computes both predecessors. Failure in the second call leaves the first point written. Passing one point twice lets the later call overwrite it.
 - **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
 - **Delivered** `core-pilot` — The [interpreter](workloads/booter/labels/README.md#run-the-prepared-call) and [MCJIT](workloads/booter/jit/README.md) both drive the existing C comparison. At byte 9 they prepare 7, 9, 1 in the three-cycle. Passing saved positions 2/0/1 gives the callee 1, 7, 9.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before another binding or a return.
@@ -17,8 +17,9 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **Verified** `cod-ir` — In the [independent Lean search](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-line-owns-an-exact-start), the exact start belongs to the next line. A strict comparison keeps the prior line.
-- **Verified** `cod-ir` — On the [independent Lean graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-a-prepared-line-reach-its-receiver), reversing 7 and 9 raises `AssertionFailedError` before receipt.
+- **Verified** `cod-ir` — The [independent Lean span](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-record-received-the-end-position) preserves the first record through a second-call failure and distinguishes shared destinations.
+- **Verified** `cod-ir` — The [Lean search](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-line-owns-an-exact-start) keeps exact starts. Exchanging the offsets [fails before receipt](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-a-prepared-line-reach-its-receiver).
+- **Delivered** `cod-ir` — [Rune predicates](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-predicate-gets-the-first-rune) retain each caller-selected function through its formal.
 - **Delivered** `cod-ir` — The [result views](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-two-trees-share-an-owner) retain shared or independent owner bindings. The [selected reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-reader-supplies-the-tree) can supply one tree or choose among three owners.
 - **Delivered** `cod-ir` — The [reader contracts](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-does-the-reader-supply-h) distinguish choosing an owner once from choosing one on each call. The [combined reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-owners-can-abc-supply) retains all three possible owners. The data types represent these facts. Inferring them remains open.
 - **Verified** `cod-ir` — In the [Lean argument check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-argument-supplies-the-line-start), written arguments target slots 1/2/0. The callee reads saved positions 2/0/1. Exchanging two offsets can satisfy binding and fail the independent origin check.
@@ -30,7 +31,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 | Evidence | Result |
 | --- | --- |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
-| [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. Six LLVM targets each matched **4,206 positions**, including a reversed receipt. Rebuilding either entry with the edited pcl still fails at 37:72. |
+| [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. Six LLVM targets each matched **4,206 spans**, including a reversed receipt. Rebuilding either entry with the edited pcl still fails at 37:72. |
 | [Lean reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) | Checks cover operand origins, a byte loop and argument order on native Lean graphs in memory. They never inspect a CoD process or DBMR. The [coverage map](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks the ADTs separately. |
 
 ### Lean seed acceptance
