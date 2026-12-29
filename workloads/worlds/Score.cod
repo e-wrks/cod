@@ -55,7 +55,7 @@ func returned(rev:const Revision in N) -> ptr const Expression in N ∀[const ow
 }
 
 # Even a failed revision can contain an independently grouped expression.
-export func score(rev:const Revision in N) -> UInt64 ∀[const owner N] {
+export func result(rev:const Revision in N) -> UInt64 ∀[const owner N] {
     case returned(rev) of {
         null -> { assert false };
         ref expr:const Expression in N -> { return value(expr, rev.source) }
@@ -75,7 +75,7 @@ export func result(doc:const Document in N) -> UInt64 ∀[const owner N] {
         null -> { assert false };
         ref rev:const Revision in N -> {
             assert parsed_cleanly(rev)
-            return score(rev)
+            return result(rev)
         }
     }
     return 0:UInt64
@@ -106,7 +106,7 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
         null -> { assert false };
         ref rev:const Revision in N -> {
             assert rev.complete && !parsed_cleanly(rev) && rev.errors == 3
-            assert score(rev) == 10
+            assert result(rev) == 10
             case rev.syntax.selections of {
                 null -> { assert false };
                 ref first:const Request in N -> {
@@ -188,7 +188,7 @@ proc compare(operators:const String in S, reverse:bool)
         null -> { assert false };
         ref rev:const Revision in refused -> {
             assert rev.complete && !parsed_cleanly(rev) && rev.errors == 1
-            assert score(rev) == 10
+            assert result(rev) == 10
         }
     }
     conflicts(sources)

@@ -14,7 +14,7 @@ using "compiler/Spelling.cod" named
 using "compiler/Files.cod" read_file
 using "compiler/Discovery.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan, SourcePosition, locate_source_position }
-using "workloads/worlds/Score.cod" { result, score, ungrouped }
+using "workloads/worlds/Score.cod" { result, ungrouped }
 using "workloads/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
 using "compiler/Syntax.cod" { InfixDeclaration, Statement, Block, Routine, ContractSet, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
 using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
@@ -101,7 +101,7 @@ func check_helper(rev:const Revision in N, doc:const Document in N, clean:bool)
             assert pos.line == 4 && pos.byte_column == 6
         }
     }
-    if (clean) { assert score(rev) == result(doc) }
+    if (clean) { assert result(rev) == result(doc) }
     else { ungrouped(rev) }
 }
 

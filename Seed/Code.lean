@@ -367,6 +367,12 @@ def Formal.expectsHere : Formal → Option Bool
   | .bits .rune | .borrow .text .. | .borrow .cstring .. => some false
   | _ => none
 
+/-- Only closed, readonly record inputs distinguish these free heads.
+    Aliases of the same declaration have the same link. -/
+def Formal.readonlyRecord? : Formal → Option Link
+  | .borrow (.record shape) _ false => if shape.arguments.isEmpty then some shape.link else none
+  | _ => none
+
 inductive Single (Role : Type) where
   | bottom
   | lexical (record : LexicalRecord)

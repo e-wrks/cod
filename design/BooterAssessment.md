@@ -311,8 +311,10 @@ and the same commands on both sides.
 
 **Recommendation for human review — keep the direct Lean build for now.**
 The [field binding](Bootstrap.md#two-more-checks-from-the-retained-syntax)
-now builds directly. Implement the remaining [readonly overload](Bootstrap.md#open-caller-checks)
-in the seed. Both occur in a small translator's own maintenance path.
+and [readonly overload](Bootstrap.md#open-caller-checks) now build directly.
+Both occur in a small translator's own maintenance path. The [shared
+array overload](#change-a-library-on-both-sides) remains a separate
+rebuild check.
 Pinning dependencies let the older seed build this translator. We have
 no evidence yet that maintaining it saves work over repeated upgrades.
 

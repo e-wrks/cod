@@ -146,6 +146,33 @@ the active symbol and observes its owner roles. A nullable edge needs
 a separate presence check. This does not add scalar field loans to
 inferred initializers or expand the set of supported applications.
 
+### Select a readonly record input
+
+[Score](../workloads/worlds/Score.cod) accepts either the whole document
+or a revision. In [lookup](../workloads/booter/README.md#direct-lookup-with-both-heads)
+the distinguishing operand can be `provider.revision` before the caller
+gives it a name. See CoD v0.11.0 [Overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution)
+and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
+
+For two free heads of equal arity, a position with distinct plain
+readonly record types establishes disjoint inputs. Compare resolved
+identities. Aliases for one type give no distinction. Two declarations
+with identical fields can still be distinct. During selection, inspect
+a named binding or a field declared on a named record. A known mismatch
+eliminates that candidate. A different kind of formal gives no evidence
+in this comparison. For example, the second input separates a pair of
+Runes from both `visit(record, callback)` overloads. Requiring all three
+first inputs to be records would lose the distinction between the other
+two heads.
+
+Looking up a binding here must neither capture it nor load a field.
+A previous operand may still redirect the field. A later operand must
+leave the earlier prepared selection intact. The ordinary call path
+prepares each operand once, checks access and owner, and keeps incoming
+requirements from every visible sibling. This step supplies no ordering
+between overlapping candidates and no new inference from literals,
+result types or record applications.
+
 ### Pass a readonly entry operand to the project reader
 
 [The billing client](../workloads/projects/Read.cod) receives

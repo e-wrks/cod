@@ -115,6 +115,23 @@ composition, other storage, overflow and unwinding remain outside the
 experiment. Rebuilding the translator itself still requires the seed to
 handle every operation used by its reader and dependencies.
 
+## Direct lookup with both heads
+
+At [a0724830](https://github.com/e-wrks/cod/tree/a072483003cc13edea36b177f77d5665d897c9a5)
+the matching seed (`650a93f9`, executable `e1fcb497`) built all seven
+direct variants with the original column convention. Each printed 3.
+The overload alone, both edits and the reversed order each produced
+3,019,116 bytes of C, the same size as the original and the field
+edit alone. Extracting the search with or without the caller edits
+produced 3,019,538 bytes. The standalone translator still passed
+eight sets of 4,206 spans, including the shifted columns, and four
+refusals. A disposable billing edit giving both visitors the name
+`prints_rate` also passed the billing checks.
+
+The [shared library overload](../../design/BooterAssessment.md#change-a-library-on-both-sides)
+still stopped a rebuild of lookup at 9:13 on this seed. The earlier
+direct observations below belong to their pinned versions.
+
 ## Direct lookup after field selection
 
 At [59c5aa2b](https://github.com/e-wrks/cod/tree/59c5aa2bceb4bab925d5b7fdd52c5f14debfcde1),
