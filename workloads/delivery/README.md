@@ -45,6 +45,29 @@ A missing entry (observer status 2) and a checked failure reading a
 directory (3) never start this delivery. These codes distinguish the
 inputs in the workload. They set no command policy.
 
+## Two requesting sites and one declaration
+
+The observer also stages [Private.cod](../projects/writers/Private.cod),
+[Grammar.cod](../projects/writers/Grammar.cod) and the bundled tree.
+With `writers Private.cod`, the same project path through the reader
+and writer now needs three writes.
+
+1. The selection at 1:38 and its note point to the private
+   `Parsing::@active` declaration at `bundled/pcl/Parsing.cod:33:10`.
+2. The use through `P` at 3:43 carries its own note to that declaration.
+3. `render_conflict` formats the declaration with the selection as
+   the first request and the use as the additional request.
+
+After the session ends, [Answer.cod](Answer.cod) checks the provider and
+request links by identity. It compares the concatenated records with
+`render_findings` on the same read, even after a write or flush failure.
+[The test provider](Fault.c) checks each attempted record against
+independent bytes. Failure before accepting the third leaves the two
+client records visible once. Partial acceptance adds only the first
+seven bytes of the declaration. Failure on flush leaves all three
+buffered records undelivered. Each failure returns 74 and the outer
+caller can still write `host` through its own session.
+
 ## One coordinated borrow
 
 The [file operation](../../bundled/os/file/StandardError.cod) is private
@@ -66,8 +89,8 @@ A host unable to coordinate its stream this way needs a separate provider.
 ## Failure controls
 
 The same generated C linked with [Fault.c](Fault.c) checks both session
-identities and counts the operations through exit. The table omits the
-enclosing caller’s final successful line.
+identities and counts the operations through exit. The table covers the two-record
+inputs and omits the enclosing caller’s final successful line.
 
 | Inner operation | Bytes visible | Status |
 | --- | --- | --- |

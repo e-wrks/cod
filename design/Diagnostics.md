@@ -64,8 +64,15 @@ document for replay.
 The second [answer caller](../workloads/delivery/README.md#two-owners-of-the-same-findings)
 lets that builder and all parse runs retire. Each checked write takes one
 record from the read owner through `render_finding`, including a declaration
-note when present. The example has no declaration-side conflicts. Those
-follow the records in `render_findings`. On a failed second write, the
+note when present. On a failed second write, the
 first report remains visible once and the caller can still inspect both
 findings after session cleanup. A failed final flush likewise leaves both
 available. The caller compares their bytes in memory without retrying.
+
+When a private declaration has [two requests](../workloads/delivery/README.md#two-requesting-sites-and-one-declaration),
+the command also needs the declaration-side report. Finish the client
+list first, then write one `render_conflict` record per declaration with
+all of its requesting sites. The whole-document replay uses the same
+two operations in the same order. A short third write ends delivery
+without retrying or flushing. The read owner keeps the client and
+declaration reports available to tools, including the original request links.

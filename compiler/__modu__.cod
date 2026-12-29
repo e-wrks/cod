@@ -9,7 +9,8 @@ Follow a denied cap access with declared_in on that document’s texts.
 Follow document conflicts back to all requesting sites.
 Document.findings keeps the selected issues with their source revisions.
 Use render_finding for one record and its optional declaration note.
-The separate declaration-side reports follow the list in render_findings.
+Then use render_conflict for each separate declaration-side report,
+including the requests for that declaration.
 After a completed read with an entry, use render_findings to append
 the same reports again, including declaration conflicts. A missing entry
 has only the original path message. Check the whole project's read result.
@@ -20,7 +21,7 @@ using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, ReachedText, 
 using "./Discovery.cod" RequestOutcome
 using "./Syntax.cod" Unit
 using "./Formation.cod" DeniedAccess
-using "./Project.cod" { read_project, declared_in, render_finding, render_findings }
+using "./Project.cod" { read_project, declared_in, render_finding, render_conflict, render_findings }
 
 export SyntaxTree
 export new_tree
@@ -35,6 +36,7 @@ export DeclarationConflict
 export DeclarationNote
 export ProjectFinding
 export render_finding
+export render_conflict
 export render_findings
 export declared_in
 export parsed_cleanly

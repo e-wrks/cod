@@ -10,7 +10,7 @@
 
 typedef struct {
     int writes, flushes;
-    unsigned char pending[512];
+    unsigned char pending[1024];
     size_t used;
 } Session;
 
@@ -23,10 +23,17 @@ static int fault(const char *name) {
     return !strcmp(getenv("FAULT"), name);
 }
 
+static int report_count(void) {
+    return atoi(getenv("REPORT_COUNT"));
+}
+
 static void check_exit(void) {
     assert(attempts == 2 && releases == (fault("acquire") ? 1 : 2));
     assert(host.writes == 1 && host.flushes == 1);
-    int written = fault("acquire") ? 0 : fault("first") || fault("partial") ? 1 : 2;
+    int written = report_count();
+    if (fault("acquire")) written = 0;
+    if (fault("first") || fault("partial")) written = 1;
+    if (fault("second")) written = 2;
     assert(command.writes == written);
     assert(command.flushes == (fault("flush") || fault("none")));
 }
@@ -58,8 +65,13 @@ NativeStatus cod_native_error_write(void *payload, NativeInput bytes) {
         assert(bytes.size == 5 && !memcmp(data, "host\n", 5));
     } else {
         assert(session == &command && releases == 0);
-        if (fault("first") || (fault("second") && session->writes == 2)) return failure;
-        if (fault("partial")) {
+        assert(session->writes <= report_count() && session->writes <= 3);
+        const char *key[] = {"REPORT_1", "REPORT_2", "REPORT_3"};
+        const char *expected = getenv(key[session->writes - 1]);
+        assert(bytes.size == strlen(expected) && !memcmp(data, expected, bytes.size));
+        if (fault("first") || (fault("second") && session->writes == 2) ||
+            (fault("third") && session->writes == 3)) return failure;
+        if (fault("partial") || (fault("partial-third") && session->writes == 3)) {
             assert(bytes.size > 7 && write(2, data, 7) == 7);
             return failure;
         }
@@ -78,7 +90,7 @@ NativeStatus cod_native_error_flush(void *payload) {
     Session *session = payload;
     ++session->flushes;
     if (session == &command && fault("flush")) {
-        assert(session->writes == 2 && session->used > 0);
+        assert(session->writes == report_count() && session->used > 0);
         /* A read-only descriptor rejects the first attempted drain. */
         int fd = open("/dev/null", O_RDONLY);
         assert(fd >= 0);

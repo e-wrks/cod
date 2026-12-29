@@ -372,7 +372,8 @@ func record_conflict(reached:Reached in S, provider:const ReachedText in S,
     }
 }
 
-func report_definition(row:const DeclarationConflict in S, messages:StringBuilder in M)
+# Append one declaration and all its requests in their original order.
+export func render_conflict(messages:StringBuilder in M, row:const DeclarationConflict in S)
     -> void ∀[const owner S, owner M] {
     const ref out = make StringBuilder()
     out.append("Not exported, conflicting with public access requested from ")
@@ -409,7 +410,7 @@ func report_conflicts(ptr first:const DeclarationConflict in S, messages:StringB
         case cursor of {
             null -> { return };
             ref row:const DeclarationConflict in S -> {
-                report_definition(row, messages)
+                render_conflict(messages, row)
                 cursor = row.next
             }
         }
