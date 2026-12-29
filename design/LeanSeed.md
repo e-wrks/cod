@@ -1226,6 +1226,21 @@ This does not implement general exception layouts, classification,
 subtype matching or trace construction. The keys are local to the seed
 and do not assign UUIDs to the compiler's defining records.
 
+In a variant of `observe`, the protected group returns
+`case choice of { Skip -> 17:UInt64; _ -> compare(path, expected) }`.
+Only the fallback can raise the checked error. Looking for a call among
+the outermost steps misses it. Record use of the active handler when
+preparing an invocation with that exact checked exit. Both arms are
+checked, and only the selected arm executes. On a directory the first
+arm returns 17 and the fallback reaches the existing catch for 2.
+A subsequent try needs its own checked use.
+
+This is a seed restriction on callable-level `try`. An unused handler,
+a nested try and a checked call in a supplied body relying on this
+handler are still unsupported. Restore the enclosing departure route
+before checking the catch itself. See CoD v0.11.0
+[Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#incoming-bindings-and-checked-departures).
+
 ### Select host output with the other symbols
 
 In the [output entry](../examples/output/__main__.cod), select the
