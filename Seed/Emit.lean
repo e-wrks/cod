@@ -49,6 +49,7 @@ private def slotField : LentSlot → String
 private def slot : Slot → Access
   | .localVal i _ | .scoped i _ _ => .direct s!"v{i}"
   | .captured i .rune _ => .direct s!"*self->slots[{i}].rune"
+  | .captured i .i32 _ => .direct s!"*self->slots[{i}].i32"
   | .managed i _ k => .receipt k s!"({slotType k})\{ .relative = v{i} }"
   | .selected i _ k => .receipt k s!"v{i}"
   | .forwarded i _ k => .receipt k s!"p{i}"
@@ -266,6 +267,7 @@ private def invoke (spec : Specialization) (pending : Exits) (id : Nat) (sig : S
       let slotArgs := slots.map fun (k, t) => match k with
         | .lent k => s!"\{ .{slotField k} = {slotTarget t k} }"
         | .rune => s!"\{ .rune = &{readSlot t} }"
+        | .i32 => s!"\{ .i32 = &{readSlot t} }"
       let saved := if slots.isEmpty then "NULL" else
         "(Slot[]){ " ++ String.intercalate ", " slotArgs ++ " }"
       let nested := if callbacks.isEmpty then "NULL" else
@@ -842,7 +844,7 @@ static inline void store_tag(TagSlot slot, uint8_t value) {
 "#
 
 private def observerTypes := r#"
-typedef union { WordSlot word; BoolSlot boolean; uint32_t *rune; TagSlot tag; } Slot;
+typedef union { WordSlot word; BoolSlot boolean; uint32_t *rune; int32_t *i32; TagSlot tag; } Slot;
 typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef union { bool *flag; Ref *loan; } HereOutput;
