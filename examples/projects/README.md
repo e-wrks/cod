@@ -5981,8 +5981,26 @@ or before a real receipt can instead be a call. A semicolon before
 `catch(e) { touch() }` keeps a separate call with a supplier. A call
 to `finally()` stays independent after a handler too.
 
-This covers statements. Value-producing try expressions, deferred
-handlers, category checks, exception matching and cleanup remain open.
+This covers statements. Value-producing try expressions, category
+checks, exception matching and cleanup remain open.
+
+## Follow a deferred block through its own handlers
+
+[DeferredGroup.cod](prepare.sh) wraps the first handler form from
+[CoD v0.11.0 ResultsAndCleanup, Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
+in `proc attempt()`. The [visitor](Returns.cod) finds the deferred
+block at [27,38), the catch at 39 and the finalizer at 73. The list
+ends with the finalizer body at 95. A finalizer can also appear alone.
+A semicolon after the deferred block leaves a following `catch(e)`
+with a supplier as a separate call. A receipt after the call stays
+separate too.
+
+A deferred block and its clauses cannot use an outer case arm's
+fallthrough destination. At the module boundary, write a terminator
+after a path-only directive before `defer { body() }`. Otherwise
+the reader can take `defer` as a selector with a member list and
+stop at the call's opening parenthesis. Bodyless handlers, prepared
+invocations, failure coverage and execution remain separate.
 
 ## Read the generic expression drafts
 
