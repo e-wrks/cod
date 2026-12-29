@@ -2,18 +2,48 @@
 default {}
 
 using "cod/operators" (==)
-using "pcl" ByteSpan
-using "./../../Lexer.cod" { scan, spells }
+using "pcl" { ByteSpan, SourceBytes }
+using "./../../Lexer.cod" { Lexeme, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../Syntax.cod" { Expression, ExpressionKind, Argument, TypeUse, FunctionOutput, Quantity, UnitConversion, UnitStep }
 using "./../../Grouping.cod" { Arguments, leaf }
 using "./../../Spelling.cod" check_type_name
-using "./../heads" { element_mode, followed_by_name }
+using "./../heads" { element_mode, followed_by_name, unit_before_transfer, unit_follower }
 using "./../reader" { Reader, saved }
 
 enum TypeSite:UInt8 {
-    PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
+    PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortArmType, ShortReceiver, ExplicitReceiver,
     FormalType, PossibleContract, ViewAnnotation, ValueAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, HolderAnnotation, CatchTarget, AliasTarget,
+}
+
+# In a short arm the first arrow can already introduce the body.
+# A callable result must leave a guard or a second arrow after its
+# name and optional owner. Probe only this grammar before committing.
+func result_before_arm(source:const SourceBytes in I, next:Lexeme in A)
+    -> bool ∀[const owner I, const owner A] {
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, "in")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+    }
+    return spells(source, next, "->") || spells(source, next, "|")
+}
+
+# The representation is spelled func and the current token opens
+# the list. Empty and comma lists cannot be exact unit suffixes.
+func unit_after_func(view r:Reader[I,P,L], site:TypeSite)
+    -> bool ∀[const owner I, const owner P, const owner L] {
+    if (site == (ValueAnnotation:TypeSite)) return unit_before_transfer(r.source, r.token)
+    const ref next = new_lexeme() where [here -> L]
+    if (!unit_follower(r.source, r.token.past, next)) return false
+    if (site == (FormalType:TypeSite) && spells(r.source, next, "*")) return true
+    if (!spells(r.source, next, ")")) return false
+    scan(r.source, next.past, r.source.size, next)
+    if (!spells(r.source, next, "->")) return true
+    return site == (ShortArmType:TypeSite) && !result_before_arm(r.source, next)
 }
 
 proc unit_name(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {

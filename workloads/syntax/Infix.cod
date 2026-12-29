@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, SliceStep, Alternatives, CaseItems, CaseArm, SlicePattern, SliceField, PatternStep, TypeAnnotation, Quantity, UnitStep, UnitConversion, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, SliceStep, Alternatives, CaseItems, CaseArm, SlicePattern, SliceField, PatternStep, TypeAnnotation, FunctionType, Quantity, UnitStep, UnitConversion, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -163,6 +163,21 @@ func show_unit(out:StringBuilder in D, text:const String in T, head:ByteSpan, un
 
 func annotated(out:StringBuilder in D, text:const String in T, mark:const TypeAnnotation in N)
     -> void ∀[owner D, const owner T, const owner N] {
+    case mark.target.function of {
+        null -> {}
+        ref fn:const FunctionType in N -> {
+            case mark.target.quantity of { null -> {}; _ -> { assert false } }
+            assert mark.target.type_name.past <= fn.inputs.first && fn.inputs.past <= fn.arrow.first
+            assert fn.arrow.first + 2:ByteLength == fn.arrow.past && fn.arrow.past <= fn.output.first
+            assert byte_at(text, fn.arrow.first) == 45 && byte_at(text, fn.arrow.past - 1:ByteLength) == 62
+            case mark.target.owner_name of {
+                null -> { assert fn.output.past == mark.target.past }
+                ref owner:const ByteSpan in N -> {
+                    assert fn.output.past < owner.first && owner.past == mark.target.past
+                }
+            }
+        }
+    }
     case mark.target.quantity of {
         null -> { append_written(out, text, mark.colon.past, mark.target.past) }
         ref unit:const Quantity in N -> {

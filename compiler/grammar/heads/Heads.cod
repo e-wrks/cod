@@ -84,14 +84,19 @@ func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> boo
 
 enum NameRun:UInt8 { BareNames, ClauseNames, FlatTypes, NestedTypes, CatchTypes }
 
-# Only on a type path. Probe one exact suffix using the caller's
-# scratch token, leaving the follower to decide the enclosing role.
-func past_unit(source:const SourceBytes in I, start:ByteOffset, next:Lexeme in L)
+# In a type probe leave the token after the candidate unit name
+# in scratch. A formal may continue with a conversion permission.
+func unit_follower(source:const SourceBytes in I, start:ByteOffset, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, start, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
-    if (!spells(source, next, ")")) return false
+    return true
+}
+
+func past_unit(source:const SourceBytes in I, start:ByteOffset, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!unit_follower(source, start, next) || !spells(source, next, ")")) return false
     scan(source, next.past, source.size, next)
     return true
 }
