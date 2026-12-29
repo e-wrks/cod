@@ -175,7 +175,7 @@ end
 
 def Expr.bareNumeral? : Expr → Option Token
   | .group _ inner => inner.bareNumeral?
-  | .atom t => if t.text.toNat?.isSome then some t else none
+  | .atom t => if t.text.toInt?.isSome then some t else none
   | _ => none
 
 inductive SymbolKind where

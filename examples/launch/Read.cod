@@ -29,14 +29,19 @@ proc check_launch() -> UInt64 {
 
 val argument_count <- check_launch()
 
-export proc inspect(entry:const CString in T) -> void ∀[const owner T] {
+proc report_size(messages:const StringBuilder in D) -> void ∀[const owner D] {
+    const ref reports = make String(messages)
+    behave @print(utf8_size(reports))
+}
+
+export proc inspect(entry:const CString in T) -> Int32 ∀[const owner T] {
     own region original:SyntaxTree <- new_tree(32)
     own region revised:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
+    defer { report_size(messages) }
     try {
         assert read_project("rates", entry, "bundled", original.root, messages)
         assert read_project("revised", entry, "bundled", revised.root, messages)
     } catch (failure:const IOException) { assert false }
-    const ref reports = make String(messages)
-    behave @print(utf8_size(reports))
+    return 0
 }

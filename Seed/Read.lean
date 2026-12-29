@@ -551,7 +551,13 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       pure (.group opening inner)
     else do
       let t ← pop
-      if t.text == "!" || (t.text == "not" && !nameSuffix (← peek)) then
+      -- Only a leading minus adjacent to the digits can belong to a
+      -- literal. An infix minus has already been consumed by its caller.
+      let following ← peek
+      if t.text == "-" && following.site.offset == t.site.offset + 1 && following.text.toNat?.isSome then
+        discard pop
+        pure (.atom { t with text := "-" ++ following.text })
+      else if t.text == "!" || (t.text == "not" && !nameSuffix following) then
         pure (Expr.negate t (← expression ops 1800 (inList := inList)))
       else if t.text == "case" then
         let subject ← expression ops 0

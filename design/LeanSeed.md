@@ -203,8 +203,35 @@ caller's frame. No write or allocation right follows. The launcher releases
 the owner after `start` and its cleanup return, including failure. Without
 a selected read the generated program retains its previous entry and
 does no argument preparation. This is a private seed representation.
-It promises no native trailing zero. The [command status](Diagnostics.md#delivery)
-and an explicit `exit`, which skips CoD cleanup, remain separate work.
+It promises no native trailing zero.
+
+### Return a signed status through cleanup
+
+[Diagnostic delivery](Diagnostics.md#delivery) needs the caller of
+`command_status()` to receive an `Int32` only after required cleanup.
+The [launch observer](../examples/launch/Read.cod) registers the report
+length before reading either billing project and returns zero on success.
+Its entry checks the received value. An assertion failure during a read
+still runs the observer. This measures the report buffer and does not
+write or flush a command diagnostic stream.
+
+Use the ordinary [private result slot](#keep-constructor-findings-through-a-product-return)
+for this scalar. A return prepares the bits once. Changing the source
+during cleanup cannot change the prepared status. A failure escaping
+cleanup prevents the caller from using it. Keep nonlocal status delivery
+unavailable. See CoD v0.11.0 [Deferred failures and return state](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-failures-and-return-state).
+
+An unbound `Int32` denotes the signed type. A selected or local type
+with this spelling keeps its own identity. Read an adjacent sign at a
+numeral operand and check the mathematical integer before constructing
+the signed value, including −2147483648. See [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#numeric-inference-and-text-literals).
+The trusted caller uses typed and contextual decimals, scalar storage,
+value arguments, results and selected equality. Select `(==)` explicitly
+for the status comparison using `!=`. A caller that keeps the earlier
+`inspect(argv[1])` statement still runs the call and its cleanup,
+discarding the successful scalar result under [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+Signed arithmetic, general
+conversions and a process termination call are separate work.
 
 ### Deliver a file request once
 
