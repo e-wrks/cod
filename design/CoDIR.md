@@ -1,12 +1,21 @@
 # From a selected declaration to an executable
 
-[Decision index](README.md) · [CoD v0.11.0 IR contract](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CoDIR.md) · [Two commands](Building.md#one-compiler-two-entries)
+[Decision index](README.md) · [CoD v0.11.0 IR plan](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CoDIR.md) · [Two commands](Building.md#one-compiler-two-entries)
 
 A client selects a tariff under a new spelling. The tariff adds a method
 to the procedure family for `@quote`. A second client knows only the
 symbol and calls `behave @quote(shipment)`. Can startup install the
 tariff? Which definition should a diagnostic identify? Could withdrawing
 the re-export change the answer while leaving the tariff itself intact?
+
+When two tariffs quote the same amount, use the
+[CoD¹ executable reference](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#executable-semantic-reference)
+to isolate the choice. Compare the aliases and merged definition in the
+receiving world, then inspect the lexical family and the active handler
+separately. Under [v0.11.0 procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#procedure-call-forms),
+a local handler can change the method reached by `behave` while a lexical
+call keeps its method. Check the compiler's own results independently.
+A proof about the reference leaves formation and lowering here to verify.
 
 This is a delivery plan for the compiler shared by `cod` and `cfe`.
 The production reader already connects located requests to [formation](../compiler/Formation.cod).

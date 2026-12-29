@@ -32,7 +32,11 @@ For both compilers, [make the invalid operation impossible](design/CompilerState
 3. Use distinct types or opaque identities where confusing two roles would change the result.
 4. If a meaningful obligation remains, consider a local proof about the actual implementation. State what the proof assumes and which mistake it rules out.
 
-Formal proofs remain optional during CoD¹. [Proofing assesses opportunities in the executable Lean seed](design/LeanProofs.md#assess-a-proof-opportunity). Keep exploratory artifacts out of Git. Design coordinates defect corrections with development, decides which proofs to admit and merges them.
+## Use the CoD¹ IR reference
+
+Proofing leads the [executable semantic reference](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#executable-semantic-reference) in `cod-lang/ir/`. Design reviews the architecture and accepts changes. Use the same [billing call](design/CoDIR.md) to trace a discrepancy. Compare the available family and selected method even when the price agrees. Start from the released specification.
+
+Keep production storage, algorithms, execution preparation, lowering and bootstrap here. There is no automatic translation or verified correspondence between the two. Production proofs remain optional. A [targeted assessment of executable seed code](design/LeanProofs.md#assess-a-proof-opportunity) is secondary to IR work. Keep exploratory artifacts out of Git.
 
 ## Prohibitions
 
@@ -47,7 +51,7 @@ Formal proofs remain optional during CoD¹. [Proofing assesses opportunities in 
 | [Pass boundaries](design/CompilerState.md#never-restart-a-pass-from-entry) | Make it impossible for a consumer or fallback to restart a producer pass from entry. Separate collection from use of each kind of fact. |
 | [Production source input](design/Native.md#reading-compiler-source-files) | Both compiler commands must use the bundled file API. Forbid compiler-specific native readers, line splitters and line-index providers. Keep the revision and [line index](design/Parsing.md#locate-a-span-in-the-read-revision) in CoD. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |
-| [Representations and proofs](design/CompilerState.md#enforce-invariants-at-the-use) | Reject wrappers that enforce no distinction, parallel proof models that can drift from execution, and proofs that assume the disputed fact. Never require information before its producer can legitimately establish it. |
+| [Representations and proofs](design/CompilerState.md#enforce-invariants-at-the-use) | Reject wrappers that enforce no distinction, claims about implementation correctness based only on another model, and proofs that assume the disputed fact. Never require information before its producer can legitimately establish it. |
 | [Lean exploration](design/LeanProofs.md#review-the-claim) | Do not reshape production for proof convenience, exclude legal callers to make a theorem hold, or claim evidence beyond the verified operation. No proof quotas or mandatory proof gate for production work. |
 | [Review](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question) | Never use tests to guard a mental model. Explain why a result follows from the contract and inspect the facts available to the decision. |
 
@@ -74,7 +78,7 @@ Reuse a verified seed only when its build inputs, configuration, recipe and tool
 
 Include the [project board](README.md) update in each PR before merge. Describe the result a caller can observe, the current work and the next unmet check. Update affected milestones and keep only unresolved human decisions at the top. Link to the owning issue, PR or maintained documentation. Keep build instructions in the [workloads guide](workloads/README.md) and temporary worklogs outside the repository.
 
-Label each current work item after its status with the component that changes, such as `lean-seed`, `prod-compiler` or `pcl`. Keep [seed acceptance](design/Bootstrap.md#lean-seed-acceptance-evidence) tied to the verified revision and the callers that ran. Refresh affected counts and the [estimate](design/Bootstrap.md#remaining-lean-seed-work) when coverage or assumptions change.
+Label each current work item after its status with the component that changes, such as `lean-seed`, `prod-compiler`, `pcl` or `cod-ir`. Keep [seed acceptance](design/Bootstrap.md#lean-seed-acceptance-evidence) tied to the verified revision and the callers that ran. Refresh affected counts and the [estimate](design/Bootstrap.md#remaining-lean-seed-work) when coverage or assumptions change.
 
 Check affected callers against independent expectations. Reuse relevant evidence. Add a case only for an observable failure. Formal verification is optional during CoD¹. Keep CoD¹ design counterexamples with the affected rule as candidates for CoD² proof work. Report the revision, what ran, results and remaining gaps. Keep intended behavior separate from delivery.
 
@@ -86,4 +90,4 @@ For a documentation change, review the meaning of prose, examples, diagrams and 
 
 Design [assesses proof opportunities](design/LeanProofs.md#assess-a-proof-opportunity) individually for changes to the executable Lean seed, new invariants, concrete defect counterexamples and changes in meaning across stages. Group other coverage and recovery work in the same syntax family for one assessment at the stage boundary. Escalate individual triggers as they arise. Reconcile the merged range before closing the stage.
 
-Design and development own fix verification, regression runs, coverage and acceptance. Proofing reports the requested assessment or finding, then stops. Do not poll, maintain a continuous proofing goal or seek unrelated work.
+Design and development own fix verification, regression runs, coverage and acceptance. Close each seed assessment after reporting the finding or its limits. Resume proactive IR work independently. Design decides which seed proofs to retain and coordinates fixes with development.
