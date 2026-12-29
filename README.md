@@ -9,8 +9,8 @@
 ### Dev
 
 - **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. Rebuilding against the edited pcl required extending Lean. A translator built with [earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) could process the edited target.
-- **In progress** `lean-seed` — Check the [definition-context origin](design/Calls.md#when-is-a-default-evaluated) separately.
-- **Delivered** `lean-seed` — The [delivery caller](design/LeanSeed.md#supply-the-requested-logging-site) requests its own position by omission or `-> site`. The user’s diagnostic still names the reached file.
+- **In progress** `lean-seed` — Keep the written receiver start separate from the [method name](design/LeanSeed.md#supply-the-requested-logging-site).
+- **Delivered** `lean-seed` — The [delivery observer](workloads/delivery/README.md#two-owners-of-the-same-findings) distinguishes the caller, the intrinsic in the declaration and an explicitly supplied site.
 - **Delivered** `prod-compiler` — Read the [source location helper](workloads/projects/types/ReportSite.cod) with both builtin names selected in its own file. Callers can request the default through a rename.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery of the third leaves the same read available for replay.
 
@@ -31,9 +31,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [84e3153f](https://github.com/e-wrks/cod/tree/84e3153fb3522553e859d0b2ac721b8b6b23a026) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [84e3153f](https://github.com/e-wrks/cod/tree/84e3153fb3522553e859d0b2ac721b8b6b23a026) | **7/7** groups passed, including **179/179** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [84e3153f](https://github.com/e-wrks/cod/tree/84e3153fb3522553e859d0b2ac721b8b6b23a026) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9c8ae93d](https://github.com/e-wrks/cod/tree/9c8ae93d9903fc815a6a7a18a2d2a9b1c311645e) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [9c8ae93d](https://github.com/e-wrks/cod/tree/9c8ae93d9903fc815a6a7a18a2d2a9b1c311645e) | **7/7** groups passed, including **179/179** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9c8ae93d](https://github.com/e-wrks/cod/tree/9c8ae93d9903fc815a6a7a18a2d2a9b1c311645e) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler

@@ -53,6 +53,13 @@ observer checks the loose package marker, the static filename
 the same byte. If the call moves, check the new position against the
 source. The user messages retain their own filenames and positions.
 
+For the definition-context comparison, change only the default in
+`send_finding` to `{ origin() }` and the expected coordinates in
+`check_origin` to 114:43. Rerun the same observer. Both omission and
+`-> site` now select the `o` of the intrinsic in the declaration.
+With that default still in place, `send_finding(item, origin())`
+selects 148:36. The emitted user reports must stay byte-identical.
+
 ## Two requesting sites and one declaration
 
 The observer also stages [Private.cod](../projects/writers/Private.cod),

@@ -354,15 +354,22 @@ def LentSlot.valueType : LentSlot → ValueType
 def LentSlot.writable : LentSlot → Bool
   | .word _ w | .boolean w | .enumeration _ w => w
 
+/-- A fixed intrinsic needs only its own source token. Otherwise the
+    caller supplies the site. Neither case looks up a name at the use. -/
+structure LocationDefault where
+  label : String
+  uuid : RecordShape
+  definition : Option Token
+
 /-- An explicit static input always borrows an image. Only a resolved
     location intrinsic can supply the omitted trailing argument. -/
 inductive ImageInput where
   | required (layout : Layout)
-  | callerSite (label : String) (uuid : RecordShape)
+  | locationDefault (source : LocationDefault)
 
 def ImageInput.layout : ImageInput → Layout
   | .required ty => ty
-  | .callerSite _ uuid => .location uuid
+  | .locationDefault source => .location source.uuid
 
 inductive Formal where
   | staticInput (input : ImageInput)
@@ -442,9 +449,9 @@ structure Signature where
   rule : Option (FunctorHead (Token × Capability)) := none
   implements : Option ViewContract := none
 
-def Signature.callerSite? (sig : Signature) : Option (String × RecordShape) := do
-  let .staticInput (.callerSite label uuid) ← sig.params.getLast? | none
-  return (label, uuid)
+def Signature.locationDefault? (sig : Signature) : Option LocationDefault := do
+  let .staticInput (.locationDefault source) ← sig.params.getLast? | none
+  return source
 
 def Signature.parameters (sig : Signature) : List (String × Link) := typeSlots sig.slots
 

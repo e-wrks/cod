@@ -207,8 +207,11 @@ inductive HereResult (Ty Role : Type) where
   | void | boolean
   | borrow (target : Ty) (owner : Role) (writable : Bool)
 
+inductive DefaultContext where
+  | caller | definition
+
 inductive ParamType where
-  | callerSite (ty intrinsic : Token)
+  | locationDefault (ty intrinsic : Token) (context : DefaultContext)
   | pointer (target : Pattern) (fixed : Bool)
   | lexical (ty : Token) (roles : List Token) (writable : Bool)
   | handle (ty role : Token)

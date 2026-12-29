@@ -1769,12 +1769,27 @@ would change the answer.
 
 The seed admits this default on one trailing static input of a single
 free procedure. Prepare the preceding arguments once in order. For
-omission or a matching `-> site`, select the first token of the written
-call. A wrapper calling the helper without a location therefore reports
+omission or a matching `-> site`, `{{ return source_location() }}` selects
+the first token of the written call. A wrapper calling the helper
+without a location therefore reports
 the wrapper’s own call. Forwarding a value instead preserves the
 selected image and skips the default entirely. Even a file without
 a supported package identity can forward an existing site.
 
-Definition-context defaults, methods and competing heads still require
-separate work. The single-head restriction says nothing about language
+The single-braced `{ source_location() }` selects the intrinsic token in
+the declaration. Save that token with the resolved default. An installed
+caller can request the site of a loose declaration. In the reverse
+direction, requesting an installed site fails, while passing an explicit
+value still works. Eagerly demanding a supported package identity at
+declaration would reject that forwarding path.
+
+[Definition-context evaluation](Calls.md#when-is-a-default-evaluated)
+belongs at callee entry. For this niladic intrinsic the answer is
+immutable image data with no evaluation effects, failure or guaranteed
+object identity. Supplying the selected constant when requested needs
+no extra parameter or branch in the generated C. This shortcut cannot
+evaluate a computed default.
+
+Methods and competing heads still require separate work. The single-head
+restriction says nothing about language
 [overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution).
