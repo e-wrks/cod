@@ -1441,8 +1441,8 @@ func reached_reader(doc:const Document in N, expected:UInt64) -> void ∀[const 
 
 export proc input_sources() -> void {
     const ref damage = make StringBuilder()
-    damage.append("compiler/DamagedProject.cod:78:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
-    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:82:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
+    damage.append("compiler/DamagedProject.cod:79:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
+    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:83:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
     damage.append("  expected label \"initializer\"\n")
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()

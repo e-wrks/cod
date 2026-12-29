@@ -11,7 +11,7 @@ using "./formation" { Package, append, append_filename, resource_request, Failed
 using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
-export enum SourceRole:UInt8 { ProjectFile, BundledFile, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
+export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary }
 
 # Vocabulary consumes only the operator rows. A type has no rank.
 export data Operator {
@@ -6298,6 +6298,11 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
     -> ref const Bindings in N ∀[owner N, const owner I, owner P] {
     val package <- file_package(role)
     const ref scope = bindings() where [N -> B]
+    # Only the checked transfer entry can supply this borrowed session.
+    # Publish its name with the catalog, without inventing a source type.
+    if (role == (LanguageCatalog:SourceRole)) {
+        resource_head(scope, file, "@transfer", Variable:Head)
+    }
     const ref pending = make PendingUses in N { operations = null; caps = null; inclusions = null; symbols = null }
     ptr heads:const Knowhow in N = unit.heads
     val more <- true

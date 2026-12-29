@@ -1,0 +1,18 @@
+using "cod/lang" var @transfer
+
+proc (<-)(init dst:Link in D, src:const Link in S) -> void
+    ∀[owner D, const owner S] {
+    dst.key <- src.key
+    const ref child = src.next
+    case @transfer.lookup(child) of {
+        ref peer:Link in D -> { (dst.next = peer):void }
+        null -> {
+            ref fresh:Link, {
+                fresh = make Link in D
+                @transfer.register(child, fresh)
+                fresh <- child
+                dst.next = fresh
+            }
+        }
+    }
+}

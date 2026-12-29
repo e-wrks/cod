@@ -1990,9 +1990,12 @@ earlier extent walks a list.
 The [syntax client](../examples/syntax/__main__.cod) isolates
 `case @transfer.lookup(child) of` from the v0.11.0
 [handwritten graph transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md).
-The complete example now reads the [initialization formal](../examples/projects/README.md#read-an-initialization-destination)
-and both arms. The catalog selection of `@transfer` still fails at
-1:22. A symbol operand alone supplies no session or readiness proof.
+The [complete example](../examples/projects/types/LinkGraph.cod) selects
+the nondefault `@transfer` symbol from the installed language catalog
+and reads the [initialization formal](../examples/projects/README.md#read-an-initialization-destination)
+and both arms. This provisional binding carries no source contract.
+Selection supplies no live session or readiness proof. The Lean seed
+still rejects this selection.
 The [reference group](../examples/projects/README.md#reserve-the-slots-of-a-reference-group)
 keeps one ordered list of typed slots and a single body. A comma
 after a typed `ref` also distinguishes a misplaced group from a
