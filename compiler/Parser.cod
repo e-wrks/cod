@@ -605,8 +605,12 @@ proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, nex
     val name <- identifier(source, next)
     if (name || spells(source, next, "while")) {
         if (continues(source, next, site)) return false
-        # Reuse the operand rule so a verb needs its symbol and opener.
         if (written && name) {
+            # In new_actual() where [N] const ref b = ..., the binding
+            # starts a statement. The last allocation precedes return.
+            if (begins_binding(source, next)) return true
+            if (spells(source, next, "return") && statement_head(source, next) == (Return:StatementKind)) return true
+            # A verb still needs its symbol and opener.
             val kind <- prefix(source, next, Operand:PrefixSite)
             if (kind == (BehaveCall:ExpressionKind) || kind == (PerformCall:ExpressionKind)) return true
         }

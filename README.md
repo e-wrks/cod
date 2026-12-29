@@ -9,6 +9,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 ### Dev
 
 - **In progress** `core-pilot` — Carry the selected links through operand preparation in the [source lookup comparison](design/CorePilot.md#compare-cold-builds).
+- **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before the next binding and the final return.
 - **Delivered** `core-pilot` — [MCJIT](workloads/booter/jit/README.md) and the [interpreter](workloads/booter/labels/README.md) run the same hand-wired binder. A fourth input or a positional input after a displacement rejects the call.
 - **Delivered** `core-pilot` — [Hand-wired word and named](workloads/booter/word/README.md) emit in one CoD process with no saved DBMR. Redirecting one operand loses two nonempty matches in the linked program.
 - **Delivered** `lean-seed` — [Two emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
