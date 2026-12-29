@@ -3069,7 +3069,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
 # only if its head resolves to a unary family. The parser already
 # reported a missing argument. A second gap still leaves the first
 # argument present for the family shape check.
-enum InputForm:UInt8 { NamedInput, MissingInput, MissingExtra, ExtraInput, MarkedInput }
+enum InputForm:UInt8 { NamedInput, MissingInput, MissingExtra, ExtraInput, MarkedInput, QuantityInput }
 data UnaryInput { form:InputForm, site:ByteSpan }
 
 func unary_input(argument:const Argument in N) -> ref const UnaryInput in W ∀[const owner N, owner W] {
@@ -3088,6 +3088,9 @@ func unary_input(argument:const Argument in N) -> ref const UnaryInput in W ∀[
             }
         }
     }
+    if (argument.value.kind == (QuantityType:ExpressionKind)) {
+        return make UnaryInput in W { form <- QuantityInput:InputForm; site <- site }
+    }
     case argument.mode of {
         null -> { return make UnaryInput in W { form <- NamedInput:InputForm; site <- site } };
         ref mode:const ByteSpan in N -> { return make UnaryInput in W { form <- MarkedInput:InputForm; site <- mode } }
@@ -3104,6 +3107,10 @@ func plain_argument(input:const UnaryInput in W, label:const String in T, source
         MissingInput -> { return false };
         MissingExtra -> { return false };
         ExtraInput -> { issue.expected_failure(source, first, length, Label:Expectation, label) };
+        QuantityInput -> {
+            issue.custom_failure(first, "This reader cannot yet resolve a quantity argument.")
+            issue.unexpected_at(source, first, length)
+        };
         MarkedInput -> { issue.expected_failure(source, first, length, Label:Expectation, "plain type argument") }
     }
     run.register_diagnostic(issue)
@@ -3488,7 +3495,12 @@ func check_argument(role:SlotRole, arg:const Argument in N, source:const SourceB
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
     case arg.mode of {
         null -> {
-            if (role == (TypeSlot:SlotRole) && arg.value.kind != (MissingTypeArgument:ExpressionKind)) {
+            if (role == (ViewOwner:SlotRole) && arg.value.kind == (QuantityType:ExpressionKind)) {
+                val first <- arg.value.first
+                issue.expected_failure(source, first, byte_distance(first, arg.value.past), Label:Expectation, "owner name")
+                run.register_diagnostic(issue)
+            }
+            if (role == (TypeSlot:SlotRole) && arg.value.kind == (Name:ExpressionKind)) {
                 check_type_name(source, arg.value.first, arg.value.past, run, issue)
             }
         };

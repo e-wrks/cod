@@ -5,28 +5,59 @@ using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../../Lexer.cod" { scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../Syntax.cod" { Expression, ExpressionKind, Argument, TypeUse, FunctionOutput }
+using "./../../Syntax.cod" { Expression, ExpressionKind, Argument, TypeUse, FunctionOutput, Quantity, UnitConversion, UnitStep }
 using "./../../Grouping.cod" { Arguments, leaf }
 using "./../../Spelling.cod" check_type_name
 using "./../heads" { element_mode, followed_by_name }
 using "./../reader" { Reader, saved }
 
+enum TypeSite:UInt8 {
+    PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
+    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, HolderAnnotation, CatchTarget, AliasTarget,
+}
+
+proc unit_name(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
+    if (r.at(")") || r.at("*") || r.at("<-")) return r.missing("unit name")
+    return r.name()
+}
+
+proc quantity(view r:Reader[I,P,L], site:TypeSite)
+    -> ref const Quantity in N ∀[owner N, const owner I, owner P, const owner L] {
+    val open <- r.expect("(")
+    val unit <- unit_name(r)
+    ptr conversion:const UnitConversion in N = null
+    if (site == (FormalType:TypeSite) && r.at("*")) {
+        val star <- r.take()
+        ptr first:UnitStep in N = null
+        ptr last:UnitStep in N = null
+        while (r.at("<-")) {{
+            val arrow <- r.take()
+            val name <- unit_name(r)
+            const ref step = make UnitStep in N { arrow <- arrow; name <- name; next = null }
+            case last of {
+                null -> { first = step }
+                ref previous:UnitStep in N -> { previous.next = step }
+            }
+            last = step
+        }}
+        conversion = make UnitConversion in N { star <- star; first = first }
+    }
+    val close <- r.expect(")")
+    return make Quantity in N {
+        parentheses <- make ByteSpan { first <- open.first; past <- close.past }
+        unit_name <- unit; conversion = conversion
+    }
+}
+
 # In a parenthesized input or expression, each nested application
 # leaves the enclosing ) to its caller.
 enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, InParentheses }
 
-proc argument_value(view r:Reader[I,P,L], site:ArgumentSite, marked:bool)
-    -> ref const Expression in N ∀[const owner I, owner P, const owner L, owner N] {
-    val ty <- r.name()
-    val applied <- site != (FlatArgument:ArgumentSite) && r.at("[")
-    if (marked || applied) { check_type_name(r.source, ty.first, ty.past, r.run, r.issue) }
-    if (!applied) return leaf(Name:ExpressionKind, ty.first, ty.past) where [N -> N]
-
-    const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-    val extent <- type_arguments(r, site, inner)
+func type_operand(kind:ExpressionKind, head:ByteSpan, extent:ByteSpan, ptr inner:const Argument in N)
+    -> ref const Expression in N ∀[owner N] {
     return make Expression in N {
-        kind <- AppliedType:ExpressionKind; first <- ty.first; past <- extent.past
-        label = saved(ty) where [N -> N]; type_arguments = inner.first
+        kind <- kind; first <- head.first; past <- extent.past
+        label = saved(head) where [N -> N]; type_arguments = inner
         placement = null; manager = null; access = null; child = null; arguments = null; clause = null
         operation = null; alternatives = null; arms = null; made = null; options = null; qualification = null; literal = null
     }
@@ -48,8 +79,25 @@ proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
     val marked <- (pointer || element_mode(r.source, r.token)) && followed_by_name(r.source, r.token)
     ptr mode:const ByteSpan in N = null
     if (marked) { mode = saved(r.take()) where [N -> N] }
-    const ref item = argument_value(r, site, marked) where [N -> N]
-    args.append(make Argument in N { mode = mode; value = item; ellipsis = null; label = null; marker = null; next = null })
+    val head <- r.name()
+    val applied <- site != (FlatArgument:ArgumentSite) && r.at("[")
+    if (marked || applied || r.at("(")) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
+    if (r.at("(")) {
+        # Only a formal itself can grant conversion permission.
+        const ref suffix = quantity(r, PlainType:TypeSite) where [N -> N]
+        const ref item = type_operand(QuantityType:ExpressionKind, head, suffix.parentheses, null in N)
+        args.append(make Argument in N { mode = mode; value = item; quantity = suffix; ellipsis = null; label = null; marker = null; next = null })
+        return
+    }
+    if (applied) {
+        const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+        val extent <- type_arguments(r, site, inner)
+        const ref item = type_operand(AppliedType:ExpressionKind, head, extent, inner.first)
+        args.append(make Argument in N { mode = mode; value = item; quantity = null; ellipsis = null; label = null; marker = null; next = null })
+        return
+    }
+    const ref item = leaf(Name:ExpressionKind, head.first, head.past) where [N -> N]
+    args.append(make Argument in N { mode = mode; value = item; quantity = null; ellipsis = null; label = null; marker = null; next = null })
 }
 
 proc type_arguments(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
@@ -91,7 +139,7 @@ proc forward_name(view r:Reader[I,P,L], args:Arguments in N)
     val ty <- r.take()
     const ref item = leaf(Name:ExpressionKind, ty.first, ty.past) where [N -> N]
     args.append(make Argument in N {
-        mode = null; value = item; ellipsis = saved(r.take()) where [N -> N]
+        mode = null; value = item; quantity = null; ellipsis = saved(r.take()) where [N -> N]
         label = null; marker = null; next = null
     })
     return true

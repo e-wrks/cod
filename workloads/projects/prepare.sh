@@ -437,6 +437,9 @@ cat > "$work/writers/Quantities.cod" <<'END'
 export array Rates[UInt32(Neuron)]:Float32(Value)
 export type Mass =: Float32(kg)
 export data Cell { row:UInt32(Row), column:UInt32(Col) }
+data Grid { rows:Rows[Cell[UInt32(Row)],Float64(m)] }
+func read(rows:Rows[Cell[UInt32 # 界
+    (Row)]])->Cell[UInt32(Col)] { return rows[UInt32(Row)] }
 func measure(a:Float64(m), b:Float64(s*), c:Float64(m* <- cm <- mm))->UInt32(Row) {
     val i:UInt32(Row) <- row()
     return i
@@ -449,6 +452,13 @@ func axis()->T { return case s of {
     _ -> other
 } }
 END
+cat > "$work/writers/ProductAlias.cod" <<'END'
+data Rep { bits:UInt32 }
+data Box[T] { val x:T }
+type One = Box[Rep]
+type Copy = One
+END
+sed 's/Box\[Rep\]/Box[Rep(m)]/' "$work/writers/ProductAlias.cod" > "$work/writers/QuantityArgument.cod"
 cat > "$work/writers/QuantityBases.cod" <<'END'
 array A[UInt32]:Float32; (Value)(read)()
 array B[UInt32]:Float32(Value); (read)()

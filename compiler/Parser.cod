@@ -733,7 +733,7 @@ func labeled_argument(args:Arguments in N, value:const Expression in N, arrow:By
     -> void ∀[owner N] {
     const ref marker = make ByteSpan in N { first <- arrow.first; past <- arrow.past }
     const ref span = make ByteSpan in N { first <- label.first; past <- label.past }
-    const ref current = make Argument in N { ellipsis = null; mode = null; value = value; label = span; marker = marker; next = null }
+    const ref current = make Argument in N { quantity = null; ellipsis = null; mode = null; value = value; label = span; marker = marker; next = null }
     args.append(current)
 }
 
@@ -1057,7 +1057,7 @@ proc initializer(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     # transfer source, just as in a borrowed region declaration.
     val edge <- payload_edge(GroupItem:StatementSite, binding)
     const ref value = payload(ValueBinding:StatementKind, GroupItem:StatementSite, edge, null in N, draft, source, run, issue, token)
-    const ref item = make Argument in N { ellipsis = null; mode = null; value = value; label = label; marker = marker; next = null }
+    const ref item = make Argument in N { quantity = null; ellipsis = null; mode = null; value = value; label = label; marker = marker; next = null }
     args.append(item)
     if (spells(source, token, ";")) { advance(source, run, token) }
 }

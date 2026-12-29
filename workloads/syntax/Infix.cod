@@ -117,13 +117,18 @@ export func show_misplaced(out:StringBuilder in D, text:const String in T,
 
 export func show_quantity(out:StringBuilder in D, text:const String in T, ty:const TypeUse in N, unit:const Quantity in N)
     -> void ∀[owner D, const owner T, const owner N] {
-    val pair <- unit.parentheses
-    assert ty.type_name.past <= pair.first && pair.first < unit.unit_name.first
-    assert byte_at(text, pair.first) == 40 && byte_at(text, pair.past - 1:ByteLength) == 41
     case ty.owner_name of {
-        null -> { assert pair.past == ty.past }
-        ref owner:const ByteSpan in N -> { assert pair.past < owner.first }
+        null -> { assert unit.parentheses.past == ty.past }
+        ref owner:const ByteSpan in N -> { assert unit.parentheses.past < owner.first }
     }
+    show_unit(out, text, ty.type_name, unit)
+}
+
+func show_unit(out:StringBuilder in D, text:const String in T, head:ByteSpan, unit:const Quantity in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    val pair <- unit.parentheses
+    assert head.past <= pair.first && pair.first < unit.unit_name.first
+    assert byte_at(text, pair.first) == 40 && byte_at(text, pair.past - 1:ByteLength) == 41
     out.append("(")
     if (unit.unit_name.first == unit.unit_name.past) { out.append("?") }
     else { append_written(out, text, unit.unit_name.first, unit.unit_name.past) }
@@ -546,8 +551,24 @@ func type_items(out:StringBuilder in D, text:const String in S, first:const Argu
                 }
                 case item.value.type_arguments of {
                     null -> {
-                        assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
-                        show(out, text, item.value)
+                        case item.quantity of {
+                            null -> {
+                                assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
+                                show(out, text, item.value)
+                            }
+                            ref unit:const Quantity in N -> {
+                                assert item.value.kind == (QuantityType:ExpressionKind) && unit.parentheses.past == last
+                                case unit.conversion of { null -> {}; _ -> { assert false } }
+                                case item.value.label of {
+                                    null -> { assert false }
+                                    ref head:const ByteSpan in N -> {
+                                        assert head.first == item.value.first
+                                        append_written(out, text, head.first, head.past)
+                                        show_unit(out, text, head, unit)
+                                    }
+                                }
+                            }
+                        }
                     };
                     ref inner:const Argument in N -> {
                         assert item.value.kind == (AppliedType:ExpressionKind)
