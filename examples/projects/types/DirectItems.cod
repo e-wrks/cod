@@ -23,6 +23,13 @@ proc stock() -> void {
     ref var selected -> current
     selected = reserved
     selected <- 4
+    ref var if -> current
+    if = available
+    ref return = current
+    return <- 6
+    ref assert = current
+    assert <- 7
+    return
 }
 proc slots(ref p:Node in O, box:Box in O) -> void ∀[const owner O] {
     var a in O -> p

@@ -496,8 +496,14 @@ both the target and the introducer. The publication can still end at
 `ptr` before a separate symbol declaration.
 
 [Names.cod](grammar/heads/Names.cod) now defines `ActionHead`,
-`action_head`, `NameForm`, `name_form`, `owned_rule`, `following_symbol`
-and `behavior_head` for that entry. The rule probe needs a name before
+`action_head`, `NameForm`, `name_form`, `owned_rule`, `following_symbol`,
+`behavior_head` and `transfer_marker` for that entry. The bindings
+entry forwards the same marker test. Immediately before `=`, `<-`
+or `<-:+`, an identifier is a `WrittenDestination` at a statement
+head. This also keeps `else = reserved` after an if block separate
+and excludes a write from the single-return guard form.
+
+The rule probe needs a name before
 the opening parenthesis in `using::functor read(`. The same qualifier
 can precede a call to `functor(`. In `M::([])(` the second opening
 parenthesis supplies the call evidence. For `behave M::@go()` the
@@ -2027,9 +2033,11 @@ After an identifier, a call, field or index opener or an immediate
 write marker rules out a short pattern. The ordinary statement keeps
 `=`, `<-` or `<-:+` on the outer destination, separately from any
 transfer in an index or argument. A missing source retains its own
-finding. Ordinary statement recognition still takes a bare `if`,
-`return` or `assert` before a write marker as a statement keyword,
-including in this case position. A dotted destination works.
+finding. An immediate write marker also identifies a contextual
+destination such as `return <- 6`. An indexed destination such as
+`if[i] <- 4` can still stop at the opening bracket in the ordinary
+statement reader. An opening bracket can start an array result
+after `return`.
 
 A local `val` or `ref` binding with its initializer marker takes the
 same path. A short receiving arm can share everything up to that

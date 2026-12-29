@@ -6217,6 +6217,15 @@ names the slot itself. The following `selected = reserved` and
 [the stock example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/docs/IdiomaticCoD.md#choose-independent-state-a-borrowed-target-or-an-existing-place)
 and CoD v0.11.0 [Declared place aliases](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#declared-place-aliases).
 
+Later in `stock`, `ref var if -> current` names the same slot.
+The immediate `=` in `if = available` identifies a write to it.
+The transfers `return <- 6` and `assert <- 7` likewise start with
+names. The final `return` still ends the procedure. The same test
+keeps `else = reserved` after a completed branch separate from an
+`else` block. See CoD v0.11.0 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
+This test requires an identifier. The reserved words `while` and
+`knowhow` remain unavailable as names.
+
 The [visitor](Results.cod) reads the optional leading `const`,
 optional `val`, `ref` or `ptr`, `var` and arrow from the alias sites.
 The name and source expression stay on the statement. In
