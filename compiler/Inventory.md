@@ -266,12 +266,65 @@ the [survey](#baseline-before-the-checked-callback) reached EOF on
 all 286 inputs. All outlines and 282 projects were clean. The
 same four bundled copies failed.
 
-Two earlier decisions can still prevent entry to the argument rule.
+At that pin two earlier decisions could prevent entry to the argument rule.
 In `func f()->T {val x:Rows[UInt32] <- m return x}` the local type
 stops at the bracket at byte 23 even without a quantity. In
 `func f()->T {return pass(make Rows[UInt32(Row)]())}` the
 [head check](grammar/heads/Heads.cod) misses the construction.
 The read stops at `Rows` at byte 30. The plain argument reaches EOF.
+
+### Local applications and construction heads
+
+The two earlier stops above reach EOF at
+[2805ddf2](https://github.com/e-wrks/cod/tree/2805ddf28c3de1d90f1d633b11546b8eea0a2af9).
+The [local annotation](grammar/targets/Targets.cod) on `val` and
+`const val` now uses the nested type reader. The [head probe](grammar/heads/Heads.cod)
+can pass an exact unit inside a type list. A name list for a
+callback or a call clause keeps its own grammar.
+
+EOF alone missed a wrong return. In
+`func f()->T {return make Rows[UInt32(Row)]()}` the earlier read
+returned the name `make` at [20,24) and began another statement
+at 25. The [current visitor](../workloads/projects/README.md#does-make-start-the-returned-value)
+sees one construction. In a separate check after reading, 47
+returned trees distinguished direct construction, a separator,
+indexed destinations and index calls. Another 42 distinguished
+plain, applied, callable and quantity annotations. Twelve case
+items preserved the difference between an arm and a misplaced
+binding and reached the independent initializer error.
+
+In a disposable project using `"pcl" take_byte_run`, put
+`val test:func(UInt8)->bool <- following` before the loop in
+[byte_run_end](../bundled/pcl/ByteInput.cod) and use `test` in the
+condition. At `eefa80e3` the project reports the result arrow at
+115:25, or 115:31 with `const val`. The new reader accepts both
+and the restored file. The edited library is an input to
+`read_project`. The Lean seed built the reader on the original
+library. It did not execute either edit.
+
+The local probe stops at `in` in
+`val n:func(UInt8)->bool in O <- f`. Between case arms,
+`val n:func(UInt8)->bool <- f` stops at the transfer marker,
+while `val n:func(m) <- f` records a misplaced binding and
+continues. These are reader boundaries. They establish no
+choice of holder for a functor value.
+
+Under [Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names),
+`func` can itself name a type. The local `func(m) <- n` takes
+a quantity. Other sites remain open. A formal `a:func(m)`
+stops at the enclosing close and `a:func(m*)` at the star.
+The direct result stops at the body opener. In a short arm
+`val v:func(m) -> apply(v)` the reader consumes the arm arrow
+as a result arrow and stops at the call opener. The two arrows
+in `val v:func(m) -> T -> apply(v)` already read correctly.
+An empty `UInt32()` in `pass(make Rows[UInt32()]())` still stops at
+`Rows`. At a statement boundary `table[f()]()` can be an ordinary
+call following a name.
+
+The seven frontend groups passed with seed `f31393c1`.
+The [survey](#baseline-before-the-checked-callback) reached EOF
+on 286 inputs, with 286 clean outlines, 282 clean project reads
+and the same four bundled copies failing.
 
 ### Selecting a measurement unit
 
