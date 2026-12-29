@@ -349,6 +349,12 @@ the seed can supply those fields for a direct call. The earlier
 Package identities, caller-context defaults and a command logger
 remain separate from this check.
 
+Requiring an explicit static loan in the same observer stopped the
+previous seed at Answer.cod 106:48. At [3ef8e629](https://github.com/e-wrks/cod/tree/3ef8e629bc37a4d7805b9efbdf53f2ff9fcb346b)
+the observer and its filename helper passed. Through an installed view,
+the filename and a literal retained their image owner. An argument from
+`argv` with identical bytes still failed before emission.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

@@ -9,8 +9,8 @@
 ### Dev
 
 - **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. Rebuilding against the edited pcl required extending Lean. A translator built with [earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) could process the edited target.
-- **In progress** `lean-seed` — Pass the [logging origin](design/Diagnostics.md#which-source-location) through an explicit `in static` parameter, then a caller-context default.
-- **Delivered** `lean-seed` — A [direct call](design/LeanSeed.md#preserve-real-source-locations) in a loose source returns the compiler filename, package marker, line and byte column. The user's diagnostic still names the reached file.
+- **In progress** `lean-seed` — Select the [logging origin](design/Diagnostics.md#which-source-location) at a caller requesting a default.
+- **Delivered** `lean-seed` — The [delivery observer](design/LeanSeed.md#preserve-real-source-locations) borrows the direct origin and its filename through readonly `in static` parameters. The user’s diagnostic still names the reached file.
 - **Delivered** `prod-compiler` — Read the [source location helper](workloads/projects/types/ReportSite.cod) with both builtin names selected in its own file. Callers can request the default through a rename.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery of the third leaves the same read available for replay.
 

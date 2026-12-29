@@ -1743,5 +1743,17 @@ The filename starts at offset 32 from the record with its byte count
 and then exactly that many UTF-8 bytes. An ordinary readonly `String`
 loan can select it. No stored edge, regional allocation or cleanup is
 needed. This representation is private to trusted translation.
-Construction of a `SourceLocation` by user code, explicit static
-parameters and defaults remain outside this step.
+Construction of a `SourceLocation` by user code and location defaults
+remain outside this step.
+
+The [delivery observer](../workloads/delivery/Answer.cod) asks for
+`site:const SourceLocation in static` and passes its filename alongside
+a literal to another readonly static input. Follow v0.11.0
+[Static literal owner](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#static-literal-owner).
+For these two types the formal requires an existing image loan.
+Prepare the ordinary typed borrow once, check its owner and carry the
+same readonly reference. There is no owner argument to infer or
+allocation permission to pass. A restriction on a view component
+preserves the identity of the image. An abstract owner, even one
+spelled `static`, gives no such evidence. An equally spelled runtime
+`String` or launch argument cannot satisfy the input by its bytes.
