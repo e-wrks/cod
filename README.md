@@ -8,7 +8,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Follow [copy_payload](bundled/pcl/DiagnosticStorage.cod#L43-L48) into the read owner. Check the destination before the source and keep the returned loan live across growth.
+- **Delivered** `core-pilot` — [Payload retention](workloads/booter/payload/README.md) checks the destination before the source and preserves earlier bytes through backing movement. The linked probe assumes distinct owners.
 - **Delivered** `core-pilot` — The [expected visitor](workloads/booter/header/README.md#which-lf-ends-the-expected-list) finishes both LF paths. Refusing `⊕` preserves 59 bytes. The finding and revision are supplied.
 - **Delivered** `core-pilot` — The [custom visitor](workloads/booter/header/README.md#which-custom-message-comes-next) prints distinct messages in byte order. Refusing the embedded escape or final LF leaves 268 or 273 bytes.
 - **Delivered** `core-pilot` — The [linked excerpt](workloads/booter/header/README.md#which-bytes-are-tried) renders [2,21) through LF. Malformed UTF-8 escapes one byte at a time. A refused rocket write leaves 17 bytes and stops.
@@ -23,6 +23,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Verified** `cod-ir` — Independent Lean graphs separate [the two index failures](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-subscript-fails-first) and keep the [earlier tail](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-links-survive-an-interrupted-copy) on a later failure.
 - **Verified** `cod-ir` — The independent Lean [working issue](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#what-changes-on-the-same-working-issue) supplies [registered headers](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-header-reaches-the-callback). The [retained finding](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-owner-supplies-the-retained-finding) keeps both chains while note selection uses the original registration.
 - **Verified** `cod-ir` — The [independent Lean expected list](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-ends-the-expected-list) emits one LF on duplicate exhaustion and nothing for an empty list.
 - **Verified** `cod-ir` — The [independent Lean selection](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-custom-message-comes-next) compares custom spellings. [Output](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-completes-the-custom-line) separates the embedded escape from the final LF.
