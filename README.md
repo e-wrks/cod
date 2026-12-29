@@ -16,7 +16,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **Delivered** `cod-ir` — [The owning relay](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-forwards-the-upload-failure) and [the retry](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-cause-does-the-retry-keep) retain distinct causes. The [receiving overlap](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#what-still-reads-the-payload) checks the live payload. Result ownership comes next.
+- **Delivered** `cod-ir` — [Result ownership](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-region-did-this-call-return) is recorded. The three-input call is next.
+- **Delivered** `cod-ir` — [The owning relay](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-forwards-the-upload-failure) and [the retry](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-cause-does-the-retry-keep) retain distinct causes. The [receiving overlap](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#what-still-reads-the-payload) records which borrowed payload is still read. An overlap checker remains open.
 - **Delivered** `cod-ir` — The [deferred factory](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-receiver-did-the-factory-return) keeps the saved action and uses the live supplies. A [transparent catch](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-object-does-the-holder-take) distinguishes two wrapper selections.
 - **Delivered** `cod-ir` — [Argument order and defaults](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-offset-starts-the-line) distinguish preparing 1, 9, 7 from binding 1, 7, 9 at entry.
 - **Verified** `cod-ir` — [Four Lean proofs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover a native Lean graph in memory. Redirecting the past operand to the first projection is rejected even when both offsets are equal.
@@ -38,9 +39,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [83831e3d](https://github.com/e-wrks/cod/tree/83831e3d2c23f0b1b93b81e30f3181c624a037e0) | **2/2** Lean builds. **49/49** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md) and [word](workloads/booter/word/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [83831e3d](https://github.com/e-wrks/cod/tree/83831e3d2c23f0b1b93b81e30f3181c624a037e0) | **7/7** groups passed, including **193/193** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [83831e3d](https://github.com/e-wrks/cod/tree/83831e3d2c23f0b1b93b81e30f3181c624a037e0) | **60/60** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [b8b7df60](https://github.com/e-wrks/cod/tree/b8b7df60982c0db94b2f8aec292d20b11ec5f7a5) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [b8b7df60](https://github.com/e-wrks/cod/tree/b8b7df60982c0db94b2f8aec292d20b11ec5f7a5) | **7/7** groups passed, including **197/197** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [b8b7df60](https://github.com/e-wrks/cod/tree/b8b7df60982c0db94b2f8aec292d20b11ec5f7a5) | **61/61** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
