@@ -145,6 +145,46 @@ gave 286 clean outlines, 286 project reads at EOF and 282 clean
 projects. The four bundled copies still failed. The [source observer](../workloads/sources/README.md)
 checked the revised declarations in all 32,612 bytes of `Syntax.cod`.
 
+At [d704bf67](https://github.com/e-wrks/cod/tree/d704bf6734cd1a2a948667a700220965633cdebd)
+the [field reader](Parser.cod) and [arm annotation](grammar/targets/Targets.cod)
+leave the colon or range separator to its caller after a missing
+name or type. At `5493d006` the following wrapper stopped at bytes
+38, 42 and 44 for `(val ..)`, `(val lo: .. by _)` and `(.. by val :T)`
+respectively. Each now reaches the bad initializer with a failed read.
+
+```cod
+func f()->T { return case x of { HEAD -> 1; _ -> 0 } } func later()->T { val bad <- ; return 1 }
+```
+
+In the same caller, `(.. val hi:by)` uses `by` as a type name.
+With `(.. val hi: by _)` the reader still stops at byte 48 on
+`_`. Inferring an omitted type there would require reconsidering
+a possible name. The local recovery uses punctuation alone.
+
+The [survey](#baseline-before-the-checked-callback) on `d704bf67`
+with seed `2248594a` reached EOF on all 286 entries. All outlines
+and 282 project reads were clean. The same four bundled copies failed.
+
+### Quantity type sites
+
+The [row quantity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RangedForAndGenerators.md#L37)
+exposes a shared type gap. At `5493d006`, using the wrapper above,
+`(val t:UInt32(Row))` stops on the unit opener at byte 46.
+`(val lo:UInt32(Row) .. by _)`, `(.. val hi:UInt32(Row))` and
+`(.. by val d:UInt32(Row))` stop at 47, 50 and 52. Plain `UInt32`
+and applied `Cell[Row]` reach the later initializer in all four slots.
+A typed local value has a separate short annotation reader that also
+stops at the bracket in `Cell[Row]`.
+
+At `d704bf67`, substitute each of the [three parameter forms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#units-and-nominal-scalar-domains)
+in `func length(amount:Float64(m)) -> void {}`. The reader stops at
+26 on `(` for `m`, `m*` and `m* <- cm <- mm`. The [Rates array](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CollectionsAndBuiltinContainers.md#L371)
+stops at 18 in the axis. The corresponding plain types read cleanly.
+A [unit declaration](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ScalarUnitsAndIndexTypes.md#L28)
+is another production grammar obligation. `unit m;` stops at byte 5.
+These are source inputs to the running parser. They establish no
+seed requirement for executing quantity arithmetic.
+
 ### A group starting with a full scope
 
 On `4094562f`, the [delayed block and try examples](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L833-L855)
@@ -665,6 +705,13 @@ or an empty syntax site. They still decide when to report a gap.
 [The seed](../Seed/Read.lean) recognizes the dot
 boundaries in its trusted subset and refuses decimal fractions and
 exponents at the numeral. See the [grouping examples](../workloads/syntax/README.md#group-after-reading-the-declarations).
+
+At `d704bf67` the production reader accepts `return 1u64;` and
+`return 1.5f32;` as a numeral and a separate statement. CoD v0.11.0
+[Numeric literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#L28)
+requires a finding on the whole spelling. Keep `1:UInt64` and
+`1.5:Float32` valid, and preserve the separate calls in
+`return 1; u64();` and `return 1 u64();`.
 
 ## Choose a member list
 

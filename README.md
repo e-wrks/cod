@@ -9,9 +9,9 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 ### Dev
 
 - **First priority** `prod-compiler` — [Complete the lexer and parser](design/Parsing.md#complete-the-production-parser) with [bundled pcl](bundled/pcl/Inventory.md). Preserve located syntax and [recover through the whole input](design/Parsing.md#recovery-before-self-hosting).
-- **In progress** `prod-compiler` — Read [a group starting with a full scope](compiler/Inventory.md#a-group-starting-with-a-full-scope) and keep the inner invocation distinct.
+- **In progress** `prod-compiler` — Read [quantity types](compiler/Inventory.md#quantity-type-sites) and distinguish [nested groups and invocations](compiler/Inventory.md#a-group-starting-with-a-full-scope).
 - **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader).
-- **Delivered** `prod-compiler` — [Mirrored slice patterns](workloads/projects/README.md#keep-the-guard-after-a-slice-pattern) keep field bindings, omitted bounds and guards.
+- **Delivered** `prod-compiler` — [Damaged slice bindings](workloads/projects/README.md#keep-the-guard-after-a-slice-pattern) keep the following fields, arms and later errors.
 
 ### Proof
 
@@ -23,7 +23,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#mirrored-slice-patterns) | At `5493d006` all 286 outlines were clean. All 286 project reads reached EOF. 282 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
+| [Shared frontend](compiler/Inventory.md#mirrored-slice-patterns) | At `d704bf67` all 286 outlines were clean. All 286 project reads reached EOF. 282 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Launch](workloads/launch/Read.cod) reads two billing projects. [Diagnostic delivery](workloads/delivery/README.md) returns 74 after cleanup on a failed write or flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
