@@ -6542,6 +6542,11 @@ it can still start a separate indexed write.
 
 Compare the following sites in [Placements.cod](types/Placements.cod).
 
+* In `place`, `if[i] <- first` writes to an indexed destination.
+  The next `if (ok) {}` ends at its own closing brace. The following
+  `else[i] = placed` is a separate assignment. Neither branch word
+  can introduce an array operand here. See the separate
+  [return and assertion question](../../design/Parsing.md#an-indexed-destination-beside-a-return-or-assertion).
 * In the `if` test, `visit(items)` takes both `where [Item]` and
   `(item) => { observe(item) }`. In the `while` test, `ready()` takes
   `where [N]` immediately before the closing parenthesis. The source

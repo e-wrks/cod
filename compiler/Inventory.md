@@ -2041,10 +2041,12 @@ write marker rules out a short pattern. The ordinary statement keeps
 `=`, `<-` or `<-:+` on the outer destination, separately from any
 transfer in an index or argument. A missing source retains its own
 finding. An immediate write marker also identifies a contextual
-destination such as `return <- 6`. An indexed destination such as
-`if[i] <- 4` can still stop at the opening bracket in the ordinary
-statement reader. An opening bracket can start an array result
-after `return`.
+destination such as `return <- 6`. A bracket after `if` or `else`
+can start an index, including a separate write after a branch.
+After `return` or `assert` the reader currently takes an array operand
+even in `return[i] <- 4`. The [priority question](../design/Parsing.md#an-indexed-destination-beside-a-return-or-assertion)
+remains open. Use `(return)[i]` to write through the named destination.
+The ungrouped `return[i] = other` also remains unsupported.
 
 A lone name or unsigned integer at a semicolon or closing brace
 can be a direct expression. A complete bare statement keeps its

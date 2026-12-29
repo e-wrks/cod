@@ -2262,7 +2262,8 @@ func control_site(context:StatementSite, source:const SourceBytes in I, token:co
 proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (kind != (Branch:StatementKind) || !spells(source, token, "return") || name_form(source, token) != (Neither:NameForm)) {
+    if (kind != (Branch:StatementKind) || !spells(source, token, "return") ||
+        statement_head(source, token) != (Return:StatementKind)) {
         return read_group(control_site(context, source, token), draft, source, run, issue, token)
     }
     const ref one = read_statement(context, draft, source, run, issue, token)
@@ -4470,7 +4471,6 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, token, "ref")) return !symbol_definition(source, token)
-    if (spells(source, next, "[")) return true
     if (!spells(source, next, "(")) return false
     if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
         scan(source, next.past, source.size, next)
