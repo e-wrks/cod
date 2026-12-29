@@ -1,9 +1,56 @@
 # Parsing and reporting damage
 
-[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.8.8 pcl](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md)
+[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.11.0 pcl](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md)
 
 See the [source reader inventory](../compiler/Inventory.md) for grammar coverage,
 ownership on failed reads, the measured dependency edit and command integration limits.
+
+## Complete the production parser
+
+**First development priority.** Both commands need the same production
+lexer and parser, whichever bootstrap route we eventually choose. Build
+the idiomatic CoD implementation with the [Lean seed](Bootstrap.md),
+including the real [bundled pcl](../bundled/pcl/Inventory.md). Preserve
+the [Core pilot](CorePilot.md) and its comparisons for later review.
+The direct build remains the baseline.
+
+A maintainer adding a checked callback must be able to distinguish
+`throws` on the callback from `throws` on the enclosing routine. The two clauses
+can name the same exception. Replacing both spans with the outer one
+would still print the right name. Read both sites after the parse run
+ends, then damage just the inner type. The enclosing parameters, outer
+clause and a later independent error must remain available.
+
+Track each gap from its caller to a verified revision in the
+[reader inventory](../compiler/Inventory.md#completing-the-production-parser).
+
+1. **Cover the release.** [CoD v0.11.0](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md#scope-of-this-edition)
+   specifies individual forms. Work through [source](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md),
+   the other [language chapters](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md#specification-chapters)
+   and [public library interfaces](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md#builtin-modules-and-bundled-libraries).
+   Check token boundaries, nesting, source spans and the retained tree.
+   Include combinations absent from today's compiler sources. Leave type
+   checking, lifetime proofs and execution of input programs to their
+   owning stages.
+2. **Recover through the input by default.** Use [pcl commitment and recovery](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md#committing-to-a-production)
+   to keep a located error in the [expected role](#recover-in-the-expected-role).
+   Preserve later independent findings and reject the damaged read.
+   Inspect the retained revision after return and again after repair.
+   Check a failed dependency and a checked I/O departure separately.
+3. **Read the project in its actual worlds.** Follow requests and
+   re-exports, merge contributions to the same identity in the
+   [receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#a-type-in-the-receiving-module-world)
+   and keep permissions per route. Trace both aliases of one declaration
+   and unrelated declarations with identical spellings. Check operator
+   grouping under [both selections](../workloads/worlds/README.md) and
+   [competing providers](Packages.md#resolve-the-dictionary-before-reading-its-implementation).
+4. **Build the changed reader.** For each new implementation dependency,
+   translate the parser, pcl and the caller that exercises it. Check the
+   observable operation, including failure and cleanup. Extend the seed
+   when authoring the implementation requires it. Run the [frontend
+   checks](../workloads/README.md#verify-a-committed-frontend-change) and
+   [clean builds](Bootstrap.md#lean-seed-acceptance-evidence) on the
+   integrated changes. Count grammar evidence and seed execution separately.
 
 ## Use the compiler to improve pcl
 

@@ -4,6 +4,108 @@
 
 [Reader survey for CoD v0.11.0](#reader-survey-for-cod-v0110) · [Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits) · [Integrated reads](#integrated-reader-after-list-recovery)
 
+## Completing the production parser
+
+The [delivery criteria](../design/Parsing.md#complete-the-production-parser)
+apply to both commands. Keep three questions separate. What can the
+production parser read? What can a project publish in its receiving
+module world? Which CoD operations can the Lean seed build and run
+when an author uses them **inside** the parser or its libraries?
+
+### Baseline before the checked callback
+
+At [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3)
+a disposable CoD caller built with Lean 4.37.1 seed `aa86d1ce` read the
+following inputs. Use the [frontend roots](../workloads/verify.py#L35-L43)
+for the first two rows and add every `.cod` under `bundled/` as a
+**project** entry for the third.
+
+| Input set | Files | Source bytes | Clean outlines | Project cursor at EOF | Clean projects |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Compiler | 62 | 962,019 | 62 | 62 | 62 |
+| Selected workload files | 156 | 1,526,120 | 156 | 156 | 156 |
+| Bundled files in the project role | 68 | 299,805 | 68 | 68 | 64 |
+
+For each path, use [read_bytes](Files.cod), the CoD line index and a
+fresh 32-bit pcl run. Require [read_outline](Parser.cod) to succeed at
+the source size with an empty finished bundle. Separately call
+[read_project](Project.cod) on a fresh 32-bit tree with roots `.`
+and `bundled`. Check the entry cursor against the file size. A clean
+project requires a true return, [parsed_cleanly](Revision.cod) and
+an empty message buffer. All 286 entries reached EOF. The four failures
+were the [same project copies](#separate-source-reads-from-publication)
+of cod/operators, containers/interfaces, string/Output.cod and string.
+An outline reads one file without resolving its dependencies. A copy
+read as project code has no installed privileges.
+
+### What still fails on that reader
+
+Use [read_revision](Revision.cod) on fresh byte arrays with a 32-bit
+pcl run as in the [syntax caller](../workloads/syntax/Check.cod).
+Offsets below are zero-based UTF-8 byte positions. The inputs use LF
+between lines and no final LF.
+
+* **Checked callback.** In [retry_once](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableStorageAndHereAccess.md#single-brace-bodies-for-a-here-callable)
+  the inner `throws` starts at 39 with the parameter named `attempt`.
+  Collection stopped there. Removing only that clause let it finish.
+  [HereInput](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/compiler/Syntax.cod#L306-L309)
+  had no slot for the clause. Keep its keyword and exception type
+  distinct from the outer routine's, even if both types have the same
+  spelling. Damage the inner type alone and check the outer clause and
+  later declarations after the run retires.
+* **Slices.** `func f()->UInt64 { return m[1 ..= 6, 3] }` read cleanly.
+  Using `m[1 ..= 6 by 2, 3]` stopped at `by` at 36. Using `m[.. 6, 3]`
+  stopped at 28. With `m[1 .., 3]` the cursor reached EOF but the
+  comma at 32 received a finding. A [slice](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
+  must retain omitted bounds, inclusion and a written step without
+  inventing an operand or consuming the next selector.
+* **Recovery.** In the two lines below, the reader stopped at the
+  arrow at 16 and missed the second error at 48. Restoring only `)`
+  exposed the bad initializer at 49. Keep the missing close on the
+  parameter list, resume at the result arrow and report both errors
+  on the damaged input. The project must still fail.
+
+```cod
+func f(x:UInt64 -> UInt64 { return x }
+val n <- ;
+```
+
+The reader already recovers in a related case. In
+`func f()->UInt64 { return m[1,,2 }` followed by LF and `val j <- ;`, the reader reported offsets
+30, 33 and 44, reaching 45. Inspect [which role owns each gap](../design/Parsing.md#recover-in-the-expected-role)
+as well as the cursor. Use the [larger inventory](#released-syntax-and-current-limits)
+to extend these checks across the release. The examples and file counts
+give no percentage of grammar coverage.
+
+### What still fails when building the reader
+
+Use the same revision and seed. Each row changes one file in a clean
+tree. Each original translated. Each edit stopped before any C output.
+Restoring the source restored the original C bytes.
+
+| Author's edit | First refusal and the required check |
+| --- | --- |
+| In [SourceStorage.cod](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/bundled/pcl/SourceStorage.cod#L37) write `source_position(low, offset -> offset, lines[low] -> line_start)`. Translate a fresh entry containing only `using "compiler" read_project`. | 37:72, also with just `using "compiler/Syntax.cod" Unit`. Labelling only the final in-position offset stops at 37:84. Labelling all three in order stops at 37:64. Preserve written evaluation order and supply the saved operands to the selected parameters. Check [line start 7 and offset 9](../design/CorePilot.md#why-does-the-reader-need-this-call) give line 2, byte column 3 and that a damaged dependency is still reported. |
+| In [Parameters.cod](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/compiler/grammar/signatures/Parameters.cod#L53) write `parameter_list(r -> r, inputs -> inputs)`. Use the same `read_project` entry. | 53:36. An [in-position label](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults) needs no permutation. Check the retained inputs and closing delimiter. |
+| Give [with_stderr](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/bundled/os/file/StandardError.cod#L24) an inner `here deliver() -> void throws IOException` as well as the existing outer clause. Build [delivery](../workloads/delivery/__main__.cod). | 24:48. The [seed parameter reader](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/Seed/Read.lean#L415-L431) stops after the result. Its [callback contract](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/Seed/Code.lean#L304-L307) lacks the departure. Check propagation through both brace forms, successful flush and [failed delivery](../workloads/delivery/README.md#failure-controls). |
+
+In a disposable routine, the mixed call already reads cleanly as input. The seed must translate
+a changed dependency to rebuild the reader with it. Conversely, adding
+a field to retain a checked callback in the syntax tree does not itself
+require the parser implementation to invoke such a callback.
+
+In a disposable change to the production syntax and grammar alone,
+the same seed built a reader that consumed both clauses in `retry_once`.
+For `proc with_stderr(here deliver() -> void throws IOException) -> void throws IOException { deliver() }`,
+deleting just the inner `IOException` and adding LF and `val n <- ;`
+gave findings at 47 and 99 and reached EOF at 100. This experiment
+checks recovery. The delivery edit above still requires executable
+callback support.
+
+Track the [five public library checks](../design/Bootstrap.md#open-caller-checks)
+against actual uses. An unused library operation can need grammar
+coverage without occurring in the parser build.
+
 ## What a successful read means
 
 Select the [project interface](__modu__.cod) by name.
