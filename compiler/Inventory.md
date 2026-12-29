@@ -200,25 +200,44 @@ groups passed. The [survey](#baseline-before-the-checked-callback)
 reached EOF on all 286 inputs. All outlines and 282 project reads
 were clean, with the same four bundled copies failing.
 
-An array element, synonym target and brand backing still use the
-declaration's base name. In `array Rates[UInt32]:Float32(Value)`
-followed by a newline and the later function above, the read stops
-at byte 35 on `func`. Simply consuming every parenthesized name
-would lose a following `(p)()`, `(p).next()`, `(p):void` or
-`(p) <- 2`. The two separators in the following controls show
-where the declaration ends.
+At [44587454](https://github.com/e-wrks/cod/tree/44587454b7da2849c8a770d7502ea473b515069c)
+the [array element, brand backing and synonym target](../workloads/projects/README.md#where-does-the-element-type-end)
+retain a quantity beside the base name. Previously
+`array Rates[UInt32]:Float32(Value)` followed by a newline and
+the later function above stopped at byte 35 on `func`. Treating
+every parenthesized name as a unit would lose a following
+`(p)()`, `(p).next()`, `(p):void` or `(p) <- 2`.
 
-```cod
-array A[UInt32]:Float32; (Value)(read)()
-array B[UInt32]:Float32(Value); (read)()
-```
+In 1,863 reads with a later missing initializer, 1,080 bare-type
+controls agreed with `835d17a8`, 405 took a quantity and 378
+reported the module boundary limitation. All reached the later
+finding. A separate visitor checked 60 returned trees, including
+the parentheses, unit name and statement endpoints with UTF-8 and
+CRLF. A further 126 paired observations against
+[1a3d6371](https://github.com/e-wrks/cod/tree/1a3d6371d1f25a09555d61c66d9085499f0b7956)
+distinguished indexing from an array literal. The first version
+silently chose indexing when both readings fit.
 
-Only the first currently reads through the following statement.
-The unseparated form admits both readings. The [single-grouping rule](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
-speaks about executable blocks. Its application at module level
-remains open. Unit declarations, quantity arguments inside nested
-applications and preservation of quantity synonyms through formation
-also remain open.
+Across 36 reads, plain aliases resolved directly, through a chain
+and through renamed and forwarded selections. Quantity synonyms
+reported the unsupported resolution at their own right-hand side.
+Two providers spelling `Rep(m)` each reported their own site.
+The other provider's plain synonym still worked when only one
+used a quantity. These observations establish no unit identity.
+Resolving units and quantity aliases, reading unit declarations
+and reading quantities inside nested applications remain open.
+Brand backing eligibility belongs to checking.
+
+The first frontend run on the bracket correction caught a stale
+expected signature. The [grouping visitor](../workloads/projects/__main__.cod)
+reads every leading `here` input, including the new check for the
+close after one argument. At
+[e19a3ab9](https://github.com/e-wrks/cod/tree/e19a3ab969d77101fd567cdc5755c6292b9be5a7)
+the visitor expects that full signature. With the matched Lean 4.37.1
+seed `2248594a`, the seven frontend groups passed, including 218
+direct project reads. The [survey](#baseline-before-the-checked-callback)
+reached EOF on all 286 project reads. All outlines and 282 projects
+were clean. The same four bundled copies failed.
 
 ### A group starting with a full scope
 

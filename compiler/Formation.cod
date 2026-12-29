@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
 using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, DefaultEntry, DefaultGroup, Member, Variant, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -2010,7 +2010,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
 data Synonyms { ptr first:SynonymHead }
 
 data SynonymHead {
-    name:ByteSpan, published:bool, defaulted:bool, base:ByteSpan,
+    name:ByteSpan, published:bool, defaulted:bool, base:ByteSpan, ptr quantity:const Quantity,
     ptr argument:const UnaryInput, ptr next:SynonymHead, started:bool, ptr target:const Binding,
 }
 
@@ -2901,7 +2901,16 @@ func collect_type(aliases:Synonyms in W, scope:Bindings in W, file:const SourceB
         ref base:const ByteSpan in N -> {
             const ref head = make SynonymHead in W {
                 name <- decl.name; base <- base; published <- decl.published; defaulted <- false
-                argument = null; next = aliases.first; started <- false; target = null
+                quantity = null; argument = null; next = aliases.first; started <- false; target = null
+            }
+            case decl.quantity of {
+                null -> {};
+                ref suffix:const Quantity in N -> {
+                    case suffix.conversion of { null -> {}; _ -> { assert false } }
+                    head.quantity = make Quantity in W {
+                        parentheses <- suffix.parentheses; unit_name <- suffix.unit_name; conversion = null
+                    }
+                }
             }
             case decl.default_export of { null -> {}; _ -> { head.defaulted <- true } }
             case decl.arguments of {
@@ -3024,6 +3033,16 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
     # Syntax already diagnosed an invalid head. A plain argument becomes
     # a type name here once we know the family takes a type parameter.
     if (forbidden_type(source, first, past)) return null in N
+    # A nominal binding for the representation would erase the unit.
+    case head.quantity of {
+        null -> {};
+        ref suffix:const Quantity in N -> {
+            issue.custom_failure(first, "This reader cannot yet resolve a quantity synonym.")
+            issue.unexpected_at(source, first, byte_distance(first, suffix.parentheses.past))
+            run.register_diagnostic(issue)
+            return null in N
+        }
+    }
     ptr base:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
     case base of {
         null -> {

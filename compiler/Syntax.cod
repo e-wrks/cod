@@ -463,7 +463,7 @@ export data Variant {
 
 export data TypeDeclaration {
     form:TypeForm, operator_name:bool, published:bool, ptr doclet:const ByteSpan, ptr default_export:const ByteSpan, first:ByteOffset, past:ByteOffset,
-    name:ByteSpan, ptr axis:const TypeUse, ptr relation:const ByteSpan, ptr base:const ByteSpan, ptr arguments:const Argument,
+    name:ByteSpan, ptr axis:const TypeUse, ptr relation:const ByteSpan, ptr base:const ByteSpan, ptr quantity:const Quantity, ptr arguments:const Argument,
     ptr binders:Binder, ptr members:Member, ptr variants:Variant, ptr next:TypeDeclaration,
 }
 
