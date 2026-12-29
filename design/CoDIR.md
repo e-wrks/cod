@@ -8,14 +8,21 @@ symbol and calls `behave @quote(shipment)`. Can startup install the
 tariff? Which definition should a diagnostic identify? Could withdrawing
 the re-export change the answer while leaving the tariff itself intact?
 
-When two tariffs quote the same amount, use the
-[CoD¹ executable reference](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#executable-semantic-reference)
-to isolate the choice. Compare the aliases and merged definition in the
-receiving world, then inspect the lexical family and the active handler
-separately. Under [v0.11.0 procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#procedure-call-forms),
-a local handler can change the method reached by `behave` while a lexical
-call keeps its method. Check the compiler's own results independently.
-A proof about the reference leaves formation and lowering here to verify.
+Start with [coverage of the CoD¹ IR data types](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work).
+Can a developer trace both aliases to the same effective definition and
+still find the publication that granted each use? A data type that keeps
+only the final target loses the evidence needed to diagnose a withdrawn
+re-export. Keep production storage and algorithms here.
+
+Develop reference operations and proofs just ahead of the corresponding
+production work. The [runnable billing case](https://github.com/e-wrks/cod-lang/pull/211)
+illustrates a fault to check. Selecting the first method in the world can
+charge 10 from an unrelated tariff. Selecting the oldest handler can charge
+10 from the carrier while a local tariff is active. Under
+[v0.11.0 procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#procedure-call-forms)
+the engine's `behave` reaches the local method and a lexical call still
+reaches the carrier. Check those identities independently in production.
+Reference proofs leave compiler formation and lowering to verify.
 
 This is a delivery plan for the compiler shared by `cod` and `cfe`.
 The production reader already connects located requests to [formation](../compiler/Formation.cod).
