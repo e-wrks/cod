@@ -6,5 +6,7 @@ func score(flag:bool) -> UInt64 {
 }
 proc visit(flag:bool) -> void {
     case flag of { true -> accept(); audit(flag -> item); false -> skip() }
+    case flag of { ref item:const Node in O = source; ref var -> handle(var) }
+    val level <- case flag of { val n:UInt8 <- ; val n:UInt8 -> n }
     val later <- ;
 }

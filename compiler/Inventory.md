@@ -2023,8 +2023,12 @@ starts the real arm chain and `misplaced` starts a separate statement
 chain in source order. A misplaced statement owns its first terminator.
 Only a further semicolon can prefix the following arm. The local check
 runs on committed items, independently of grouping and reachability.
-General non-arm expression and declaration coverage, including place
-aliases, and an extra separator before another misplaced call remain open.
+A local `val` or `ref` binding with its initializer marker takes the
+same path. A short receiving arm can share everything up to that
+marker. The probe admits simple value targets and ordinary named
+reference targets with flat arguments and an optional owner. Other
+expression starts, further declarations including place aliases, and
+an extra separator before another misplaced call remain open.
 
 For the [explicit throwing fallback](../examples/syntax/README.md#distinguish-an-explicit-throwing-fallback)
 the direct arm keeps a `ThrowingFallback` leaf at the written `throw`
