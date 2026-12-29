@@ -1703,8 +1703,9 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
       let ty ← name
       expect "("
       expect ")"
+      let failure ← if ← accept "throws" then do pure (some (← name)) else pure none
       unless (← peek).text == ";" do throw (ty.error "expected a native handle constructor")
-      return .acquire ty
+      return .acquire ty failure
     let c ← get
     if (← peek).text == "(" then
       if let some op := c.tokens[c.next+1]? then

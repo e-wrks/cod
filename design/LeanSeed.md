@@ -1354,6 +1354,35 @@ a forwarding consumer print 3 and the entry print 42. Selecting both
 files in either order gives 1, 2, 3, 42. If the first call registers a
 cleanup printing 9 and fails after 1, the output ends at 1, 9.
 
+### Admit a checked native constructor
+
+[Diagnostic delivery](Diagnostics.md#delivery) may fail while preparing
+the provider session, before the first write. Given
+`func "C" StandardError() throws FileFailure;`, resolve `FileFailure`
+by the [same exception identity](#select-a-standard-exception-by-its-defining-name)
+as a checked native procedure. Join the private handle type and its sole
+constructor in either declaration order. Do this before checking brand
+backings. If `handle type UInt64` and `type Ticket =: UInt64` share
+a world, a source-order lookup can silently accept the builtin word
+before it encounters the handle. All declarations need the same answer.
+
+A handle parameter only borrows the instance. Acquiring one in this
+callable-level subset requires the
+declared departure to be covered by the caller's own throws clause.
+
+On constructor failure the provider rolls back any partial acquisition.
+Even if it filled the temporary output, the caller must skip installation
+of the disposal hook. On success, register a deferred action after the
+acquisition and check that the action runs before native disposal, both
+on normal return and when a later call fails. See CoD v0.11.0
+[Native handles](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/NativeInterop.md#native-handles)
+and [Native handle disposal](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NativeInterop.md#native-handle-disposal).
+
+[InputFile](../bundled/os/file/Input.cod) still has an unmarked
+constructor. Its first checked file operation is `input_open`.
+The seed trusts the provider's declared ceiling and supports one
+parameterless private constructor per handle type.
+
 ### Select a standard exception by its defining name
 
 The [file observer](../examples/files/Read.cod) passes a checked I/O

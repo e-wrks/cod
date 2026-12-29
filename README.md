@@ -21,6 +21,6 @@ or compact each tree before retaining it? [Recommendation and trade-offs](https:
 
 ## Current work
 
-- **Delivered in [#830](https://github.com/e-wrks/cod/pull/830)** — The reader retains the owning handle declaration and its installation. Deleting the handle type still leaves the next routine and its independent diagnostic visible.
-- **In progress** — Check native handle acquisition for a diagnostic session. A failed constructor must leave the previous binding intact. The caller must dispose a successfully acquired handle once.
-- **Next** — Borrow stderr for [two diagnostic reports](design/Diagnostics.md#delivery). Restore the previous binding, leave the host stream open and retain both findings if the second write fails.
+- **Delivered in [#831](https://github.com/e-wrks/cod/pull/831)** — The seed [checks native handle acquisition](design/LeanSeed.md#admit-a-checked-native-constructor). The provider rolls back a failed acquisition. The caller disposes a successfully acquired handle once.
+- **In progress** — Borrow stderr for a diagnostic session. Restore the previous binding on success and failure, leaving the host stream open.
+- **Next** — [Deliver two findings in order](design/Diagnostics.md#delivery). If the second write fails, keep both findings for tools. A write or final flush failure must stop the command with status 74 after cleanup, without retrying.
