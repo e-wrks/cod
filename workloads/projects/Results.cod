@@ -11,9 +11,9 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, Quantity, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
-using "workloads/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
+using "workloads/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types, show_quantity }
 
 func function_signature(out:StringBuilder in D, text:const String in S, fn:const FunctionType in N,
     first:ByteOffset, past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
@@ -182,6 +182,10 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
     if (ty.operator_name) { out.append("(") }
     append_written(out, text, ty.type_name.first, ty.type_name.past)
     if (ty.operator_name) { out.append(")") }
+    case ty.quantity of {
+        null -> {}
+        ref unit:const Quantity in N -> { show_quantity(out, text, ty, unit) }
+    }
     case ty.function of {
         null -> {};
         ref fn:const FunctionType in N -> {
