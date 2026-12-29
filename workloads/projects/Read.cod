@@ -1339,10 +1339,10 @@ export proc source_routines(path:const String in T, count:UInt64, first:UInt64, 
 export proc grouping_source(expected:const String in E) -> void ∀[const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
     try { read("types", "compiler/Grouping.cod", tree.root) } catch (failure:const IOException) { assert false }
-    const ref fits = make BodyRange { first <- 20; past <- 21; next = null }
-    const ref rank = make BodyRange { first <- 14; past <- 15; next = fits }
+    const ref fits = make BodyRange { first <- 25; past <- 26; next = null }
+    const ref rank = make BodyRange { first <- 19; past <- 20; next = fits }
     const ref arguments = make BodyRange { first <- 0; past <- 1; next = rank }
-    selected_routines(tree.root, 26, arguments, expected)
+    selected_routines(tree.root, 31, arguments, expected)
 }
 
 export proc installed_sites(path:const String in T, size:ByteOffset, expected:const String in E)
@@ -2841,8 +2841,8 @@ proc selector_steps() -> void {
     const ref expected = make String(messages)
     try { observe("writers", "Steps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 5, 0, 5,
-        "axis -> T\n{\nreturn m[((lo+1)..(hi-1) by (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(by-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> by -1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi by <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
+    compiler_routines(tree.root, 8, 0, 8,
+        "axis -> T\n{\nreturn m[((lo+1)..(hi-1) by (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(by-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> by -1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi by <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\nstopped -> T\n{\nreturn m[(lo..(by-1) by 2),j]\n}\nsigned -> T\n{\nreturn m[(lo..<open> by (-1*2)),j]\n}\ngrouped -> T\n{\nreturn m[(lo..<open> by [k]),(lo..[by(k)]),j]\n}\n")
 }
 
 proc input_close() -> void {

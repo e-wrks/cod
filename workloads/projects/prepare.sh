@@ -362,6 +362,9 @@ func stop()->T { return m[lo .. (by - 1), j] }
 func reverse()->T { return m[lo .. by -1, j] }
 func gap()->T { return m[lo .. hi by, j] }
 func later()->UInt64 { val x <- ; return 42 }
+func stopped()->T { return m[lo .. by -1 by 2, j] }
+func signed()->T { return m[lo .. by -1 * 2, j] }
+func grouped()->T { return m[lo .. by(k), lo .. (by(k)), j] }
 END
 cat > "$work/writers/InputClose.cod" <<'END'
 func f(x:UInt64 -> UInt64 { return x }

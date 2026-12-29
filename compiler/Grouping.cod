@@ -8,7 +8,7 @@ default {}
 using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
-using "./Spelling.cod" indexed_family
+using "./Spelling.cod" { indexed_family, named }
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, SliceStep, Statement, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
@@ -63,7 +63,7 @@ export data PossibleStep { range:ByteOffset, first:ByteOffset, past:ByteOffset }
 export data Chain {
     edge:Edge, ptr following:const PossibleStep, ptr split:Statement,
     const ref result:Expression, ptr value:const Expression,
-    ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
+    ptr first:Step, ptr last:Step, ptr stop:Step, ptr top:Step, ptr previous:Chain,
 }
 
 func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
@@ -89,6 +89,7 @@ export func append_operator(chain:Chain in N, kind:ExpressionKind, first:ByteOff
 }
 
 export func append_stride(chain:Chain in N, marker:ByteOffset, first:ByteOffset, past:ByteOffset) -> void ∀[owner N] {
+    chain.stop = null
     const ref step = append(chain, Binary:ExpressionKind, first, past)
     step.stride = make PossibleStep in N { range <- marker; first <- first; past <- past }
 }
@@ -116,6 +117,94 @@ export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:ByteOffs
     -> void ∀[owner N] {
     const ref step = append(chain, kind, first, past)
     step.suffix = suffix
+}
+
+export func grouped(first:ByteOffset, past:ByteOffset, inner:const Expression in N) -> ref const Expression in N ∀[owner N] {
+    return make Expression in N {
+        kind <- Group:ExpressionKind; first <- first; past <- past; label = null; placement = null; manager = null; access = null; child = inner; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+}
+
+# Only one ordinary expression can also be read in grouping parentheses.
+export func group_input(args:const Arguments in N) -> ptr const Expression in N ∀[const owner N] {
+    case args.clause of { null -> {}; _ -> { return null in N } }
+    case args.trailing of { null -> {}; _ -> { return null in N } }
+    case args.first of {
+        null -> { return null in N };
+        ref item:const Argument in N -> {
+            case item.marker of { null -> {}; _ -> { return null in N } }
+            case item.ellipsis of { null -> {}; _ -> { return null in N } }
+            case item.next of { null -> {}; _ -> { return null in N } }
+            return item.value
+        }
+    }
+}
+
+# Even one argument with a final comma requires a call. Only the
+# parentheses immediately after the candidate name can force that reading.
+export func call_comma(chain:Chain in N) -> void ∀[const owner N] {
+    case chain.stop of {
+        null -> {};
+        ref marker:Step in N -> {
+            case marker.next of { null -> { chain.stop = null }; _ -> {} }
+        }
+    }
+}
+
+func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, source:const SourceBytes in I)
+    -> void ∀[owner N, const owner I] {
+    if (next.kind == (Call:ExpressionKind)) {
+        case next.suffix of {
+            null -> { assert false };
+            ref args:const Arguments in N -> {
+                case group_input(args) of {
+                    null -> { return };
+                    ref inner:const Expression in N -> { next.operand = grouped(next.first, next.past, inner) }
+                }
+            }
+        }
+        next.kind <- Binary:ExpressionKind
+        next.first <- word.first
+        next.past <- word.past
+        next.suffix = null
+        next.stride = make PossibleStep in N { range <- marker.first; first <- word.first; past <- word.past }
+    } else {
+        if (next.kind != (Binary:ExpressionKind)) { return }
+        if (named(source, next.first, next.past, "-")) { next.kind <- Negative:ExpressionKind }
+        else {
+            if (named(source, next.first, next.past, "+")) { next.kind <- Positive:ExpressionKind }
+            else {
+                if (!named(source, next.first, next.past, "!")) { return }
+                next.kind <- Bang:ExpressionKind
+            }
+        }
+        const ref stride = make PossibleStep in N { range <- marker.first; first <- word.first; past <- word.past }
+        marker.next = make Step in N {
+            kind <- Binary:ExpressionKind; first <- word.first; past <- word.past; next = next
+            operand = null; suffix = null; negation = null; row <- 0; left = null; below = null; stride = stride
+        }
+    }
+    marker.operand = leaf(OmittedBound:ExpressionKind, marker.past, marker.past) where [N -> N]
+}
+
+# An explicit later step has already claimed its range. Otherwise by(k)
+# and by - k prefer the step reading. Reuse the operand and its suffixes.
+export func prefer_advance(chain:Chain in N, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
+    case chain.stop of {
+        null -> {};
+        ref marker:Step in N -> {
+            chain.stop = null
+            case marker.operand of {
+                null -> {};
+                ref word:const Expression in N -> {
+                    case marker.next of {
+                        null -> {};
+                        ref next:Step in N -> { advance_from(marker, word, next, source) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 func reduce(chain:Chain in N, first:ByteOffset, past:ByteOffset, ptr negation:const ByteSpan in N,
