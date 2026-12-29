@@ -94,15 +94,20 @@ proc read_answer(root:const String in R, entry:const String in E, doc:Document i
     assert !clean
 }
 
+func check_filename(name:const String in static, expected:const String in static,
+    finding:const ProjectFinding in N) -> void ∀[const owner N] {
+    const ref path = text_bytes(name) where [here -> W]
+    const ref wanted = text_bytes(expected) where [here -> W]
+    assert same(path, wanted) && !same(path, finding.client.path)
+}
+
 # This is where the compiler submits the report. The excerpt and
 # diagnostic position still belong to the reached user revision.
-func check_origin(site:const SourceLocation in S, finding:const ProjectFinding in N)
-    -> void ∀[const owner S, const owner N] {
+func check_origin(site:const SourceLocation in static, finding:const ProjectFinding in N)
+    -> void ∀[const owner N] {
     assert site.pkg_uuid.high == 0 && site.pkg_uuid.low == 0
-    assert site.line == 110 && site.byte_column == 18
-    const ref path = text_bytes(site.filename) where [here -> W]
-    const ref expected = text_bytes("workloads/delivery/Answer.cod") where [here -> W]
-    assert same(path, expected) && !same(path, finding.client.path)
+    assert site.line == 115 && site.byte_column == 18
+    check_filename(site.filename, "workloads/delivery/Answer.cod", finding)
 }
 
 proc send_finding(finding:const ProjectFinding in N) -> void throws IOException ∀[const owner N] {

@@ -355,6 +355,8 @@ def LentSlot.writable : LentSlot → Bool
   | .word _ w | .boolean w | .enumeration _ w => w
 
 inductive Formal where
+  /-- A concrete readonly owner. There is no formal owner to infer or grant. -/
+  | staticInput (layout : Layout)
   | pointer (target : Target) (owner : String) (fixed writable : Bool)
   | constrained (query : ConstrainedView)
   | lexical (shape : LexicalRecord) (writable : Bool)

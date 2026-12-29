@@ -1366,6 +1366,11 @@ private def prepareCall (view : View X) (env : Env)
         let target ← lend e slot
         owners ← bindOwner owners binder target.owner e
         pure (.slot slot target)
+      | .staticInput layout => do
+        let l ← borrow e layout
+        equations ← matchLoan (exprSite e) flexible equations layout l.layout
+        unless l.owner.shares .image do throw ((exprSite e).error "expected a loan in static")
+        pure (.loan { l with writable := false })
       | .borrow layout binder writable => do
         let l ← match ← slotArgument? env e layout binder sig.single writable with
           | some slot => pure slot
@@ -3156,6 +3161,7 @@ private def body (view : View X) (sig : Signature) (fn : Function) : Build (List
           -- Rebinding the local slot cannot change the incoming carrier.
           let slot ← fresh fun j => .pointer j (some initial)
           pure (.pointer { initial with operand := .temporary slot } false)
+      | .staticInput layout => pure (.loan ⟨layout, .image, false, .parameter i⟩)
       | .borrow layout owner writable => pure (.loan ⟨layout, .parameter owner, writable, .parameter i⟩)
     env := (p.text, arg) :: env
   if fn.constructorHeader.isSome then

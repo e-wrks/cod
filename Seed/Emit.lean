@@ -655,7 +655,7 @@ private def header (spec : Specialization) (sig : Signature) : String :=
       s!"{borrowedView query.writable}p{i}, Departure (*operation{i})({borrowedView query.contract.writable}, Ref, uint64_t)"
     | .lexical shape writable =>
       (if writable then "" else "const ") ++ s!"view{shape.link.index} *p{i}"
-    | .pointer .. | .borrow .. => s!"Ref p{i}"
+    | .pointer .. | .borrow .. | .staticInput _ => s!"Ref p{i}"
     | .predicate input => s!"Departure (*p{i})({cType input}, bool *)"
   let n := sig.link.index
   let params := if carriesBindings sig then "Bindings *active" :: params else params
