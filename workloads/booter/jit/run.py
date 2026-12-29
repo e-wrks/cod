@@ -19,7 +19,7 @@ def build(home, config, seed, unit):
 
     clang = Path(query("--bindir")) / "clang"
     includes = shlex.split(query("--cflags"))
-    libs = shlex.split(query("--ldflags", "--libs", "core", "analysis", "executionengine",
+    libs = shlex.split(query("--ldflags", "--libs", "core", "analysis", "bitwriter", "executionengine",
                              "mcjit", "native", "target", "--system-libs"))
     if not unit:
         unit = home / "unit.c"
@@ -35,14 +35,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("seed", type=Path)
     parser.add_argument("project", type=Path, nargs="?")
-    parser.add_argument("--emit", action="store_true", help="emit C for the fixed trusted lookup trial")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--bitcode", action="store_true", help="emit the LLVM target after the search")
+    output.add_argument("--emit", action="store_true", help="emit C for the fixed trusted lookup trial")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--unit", type=Path, help="already compared C for --check")
     parser.add_argument("--if-available", action="store_true")
     args = parser.parse_args()
-    if (bool(args.project) == args.check or (args.check and args.emit)
+    if (bool(args.project) == args.check or (args.check and (args.emit or args.bitcode))
             or (not args.check and (args.unit or args.if_available))):
-        parser.error("supply a project [--emit] or use --check")
+        parser.error("supply a project [--emit | --bitcode] or use --check")
     config = os.environ.get("LLVM_CONFIG", which("llvm-config"))
     if config is None and args.if_available and args.unit:
         print("jit translated only, set LLVM_CONFIG to run the native lookup")
@@ -54,6 +56,8 @@ def main():
         host = build(home, config, args.seed, args.unit)
         if args.project:
             command = [host, "--emit"] if args.emit else [host]
+            if args.bitcode:
+                command.append("--bitcode")
             return run(command, cwd=args.project).returncode
 
         # Only the test harness has access to the independent oracle.
@@ -67,6 +71,8 @@ def main():
         copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
         check(home, host)
         downstream(home, host, args.seed.resolve())
+        from target import compare
+        compare(home, host, Path(check_output([config, "--bindir"], text=True).strip()))
         print("verified in-process native binding, refusals and repair")
     return 0
 

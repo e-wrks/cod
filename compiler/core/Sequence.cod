@@ -1,0 +1,67 @@
+"""Operations for source lowering. Each block records its values in
+evaluation order. A call keeps the separate selected formal on each input.
+"""
+default {}
+using "cod/operators" { (+), (==) }
+using "./Prepared.cod" { Operand, InputIndex, Value, Formal, Shape, Method, PairField, Instruction, Opcode }
+
+export data Sequence { ptr first:Instruction, ptr last:Instruction }
+export data Arguments { ptr first:Operand, ptr last:Operand, count:InputIndex }
+
+export func argument(args:Arguments in G, value:const Value in G, target:const Formal in G)
+    -> bool ∀[owner G] {
+    if (target.value.shape != value.shape) return false
+    const ref input = make Operand in G {
+        position <- args.count; source = value; formal = target; next = null
+    }
+    case args.last of {
+        null -> { args.first = input }
+        ref end:Operand in G -> { end.next = input }
+    }
+    args.last = input
+    args.count <- args.count + 1:InputIndex
+    return true
+}
+
+func append(code:Sequence in G, operation:Opcode, shape:Shape, ptr inputs:const Operand in G,
+    ptr field:const PairField in G, ptr target:const Method in G)
+    -> ref const Value in G ∀[owner G] {
+    const ref output = make Value in G { shape <- shape }
+    const ref op = make Instruction in G {
+        opcode <- operation; output = output; inputs = inputs; field = field; target = target; next = null
+    }
+    case code.last of {
+        null -> { code.first = op }
+        ref end:Instruction in G -> { end.next = op }
+    }
+    code.last = op
+    return output
+}
+
+export func invoke(code:Sequence in G, method:const Method in G, args:const Arguments in G)
+    -> ref const Value in G ∀[owner G] {
+    return append(code, Call:Opcode, method.result, args.first, null in G, method)
+}
+
+export func project(code:Sequence in G, base:const Value in G, field:const PairField in G)
+    -> ref const Value in G ∀[owner G] {
+    const ref input = make Operand in G { position <- 0:InputIndex; source = base; formal = null; next = null }
+    return append(code, Project:Opcode, field.result, input, field, null in G)
+}
+
+export func one(code:Sequence in G) -> ref const Value in G ∀[owner G] {
+    return append(code, One:Opcode, Unsigned:Shape, null in G, null in G, null in G)
+}
+
+export func binary(code:Sequence in G, operation:Opcode, left:const Value in G, right:const Value in G,
+    result:Shape) -> ref const Value in G ∀[owner G] {
+    const ref b = make Operand in G { position <- 1:InputIndex; source = right; formal = null; next = null }
+    const ref a = make Operand in G { position <- 0:InputIndex; source = left; formal = null; next = b }
+    return append(code, operation, result, a, null in G, null in G)
+}
+
+export func rebrand(code:Sequence in G, value:const Value in G, result:Shape)
+    -> ref const Value in G ∀[owner G] {
+    const ref input = make Operand in G { position <- 0:InputIndex; source = value; formal = null; next = null }
+    return append(code, Rebrand:Opcode, result, input, null in G, null in G)
+}

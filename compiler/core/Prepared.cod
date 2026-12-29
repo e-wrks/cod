@@ -2,6 +2,7 @@
 operands refer to values by identity. Numbering belongs to the emitter.
 """
 default {}
+using "cod/operators" (==)
 
 export type InputIndex =: UInt64
 export type FieldIndex =: UInt64
@@ -9,7 +10,8 @@ export type FieldIndex =: UInt64
 # Each readonly loan formal introduces its own owner for this invocation.
 # The caller retains the backing through the synchronous call.
 export enum Shape:UInt8 {
-    SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan
+    SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
+    LineLoan, Coordinates, Unsigned
 }
 
 export data Value { shape:Shape }
@@ -17,8 +19,11 @@ export data Formal {
     position:InputIndex, const ref value:const Value, ptr next:const Formal,
 }
 
-# The field objects belong to the selected ByteSpan layout.
-export data SpanField { position:FieldIndex }
+# Each program has one projectable pair. Layout identity matters even
+# when the machine uses two 64-bit integers in both cases.
+export data PairField { position:FieldIndex, result:Shape }
+export data PairLayout { kind:Shape, const ref first:const PairField, const ref second:const PairField }
+
 # For a call, position counts written operands. The formal link
 # identifies the destination, whose own position counts declarations.
 # Other instructions use positional inputs without formal links.
@@ -29,15 +34,15 @@ export data Operand {
 
 export enum Opcode:UInt8 {
     Project, Call, Count, Distance, Equal, Below, Sum, Element,
-    Zero, One, Yes, No, Local, Load, Store, Assemble
+    Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand
 }
 
 export data Instruction {
     opcode:Opcode, ptr output:const Value, ptr inputs:const Operand,
-    ptr field:const SpanField, ptr target:const Method, ptr next:const Instruction,
+    ptr field:const PairField, ptr target:const Method, ptr next:const Instruction,
 }
 
-export enum Transfer:UInt8 { Return, Jump, Branch }
+export enum Transfer:UInt8 { Return, Jump, Branch, AssertionFailure }
 export data Exit {
     transfer:Transfer, ptr value:const Value, ptr destination:const Block, ptr other:const Block,
 }
@@ -55,5 +60,37 @@ export data Family {
 }
 export data Program {
     const ref families:const Family, const ref entry:const Method,
-    const ref first:const SpanField, const ref past:const SpanField,
+    const ref layout:const PairLayout,
+}
+
+export func check_projection(layout:const PairLayout in G, op:const Instruction in G)
+    -> void ∀[const owner G] {
+    case op.inputs of {
+        null -> { assert false }
+        ref base:const Operand in G -> {
+            assert base.position == 0:InputIndex
+            assert base.source.shape == layout.kind
+            case base.next of { null -> {}; _ -> { assert false } }
+        }
+    }
+    case op.field of {
+        null -> { assert false }
+        ref field:const PairField in G -> {
+            if (field is layout.first) {
+                assert field.position == 0:FieldIndex
+            } else {
+                assert field is layout.second
+                assert field.position == 1:FieldIndex
+            }
+            case layout.kind of {
+                SpanBits -> { assert field.result == (Offset:Shape) }
+                Coordinates -> { assert field.result == (Unsigned:Shape) }
+                _ -> { assert false }
+            }
+            case op.output of {
+                null -> { assert false }
+                ref output:const Value in G -> { assert output.shape == field.result }
+            }
+        }
+    }
 }

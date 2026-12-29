@@ -258,10 +258,16 @@ export func select(doc:const Document in N) -> ptr Trial in N ∀[owner N] {
     return null in N
 }
 
-export proc report(doc:Document in N, trial:Trial in N) -> Int32 throws IOException ∀[owner N] {
-    if (!trial.result.accepted) return 2
+export func plan(trial:Trial in N) -> ref const Plan in N ∀[owner N] {
+    assert trial.result.accepted
     const ref links = make Plan in N { call = trial.call; target = trial.target; first = null; last = null }
     route(trial, links)
+    return links
+}
+
+export proc report(doc:Document in N, trial:Trial in N) -> Int32 throws IOException ∀[owner N] {
+    if (!trial.result.accepted) return 2
+    const ref links = plan(trial)
     # The private launchers pass only the optional --emit switch.
     if (argv.size == 2) return emit(doc, links)
     show(trial, links)

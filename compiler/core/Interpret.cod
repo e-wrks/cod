@@ -8,7 +8,7 @@ using "bytes" { Bytes, ByteOffset }
 using "cod/operators" { (==), (+), (-), (<), (<=) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "./Prepared.cod" { Program, Method, Family, Block, Instruction, Formal, Value,
-    Shape, SpanField, Opcode, Operand, InputIndex, Transfer, Exit }
+    Shape, PairField, PairLayout, check_projection, Opcode, Operand, InputIndex, Transfer, Exit }
 using "./Places.cod" { Places, add_value, value_number, input_number, argument_number }
 using "./Requests.cod" { Invocation, Actual, Positions }
 using "./Values.cod" { ValueNumber, ValueNumbers }
@@ -34,7 +34,7 @@ proc number_inputs(p:Places in G, method:const Method in G) -> void ∀[owner G]
     }
 }
 
-proc number_body(p:Places in G, method:const Method in G) -> void ∀[owner G] {
+proc number_body(p:Places in G, layout:const PairLayout in G, method:const Method in G) -> void ∀[owner G] {
     ptr cursor:const Block in G = method.entry
     ptr item:const Instruction in G = null
     while (true) {
@@ -49,6 +49,7 @@ proc number_body(p:Places in G, method:const Method in G) -> void ∀[owner G] {
                 }
             }
             ref op:const Instruction in G -> {
+                if (op.opcode == (Project:Opcode)) { check_projection(layout, op) }
                 case op.output of {
                     null -> {}
                     ref result:const Value in G -> { add_value(p, result) }
@@ -66,7 +67,7 @@ export proc number(p:Places in G, root:const Program in G) -> void ∀[owner G] 
             null -> { return }
             ref family:const Family in G -> {
                 number_inputs(p, family.method)
-                number_body(p, family.method)
+                number_body(p, root.layout, family.method)
                 cursor = family.next
             }
         }
@@ -103,7 +104,7 @@ func bit(test:bool) -> UInt64 {
     return 0
 }
 
-func endpoint(actual:const Actual in N, field:const SpanField in G) -> UInt64 ∀[const owner N, const owner G] {
+func endpoint(actual:const Actual in N, field:const PairField in G) -> UInt64 ∀[const owner N, const owner G] {
     assert actual.labelled
     if (field.position:UInt64 == 0) return actual.first:UInt64
     assert field.position:UInt64 == 1
@@ -137,7 +138,7 @@ func compute(p:const Places in G, op:const Instruction in G, slots:Registers in 
         Project -> {
             case op.field of {
                 null -> { assert false }
-                ref field:const SpanField in G -> {
+                ref field:const PairField in G -> {
                     if (a == 7) return endpoint(args.a, field)
                     if (a == 10) return endpoint(args.b, field)
                     assert a == 13

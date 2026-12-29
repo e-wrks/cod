@@ -1,12 +1,13 @@
 """Construct the spelling methods and the optional three-input binder."""
 default {}
 
-using "compiler/core" { Program, Family, Method, Formal, Value, SpanField,
+using "compiler/core" { Program, Family, Method, Formal, Value, PairField, PairLayout,
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 
 export func build(labels:bool) -> ref const Program in G ∀[owner G] {
-    const ref first = make SpanField in G { position <- 0:FieldIndex }
-    const ref past = make SpanField in G { position <- 1:FieldIndex }
+    const ref first = make PairField in G { position <- 0:FieldIndex; result <- Offset:Shape }
+    const ref past = make PairField in G { position <- 1:FieldIndex; result <- Offset:Shape }
+    const ref span = make PairLayout in G { kind <- SpanBits:Shape; first = first; second = past }
 
     # word(text, site, name)
     const ref text = make Value in G { shape <- SourceLoan:Shape }
@@ -227,7 +228,7 @@ export func build(labels:bool) -> ref const Program in G ∀[owner G] {
     const ref comparison = make Family in G { method = named; next = null }
     recognizer.next = comparison
     if (!labels) {
-        return make Program in G { families = recognizer; entry = word; first = first; past = past }
+        return make Program in G { families = recognizer; entry = word; layout = span }
     }
 
     # Select one of the three names on the chosen signature.
@@ -742,5 +743,5 @@ export func build(labels:bool) -> ref const Program in G ∀[owner G] {
     const ref bind = make Method in G { inputs = in_source; result <- Plan:Shape; entry = bind_entry }
     const ref binding = make Family in G { method = bind; next = null }
     resolve.next = binding
-    return make Program in G { families = recognizer; entry = bind; first = first; past = past }
+    return make Program in G { families = recognizer; entry = bind; layout = span }
 }

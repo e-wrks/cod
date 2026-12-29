@@ -7,7 +7,7 @@ using "std:exceptions" IOException
 using "bytes" { Bytes, ByteOffset }
 using "./Requests.cod" { Actual, Invocation, Positions, ArgumentCount }
 using "cod/operators" { (==), (+) }
-using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField, Shape,
+using "./Prepared.cod" { Program, Family, Method, Formal, Value, PairField, Shape, check_projection,
     InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, FunctionNumber, BlockNumber,
     add_function, add_block, add_value, function_number, block_number, value_number, input_number, argument_number }
@@ -22,6 +22,9 @@ proc "C" ir_bytes(handle m:NativeModule in S) -> void throws IOException ∀[con
 proc "C" ir_word(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_flag(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_product_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_pair_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_pair(handle m:NativeModule in S, dst:UInt64, first:UInt64, second:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_assertion_failed(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_product(handle m:NativeModule in S, id:UInt64, success:UInt64, a:UInt64, b:UInt64, c:UInt64)
     -> void throws IOException ∀[const owner S];
 proc "C" ir_function(handle m:NativeModule in S, id:UInt64, width:UInt64) -> void throws IOException ∀[const owner S];
@@ -40,6 +43,9 @@ proc "C" ir_subtract(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64)
 proc "C" ir_add(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_equal(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_less(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_at_most(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_word_at(handle m:NativeModule in S, dst:UInt64, base:UInt64, index:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_same_word(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_byte_at(handle m:NativeModule in S, dst:UInt64, base:UInt64, index:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_constant(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_bit(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
@@ -76,8 +82,8 @@ proc projection(p:const Places in G, program:const Program in G, op:const Instru
     -> void throws IOException ∀[const owner G] {
     case op.field of {
         null -> { assert false }
-        ref field:const SpanField in G -> {
-            assert (field is program.first) || (field is program.past)
+        ref field:const PairField in G -> {
+            check_projection(program.layout, op)
             val base <- input_number(p, op, 0:InputIndex)
             ir_extract(@module, result:UInt64, base:UInt64, field.position:UInt64)
         }
@@ -94,14 +100,20 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
             ir_store(@module, slot:UInt64, value:UInt64)
         }
         ref output:const Value in G -> {
-            if (op.opcode == (Element:Opcode)) {
+            if (op.opcode == (Element:Opcode) || op.opcode == (OffsetAt:Opcode)) {
                 val bytes <- input_number(p, op, 0:InputIndex)
                 val index <- input_number(p, op, 1:InputIndex)
                 const ref numbers = p.numbers
                 val address <- numbers()
                 ir_extract(@module, address:UInt64, bytes:UInt64, 0)
                 val loaded <- add_value(p, output)
-                ir_byte_at(@module, loaded:UInt64, address:UInt64, index:UInt64)
+                if (op.opcode == (OffsetAt:Opcode)) {
+                    assert output.shape == (Offset:Shape)
+                    ir_word_at(@module, loaded:UInt64, address:UInt64, index:UInt64)
+                } else {
+                    assert output.shape == (Byte:Shape)
+                    ir_byte_at(@module, loaded:UInt64, address:UInt64, index:UInt64)
+                }
                 return
             }
             val id <- add_value(p, output)
@@ -115,6 +127,7 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     ir_product(@module, id:UInt64, flag:UInt64, first:UInt64, second:UInt64, third:UInt64)
                 }
                 Project -> { projection(p, program, op, id) }
+                Rebrand -> { ir_same_word(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64) }
                 Call -> {
                     case op.target of {
                         null -> { assert false }
@@ -146,6 +159,11 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                         Sum -> { ir_add(@module, id:UInt64, a:UInt64, b:UInt64) }
                         Equal -> { ir_equal(@module, id:UInt64, a:UInt64, b:UInt64) }
                         Below -> { ir_less(@module, id:UInt64, a:UInt64, b:UInt64) }
+                        AtMost -> { ir_at_most(@module, id:UInt64, a:UInt64, b:UInt64) }
+                        Pair -> {
+                            assert output.shape == (Coordinates:Shape)
+                            ir_pair(@module, id:UInt64, a:UInt64, b:UInt64)
+                        }
                         _ -> { assert false }
                     }
                 }
@@ -165,6 +183,8 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     Truth -> { ir_function(@module, fn:UInt64, 1) }
                     InputSlot -> { ir_function(@module, fn:UInt64, 64) }
                     Plan -> { ir_product_function(@module, fn:UInt64) }
+                    Coordinates -> { ir_pair_function(@module, fn:UInt64) }
+                    Length -> { ir_function(@module, fn:UInt64, 64) }
                     _ -> { assert false }
                 }
                 return
@@ -174,6 +194,8 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                 case f.value.shape of {
                     SourceLoan -> { ir_bytes(@module) }
                     TextLoan -> { ir_bytes(@module) }
+                    LineLoan -> { ir_bytes(@module) }
+                    Unsigned -> { ir_word(@module) }
                     SpanBits -> { ir_span(@module) }
                     Offset -> { ir_word(@module) }
                     Arity -> { ir_word(@module) }
@@ -265,6 +287,10 @@ proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
     -> void throws IOException ∀[const owner G] {
     case exit.value of {
         null -> {
+            if (exit.transfer == (AssertionFailure:Transfer)) {
+                ir_assertion_failed(@module)
+                return
+            }
             assert exit.transfer == (Jump:Transfer)
             ir_jump(@module, destination(p, exit.destination):UInt64)
         }
