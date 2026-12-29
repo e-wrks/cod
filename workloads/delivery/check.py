@@ -68,6 +68,14 @@ def build(unit, provider, binary):
 
 def run(directory):
     seed = sys.argv[1] if len(sys.argv) > 1 else ".lake/build/bin/cod-lean"
+    retry = Path(sys.argv[3]) if len(sys.argv) > 3 else directory / "retry.c"
+    with retry.open("wb") as out:
+        subprocess.run([seed, ".", "workloads/delivery/retry/__main__.cod"], stdout=out, check=True)
+    receiver = directory / "receiver"
+    build(retry, "workloads/delivery/retry/First.c", receiver)
+    result = subprocess.run([receiver], capture_output=True, check=True)
+    assert result.stdout == b"2\n1\n74\n74\n" and result.stderr == b"ok", result
+
     unit = Path(sys.argv[2]) if len(sys.argv) > 2 else directory / "answer.c"
     with unit.open("wb") as out:
         subprocess.run([seed, ".", "workloads/delivery/__main__.cod"], stdout=out, check=True)

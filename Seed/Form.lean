@@ -169,7 +169,8 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
     | "UInt8" => return .predicate .byte
     | _ => throw (t.error "seed supports Rune or UInt8 predicates")
   | .named t => return .bits (← bitsInput types t)
-  | .observer inputs result =>
+  | .observer inputs result raises =>
+    if let some ty := raises then requireIOException ty (types.lookup ty.text)
     unique (inputs.map (Sum.elim Prod.fst (·.name)))
     let output ← match result with
       | .void => pure HereResult.void
@@ -182,7 +183,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
       match input with
       | .inl (_, ty) => return .bits (← bitsInput types ty)
       | .inr p =>
-        return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable), output⟩
+        return .loan (← resolveType (fun key => types.lookup key) p.ty p.arguments) (← owner p.owner) p.writable), output, raises.isSome⟩
   | .bytes o => return .borrow .bytes (← owner o) false
   | .borrow t o w args explicitRef =>
     -- A written binder of the same spelling stays abstract.

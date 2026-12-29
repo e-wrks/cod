@@ -91,6 +91,7 @@ private inductive Association where
 -- It cannot cover a checked failure left by the deferred pass.
 private inductive IOPropagation where
   | unavailable | caller | deferred
+  | supplier (used : Bool)
   | catching (label : Nat) (used : Bool)
 
 private structure Context where
@@ -593,19 +594,34 @@ private def actionMismatch (view : View X) (site : Token) (expected : Option Val
   let result := (spelling shape.result).getD "a bits product"
   site.error s!"expected {formal}, received action [{inputs}-> {result}] with {shape.cap.name}"
 
+private def ioExit (callee : Token) (checked : Bool) : Build IOExit := do
+  if !checked then return .propagate
+  match (← get).propagation with
+  | .catching label _ =>
+    modify fun s => { s with propagation := .catching label true }
+    return .caught label
+  | .supplier _ =>
+    modify fun s => { s with propagation := .supplier true }
+    return .supplier
+  | .caller => return .propagate
+  | .unavailable => throw (callee.error "IOException requires a handler or a throws clause")
+  | .deferred => throw (callee.error "seed needs IOException handled within deferred work")
+
 private def invokePrepared (callee : Token) (sig : Signature) (prepared : List Argument)
-    (destination : Option Backing) (handler : IOExit) : Build Nat := do
+    (destination : Option Backing) : Build Nat := do
   let mut actuals := []
+  let mut checked := sig.throwsIO
   for arg in prepared, i in [:prepared.length] do
     match arg with
     | .forward cb => actuals := (i, HereSource.forwarded cb.formal) :: actuals
-    | .observer _ index .. => actuals := (i, .body index) :: actuals
+    | .observer _ index .. =>
+      let some body := (← get).observers[index]? | throw (callee.error "missing supplied body")
+      checked := checked || body.supplierIO
+      actuals := (i, .body index) :: actuals
     | _ => pure ()
   let callbacks := if actuals.isEmpty then none else some (sig.link, actuals)
   modify fun s => { s with demands := .call callee sig.family s.supplied callbacks :: s.demands }
-  -- The call can be inside an arm, outside the try's top-level steps.
-  if let .caught label := handler then
-    modify fun s => { s with propagation := .catching label true }
+  let handler ← ioExit callee checked
   fresh fun i => .invoke i sig prepared destination handler
 
 -- Select on the actual receiver once. Neither an index nor a product
@@ -617,7 +633,7 @@ private def readAccessor (view : View X) (row : Option X) (name : Token)
   let some sig := members.methods.lookup ("@" ++ name.text) | throw (name.error "unknown field")
   let [.borrow ty _ false] := sig.params | throw (name.error "expected a readonly receiver")
   let some (.bits kind) := sig.single | throw (name.error "expected a bits accessor result")
-  let id ← invokePrepared name { sig with family := [sig.link] } [← prepare ty] none .propagate
+  let id ← invokePrepared name { sig with family := [sig.link] } [← prepare ty] none
   return ⟨kind, .temporary id⟩
 
 private def readField (view : View X) (base : Loan) (name : Token)
@@ -1128,7 +1144,7 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
       let result ← match contract.result with
         | .borrow layout role writable => do pure (.borrow (← subst layout) role writable)
         | other => pure other
-      return .observer ⟨inputs, result⟩
+      return .observer { contract with inputs, result }
     | _ => return param
   let single ← sig.single.mapM fun
     | .borrow layout role writable => do pure (Single.borrow (← subst layout) role writable)
@@ -1139,6 +1155,8 @@ private def instantiate (view : View X) (site : Token) (sig : Signature) (eqs : 
 private def forwardHere (name : Token) (source : Callback) (actual : HereContract)
     (formal : Formal) (owners : List (String × Owner)) : Build Argument := do
   let .observer expected := formal | throw (name.error "expected a here parameter")
+  if actual.throwsIO && !expected.throwsIO then
+    throw (name.error "forwarded here input can throw IOException")
   match expected.result, actual.result with
   | .void, .void | .boolean, .boolean => pure ()
   | .borrow ty binder writable, .borrow arg role access =>
@@ -1375,15 +1393,8 @@ private def prepareCall (view : View X) (env : Env)
   let sig := call.sig
   if (← get).caller == .function && sig.kind == .procedure then
     throw (callee.error "a function cannot invoke a procedure")
-  let ctx ← get
   if let some (.qualified (_, cap)) := sig.rule then
     for sym in cap.ceiling do requireSymbol callee sym
-  let handler ← if !sig.throwsIO then pure IOExit.propagate
-    else match ctx.propagation with
-      | .catching label _ => pure (.caught label)
-      | .unavailable => throw (callee.error "IOException requires a handler or a throws clause")
-      | .deferred => throw (callee.error "seed needs IOException handled within deferred work")
-      | .caller => pure (if ctx.inObserver then .supplier else .propagate)
   let (args, requested) ← bindTrailingSite callee sig call.args
   let mut owners : List (String × Owner) := []
   let flexible := sig.parameters.map Prod.snd
@@ -1525,7 +1536,7 @@ private def prepareCall (view : View X) (env : Env)
   let sig ← instantiate view callee sig equations
   let prepared ← (saved.zip sig.params).mapM fun (build, formal) => build formal owners
   -- The receipt and the emitted invocation share the same instantiation.
-  return (sig, ← invokePrepared callee sig prepared destination handler, owners)
+  return (sig, ← invokePrepared callee sig prepared destination, owners)
 
 /-- Only inspect the selected input type. Ordinary invocation prepares the
     receiver and argument in order, including any nested call, exactly once. -/
@@ -1863,7 +1874,7 @@ private def applyOperator (view : View X) (op : Token) (family : Operator)
       | throw (op.error "no matching operator method for these brands")
     let some (.bits result) := sig.single | throw (op.error "expected a bits result")
     let sig := { sig with family := methods.map (·.2.link) }
-    let id ← invokePrepared op sig [.bits a, .bits b] none .propagate
+    let id ← invokePrepared op sig [.bits a, .bits b] none
     return ⟨result, .temporary id⟩
   let supported : Bool := match a.kind with
     | .word => true
@@ -1916,7 +1927,8 @@ private def observeBool (read : Expr → ValueType → Build Value) (borrow : Ex
     (callee : Token) (cb : Callback) (contract : HereContract) (args : List Actual) : Build Value := do
   unless contract.result matches .boolean do throw (callee.error "expected a Boolean callback")
   let actuals ← hereArguments read borrow callee cb contract.inputs args
-  let id ← fresh fun i => .observe cb actuals (.boolean i)
+  let handler ← ioExit callee contract.throwsIO
+  let id ← fresh fun i => .observe cb actuals (.boolean i) handler
   return ⟨.boolean, .temporary id⟩
 
 private def observeLoan (read : Expr → ValueType → Build Value) (borrow : Expr → Layout → Build Loan)
@@ -1924,7 +1936,8 @@ private def observeLoan (read : Expr → ValueType → Build Value) (borrow : Ex
   let .borrow layout role writable := contract.result
     | throw (callee.error "expected a reference callback")
   let actuals ← hereArguments read borrow callee cb contract.inputs args
-  let id ← fresh fun i => .observe cb actuals (.borrow i)
+  let handler ← ioExit callee contract.throwsIO
+  let id ← fresh fun i => .observe cb actuals (.borrow i) handler
   return ⟨layout, .parameter role, writable, .temporary id⟩
 
 -- Only if-groups inherit the callable's registration site in this slice.
@@ -2541,7 +2554,7 @@ private partial def runConstructor (view : View X) (env : Env) (ty : Token) (des
       | throw (ty.error "expected a value parameter")
     return Argument.bits (← transferValue view env arg kind)
   let ordered := inFormalOrder slots prepared
-  discard (invokePrepared ty ctor.signature (ordered ++ [.loan dest]) none .propagate)
+  discard (invokePrepared ty ctor.signature (ordered ++ [.loan dest]) none)
 
 private partial def makeByCtor (view : View X) (env : Env) (ty : Token)
     (args : List (Expr × Option Token)) (placement : Option Token) : Build Loan := do
@@ -2659,7 +2672,7 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
       match contract.result, use with
       | .void, _ =>
         let actuals ← hereArguments transfer (reference view env) callee cb contract.inputs args
-        emit (.observe cb actuals .void)
+        emit (.observe cb actuals .void (← ioExit callee contract.throwsIO))
       | .boolean, .discard => discard (observeBool transfer (reference view env) callee cb contract args)
       | .borrow .., .discard => discard (observeLoan transfer (reference view env) callee cb contract args)
       | _, _ => throw (callee.error "expected a void callback")
@@ -3196,12 +3209,16 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     | .localVoid => Destination.outwardVoid
     | .localValue kind => .outwardValue kind
     | other => other
-  let propagation := match ctx.propagation with
-    | .catching .. => .unavailable
-    | .caller => if ctx.scopeId.isNone && !full then .caller else .unavailable
-    | other => other
-  let target := if full || ((destination matches .unavailable) && !(propagation matches .caller)) then ReturnTarget.unavailable
-    else if !ctx.inObserver || (ctx.destination matches .localVoid | .localValue _) then .localFrame
+  -- Only a full callback checks its escaping calls against the
+  -- receiver's contract. A group adds them at its supplying call.
+  let propagation := if full then
+      if contract.throwsIO then IOPropagation.caller else .unavailable
+    else match ctx.propagation with
+      | .catching .. | .caller | .supplier _ => .supplier false
+      | other => other
+  let target := if full || ((destination matches .unavailable) && !(propagation matches .supplier _)) then ReturnTarget.unavailable
+    else if !ctx.inObserver || (ctx.propagation matches .caller) ||
+        (ctx.destination matches .localVoid | .localValue _) then .localFrame
     else .enclosing
   -- A captured slot and a local may meet at a repeated owner parameter.
   -- Keep scope numbers distinct throughout this supplier and its here bodies.
@@ -3226,13 +3243,14 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
   -- route through its immediate supplier. An outer slot remains a loan.
   let index := state.observers.size
   let localReturn := if full then some result else none
+  let supplierIO := state.propagation matches .supplier true
   -- A grouped payload or explicit here placement can be the enclosing
   -- full scope's only reason to provide a controller.
   let inherited := !full && ctx.scopeId.isSome && state.needsBacking
   modify fun s =>
     { s with next := state.next, needsBacking := s.needsBacking || inherited
              usesArguments := s.usesArguments || state.usesArguments
-             observers := state.observers.push ⟨localReturn, inputs, state.demands, state.steps⟩ }
+             observers := state.observers.push ⟨localReturn, supplierIO, inputs, state.demands, state.steps⟩ }
   let slots ← state.captures.toList.mapM fun (key, kind) => do
     let some (.slot _ target) ← localBinding env key | throw (key.error "expected an enclosing slot")
     return (kind, ← if kind matches .lent _ then lendSlot target else pure target)

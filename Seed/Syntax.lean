@@ -221,6 +221,7 @@ inductive ParamType where
   | named (ty : Token)
   | readonlySelf (ty owner : Token)
   | observer (inputs : List ((Token × Token) ⊕ Pattern)) (result : HereResult Token Token)
+      (raises : Option Token)
   | bytes (owner : Token)
   | borrow (ty owner : Token) (writable : Bool) (args : List Token) (explicitRef : Bool)
 
