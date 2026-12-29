@@ -1,6 +1,6 @@
 # Read a damaged routine
 
-[Run the examples](../../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md#recover-in-the-expected-role) · [CoD v0.8.5 source](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals) · [pcl bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
+[Run the examples](../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md#recover-in-the-expected-role) · [CoD v0.8.5 source](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals) · [pcl bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
 
 The [client](__main__.cod) supplies these UTF-8 bytes with LF after each line.
 

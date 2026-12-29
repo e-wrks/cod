@@ -1,6 +1,6 @@
 # Read requests and quotas through bind and choice
 
-[Build and run](../../README.md#run-the-first-caller) · [Rules](../../bundled/pcl/Rules.cod) · [Operations](../../bundled/monad/Operations.cod)
+[Build and run](../README.md#run-the-first-caller) · [Rules](../../bundled/pcl/Rules.cod) · [Operations](../../bundled/monad/Operations.cod)
 
 ## Call a function on the checked token
 

@@ -1,6 +1,6 @@
 # Return a setting through a parser choice
 
-[Build and run](../../README.md#run-the-first-caller) · [Parsing](../../bundled/pcl/Parsing.cod) · [Choice](../../bundled/pcl/Choice.cod)
+[Build and run](../README.md#run-the-first-caller) · [Parsing](../../bundled/pcl/Parsing.cod) · [Choice](../../bundled/pcl/Choice.cod)
 
 [Setting.cod](Setting.cod) reads a switch followed by `=` and an optional
 `all`. The switch returns a Boolean. The limit returns a UInt64.

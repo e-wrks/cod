@@ -1,6 +1,6 @@
 # Parse one expression line
 
-[Build and run](../../README.md#run-the-first-caller) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Build and run](../README.md#run-the-first-caller) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
 
 [Recursive.cod](Recursive.cod) supplies a term, the [operator scanner](../operators/Scan.cod)
 and a binary constructor to [the expression algorithms](../../bundled/pcl/Expressions.cod).

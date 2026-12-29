@@ -1,6 +1,6 @@
 # Choose a diagnostic for two alternatives
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
 
 [Choose.cod](Choose.cod) uses the UTF-8 revision `a界🚀!` under one
 source owner and the diagnostic under a separate [run owner](../runs/README.md).

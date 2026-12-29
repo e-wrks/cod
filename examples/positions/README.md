@@ -1,6 +1,6 @@
 # From a source offset to a diagnostic position
 
-[Run the caller](../../README.md#run-the-first-caller) · [Bootstrap stages](../../design/Bootstrap.md) · [Lean seed decisions](../../design/LeanSeed.md)
+[Run the caller](../README.md#run-the-first-caller) · [Bootstrap stages](../../design/Bootstrap.md) · [Lean seed decisions](../../design/LeanSeed.md)
 
 The [launch client](../launch/Read.cod) also runs against both clean builds.
 The [script](check.sh) passes `__main__.cod`, an empty argument, two copies

@@ -1,6 +1,6 @@
 # Read the checkpoint declarations
 
-[Run the examples](../../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md) · [CoD v0.8.5 doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets) · [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
+[Run the examples](../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md) · [CoD v0.8.5 doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets) · [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
 
 The [client](__main__.cod) supplies the complete [pcl checkpoint definitions](../../bundled/pcl/State.cod).
 The [clean build](../positions/check.sh) compares the supplied bytes with
@@ -26,7 +26,7 @@ empty default group, publication marks and declaration boundaries.
 
 ## Supply the byte offset definition
 
-Run the [POSIX command](../../README.md#run-the-first-caller) from the
+Run the [POSIX command](../README.md#run-the-first-caller) from the
 repository root. The executable needs the installed operator catalog,
 `bundled/bytes/Storage.cod` and `bundled/bytes/__modu__.cod`.
 [Dependencies.cod](Dependencies.cod) reads them in that order through

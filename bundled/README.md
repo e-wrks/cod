@@ -1,7 +1,7 @@
 # Bundled CoD sources
 
 A diagnostic caller selects [`pcl`](pcl/README.md) to locate a byte in a live
-source revision. See [the native examples](../README.md#run-the-first-caller)
+source revision. See [the native examples](../examples/README.md#run-the-first-caller)
 for what the independent Lean seed can build. A file in this directory can
 still need language features, exports or host operations beyond that coverage.
 

@@ -1,6 +1,6 @@
 # Name and operator boundaries
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.7 Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#unicode-names-and-operator-characters)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.7 Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#unicode-names-and-operator-characters)
 
 [Names.cod](Names.cod) asks [rune_end](../../bundled/pcl/RuneInput.cod) for
 a name, an operator and a second name in the same revision. Each scan starts
