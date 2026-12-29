@@ -2902,6 +2902,49 @@ proc measure_sites() -> void {
     check_declarations(tree.root, "brand Plain:UInt32\n")
 }
 
+proc measure_gaps() -> void {
+    own region use:SyntaxTree <- new_tree(32)
+    own region tree:SyntaxTree <- new_tree(64)
+    const ref messages = make StringBuilder()
+    messages.append("MeasureGaps.cod:1:6: error\n  unit ;\n  unexpected \";\"\n  expected label \"unit name\"\n")
+    messages.append("MeasureGaps.cod:2:6: error\n  unit ;\n  unexpected \";\"\n  expected label \"unit name\"\n")
+    messages.append("MeasureGaps.cod:4:1: error\n  unit x;\n  unexpected \"unit\"\n  expected \";\"\n")
+    messages.append("MeasureGaps.cod:6:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    const ref expected = make String(messages)
+    try {
+        observe("writers", "SelectUnit.cod", "bundled", true, "", use.root)
+        observe("writers", "MeasureGaps.cod", "bundled", false, expected, tree.root)
+    } catch (failure:const IOException) { assert false }
+    case tree.root.revision of {
+        null -> { assert false }
+        ref rev:const Revision in tree -> {
+            assert rev.complete && rev.errors == 4
+            ptr cursor:const UnitDeclaration in tree = rev.syntax.measures
+            for (i in 0:UInt64 .. 4:UInt64) {
+                case cursor of {
+                    null -> { assert false }
+                    ref decl:const UnitDeclaration in tree -> {
+                        if (i <= 1) {
+                            assert decl.name.first == decl.name.past && decl.name.past == decl.terminator.first
+                            if (i == 0) { assert decl.terminator.first == 5:ByteOffset }
+                            else { assert decl.terminator.first == 12:ByteOffset }
+                        } else {
+                            assert named(rev.source, decl.name.first, decl.name.past, "x")
+                            if (i == 2) {
+                                assert decl.terminator.first == 21:ByteOffset && decl.terminator.past == 21:ByteOffset
+                            } else {
+                                assert decl.keyword.first == 21:ByteOffset && decl.terminator.past == 28:ByteOffset
+                            }
+                        }
+                        cursor = decl.next
+                    }
+                }
+            }
+            case cursor of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
 proc measure_choices() -> void {
     own region use:SyntaxTree <- new_tree(32)
     own region batch:SyntaxTree <- new_tree(32)
@@ -3444,6 +3487,7 @@ export proc missing_signature_parts() -> void {
     quantity_arguments()
     quantity_bases()
     measure_sites()
+    measure_gaps()
     measure_choices()
     request_boundary()
     return_numbers()

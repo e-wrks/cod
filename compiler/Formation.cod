@@ -6524,7 +6524,7 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
         case measures of {
             null -> { more <- false }
             ref decl:const UnitDeclaration in N -> {
-                if (decl.terminator.first != decl.terminator.past) {
+                if (decl.name.first != decl.name.past && decl.terminator.first != decl.terminator.past) {
                     declare_name(scope, file, package, source, decl.name.first, decl.name.past,
                         Measure:Head, case decl.publication of { null -> false; _ -> true },
                         case decl.default_export of { null -> false; _ -> true }, run, issue):void

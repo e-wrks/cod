@@ -20,14 +20,19 @@ func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, wo
     scan(source, token.past, source.size, next)
     if (!identifier(source, next)) return false
     val alias <- spells(source, next, "as")
-    scan(source, next.past, source.size, next)
     if (spells(source, token, "unit")) {
-        # The selector unit as length ends at the alias. The declaration
-        # unit as; instead names the unit itself as.
-        if (spells(source, next, ";")) return true
+        # Beside a selector, preserve unit as length and a following
+        # export func. In unit as; the declaration names the unit as.
+        const ref after = new_lexeme() where [here -> L]
+        scan(source, next.past, source.size, after)
+        if (spells(source, after, ";")) return true
         if (alias) return false
-        return next.kind == (End:TokenKind) || spells(source, next, "func") || spells(source, next, "proc")
+        if (after.kind == (End:TokenKind)) return true
+        # export unit unit func; publishes unit and declares func.
+        if (!spells(source, after, "func") && !spells(source, after, "proc")) return false
+        return !spells(source, next, "export") && !const_method(source, next) && followed_by_name(source, after)
     }
+    scan(source, next.past, source.size, next)
     if (spells(source, next, "{")) return true
     if (!spells(source, token, "cap")) return false
     if (spells(source, next, ";")) return true
@@ -517,7 +522,18 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     }
     val form <- name_form(source, token)
     if (owned_rule(form)) return false
-    if (form != (Neither:NameForm) || !declaration_start(source, token)) return true
+    if (form != (Neither:NameForm)) return true
+    # At a fresh item, a semicolon can survive a missing name.
+    # A named declaration can survive a missing semicolon.
+    if (spells(source, token, "unit")) {
+        const ref after = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, after)
+        if (!identifier(source, after)) return !spells(source, after, ";")
+        scan(source, after.past, source.size, after)
+        if (spells(source, after, ";") || after.kind == (End:TokenKind)) return false
+        return !following_item(source, after, ItemStart:SelectionBoundary)
+    }
+    if (!declaration_start(source, token)) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, token, "ref")) return !symbol_definition(source, token)
