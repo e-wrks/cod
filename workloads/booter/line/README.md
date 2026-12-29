@@ -190,7 +190,7 @@ The linked program executes the two calls to the distance body
 
 | Work | Measured scope |
 | --- | --- |
-| Hand wiring | 713 lines, 45,481 bytes, 349 explicit allocations and 146 later link assignments in `Wire.cod`. These include 5 methods, 25 blocks, 78 instructions and 106 operands. |
+| Hand wiring | 713 lines, 45,481 bytes, 350 explicit allocations (349 named and the returned program) and 146 later link assignments in `Wire.cod`. These include 5 methods, 25 blocks, 78 instructions and 106 operands. |
 | Reusable changes | [Core](../../../compiler/core/Prepared.cod) and [emission](../../../compiler/core/Emission.cod) keep the selected point field and distinguish a writable offset from a local index. The [LLVM leaf](../../../compiler/core/LLVM.c) loads through the selected field and stores through the live scalar loan. |
 | Local experiment | 17 CoD lines for entry and publication. The [adapter](Entry.c), 45 C lines, packs counted inputs and publishes IR. The [observer](Caller.c), 57 C lines, owns the buffers and failure sinks. |
 
