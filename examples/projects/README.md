@@ -5058,7 +5058,7 @@ lists, type arguments and call clauses. Each caller borrows the current
 receives that borrow and passes it on at each nested application.
 
 ```cod
-return r.squares(() => {{ return site == (FormalArgument:ArgumentSite) && r.at(")") }}) {{
+return r.squares(() => {{ return input_close(r, site) }}) {{
     name_argument(r, site, args)
 }}
 ```
