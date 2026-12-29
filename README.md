@@ -34,4 +34,4 @@ Confidence is low until the checker and backend have real callers.
 - **Delivered** `prod-compiler` — Follow either request to the same [Math.cod revision](workloads/projects/README.md#follow-a-file-request-after-the-read). An edit gives 10 in the new helper and leaves 14 in the earlier one.
 - **Assessed** `lean-seed` — [Billing rates](workloads/booter/README.md) changed from 42 and 22 to 36 and 20 with the discount. The [assessment](design/Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter) leaves the booter decision open.
 - **Delivered** `lean-seed` — A nested [diagnostic callback](design/LeanSeed.md#write-the-command-status-in-a-synchronous-callback) writes 74 on success. A failed right operand leaves 55 visible during cleanup.
-- **Next** `prod-compiler` — Keep both selected reports available when the second [diagnostic write](design/Diagnostics.md#delivery) fails. Return through cleanup before exit.
+- **In progress** `prod-compiler` — Verify both findings after the second [diagnostic write](workloads/delivery/README.md) fails. Check status 74 and a subsequent write by the enclosing caller.

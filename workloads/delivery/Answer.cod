@@ -1,0 +1,98 @@
+"""Observe both selected findings after a scoped diagnostic delivery."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" { (==), (+) }
+using "std:exceptions" IOException
+using "compiler/Files.cod" read_file
+using "compiler/Discovery.cod" { Sources, SourceRole }
+using "compiler/Revision.cod" { Document, new_tree, SyntaxTree, Revision }
+using "compiler/Spelling.cod" text_bytes
+using "pcl" { Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run, render_diagnostic }
+using "string/Builder.cod" StringBuilder
+using "os/file/StandardError.cod" { with_stderr, send }
+
+proc send_report(issue:const Diagnostic in P, revision:const Revision in N)
+    -> void throws IOException ∀[const owner P, const owner N] {
+    const ref messages = make StringBuilder()
+    messages.append("answer.cod:")
+    val rendered <- render_diagnostic(messages, issue, revision.source, revision.lines)
+    assert rendered
+    const ref report = make String(messages)
+    const ref bytes = text_bytes(report) where [here -> W]
+    send(bytes)
+}
+
+proc deliver(reports:const DiagnosticBundle in P, revision:const Revision in N)
+    -> void throws IOException ∀[const owner P, const owner N] {
+    # This standalone workload coordinates the descriptor. No pending
+    # stdio output, competing writer or independent SIGPIPE.
+    with_stderr() {
+        reports.visit() (issue) => { send_report(issue, revision) }
+    }
+}
+
+proc command_status(reports:const DiagnosticBundle in P, revision:const Revision in N)
+    -> Int32 ∀[const owner P, const owner N] {
+    try { deliver(reports, revision) }
+    catch (failure:const IOException) { return 74 }
+    return 1
+}
+
+# The run still owns the structured evidence after the session ends.
+proc check_delivery(reports:const DiagnosticBundle in P, revision:const Revision in N)
+    -> Int32 ∀[const owner P, const owner N] {
+    assert reports.size == 2 && revision.errors == 2 && revision.complete
+    val status <- command_status(reports, revision)
+    val count <- 0:UInt64
+    reports.visit() (error) => {
+        assert error.offset == (if (count == 0) { 43:ByteOffset } else { 63:ByteOffset })
+        assert error.unexpected_past == (if (count == 0) { 44:ByteOffset } else { 64:ByteOffset })
+        count <- count + 1
+    }
+    assert count == 2
+    return status
+}
+
+proc inspect(tree:Document in N, run:ParseSession in P, issue:Diagnostic in P)
+    -> Int32 throws IOException ∀[owner N, owner P] {
+    const ref sources = make Sources { first = null }
+    ptr result:const DiagnosticBundle in P =
+        read_file("answer.cod", "answer.cod", ProjectFile:SourceRole, tree, run, issue, sources)
+    case result of {
+        null -> { assert false };
+        ref reports:const DiagnosticBundle in P -> {
+            case tree.revision of {
+                null -> { assert false };
+                ref revision:const Revision in N -> { return check_delivery(reports, revision) }
+            }
+        }
+    }
+    return 2
+}
+
+export proc answer() -> Int32 {
+    own region tree:SyntaxTree <- new_tree(64)
+    own region run:ParseRun <- fresh_run(32)
+    try { return inspect(tree.root, run.session, run.issue) }
+    catch (failure:const IOException) { assert false }
+    return 2
+}
+
+# A distinct caller already has a session. Its own write after the
+# command returns must use that earlier session even on status 74.
+proc hosted() -> Int32 throws IOException {
+    val status <- 55:Int32
+    with_stderr() {
+        status <- answer()
+        const ref bytes = text_bytes("host\n") where [here -> W]
+        send(bytes)
+    }
+    return status
+}
+
+export proc observe() -> Int32 {
+    try { return hosted() }
+    catch (failure:const IOException) { assert false }
+    return 2
+}
