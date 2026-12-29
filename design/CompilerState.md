@@ -161,11 +161,23 @@ actual reached text. Attaching requests to a provider's publication
 would let an unrelated client inherit the conflict. See the
 [two-client edit](../examples/projects/README.md#keep-the-current-parse-session-private).
 
-This interim choice leaves the child syntax and its
-interpretation unavailable after request return. Moving all worlds into
-the entry region would break isolation. [Formation](../compiler/Formation.cod)
-can separate a question about written syntax from the identity it
-resolves to in one world.
+Each [module read](../compiler/Revision.cod) now opens a fresh
+`ModuleWorld` for [formation](../compiler/Formation.cod). Its operator
+rows live through grouping. The bindings, contracts and pending
+resolution state that refer to one another stay in that world. A
+callback can inspect the written request in the syntax owner and
+incorporate publication facts into this world. It cannot store a link
+between those owners under CoD v0.11.0
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#stored-fields).
+
+Before returning, copy the denial chain into the revision including
+registration positions, both spans, package, path and original name.
+This lets the client print the provider's declaration and link back to
+the exact requesting site even when an intervening selection renamed
+the cap. The world retires on return or failure. The recursive project
+reader still copies the child's diagnostic facts a second time when it
+releases that child's tree. Retaining the child revision in the read
+owner will remove that second copy.
 
 For example, [a forward synonym](../examples/projects/types/Forward.cod)
 can refer to a later declaration. Store its name and base spans and

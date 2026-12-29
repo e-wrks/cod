@@ -3290,9 +3290,12 @@ The two failing clients use different qualifiers at identical offsets.
 Their runs end before the visitor follows `Document.conflicts` from
 the single declaration back to four sites. The repeated request for
 Private adds none. Both clients keep the selection before the qualified
-use. The repaired document has no such errors.
-See CoD v0.10.0 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Modules.md#selecting-cap-members)
-and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.10.0/spec/Calls.md#bottom-returning-here-symbols).
+use. For each site the visitor checks that the denial belongs to the
+requesting text and follows both requests through `Grammar.cod` to
+the same provider. This works after the separate formation regions
+have retired. The repaired document has no such errors.
+See CoD v0.11.0 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-cap-members)
+and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#bottom-returning-here-symbols).
 
 [RenameReject.cod](writers/RenameReject.cod) selects the same member
 as `@stop` through both paths. Qualification still uses `P::@reject`.

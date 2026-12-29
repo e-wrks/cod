@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, DeniedAccess, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
+using "./Formation.cod" { Bindings, DeniedAccess, ModuleWorld, Operators, new_world, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, FileRoute, Resolutions, discover, deliver, report_dependency, record_source }
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
@@ -70,6 +70,44 @@ func complete(run:const ParseSession in P, source:const SourceBytes in I) -> boo
     return success && run.state.offset == source.size
 }
 
+export func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
+    const ref bytes = make SourceBytes(source.size, 0) in S
+    for (i in 0:ByteOffset .. source.size) { bytes[i] <- source[i] }
+    return bytes
+}
+
+# Keep the diagnostic sites and original spellings after the world retires.
+export func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in S ∀[const owner N, owner S] {
+    ptr cursor:const DeniedAccess in N = denied
+    ptr sites:const DeniedAccess in S = null
+    ptr tail:DeniedAccess in S = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false };
+            ref access:const DeniedAccess in N -> {
+                tail = copy_site(tail, access)
+                case sites of { null -> { sites = tail }; _ -> {} }
+                cursor = access.prior
+            }
+        }
+    }
+    return sites
+}
+
+func copy_site(ptr tail:DeniedAccess in S, access:const DeniedAccess in N)
+    -> ref DeniedAccess in S ∀[owner S, const owner N] {
+    const ref copy = make DeniedAccess in S {
+        registration <- access.registration
+        site <- access.site; declaration <- access.declaration; package <- access.package
+        path = copy_bytes(access.path) where [S -> S]
+        head = copy_bytes(access.head) where [S -> S]
+        prior = null
+    }
+    case tail of { null -> {}; ref prev:DeniedAccess in S -> { prev.prior = copy } }
+    return copy
+}
+
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
     lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64, ptr denied:const DeniedAccess in N)
     -> bool ∀[owner N, const owner P] {
@@ -88,12 +126,13 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
     dest:Document in N, source:const SourceBytes in N, lines:const SourceLines in N,
     run:ParseSession in P, issue:Diagnostic in P, sources:Sources in D, path:const String in T, role:SourceRole)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P, owner D, const owner T] {
+    own region world:ModuleWorld <- new_world(32)
     return with_progress() where [DiagnosticBundle -> T, P -> O] {{
         const ref unit = new_unit() where [N -> N]
         # Keep a terminal syntax failure intact through grouping and publication.
         const ref scratch = diagnostic_scratch(issue)
         const ref pending = make Resolutions in D { first = null; last = null; current = null; via = null }
-        const ref scope = parse_source(request_file, unit, source, lines, run, issue, scratch, pending, sources, path, role)
+        const ref scope = parse_source(request_file, unit, source, lines, run, issue, scratch, pending, sources, path, role, world.operators)
         val usable <- !dependency_failed() && complete(run, source) && run.state.registered == 0
         const ref entries = public_bindings(scope, usable, unit, source, run, scratch) where [D -> B]
         # No propagation note has entered this run yet. All registrations
@@ -101,7 +140,7 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         if (run.state.registered != 0) { note_local() }
         if (dependency_failed()) { report_dependency(pending, run, scratch) }
         const ref bundle = run.finish_diagnostics(issue)
-        val clean <- retain(dest, unit, source, lines, run, bundle.size, scope.denied)
+        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S])
         record_source(sources, path, role, entries, clean, pending, reported_here())
         return bundle
     }}
@@ -124,9 +163,9 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
 proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P, scratch:Diagnostic in P,
-    pending:Resolutions in D, sources:Sources in D, path:const String in T, role:SourceRole)
-    -> ref const Bindings in N ∀[owner N, const owner I, owner P, owner D, const owner T] {
-    const ref file = text_bytes(path) where [N -> W]
+    pending:Resolutions in D, sources:Sources in D, path:const String in T, role:SourceRole, rows:Operators in W)
+    -> ref const Bindings in W ∀[owner W, owner N, const owner I, owner P, owner D, const owner T] {
+    const ref file = text_bytes(path) where [W -> W]
     ptr failed:const FailedRequest in N = null
     ptr cursor:Chain in N = collect((request) => {
         case discover(request_file, pending, sources, file, role, source, request) of {
@@ -154,7 +193,7 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
         deliver((entries, parent) => {
             select_group(entries, dest, source, request, parent, run, scratch)
         }, pending, source, request, run, scratch)
-    }, failed, file, role, unit, source, run, scratch)
+    }, failed, file, role, rows, unit, source, run, scratch)
     assert case pending.current of { null -> true; _ -> false }
     case cursor of { null -> { return scope }; _ -> {} }
     const ref ranks = make Ranks {
@@ -183,9 +222,10 @@ export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:cons
     run:ParseSession in P, issue:Diagnostic in P) -> ref const DiagnosticBundle in P ∀[owner N, const owner I, owner P] {
     const ref empty = make Sources { first = null }
     const ref pending = make Resolutions { first = null; last = null; current = null; via = null }
+    own region world:ModuleWorld <- new_world(32)
     return with_progress() where [DiagnosticBundle -> T, P -> O] {{
         const ref scratch = diagnostic_scratch(issue)
-        const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, scratch, pending, empty, "", ProjectFile:SourceRole)
+        const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, scratch, pending, empty, "", ProjectFile:SourceRole, world.operators)
         if (has_defaults(unit)) {
             const ref entries = public_bindings(scope, false, unit, source, run, scratch) where [here -> B]
         }

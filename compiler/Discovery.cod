@@ -288,9 +288,9 @@ func builtin_file(path:const SourceBytes in N) -> bool ∀[const owner N] {
 }
 
 func resolve_file(here request_file(ref query:const FileRequest in N) -> void,
-    sources:Sources in D, answer:Resolution in D, file:const SourceBytes in N,
+    sources:Sources in D, answer:Resolution in D, file:const SourceBytes in W,
     query:FileRequest in N, package:Package, relative:bool)
-    -> ptr const Publication in D ∀[owner D, owner N] {
+    -> ptr const Publication in D ∀[owner D, const owner W, owner N] {
     val builtin <- builtin_file(query.path)
     if (relative) {
         if (package == (Bundled:Package)) {
@@ -325,9 +325,9 @@ func resolve_file(here request_file(ref query:const FileRequest in N) -> void,
 }
 
 export func discover(here request_file(ref query:const FileRequest in N) -> void,
-    pending:Resolutions in D, sources:Sources in D, file:const SourceBytes in N, role:SourceRole,
+    pending:Resolutions in D, sources:Sources in D, file:const SourceBytes in W, role:SourceRole,
     source:const SourceBytes in I, request:Request in N)
-    -> ptr const FileRoute in D ∀[owner D, owner N, const owner I] {
+    -> ptr const FileRoute in D ∀[owner D, const owner W, owner N, const owner I] {
     if (resource_request(source, request)) return null in D
     val first <- request.path.first
     val past <- request.path.past

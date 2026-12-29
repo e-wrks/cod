@@ -221,6 +221,26 @@ func check_private(doc:const Document in N, line:UInt64) -> void ∀[const owner
     }
 }
 
+# A printed location alone could come from another client at the same offset.
+func check_denial(request:const AccessRequest in N, provider:const ReachedText in N)
+    -> void ∀[const owner N] {
+    follow(request.client, request.client.requests, "./Grammar.cod", Available:RequestOutcome) (use, grammar) => {
+        follow(grammar, grammar.requests, "pcl/Parsing.cod", Available:RequestOutcome) (via, original) => {
+            assert original is provider
+        }
+    }
+    ptr cursor:const DeniedAccess in N = request.client.denied
+    while (true) {
+        case cursor of {
+            null -> { assert false };
+            ref site:const DeniedAccess in N -> {
+                if (site is request.access) { return }
+                cursor = site.prior
+            }
+        }
+    }
+}
+
 # Walk from the one declaration back to the two sites in each client.
 func check_conflict(doc:const Document in N, line:UInt64, count:UInt64) -> void ∀[const owner N] {
     ptr cursor:const AccessRequest in N = null
@@ -246,6 +266,7 @@ func check_conflict(doc:const Document in N, line:UInt64, count:UInt64) -> void 
                             null -> { assert false };
                             ref provider:const ReachedText in N -> { assert provider is row.provider }
                         }
+                        check_denial(request, row.provider)
                         check_origin(doc, request.access, line)
                         cursor = request.next
                     }
@@ -1385,8 +1406,8 @@ export proc regional_sources() -> void {
 
     check_declarations(retained.root,
         "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref source:const SourceBytes const ref lines:const SourceLines ptr denied:const DeniedAccess ptr requests:const FileUse ptr next:ReachedText\ndata FileUse site:ByteSpan outcome:RequestOutcome ptr provider:const ReachedText ptr next:FileUse\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
-    compiler_routines(retained.root, 8, 0, 1,
-        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null;conflicts=null}}\n}\nparsed_cleanly\ncomplete\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole -> ref const Bindings in N owner N const owner I owner P owner D const owner T\nparse_unit\n")
+    compiler_routines(retained.root, 11, 0, 1,
+        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null;conflicts=null}}\n}\nparsed_cleanly\ncomplete\ncopy_bytes\ncopy_sites\ncopy_site\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole rows:Operators in W -> ref const Bindings in W owner W owner N const owner I owner P owner D const owner T\nparse_unit\n")
 
     check_declarations(session.root, "private region ParseRun ref session:ParseSession ref issue:Diagnostic\n")
     const ref run = make StringBuilder()
@@ -1521,9 +1542,9 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("return parsed_cleanly(revision)\n}\nreturn false\n}\n")
     driver.append("load here keep(ref revision:const Revision in N)->void root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in S messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner S owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
-    driver.append("keep_text\ncopy_bytes\nkeep_dependency\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nwrite_declaration\nlink_declaration\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\n")
+    driver.append("keep_text\nkeep_dependency\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nwrite_declaration\nlink_declaration\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\n")
     const ref read = make String(driver)
-    compiler_routines(doc, 23, 5, 6, read)
+    compiler_routines(doc, 22, 5, 6, read)
 }
 
 export proc expression_sources() -> void {
