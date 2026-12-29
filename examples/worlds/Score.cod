@@ -41,23 +41,33 @@ func value(expr:const Expression in N, bytes:const SourceBytes in N) -> UInt64 �
     return 0:UInt64
 }
 
-func score(unit:const Unit in N, bytes:const SourceBytes in N) -> UInt64 ∀[const owner N] {
-    case unit.first of {
+func returned(rev:const Revision in N) -> ptr const Expression in N ∀[const owner N] {
+    case rev.syntax.first of {
         null -> { assert false };
         ref routine:const Routine in N -> {
-            ptr routine_head:const Statement in N = first_statement(routine)
-            case routine_head of {
+            case first_statement(routine) of {
                 null -> { assert false };
-                ref stmt:const Statement in N -> {
-                    case stmt.value of {
-                        null -> { assert false };
-                        ref expr:const Expression in N -> { return value(expr, bytes) }
-                    }
-                }
+                ref stmt:const Statement in N -> { return stmt.value }
             }
         }
     }
+    return null in N
+}
+
+# Even a failed revision can contain an independently grouped expression.
+export func score(rev:const Revision in N) -> UInt64 ∀[const owner N] {
+    case returned(rev) of {
+        null -> { assert false };
+        ref expr:const Expression in N -> { return value(expr, rev.source) }
+    }
     return 0:UInt64
+}
+
+export func ungrouped(rev:const Revision in N) -> void ∀[const owner N] {
+    case returned(rev) of {
+        null -> { assert false };
+        ref expr:const Expression in N -> { assert expr.kind == (Ungrouped:ExpressionKind) }
+    }
 }
 
 export func result(doc:const Document in N) -> UInt64 ∀[const owner N] {
@@ -65,7 +75,7 @@ export func result(doc:const Document in N) -> UInt64 ∀[const owner N] {
         null -> { assert false };
         ref rev:const Revision in N -> {
             assert parsed_cleanly(rev)
-            return score(rev.syntax, rev.source)
+            return score(rev)
         }
     }
     return 0:UInt64
@@ -96,7 +106,7 @@ func retained(doc:const Document in N) -> void ∀[const owner N] {
         null -> { assert false };
         ref rev:const Revision in N -> {
             assert rev.complete && !parsed_cleanly(rev) && rev.errors == 3
-            assert score(rev.syntax, rev.source) == 10
+            assert score(rev) == 10
             case rev.syntax.selections of {
                 null -> { assert false };
                 ref first:const Request in N -> {
@@ -178,7 +188,7 @@ proc compare(operators:const String in S, reverse:bool)
         null -> { assert false };
         ref rev:const Revision in refused -> {
             assert rev.complete && !parsed_cleanly(rev) && rev.errors == 1
-            assert score(rev.syntax, rev.source) == 10
+            assert score(rev) == 10
         }
     }
     conflicts(sources)

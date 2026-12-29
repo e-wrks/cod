@@ -1,8 +1,10 @@
-"""Read a project and keep its entry revision.
+"""Read a project and keep each reached revision.
 
 Prepare a fresh SyntaxTree with new_tree for each read_project call.
 Use its root Document to inspect the retained Revision and syntax Unit.
-Follow each text’s file requests to the provider reached in this read.
+Document.texts starts with the entry. Follow each FileUse to the provider
+reached in this read. Its ReachedText.revision keeps the bytes, lines,
+grouped syntax and any denials, including on a failed provider.
 Follow a denied cap access with declared_in on that document’s texts.
 Follow document conflicts back to all requesting sites.
 Check the read result for the whole project, including dependencies.

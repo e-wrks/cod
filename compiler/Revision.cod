@@ -21,12 +21,11 @@ export data Revision {
     const ref syntax:const Unit, errors:UInt64, cursor:ByteOffset, complete:bool, ptr denied:const DeniedAccess,
 }
 
-# Paths are relative to the package identified by role. These diagnostic
-# facts carry neither a module world's bindings nor its syntax nodes.
+# One read owns the reached revisions and their links. Role distinguishes
+# project and installed paths. Selection rights stay in the module world.
 export data ReachedText {
     role:SourceRole, const ref path:const SourceBytes,
-    const ref source:const SourceBytes, const ref lines:const SourceLines,
-    ptr denied:const DeniedAccess, ptr requests:const FileUse, ptr next:ReachedText,
+    const ref revision:const Revision, ptr requests:const FileUse, ptr next:ReachedText,
 }
 
 # The site is in the requesting text. A cycle reaches an actual text,
@@ -70,14 +69,14 @@ func complete(run:const ParseSession in P, source:const SourceBytes in I) -> boo
     return success && run.state.offset == source.size
 }
 
-export func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
+func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
     const ref bytes = make SourceBytes(source.size, 0) in S
     for (i in 0:ByteOffset .. source.size) { bytes[i] <- source[i] }
     return bytes
 }
 
 # Keep the diagnostic sites and original spellings after the world retires.
-export func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in S ∀[const owner N, owner S] {
+func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in S ∀[const owner N, owner S] {
     ptr cursor:const DeniedAccess in N = denied
     ptr sites:const DeniedAccess in S = null
     ptr tail:DeniedAccess in S = null
