@@ -1509,7 +1509,8 @@ func binding_type(out:StringBuilder in D, text:const String in S, named:const By
         if (kind == (ViewBinding:StatementKind)) {
             assert byte_at(text, ty.past) == 58 && byte_at(text, ty.past + 1:ByteLength) == 61
         } else {
-            if (kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) || kind == (OwnedException:StatementKind)) {
+            if (kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind) ||
+                kind == (OwnedException:StatementKind) || kind == (Iteration:StatementKind)) {
                 assert byte_at(text, ty.past) == 60 && byte_at(text, ty.past + 1:ByteLength) == 45
             } else { assert byte_at(text, ty.past) == 61 }
         }
@@ -1733,12 +1734,28 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     out.append(" ")
                 }
             }
+            val typed <- item.kind == (OwnedException:StatementKind) ||
+                item.kind == (PointerBinding:StatementKind) || item.kind == (FixedPointer:StatementKind) ||
+                item.kind == (OwnedHandle:StatementKind) || item.kind == (OwnedRegion:StatementKind)
             case item.holder of {
                 null -> { assert item.kind != (OwnedException:StatementKind) };
                 ref site:const ExceptionReceipt in N -> {
-                    assert item.kind == (OwnedException:StatementKind)
+                    if (item.kind == (Iteration:StatementKind)) {
+                        typed <- true
+                        assert item.first < site.keyword.first
+                        case site.own of { null -> {}; _ -> { assert false } }
+                        case item.group of {
+                            null -> { assert false };
+                            ref body:const Block in N -> {
+                                assert expr.past <= body.first && body.past <= item.past
+                                if (expr.kind == (MissingInitializer:ExpressionKind)) {
+                                    assert expr.first == body.first && expr.first == expr.past
+                                }
+                            }
+                        }
+                    } else { assert item.kind == (OwnedException:StatementKind) }
                     case site.own of {
-                        null -> { assert site.keyword.first == item.first };
+                        null -> { if (item.kind == (OwnedException:StatementKind)) { assert site.keyword.first == item.first } };
                         ref prefix:const ByteSpan in N -> {
                             assert prefix.first == item.first && prefix.past < site.keyword.first
                             append_written(out, text, prefix.first, prefix.past)
@@ -1752,9 +1769,6 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     assert site.colon.past <= site.marker.first && site.marker.past <= expr.first
                 }
             }
-            val typed <- item.kind == (OwnedException:StatementKind) ||
-                item.kind == (PointerBinding:StatementKind) || item.kind == (FixedPointer:StatementKind) ||
-                item.kind == (OwnedHandle:StatementKind) || item.kind == (OwnedRegion:StatementKind)
             append_written(out, text, variable.first, variable.past)
             case item.placement of {
                 null -> {};
@@ -1854,7 +1868,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         }
     }
     val installation_gap <- expr.kind == (MissingInstallation:ExpressionKind)
-    if (expr.kind == (MissingInitializer:ExpressionKind) || installation_gap) {
+    if ((expr.kind == (MissingInitializer:ExpressionKind) && item.kind != (Iteration:StatementKind)) || installation_gap) {
         assert installation_gap == (item.kind == (Installation:StatementKind))
         case item.transfer of { null -> {}; _ -> { assert false } }
         assert expr.first == expr.past

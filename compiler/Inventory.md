@@ -2126,6 +2126,14 @@ General expression operands, including a grouped factory, remain open.
 Checking the catch lifetime, validating placement and
 choosing the standard wrapper type remain open.
 
+In a [batch traversal](../examples/projects/README.md#follow-an-exception-batch-through-a-loop)
+`Iteration` keeps the same exception receipt as the local declaration.
+Its value is the generator. `BeforeLoop` leaves either body opener to
+the control reader and permits a missing generator at that site. A
+parenthesized `for (i in source)` has no such receipt. This covers the
+explicit exception header. Other [generator handoffs](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#generator-and-loop-body),
+feedback, checking and execution remain separate.
+
 The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
 retains `exception` in the parameter's mode span when a name follows.
 The same distinction applies to the first parameter after a selector.

@@ -543,6 +543,27 @@ func failed_batch(id:UInt64) -> exception :BatchError[Batch[UInt64]] {
     return saved;
 }
 END
+# ExceptionControl, visiting and removing members of a deferred failure batch.
+cat > "$work/types/Drain.cod" <<'END'
+proc consume() -> void {
+batch.exceptions.visit() (index, v) => {{
+    report(index, v);
+}};
+
+exception selected:Error <- batch.exceptions.take_at(i);
+retry(selected);
+
+for exception e:Error <- batch.exceptions.drain() {
+    report_or_retry(e);
+}
+}
+END
+cat > "$work/types/DrainGaps.cod" <<'END'
+proc consume() -> void {
+    for exception e: <- {{ report_or_retry(e) }}
+    val later <- ;
+}
+END
 cat > "$work/types/Wrapper.cod" <<'END'
 using "std:exceptions" NullPointerException;
 

@@ -721,7 +721,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
     if (kind == (MissingInitializer:ExpressionKind)) {
         assert value.first == value.past
         val close <- byte_at(text, value.first)
-        assert close == 59 || close == 125
+        assert close == 59 || close == 125 || close == 123
         out.append("?")
         return
     }
@@ -745,7 +745,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             val next <- byte_at(text, value.first + 1:ByteLength)
             # Delivery arrow, code block close, or case delimiter.
             assert (close == 45 && next == 62) || (close == 39 && next == 125) || (close == 111 && next == 102)
-        } else { assert close == 44 || close == 41 || close == 93 || close == 59 || close == 125 }
+        } else { assert close == 44 || close == 41 || close == 93 || close == 59 || close == 125 || close == 123 }
         out.append("<operand>")
         return
     }

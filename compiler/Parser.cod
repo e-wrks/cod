@@ -576,7 +576,7 @@ func clause_end(site:Edge, source:const SourceBytes in I, token:const Lexeme in 
 func single_value(edge:Edge) -> bool {
     return expression_list(edge) || edge == (ControlTest:Edge) ||
         edge == (SingleExpression:Edge) || edge == (CaseSubject:Edge) || edge == (BeforeArrow:Edge) ||
-        edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (BeforeFields:Edge)
+        edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
 }
 
 # Inside an expression list the next statement cannot start here.
@@ -935,7 +935,8 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         # Keep the supplier on this suffix when rank 1900 groups its receiver.
         # A receiving list starts a statement. At the outer edge of
         # throw T from f() { ... }, a single brace starts T's fields.
-        if (spells(source, token, "{") && !starts_receipt(source, token) &&
+        # A generator leaves either kind of body to the loop.
+        if (chain.edge != (BeforeLoop:Edge) && spells(source, token, "{") && !starts_receipt(source, token) &&
             (chain.edge != (BeforeFields:Edge) || opens_scope(source, token))) {
             const ref body = group(draft, source, run, issue, token)
             const ref supplied = make CallbackLiteral in N { head = null; body = body }
@@ -1709,6 +1710,7 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     }
     if (edge == (ControlTest:Edge)) return spells(source, token, ")")
     if (edge == (BeforeBrace:Edge)) return spells(source, token, "}")
+    if (edge == (BeforeLoop:Edge)) return spells(source, token, "{")
     if (edge == (BeforeFields:Edge)) return spells(source, token, "{") && !opens_scope(source, token)
     if (edge == (CaseSubject:Edge)) return arm_opener(source, token)
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
@@ -2247,11 +2249,10 @@ proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, s
     return body
 }
 
-proc control(context:StatementSite, kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc parenthesized_control(first:ByteOffset, context:StatementSite, kind:StatementKind,
+    draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
-    val first <- token.first
-    advance(source, run, token)
     expect("(", source, run, issue, token)
     ptr binding:const ByteSpan in N = null
     if (kind == (Iteration:StatementKind)) {
@@ -2746,10 +2747,14 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         return nested
     }
     if (kind == (Match:StatementKind)) { return match_statement(draft, source, run, issue, token) }
-    if (kind == (Branch:StatementKind) || kind == (Loop:StatementKind) || kind == (Iteration:StatementKind)) {
-        return control(context, kind, draft, source, run, issue, token)
-    }
     val first <- token.first
+    if (kind == (Branch:StatementKind) || kind == (Loop:StatementKind) || kind == (Iteration:StatementKind)) {
+        advance(source, run, token)
+        # A generator hands off to an ordinary exception receipt on each iteration.
+        if (kind != (Iteration:StatementKind) || !spells(source, token, "exception")) {
+            return parenthesized_control(first, context, kind, draft, source, run, issue, token)
+        }
+    }
     ptr binding:const ByteSpan in N = null
     ptr receivers:const Receipt in N = null
     ptr borrow:const RegionBorrow in N = null
@@ -2757,11 +2762,11 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     ptr placement:const ActionPlacement in N = null
     ptr ty:const TypeUse in N = null
     val bits <- value_binding(kind)
-    val exception_binding <- kind == (OwnedException:StatementKind)
+    val exception_binding <- kind == (OwnedException:StatementKind) || kind == (Iteration:StatementKind)
     val owned <- kind == (OwnedHandle:StatementKind) || kind == (OwnedRegion:StatementKind) || exception_binding
     ptr qualification:const Qualification in N = null
     ptr raw:const RawMode in N = null
-    if (initialized_binding(kind) || kind == (PlaceAlias:StatementKind)) {
+    if (initialized_binding(kind) || kind == (Iteration:StatementKind) || kind == (PlaceAlias:StatementKind)) {
         ptr prefix:const ByteSpan in N = null
         if (exception_binding && spells(source, token, "own")) {
             prefix = saved(take(source, run, token)) where [N -> N]
@@ -2893,6 +2898,14 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     const ref current = make Statement in N {
         kind <- kind; first <- first; past <- first; binding = binding; value = null
         target = ty; receipt = receivers; raw = raw; transfer = null; installation = installation; borrow = borrow; holder = holder; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handler = null; cause = null; fresh = null; fields = null; next = null
+    }
+    if (kind == (Iteration:StatementKind)) {
+        current.value = required_expression(BeforeLoop:Edge, MissingInitializer:ExpressionKind, "generator",
+            draft, source, run, issue, token)
+        const ref body = control_body(context, kind, draft, source, run, issue, token)
+        current.group = body
+        current.past <- body.past
+        return current
     }
     if (kind == (Throw:StatementKind) || kind == (Rethrow:StatementKind)) {
         # A factory produces the operand. Its optional placement and

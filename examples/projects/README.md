@@ -5861,6 +5861,31 @@ delimiter stops the factory reader before the dot. An unterminated
 `log as throw` then gets a missing alias too. Writing the semicolon
 after `throw` fixes the selector boundary independently.
 
+## Follow an exception batch through a loop
+
+The [prepared](prepare.sh) `Drain.cod` wraps the
+[released sequence](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L301-L310)
+in `proc consume() -> void`. The three operations have different
+[collection contracts](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#L142-L146).
+The callback on `visit()` borrows the current item. The local
+`exception selected:Error` receives the holder removed by `take_at(i)`.
+In `for exception e:Error <- batch.exceptions.drain()` each handoff
+delivers one holder to the body.
+
+[Results](Results.cod) visits the callback on the first call, the
+separate local receipt, and then the receipt and generator on the
+iteration. Either a single-brace body or a full scope stays on the loop.
+A call inside a generator argument still takes its own trailing body.
+In `DrainGaps.cod` the missing type is at 2:22 on `<-`. The generator
+is missing at 2:25 on the first brace. The body and the later initializer
+at 3:18 survive.
+
+After a module path, `for` can still complete the selection before a
+short exception declaration. Terminate the path with `;` to select
+defaults before this loop. Reading the header leaves validation of the
+handoff and [loop scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope)
+to checking.
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected
