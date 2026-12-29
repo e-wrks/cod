@@ -3837,6 +3837,16 @@ also ends the name in `init ref var:Link in D`, where the parameter
 is called `var`. The observer reads these sites from the returned
 signature. Checking which writes satisfy each obligation is separate.
 
+The last routine isolates the four statements from the miss arm.
+It takes `fresh` as a slot so the reader can reach the reservation
+independently of the original group header. In `fresh = make Link in D`
+the right side ends at `D`. The symbol in `@transfer.register(child, fresh)`
+starts the next statement. The recursive transfer and final assignment
+follow in that order. No statement separator or line break is needed
+before the symbol. This exercises syntax only. Selection of the
+[intrinsic session](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#transfer-session-access)
+and checking who may supply it are separate obligations.
+
 ### Read a path component and its rejection
 
 [PathClient.cod](types/PathClient.cod) selects the public functions, types
