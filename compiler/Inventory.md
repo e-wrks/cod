@@ -513,8 +513,9 @@ products participate in the receiver check.
 For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
 the same site decision selects both the probe and the committed
-application reader. Formals, case arms, both receiver sites and
-[direct routine results](../examples/projects/types/ReceiverApplications.cod)
+application reader. Formals, case arms, both receiver sites,
+[local exception targets](../examples/projects/README.md#receive-an-exception-holder)
+and [direct routine results](../examples/projects/types/ReceiverApplications.cod)
 use the nested form. In a result the leading mode and the `const`
 probe must both recognize that same application. A following `in O`
 distinguishes a forbidden family such as `forall[Box[T]]` from
@@ -593,7 +594,17 @@ byte report and resumes at the session's recovery cursor. Failure at
 end of input leaves the earlier requests intact.
 
 [Parser](Parser.cod) selects `read_request`, `defaults` and `export_name`
-through [grammar](grammar/__modu__.cod). The last two return detached
+through [grammar](grammar/__modu__.cod). For a possible selector or
+alias named `throw` before `make exception T`, a synchronous supplier
+checks for a [continuation on the completed factory](../examples/projects/README.md#throw-a-factory-result).
+It runs the same factory rule with `during_input` on a private session,
+draft and lexeme. The possible separate statement uses the destination
+edge. A positional cause can take a call but leaves a transfer marker
+for the statement. Only a consumed success supplies a stopping token,
+including success with a recovered operand. The supplier returns one
+Boolean. The committed read owns all findings and request discovery.
+
+The last two operations return detached
 entries. Parser links them through its pending tails and advances
 `published` once. Only a completed initial default group can receive
 the unit doclet.
@@ -2096,8 +2107,9 @@ retain the receiving type, including a written `const`, and the optional
 [catch](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L489-L499)
 from borrowing a field or passing a helper parameter. It does not
 decide which object transfers, whether access permits it or who cleans up.
-More general propagation operands, including direct
-`throw make exception`, remain open.
+[Direct propagation](../examples/projects/README.md#throw-a-factory-result)
+keeps `make exception` and its clauses on the operand of `throw`.
+General expression operands, including a grouped factory, remain open.
 Checking the catch lifetime, validating placement and
 choosing the standard wrapper type remain open.
 

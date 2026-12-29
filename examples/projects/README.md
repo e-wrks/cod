@@ -5732,6 +5732,20 @@ named `exception`. To construct an exception of type `from`, write
 These are syntax examples. They do not supply implementations of
 `record`, `f` and `g` or verify placement, transfer or cleanup.
 
+In `ThrowReceiver.cod` a call to `.report()` follows the outer field
+list. The preceding `log as throw` completes the selection. In the
+second request the call to `.wrap()` supplies the cause **before**
+the outer fields. The path selects defaults and `throw` starts a
+statement. Both requests reach the same `Actions.cod`. The provider
+has no exported name `throw`.
+
+After an ambiguous path or alias, a damaged argument such as
+`E(id,,x).report()` still leaves the receiver visible. The missing
+argument is diagnosed once. With `E(f(],,b).report()` the unmatched
+delimiter stops the factory reader before the dot. An unterminated
+`log as throw` then gets a missing alias too. Writing the semicolon
+after `throw` fixes the selector boundary independently.
+
 ## Receive an exception holder
 
 The [translate_for_job helper](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L168-L175)
@@ -5774,6 +5788,23 @@ the declaration retains `own`. Removing the line breaks changes neither
 reading. A complete `log as own` also leaves a short declaration.
 After just `log as`, the short declaration still starts at `exception`
 and the alias is missing.
+
+## Throw a factory result
+
+In `Propagate.cod`, `fail_job` changes the return in `translate` to
+a [direct throw](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L138).
+The expression still constructs one object. The [visitor](Returns.cod)
+follows the statement's value to its `ExceptionMake` detail. In
+`fail_job` the cause precedes the fields. In `retry` the cause follows
+the argument list. Each cause belongs to the factory expression.
+The statement has no second cause, budget or field list.
+
+Compare [the named construction forms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
+In `throw make()` or `throw make from caught {}`, the type is named
+`make`. In `throw make exception from(caught)`, the type is named
+`from`. In the latter case `caught` is an argument. The reader records
+these sites for checking. It does not construct a trace or propagate
+an exception at runtime.
 
 ## Locate a typed catch
 

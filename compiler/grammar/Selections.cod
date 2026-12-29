@@ -137,7 +137,7 @@ func append_selection(list:Request in N, selected:Selection in N) -> void ∀[ow
     list.last = selected
 }
 
-proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel in R)
+proc selector(here factory_continues() -> bool, view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel in R)
     -> ref Selection in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     val grouped <- site == (GroupedSelector:SelectorSite)
     if (grouped && following_item(r.source, r.token, GroupName:SelectionBoundary)) {
@@ -149,7 +149,7 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel 
     val local <- original
     if (r.at("as") && !rule_or_qualified_call(r.source, r.token)) {
         r.advance()
-        val interrupted <- !grouped && interrupted_alias(r.source, r.token)
+        val interrupted <- !grouped && interrupted_alias(r.source, r.token) && !factory_continues()
         if (interrupted) { cut() }
         if (interrupted || (kind == (OperatorName:SelectionKind)) != r.at("(") ||
             (grouped && following_item(r.source, r.token, GroupName:SelectionBoundary))) {
@@ -170,7 +170,7 @@ proc selector(view r:Reader[I,P,L], site:SelectorSite, ref level:SelectionLevel 
     return selected
 }
 
-proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in R)
+proc selection(here factory_continues() -> bool, view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in R)
     -> ref Request in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
     val identity <- r.at("symbol")
@@ -201,7 +201,7 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
             () => {{
                 const ref list = new_request(path, extend, published) where [N -> N]
                 r.commas("}", RequireFirst:FirstItem) {{
-                    append_selection(list, selector(r, GroupedSelector:SelectorSite, level) where [N -> N])
+                    append_selection(list, selector(factory_continues, r, GroupedSelector:SelectorSite, level) where [N -> N])
                 }}
                 return list
             }}
@@ -210,9 +210,9 @@ proc selection(view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in
         return group
     }
     const ref list = new_request(path, extend, published) where [N -> N]
-    if (identity || (!brace && !omitted(r.source, r.token))) {
+    if (identity || (!brace && (!omitted(r.source, r.token) || factory_continues()))) {
         val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
-        append_selection(list, selector(r, site, level) where [N -> N])
+        append_selection(list, selector(factory_continues, r, site, level) where [N -> N])
     } else {
         if (publication_only(list)) {
             cut()
@@ -339,12 +339,12 @@ func recover_selection(view r:Reader[I,P,L], original_at:ByteOffset, level:Selec
     return false
 }
 
-proc read_request(here committed(ref request:Request in N) -> void,
+proc read_request(here committed(ref request:Request in N) -> void, here factory_continues() -> bool,
     view r:Reader[I,P,L], unit:Unit in N, published:bool)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val level <- BeforeList:SelectionLevel
     ptr accepted:Request in N = recover_committed(
-        () => {{ return selection(r, published, level) where [N] }},
+        () => {{ return selection(factory_continues, r, published, level) where [N] }},
         (original_at) => {{ return recover_selection(r, original_at, level) }}
     ) where [Request -> T, N -> O]
     case accepted of {

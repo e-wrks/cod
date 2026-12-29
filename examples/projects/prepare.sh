@@ -528,6 +528,24 @@ proc retry_layer(exception e:NullPointerException) -> void throws NullPointerExc
 END
 sed 's/rethrow from caught;/rethrow;/' "$work/types/Wrapper.cod" > "$work/types/Incoming.cod"
 sed 's/rethrow from caught;/rethrow DomainError() from echo(caught);/' "$work/types/Wrapper.cod" > "$work/types/Domain.cod"
+cat > "$work/types/Actions.cod" <<'END'
+default export proc log() -> void {}
+END
+cat > "$work/types/ThrowReceiver.cod" <<'END'
+using "./Actions.cod" log as throw
+make exception SaveError from make exception WriteException(id) { job_id <- id; }.report();
+
+using "./Actions.cod"
+throw make exception SaveError from make exception WriteException { job_id <- id; }.wrap() { job_id <- id; };
+END
+cat > "$work/types/Propagate.cod" <<'END'
+proc fail_job(exception original:WriteException) throws SaveException {
+    throw make exception SaveException from original { job_id <- original.job_id; };
+}
+proc retry(exception original:WriteException) throws SaveException {
+    throw make exception SaveException(original.job_id) from original;
+}
+END
 cat > "$work/types/Save.cod" <<'END'
 proc wrap(exception from:SaveException) throws SaveException {
     throw SaveException from from { code <- 7:UInt64; };

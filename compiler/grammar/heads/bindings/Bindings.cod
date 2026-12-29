@@ -82,6 +82,22 @@ func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
         binding_or_transfer(BesideSelector:HeadSite, source, token) != (ValueTransfer:StatementKind)
 }
 
+# After null or a positional initializer, in(x) and in[i] can begin
+# another statement. A placement requires the owner name.
+func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "in") && followed_by_name(source, token)
+}
+
+# After make, keep exception(x), exception { ... } and exception in r
+# available for a type named exception. The caller distinguishes a
+# following declaration from an exception type by its binding colon.
+func exception_pair(source:const SourceBytes in I, word:const Lexeme in L, target:const Lexeme in K)
+    -> bool ∀[const owner I, const owner L, const owner K] {
+    return spells(source, word, "exception") && identifier(source, target) &&
+        !named_placement(source, target)
+}
+
 # A call to in() after the constructor remains a separate item.
 func fresh_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -113,7 +129,13 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
             spells(source, next, ";") || next.kind == (End:TokenKind)
     }
     if (!identifier(source, next)) return false
+    val make_word <- !wrap && spells(source, next, "make")
     scan(source, next.past, source.size, next)
+    if (make_word && spells(source, next, "exception")) {
+        const ref target = new_lexeme() where [here -> L]
+        scan(source, next.past, source.size, target)
+        return exception_pair(source, next, target) && !begins_binding(source, next)
+    }
     if (wrap) return site == (InStatement:HeadSite) && spells(source, next, "(")
     if (spells(source, next, "{")) return true
     return site == (InStatement:HeadSite) &&
