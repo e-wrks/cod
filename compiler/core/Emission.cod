@@ -8,7 +8,7 @@ using "bytes" { Bytes, ByteOffset }
 using "./Requests.cod" { Actual, Invocation, Positions, ArgumentCount }
 using "cod/operators" { (==), (+) }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, PairField, PairLayout, Shape, check_projection, check_field,
-    InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
+    FieldIndex, InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, FunctionNumber, BlockNumber, reserve_block,
     add_function, add_block, add_value, function_number, block_number, value_number, input_number, argument_number }
 using "./Values.cod" { ValueNumber, ValueNumbers }
@@ -56,6 +56,8 @@ proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOExcep
 proc "C" ir_load(handle m:NativeModule in S, dst:UInt64, slot:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_store(handle m:NativeModule in S, slot:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_pointer(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_views(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_nested(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_void_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_call_void(handle m:NativeModule in S, fn:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_return_void(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
@@ -182,6 +184,24 @@ proc write(p:const Places in G, program:const Program in G, op:const Instruction
     }
 }
 
+# This private projection carries only the used fields. Two counted loans
+# have identical machine types, so retain the declared role through selection.
+proc view_field(p:const Places in G, op:const Instruction in G, id:ValueNumber,
+    base:Shape, ordinal:FieldIndex, expected:Shape, result:Shape)
+    -> void throws IOException ∀[const owner G] {
+    assert expected == result
+    case op.inputs of {
+        null -> { assert false }
+        ref arg:const Operand in G -> {
+            case arg.next of { null -> {}; _ -> { assert false } }
+            assert arg.position == 0:InputIndex
+            assert arg.source.shape == base
+            val source <- value_number(p, arg.source)
+            ir_extract(@module, id:UInt64, source:UInt64, ordinal:UInt64)
+        }
+    }
+}
+
 proc instruction(p:Places in G, program:const Program in G, op:const Instruction in G)
     -> void throws IOException ∀[owner G] {
     case op.output of {
@@ -227,6 +247,15 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     ir_product(@module, id:UInt64, flag:UInt64, first:UInt64, second:UInt64, third:UInt64)
                 }
                 Project -> { projection(p, program, op, id) }
+                RevisionOf -> {
+                    view_field(p, op, id, ReachedView:Shape, 0:FieldIndex, RevisionView:Shape, output.shape)
+                }
+                SourceOf -> {
+                    view_field(p, op, id, RevisionView:Shape, 0:FieldIndex, SourceLoan:Shape, output.shape)
+                }
+                LinesOf -> {
+                    view_field(p, op, id, RevisionView:Shape, 1:FieldIndex, LineLoan:Shape, output.shape)
+                }
                 Rebrand -> { ir_same_word(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64) }
                 Call -> {
                     case op.target of {
@@ -298,6 +327,8 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     TextLoan -> { ir_bytes(@module) }
                     LineLoan -> { ir_bytes(@module) }
                     PointLoan -> { ir_pointer(@module) }
+                    ReachedView -> { ir_nested(@module) }
+                    RevisionView -> { ir_views(@module) }
                     Unsigned -> { ir_word(@module) }
                     SpanBits -> { ir_span(@module) }
                     Offset -> { ir_word(@module) }

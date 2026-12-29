@@ -36,7 +36,7 @@ export func bind(frame:Frame in N, name:ByteSpan, value:const Value in N)
     return true
 }
 
-func plain(arg:const Argument in N) -> bool ∀[const owner N] {
+export func plain(arg:const Argument in N) -> bool ∀[const owner N] {
     case arg.label of { null -> {}; _ -> { return false } }
     case arg.mode of { null -> {}; _ -> { return false } }
     case arg.ellipsis of { null -> {}; _ -> { return false } }
@@ -46,25 +46,31 @@ func plain(arg:const Argument in N) -> bool ∀[const owner N] {
 export func positional(code:Sequence in N, frame:const Frame in N, target:const Method in N,
     first:const Argument in N) -> ptr const Arguments in N ∀[owner N] {
     const ref args = make Arguments in N { first = null; last = null; count <- 0:InputIndex }
+    if (!supply(code, frame, args, first, target.inputs)) return null in N
+    return args
+}
+
+export func supply(code:Sequence in N, frame:const Frame in N, args:Arguments in N,
+    ptr first:const Argument in N, ptr inputs:const Formal in N) -> bool ∀[owner N] {
     ptr cursor:const Argument in N = first
-    ptr formal:const Formal in N = target.inputs
+    ptr formal:const Formal in N = inputs
     while (true) {
         case cursor of {
             null -> {
                 case formal of {
-                    null -> { return args }
-                    _ -> { return null in N }
+                    null -> { return true }
+                    _ -> { return false }
                 }
             }
             ref item:const Argument in N -> {
-                if (!plain(item)) return null in N
+                if (!plain(item)) return false
                 case formal of {
-                    null -> { return null in N }
+                    null -> { return false }
                     ref parameter:const Formal in N -> {
                         case expression(code, frame, item.value) of {
-                            null -> { return null in N }
+                            null -> { return false }
                             ref value:const Value in N -> {
-                                if (!argument(args, value, parameter)) return null in N
+                                if (!argument(args, value, parameter)) return false
                             }
                         }
                         formal = parameter.next
@@ -74,7 +80,7 @@ export func positional(code:Sequence in N, frame:const Frame in N, target:const 
             }
         }
     }
-    return null in N
+    return false
 }
 
 func combine(code:Sequence in N, text:const SourceBytes in N, op:const Operation in N,
@@ -127,6 +133,13 @@ func postfix(code:Sequence in N, frame:const Frame in N, expr:const Expression i
                 case expr.label of {
                     null -> { return null in N }
                     ref field:const ByteSpan in N -> {
+                        if (source.shape == (ReachedView:Shape) && word(frame.text, field, "revision")) {
+                            return unary(code, RevisionOf:Opcode, source, RevisionView:Shape)
+                        }
+                        if (source.shape == (RevisionView:Shape)) {
+                            if (word(frame.text, field, "source")) return unary(code, SourceOf:Opcode, source, SourceLoan:Shape)
+                            if (word(frame.text, field, "lines")) return unary(code, LinesOf:Opcode, source, LineLoan:Shape)
+                        }
                         if (!word(frame.text, field, "size")) return null in N
                         if (source.shape == (SourceLoan:Shape)) return unary(code, Count:Opcode, source, Offset:Shape)
                         if (source.shape == (LineLoan:Shape)) return unary(code, Count:Opcode, source, Unsigned:Shape)

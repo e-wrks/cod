@@ -167,22 +167,24 @@ NativeStatus cod_native_ir_publish(void *handle, uint64_t id) {
     LLVMTypeRef unit = LLVMVoidTypeInContext(m->context);
     if (!m->module || !entry || m->argument_count || m->input_count ||
         LLVMGetReturnType(LLVMGlobalGetValueType(entry)) != unit ||
-        LLVMCountParams(entry) != 6) return invalid;
+        LLVMCountParams(entry) != 5) return invalid;
     LLVMTypeRef parts[] = {m->pointer, m->word, m->pointer, m->word,
                            m->word, m->word, m->pointer, m->pointer};
     LLVMTypeRef type = LLVMFunctionType(unit, parts, 8, false);
     LLVMValueRef boundary = LLVMAddFunction(m->module, "locate", type);
     LLVMPositionBuilderAtEnd(m->builder, LLVMAppendBasicBlockInContext(m->context, boundary, ""));
-    LLVMValueRef inputs[6];
+    LLVMValueRef inputs[5], views = LLVMGetUndef(m->views);
     for (unsigned i = 0; i < 2; ++i) {
         LLVMValueRef view = LLVMGetUndef(m->bytes);
         view = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 2*i), 0, "");
-        inputs[i] = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 2*i+1), 1, "");
+        view = LLVMBuildInsertValue(m->builder, view, LLVMGetParam(boundary, 2*i+1), 1, "");
+        views = LLVMBuildInsertValue(m->builder, views, view, i, "");
     }
-    for (unsigned i = 2; i < 6; ++i) inputs[i] = LLVMGetParam(boundary, i + 2);
-    for (unsigned i = 0; i < 6; ++i)
+    inputs[0] = LLVMBuildInsertValue(m->builder, LLVMGetUndef(m->nested), views, 0, "");
+    for (unsigned i = 1; i < 5; ++i) inputs[i] = LLVMGetParam(boundary, i + 3);
+    for (unsigned i = 0; i < 5; ++i)
         if (LLVMTypeOf(LLVMGetParam(entry, i)) != LLVMTypeOf(inputs[i])) return invalid;
-    LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(entry), entry, inputs, 6, "");
+    LLVMBuildCall2(m->builder, LLVMGlobalGetValueType(entry), entry, inputs, 5, "");
     LLVMBuildRetVoid(m->builder);
     return publish_bitcode(m);
 }

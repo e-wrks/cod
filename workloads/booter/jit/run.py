@@ -70,9 +70,9 @@ def main():
         (home / "trial").mkdir()
         copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
         check(home, host)
-        fixtures = downstream(home, host, args.seed.resolve())
+        fixtures, other = downstream(home, host, args.seed.resolve(), snapshot=True)
         from target import compare
-        compare(home, host, fixtures, Path(check_output([config, "--bindir"], text=True).strip()))
+        compare(home, host, fixtures, other, Path(check_output([config, "--bindir"], text=True).strip()))
         print("verified in-process native binding, refusals and repair")
     return 0
 

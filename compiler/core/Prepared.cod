@@ -11,7 +11,7 @@ export type FieldIndex =: UInt64
 # The caller retains the backing through the synchronous call.
 export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
-    LineLoan, Coordinates, Unsigned, PointLoan, Unit
+    LineLoan, Coordinates, Unsigned, PointLoan, Unit, ReachedView, RevisionView
 }
 
 export data Value { shape:Shape }
@@ -34,7 +34,8 @@ export data Operand {
 
 export enum Opcode:UInt8 {
     Project, Call, Count, Distance, Equal, Below, Sum, Element,
-    Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField
+    Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField,
+    RevisionOf, SourceOf, LinesOf
 }
 
 export data Instruction {

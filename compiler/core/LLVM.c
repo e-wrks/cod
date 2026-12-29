@@ -14,7 +14,7 @@ typedef struct {
     LLVMContextRef context;
     LLVMModuleRef module;
     LLVMBuilderRef builder;
-    LLVMTypeRef byte, word, bit, pointer, bytes, span, product;
+    LLVMTypeRef byte, word, bit, pointer, bytes, span, product, views, nested;
     Table methods, blocks, values;
     LLVMTypeRef *inputs;
     LLVMValueRef *arguments;
@@ -76,6 +76,9 @@ NativeStatus cod_new_NativeModule(void **out) {
     LLVMTypeRef loan[] = {m->pointer, m->word};
     LLVMTypeRef span[] = {m->word, m->word};
     m->bytes = LLVMStructTypeInContext(m->context, loan, 2, false);
+    LLVMTypeRef views[] = {m->bytes, m->bytes};
+    m->views = LLVMStructTypeInContext(m->context, views, 2, false);
+    m->nested = LLVMStructTypeInContext(m->context, &m->views, 1, false);
     m->span = LLVMStructTypeInContext(m->context, span, 2, false);
     LLVMTypeRef fields[] = {m->bit, m->word, m->word, m->word};
     m->product = LLVMStructTypeInContext(m->context, fields, 4, false);
@@ -114,6 +117,16 @@ NativeStatus cod_native_ir_word(void *handle) {
 NativeStatus cod_native_ir_flag(void *handle) {
     NativeModule *m = handle;
     return input_type(m, m->bit);
+}
+
+NativeStatus cod_native_ir_views(void *handle) {
+    NativeModule *m = handle;
+    return input_type(m, m->views);
+}
+
+NativeStatus cod_native_ir_nested(void *handle) {
+    NativeModule *m = handle;
+    return input_type(m, m->nested);
 }
 
 NativeStatus cod_native_ir_pointer(void *handle) {

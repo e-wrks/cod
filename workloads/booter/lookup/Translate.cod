@@ -2,6 +2,8 @@
 default {}
 using "cod/operators" (==)
 using "os" argv
+using "bytes" ByteOffset
+using "compiler/Spelling.cod" { named, text_bytes }
 using "./Inputs.cod" inputs
 using "std:exceptions" IOException
 using "compiler" { Document, SyntaxTree, new_tree, read_project }
@@ -32,6 +34,10 @@ export proc translate(root:const String in T) -> Int32 ∀[const owner T] {
 
 export proc run() -> Int32 {
     if (argv.size == 2) { return translate(argv[1]) }
-    if (argv.size == 3) { return inputs(argv[1], argv[2]) }
+    if (argv.size == 3) { return inputs(argv[1], argv[2], false) }
+    if (argv.size == 4) {
+        const ref option = text_bytes(argv[3]) where [here -> W]
+        if (named(option, 0:ByteOffset, option.size, "--snapshot")) return inputs(argv[1], argv[2], true)
+    }
     return 64
 }

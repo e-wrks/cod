@@ -1,4 +1,4 @@
-"""Send the completed C unit to this process's standard output."""
+"""Send a completed unit or the counted fields of one observed revision."""
 default {}
 using "std:exceptions" IOException
 using "os/file/Storage.cod" FileBytes
@@ -13,4 +13,12 @@ export proc send(unit:const String in T) -> void throws IOException ∀[const ow
     own handle dest:Emission <- make own handle Emission()
     const ref bytes = text_bytes(unit) where [here -> W]
     write_unit(dest, bytes)
+}
+
+export proc send_revision(header:const String in T, source:const FileBytes in S)
+    -> void throws IOException ∀[const owner T, const owner S] {
+    own handle dest:Emission <- make own handle Emission()
+    const ref bytes = text_bytes(header) where [here -> W]
+    write_unit(dest, bytes)
+    write_unit(dest, source)
 }

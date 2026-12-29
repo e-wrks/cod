@@ -3,7 +3,7 @@ Each body supplies its own operators, names, operands and result expressions.
 """
 default {}
 using "cod/operators" (==)
-using "compiler/Syntax.cod" { Routine, Statement, StatementKind, Block as Body, Argument, Parameter, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Routine, Statement, StatementKind, Block as RoutineBody, Argument, Parameter, Expression, ExpressionKind }
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/core" { Method, Shape, Opcode, Value, Formal, InputIndex,
     Block, Exit, Transfer, Sequence, binary }
@@ -13,7 +13,7 @@ using "./Expressions.cod" { Frame, bind, expression }
 export func statements(def:const Definition in N) -> ptr const Statement in N ∀[const owner N] {
     case def.routine.block of {
         null -> { return null in N }
-        ref body:const Body in N -> { return body.body }
+        ref body:const RoutineBody in N -> { return body.body }
     }
 }
 
@@ -41,6 +41,8 @@ export func inputs(frame:Frame in N, def:const Definition in N, first:const Form
                         case arg.value.shape of {
                             Unsigned -> { if (kind != (Word:Kind)) return false }
                             Offset -> { if (kind != (Offset:Kind)) return false }
+                            ReachedView -> { if (kind != (Provider:Kind)) return false }
+                            RevisionView -> { if (kind != (Body:Kind)) return false }
                             SourceLoan -> { if (kind != (Bytes:Kind)) return false }
                             LineLoan -> { if (kind != (Lines:Kind)) return false }
                             PointLoan -> { if (kind != (Point:Kind)) return false }
