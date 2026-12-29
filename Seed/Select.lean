@@ -2631,6 +2631,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .receiveRef fixed n e =>
       let ref ← match e with
         | .atom source => loan env source
+        | .text .. => directLoan view env e .text
         | _ => do
           if let some ref ← suppliedLoan? view env e then pure ref
           else
