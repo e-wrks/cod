@@ -329,6 +329,23 @@ specifies this distinction. A bracket operation retains its head and
 contents until [name resolution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#type-literals)
 can distinguish indexing, a static array literal and type application.
 
+## Read the fields of a mirrored pattern
+
+In `case s of { (.. _) -> end; (_) -> any }`, the first underscore
+requires a supplied stop. The second accepts any subject. In
+`(val lo .. by _)` the start binds a name, the stop is absent and the
+step is present without a binding. See CoD v0.11.0 [case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+and [matching a slice](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RangedForAndGenerators.md#matching-a-slice-in-a-case-arm).
+
+[CaseArm](../../compiler/Syntax.cod) keeps the outer pair. Its head
+points at `..` or `..=`. A [field](Infix.cod) can retain `val`,
+a name and its type annotation. The step has its own keyword and
+required field. Thus `(..= val by)` binds the stop and
+`(.. by val by:T)` binds the step. The observer follows those links
+after the parse run ends, including a CRLF comment before the marker.
+The [guard and recovery comparison](../projects/README.md#keep-the-guard-after-a-slice-pattern)
+uses the ordinary expression chain after the closing parenthesis.
+
 ## Distinguish an explicit throwing fallback
 
 In [`exit_status`](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/TypedEnums.md#L71-L77)

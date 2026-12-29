@@ -374,6 +374,22 @@ func bad()->T { return f(lo .. hi by(k,), j) }
 func later()->T { val x <- ; return 9 }
 proc loop()->void { for (i in 1 ..= 5 by 2) { show(i) } }
 END
+cat > "$work/writers/Mirror.cod" <<'END'
+using "cod/operators" { (==) }
+func axis()->T { return case s of {
+    (..) -> all;
+    (.. by val d:Int64) | d == -1 -> rev;
+    (val lo .. by _) -> some;
+    (..= val by) -> last;
+    (.. by val by) -> step;
+    (.. by) -> gap;
+    (_ ..= val hi) -> both;
+    (.. _) -> end;
+    (_) -> any;
+    _ -> other
+} }
+func later()->T { val x <- ; return 9 }
+END
 cat > "$work/writers/InputClose.cod" <<'END'
 func f(x:UInt64 -> UInt64 { return x }
 proc check(here body() -> void throws Inner-> void throws Outer { body() }

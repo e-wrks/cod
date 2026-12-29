@@ -123,6 +123,13 @@ export data IntegerPattern { digits:ByteSpan, ptr annotation:const IntegerAnnota
 
 export data TypeAnnotation { colon:ByteSpan, const ref target:const TypeUse }
 
+# A blank endpoint has no field. A written _ has its own head,
+# while val introduces a binding with an optional type constraint.
+# A missing field after by has an empty head at the insertion site.
+export data SliceField { head:ByteSpan, ptr binding:const ByteSpan, ptr annotation:const TypeAnnotation }
+export data PatternStep { keyword:ByteSpan, const ref field:const SliceField }
+export data SlicePattern { ptr start:const SliceField, ptr stop:const SliceField, ptr step:const PatternStep }
+
 # Only real arms participate in matching. Misplaced direct items
 # retain their ordinary statement and its first written terminator.
 # Interleave the two lists by source position for display.
@@ -142,6 +149,8 @@ export data CaseArm {
     # A literal head includes an adjacent minus. Its digits and any
     # written numeric type remain individually addressable.
     ptr raw:const ByteSpan, head:ByteSpan, ptr integer:const IntegerPattern,
+    # In a mirrored pattern head spans just .. or ..= inside the pair.
+    ptr slice:const SlicePattern,
     # With a binding, head spans the mode. A written colon keeps its
     # annotation even when the target is missing. A missing arrow
     # is empty at the separator or close, as is any receipt marker.
