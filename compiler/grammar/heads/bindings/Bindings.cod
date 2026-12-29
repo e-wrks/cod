@@ -5,7 +5,7 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind }
-using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, named_head, followed_by_name, following_symbol, behavior_head }
+using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, named_head, target_follows, followed_by_name, following_symbol, behavior_head }
 using "./../callables" method_arrow
 using "cod/operators" (==)
 
@@ -29,7 +29,34 @@ func view_head(source:const SourceBytes in I, token:const Lexeme in L, declarati
     return spells(source, next, ":=") || spells(source, next, ":")
 }
 
-enum HeadSite:UInt8 { InStatement, BesideSelector }
+enum HeadSite:UInt8 { InStatement, BesideSelector, BesideArm }
+
+# A short arm can start with the same name and annotation. Only the
+# initializer marker after a local target distinguishes the binding.
+func initializer_follows(bits:bool, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (spells(source, next, ":")) {
+        scan(source, next.past, source.size, next)
+        if (!bits && spells(source, next, "const") && target_follows(FlatTypes:NameRun, source, next)) {
+            scan(source, next.past, source.size, next)
+        }
+        if (identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (!bits && spells(source, next, "[")) {
+                const ref word = new_lexeme() where [here -> L]
+                if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+                scan(source, next.past, source.size, next)
+            }
+            if (!bits && spells(source, next, "in")) {
+                scan(source, next.past, source.size, next)
+                if (!identifier(source, next)) return false
+                scan(source, next.past, source.size, next)
+            }
+        }
+    }
+    if (bits) return spells(source, next, "<-")
+    return spells(source, next, "=")
+}
 
 # At a selector boundary even a contextual mode can still be a name.
 # In a statement let the binding reader diagnose a missing marker.
@@ -60,11 +87,17 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
     # A const ptr needs the colon even in statement position.
     # A region schema opens with a brace. A borrow needs : or =.
     val need_marker <- kind == (RegionBinding:StatementKind) || kind == (OwnedException:StatementKind) ||
-        site == (BesideSelector:HeadSite) || kind == (FixedPointer:StatementKind)
+        site != (InStatement:HeadSite) || kind == (FixedPointer:StatementKind)
     if (!need_marker && fixed) return kind
     if (!identifier(source, next)) return ValueTransfer:StatementKind
     if (!need_marker) return kind
     scan(source, next.past, source.size, next)
+    if (site == (BesideArm:HeadSite)) {
+        val bits <- value_binding(kind)
+        if (!bits && kind != (ReferenceBinding:StatementKind) && kind != (FixedReference:StatementKind)) return ValueTransfer:StatementKind
+        if (initializer_follows(bits, source, next)) return kind
+        return ValueTransfer:StatementKind
+    }
     if (value_binding(kind)) {
         if (spells(source, next, "<-")) return kind
     } else {

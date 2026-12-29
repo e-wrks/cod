@@ -6173,17 +6173,30 @@ no arm.
 [Collection](../declarations/Check.cod) accepts a well-formed call.
 [Local checking](../../compiler/Revision.cod) reports its placement
 at the start of the statement even after an exhaustive match. The
-[project reader](Read.cod) keeps all three findings and the later
-initializer. A missing argument or an unknown operator has its own
+[project reader](Read.cod) keeps all three call findings and the later
+independent errors. A missing argument or an unknown operator has its own
 finding. A misplaced `audit().amount` or `audit() and enabled` still
 groups as an expression without a second demand for a discard.
 See CoD v0.11.0 [Direct case items](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#case-body-items).
 
-This covers a named or dotted call at a direct item boundary.
+The two further cases in `visit` contrast a declaration with a
+[receiving head](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+The `=` after `ref item:const Node in O` introduces a misplaced
+binding. The following `ref var ->` receives a name in a real arm.
+In the value case, `val n:UInt8 <- ;` has both a placement error and
+an empty initializer at the semicolon. The second `val n:UInt8`
+instead leads into an arm arrow. Only that arm receives its subject.
+
+The reader recognizes named and dotted calls and ordinary local
+`val` and `ref` bindings here, including a leading `const`. It looks
+for the initializer marker beyond a simple target or a reference
+target with flat arguments and an optional owner. The ordinary
+statement reader retains the name, target and initializer.
 Two consecutive calls can each end with a semicolon. In
 `audit(); ; job.finish(); false -> 0` the extra separator precedes
 another misplaced item instead of an arm. This edit can still stop at
-the dot. Other expressions and misplaced declarations remain open.
+the dot. Other expression starts, function-valued targets and further
+declaration forms remain open.
 
 ## Keep the byte reader's guard with its case arm
 
