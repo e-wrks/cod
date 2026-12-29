@@ -6465,8 +6465,12 @@ In `init(res_var)() where [Item] where[i].p <- next` the first
 `where` belongs to the final invocation. The second starts an indexed
 destination. Replacing the write with `where [N -> W]` instead gives
 a second clause on that same invocation, so the reader stops at the
-second `where`. In `init(res_var) where [Item]() where [N -> W]` each
-invocation has one clause. The reader uses the same following `where [`
+second `where`. In `init(res_var) where [N -> W]() where [Item];` each
+invocation has one clause. Reversing these clauses works in the
+argument of `inspect(init(res_var) where [Item]() where [N -> W])`.
+Outside a single expression the positional clause before `()` can
+still stop the read at the first `where`.
+The reader uses the same following `where [`
 in groups, at module level, in a CodeBlock and after standalone `behave`.
 A separate `where(x)` after a positional clause can still stop the
 read at the first `where`, and `where[i]()` at the second. An explicit
