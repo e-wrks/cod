@@ -57,21 +57,19 @@ func selected(file:const ReachedText in N, path:const String in P, kind:Selectio
     return null in N
 }
 
-func second(body:const Revision in N, path:const String in P, kind:SelectionKind, name:const String in S)
-    -> bool ∀[const owner N, const owner S, const owner P] {
+func second(body:const Revision in N) -> ptr const Request in N ∀[const owner N] {
     case body.syntax.selections of {
         null -> {};
         ref first:const Request in N -> {
             case first.next of {
                 null -> {};
                 ref last:const Request in N -> {
-                    case last.next of { null -> {}; _ -> { return false } }
-                    return single(body, last, path, kind, name)
+                    case last.next of { null -> { return last }; _ -> {} }
                 }
             }
         }
     }
-    return false
+    return null in N
 }
 
 func catalog(ptr use:const FileUse in N) -> bool ∀[const owner N] {
@@ -89,7 +87,7 @@ func catalog(ptr use:const FileUse in N) -> bool ∀[const owner N] {
 }
 
 # Choose the single imported intrinsic before checking the method.
-func invoice(file:const ReachedText in N, math:const ReachedText in N)
+func invoice(file:const ReachedText in N, math:const ReachedText in N, subtraction:bool)
     -> ptr const Print in V ∀[const owner N, owner V] {
     if (!simple(math.revision.syntax)) { return null in V }
     if (math.role != (ProjectFile:SourceRole) || !catalog(math.requests)) { return null in V }
@@ -117,32 +115,66 @@ func invoice(file:const ReachedText in N, math:const ReachedText in N)
         null -> {};
         ref f:const Routine in N -> {
             if (!f.operator_name && spells(file.revision, f.name, "rate")) {
-                return rate(file.revision.source, f, intrinsic) where [V -> V]
+                return rate(file.revision.source, f, intrinsic, subtraction) where [V -> V]
             }
         }
     }
     return null in V
 }
 
+func adjustments(body:const Revision in N, request:const Request in N) -> bool ∀[const owner N] {
+    if (request.published || !spells(body, request.path, "cod/operators")) return false
+    case request.first of {
+        null -> {};
+        ref add:const Selection in N -> {
+            if (add.kind != (OperatorName:SelectionKind) || !spells(body, add.original, "+") ||
+                !spells(body, add.local, "+")) return false
+            case add.next of {
+                null -> {};
+                ref subtract:const Selection in N -> {
+                    case subtract.next of { null -> {}; _ -> { return false } }
+                    return subtract.kind == (OperatorName:SelectionKind) &&
+                        spells(body, subtract.original, "-") && spells(body, subtract.local, "-")
+                }
+            }
+        }
+    }
+    return false
+}
+
 func billing(file:const ReachedText in N) -> ptr const Print in V ∀[const owner N, owner V] {
     if (!simple(file.revision.syntax)) { return null in V }
     if (file.role != (ProjectFile:SourceRole)) { return null in V }
     case file.revision.syntax.statements of { null -> {}; _ -> { return null in V } }
-    if (!second(file.revision, "cod/operators", OperatorName:SelectionKind, "+")) { return null in V }
+    val subtraction <- false
+    case second(file.revision) of {
+        null -> { return null in V };
+        ref order:const Request in N -> {
+            subtraction <- adjustments(file.revision, order)
+            if (!subtraction && !single(file.revision, order, "cod/operators", OperatorName:SelectionKind, "+")) {
+                return null in V
+            }
+        }
+    }
     case file.requests of {
         null -> { return null in V };
         ref first:const FileUse in N -> { if (!catalog(first.next)) { return null in V } }
     }
     case selected(file, "./Math.cod", OperatorName:SelectionKind, "⊗") of {
         null -> { return null in V };
-        ref math:const ReachedText in N -> { return invoice(file, math) where [V -> V] }
+        ref math:const ReachedText in N -> { return invoice(file, math, subtraction) where [V -> V] }
     }
 }
 
 func program(entry:const ReachedText in N) -> ptr const Print in V ∀[const owner N, owner V] {
     if (!simple(entry.revision.syntax)) { return null in V }
     case entry.revision.syntax.first of { null -> {}; _ -> { return null in V } }
-    if (!second(entry.revision, "std:io", SymbolFrom:SelectionKind, "@print")) { return null in V }
+    case second(entry.revision) of {
+        null -> { return null in V };
+        ref output:const Request in N -> {
+            if (!single(entry.revision, output, "std:io", SymbolFrom:SelectionKind, "@print")) { return null in V }
+        }
+    }
     case entry.revision.syntax.statements of {
         null -> { return null in V };
         ref item:const Statement in N -> {

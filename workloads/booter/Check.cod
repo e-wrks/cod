@@ -151,7 +151,7 @@ func literal(text:const SourceBytes in N, digits:const Expression in N)
     return make Value in V { literal <- n; calculation = null }
 }
 
-func checked(text:const SourceBytes in N, expr:const Expression in N, selected:Arithmetic)
+func checked(text:const SourceBytes in N, expr:const Expression in N, selected:Arithmetic, subtraction:bool)
     -> ptr const Value in V ∀[const owner N, owner V] {
     if (expr.kind == (Annotation:ExpressionKind)) {
         case expr.arguments of { null -> {}; _ -> { return null in V } }
@@ -175,11 +175,14 @@ func checked(text:const SourceBytes in N, expr:const Expression in N, selected:A
         ref op:const Operation in N -> {
             val action <- selected
             if (named(text, op.first, op.past, "+")) { action <- Add:Arithmetic }
-            else { if (!named(text, op.first, op.past, "⊗")) { return null in V } }
-            case checked(text, op.left, selected) where [V -> V] of {
+            else {
+                if (subtraction && named(text, op.first, op.past, "-")) { action <- Subtract:Arithmetic }
+                else { if (!named(text, op.first, op.past, "⊗")) { return null in V } }
+            }
+            case checked(text, op.left, selected, subtraction) where [V -> V] of {
                 null -> {};
                 ref a:const Value in V -> {
-                    case checked(text, op.right, selected) where [V -> V] of {
+                    case checked(text, op.right, selected, subtraction) where [V -> V] of {
                         null -> {};
                         ref b:const Value in V -> {
                             const ref calc = make Calculation in V { op <- action; left = a; right = b }
@@ -193,13 +196,13 @@ func checked(text:const SourceBytes in N, expr:const Expression in N, selected:A
     return null in V
 }
 
-export func rate(text:const SourceBytes in N, f:const Routine in N, selected:Arithmetic)
+export func rate(text:const SourceBytes in N, f:const Routine in N, selected:Arithmetic, subtraction:bool)
     -> ptr const Print in V ∀[const owner N, owner V] {
     case f.parameters of { null -> {}; _ -> { return null in V } }
     case returned(text, f) of {
         null -> {};
         ref expr:const Expression in N -> {
-            case checked(text, expr, selected) where [V -> V] of {
+            case checked(text, expr, selected, subtraction) where [V -> V] of {
                 null -> {};
                 ref input:const Value in V -> { return make Print in V { input = input } }
             }

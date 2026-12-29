@@ -87,6 +87,37 @@ cp "$work/rate" "$billing"
 echo 'behave @print(rate())' >>"$entry"
 reject 2
 cp "$work/entry" "$entry"
-sed 's/(+)/{ (+), (-) }/;s/10:UInt64/10:UInt64 - 2:UInt64/' "$work/rate" >"$billing"
-reject 2
-echo "verified billing rates, provider edit and refusals"
+discount() {
+    sed "s/(+)/{ (+), (-) }/;s/10:UInt64/10:UInt64 - $1:UInt64/" "$work/rate" >"$billing"
+}
+discount 0
+run_rate 42
+discount 2
+run_rate 36
+discount 11
+run_rate 9
+discount 12
+run_rate 6
+discount 14
+run_rate 0
+discount 15
+reject 3
+discount 22
+reject 3
+discount 23
+reject 3
+sed 's/1450/1550/' "$original" >"$math"
+reject 3
+discount 22
+run_rate 0
+discount 15
+run_rate 7
+discount 14
+run_rate 8
+discount 11
+run_rate 11
+discount 2
+run_rate 20
+discount 0
+run_rate 22
+echo "verified billing rates, provider edit, discounts and refusals"

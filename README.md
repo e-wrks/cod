@@ -31,6 +31,6 @@ Confidence is low until the checker and backend have real callers.
 ## Current work
 
 - **Delivered** `prod-compiler` — Follow either request to the same [Math.cod revision](workloads/projects/README.md#follow-a-file-request-after-the-read). An edit gives 10 in the new helper and leaves 14 in the earlier one.
-- **In progress** `lean-seed` — Assess the seed against a compiler change using [runnable workloads](workloads/README.md). The assessment leaves the bootstrap choice open.
+- **In progress** `lean-seed` — Compare the [billing workload](workloads/booter/check.sh) with and without a discount on unchanged Lean. A second edit combines two readonly visitors under one name. The bootstrap choice stays open.
 - **Queued** `lean-seed` — Let a [diagnostic callback](design/Bootstrap.md#open-caller-checks) update the caller’s signed status. Check that a failed call preserves the previous value.
 - **Next** `prod-compiler` — Keep both selected reports available when the second [diagnostic write](design/Diagnostics.md#delivery) fails. Return through cleanup before exit.

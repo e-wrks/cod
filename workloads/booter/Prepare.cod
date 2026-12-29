@@ -2,7 +2,7 @@
 before emitting any C. Every admitted intermediate lies in 0 through 9999.
 """
 default {}
-using "cod/operators" { (==), (+), (*), (<) }
+using "cod/operators" { (==), (+), (-), (*), (<) }
 using "./Rate.cod" { Print, Value, Calculation, Arithmetic }
 
 export type Local =: UInt64
@@ -28,9 +28,11 @@ func append(plan:Schedule in P, n:UInt64, ptr binary:const Binary in P)
 # Both operands already passed append, so even their product fits UInt64.
 func combine(plan:Schedule in P, op:Arithmetic, a:const Step in P, b:const Step in P)
     -> ptr const Step in P ∀[owner P] {
+    if (op == (Subtract:Arithmetic) && a.known < b.known) { return null in P }
     val n <- case op of {
         Add -> a.known + b.known;
-        Multiply -> a.known * b.known
+        Multiply -> a.known * b.known;
+        Subtract -> a.known - b.known
     }
     const ref binary = make Binary in P { op <- op; left <- a.name; right <- b.name }
     return append(plan, n, binary)

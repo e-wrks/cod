@@ -27,7 +27,8 @@ proc definition(step:const Step in P) -> void ∀[const owner P] {
             local(binary.left)
             case binary.op of {
                 Add -> { emit(" + ") };
-                Multiply -> { emit(" * ") }
+                Multiply -> { emit(" * ") };
+                Subtract -> { emit(" - ") }
             }
             local(binary.right)
         }
