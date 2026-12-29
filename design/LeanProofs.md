@@ -53,12 +53,13 @@ Proving a separate Lean model of that lookahead would leave the actual
 decision unchecked. The change raised no new question about how the seed
 translates it. A brief assessment ends the handoff in this case.
 
-Pursue only a worthwhile property of the executable seed arising from the
-change. Development and design own routine fix checks, regression runs,
-coverage review and production acceptance. A correction creates no automatic
-replay task for proofing. Report the assessment or finding to design and
-stop. Wait for another handoff without polling, a recurring goal or
-unrelated exploration.
+These handoffs concern the seed. Development and design own regression
+runs and production acceptance. Report a finding or the limits of a trial
+and close the assessment. Proofing's primary work continues independently
+in the [CoD¹ IR reference](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#executable-semantic-reference).
+A useful reference proof can explain a wrong tariff choice before the
+compiler implements the call. A claim about the seed itself still needs
+evidence from its executable definitions.
 
 ## Review the claim
 

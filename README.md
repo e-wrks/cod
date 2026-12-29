@@ -30,6 +30,7 @@ Confidence is low until the checker and backend have real callers.
 
 ## Current work
 
+- **In progress** `cod-ir` — Proofing is modeling [billing in the executable CoD¹ reference](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#executable-semantic-reference). Check that both aliases reach one lexical family and that a local handler can select a different method at the same price.
 - **Delivered** `prod-compiler` — Follow either request to the same [Math.cod revision](workloads/projects/README.md#follow-a-file-request-after-the-read). An edit gives 10 in the new helper and leaves 14 in the earlier one.
 - **Assessed** `lean-seed` — [Billing rates](workloads/booter/README.md) changed from 42 and 22 to 36 and 20 with the discount. The [assessment](design/Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter) leaves the booter decision open.
 - **In progress** `lean-seed` — Let a [diagnostic callback](design/Bootstrap.md#open-caller-checks) update the caller’s signed status. Check that a failed call preserves the previous value.
