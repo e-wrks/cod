@@ -168,7 +168,7 @@ and 282 project reads were clean. The same four bundled copies failed.
 ### Quantity type sites
 
 The [row quantity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RangedForAndGenerators.md#L37)
-exposes a shared type gap. At `5493d006`, using the wrapper above,
+exposed a shared type gap. At `5493d006`, using the wrapper above,
 `(val t:UInt32(Row))` stops on the unit opener at byte 46.
 `(val lo:UInt32(Row) .. by _)`, `(.. val hi:UInt32(Row))` and
 `(.. by val d:UInt32(Row))` stop at 47, 50 and 52. Plain `UInt32`
@@ -184,6 +184,41 @@ A [unit declaration](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/Scal
 is another production grammar obligation. `unit m;` stops at byte 5.
 These are source inputs to the running parser. They establish no
 seed requirement for executing quantity arithmetic.
+
+At [7e2bd551](https://github.com/e-wrks/cod/tree/7e2bd5515067c332480a7bfd3ea589534c34d4f9)
+the [quantity reader](grammar/targets/Targets.cod) keeps the unit
+name and parentheses separately from the representation name.
+`TypeUse.past` includes the suffix, so a quantity cannot pass the
+bare-name test. Only a formal can supply the star and a route.
+[The same revision](../workloads/projects/README.md#keep-the-representation-and-unit-together)
+exercises the axis, field, parameter, result, local value and case
+slots. In `Float64(m* <- )` the missing name has an empty site at
+the inner close. The outer list and a later initializer error survive.
+The [source observer](../workloads/sources/README.md) checked all
+33,054 bytes of `Syntax.cod`. With seed `2248594a`, the seven frontend
+groups passed. The [survey](#baseline-before-the-checked-callback)
+reached EOF on all 286 inputs. All outlines and 282 project reads
+were clean, with the same four bundled copies failing.
+
+An array element, synonym target and brand backing still use the
+declaration's base name. In `array Rates[UInt32]:Float32(Value)`
+followed by a newline and the later function above, the read stops
+at byte 35 on `func`. Simply consuming every parenthesized name
+would lose a following `(p)()`, `(p).next()`, `(p):void` or
+`(p) <- 2`. The two separators in the following controls show
+where the declaration ends.
+
+```cod
+array A[UInt32]:Float32; (Value)(read)()
+array B[UInt32]:Float32(Value); (read)()
+```
+
+Only the first currently reads through the following statement.
+The unseparated form admits both readings. The [single-grouping rule](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+speaks about executable blocks. Its application at module level
+remains open. Unit declarations, quantity arguments inside nested
+applications and preservation of quantity synonyms through formation
+also remain open.
 
 ### A group starting with a full scope
 

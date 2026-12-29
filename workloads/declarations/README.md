@@ -162,7 +162,10 @@ The checked-in example keeps a short caller with both kinds of qualifiers.
 This stage reads supplied bytes. It handles a leading module doclet,
 empty defaults, simple type synonyms and brands, named field types and
 enums with a named backing and implicit member codes. Named arrays retain
-separate axis and element spans. The [project reader](../projects/README.md#locate-a-type-doclet)
+a located axis type and a separate element span. The
+[Rates caller](../projects/README.md#keep-the-representation-and-unit-together)
+checks the unit on the axis and two units on stored fields.
+The [project reader](../projects/README.md#locate-a-type-doclet)
 uses the same declaration renderer for type doclets. Member doclets,
 general type applications, callable selection and checking remain separate work.
 
