@@ -78,7 +78,7 @@ Reuse a verified seed only when its build inputs, configuration, recipe and tool
 
 ## Before handing off
 
-Include the [project board](README.md) update in each PR before merge. Describe the result a caller can observe, the current work and the next unmet check. Update affected milestones and keep only unresolved human decisions at the top. Link to the owning issue, PR or maintained documentation. Keep build instructions in the [workloads guide](workloads/README.md) and temporary worklogs outside the repository.
+Include the [project board](README.md) update in each PR before merge. Describe the result a caller can observe, the current work and the next unmet check. Keep **Needs human decision** first with only unresolved decisions. Put **Current work** second, split into **Dev** and **Proof**. Update affected **Milestones** below them. Link to the owning issue, PR or maintained documentation. Keep build instructions in the [workloads guide](workloads/README.md) and temporary worklogs outside the repository.
 
 Label each current work item after its status with the component that changes, such as `lean-seed`, `prod-compiler`, `pcl` or `cod-ir`. Keep [seed acceptance](design/Bootstrap.md#lean-seed-acceptance-evidence) tied to the verified revision and the callers that ran. Refresh affected counts and the [estimate](design/Bootstrap.md#remaining-lean-seed-work) when coverage or assumptions change.
 
