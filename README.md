@@ -15,14 +15,14 @@ No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-w
 
 ### Proof
 
-- **In progress** `cod-ir` — [Check a native Lean graph in memory](design/CorePilot.md#one-mistake-in-two-independent-graphs). The first counterexample wires the end of a name to its start. Both operands still have type `ByteOffset`.
+- **Verified** `cod-ir` — [Four Lean proofs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover a native Lean graph in memory. Redirecting the past operand to the first projection is rejected even when both offsets are equal.
 - **Delivered** `cod-ir` — [Direct iteration](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-cursor-for-two-names) keeps one cursor per opening. [Zip](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-complete-pair) keeps both prepared inputs even when the body receives only one.
 
 ## Milestones
 
 ### CoD IR Core pilot
 
-In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. A [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) and independent mutation checks in Lean and CoD are still open.
+In the [source experiment](design/CorePilot.md#start-inside-the-translator), changing one operand lost the match for `SourceLines` and preserved the empty-name result. The [earlier lookup trial](design/BooterAssessment.md#change-a-library-on-both-sides) matched 4,206 spans after a shared library edit. Rebuilding the translator with that edit required extending Lean. The [independent Lean check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) rejected the miswire. Running the actual CoD graph and its mutation and completing the [cold build on fixed Lean](design/CorePilot.md#compare-cold-builds) remain open.
 
 ### Lean seed acceptance
 
