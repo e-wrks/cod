@@ -50,24 +50,37 @@ def run(directory):
     (directory / "answer.cod").write_bytes(SOURCE)
     direct = directory / "direct"
     build(unit, "bundled/os/file/StandardErrorPosix.c", direct)
-    check(direct, 1, FIRST + SECOND)
-    check(direct, 1, FIRST + SECOND + b"host\n", "host")
-    read, write = os.pipe()
-    os.close(read)
-    with os.fdopen(write, "wb") as broken:
-        check(direct, 74, None, descriptor=broken)
-
     nested = directory / "nested"
     build(unit, "workloads/delivery/Fault.c", nested)
-    check(nested, 1, FIRST + SECOND + b"host\n", "host")
-    for fault, prefix in [
-        ("acquire", b""), ("first", b""), ("second", FIRST),
-        ("partial", FIRST[:7]), ("flush", b""),
-    ]:
-        check(nested, 74, prefix + b"host\n", "host", fault=fault)
+
+    # Use a different relative name to check the retained source path.
+    entry = "rates/账单.cod"
+    source = directory / "project" / entry
+    source.parent.mkdir(parents=True)
+    source.write_bytes(SOURCE)
+    # No inner borrow on a missing entry or a checked read failure.
+    for name, code in [("missing.cod", 2), ("rates", 3)]:
+        check(direct, code, b"", "project", name)
+        check(direct, code, b"host\n", "project", name, "host")
+    for args, path in [((), b"answer.cod"), (("project", entry), entry.encode())]:
+        first = FIRST.replace(b"answer.cod", path)
+        second = SECOND.replace(b"answer.cod", path)
+        check(direct, 1, first + second, *args)
+        check(direct, 1, first + second + b"host\n", *args, "host")
+        read, write = os.pipe()
+        os.close(read)
+        with os.fdopen(write, "wb") as broken:
+            check(direct, 74, None, *args, descriptor=broken)
+
+        check(nested, 1, first + second + b"host\n", *args, "host")
+        for fault, prefix in [
+            ("acquire", b""), ("first", b""), ("second", first),
+            ("partial", first[:7]), ("flush", b""),
+        ]:
+            check(nested, 74, prefix + b"host\n", *args, "host", fault=fault)
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as work:
         run(Path(work))
-    print("verified both findings, stderr delivery, checked failures and restoration")
+    print("verified live and retained findings, checked reads, stderr delivery and restoration")

@@ -40,7 +40,7 @@ proc run() -> void {
 }
 ```
 
-### A checked delivery while the parse run lives
+### Checked delivery from a live run or a completed read
 
 The [answer workload](../workloads/delivery/README.md) keeps the selected
 issues in the caller’s parse run. It renders one record at a time and
@@ -60,3 +60,12 @@ render and any later render read those links without registering more
 requests. A checked failure opening a later file can leave a completed
 provider’s message in the original builder. It publishes no completed
 document for replay.
+
+The second [answer caller](../workloads/delivery/README.md#two-owners-of-the-same-findings)
+lets that builder and all parse runs retire. Each checked write takes one
+record from the read owner through `render_finding`, including a declaration
+note when present. The example has no declaration-side conflicts. Those
+follow the records in `render_findings`. On a failed second write, the
+first report remains visible once and the caller can still inspect both
+findings after session cleanup. A failed final flush likewise leaves both
+available. The caller compares their bytes in memory without retrying.

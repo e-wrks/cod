@@ -6,7 +6,8 @@ From the repository root after [building the seed](../README.md#run-the-first-ca
 python3 workloads/delivery/check.py
 ```
 
-[The observer](check.py) creates this file as `answer.cod` in a temporary directory.
+[The observer](check.py) writes this input to both `answer.cod` and
+`project/rates/账单.cod` in a temporary directory.
 
 ```cod
 proc answer() -> UInt64 {
@@ -16,17 +17,33 @@ proc answer() -> UInt64 {
 }
 ```
 
-[Answer.cod](Answer.cod) reads it through [read_file](../../compiler/Files.cod).
-The run owns both selected diagnostics. The read owns the source and line
-index. Both remain live through `command_status`. After it returns, the
-visitor still sees the two semicolons at byte ranges [43,44) and [63,64)
-in that order. Only [the entry](./__main__.cod) calls `exit`.
+## Two owners of the same findings
 
-With no host argument the executable writes the two reports at 2:18 and
-3:19 to stderr. It leaves stdout empty and exits with 1. A broken pipe
-gives 74. The test argument `host` runs the same caller with a previous
-session already installed. The enclosing caller writes `host` and a
-newline through that session after the inner one ends.
+[Answer.cod](Answer.cod) exercises two paths. With no arguments it uses
+[read_file](../../compiler/Files.cod). The parse run owns the selected
+diagnostics and stays live through `command_status`.
+
+With `project rates/账单.cod` it passes the root and entry to
+[read_project](../../compiler/__modu__.cod). No dependency is needed.
+The initial report builder and every parse run retire before delivery.
+For each ProjectFinding, `render_finding` appends the reached filename,
+the issue and any note pointing to a declaration. A whole-project
+report also needs the declaration-side conflicts, which follow this
+list in `render_findings`. This input has none.
+
+Both paths make one write for 2:18 and another for 3:19. They leave
+stdout empty and return 1 on successful delivery or 74 on a failed
+borrow, write or flush. Only [the entry](./__main__.cod) calls `exit`.
+Append `host` to either invocation to install an outer session.
+It writes `host` and a newline after the inner session ends.
+
+After delivery, including failure, both paths check the semicolons at
+byte ranges [43,44) and [63,64) in order. The project visitor checks
+both references to the original revision and renders each record
+again in memory for a byte comparison. No further delivery occurs.
+A missing entry (observer status 2) and a checked failure reading a
+directory (3) never start this delivery. These codes distinguish the
+inputs in the workload. They set no command policy.
 
 ## One coordinated borrow
 
@@ -64,6 +81,5 @@ The checked file operations follow CoD v0.11.0
 [Standard streams and Logging](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ProductionFileIO.md#standard-streams-and-logging)
 and exercise the failure rule in
 [Compiler diagnostics through Logging](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ProductionFileIO.md#compiler-diagnostics-through-logging).
-This observer covers a single file while the parse run lives. The
-[command logger](../../design/Diagnostics.md#delivery), structured findings
-after a project read and the production commands remain separate work.
+The [command logger](../../design/Diagnostics.md#delivery) and production
+commands remain separate work.
