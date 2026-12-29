@@ -17,7 +17,7 @@ static bool valid_encoding(const unsigned char *s, uint64_t i, uint64_t past) {
 }
 
 uint64_t valid_span(const unsigned char *text, uint64_t count, uint64_t first, uint64_t past) {
-    if (text != source || count != size) abort();
+    if (!live(text, count)) abort();
     bool valid = first <= past && past <= count && valid_encoding(text, first, past);
     fprintf(stderr, "span %" PRIu64 " %" PRIu64 " %u\n", first, past, (unsigned)valid);
     return valid;
@@ -25,6 +25,6 @@ uint64_t valid_span(const unsigned char *text, uint64_t count, uint64_t first, u
 
 uint64_t append_span(Owner *owner, uint64_t slot, const unsigned char *text, uint64_t count,
                      uint64_t first, uint64_t past) {
-    if (text != source || count != size || first > past || past > count) abort();
+    if (!live(text, count) || first > past || past > count) abort();
     return append_bytes(owner, slot, text + first, past - first);
 }

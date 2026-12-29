@@ -161,7 +161,7 @@ uses whole-append outcomes and makes no claim about backing movement.
 
 The [connected component](../workloads/booter/header/README.md)
 runs [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L239)
-to the two list entries. It allocates the actual local point
+through custom output or up to the expected list. It allocates the actual local point
 and scalar, then uses a readonly loan of the point after success.
 A failed lookup can leave the point written without appending a position.
 A refused header must skip the excerpt index. A later failure at that
@@ -176,7 +176,12 @@ After LF the [continuation](../workloads/booter/header/README.md#which-object-re
 tests the saved custom link. Only the direct present arm can refine
 it to a required loan. The alternate route passes the whole issue to
 the expected list renderer. Either entry receives the original writable
-builder. Both bodies are still open.
+builder. The [custom visitor](../workloads/booter/header/README.md#which-custom-message-comes-next)
+counts links and scans for the next distinct spelling. The winning
+node supplies both the bytes and their size. It becomes the previous
+node only after LF succeeds. The same storage operations accept a live
+view of the revision or of a supplied payload. Producing these chains
+and running the expected visitor remain open.
 
 A duplicate result in the prepared graph once replaced the test of
 presence with true. [Place assignment](../compiler/core/Places.cod)
