@@ -46,9 +46,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9f091f98](https://github.com/e-wrks/cod/tree/9f091f988197b72d90954f92e71281c3339ace2f) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [9f091f98](https://github.com/e-wrks/cod/tree/9f091f988197b72d90954f92e71281c3339ace2f) | **7/7** groups passed, including **205/205** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9f091f98](https://github.com/e-wrks/cod/tree/9f091f988197b72d90954f92e71281c3339ace2f) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3) | **7/7** groups passed, including **206/206** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
