@@ -2,13 +2,13 @@
 
 ## Needs human decision
 
-No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) stays open until the pilot results are available.
+For the [labelled source_position call](workloads/booter/word/README.md#next-translation-decision), should the native CoD process interpret the prepared operations, execute them through a JIT, or link emitted code? Interpretation adds an executor to maintain. Native execution needs a live loan boundary and either runtime compilation or another build step. [Booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) stays open until the pilot results are available.
 
 ## Current work
 
 ### Dev
 
-- **In progress** `core-pilot` — [Trace the cold build](design/CorePilot.md#compare-cold-builds) from the two operations to a translator that can rebuild changed sources on fixed Lean. A local loop `break` in the emitter still needs seed support.
+- **In progress** `core-pilot` — [Trace the cold build](design/CorePilot.md#compare-cold-builds) from the two operations to a translator that can rebuild changed sources on fixed Lean.
 - **Delivered** `core-pilot` — [Hand-wired word and named](workloads/booter/word/README.md) emit in one CoD process with no saved DBMR. Redirecting one operand loses two nonempty matches in the linked program.
 - **Delivered** `lean-seed` — [Two emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
 - **Delivered** `core-pilot` — [Project either offset through LLVM](workloads/booter/projection/README.md). Invalid fields stop before publication. A failed write returns 74 after release.
