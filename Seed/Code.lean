@@ -950,6 +950,7 @@ inductive Step where
   | appendSpan (id : Nat) (site : Site) (out bytes : Loan) (first past : Value)
   | chooseText (id : Nat) (test : Value) (yes no : Array Step) (left right : Loan)
   | enumCase (id : Nat) (subject : Value) (kind : ValueType) (arms : List (Nat × Array Step × Value))
+      (fallback : Option (Array Step × Value))
   | install (writer : Writer) (loan : Loan) (targets : List (Link × Signature))
   | write (writer : Writer) (method : Signature) (input : Loan)
   | registerDrain

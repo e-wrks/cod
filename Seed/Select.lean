@@ -1819,15 +1819,22 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       let labels ← enumLabels view site link
       let mut choices := []
       let mut kind := expected
+      let mut fallback := none
       for (label, expr) in arms do
-        let tag ← enumTag labels label
-        if (choices.lookup tag).isSome then throw (label.error "duplicate enum arm")
+        if fallback.isSome then throw (label.error "expected the wildcard arm last")
+        let tag ← if label.text == "_" then pure none else do
+          let tag ← enumTag labels label
+          if (choices.lookup tag).isSome then throw (label.error "duplicate enum arm")
+          pure (some tag)
         let (item, body) ← nested (value view env expr kind transfer numeralDefault)
         kind := some item.kind
-        choices := (tag, body, item) :: choices
-      if choices.length != labels.length then throw (site.error "seed requires exhaustive enum cases")
+        match tag with
+        | some t => choices := (t, body, item) :: choices
+        | none => fallback := some (body, item)
+      if fallback.isNone && choices.length != labels.length then
+        throw (site.error "seed requires exhaustive enum cases")
       let some k := kind | throw (site.error "empty enum case")
-      pure ⟨k, .temporary (← fresh fun i => .enumCase i test k choices.reverse)⟩
+      pure ⟨k, .temporary (← fresh fun i => .enumCase i test k choices.reverse fallback)⟩
     | .presence subject binding absent present => do
       let (cond, scope) ← presence view env subject binding
       let (a, left) ← nested (value view scope present expected transfer numeralDefault)
