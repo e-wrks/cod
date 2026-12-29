@@ -5169,6 +5169,34 @@ its role and empty span before the brace. The [syntax caller](../syntax/README.m
 compares the same unclosed calls before a routine brace and at EOF.
 Only the former finish the routine. Both reads fail.
 
+## Separate a projected owner from a delivery label
+
+[Projection.cod](types/Projection.cod) starts with the three
+[H-457 calls](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L1770-L1778).
+The [observer](../syntax/Infix.cod) prints square brackets around a
+written group. The [client](Read.cod) compares the results after the
+original and a damaged edit have both returned.
+
+| Source | Observed argument | Parameter label |
+| --- | --- | --- |
+| `use((cb -> state))` | `[cb->state]` | absent |
+| `use((cb -> state) -> arena)` | `[cb->state]` | `arena` |
+| `use(cb -> state)` | `cb` | `state` |
+
+The grouped child is an `OwnerProjection`. The arrow and owner name
+have separate spans. Deleting only the second call's `state` leaves
+the empty name at 2:12 on the inner close. Its real outer arrow and
+`arena` survive, as do the third call and the independent initializer
+finding at 8:14. A mismatch with a parameter name cannot change the
+reading. The final routine also keeps the inner arrow separate from
+the [result field label](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#L331).
+
+This is syntax for a simple name in an explicitly grouped delivery.
+A [functor](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableViewsAndCaptures.md#owner-projection)
+can carry the owner of its bound receiver. The reader neither gives a
+function value a hidden owner nor permits arbitrary extraction from a
+`here` body. It establishes no allocation right or meaning for `state`.
+
 ## Keep the supplied value and arrow
 
 In [Labels.cod](types/Labels.cod), the outer call and the inner construction

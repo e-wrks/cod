@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix, MissingExceptionInputs, MissingArmBody }
+export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix, MissingExceptionInputs, MissingArmBody, OwnerProjection }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {
@@ -18,6 +18,10 @@ export data Expression {
     # the close or up to its insertion site, before any clause or supplier.
     # PerformCall and BehaveCall keep the verb in label and the
     # entire SymbolRead in child. Later suffixes have their own sites.
+    # Inside Group, OwnerProjection keeps the callable name in child,
+    # the arrow in label and the projected owner name in placement.
+    # An omitted name is empty at the close. No storage is selected
+    # by this syntax. An outer argument owns its own label.
     # RetiredSuffix retains the rejected word in label and the numeral in child.
     # OperatorName spans the parentheses. Its label spans only the symbol.
     # Keep the written head of each postfix. Only lookup can distinguish

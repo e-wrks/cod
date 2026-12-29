@@ -114,6 +114,10 @@ rename_peer() {
 rename_peer and > "$work/types/WordPeer.cod"
 rename_peer not > "$work/types/NotPeer.cod"
 {
+    sed '2s/-> state/-> /' "$work/types/Projection.cod"
+    echo 'val later <- ;'
+} > "$work/types/MissingOwner.cod"
+{
     sed 's/init a(1:UInt64, b)/init a(1:UInt64,, b)/' "$work/types/Peer.cod"
     echo 'val later <- ;'
 } > "$work/types/MissingPeerInput.cod"

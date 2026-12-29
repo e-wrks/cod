@@ -2295,6 +2295,21 @@ proc available() -> void {
         "available region s:const StockRoots -> UInt64\n{\ntail (s.available+<operand>);\n}\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
+proc projected_owner() -> void {
+    own region original:SyntaxTree <- new_tree(32)
+    own region edited:SyntaxTree <- new_tree(32)
+    try {
+        observe("types", "Projection.cod", "bundled", true, "", original.root)
+        observe("types", "MissingOwner.cod", "bundled", false,
+            "MissingOwner.cod:2:12: error\n  use((cb -> ) -> arena);\n  unexpected \")\"\n  expected label \"projected owner\"\nMissingOwner.cod:8:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
+    } catch (failure:const IOException) { assert false }
+    executable_prefix(original.root, "call use([cb->state])\ncall use([cb->state]->arena)\ncall use(cb->state)\n", 0, true)
+    executable_prefix(edited.root, "call use([cb->state])\ncall use([cb->?]->arena)\ncall use(cb->state)\nval later ?\n", 2, true)
+    const ref expected = "func describe\n{\n[callback->O] -> owner_field\n}\n"
+    results(original.root, expected)
+    results(edited.root, expected)
+}
+
 proc return_operand() -> void {
     own region tree:SyntaxTree <- new_tree(64)
     try {
@@ -3016,6 +3031,7 @@ export proc missing_signature_parts() -> void {
     receiver_names()
     value_types()
     return_gaps()
+    projected_owner()
     return_operand()
     available()
     call_operand()
