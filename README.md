@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Carry the selected links through operand preparation in the [source lookup comparison](design/CorePilot.md#compare-cold-builds).
+- **In progress** `core-pilot` — Trace the [cold rebuild](design/CorePilot.md#compare-cold-builds) with the edited pcl and the remaining shared LLVM target work.
+- **Delivered** `core-pilot` — Both [on-demand entries](workloads/booter/labels/README.md#run-the-prepared-call) feed their plans to the existing C comparison. The three-cycle and reversed receipt preserve line and column.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before the next binding and the final return.
 - **Delivered** `core-pilot` — [MCJIT](workloads/booter/jit/README.md) and the [interpreter](workloads/booter/labels/README.md) run the same hand-wired binder. A fourth input or a positional input after a displacement rejects the call.
 - **Delivered** `core-pilot` — [Hand-wired word and named](workloads/booter/word/README.md) emit in one CoD process with no saved DBMR. Redirecting one operand loses two nonempty matches in the linked program.

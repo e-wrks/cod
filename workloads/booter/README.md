@@ -18,7 +18,9 @@ edited compiler dependency.
 The [native entry comparison](word/README.md#run-the-same-graph-two-ways)
 measures a temporary link and an in-process JIT. The next
 [on-demand entries](../../design/CorePilot.md#try-entries-on-demand)
-bind the arguments of the same edited library call. Keep only
+bind the arguments of the same edited library call. Each can
+[emit the lookup comparison](labels/README.md#run-the-prepared-call)
+using the links from that read. Keep only
 entries that help with real changes.
 
 The [projection caller](projection/README.md) sends two dynamic offsets

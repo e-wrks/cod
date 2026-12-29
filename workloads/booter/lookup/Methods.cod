@@ -8,7 +8,7 @@ using "cod/operators" { (==), (+) }
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler" { Document, ReachedText, Revision, Unit }
 using "compiler/Discovery.cod" SourceRole
-using "compiler/Syntax.cod" { Routine, Parameter, TypeUse, ResultField }
+using "compiler/Syntax.cod" { Routine, Parameter, TypeUse, ResultField, Expression, Argument }
 using "compiler/Spelling.cod" named
 
 export enum Shape:UInt8 { Unsupported, UnitResult, Word, Offset, Distance, Truth, Bytes, Lines, Point, Body, Provider, Pair }
@@ -17,7 +17,16 @@ export data Method {
     number:MethodNumber, const ref text:const SourceBytes, const ref routine:const Routine,
     input:Shape, result:Shape, ptr next:const Method,
 }
-export data Methods { ptr first:const Method, count:UInt64 }
+# Keep real syntax identities from a single project read. The list is
+# ordered by evaluation. A method without a plan uses the original
+# positional trial, which cannot accept a label on this call.
+export data Link {
+    const ref actual:const Argument, const ref formal:const Parameter, ptr next:Link,
+}
+export data Plan {
+    const ref call:const Expression, const ref target:const Routine, ptr first:Link, ptr last:Link,
+}
+export data Methods { ptr first:const Method, count:UInt64, ptr plan:const Plan }
 
 export func word(text:const SourceBytes in N, site:ByteSpan, name:const String in T)
     -> bool ∀[const owner N, const owner T] {

@@ -4,26 +4,30 @@ using "cod/operators" (==)
 using "os" argv
 using "./Inputs.cod" inputs
 using "std:exceptions" IOException
-using "compiler" { SyntaxTree, new_tree, read_project }
+using "compiler" { Document, SyntaxTree, new_tree, read_project }
 using "string/Builder.cod" StringBuilder
 using "workloads/booter/Sink.cod" send
-using "./Methods.cod" { Methods, gather }
+using "./Methods.cod" { Methods, Plan, gather }
 using "./Bodies.cod" emit_methods
+
+export proc emit(doc:Document in N, ptr plan:const Plan in N) -> Int32 throws IOException ∀[owner N] {
+    const ref unit = make StringBuilder()
+    const ref methods = make Methods in N { first = null; count <- 0; plan = plan }
+    if (!gather(methods, doc)) { return 2 }
+    if (!emit_methods(unit, methods, true)) { return 3 }
+    if (!emit_methods(unit, methods, false)) { return 4 }
+    const ref source = make String(unit)
+    send(source)
+    return 0
+}
 
 export proc translate(root:const String in T) -> Int32 ∀[const owner T] {
     own region read:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    const ref unit = make StringBuilder()
     try {
         if (!read_project(root, "trial/Location.cod", "bundled", read.root, messages)) { return 1 }
-        const ref methods = make Methods in read { first = null; count <- 0 }
-        if (!gather(methods, read.root)) { return 2 }
-        if (!emit_methods(unit, methods, true)) { return 3 }
-        if (!emit_methods(unit, methods, false)) { return 4 }
-        const ref source = make String(unit)
-        send(source)
+        return emit(read.root, null in read)
     } catch (failure:const IOException) { return 74 }
-    return 0
 }
 
 export proc run() -> Int32 {

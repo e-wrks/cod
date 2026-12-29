@@ -1,6 +1,7 @@
 """Compare the returned links with written byte ranges in a second project."""
 import argparse
 import os
+import sys
 from pathlib import Path
 from shutil import copyfile, copytree
 from subprocess import run
@@ -76,6 +77,60 @@ def check(project, binary):
     visit(SWAP, [0, 2, 1])
 
 
+def downstream(project, host, seed):
+    # Read the sample revisions with the earlier translator. It supplies
+    # only the index for the executable and the positional comparison.
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(ROOT))
+    from workloads.booter.lookup import check as lookup
+
+    original = (ROOT / STORAGE).read_text()
+    caller = (lookup.HERE / "Location.cod").read_bytes()
+    if ((project / lookup.LOCATION).read_bytes() != caller
+            or lookup.fixed_files(project) != lookup.fixed_files(ROOT)):
+        raise SystemExit("unexpected source lookup inputs")
+
+    with TemporaryDirectory() as directory:
+        work = Path(directory)
+        prior = work / "prior"
+        lookup.build(seed, ROOT, "workloads/booter/lookup/__main__.cod", prior, True)
+        (project / STORAGE).write_text(original)
+        fixtures = list(lookup.samples(prior, project))
+        receipt = "val line <-, val byte_column <-"
+        mixed = lookup.edit(original, POSITIONAL, SWAP)
+        cycle = "lines[low] -> line_start, offset -> offset, low -> line_index"
+        command = [host, "--emit"]
+        for source, order in [
+            (original, (0, 1, 2)),
+            (mixed, (0, 2, 1)),
+            (lookup.edit(original, POSITIONAL, cycle), (2, 0, 1)),
+            (lookup.edit(mixed, receipt, "val byte_column <-, val line <-"), (0, 2, 1)),
+        ]:
+            (project / STORAGE).write_text(source)
+            unit = lookup.run(command, project)
+            slots = b", ".join(b"prepared%d" % i for i in order)
+            if unit.count(b"Coordinates pair = ") != 1 or b"(" + slots + b");" not in unit:
+                raise SystemExit("expected one receipt using the three prepared values")
+            count = lookup.visit(work, unit, fixtures)
+            print("bound lookup", order, count, "spans")
+
+        for source, status in [
+            (lookup.edit(mixed, "offset -> offset", "offset -> absent"), 2),
+            (lookup.edit(mixed, "offset -> offset", "low -> offset"), 4),
+            (lookup.edit(mixed, receipt, "val line <- missing, val byte_column <-"), 4),
+            (lookup.overload(original), 2),
+            (lookup.edit(mixed, "offset -> offset", "offset -> "), 1),
+        ]:
+            (project / STORAGE).write_text(source)
+            lookup.run(command, project, status=status)
+        (project / STORAGE).write_text(mixed)
+        lookup.run([prior, "."], project, status=4)
+        if Path("/dev/full").exists():
+            with open("/dev/full", "wb") as sink:
+                if run(command, cwd=project, stdout=sink).returncode != 74:
+                    raise SystemExit("failed output must disqualify the unit")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("seed", type=Path)
@@ -90,12 +145,14 @@ def main():
         binary = home / "labels"
         run([os.environ.get("CC", "cc"), "-std=c11", "-Wall", "-Wextra", "-Werror",
              "-O0", "-D_POSIX_C_SOURCE=200809L", "-include", unit,
-             ROOT / "bundled/os/file/InputPosix.c", "-o", binary], check=True)
+             "-include", ROOT / "bundled/os/file/InputPosix.c", HERE.parent / "Sink.c",
+             "-o", binary], check=True)
         for folder in ("compiler", "bundled"):
             copytree(ROOT / folder, home / folder)
         (home / "trial").mkdir()
         copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
         check(home, binary)
+        downstream(home, binary, args.seed.resolve())
     print("verified three retained links, cycles, displacement, refusals and repair")
 
 
