@@ -2176,7 +2176,7 @@ retains both `init a(...)` and `init b(...)` as in-place constructions
 with simple named destinations. They share constructor inputs with
 `effect init`. An extra comma or a missing close at a semicolon
 retains both calls. A label deleted after `->` together with the
-close still stops at the semicolon. A destination named `and`, `or` or `is`
+close leaves two gaps at the semicolon. A destination named `and`, `or` or `is`
 still takes the infix path even with empty or multiple arguments.
 A bare argument named `not` in `f(not)` gets a prefix operand finding.
 
