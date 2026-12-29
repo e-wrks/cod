@@ -3843,9 +3843,10 @@ In [LinkTarget.cod](types/LinkTarget.cod), `connect` keeps the
 miss arm's `ref fresh:Link, {` and the four following statements.
 The comma commits the typed slot to the group. In contrast,
 `ref fresh:Link = child` binds a reference and `ref fresh:Link ->`
-can start a case arm. Deleting just the initializer from an ordinary
-binding leaves `ref fresh:Link;` expecting `=`. There is no group
-without a comma.
+can start a case arm. Without a comma the reader still expects
+`=` after `ref fresh:Link` outside an arm. This leaves a coverage
+gap for a [standalone slot](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#sum-object-construction-and-reference-storage)
+such as `ref r:Node in graph;`.
 
 In `fresh = make Link in D`
 the right side ends at `D`. The symbol in `@transfer.register(child, fresh)`
