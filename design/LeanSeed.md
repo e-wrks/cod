@@ -785,6 +785,30 @@ Forcing the backing to move during preparation preserved both writes.
 The same cut keeps the existing String, builder and array operations.
 The same arm can initialize a [new dynamic binding](#install-progress-for-one-read).
 
+### Number values during one emission
+
+[ValueNumbers](../compiler/core/Values.cod) issues a fresh position on
+each call. In the [counter workload](../workloads/booter/core/__main__.cod),
+the second call to `left` discards its result. The next calls still see
+0 on `right`, 2 on `left` and 1 on `right`. Copying the receiver for
+each call would keep returning 0. Sharing one counter across emissions
+would advance both.
+
+Under [v0.11.0 Short and explicit instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#short-and-explicit-instance-receivers),
+`proc ValueNumbers.(())()` borrows a writable target through a fixed
+`self`. The explicit spelling `proc (ValueNumbers in N).(())()` declares
+the owner in its ordinary binder list. For a call on a named record
+loan, select the call operator in that receiver's members and prepare
+the receiver before any explicit arguments. Rebinding the local in a
+later argument leaves the prepared loan on the original counter.
+Use the same path when discarding the result.
+
+This covers ordinary positional calls returning bits or void on named
+record references. A readonly path cannot supply the writable receiver.
+Packing a receiver as an action still requires the action contract and
+a readonly call operator. A value number is local to one emission.
+It gives no identity to a graph node and supplies no graph wiring.
+
 ## Represent a formed requirement
 
 In [Rated](../workloads/projects/writers/Rated.cod) the free variable

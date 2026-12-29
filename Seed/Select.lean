@@ -64,6 +64,13 @@ private inductive Binding where
   | required (layout : Layout) (slot : StoredRef)
   | pointer (ref : StoredRef) (fixed : Bool)
 
+-- Calling a named data receiver uses the same member selection and
+-- receiver preparation as writing a method. Do not pack it as an action.
+private def Binding.dataReceiver : Binding → Bool
+  | .loan l => (l.layout matches .record _)
+  | .required (.record _) _ => true
+  | _ => false
+
 private abbrev Env := List (String × Binding)
 
 -- A full here body owns its completion. A grouping body can
@@ -2108,6 +2115,9 @@ private partial def value (view : View X) (env : Env) (e : Expr)
     | .call t args => do
       let read := fun a k => value view env a (some k)
       if let some arg ← localBinding env t then
+        if arg.dataReceiver then
+          let op := Expr.invocation (some (.atom t)) { t with text := "()" } (args.map .expression) none
+          return ← value view env op expected transfer numeralDefault
         match arg with
         | .observer cb contract =>
           observeBool (transferValue view env) (reference view env) t cb contract (args.map .expression)
@@ -2576,6 +2586,8 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
     pure (← method view env base callee args, .expression base :: args)
   else do
     let binding ← localBinding env callee
+    if binding.any Binding.dataReceiver then
+      return ← voidCall view env (some (.atom callee)) { callee with text := "()" } args clause use
     if let some (.action action) := binding then
       closedCall clause
       if use matches .returned then throw (callee.error "expected a void result")

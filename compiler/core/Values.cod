@@ -1,0 +1,18 @@
+"""Number the values of one emission. Keep these positions local to the
+emitter, separate from the identities of the operations being lowered.
+"""
+default {}
+
+using "cod/operators" (+)
+
+export type ValueNumber =: UInt64
+
+export data ValueNumbers {
+    next:ValueNumber,
+}
+
+export proc ValueNumbers.(())() -> ValueNumber {
+    val current <- self.next
+    self.next <- (current:UInt64 + 1):ValueNumber
+    return current
+}

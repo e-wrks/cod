@@ -1190,7 +1190,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
       unless label.site.offset == mark.site.offset + 1 do throw (mark.error "expected an accessor name")
       unless label.isIdentifier do throw (label.error "expected an identifier")
       pure { mark with text := "@" ++ label.text }
-    else if short.isSome && (← peek).text == "(" then do
+    else if (short.isSome || receiver.isSome) && (← peek).text == "(" then do
       let op ← pop
       expect "("
       expect ")"
@@ -1253,7 +1253,7 @@ private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : O
     if stored || (readonly && args.isEmpty) then
       let role : Token := ⟨ty.site, "(self)"⟩
       clause := .receiverOwner role :: clause
-      let input := if stored then ParamType.borrow ty role false [] false
+      let input := if stored then ParamType.borrow ty role (!readonly && !accessor) [] false
         else .readonlySelf ty role
       params := (⟨ty.site, "self"⟩, input) :: params
     else
@@ -1572,8 +1572,8 @@ private def functorHead? (tokens : Array Token) (start : Nat) : Option (FunctorH
          tokens[keyword+2]?.any (·.text == "("))
   return if qualified then .qualified first else .plain
 
--- An applied call operator has .(()) here. Only a dotted name
--- enters the ordinary named method path. Formation resolves the type.
+-- Keep an applied call operator on the template path. A plain
+-- receiver can introduce either a named method or the call operator.
 private def namedReceiver (c : Cursor) : Bool := Id.run do
   let start := c.next + if c.tokens[c.next]?.any (·.text == "const") then 1 else 0
   unless c.tokens[start]?.any (fun t => t.text == "func" || t.text == "proc") &&
@@ -1585,8 +1585,9 @@ private def namedReceiver (c : Cursor) : Bool := Id.run do
       i := i + 1
     unless c.tokens[i]?.any (·.text == "]") do return false
     i := i + 1
-  return c.tokens[i]?.any (·.text == ".") && c.tokens[i+1]?.any Token.isName &&
-    c.tokens[i+2]?.any (·.text == "(")
+  unless c.tokens[i]?.any (·.text == ".") do return false
+  if i == start + 2 && c.tokens[i+1]?.any (·.text == "(") then return true
+  return c.tokens[i+1]?.any Token.isName && c.tokens[i+2]?.any (·.text == "(")
 
 -- Before a colon, even ref, ptr and const are field names.
 private def storedField : Parser (Token × FieldMode) := do
