@@ -1,0 +1,9 @@
+using "std:exceptions" IOException
+
+symbol @destination:own handle StandardError;
+
+proc with_stderr(here deliver() -> void) -> void throws IOException {
+    effect @destination <- make own handle StandardError()
+    deliver()
+    error_flush(@destination)
+}

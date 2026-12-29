@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -2577,15 +2577,20 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                     out.append("\n")
                 }
             }
-            assert symbol.first < symbol.keyword.first && symbol.keyword.past <= symbol.name.first
-            if (!symbol.published) { assert symbol.form == (ByView:SymbolForm) || symbol.form == (ByValue:SymbolForm) }
+            val resource <- symbol.form == (ByOwnedHandle:SymbolForm)
+            assert symbol.first <= symbol.keyword.first && symbol.keyword.past <= symbol.name.first
+            if (symbol.published) { assert symbol.first < symbol.keyword.first }
+            else {
+                assert resource || symbol.form == (ByView:SymbolForm) || symbol.form == (ByValue:SymbolForm)
+                if (resource) { assert symbol.first == symbol.keyword.first }
+            }
             val leading <- symbol.form == (ByFunction:SymbolForm)
             case symbol.mode of {
-                null -> { assert symbol.form == (ByType:SymbolForm) };
+                null -> { assert resource || symbol.form == (ByType:SymbolForm) };
                 ref mode:const ByteSpan in N -> {
                     assert symbol.first <= mode.first && mode.past < symbol.keyword.first
                     if (!symbol.published) { assert mode.first == symbol.first }
-                    assert symbol.form != (ByType:SymbolForm)
+                    assert !resource && symbol.form != (ByType:SymbolForm)
                     if (leading) {
                         assert mode.first == symbol.target.type_name.first && mode.past == symbol.target.type_name.past
                     }
@@ -2651,7 +2656,19 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 }
             } else {
                 assert symbol.name.past < symbol.target.type_name.first
-                out.append(":")
+                case symbol.resource of {
+                    null -> { assert !resource; out.append(":") };
+                    ref words:const HandleResource in N -> {
+                        assert resource && symbol.name.past <= words.colon.first
+                        assert words.colon.past <= words.own.first && words.own.past < words.keyword.first
+                        assert words.keyword.past < symbol.target.type_name.first
+                        append_written(out, text, words.colon.first, words.colon.past)
+                        append_written(out, text, words.own.first, words.own.past)
+                        out.append(" ")
+                        append_written(out, text, words.keyword.first, words.keyword.past)
+                        out.append(" ")
+                    }
+                }
                 target(out, text, symbol.target)
             }
             case symbol.owners of {
@@ -2659,7 +2676,7 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                     if (symbol.target.symbolic_owner) {
                         assert symbol.form == (ByReference:SymbolForm) || symbol.form == (ByPointer:SymbolForm)
                     } else {
-                        assert leading || symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm)
+                        assert resource || leading || symbol.form == (ByType:SymbolForm) || symbol.form == (ByValue:SymbolForm)
                     }
                 };
                 ref role:const Binder in N -> {

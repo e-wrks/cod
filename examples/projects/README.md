@@ -2173,6 +2173,30 @@ to supply the actual owner and satisfy the access rules.
 See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
 and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#symbolic-storage-categories).
 
+## Keep an owning handle on a symbol
+
+In [Delivery.cod](writers/Delivery.cod), one provider session covers
+`deliver()` and the final checked flush. The private declaration
+`symbol @destination:own handle StandardError;` has no leading mode.
+The reader records `ByOwnedHandle` and the individual sites of the colon,
+`own` and `handle` on the variable symbol. The target names just
+`StandardError`. Deleting that name leaves a missing handle type at the
+semicolon. Either word alone can still name an ordinary type.
+
+[NativeLLVM.cod](writers/NativeLLVM.cod) has the published spelling from
+[CoD v0.11.0 NativeInterop](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NativeInterop.md#L222-L242).
+An independent `export var @llvmSession` after a private declaration also
+publishes that variable. Selecting the symbol supplies no live instance.
+See [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+and [Symbolic storage categories](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#symbolic-storage-categories).
+
+The projects client reads the installation and acquisition as well as
+the declaration. These are syntax excerpts. The reader supplies no plain
+value contract for cap inclusion. Execution still needs the provider,
+checked departures and restoration of the previous binding. For the
+[delivery caller](../../design/Diagnostics.md#delivery), disposing the
+session ends the borrow without closing stderr or retrying output.
+
 ## Read the region symbol on a borrowed target
 
 [Cell.cod](writers/Cell.cod) and [ArenaLimit.cod](writers/ArenaLimit.cod)
