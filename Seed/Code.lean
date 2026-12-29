@@ -572,7 +572,7 @@ inductive Fact where
   | viewHead (family : ViewFamily)
   | exceptionType (identity : StandardException)
   | hostPrint (symbol : SymbolRef)
-  | handle (identity : Link)
+  | handle (identity : Link) (throwsIO : Bool)
   | template (heads : List (Link × TemplateHead)) (action : Except String ActionFactory)
   | knowhow (family : ActionFamily)
   | operation (family : ActionFamily)

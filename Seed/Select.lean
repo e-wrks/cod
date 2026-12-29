@@ -2533,9 +2533,12 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
     | .ownHandle n ty ctor =>
       unless (site matches .callable) && !(← get).ownsHandle do
         throw (n.error "seed supports one owning handle in the callable scope")
-      let .handle id ← ofExcept (resolve view ty) | throw (ty.error "expected a handle type")
-      let .handle actual ← ofExcept (resolve view ctor) | throw (ctor.error "expected a handle constructor")
+      let .handle id _ ← ofExcept (resolve view ty) | throw (ty.error "expected a handle type")
+      let .handle actual throwsIO ← ofExcept (resolve view ctor) | throw (ctor.error "expected a handle constructor")
       unless id == actual do throw (ctor.error "wrong handle constructor")
+      if throwsIO then
+        unless (← get).propagation matches .caller do
+          throw (ctor.error "seed needs a throws clause for checked handle acquisition")
       let index ← fresh fun i => .acquire i ctor.text
       modify fun s => { s with ownsHandle := true }
       env ← bind env n (.handle id index)

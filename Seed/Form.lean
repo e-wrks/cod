@@ -146,7 +146,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
   | .lexical t roles writable =>
     return .lexical (← applyView types owners t roles) writable
   | .handle name role =>
-    let some (.handle identity) := types.lookup name.text | throw (name.error "expected a native handle type")
+    let some (.handle identity _) := types.lookup name.text | throw (name.error "expected a native handle type")
     return .handle identity (← owner role)
   | .action input result qualifier role =>
     let some (.cap cap _) := types.lookup qualifier.text | throw (qualifier.error "expected a cap")
@@ -800,13 +800,12 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   for d in items do
     let (n, ty) ← match d.item with
       | .handleType name =>
-        if d.published || (types.lookup name.text).isSome then throw (name.error "expected a private handle type")
-        types := (name.text, .handle (← fresh next)) :: types
-        handles := name :: handles
+        if d.published then throw (name.error "expected a private handle type")
+        handles := (name, ← fresh next) :: handles
         continue
-      | .acquire name =>
+      | .acquire name failure =>
         if d.published then throw (name.error "expected a private handle constructor")
-        acquisitions := name :: acquisitions
+        acquisitions := (name, failure) :: acquisitions
         continue
       | .template name head body =>
         let fields := match head with
@@ -976,11 +975,16 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     types ← ofExcept (addType types n ty)
     if d.published then publish := n :: publish
   let (ceilings, orderedCaps) ← ofExcept (orderCaps selected.visible caps.reverse)
-  ofExcept (unique acquisitions)
-  for name in acquisitions do
-    unless handles.any (·.text == name.text) do throw (name.error "expected a local handle type")
-  for name in handles do
-    unless acquisitions.any (·.text == name.text) do throw (name.error "missing handle constructor")
+  -- Join each private handle with its sole constructor in either order.
+  ofExcept (unique (acquisitions.map Prod.fst))
+  for (name, _) in acquisitions do
+    unless handles.any (·.1.text == name.text) do throw (name.error "expected a local handle type")
+  for (name, id) in handles.reverse do
+    if (types.lookup name.text).isSome then throw (name.error "expected a private handle type")
+    let some (_, failure) := acquisitions.find? (·.1.text == name.text)
+      | throw (name.error "missing handle constructor")
+    if let some ty := failure then ofExcept (requireIOException ty (types.lookup ty.text))
+    types := (name.text, .handle id failure.isSome) :: types
 
   let mut publicTemplates := []
   for t in templates.reverse do

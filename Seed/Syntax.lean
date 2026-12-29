@@ -327,7 +327,7 @@ inductive TemplateBody where
 
 inductive Item where
   | handleType (name : Token)
-  | acquire (name : Token)
+  | acquire (name : Token) (failure : Option Token)
   | template (name : Token) (head : TemplateHead) (body : TemplateBody)
   | receiver (name : Token) (parameters : List (Token × GenericMode)) (fields : List (Token × ActionSpec))
   | factory (decl : Factory)
