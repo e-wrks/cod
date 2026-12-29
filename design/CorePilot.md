@@ -117,22 +117,35 @@ establishes no correspondence with production storage or LLVM output.
 The existing Lean seed still translates the construction program as
 trusted source.
 
-## Where can the emitter live?
+## Build and invoke in one CoD process
 
-The first emission turns the booter graph into native code. The second
-emission turns the program it translates into native code. Both should
-reach the same production CoD operations. Two options need comparison.
+Build the construction program and the reusable Core operations into one
+native CoD program. In the same process, allocate the graph, finish the
+wiring and invoke the owned callables through the prepared entry. Keep
+the graph owner alive through the last operation and its cleanup. Drop
+the graph after use. No DBMR is saved or reopened. There is no graph
+transfer to a separate emitter process.
 
-* Link a CoD library built by the seed. Count the entire library and its
-  dependencies against Lean. Expose explicit entry points and account for
-  ownership across them. If it also supplies the reader, repeat the shared
-  pcl edit. The native booter still makes translation decisions.
-* Include the emitter in the authored graph. Count the extra wiring,
-  edits and verification for that copy of the operations. Check how the
-  two invocations stay consistent as the production emitter changes.
+For instance, an operation assigning numbers during lowering can keep
+its counter on its receiver. Two emission sessions need independent
+counts even on the same graph. Run one session twice through the same
+receiver and interleave another session. The first should see 1 then 2,
+the other 1. This state belongs to emission. It cannot assign the edges
+of the authored program.
 
-A single emitted `word` linked into a seed-built translator could test
-one call boundary. It would leave translation of the rest with Lean.
+This choice puts construction and invocation together. Separately,
+trace what the resulting native code can do. If the graph emits just
+`word` and a seed-built caller does the rest, the result exercises
+one operation. A full trial must identify which executable reads and
+translates the changed sources, where it uses the same emitter, and
+every dependency still built by Lean.
+
+Bring an alternative to human review before depending on it. For
+example, if rebuilding the graph on each run dominates the edit cycle,
+show construction time separately from translation and emission.
+Compare the saving with the cost of restoring compatible identities,
+bindings and lifetimes. A persistence or linking design would need
+its own justification.
 
 ## Compare cold builds
 
@@ -140,15 +153,15 @@ one call boundary. It would leave translation of the rest with Lean.
    prebuilt CoD compiler or saved booter. Build the seed, then the construction
    program, Core and CoD emitter with their actual dependencies. Record what
    Lean reads, including native interfaces.
-2. Construct the booter graph in memory. Use the emitter to produce the
-   native booter. Identify how that executable reaches the shared emitter
-   again, including the runtime, layout and linking assumptions. A second
-   handwritten backend would change the comparison.
+2. Construct and invoke in one process. Follow the prepared operations
+   through LLVM emission and the resulting native code. Account for the
+   runtime, layout and linking assumptions at each use of the emitter.
+   Keep native handles local even if the graph is reused.
 3. Change a real compiler or library operation that the fixed seed cannot
    translate. Show the direct refusal. Have the native booter translate the
-   changed trusted sources and their dependencies. Only the booter translates the
-   target in this run. List any dependency also needed to build the translator and
-   rebuild with the edit on both sides. Identify any separately pinned copy.
+   changed trusted sources and their dependencies without passing the target
+   back to Lean. List each dependency also needed to build the translator.
+   Rebuild with the edit on both sides. Identify any separately pinned copy.
 4. Run the resulting caller. For lookup, keep the independent
    [4,206-span comparison](../workloads/booter/README.md#rebuild-with-the-same-line-table-edit)
    through EOF. A wrong byte-column computation could pass a wiring check.

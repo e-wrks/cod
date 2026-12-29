@@ -4,9 +4,10 @@
 
 ## CoD IR Core pilot
 
+Build the graph and invoke its owned callables in one CoD process.
 Start with the [translator’s own call](lookup/Methods.cod) to
-[`named`](../../compiler/Spelling.cod). Wire its operands explicitly in
-the booter graph. Change the end projection to the start in a disposable copy and
+[`named`](../../compiler/Spelling.cod). Wire its operands explicitly.
+Change the end projection to the start in a disposable copy and
 compare recognition of a nonempty name. The
 [pilot plan](../../design/CorePilot.md) separates this native result
 from the independent in-memory Lean example and from translating an

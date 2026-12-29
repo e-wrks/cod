@@ -2,13 +2,13 @@
 
 ## Needs human decision
 
-**Which [emitter boundary](design/CorePilot.md#where-can-the-emitter-live) should the pilot try?** CoD booter adoption is deferred pending the [Core pilot](design/CorePilot.md). The [direct Lean build](design/BooterAssessment.md#should-we-add-a-cod-booter) remains in use.
+No decision is needed now. [Booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) stays open until the pilot results are available.
 
 ## Current work
 
 ### Dev
 
-- **In progress** `core-pilot` — [Construct the translator’s own graph](design/CorePilot.md#start-inside-the-translator) by hand, starting with the call that recognizes `SourceLines`. Trace the cold build and reuse of the CoD emitter.
+- **In progress** `core-pilot` — [Build and invoke the translator’s graph in one CoD process](design/CorePilot.md#build-and-invoke-in-one-cod-process). Wire the call that recognizes `SourceLines` by hand. No saved DBMR.
 - **Delivered** `lean-seed` — A [location default](design/LeanSeed.md#supply-the-requested-logging-site) selects the receiver or the declaring intrinsic. Explicit supply preserves the original site.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery leaves the same read available for replay.
 
