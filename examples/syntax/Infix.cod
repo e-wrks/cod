@@ -354,7 +354,6 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
 func type_items(out:StringBuilder in D, text:const String in S, first:const Argument in N,
     past:ByteOffset) -> ByteOffset ∀[owner D, const owner S, const owner N] {
     ptr args:const Argument in N = first
-    out.append("[")
     val last <- first.value.first
     val more <- true
     while (more) {
@@ -363,6 +362,8 @@ func type_items(out:StringBuilder in D, text:const String in S, first:const Argu
             ref item:const Argument in N -> {
                 last <- item.value.past
                 assert last <= past
+                case item.marker of { null -> {}; _ -> { assert false } }
+                case item.label of { null -> {}; _ -> { assert false } }
                 case item.ellipsis of { null -> {}; _ -> { assert false } }
                 case item.mode of {
                     null -> {};
@@ -398,15 +399,21 @@ func type_items(out:StringBuilder in D, text:const String in S, first:const Argu
 }
 
 # An inner application may have consumed the only written ].
-export func show_types(out:StringBuilder in D, text:const String in S, first:const Argument in N,
-    past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
+func show_application(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:ByteOffset, close:const String in C) -> void ∀[owner D, const owner S, const owner N, const owner C] {
     val last <- type_items(out, text, first, past)
     if (last < past && byte_at(text, past - 1:ByteLength) == 93) {
-        out.append("]")
+        out.append(close)
     } else {
         assert byte_at(text, past) == 41
         out.append("<missing ]>")
     }
+}
+
+export func show_types(out:StringBuilder in D, text:const String in S, first:const Argument in N,
+    past:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
+    out.append("[")
+    show_application(out, text, first, past, "]")
 }
 
 func supplier(out:StringBuilder in D, text:const String in T, literal:const CallbackLiteral in N,
@@ -863,6 +870,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             null -> {};
             ref first:const Argument in N -> {
                 # A construction retains the whole expression end.
+                out.append("[")
                 type_items(out, text, first, value.past):void
                 out.append("]")
             }
@@ -1149,7 +1157,12 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                             append_written(out, text, label.first, label.past)
                             case value.arguments of {
                                 null -> { assert label.past == value.past return };
-                                _ -> { assert kind == (Annotation:ExpressionKind) }
+                                ref first:const Argument in N -> {
+                                    assert kind == (Annotation:ExpressionKind)
+                                    out.append("<")
+                                    show_application(out, text, first, value.past, ">")
+                                    return
+                                }
                             }
                         }
                     }
@@ -1159,29 +1172,26 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     show_brackets(out, text, value)
                     return
                 }
-                if (call_kind(kind)) { out.append("(") }
-                else { assert kind == (Annotation:ExpressionKind) out.append("<") }
+                assert call_kind(kind)
+                out.append("(")
                 val last <- show_arguments(out, text, value)
-                if (call_kind(kind)) {
-                    if (call_closed(value, text, last)) { out.append(")") }
-                    else { out.append("<missing )>") }
-                    val suffix <- child.past
-                    case value.clause of {
-                        null -> {};
-                        ref clause:const CallClause in N -> {
-                            assert child.past <= clause.first && clause.past <= value.past
-                            suffix <- clause.past
-                            show_clause(out, text, clause)
-                        }
-                    }
-                    case value.literal of {
-                        null -> { assert suffix == child.past || suffix == value.past };
-                        ref supplied:const CallbackLiteral in N -> {
-                            supplier(out, text, supplied, suffix, value.past, false)
-                        }
+                if (call_closed(value, text, last)) { out.append(")") }
+                else { out.append("<missing )>") }
+                val suffix <- child.past
+                case value.clause of {
+                    null -> {};
+                    ref clause:const CallClause in N -> {
+                        assert child.past <= clause.first && clause.past <= value.past
+                        suffix <- clause.past
+                        show_clause(out, text, clause)
                     }
                 }
-                else { out.append(">") }
+                case value.literal of {
+                    null -> { assert suffix == child.past || suffix == value.past };
+                    ref supplied:const CallbackLiteral in N -> {
+                        supplier(out, text, supplied, suffix, value.past, false)
+                    }
+                }
                 return
             }
             assert value.past == child.past

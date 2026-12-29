@@ -564,6 +564,13 @@ proc consume() -> void {
     val later <- ;
 }
 END
+cat > "$work/types/RelayBatch.cod" <<'END'
+proc relay() -> void {
+    inspect(failure:BatchError[Batch[UInt64]] -> problem, audit)
+    consume(failure:BatchError[Batch[UInt64]][slot])
+    log(failure:BatchError[ptr Batch].tip)
+}
+END
 cat > "$work/types/Catch.cod" <<'END'
 proc recover_batch(id:UInt64) {
     try { submit(id) }

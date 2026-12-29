@@ -110,7 +110,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     if (r.at("[")) {
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         val list <- if (nested) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
-        if (formal || handler) { list <- FormalArgument:ArgumentSite }
+        if (formal || handler) { list <- InParentheses:ArgumentSite }
         const ref extent = saved(type_arguments(r, list, args)) where [N -> N]
         current.brackets = extent
         current.arguments = args.first
