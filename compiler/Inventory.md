@@ -750,12 +750,28 @@ or an empty syntax site. They still decide when to report a gap.
 boundaries in its trusted subset and refuses decimal fractions and
 exponents at the numeral. See the [grouping examples](../workloads/syntax/README.md#group-after-reading-the-declarations).
 
-At `d704bf67` the production reader accepts `return 1u64;` and
+At `d704bf67` the production reader accepted `return 1u64;` and
 `return 1.5f32;` as a numeral and a separate statement. CoD v0.11.0
 [Numeric literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#L28)
 requires a finding on the whole spelling. Keep `1:UInt64` and
 `1.5:Float32` valid, and preserve the separate calls in
 `return 1; u64();` and `return 1 u64();`.
+
+At [835d17a8](https://github.com/e-wrks/cod/tree/835d17a8e4e304b27dc1dca82783cca060adf26b)
+the lexer still supplies the numeral and the word. The [reader](Parser.cod)
+recognizes the retired form when an explicit return ends the block.
+The [single-return guard](../workloads/projects/README.md#which-block-owns-the-next-word)
+preserves the outer tail, as does an [initializer](../workloads/projects/README.md#keep-an-omitted-routine-result).
+This decision needs the statement site before the guard body is
+complete. It requires neither lookup nor a second read of the body.
+
+Compared with `7e2bd551`, 396 reads varied the six suffixes,
+function and immediate bodies, and three endings including a
+comment and CRLF. Signed and unsigned spellings on direct returns
+gained 72 findings. The other 324 outcomes agreed, including the
+later independent finding. The [survey](#baseline-before-the-checked-callback)
+with `2248594a` reached EOF on all 286 inputs. All outlines and 282
+project reads were clean. The same four bundled copies failed.
 
 ## Choose a member list
 
