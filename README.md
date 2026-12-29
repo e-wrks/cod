@@ -16,7 +16,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **Delivered** `cod-ir` — [Two deferred registrations](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-registrations-at-one-site) keep their own prepared inputs through cleanup.
+- **Delivered** `cod-ir` — The [deferred factory](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-receiver-did-the-factory-return) keeps the saved action and uses the live supplies. Transparent catch comes next.
 - **Delivered** `cod-ir` — [Argument order and defaults](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-offset-starts-the-line) distinguish preparing 1, 9, 7 from binding 1, 7, 9 at entry.
 - **Verified** `cod-ir` — [Four Lean proofs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover a native Lean graph in memory. Redirecting the past operand to the first projection is rejected even when both offsets are equal.
 - **Verified** `cod-ir` — The [Lean-only named loop](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) stops after 0, 1 or 11 byte pairs on a length, first-byte or last-byte mismatch. Resuming on a mismatch accepts both misspellings.

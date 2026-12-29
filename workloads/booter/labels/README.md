@@ -81,3 +81,38 @@ The graph chooses the ordinal for each **written label**. This step
 neither evaluates the operands nor runs the callee. Translating the
 changed sources and rebuilding the reader with the same edit are
 [separate obligations](../../../design/CorePilot.md#compare-cold-builds).
+
+## Cost of the first entry
+
+On [83831e3d](https://github.com/e-wrks/cod/tree/83831e3d2c23f0b1b93b81e30f3181c624a037e0)
+the shared spelling graph needed explicit caller placement on all 101
+allocations. The new entry adds 54 allocation sites and 27 separate
+field assignments. The two final program allocations are alternatives.
+The interpreted path executes 154 allocations in the construction
+program. The interpreter takes 259 lines, the fixed source visitor and
+slot checks another 233. The interpreter is an experiment. Both entries
+use the same formal identity checks and operand lookup in
+[Places.cod](../../../compiler/core/Places.cod).
+
+Median measurements from three fresh builds and invocations on the
+development host during verification follow. Each build used the same
+verified Lean seed (`aa86d1ce`) with no saved translation. Process wall
+time came from a monotonic clock and peak resident size from Linux wait4.
+
+| Operation | Time | Peak resident size |
+| --- | ---: | ---: |
+| Translate the interpreter and reader to 3,144,128 C bytes | 495 ms | 62,116 KiB |
+| Compile and link at `-O0` | 6.58 s | 333,996 KiB |
+| Launch, read and report the two-offset swap | 977 ms | 18,156 KiB |
+| Launch on the positional control instead | 994 ms | 18,132 KiB |
+
+The median total for the edited case was 8.04 s, excluding building
+Lean itself and preparing the target project. Reading the full project
+is included. These numbers do not isolate the cost of label comparison.
+
+In a disposable tool checkout the launcher ran the edited target,
+then a change from the past to the first projection in the graph, a
+damaged construction source, and a repair. The two successful calls
+reported the same 60 bytes. The faulty graph returned 2. Translation
+of the damaged file stopped at 1:1. Neither failure produced any links.
+No temporary executable remained after any run.
