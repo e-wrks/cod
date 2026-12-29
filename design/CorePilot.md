@@ -182,6 +182,39 @@ before depending on it. If construction starts to dominate the edit
 cycle, compare its measured cost with the work of restoring identities,
 bindings and lifetimes.
 
+## What the two entries still share
+
+At [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451)
+both the interpreter and MCJIT ran the [prepared call](../workloads/booter/labels/README.md#run-the-prepared-call)
+with the same verified Lean seed, `aa86d1ce`. The binder is hand-wired.
+The source reader and target translator are still built from ordinary
+CoD by Lean. LLVM compiles the binder in one entry. Both use the earlier
+C emitter for the target.
+
+At byte 9, writing the arguments in the order line start, offset, line
+index saves 7, 9, 1. Their destinations are 1, 2, 0. The callee needs
+saved positions 2, 0, 1 to receive 1, 7, 9. The generated programs returned
+line 2, byte column 3. Reversing both receivers on the mixed call
+preserved that result. Each of four target
+variants per entry matched all 4,206 spans.
+
+The [build trace](../workloads/booter/labels/README.md#cost-to-a-link-only-caller)
+shows why we cannot count a saving in Lean yet. Each host build
+opened 104 CoD files, including eight more for the optional C comparison
+even when requesting only the links. The target read opened 80. **79
+files were shared** with each host, including the edited pcl module.
+The [mixed edit](../workloads/booter/labels/README.md#try-an-edit)
+works in the target alone. Applying it to the build of either host
+stopped translation at `SourceStorage.cod:37:72` after 13 files. No C
+was emitted.
+
+Keep the interpreter for short edits without LLVM and MCJIT for comparing
+[repeated use of a prepared binder](../workloads/booter/labels/README.md#what-does-binding-the-whole-call-cost).
+Reconsider the C comparison and its eight dependencies once the shared
+emitter can run the same source edits, refusals and span checks. Even
+then, a successful clean rebuild with the changed reader is a separate
+question.
+
 ## Compare cold builds
 
 1. Start from the pinned Lean 4.37.1 toolchain and sources, without a
@@ -215,5 +248,5 @@ Separate production work we would keep anyway from booter-only nodes,
 rewiring, seed additions, reference work and verification. Record
 clean and edited build times, memory, inputs and outcomes. Compare on the
 same revisions with the [direct estimate](BooterAssessment.md#compare-the-remaining-effort)
-of roughly 60–130 changes for a first serial build. Costs and bounds for
-this new route remain unmeasured.
+of roughly 60–120 changes for a first serial build. Total costs and
+bounds for a complete Core booter remain open.

@@ -107,7 +107,7 @@ command work are recorded below.
 
 ## Remaining Lean seed work
 
-**Budget roughly 60–130 changes for the first serial build.**
+**Budget roughly 60–120 more verified seed changes for the first serial build.**
 The [full specification assessment](BooterAssessment.md#compare-the-remaining-effort)
 revisits that range for the finished compiler and its libraries. The
 cost of later rebuilds involving persistence, parallel workers and graph
@@ -133,17 +133,43 @@ same `Hashable` declaration blocks both dictionary lookup and formatting.
 
 | CoD the seed must support | Estimated effort relative to those eight changes | What drives the range |
 | --- | ---: | --- |
-| Reader and command control flow | 1–2× | Further overloads, scoped locals, the [logger](Diagnostics.md#delivery) and defaults for [source locations](LeanSeed.md#preserve-real-source-locations). The high end includes new interactions among callbacks, cleanup and checked exits. |
+| Reader and command control flow | ½–1½× | Checked callbacks, reordered arguments, the [logger](Diagnostics.md#delivery) and remaining [source location](LeanSeed.md#preserve-real-source-locations) cases. |
 | Public UUID and formatted identifiers | 1–2× | [Defining identities](CoDIR.md#start-at-publication) through the library, defaults, derived operations, parsing and formatting. Shared interface work is counted below. |
 | Shared container and text dependencies | 2–4× | Method requirements, generic element modes, indexed access and growth. More work if the compiler needs several distinct ownership and reuse policies. |
 | Paths and file operations | 1–2× | Component construction, typed failures and host calls beyond today's [file input](Native.md#reading-compiler-source-files). |
 | CoD used to check and represent a program | 2–4× | Extend stored alternatives, generic calls, owner relationships and module selection as the [checked graph](CoDIR.md#carry-the-checked-program-to-both-commands) takes shape. |
 | CoD calling native tools and building both entries | 1–2× | [Handle and result contracts](Native.md#what-crossed-the-c-boundary), failed preparation, cleanup, linking and clean rebuilds. The actual lowering interface is still uncertain. |
 
-The six ranges add up to 8–16 times that effort. Multiplying by eight
-gives 64–128 similar changes, or about 60–130 rounded to tens. The lower end assumes substantial reuse of translated
-operations. The upper end allows for additional forms within those
-callers. A new class of operations can exceed this range.
+The six rows now add up to 7½–15½ groups, or 60–124 changes before
+rounding. The [first estimate](https://github.com/e-wrks/cod/blob/712a3aabf95f8a2027a98973e133b3d88a3f0e82/design/Bootstrap.md#remaining-lean-seed-work)
+was 64–128. Only the first row changed.
+
+From that estimate through [#863](https://github.com/e-wrks/cod/pull/863), ten merged changes
+to `Main.lean` or `Seed/` delivered the signed callback, placed loop
+records, selected field borrowing, two overload distinctions and five
+steps from the source location intrinsic to a default on a method call.
+These changes vary in size. Subtracting ten from the old low estimate
+of eight for this row would leave no allowance for two actual refusals.
+
+On [937f7b80](https://github.com/e-wrks/cod/tree/937f7b8039e0961256e5440059e96b20dc5c7451)
+with verified seed `aa86d1ce`, select `with_stderr` from
+[StandardError.cod](../bundled/os/file/StandardError.cod) in a fresh
+entry. Adding [`throws IOException`](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#incoming-bindings-and-checked-departures)
+to just the `here deliver() -> void` input stops translation at 24:48. Separately, selecting
+`locate_source_position` after the [mixed argument edit](../workloads/booter/labels/README.md#try-an-edit)
+stops at 37:72. Both edits produced zero C. Removing each restored
+translation. The [five public library checks](#open-caller-checks)
+also still stopped at the listed sites.
+
+For planning, allow one change each for the checked input, propagation
+through the callback, labelled call preparation and the remaining
+logging caller. Allow another eight if forwarding, cleanup
+and packaged source identities need separate work on the scale of the
+reference group. The two pilot changes for [writable call operators](https://github.com/e-wrks/cod/pull/865)
+and [LLVM inputs](https://github.com/e-wrks/cod/pull/866) reached a
+private interface. Those results alone give no basis for reducing the
+estimates for a checked program and command linking.
+
 PR sizes vary too much to infer a deadline or percentage complete.
 Re-estimate when the public library routes run, when the first checked
 operation reaches native lowering, or when a new caller changes a row.
