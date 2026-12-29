@@ -5,7 +5,7 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Families.cod" { NameSite, operator_call }
-using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind }
+using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind, Request, publication_only }
 using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, past_inputs, declaration_after_as }
 using "./../bindings" { statement_head, catch_input, prefix, PrefixSite, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
@@ -510,8 +510,8 @@ func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
 
 # Leave the following item for its own reader. A contextual name
 # such as data may instead be the last explicit selector.
-func omitted(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
+func omitted(request:const Request in N, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner N, const owner I, const owner L] {
     if (token.kind == (End:TokenKind) || spells(source, token, ";")) return true
     if (token.kind == (TripleQuoted:TokenKind) || token.kind == (Malformed:TokenKind) ||
         token.kind == (Unclosed:TokenKind) || token.kind == (Unexpected:TokenKind) || spells(source, token, "'")) return true
@@ -519,6 +519,10 @@ func omitted(source:const SourceBytes in I, token:const Lexeme in L)
     if (!identifier(source, token)) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    # Read a following call as one statement. Its first suffix will
+    # tell us whether the name could also be a complete selection.
+    if ((spells(source, next, ".") || spells(source, next, "(") || spells(source, next, "[")) &&
+        !publication_only(request) && !declaration_start(source, token)) return true
     if (transfer_marker(source, next) || deferred_handler(source, token)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (spells(source, next, "::")) return false

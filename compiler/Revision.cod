@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" (==)
 using "pcl" { ByteSpan, ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle }
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
-using "./Syntax.cod" { Unit, Request }
+using "./Syntax.cod" { Unit, Request, unresolved_selection }
 using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, DeniedAccess, ModuleWorld, Operators, new_world, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, FileRoute, Resolutions, discover, deliver, report_dependency, record_source }
@@ -197,7 +197,11 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
     }, unit, source, lines, run, issue)
     const ref scope = form((dest, request) => {
         deliver((entries, parent, origin) => {
-            select_group(entries, dest, source, request, parent, origin.package, origin.path, run, scratch)
+            # Delivery consumes this answer even when neither selection
+            # can supply names to the receiving world.
+            if (!unresolved_selection(request)) {
+                select_group(entries, dest, source, request, parent, origin.package, origin.path, run, scratch)
+            }
         }, pending, source, request, run, scratch)
     }, failed, file, role, rows, unit, source, run, scratch)
     assert case pending.current of { null -> true; _ -> false }

@@ -16,7 +16,7 @@ using "compiler/Discovery.cod" { Sources, SourceRole }
 using "pcl" { ParseRun, fresh_run, DiagnosticBundle, ParseSession, Diagnostic, ByteSpan, SourcePosition, locate_source_position }
 using "workloads/worlds/Score.cod" { result, ungrouped }
 using "workloads/declarations/Check.cod" { check_declarations, check_request, retained_declarations }
-using "compiler/Syntax.cod" { InfixDeclaration, Statement, Block, Routine, ContractSet, UnitDeclaration, TypeDeclaration, Binder, BinderKind, Request, ExportName, SelectedMember, MemberSelection }
+using "compiler/Syntax.cod" { InfixDeclaration, Statement, Block, Routine, ContractSet, UnitDeclaration, TypeDeclaration, Binder, BinderKind, Request, Selection, SelectionKind, ExportName, SelectedMember, MemberSelection }
 using "./Results.cod" { results, check_locator, compiler_routines, Fixture, fixture_routines, selected_routines, BodyRange, module_doclet, executable_prefix }
 using "./Returns.cod" control_sites
 using "./types/Issued.cod" check_issued
@@ -2908,6 +2908,54 @@ proc measure_choices() -> void {
     retained_declarations(errors.root, "private type Copy:Plain\nprivate type NotAType:length\n", 5)
 }
 
+# Only the second spelling requires a call on unit. The extra comma
+# prevents grouping k after an explicit selector.
+proc request_boundary() -> void {
+    own region tie:SyntaxTree <- new_tree(32)
+    own region call:SyntaxTree <- new_tree(32)
+    try {
+        observe("writers", "RequestTie.cod", "bundled", false,
+            "RequestTie.cod:1:24: error\n  using \\\"./Measures.cod\\\" unit(k)()\n  This reader needs a semicolon before or after the name to separate the request and statement.\nRequestTie.cod:4:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tie.root)
+        observe("writers", "RequestCall.cod", "bundled", false,
+            "RequestCall.cod:2:24: error\n  using \\\"./Measures.cod\\\" cm\n  Select the units from this source together.\nRequestCall.cod:4:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n", call.root)
+    } catch (failure:const IOException) { assert false }
+    case tie.root.revision of {
+        null -> { assert false }
+        ref rev:const Revision in tie -> {
+            assert rev.complete && rev.cursor == 134:ByteOffset
+            case rev.syntax.selections of {
+                null -> { assert false }
+                ref path:const Request in tie -> {
+                    case path.first of {
+                        null -> { assert false }
+                        ref word:const Selection in tie -> {
+                            assert word.kind == (Unresolved:SelectionKind)
+                            assert word.original.first == 23:ByteOffset && word.original.past == 27:ByteOffset
+                        }
+                    }
+                }
+            }
+        }
+    }
+    case call.root.revision of {
+        null -> { assert false }
+        ref rev:const Revision in call -> {
+            assert rev.complete && rev.cursor == 135:ByteOffset
+            case rev.syntax.selections of {
+                null -> { assert false }
+                ref path:const Request in call -> { case path.first of { null -> {}; _ -> { assert false } } }
+            }
+            case rev.syntax.statements of {
+                null -> { assert false }
+                ref item:const Statement in call -> {
+                    assert item.first == 23:ByteOffset && item.past == 33:ByteOffset
+                    case item.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
 proc quantities() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { observe("writers", "Quantities.cod", "bundled", true, "", tree.root) }
@@ -3347,6 +3395,7 @@ export proc missing_signature_parts() -> void {
     quantity_bases()
     measure_sites()
     measure_choices()
+    request_boundary()
     return_numbers()
     exit_result()
     quote_result()

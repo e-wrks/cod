@@ -413,7 +413,7 @@ export data SelectedMember {
 }
 # AllEntries is the sole selection in a module wildcard. Both spans
 # cover the dots. An omitted selector has no Selection at all.
-export enum SelectionKind:UInt8 { Ordinary, OperatorName, Variable, Procedure, SymbolFrom, AllEntries }
+export enum SelectionKind:UInt8 { Ordinary, OperatorName, Variable, Procedure, SymbolFrom, AllEntries, Unresolved }
 export data Selection {
     kind:SelectionKind, original:ByteSpan, local:ByteSpan,
     ptr members:SelectedMember, ptr next:Selection,
@@ -424,6 +424,15 @@ export data Selection {
 export data Request {
     path:ByteSpan, extend:bool, published:bool,
     ptr first:Selection, ptr last:Selection, ptr next:Request,
+}
+
+# One name might belong to either the request or the next statement.
+# Keep its site for diagnosis. An actual omission has no selector.
+export func unresolved_selection(request:const Request in N) -> bool ∀[const owner N] {
+    return case request.first of {
+        null -> false
+        ref first:const Selection in N -> (first.kind == (Unresolved:SelectionKind))
+    }
 }
 
 export func publication_only(request:const Request in N) -> bool ∀[const owner N] {
