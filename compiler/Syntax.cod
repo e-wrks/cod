@@ -151,11 +151,12 @@ export data Statement {
     # while a constructor requests a new one.
     # Rethrow without a value requests the standard wrapper.
     # Either verb can have a positional constructor and a separate cause.
+    # A braced throw keeps the field list from { through }, after any cause.
     # A direct throwing fallback belongs to the arm instead.
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr borrow:const RegionBorrow,
-    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr cause:const CauseClause, ptr next:Statement,
+    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr cause:const CauseClause, ptr fields:const ByteSpan, ptr next:Statement,
 }
 
 # No input link means (). An empty site at the comma keeps the

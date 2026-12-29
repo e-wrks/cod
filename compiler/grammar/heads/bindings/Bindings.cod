@@ -81,8 +81,8 @@ func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
 }
 
 # After a path or as, throw can finish the selector before a call T().
-# Only in a statement does throw T() construct a positional exception
-# or throw e; supply a value. A selector can itself end in ;.
+# It can also finish before rethrow from e or a definition of from.
+# A selector can itself end in ;.
 func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val wrap <- spells(source, token, "rethrow")
@@ -104,7 +104,7 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
     if (wrap) return site == (InStatement:HeadSite) && spells(source, next, "(")
     if (spells(source, next, "{")) return true
     return site == (InStatement:HeadSite) &&
-        (next.kind == (End:TokenKind) || spells(source, next, "(") ||
+        (next.kind == (End:TokenKind) || spells(source, next, "(") || spells(source, next, "from") ||
             spells(source, next, ";") || spells(source, next, "}"))
 }
 

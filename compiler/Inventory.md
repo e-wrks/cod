@@ -2066,8 +2066,10 @@ After `rethrow from`, the reader keeps the keyword and the cause
 expression, including a zero-width `MissingOperand` before `;` or `}`.
 [Positional constructors](../examples/projects/README.md#construct-an-exception-with-a-cause)
 keep the verb, constructor and optional cause separate. Their arguments
-share label and gap handling with direct installations. Other propagation
-operands, explicit causes before a field list, fresh region placement,
+share label and gap handling with direct installations. A braced throw
+retains the type, optional cause, field list and statement extent.
+An outer cause call with a trailing single-brace body still needs
+grouping before the fields. Other propagation operands, fresh region placement,
 checking the catch lifetime and choosing the standard wrapper type
 remain open.
 

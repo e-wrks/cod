@@ -464,6 +464,16 @@ proc retry_layer(exception e:NullPointerException) -> void throws NullPointerExc
 END
 sed 's/rethrow from caught;/rethrow;/' "$work/types/Wrapper.cod" > "$work/types/Incoming.cod"
 sed 's/rethrow from caught;/rethrow DomainError() from echo(caught);/' "$work/types/Wrapper.cod" > "$work/types/Domain.cod"
+cat > "$work/types/Save.cod" <<'END'
+proc wrap(exception from:SaveException) throws SaveException {
+    throw SaveException from from { code <- 7:UInt64; };
+}
+proc retry() -> void {
+    throw RetryError from take_failure() {
+        plan = make RetryPlan { ticket <- issue_ticket(); };
+    };
+}
+END
 cat > "$work/types/Tip.cod" <<'END'
 using "std:exceptions" NullPointerException;
 proc relay() -> void {
