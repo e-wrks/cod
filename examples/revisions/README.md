@@ -1,6 +1,6 @@
 # Look up two spans around an edit
 
-[Run the examples](../../README.md#run-the-first-caller) · [Entry](__main__.cod) · [Interleaved calls](Compare.cod) · [Public pcl entry](../../bundled/pcl/__modu__.cod)
+[Run the examples](../README.md#run-the-first-caller) · [Entry](__main__.cod) · [Interleaved calls](Compare.cod) · [Public pcl entry](../../bundled/pcl/__modu__.cod)
 
 Two source revisions have the same byte count and number of lines. Their LF
 bytes are at different offsets. A diagnostic for the original must still locate

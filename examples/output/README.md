@@ -1,6 +1,6 @@
 # Write a highlighted field
 
-[Build and run](../../README.md#run-the-first-caller) · [Writer](../../bundled/string/Output.cod) · [CoD v0.8.5 building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering)
+[Build and run](../README.md#run-the-first-caller) · [Writer](../../bundled/string/Output.cod) · [CoD v0.8.5 building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering)
 
 [Message.cod](Message.cod) writes `name: ` to the enclosing writer, then
 installs a separate builder for one field. [Field.cod](Field.cod) emits

@@ -1,6 +1,6 @@
 # Which Rune ends the spelling?
 
-[Build and run](../../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
+[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
 
 [Spelling.cod](Spelling.cod) asks [rune_end](../../bundled/pcl/RuneInput.cod)
 for a spelling that begins with 界 and can continue with rockets. The two

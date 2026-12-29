@@ -1,6 +1,6 @@
 # Production pcl coverage
 
-[Source and API inventory](Inventory.md) · [Diagnostic client](../../examples/revisions/README.md) · [Build](../../README.md#run-the-first-caller) · [Production parsing](../../design/Parsing.md)
+[Source and API inventory](Inventory.md) · [Diagnostic client](../../examples/revisions/README.md) · [Build](../../examples/README.md#run-the-first-caller) · [Production parsing](../../design/Parsing.md)
 
 Use the [production grammar](../../design/Parsing.md#use-the-compiler-to-improve-pcl)
 to find hard-to-write rules and measure behavior under load. Verify a

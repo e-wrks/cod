@@ -1,6 +1,6 @@
 # Read one Rune within a byte range
 
-[Build and run](../../README.md#run-the-first-caller) · [Input](__main__.cod) · [Observer](Probe.cod) · [Decoder](../../bundled/pcl/RuneDecode.cod)
+[Build and run](../README.md#run-the-first-caller) · [Input](__main__.cod) · [Observer](Probe.cod) · [Decoder](../../bundled/pcl/RuneDecode.cod)
 
 A grammar checking a spelling must stop at its exclusive byte limit, even
 if more bytes are present. The [CoD v0.8.5 bounded input contract](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)

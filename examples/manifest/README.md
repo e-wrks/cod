@@ -1,6 +1,6 @@
 # Replay the four recovery manifests
 
-[Build](../../README.md#run-the-first-caller) · [pcl coverage](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api) · [Roadmap cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
+[Build](../README.md#run-the-first-caller) · [pcl coverage](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api) · [Roadmap cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
 
 Run from the repository root with the pinned Lean toolchain and a C11 compiler.
 
