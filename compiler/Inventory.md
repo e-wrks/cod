@@ -1742,8 +1742,8 @@ messages. They give no bound for retaining every dependency's syntax.
 * The editor can inspect the entry again after repair, follow the
   recorded request and locate a denial in the earlier provider text.
   The child tree and its full structured findings expire.
-  [Child syntax retention](../design/CompilerState.md#keep-a-request-connected-to-the-revision-it-read)
-  remains open. Reopening a changed file cannot supply the earlier tree.
+  The [full snapshots chosen for each read](../design/CompilerState.md#keep-full-syntax-for-each-project-read)
+  still need implementation. Reopening a changed file cannot supply the earlier tree.
 * [List recovery](#where-collection-still-stops) has improved since the
   initial inventory. A damaged positional clause and a committed
   delivery have different evidence. At 3495a94 a missing `]`
