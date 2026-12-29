@@ -6,11 +6,18 @@ using "cod/operators" { (==), (+) }
 using "std:exceptions" IOException
 using "compiler/Files.cod" read_file
 using "compiler/Discovery.cod" { Sources, SourceRole }
-using "compiler/Revision.cod" { Document, new_tree, SyntaxTree, Revision }
-using "compiler/Spelling.cod" text_bytes
+using "compiler" { Document, new_tree, SyntaxTree, Revision, ReachedText, ProjectFinding, render_finding, read_project }
+using "os" argv
+using "compiler/Spelling.cod" { text_bytes, same }
 using "pcl" { Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run, render_diagnostic }
 using "string/Builder.cod" StringBuilder
 using "os/file/StandardError.cod" { with_stderr, send }
+
+proc send_record(message:const StringBuilder in M) -> void throws IOException ∀[const owner M] {
+    const ref report = make String(message)
+    const ref bytes = text_bytes(report) where [here -> W]
+    send(bytes)
+}
 
 proc send_report(issue:const Diagnostic in P, revision:const Revision in N)
     -> void throws IOException ∀[const owner P, const owner N] {
@@ -18,9 +25,7 @@ proc send_report(issue:const Diagnostic in P, revision:const Revision in N)
     messages.append("answer.cod:")
     val rendered <- render_diagnostic(messages, issue, revision.source, revision.lines)
     assert rendered
-    const ref report = make String(messages)
-    const ref bytes = text_bytes(report) where [here -> W]
-    send(bytes)
+    send_record(messages)
 }
 
 proc deliver(reports:const DiagnosticBundle in P, revision:const Revision in N)
@@ -79,12 +84,109 @@ export proc answer() -> Int32 {
     return 2
 }
 
+# Keep the first builder local. Only the project read survives this call.
+proc read_answer(root:const String in R, entry:const String in E, doc:Document in N)
+    -> void throws IOException ∀[const owner R, const owner E, owner N] {
+    const ref original = make StringBuilder()
+    val clean <- read_project(root, entry, "bundled", doc, original)
+    assert !clean
+}
+
+proc send_finding(finding:const ProjectFinding in N) -> void throws IOException ∀[const owner N] {
+    const ref message = make StringBuilder()
+    val rendered <- render_finding(message, finding)
+    assert rendered
+    send_record(message)
+}
+
+proc send_project(doc:const Document in N) -> void throws IOException ∀[const owner N] {
+    ptr cursor:const ProjectFinding in N = doc.findings
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const ProjectFinding in N -> {
+                send_finding(item)
+                cursor = item.next
+            }
+        }
+    }
+}
+
+proc deliver_project(doc:const Document in N) -> void throws IOException ∀[const owner N] {
+    with_stderr() { send_project(doc) }
+}
+
+proc project_status(doc:const Document in N) -> Int32 ∀[const owner N] {
+    # Same exclusive descriptor and signal coordination as deliver.
+    try { deliver_project(doc) }
+    catch (failure:const IOException) { return 74 }
+    return 1
+}
+
+# Visit each record independently after cleanup. Never send it again.
+func check_record(item:const ProjectFinding in N, doc:const Document in N,
+    entry:const String in E, offset:ByteOffset, detail:const String in D)
+    -> void ∀[const owner N, const owner E, const owner D] {
+    case doc.texts of {
+        null -> { assert false };
+        ref client:const ReachedText in N -> { assert item.client is client }
+    }
+    case doc.revision of {
+        null -> { assert false };
+        ref revision:const Revision in N -> {
+            assert revision.complete && revision.errors == 2 && item.client.revision is revision
+        }
+    }
+    assert item.issue.offset == offset && item.issue.unexpected_past == offset + 1:ByteOffset
+    const ref message = make StringBuilder()
+    val rendered <- render_finding(message, item)
+    assert rendered
+    const ref report = make String(message)
+    const ref bytes = text_bytes(report) where [here -> W]
+    const ref out = make StringBuilder()
+    out.append(entry)
+    out.append(detail)
+    const ref expected = make String(out)
+    const ref wanted = text_bytes(expected) where [here -> W]
+    assert same(bytes, wanted)
+}
+
+func check_project(doc:const Document in N, entry:const String in E)
+    -> void ∀[const owner N, const owner E] {
+    case doc.findings of {
+        null -> { assert false };
+        ref first:const ProjectFinding in N -> {
+            check_record(first, doc, entry, 43:ByteOffset, ":2:18: error\n      val first <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+            case first.next of {
+                null -> { assert false };
+                ref second:const ProjectFinding in N -> {
+                    check_record(second, doc, entry, 63:ByteOffset, ":3:19: error\n      val second <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+                    case second.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
+export proc project_answer(root:const String in R, entry:const String in E)
+    -> Int32 ∀[const owner R, const owner E] {
+    own region tree:SyntaxTree <- new_tree(64)
+    try { read_answer(root, entry, tree.root) }
+    catch (failure:const IOException) { return 3 }
+    # Observer codes for a checked read failure above and an absent entry here.
+    case tree.root.revision of { null -> { return 2 }; _ -> {} }
+    val status <- project_status(tree.root)
+    check_project(tree.root, entry)
+    return status
+}
+
 # A distinct caller already has a session. Its own write after the
 # command returns must use that earlier session even on status 74.
 proc hosted() -> Int32 throws IOException {
     val status <- 55:Int32
     with_stderr() {
-        status <- answer()
+        if (argv.size == 2) { status <- answer() }
+        else { status <- project_answer(argv[1], argv[2]) }
         const ref bytes = text_bytes("host\n") where [here -> W]
         send(bytes)
     }

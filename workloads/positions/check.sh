@@ -450,7 +450,8 @@ sed -e 's/make DeniedAccess in S/make DeniedAccess in here/' \
     -e '/copy_bytes(access\./s/\[S -> S\]/[here -> S]/' "$revision" > "$work/$revision"
 expect_status 1 "$seed" "$work" workloads/projects/__main__.cod > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
-printf "%s\n" "$revision:96:39: expected matching target, owner and access, found 'copy'" > "$work/expected"
+copy_line=$(awk '/null -> [{] sites = copy [}];/ { print NR }' "$revision")
+printf "%s\n" "$revision:$copy_line:39: expected matching target, owner and access, found 'copy'" > "$work/expected"
 diff -u "$work/expected" "$work/actual"
 cp "$revision" "$work/$revision"
 

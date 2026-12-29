@@ -86,7 +86,7 @@ proc analyze(source:const SourceBytes in N, dest:Document in N,
             const ref client = keep_text(reached, path, role, revision)
             reports.visit() (error) => {
                 const ref finding = keep_finding(reached, client, run.session, error)
-                rendered <- write_finding(messages, finding)
+                rendered <- render_finding(messages, finding)
                 assert rendered
             }
             return parsed_cleanly(revision)
@@ -309,7 +309,9 @@ func write_declaration(provider:const ReachedText in S, access:const DeniedAcces
     messages.append(".\n")
 }
 
-func write_finding(messages:StringBuilder in M, finding:const ProjectFinding in S)
+# Append the client record and any note. The declaration-side conflict
+# can have several clients. Only the whole-document visit appends it.
+export func render_finding(messages:StringBuilder in M, finding:const ProjectFinding in S)
     -> bool ∀[owner M, const owner S] {
     append_filename(messages, finding.client.path, file_package(finding.client.role))
     messages.append(":")
@@ -423,7 +425,7 @@ export func render_findings(messages:StringBuilder in M, doc:const Document in N
         case cursor of {
             null -> { report_conflicts(doc.conflicts, messages); return };
             ref finding:const ProjectFinding in N -> {
-                rendered <- write_finding(messages, finding)
+                rendered <- render_finding(messages, finding)
                 assert rendered
                 cursor = finding.next
             }

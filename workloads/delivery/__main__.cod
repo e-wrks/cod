@@ -1,6 +1,7 @@
 using "os" { argv, exit }
 using "cod/operators" (==)
-using "./Answer.cod" { answer, observe }
+using "./Answer.cod" { answer, project_answer, observe }
 
 if (argv.size == 1) { exit(answer()) }
+if (argv.size == 3) { exit(project_answer(argv[1], argv[2])) }
 exit(observe())
