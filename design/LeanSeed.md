@@ -1361,8 +1361,13 @@ the provider session, before the first write. Given
 `func "C" StandardError() throws FileFailure;`, resolve `FileFailure`
 by the [same exception identity](#select-a-standard-exception-by-its-defining-name)
 as a checked native procedure. Join the private handle type and its sole
-constructor in either declaration order. A handle parameter only borrows
-the instance. Acquiring one in this callable-level subset requires the
+constructor in either declaration order. Do this before checking brand
+backings. If `handle type UInt64` and `type Ticket =: UInt64` share
+a world, a source-order lookup can silently accept the builtin word
+before it encounters the handle. All declarations need the same answer.
+
+A handle parameter only borrows the instance. Acquiring one in this
+callable-level subset requires the
 declared departure to be covered by the caller's own throws clause.
 
 On constructor failure the provider rolls back any partial acquisition.
