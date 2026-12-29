@@ -104,6 +104,51 @@ positional last input is still illegal after the first displacement.
 Writing `offset -> offset` repairs it. By contrast, an initial
 `low -> line_index` keeps the ordinary positional path open.
 
+## What does binding the whole call cost?
+
+At [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3)
+the [construction program](../word/Wire.cod) has 349 explicit allocation
+sites and 176 subsequent field assignments. One of two roots is built.
+Adding `candidate` and `bind` to the spelling trial cost 194 sites and
+106 assignments. Both entries use the same wiring.
+
+In a disposable copy, exchanging just the last two fields of the
+accepted result changed the mixed edit from **0/2/1** to **0/1/2** in
+both entries. The written value spans stayed fixed. Writing
+`low, offset -> line_start, lines[low] -> offset` instead gives **0/1/2**
+on the intact graph. These labels really do request the wrong arithmetic.
+Binding alone cannot establish the precondition of `byte_distance`.
+
+The following are median elapsed times in **nanoseconds** for 11 pairs
+of fresh processes on the development host, alternating which ran first.
+Disposable probes used `CLOCK_MONOTONIC` in the generated host C and
+the native adapter, with Clang 19.1.7 at `-O0` and the mixed edit above.
+The uninstrumented C units matched the two generated at this pin.
+
+| Interval | Interpreter | MCJIT |
+| --- | ---: | ---: |
+| Construct and prepare | 57,940 | 9,666,063 |
+| First invocation | 760,981 | 350 |
+| 1,000 additional invocations together | 801,021,585 | 46,468 |
+| Finish and release | 742 | 131,268 |
+
+Preparation starts just before `build(true)`. It ends at the interpreter
+call operator or the first call through the native function pointer.
+It includes numbering and input preparation, plus compilation and the
+private revision copy for MCJIT. The next two intervals time those
+calls with the same live inputs. The interpreter writes CoD results on
+each call. The native entry reuses its buffers and transfers only the
+last result back into CoD. The final interval ends as the enclosing
+operation returns, including disposal. Each process reported the
+expected 60 bytes. Host compilation, project reading, selection,
+formatting and process startup are outside these intervals.
+
+For one decision the interpreter avoided the native setup cost. The
+repeated calls show what changes if the same prepared entry can be
+reused. They do not measure a project making a thousand distinct calls.
+Compile only the entry being tried. Neither path requires installing
+a tool for future invocations.
+
 ## Cost of the first entry
 
 On [83831e3d](https://github.com/e-wrks/cod/tree/83831e3d2c23f0b1b93b81e30f3181c624a037e0)
