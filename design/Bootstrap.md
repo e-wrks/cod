@@ -349,6 +349,14 @@ the seed can supply those fields for a direct call. The earlier
 Package identities, caller-context defaults and a command logger
 remain separate from this check.
 
+At [a4030e9c](https://github.com/e-wrks/cod/tree/a4030e9c1c987980d3362050869de9aaf3dc497c)
+the [independent milestone](https://github.com/e-wrks/cod/pull/859#issuecomment-8185082923) matched 45 generated C units
+across two clean builds. All 45 checked-in workload entries ran,
+including the separate argument-order check. With the verified seed
+`53198199`, all seven frontend groups passed, including 179 direct project
+reads. A separate trace of the 45 entries reached all 54 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
+
 Requiring an explicit static loan in the same observer stopped the
 previous seed at Answer.cod 106:48. At [3ef8e629](https://github.com/e-wrks/cod/tree/3ef8e629bc37a4d7805b9efbdf53f2ff9fcb346b)
 the observer and its filename helper passed. Through an installed view,
