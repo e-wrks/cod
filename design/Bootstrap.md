@@ -287,6 +287,15 @@ checked-in entries ran. Tracing successful source opens per entry
 reached 54 compiler files and 37 bundled files, including all 25 pcl
 files. The seven frontend groups passed, including 168 project reads.
 
+At [51378d36](https://github.com/e-wrks/cod/tree/51378d365a67ce2bd82e7d75f31d2c1be3f03ac8)
+the [delivery workload](../workloads/delivery/README.md) brought the
+paired translations to 44 and checked-in entries run to 44. Two clean
+builds agreed. The seven frontend groups passed with 170 direct reads.
+Across all entries, successful source opens reached 54 of 54 compiler
+files and 38 of 68 bundled files, including all 25 pcl files. The new
+caller used the same trusted translation operations. The private file
+provider leaves the broader logger work in the estimate.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
