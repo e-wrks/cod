@@ -14,9 +14,9 @@ Confidence is low until the checker and backend have real callers.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **2/2** Lean builds. **42/42** generated C comparisons matched. All **42/42** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **7/7** groups passed, including **160/160** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **54/54** current compiler files and **37/67** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74) | **2/2** Lean builds. **43/43** generated C comparisons matched. All **43/43** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74) | **7/7** groups passed, including **168/168** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74) | **54/54** current compiler files and **37/67** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) · [69fe5166](https://github.com/e-wrks/cod/tree/69fe51664c97fdb43bc1c996fabf01147ce017ff) | **7 open checks** for signed capture, overloads and five public library routes. |
 
 ### Production compiler
@@ -31,6 +31,6 @@ Confidence is low until the checker and backend have real callers.
 ## Current work
 
 - **Delivered** `prod-compiler` — Follow either request to the same [Math.cod revision](workloads/projects/README.md#follow-a-file-request-after-the-read). An edit gives 10 in the new helper and leaves 14 in the earlier one.
-- **In progress** `lean-seed` — Compare the [billing workload](workloads/booter/check.sh) with and without a discount on unchanged Lean. A second edit combines two readonly visitors under one name. The bootstrap choice stays open.
+- **Delivered** `lean-seed` — The [billing workload](workloads/booter/README.md) produced 42 and 22, then 36 and 20 with a discount on unchanged Lean. Combining the readonly visitors still needs seed support. The bootstrap choice stays open.
 - **Queued** `lean-seed` — Let a [diagnostic callback](design/Bootstrap.md#open-caller-checks) update the caller’s signed status. Check that a failed call preserves the previous value.
 - **Next** `prod-compiler` — Keep both selected reports available when the second [diagnostic write](design/Diagnostics.md#delivery) fails. Return through cleanup before exit.
