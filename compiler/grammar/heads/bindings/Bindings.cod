@@ -85,7 +85,10 @@ func alias_head(source:const SourceBytes in I, token:const Lexeme in L)
 # Otherwise leave the operand to the ordinary transfer reader.
 func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
-    if (site != (BesideSelector:HeadSite) && alias_head(source, token)) return PlaceAlias:StatementKind
+    # A bare var name -> needs the var. A mode before it may
+    # independently finish a selector.
+    if ((site != (BesideSelector:HeadSite) || spells(source, token, "var")) &&
+        alias_head(source, token)) return PlaceAlias:StatementKind
     val fixed <- spells(source, token, "const")
     val raw <- spells(source, token, "raw")
     val kind <- ValueTransfer:StatementKind

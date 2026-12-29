@@ -729,6 +729,7 @@ control_source("Wrapper.cod", 335:ByteOffset,
     "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-332 wrap310-330 from318-322 cause323-329\n")
 control_source("Domain.cod", 355:ByteOffset,
     "relay wrap133-148 from141-145 cause146-147\nretry_layer try244{248-261 catch266(272:273-279 const280:286-306)307{308-352 rethrow310-350 constructor318-331 from332-336 cause337-349\n")
+reports("types", "SelectPlace.cod", true, "")
 reports("types", "ThrowReceiver.cod", true, "")
 control_source("Propagate.cod", 301:ByteOffset,
     "fail_job throw76-156 make82-155 exception87-96 type97-110 inputs125-155 from111-115 cause116-124\nretry throw232-298 make238-297 exception243-252 type253-266 inputs266-283 from284-288 cause289-297\n")

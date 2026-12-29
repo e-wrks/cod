@@ -6215,6 +6215,14 @@ explicit mode. In `visit` the same statement grammar keeps the
 misplaced `ref var selected -> current;` separate from the following
 arm, which binds a name spelled `var`.
 
+In the prepared `SelectPlace.cod`, `using "./Actions.cod"` before
+`var cuts -> current` selects defaults. The written arrow needs
+`var` to start the statement. After `log as` at the same boundary,
+the missing receiving name instead leaves the request incomplete.
+In `log as var` before `var other -> current`, the first `var`
+is the receiving name and the final `var()` calls it.
+See CoD v0.11.0 [Module worlds](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ModuleWorlds.md#L730).
+
 After a path, `ref` can itself be the selector or the receiving name
 in `log as ref`. In either reading a following `var selected -> current`
 has an inferred mode. A terminator immediately after the path allows
