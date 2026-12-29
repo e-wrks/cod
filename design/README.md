@@ -9,7 +9,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Change | Start here | Check |
 | --- | --- | --- |
 | Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
-| Building a translator in CoD | [Lean seed bounds](Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter) | Can the compiler change without another seed extension? |
+| Building a translator in CoD | [Lean seed bounds](BooterAssessment.md) | Can the finished compiler and its dependencies change without another seed extension? |
 | Language, library and tooling ergonomics | [Maintaining the compiler in CoD](Bootstrap.md#maintaining-the-compiler-in-cod) | Can a human or agent find, change and review a rule without reconstructing the original conversation? |
 | Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
 | Seed support for stored sums | [A formed requirement](LeanSeed.md#represent-a-formed-requirement) | Can a copy lose the function payload and turn a variable into an exit? |

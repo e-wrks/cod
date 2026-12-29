@@ -8,6 +8,7 @@ None pending.
 
 ### Dev
 
+- **Assessing** `lean-seed` — [Compare direct and intermediate builds](design/BooterAssessment.md) across all 11 language chapters and eight library chapters. Try changing [source lookup](compiler/SourcePosition.cod) on the same seed. Billing is a smoke test. The CoD booter decision remains open.
 - **In progress** `prod-compiler` — Replay project findings after each parse run ends, preserving request and declaration sites.
 - **Delivered** `pcl` — The [failure client](workloads/failures/README.md) reads both ordered lists and their bytes after the original runs end.
 - **Delivered** `lean-seed` — A [loop-local binding](design/LeanSeed.md#keep-the-record-when-a-loop-binding-ends) builds each declaration link in the read owner. Both sites survive the iteration.
@@ -15,8 +16,8 @@ None pending.
 
 ### Proof
 
-- **In progress** `cod-ir` — Extend [ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) to the indexed read and indexed value transfer in [`copy_bytes`](compiler/Revision.cod). [Semantics and proofs](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work) follow just ahead of each production feature.
-- **Delivered** `cod-ir` — The [graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#a-short-binding-to-a-lasting-target) distinguishes a loop-local binding from the record and byte arrays that survive the iteration.
+- **In progress** `cod-ir` — Extend [ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) to module startup and cleanup. [Semantics and proofs](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work) follow just ahead of each production feature.
+- **Delivered** `cod-ir` — The [graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#copying-the-two-byte-arrays) distinguishes the indexed destination from the read that follows its bounds check.
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
@@ -24,8 +25,9 @@ None pending.
 ### Lean seed acceptance
 
 **0/2 production commands built from Lean** (`cod`, `cfe`). The [remaining estimate](design/Bootstrap.md#remaining-lean-seed-work)
-is **roughly 60–130 changes** at the scale of recent verified seed work.
-Confidence is low until the checker and backend have real callers.
+is **roughly 60–130 changes** for the first serial build.
+Confidence is low. [Later rebuild costs](design/BooterAssessment.md#compare-the-remaining-effort)
+remain open.
 
 | Check | Verified result |
 | --- | --- |

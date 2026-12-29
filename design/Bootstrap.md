@@ -105,7 +105,12 @@ command work are recorded below.
 
 ## Remaining Lean seed work
 
-**Budget roughly 60–130 changes at the scale of recent seed work.**
+**Budget roughly 60–130 changes for the first serial build.**
+The [full specification assessment](BooterAssessment.md#compare-the-remaining-effort)
+revisits that range for the finished compiler and its libraries. The
+cost of later rebuilds involving persistence, parallel workers and graph
+transfer remains open.
+
 This is a low-confidence estimate for the Lean translator and its
 verification through the first build of both commands. Count the CoD
 that maintainers would naturally write for the compiler **and its
@@ -145,15 +150,19 @@ already works.
 
 ## How far can the Lean seed take a CoD booter?
 
-**One compiler change worked with the Lean seed held fixed. The upper
-bound on required seed coverage remains open.**
-The [billing workload](../workloads/booter/README.md) investigates this
-question. The [direct build](#what-each-build-establishes) remains in
-effect. The experiment builds neither production command.
+**Assess the full released language and library contracts.** Start with
+[the finished compiler and its dependencies](BooterAssessment.md),
+including work ahead of today's translator. Compare Lean building those
+sources directly with Lean building a CoD booter that translates them.
+The [direct build](#what-each-build-establishes) remains in effect.
+
+The [workloads](../workloads/booter/README.md) separate compiler edits
+from application edits. Billing below is a smoke test. Its translator
+builds neither production command and establishes no upper bound.
 
 ### Separate the customer's edit from the compiler edit
 
-The [selected tariff](../workloads/booter/README.md#follow-the-selected-rate)
+The [selected tariff](https://github.com/e-wrks/cod/blob/20ebdeaeb4fc6e606369aba8334c589b4ebe1cf2/workloads/booter/README.md#follow-the-selected-rate)
 uses `3 ⊗ 4 + 10` with explicit `UInt64` operands. Changing the rank
 of the selected multiplication from 1450 to 1550 changes 42 to 22.
 Selecting addition in the method keeps the glyph and gives 17 at
@@ -190,20 +199,20 @@ file access. Individual operations can remain unused.
 For example, Lean had to translate owner parameters and readonly
 references across recursive calls, pattern matching on pointers and
 allocation of results in another region. It also had to translate
-[branded local numbers](../workloads/booter/Prepare.cod), use of
+[branded local numbers](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Prepare.cod), use of
 `argv`, checked I/O, native borrowing and handle disposal. The driver exercises
 these operations even for a tariff with only three literals.
 
 | What ran | What a more general translator still has to demonstrate |
 | --- | --- |
-| [Formation](../workloads/booter/Select.cod) used the project reader, separate module worlds and one selected definition. | Combining contributions to [one identity](ModuleWorlds.md#one-world-two-aliases). The workload did not reach `compiler/Identities.cod`. |
-| [Checking](../workloads/booter/Check.cod) matched two formal bindings by name and type and recursively checked grouped operands. | General symbol tables, generic constraints and recursive types. The [dictionary and vector routes](#open-caller-checks) still fail. |
-| [Preparation](../workloads/booter/Prepare.cod) checked bounded intermediates and assigned local numbers. [Emission](../workloads/booter/Emit.cod) used the scheduled operands. | Calls with ownership and cleanup, runtime departures and the production LLVM interface. |
-| [The driver](../workloads/booter/Driver.cod) read a project and sent C through a checked handle. A directory in place of `Math.cod` and output to `/dev/full` each gave status 74 on Linux. | Command diagnostics, linking and safe replacement of a previous executable. |
+| [Formation](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Select.cod) used the project reader, separate module worlds and one selected definition. | Combining contributions to [one identity](ModuleWorlds.md#one-world-two-aliases). The workload did not reach `compiler/Identities.cod`. |
+| [Checking](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Check.cod) matched two formal bindings by name and type and recursively checked grouped operands. | General symbol tables, generic constraints and recursive types. The [dictionary and vector routes](#open-caller-checks) still fail. |
+| [Preparation](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Prepare.cod) checked bounded intermediates and assigned local numbers. [Emission](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Emit.cod) used the scheduled operands. | Calls with ownership and cleanup, runtime departures and the production LLVM interface. |
+| [The driver](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Driver.cod) read a project and sent C through a checked handle. A directory in place of `Math.cod` and output to `/dev/full` each gave status 74 on Linux. | Command diagnostics, linking and safe replacement of a previous executable. |
 
 ### What would establish an upper bound?
 
-The [discount change](../workloads/booter/README.md#what-changed)
+The [discount change](https://github.com/e-wrks/cod/blob/20ebdeaeb4fc6e606369aba8334c589b4ebe1cf2/workloads/booter/README.md#what-changed)
 touched five CoD modules and the verification script. At both ranks
 we tried discounts of 0, 2, 11, 12, 14, 15, 22 and 23. The old version
 rejected all 16. The new one ran 12 and refused four underflows.
@@ -220,18 +229,9 @@ the eight [reference seed changes](#basis-of-the-estimate)
 each touched five or six Lean files. These counts show where a
 reviewer needs to look. They do not measure the cost of an edit.
 
-The direct estimate stays at **60–130 changes**. To count a saving,
-show an idiomatic **compiler** change beyond the seed's coverage
-and build it through a translator that still builds from that seed. If both the
-intermediate translator and production use the public dictionary,
-Lean still needs its dependencies. If only production uses it, a
-useful comparison would build the changed compiler lookup through
-the intermediate translator and exercise missing names and growth.
-Repeat with a different change to the compiler or its dependencies
-while the seed stays fixed. Count the costs of maintaining the extra
-translator, rebuilding it from Lean and verifying both the generated
-compiler and its clients. That work must cost less than the recurring
-seed changes it replaces.
+See [where Lean might stabilize](BooterAssessment.md#where-lean-might-stabilize)
+for the compiler and library edits needed to test the proposed route,
+the cost of keeping the extra translator and the remaining uncertainties.
 
 ## Lean seed acceptance evidence
 
