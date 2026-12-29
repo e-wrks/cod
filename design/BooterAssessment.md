@@ -114,7 +114,7 @@ each intended source was read.
 **Four emitted C and fifteen stopped without C.** A first refusal can
 hide later work. One repair may unblock several callers. A successful
 selection does not exercise a method. These probes neither add fifteen
-tickets to the [seven open caller checks](Bootstrap.md#open-caller-checks)
+tickets to the [open caller checks](Bootstrap.md#open-caller-checks)
 nor imply that a compiler must use every container.
 
 ## A saved translator and a clean rebuild
@@ -310,7 +310,8 @@ and the same commands on both sides.
 ## Should we add a CoD booter?
 
 **Recommendation for human review — keep the direct Lean build for now.**
-Implement the [readonly overload and field binding](Bootstrap.md#open-caller-checks)
+The [field binding](Bootstrap.md#two-more-checks-from-the-retained-syntax)
+now builds directly. Implement the remaining [readonly overload](Bootstrap.md#open-caller-checks)
 in the seed. Both occur in a small translator's own maintenance path.
 Pinning dependencies let the older seed build this translator. We have
 no evidence yet that maintaining it saves work over repeated upgrades.
