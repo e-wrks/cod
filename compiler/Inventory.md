@@ -594,7 +594,17 @@ byte report and resumes at the session's recovery cursor. Failure at
 end of input leaves the earlier requests intact.
 
 [Parser](Parser.cod) selects `read_request`, `defaults` and `export_name`
-through [grammar](grammar/__modu__.cod). The last two return detached
+through [grammar](grammar/__modu__.cod). For a possible selector or
+alias named `throw` before `make exception T`, a synchronous supplier
+checks for a [continuation on the completed factory](../examples/projects/README.md#throw-a-factory-result).
+It runs the same factory rule with `during_input` on a private session,
+draft and lexeme. The possible separate statement uses the destination
+edge. A positional cause can take a call but leaves a transfer marker
+for the statement. Only a consumed success supplies a stopping token,
+including success with a recovered operand. The supplier returns one
+Boolean. The committed read owns all findings and request discovery.
+
+The last two operations return detached
 entries. Parser links them through its pending tails and advances
 `published` once. Only a completed initial default group can receive
 the unit doclet.

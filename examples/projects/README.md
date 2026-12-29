@@ -5732,6 +5732,20 @@ named `exception`. To construct an exception of type `from`, write
 These are syntax examples. They do not supply implementations of
 `record`, `f` and `g` or verify placement, transfer or cleanup.
 
+In `ThrowReceiver.cod` a call to `.report()` follows the outer field
+list. The preceding `log as throw` completes the selection. In the
+second request the call to `.wrap()` supplies the cause **before**
+the outer fields. The path selects defaults and `throw` starts a
+statement. Both requests reach the same `Actions.cod`. The provider
+has no exported name `throw`.
+
+After an ambiguous path or alias, a damaged argument such as
+`E(id,,x).report()` still leaves the receiver visible. The missing
+argument is diagnosed once. With `E(f(],,b).report()` the unmatched
+delimiter stops the factory reader before the dot. An unterminated
+`log as throw` then gets a missing alias too. Writing the semicolon
+after `throw` fixes the selector boundary independently.
+
 ## Receive an exception holder
 
 The [translate_for_job helper](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L168-L175)

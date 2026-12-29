@@ -1909,6 +1909,32 @@ proc make_exception(first:ByteOffset, edge:Edge, view r:Reader[I,P,L], draft:Dra
     }
 }
 
+# A call on a factory result can follow a selector named throw.
+# Only a completed factory decides where to look for that continuation.
+# In particular, a dot may belong to a nested cause instead.
+proc factory_continues(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "throw")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!named_head(source, next, "make", "exception")) return false
+    val first <- next.first
+    scan(source, next.past, source.size, next)
+    own region probe:ParseRun <- fresh_run(64)
+    probe.session.move_cursor(next.first)
+    const ref draft = new_draft(null in probe)
+    during_input(probe.session, probe.issue) {{
+        item() {{
+            view r := current_reader(source, probe.session, probe.issue, next)
+            # Test the possible statement after a complete selector.
+            # Its destination stops before a transfer marker.
+            make_exception(first, Destination:Edge, r, draft):void
+        }}
+    }}
+    if (probe.session.outcome != (ConsumedSuccess:ParseOutcome)) return false
+    return name_suffix(source, next) || spells(source, next, "(")
+}
+
 proc exception_operand(stmt:Statement in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -3871,7 +3897,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         return
     }
     if (forward || (!symbolic && r.at("symbol")) || r.at("using") || r.at("import")) {
-        read_request(committed, r, unit, published)
+        read_request(committed, () => {{ return factory_continues(r.source, r.token) }}, r, unit, published)
         return
     }
     if (declares_knowhow) {
