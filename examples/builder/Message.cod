@@ -17,14 +17,15 @@ func equal_bytes(text:const String in S, expected:const String in T)
     return true
 }
 
-proc message(issue:Diagnostic in P) -> { saved:UInt64, extended:UInt64 } ∀[owner P] {
+proc message(issue:Diagnostic in P, icon:const CString in S)
+    -> { saved:UInt64, extended:UInt64 } ∀[owner P, const owner S] {
     const ref out = make StringBuilder() in P
     const ref suffix = make StringBuilder() in P
     out.append("")
     out.writeUtf8(suffix)
     const ref empty = make String(out) in P
     out.writeUtf8("a\0界")
-    suffix.append("\u{1F680}")
+    suffix.append(icon)
     out.append(suffix)
     out.writeUtf8(out)
     const ref original = make String(out) in P
@@ -50,6 +51,6 @@ proc message(issue:Diagnostic in P) -> { saved:UInt64, extended:UInt64 } ∀[own
 
 export proc prepare_message(width:UInt64) -> { saved:UInt64, extended:UInt64 } {
     own region run:ParseRun <- fresh_run(width)
-    { val saved <-, val extended <- } := message(run.issue)
+    { val saved <-, val extended <- } := message(run.issue, "\u{1F680}")
     return { saved -> saved, extended -> extended }
 }

@@ -149,6 +149,20 @@ inputs compete for that literal use, the seed refuses the call. This
 subset does not settle general [member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
 A bound value keeps its known type for this comparison.
 
+For a bound CString, [the builder](../examples/builder/Message.cod)
+can accept a String or another builder. Only String fits the text.
+The same directional check applies to [a writer requirement](../examples/output/Field.cod)
+after selection. Requiring exact type identity again at that send would
+reject the selected input. The original loan keeps its backing and owner.
+The implementation of the requirement still has to match it exactly.
+
+If both text inputs fit a known CString, the seed selects CString only
+in the simple nonthrowing shapes with the same callable kind and matching
+owner positions. A free procedure has just the input owner. A writer
+method also has a distinct allocating receiver owner. Different demands
+or additional roles exceed this comparison. Every visible sibling still
+contributes its symbol requirements, even when a different body runs.
+
 The caller uses [a literal operand](../examples/projects/__main__.cod).
 Reading host arguments, supplying a stable trailing zero for native
 borrowing and delivering command status are separate operations.

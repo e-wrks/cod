@@ -280,17 +280,41 @@ private def candidates (env : Env) (heads : List Signature) (args : List Actual)
 
 private def nulFree (text : String) : Bool := !text.contains '\x00'
 
--- A literal may satisfy two distinct inputs. Refuse an unresolved
--- competition before preparing either call, regardless of source order.
+-- Only a loan may widen. Declaration and witness identity stay exact.
+private def acceptsInput (formal actual : Layout) : Bool :=
+  formal.sameType actual || (formal.sameType .text && actual.sameType .cstring)
+
+-- unaryInput and pieceType establish readonly inputs with no results.
+-- For methods pieceType also fixes receiver access and allocation. Compare
+-- owner positions, allowing different binder names but no additional roles.
+private def sameTextContext (a b : Signature) : Bool :=
+  a.kind == b.kind && !a.throwsIO && !b.throwsIO &&
+  match a.params, b.params, a.slots, b.slots with
+  | [.borrow _ s _], [.borrow _ t _], [(x, .owner)], [(y, .owner)] =>
+    s == x && t == y && a.allocators.isEmpty && b.allocators.isEmpty
+  | [.borrow r d _, .borrow _ s _], [.borrow q e _, .borrow _ t _],
+      [(x, .owner), (y, .owner)], [(u, .owner), (v, .owner)] =>
+    r.sameType q && (([d, s] == [x, y] && [e, t] == [u, v]) ||
+                    ([s, d] == [x, y] && [t, e] == [u, v]))
+  | _, _, _, _ => false
+
+-- Only a known CString can prefer the stricter input. A literal may
+-- satisfy both demands independently and still has no chosen type.
 private def uniqueInput (name : Token) (role : String) (heads : List Signature)
-    (input : Signature → Option Layout) (accepts : Layout → Bool) : Build Signature := do
-  match heads.filter (fun head => (input head).any accepts) with
+    (input : Signature → Option Layout) (actuals : List Layout) : Build Signature := do
+  let matchesInput := fun head => (input head).any fun ty => actuals.any (acceptsInput ty)
+  let choices := heads.filter matchesInput
+  if let ([.cstring], [a, b]) := (actuals, choices) then
+    if sameTextContext a b then
+      if let [exact] := choices.filter (fun h => (input h).any (·.sameType .cstring)) then
+        return exact
+  match choices with
   | [sig] => return sig
   | [] => throw (name.error s!"no matching {role} input")
   | _ => throw (name.error s!"seed needs a unique {role} input")
 
 private def applicable (env : Env) (name : Token) (heads : List Signature) (args : List Actual)
-    (unary : Option (Expr → Build (Layout → Bool)) := none) : Build Signature := do
+    (unary : Option (Expr → Build (List Layout)) := none) : Build Signature := do
   let head ← match candidates env heads args, unary with
     | [head], _ => pure head
     | choices@(_ :: _ :: _), some input => do
@@ -920,8 +944,6 @@ private def matchLoan (site : Token) (params : List Link) (known : Equations)
   let wrong := site.error "wrong target type"
   let mut equations := known
   let pairs ← match formal, actual with
-    -- Widen at the borrower only. The loan still carries its original owner.
-    | .text, .cstring => pure []
     | .parameter t, .parameter u => pure [(t, u)]
     | .parameter t, .record row =>
       unless row.arguments.isEmpty do throw (site.error "nested type argument is unsupported")
@@ -930,7 +952,7 @@ private def matchLoan (site : Token) (params : List Link) (known : Equations)
       unless a.link == b.link && a.arguments.length == b.arguments.length do throw wrong
       pure (a.arguments.zip b.arguments)
     | _, _ =>
-      unless formal.sameType actual do throw wrong
+      unless acceptsInput formal actual do throw wrong
       pure []
   for (key, value) in pairs do
     equations ← matchIdentity site params equations key value
@@ -1321,12 +1343,12 @@ private def bindingLayout (env : Env) (name : Token) : Build Layout := do
   | some (.bits ⟨.word, _⟩ _) | some (.slot .word _) => return .word
   | _ => throw (name.error "unsupported receiver or argument type")
 
-private def pieceInputs (view : View X) (env : Env) (arg : Expr) : Build (Layout → Bool) := do
+private def pieceInputs (view : View X) (env : Env) (arg : Expr) : Build (List Layout) := do
   let operand := operandOf arg
   match operand with
-  | .text _ s => return fun ty => ty.sameType .text || (ty.sameType .cstring && nulFree s)
+  | .text _ s => return if nulFree s then [.text, .cstring] else [.text]
   | .choice _ _ (.text _ yes) (.text _ no) =>
-    return fun ty => ty.sameType .text || (ty.sameType .cstring && nulFree yes && nulFree no)
+    return if nulFree yes && nulFree no then [.text, .cstring] else [.text]
   | _ => pure ()
   let actual ← match operand with
     | .atom t => bindingLayout env t
@@ -1346,7 +1368,7 @@ private def pieceInputs (view : View X) (env : Env) (arg : Expr) : Build (Layout
           | throw (t.error "expected a reference result")
         pure ty
     | _ => throw ((exprSite arg).error "unsupported method input")
-  return (·.sameType actual)
+  return [actual]
 
 -- Look up the member family by name before checking the supported
 -- overloads. A missing name and incompatible inputs are separate errors.
@@ -2598,7 +2620,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some input := head.pieceType | throw (name.error "unsupported writer requirement")
       requireSymbol sym writer.toSymbolRef
       let piece ← reference view env arg input
-      unless piece.layout.sameType input do throw (name.error "wrong writer input")
+      unless acceptsInput input piece.layout do throw (name.error "wrong writer input")
       emit (.write writer head { piece with writable := false })
     | .scope body => fullScope view (pure env) body none
     | .receive bindings callee args =>

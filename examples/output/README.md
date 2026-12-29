@@ -4,7 +4,10 @@
 
 [Message.cod](Message.cod) writes `name: ` to the enclosing writer, then
 installs a separate builder for one field. [Field.cod](Field.cod) emits
-`界` through an ordinary helper. Its deferred body emits one mark for
+`界` through an ordinary helper. The heading goes to `emit` and
+the field spelling to `(@sout).writeUtf8`. Both calls pass a
+[readonly CString](../../design/LeanSeed.md#pass-a-readonly-entry-operand-to-the-project-reader).
+The deferred body in `detail` emits one mark for
 each byte of the spelling. The three-byte scalar and three marks leave six
 bytes in the field. Back in the outer scope, emitting the field and a final
 LF completes the 13-byte line. The client compares the bytes and prints
