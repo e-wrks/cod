@@ -41,7 +41,7 @@ At byte 9 both entries [prepare the three-cycle](workloads/booter/labels/README.
 ### Lean seed acceptance
 
 **0/2 production commands built from Lean** (`cod`, `cfe`). The [remaining estimate](design/Bootstrap.md#remaining-lean-seed-work)
-is **roughly 60–130 changes** for the first serial build.
+is **roughly 60–120 verified seed changes** for the first serial build.
 Confidence is low. [Later rebuild costs](design/BooterAssessment.md#compare-the-remaining-effort)
 remain open.
 

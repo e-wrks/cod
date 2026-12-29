@@ -8,10 +8,11 @@ that **changed compiler**, including the library code it calls, from source
 without changing Lean? How often would a CoD booter itself need a new
 operation in Lean?
 
-**Next experiment.** The [CoD IR Core pilot](CorePilot.md) starts with
-a manually wired, prepared graph of the translator itself. Recount
-the sources Lean must translate, including the reusable emitter and its
-dependencies. The estimates below describe the earlier routes.
+**In progress.** The [CoD IR Core pilot](CorePilot.md) starts with
+a manually wired graph for operations inside the translator. The
+[first source edit](CorePilot.md#what-the-two-entries-still-share)
+works through both entries. It also breaks their build
+when applied to their own reader.
 
 **[Recommendation for discussion](#should-we-add-a-cod-booter)** — Keep
 the direct build for now. The standalone translator handled two caller
@@ -286,26 +287,22 @@ The [direct estimate](Bootstrap.md#basis-of-the-estimate) measures
 application acceptance are common costs. Compare the same revisions
 and the same commands on both sides.
 
-* **First serial build.** The six original areas still span the reader,
-  drivers, libraries, checker representation and native calls. The two
-  recent deliveries [#844](https://github.com/e-wrks/cod/pull/844) and
-  [#847](https://github.com/e-wrks/cod/pull/847) fall within the first area.
-  Even crediting each as a full reference change gives 62–126 instead of
-  64–128. Both round to roughly **60–130**. New first refusals in shared
-  interfaces, backing and selection belong inside those ranges. The range has
-  low confidence. Its upper end places no limit on actual work.
+* **First serial build.** The [updated six rows](Bootstrap.md#basis-of-the-estimate)
+  give 60–124 verified seed changes, roughly **60–120**. The earlier
+  60–130 included work now running in the reader and command callers.
+  Confidence remains low. The upper estimate is no cap.
 * **Finished compiler and later rebuilds.** Count additional features
   when the toolchain uses them itself. The [package cache](Packages.md)
   can put persistence and publication in the trusted inputs. Parallel
   builds can add channels and fresh TLS. Shared graph copying may add
   transfer sessions. These are separate sources of work outside the
   initial estimate. For sensitivity, if each of these three added as
-  much seed work as one eight-change reference group, the original
-  interval would move to 88–152. No observed build calibrates those
+  much seed work as one eight-change reference group, the revised
+  interval would move to 84–148. No observed build calibrates those
   increments. Cross-target execution and optimization add seed work only
   for new forms in the compiler or its dependencies.
 * **With a booter.** The first four rows of the direct estimate
-  total 5–10 reference groups (40–80 changes). If the booter needs the
+  total 4½–9½ reference groups (36–76 changes). If the booter needs the
   same reader, identity, collections, text and file operations in full,
   this much projected seed work is shared. At most the remaining 3–6
   groups (24–48 changes **within that model**) could then move entirely
@@ -357,9 +354,11 @@ command exists yet. How often an upgrade would reach Lean is unknown.
 
 The [pilot comparison](CorePilot.md#compare-cold-builds) will charge
 manual wiring and independent verification to the new route. It must demonstrate
-a rebuild after a change beyond the fixed seed. The previous 40–80
-shared changes assumed that Lean built the ordinary translator's reader
-and libraries. Check that assumption afresh for Core.
+a rebuild after a change beyond the fixed seed. Lean still builds the
+reader for both entries.
+Whether they will need the finished compiler's full library operations
+remains unknown. The conditional 36–76 above estimates only the
+shared work under that assumption.
 
 The decision remains open. No additional build stage or permanent
 language subset has been adopted. The historical C++ bootstrap is
