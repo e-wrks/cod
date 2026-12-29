@@ -6283,7 +6283,7 @@ not supply that boundary.
 
 The [file observer](../files/Read.cod) returns from both the protected
 group and its handler. In the [source observer](../sources/Read.cod),
-the return at byte 2456 follows the entire `try` statement. The
+the return at byte 2502 in `check_edits` follows the entire `try` statement. The
 [retained sites](Returns.cod) show the protected block, the `catch`
 keyword, the input including its parentheses, the binding and type
 spans and the handler block. In `catch (failure:const IOException)`,

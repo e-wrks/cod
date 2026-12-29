@@ -1032,7 +1032,7 @@ inductive Step where
   | scope (storage : ScopeStorage) (body : Array Step)
   | beginRegion (id : Nat) (site : Site) (width : Value)
   | returnRegion (id : Nat) (roots : Loan)
-  | receiveRegion (id region : Nat)
+  | receiveRegion (id region : Nat) (home : Option Nat)
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
   | product (id : Nat) (link : Link) (fields : List (Nat × Value))

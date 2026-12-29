@@ -146,7 +146,7 @@ coverage without occurring in the parser build.
 ### Keep the outline run in its full scope
 
 One further implementation edit on 73cdd6de isolates a different
-seed limit. In [the source observer](../workloads/sources/Read.cod#L56-L70)
+seed limit. In [the source observer](https://github.com/e-wrks/cod/blob/73cdd6de72ec406f7d911125bb52a1f3348f37be/workloads/sources/Read.cod#L56-L70)
 select `Outline` and `read_outline` from `compiler/Parser.cod`. In
 `outline` initialize `val size <- 0:ByteLength` before the case,
 return `size` after it and use this present-source arm. The semicolon
@@ -168,13 +168,26 @@ ref source:const SourceBytes in here -> {
 
 Both production reads reached byte 5,932 with no finding. Translating
 `workloads/sources/__main__.cod` stopped at `own`, 65:17, with zero C
-at the [seed's scope restriction](../Seed/Read.lean#L940-L941).
+at the [seed's scope restriction](https://github.com/e-wrks/cod/blob/73cdd6de72ec406f7d911125bb52a1f3348f37be/Seed/Read.lean#L940-L941).
 Moving only the run before the case gave 478 and 31630. That control
 acquires the run even before learning whether the source is present.
-To close this check, acquire only in the full scope, drain while the
-run is live and release it once on normal and failed departure. Keep
-the source and index usable in the caller. See CoD v0.11.0
-[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+At [53af51d7](https://github.com/e-wrks/cod/tree/53af51d7cca1a87a8cebeb227beedd82e384fe5b)
+[the caller](../workloads/sources/Read.cod#L57-L86) keeps the outline
+in the source owner and checks it **after** the
+[run has been released](../design/LeanSeed.md#release-the-run-in-its-declaring-full-scope).
+The old seed stopped at 66:17. The updated seed ran 478 and 31750.
+Repeating the [survey](#baseline-before-the-checked-callback) gave
+286 clean outlines and 286 project reads through EOF. The same four
+bundled files had project findings. All 62 compiler and 156 workload
+entries read cleanly.
+
+**Open.** At the first assertion on the saved outline, try
+`assert outline.source is source` or `assert outline.lines is lines`.
+Each stops at 75:36 with zero C. These fields select named arrays.
+Reading their contents after cleanup establishes lifetime. It cannot
+detect an equal copy. See CoD v0.11.0
+[Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#reference-identity).
 
 ## What a successful read means
 

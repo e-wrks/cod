@@ -938,13 +938,14 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     expect ")"
     return .protectedCall ex ty body (← block .group)
   if ← accept "own" then
-    unless scope matches .ordinary do throw (t.error "seed needs an owning binding at function scope")
     if ← accept "handle" then
+      unless scope matches .ordinary do throw (t.error "seed needs an owning binding at function scope")
       let n ← name
       expect ":"
       let ty ← name
       expect "<-"
       return .ownHandle n ty (← acquisition)
+    checkDeclaration scope t
     expect "region"
     let n ← name
     expect ":"
@@ -1133,7 +1134,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
       let borrowed := cmd matches .installBits .. | .bindMember .. | .installExit .. | .exit .. | .receiveRef ..
         | .activate .. | .handler ..
         | .invoke .. | .discardCall .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
-      unless (if loopScope then restrictedStatement scope cmd else
+      unless (!restricted && (cmd matches .ownRegion ..)) || (if loopScope then restrictedStatement scope cmd else
           simple || borrowed || (restricted && restrictedStatement scope cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
     body := cmd :: body

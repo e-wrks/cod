@@ -2,7 +2,9 @@
 
 ## Needs human decision
 
-No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) after the pilot.
+How should a slice read [contextual `by`](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8196802604) when both readings fit? In `lo .. by(k)`, `by(k)` could supply the stop, or `(k)` could supply the step with an open stop.
+
+Revisit [booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) after the pilot.
 
 ## Current work
 
@@ -12,7 +14,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 - **In progress** `prod-compiler` — [Open and stepped slices](compiler/Inventory.md#what-still-fails-on-that-reader) need distinct bounds, a located step and the following selector.
 - **Delivered** `prod-compiler` — A [missing parameter close](workloads/projects/README.md#resume-an-open-list-at-the-result-arrow) leaves the outer result, later initializer error and following routine available.
 - **Delivered** `prod-compiler` — The [checked callback](workloads/projects/README.md#whose-throws-clause-is-it) keeps its own `throws` site. A missing type leaves the enclosing clause and later errors visible.
-- **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader). Support a [local parse run](compiler/Inventory.md#keep-the-outline-run-in-its-full-scope) through cleanup. For larger gaps, [study both earlier compilers](design/LeanSeed.md#study-the-earlier-compilers) and reimplement suitable algorithms in idiomatic Lean.
+- **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader). Check the saved outline's [array identities](compiler/Inventory.md#keep-the-outline-run-in-its-full-scope). For larger gaps, [study both earlier compilers](design/LeanSeed.md#study-the-earlier-compilers) and reimplement suitable algorithms in idiomatic Lean.
+- **Delivered** `lean-seed` — [Release the parse run](design/LeanSeed.md#release-the-run-in-its-declaring-full-scope) at block exit. The caller still reads the source, index and outline.
 - **Deferred** `core-pilot` — Preserve the [completed comparisons](#cod-ir-core-pilot). Further booter work follows the parser. Direct bootstrap stays in place.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before another binding or a return.
 - **Delivered** `lean-seed` — Two [emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
@@ -43,7 +46,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#checked-callback-results) | At `73cdd6de` all 286 outlines were clean. All 286 project reads reached EOF and 282 were clean, including all 62 compiler inputs. The four failures were bundled modules in the project role. The [project reader](design/CompilerState.md#keep-full-syntax-for-each-project-read) keeps each reached revision’s grouped syntax and [selected findings](compiler/Inventory.md#keeping-the-selected-issues-after-parsing) after return. | Retain slice bounds and steps. Check omitted bounds separately from a missing step. The [stable schema and local experiment](design/Packages.md#select-the-production-schema-beside-an-experiment) remain a design case for package selection. |
+| [Shared frontend](compiler/Inventory.md#keep-the-outline-run-in-its-full-scope) | At `53af51d7` all 286 outlines were clean. All 286 project reads reached EOF and 282 were clean, including all 62 compiler inputs. The four failures were bundled modules in the project role. The [project reader](design/CompilerState.md#keep-full-syntax-for-each-project-read) keeps each reached revision’s grouped syntax and [selected findings](compiler/Inventory.md#keeping-the-selected-issues-after-parsing) after return. | Retain slice bounds and steps. Check omitted bounds separately from a missing step. The [stable schema and local experiment](design/Packages.md#select-the-production-schema-beside-an-experiment) remain a design case for package selection. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | The [launch workload](workloads/launch/Read.cod) reads two billing projects using a host argument and returns a status through cleanup. The [diagnostic workload](workloads/delivery/README.md) delivers live or retained findings and returns 74 through cleanup on a failed write or final flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
@@ -82,7 +85,7 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **2/2** Lean builds. **54/54** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md), [position rendering](workloads/booter/decimal/README.md), [diagnostic rendering](workloads/booter/header/README.md) and [payload retention](workloads/booter/payload/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **7/7** groups passed, including **218/218** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [53af51d7](https://github.com/e-wrks/cod/tree/53af51d7cca1a87a8cebeb227beedd82e384fe5b) | **2/2** Lean builds. **54/54** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md), [position rendering](workloads/booter/decimal/README.md), [diagnostic rendering](workloads/booter/header/README.md) and [payload retention](workloads/booter/payload/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [53af51d7](https://github.com/e-wrks/cod/tree/53af51d7cca1a87a8cebeb227beedd82e384fe5b) | **7/7** groups passed, including **218/218** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [53af51d7](https://github.com/e-wrks/cod/tree/53af51d7cca1a87a8cebeb227beedd82e384fe5b) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
