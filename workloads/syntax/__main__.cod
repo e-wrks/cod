@@ -218,6 +218,13 @@ mixed("1400", "f(.., ..= hi, lo .., .. by -1)", "f((<open>..<open>),(<open>..=hi
 mixed("1400", "(lo ..= by(k))", "[(lo..=<open> by [k])]")
 saved_range("val odd <- 1 ..= 5 by (2)", "val odd <- 1 ..= 5 by (2)|(1..=5 by [2])\n")
 saved_range("val s <- lo .. hi by(k,) next()", "val s <- lo .. hi|(lo..hi)\nby(k,)|by(k)\nnext()|next()\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m,); next() }",
+    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m,);|by(m)\nnext()|next()\n")
+saved_range("val r <- lo .. by(k) by(m)", "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)|by(m)\n")
+saved_range("val r <- lo .. by -1 by(m).run()", "val r <- lo .. by -1|(lo..<open> by -1)\nby(m).run()|by(m).run()\n")
+saved_range("val r <- lo .. by(k) by -1", "val r <- lo .. by(k) by -1|(lo..by(k) by -1)\n")
+saved_range("val r <- lo .. by(k,) by(m)", "val r <- lo .. by(k,) by(m)|(lo..by(k) by [m])\n")
+mixed("1400", "f(lo .. by(k) by(m),j)", "f((lo..by(k) by [m]),j)")
 saved_range("proc f()->void { val r <- lo .. hi by.run() by <- k by = other }",
     "val r <- lo .. hi|(lo..hi)\nby.run()|by.run()\nby <- k|k\nby = other|other\n")
 saved_range("proc f()->void { val r <- lo .. hi by(k,).run(); next() }",
