@@ -2,7 +2,19 @@
 #include "../Builder.h"
 #include <stdbool.h>
 
-typedef struct { uint64_t offset, unexpected_past; } Issue;
+/* The list bodies are outside this cut. Supply distinct live heads
+   in the same fixture owner as the diagnostic. */
+typedef struct { unsigned char identity; } Custom;
+typedef struct { unsigned char identity; } Expected;
+typedef struct {
+    uint64_t offset;
+    uint8_t unexpected;
+    uint64_t unexpected_past;
+    const Expected *expected;
+    const Custom *custom;
+} Issue;
+
+static struct { Issue issue; Expected expected; Custom custom; } fixture;
 
 extern bool report(Owner *, uint64_t, const Issue *, const unsigned char *, uint64_t,
                    const uint64_t *, uint64_t);
@@ -19,18 +31,28 @@ void snapshot(bool found, const Point *position, const uint64_t *past) {
 
 #include "Span.h"
 
-_Noreturn void stop_at_cut(void) {
-    fputs("boundary\n", stderr);
+_Noreturn void observe_entry(Owner *owner, uint64_t slot, const void *argument) {
+    if (owner != &caller || slot != caller.slot) abort();
+    if (argument == &fixture.issue) fputs("expected\n", stderr);
+    else if (argument == &fixture.custom && argument == fixture.issue.custom) fputs("custom\n", stderr);
+    else abort();
     exit(finish(0));
 }
 
 _Noreturn void assertion_failed(void) { exit(finish(86)); }
 
-int main(void) {
+int main(int argc, char **argv) {
     uint64_t count, prefix;
-    Issue issue;
+    Issue *issue = &fixture.issue;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--bytes") && !issue->unexpected) issue->unexpected = 1;
+        else if (!strcmp(argv[i], "--end") && !issue->unexpected) issue->unexpected = 2;
+        else if (!strcmp(argv[i], "--custom")) issue->custom = &fixture.custom;
+        else if (!strcmp(argv[i], "--expected")) issue->expected = &fixture.expected;
+        else return 2;
+    }
     if (scanf("%" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64,
-              &size, &count, &issue.offset, &issue.unexpected_past,
+              &size, &count, &issue->offset, &issue->unexpected_past,
               &caller.slot, &caller.ceiling, &prefix) != 7 ||
         size > sizeof source || count > sizeof starts / sizeof *starts || !caller.slot ||
         caller.slot > 4096 || caller.ceiling > 4096 || prefix > caller.ceiling) return 2;
@@ -45,7 +67,7 @@ int main(void) {
         free(caller.base);
         return 2;
     }
-    if (report(&caller, caller.slot, &issue, source, size, starts, count)) abort();
+    if (report(&caller, caller.slot, issue, source, size, starts, count)) abort();
     fprintf(stderr, "false\n");
     return finish(0);
 }

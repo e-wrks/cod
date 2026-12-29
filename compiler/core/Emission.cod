@@ -8,7 +8,7 @@ using "bytes" { Bytes, ByteOffset }
 using "./Requests.cod" { Actual, Invocation, Positions, ArgumentCount }
 using "cod/operators" { (==), (+), (<), (<=) }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, Literal, LayoutField, Shape, check_projection, check_field,
-    InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
+    Layout, FieldIndex, InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer, check_refinement }
 using "./Places.cod" { Places, FunctionNumber, BlockNumber, reserve_block,
     add_function, add_block, add_value, function_number, block_number, value_number, input_number, argument_number }
 using "./Values.cod" { ValueNumber, ValueNumbers }
@@ -21,6 +21,11 @@ proc "C" ir_span(handle m:NativeModule in S) -> void throws IOException ∀[cons
 proc "C" ir_bytes(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_word(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_byte(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_record(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_present(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_reborrow(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_member(handle m:NativeModule in S, dst:UInt64, source:UInt64, field:UInt64)
+    -> void throws IOException ∀[const owner S];
 proc "C" ir_byte_constant(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_widen_byte(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_flag(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
@@ -68,6 +73,7 @@ proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOExcep
 proc "C" ir_pair_slot(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_readonly(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_stop(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_unreachable(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_validate(handle m:NativeModule in S, dst:UInt64, source:UInt64, first:UInt64, past:UInt64)
     -> void throws IOException ∀[const owner S];
 proc "C" ir_append_span(handle m:NativeModule in S, dst:UInt64, builder:UInt64,
@@ -229,15 +235,16 @@ proc read_field(p:const Places in G, program:const Program in G, op:const Instru
             case op.field of {
                 null -> { assert false }
                 ref field:const LayoutField in G -> {
-                    if (base.source.shape == (ReadOffsets:Shape)) {
-                        check_field(program.layout, OffsetPair:Shape, field)
+                    assert result == field.result
+                    val slot <- value_number(p, base.source)
+                    if (base.source.shape == (ReadRecord:Shape)) {
+                        check_field(program.layout, ReadRecord:Shape, field)
+                        ir_member(@module, id:UInt64, slot:UInt64, field.position:UInt64)
                     } else {
                         assert base.source.shape == (PointLoan:Shape) || base.source.shape == (ReadPoint:Shape)
                         check_field(program.layout, Coordinates:Shape, field)
+                        ir_load_field(@module, id:UInt64, slot:UInt64, field.position:UInt64)
                     }
-                    assert result == field.result
-                    val slot <- value_number(p, base.source)
-                    ir_load_field(@module, id:UInt64, slot:UInt64, field.position:UInt64)
                 }
             }
         }
@@ -266,7 +273,7 @@ proc constant(program:const Program in G, output:const Value in G, id:ValueNumbe
                     found <- true
                     case literal.text of {
                         null -> {
-                            if (output.shape == (Byte:Shape)) {
+                            if (output.shape == (Byte:Shape) || output.shape == (Tag:Shape)) {
                                 assert literal.bits <= 255:UInt64
                                 ir_byte_constant(@module, id:UInt64, literal.bits)
                             } else {
@@ -406,6 +413,16 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                 }
                 Project -> { projection(p, program, op, id) }
                 Constant -> { constant(program, output, id) }
+                Present -> {
+                    assert output.shape == (Truth:Shape)
+                    val link <- required(p, op.inputs, 0:InputIndex, OptionalNode:Shape, true)
+                    ir_present(@module, id:UInt64, link:UInt64)
+                }
+                Refine -> {
+                    assert output.shape == (ReadNode:Shape)
+                    val link <- required(p, op.inputs, 0:InputIndex, OptionalNode:Shape, true)
+                    ir_reborrow(@module, id:UInt64, link:UInt64)
+                }
                 WidenByte -> {
                     assert output.shape == (Unsigned:Shape)
                     val byte <- required(p, op.inputs, 0:InputIndex, Byte:Shape, true)
@@ -531,7 +548,8 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     LineLoan -> { ir_bytes(@module) }
                     PointLoan -> { ir_pointer(@module) }
                     ReadPoint -> { ir_pointer(@module) }
-                    ReadOffsets -> { ir_pointer(@module) }
+                    ReadRecord -> { ir_pointer(@module) }
+                    ReadNode -> { ir_pointer(@module) }
                     BuilderLoan -> { ir_bytes(@module) }
                     StringLoan -> { ir_bytes(@module) }
                     OffsetLoan -> { ir_pointer(@module) }
@@ -584,7 +602,45 @@ proc allocate_blocks(p:Places in G, method:const Method in G) -> void throws IOE
     }
 }
 
+# This probe supports one such layout. Use the selected field order
+# even for adjacent fields with identical physical representations.
+proc declare_record(first:const LayoutField in G) -> void throws IOException ∀[const owner G] {
+    ptr cursor:const LayoutField in G = first
+    val index <- 0:FieldIndex
+    while (true) {
+        case cursor of {
+            null -> { ir_record(@module); return }
+            ref field:const LayoutField in G -> {
+                assert field.position == index
+                case field.result of {
+                    Offset -> { ir_word(@module) }
+                    Tag -> { ir_byte(@module) }
+                    OptionalNode -> { ir_pointer(@module) }
+                    OptionalTaggedNode -> { ir_pointer(@module) }
+                    _ -> { assert false }
+                }
+                index <-:+ 1:FieldIndex
+                cursor = field.next
+            }
+        }
+    }
+}
+
+proc records(first:const Layout in G) -> void throws IOException ∀[const owner G] {
+    ptr cursor:const Layout in G = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref layout:const Layout in G -> {
+                if (layout.kind == (ReadRecord:Shape)) { declare_record(layout.first) }
+                cursor = layout.next
+            }
+        }
+    }
+}
+
 proc signatures(p:Places in G, program:const Program in G) -> void throws IOException ∀[owner G] {
+    records(program.layout)
     ptr cursor:const Family in G = program.families
     while (true) {
         case cursor of {
@@ -643,6 +699,10 @@ proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
                 ir_stop(@module)
                 return
             }
+            if (exit.transfer == (Unreachable:Transfer)) {
+                ir_unreachable(@module)
+                return
+            }
             if (exit.transfer == (Return:Transfer)) {
                 assert result == (Unit:Shape)
                 ir_return_void(@module)
@@ -667,15 +727,21 @@ proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
     }
 }
 
-proc instructions(p:Places in G, program:const Program in G, block:const Block in G, result:Shape)
+proc instructions(p:Places in G, program:const Program in G, block:const Block in G, method:const Method in G)
     -> void throws IOException ∀[owner G] {
     val id <- block_number(p, block)
     ir_position(@module, id:UInt64)
     ptr cursor:const Instruction in G = block.first
     while (true) {
         case cursor of {
-            null -> { terminate(p, block.exit, result); return }
+            null -> { terminate(p, block.exit, method.result); return }
             ref op:const Instruction in G -> {
+                if (op.opcode == (Refine:Opcode)) {
+                    case op.inputs of {
+                        null -> { assert false }
+                        ref arg:const Operand in G -> { check_refinement(method, block, arg.source) }
+                    }
+                }
                 instruction(p, program, op)
                 cursor = op.next
             }
@@ -692,7 +758,7 @@ proc lower(p:Places in G, program:const Program in G, method:const Method in G)
         case cursor of {
             null -> { return }
             ref block:const Block in G -> {
-                instructions(p, program, block, method.result)
+                instructions(p, program, block, method)
                 cursor = block.next
             }
         }

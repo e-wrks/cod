@@ -33,15 +33,17 @@ func unique(methods:const Methods in N, name:const String in T)
 
 func lower(methods:const Methods in N, wrapper:const Definition in N, caller:const Definition in N,
     plan:const Plan in N, callee:const Method in N, measure:const Method in N) -> ptr const Program in N ∀[owner N] {
-    const ref line = make LayoutField in N { position <- 0:FieldIndex; result <- Unsigned:Shape }
-    const ref column = make LayoutField in N { position <- 1:FieldIndex; result <- Unsigned:Shape }
-    const ref source = make LayoutField in N { position <- 0:FieldIndex; result <- SourceLoan:Shape }
-    const ref lines = make LayoutField in N { position <- 1:FieldIndex; result <- LineLoan:Shape }
-    const ref revision = make LayoutField in N { position <- 0:FieldIndex; result <- LoanPair:Shape }
+    const ref line = make LayoutField in N { position <- 0:FieldIndex; result <- Unsigned:Shape; next = null }
+    const ref column = make LayoutField in N { position <- 1:FieldIndex; result <- Unsigned:Shape; next = null }
+    line.next = column
+    const ref source = make LayoutField in N { position <- 0:FieldIndex; result <- SourceLoan:Shape; next = null }
+    const ref lines = make LayoutField in N { position <- 1:FieldIndex; result <- LineLoan:Shape; next = null }
+    source.next = lines
+    const ref revision = make LayoutField in N { position <- 0:FieldIndex; result <- LoanPair:Shape; next = null }
     const ref views = make Views in N { revision = revision; source = source; lines = lines }
-    const ref inner = make Layout in N { kind <- LoanPair:Shape; first = source; second = lines; next = null }
-    const ref outer = make Layout in N { kind <- NestedView:Shape; first = revision; second = null; next = inner }
-    const ref pair = make Layout in N { kind <- Coordinates:Shape; first = line; second = column; next = outer }
+    const ref inner = make Layout in N { kind <- LoanPair:Shape; first = source; next = null }
+    const ref outer = make Layout in N { kind <- NestedView:Shape; first = revision; next = inner }
+    const ref pair = make Layout in N { kind <- Coordinates:Shape; first = line; next = outer }
     case locate(caller, plan, pair, callee) of {
         null -> { return null in N }
         ref lookup:const Method in N -> {

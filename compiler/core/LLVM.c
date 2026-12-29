@@ -14,7 +14,7 @@ typedef struct {
     LLVMContextRef context;
     LLVMModuleRef module;
     LLVMBuilderRef builder;
-    LLVMTypeRef byte, word, bit, pointer, bytes, span, product, views, nested;
+    LLVMTypeRef byte, word, bit, pointer, bytes, span, product, views, nested, record;
     Table methods, blocks, values;
     LLVMTypeRef *inputs;
     LLVMValueRef *arguments;
@@ -137,6 +137,15 @@ NativeStatus cod_native_ir_nested(void *handle) {
 NativeStatus cod_native_ir_pointer(void *handle) {
     NativeModule *m = handle;
     return input_type(m, m->pointer);
+}
+
+/* Finish the selected readonly record before declaring functions. */
+NativeStatus cod_native_ir_record(void *handle) {
+    NativeModule *m = handle;
+    if (!m->input_count || m->record || m->methods.count) return invalid;
+    m->record = LLVMStructTypeInContext(m->context, m->inputs, m->input_count, false);
+    m->input_count = 0;
+    return ok;
 }
 
 static NativeStatus declare(NativeModule *m, uint64_t id, LLVMTypeRef result) {
@@ -511,6 +520,13 @@ NativeStatus cod_native_ir_stop(void *handle) {
     return departure(handle, "stop_at_cut");
 }
 
+NativeStatus cod_native_ir_unreachable(void *handle) {
+    NativeModule *m = handle;
+    if (!open_block(m)) return invalid;
+    LLVMBuildUnreachable(m->builder);
+    return ok;
+}
+
 NativeStatus cod_native_ir_bounds_error(void *handle, uint64_t index, uint64_t count) {
     NativeModule *m = handle;
     LLVMValueRef args[] = {at(&m->values, index), at(&m->values, count)};
@@ -588,6 +604,20 @@ NativeStatus cod_native_ir_readonly(void *handle, uint64_t dst, uint64_t source)
     return append(&m->values, base);
 }
 
+NativeStatus cod_native_ir_present(void *handle, uint64_t dst, uint64_t source) {
+    NativeModule *m = handle;
+    LLVMValueRef link = at(&m->values, source);
+    if (!output(m, dst) || !has_type(link, m->pointer)) return invalid;
+    return append(&m->values, LLVMBuildIsNotNull(m->builder, link, ""));
+}
+
+NativeStatus cod_native_ir_reborrow(void *handle, uint64_t dst, uint64_t source) {
+    NativeModule *m = handle;
+    LLVMValueRef link = at(&m->values, source);
+    if (!output(m, dst) || !has_type(link, m->pointer)) return invalid;
+    return append(&m->values, link);
+}
+
 NativeStatus cod_native_ir_load(void *handle, uint64_t dst, uint64_t source) {
     NativeModule *m = handle;
     LLVMValueRef slot = at(&m->values, source);
@@ -603,6 +633,16 @@ NativeStatus cod_native_ir_load_field(void *handle, uint64_t dst, uint64_t sourc
         field >= LLVMCountStructElementTypes(m->span)) return invalid;
     LLVMValueRef address = LLVMBuildStructGEP2(m->builder, m->span, base, (unsigned)field, "");
     return append(&m->values, LLVMBuildLoad2(m->builder, m->word, address, ""));
+}
+
+NativeStatus cod_native_ir_member(void *handle, uint64_t dst, uint64_t source, uint64_t field) {
+    NativeModule *m = handle;
+    LLVMValueRef base = at(&m->values, source);
+    if (!output(m, dst) || !has_type(base, m->pointer) || !LLVMIsAArgument(base) ||
+        !m->record || field >= LLVMCountStructElementTypes(m->record)) return invalid;
+    LLVMTypeRef type = LLVMStructGetTypeAtIndex(m->record, (unsigned)field);
+    LLVMValueRef address = LLVMBuildStructGEP2(m->builder, m->record, base, (unsigned)field, "");
+    return append(&m->values, LLVMBuildLoad2(m->builder, type, address, ""));
 }
 
 NativeStatus cod_native_ir_write_loan(void *handle, uint64_t dst, uint64_t src) {

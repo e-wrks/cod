@@ -1,13 +1,14 @@
-"""Prepared diagnostic rendering through the first excerpt and newline."""
+"""Prepared diagnostic rendering to the custom and expected list entries."""
 default {}
 using "bytes" { Bytes, ByteOffset }
 using "compiler/core" { Program, Family, Method, Formal, Value, Literal, LayoutField, Layout,
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 
 export func build() -> ref const Program in G ∀[owner G] {
-    const ref line = make LayoutField in G { position <- 0:FieldIndex; result <- Unsigned:Shape }
-    const ref column = make LayoutField in G { position <- 1:FieldIndex; result <- Unsigned:Shape }
-    const ref coordinates = make Layout in G { kind <- Coordinates:Shape; first = line; second = column; next = null }
+    const ref line = make LayoutField in G { position <- 0:FieldIndex; result <- Unsigned:Shape; next = null }
+    const ref column = make LayoutField in G { position <- 1:FieldIndex; result <- Unsigned:Shape; next = null }
+    line.next = column
+    const ref coordinates = make Layout in G { kind <- Coordinates:Shape; first = line; next = null }
 
     # byte_distance(first, past)
     const ref first = make Value in G { shape <- Offset:Shape }
@@ -914,18 +915,26 @@ export func build() -> ref const Program in G ∀[owner G] {
     visible_source.next = visible_begin
     visible_begin.next = visible_end
 
-    # The private Diagnostic view packs just offset and unexpected_past
-    # in declaration order. The coordinate layout has its own fields.
-    const ref issue_offset = make LayoutField in G { position <- 0:FieldIndex; result <- Offset:Shape }
-    const ref issue_past = make LayoutField in G { position <- 1:FieldIndex; result <- Offset:Shape }
-    const ref issue_layout = make Layout in G {
-        kind <- OffsetPair:Shape; first = issue_offset; second = issue_past; next = null
+    # The five fields of Diagnostic in declaration order.
+    const ref issue_offset = make LayoutField in G { position <- 0:FieldIndex; result <- Offset:Shape; next = null }
+    const ref issue_kind = make LayoutField in G { position <- 1:FieldIndex; result <- Tag:Shape; next = null }
+    const ref issue_past = make LayoutField in G { position <- 2:FieldIndex; result <- Offset:Shape; next = null }
+    const ref issue_expected = make LayoutField in G {
+        position <- 3:FieldIndex; result <- OptionalTaggedNode:Shape; next = null
     }
+    const ref issue_custom = make LayoutField in G {
+        position <- 4:FieldIndex; result <- OptionalNode:Shape; next = null
+    }
+    issue_offset.next = issue_kind
+    issue_kind.next = issue_past
+    issue_past.next = issue_expected
+    issue_expected.next = issue_custom
+    const ref issue_layout = make Layout in G { kind <- ReadRecord:Shape; first = issue_offset; next = null }
     coordinates.next = issue_layout
 
     # render_diagnostic(out, issue, source, lines)
     const ref log = make Value in G { shape <- BuilderLoan:Shape }
-    const ref issue = make Value in G { shape <- ReadOffsets:Shape }
+    const ref issue = make Value in G { shape <- ReadRecord:Shape }
     const ref revision_bytes = make Value in G { shape <- SourceLoan:Shape }
     const ref revision_starts = make Value in G { shape <- LineLoan:Shape }
     const ref log_arg = make Formal in G { position <- 0:InputIndex; value = log; next = null }
@@ -1193,17 +1202,18 @@ export func build() -> ref const Program in G ∀[owner G] {
         opcode <- Call:Opcode; output = null; inputs = excerpt_out; field = null; target = null; next = null
     }
     reload_past.next = visit_excerpt
-    const ref no_continuation = make Exit in G {
-        transfer <- Stop:Transfer; value = null; destination = null; other = null
+    const ref has_custom = make Value in G { shape <- Truth:Shape }
+    const ref choose_report = make Exit in G {
+        transfer <- Branch:Transfer; value = has_custom; destination = null; other = null
     }
-    const ref emit_report = make Block in G { first = reborrow; exit = no_continuation; next = give_up }
+    const ref emit_report = make Block in G { first = reborrow; exit = choose_report; next = null }
     find_point.next = emit_report
     if_found.destination = emit_report
 
     const ref reports = make Family in G { method = diagnostic; next = lookups }
     distances.next = renderers
 
-    # Only a completed excerpt returns here. Stop after the real LF.
+    # Only a completed excerpt returns here.
     const ref lf_bytes = make Bytes(1:ByteOffset, 10:UInt8) in G
     const ref lf_text = make Value in G { shape <- StringLoan:Shape }
     const ref lf_literal = make Literal in G { output = lf_text; bits <- 0:UInt64; text = lf_bytes; next = null }
@@ -2220,6 +2230,256 @@ export func build() -> ref const Program in G ∀[owner G] {
     visit_excerpt.target = append_visible_bytes
     const ref excerpts = make Family in G { method = append_visible_bytes; next = null }
     additions.next = excerpts
+
+    # render_custom(out, head) and render_expected(out, issue).
+    # Observe each entry with its own supplied formals.
+    const ref custom_out = make Value in G { shape <- BuilderLoan:Shape }
+    const ref custom_head = make Value in G { shape <- ReadNode:Shape }
+    const ref custom_builder = make Formal in G { position <- 0:InputIndex; value = custom_out; next = null }
+    const ref custom_arg = make Formal in G { position <- 1:InputIndex; value = custom_head; next = null }
+    custom_builder.next = custom_arg
+    const ref custom_stop = make Exit in G { transfer <- Stop:Transfer; value = null; destination = null; other = null }
+    const ref custom_entry = make Block in G { first = null; exit = custom_stop; next = null }
+    const ref render_custom = make Method in G { inputs = custom_builder; result <- Unit:Shape; entry = custom_entry }
+    const ref customs = make Family in G { method = render_custom; next = null }
+    excerpts.next = customs
+
+    const ref expected_out = make Value in G { shape <- BuilderLoan:Shape }
+    const ref expected_issue = make Value in G { shape <- ReadRecord:Shape }
+    const ref expected_builder = make Formal in G { position <- 0:InputIndex; value = expected_out; next = null }
+    const ref expected_arg = make Formal in G { position <- 1:InputIndex; value = expected_issue; next = null }
+    expected_builder.next = expected_arg
+    const ref expected_stop = make Exit in G { transfer <- Stop:Transfer; value = null; destination = null; other = null }
+    const ref expected_entry = make Block in G { first = null; exit = expected_stop; next = null }
+    const ref render_expected = make Method in G { inputs = expected_builder; result <- Unit:Shape; entry = expected_entry }
+    const ref expectations = make Family in G { method = render_expected; next = null }
+    customs.next = expectations
+
+    # case issue.custom. Refine the same selection only in the non-null arm.
+    const ref custom_record = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref custom_link = make Value in G { shape <- OptionalNode:Shape }
+    const ref select_custom = make Instruction in G {
+        opcode <- LoadField:Opcode; output = custom_link; inputs = custom_record
+        field = issue_custom; target = null; next = null
+    }
+    append_lf.next = select_custom
+    const ref test_link = make Operand in G { position <- 0:InputIndex; source = custom_link; formal = null; next = null }
+    const ref test_custom = make Instruction in G {
+        opcode <- Present:Opcode; output = has_custom; inputs = test_link; field = null; target = null; next = null
+    }
+    select_custom.next = test_custom
+    const ref bind_link = make Operand in G { position <- 0:InputIndex; source = custom_link; formal = null; next = null }
+    const ref message = make Value in G { shape <- ReadNode:Shape }
+    const ref bind_message = make Instruction in G {
+        opcode <- Refine:Opcode; output = message; inputs = bind_link; field = null; target = null; next = null
+    }
+    const ref custom_dest = make Operand in G { position <- 0:InputIndex; source = log; formal = custom_builder; next = null }
+    const ref custom_value = make Operand in G { position <- 1:InputIndex; source = message; formal = custom_arg; next = null }
+    custom_dest.next = custom_value
+    const ref call_custom = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = custom_dest; field = null; target = render_custom; next = null
+    }
+    bind_message.next = call_custom
+    const ref after_custom = make Exit in G {
+        transfer <- Unreachable:Transfer; value = null; destination = null; other = null
+    }
+    const ref visit_message = make Block in G { first = bind_message; exit = after_custom; next = null }
+    emit_report.next = visit_message
+    choose_report.destination = visit_message
+
+    # The null arm continues with issue.unexpected == UnexpectedBytes.
+    const ref bytes_record = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref kind_for_bytes = make Value in G { shape <- Tag:Shape }
+    const ref select_bytes_tag = make Instruction in G {
+        opcode <- LoadField:Opcode; output = kind_for_bytes; inputs = bytes_record
+        field = issue_kind; target = null; next = null
+    }
+    const ref bytes_tag = make Value in G { shape <- Tag:Shape }
+    const ref unexpected_bytes = make Literal in G { output = bytes_tag; bits <- 1:UInt64; text = null; next = null }
+    scan_92.next = unexpected_bytes
+    const ref read_bytes_tag = make Instruction in G {
+        opcode <- Constant:Opcode; output = bytes_tag; inputs = null; field = null; target = null; next = null
+    }
+    select_bytes_tag.next = read_bytes_tag
+    const ref bytes_left = make Operand in G { position <- 0:InputIndex; source = kind_for_bytes; formal = null; next = null }
+    const ref bytes_right = make Operand in G { position <- 1:InputIndex; source = bytes_tag; formal = null; next = null }
+    bytes_left.next = bytes_right
+    const ref show_bytes = make Value in G { shape <- Truth:Shape }
+    const ref match_bytes = make Instruction in G {
+        opcode <- Equal:Opcode; output = show_bytes; inputs = bytes_left; field = null; target = null; next = null
+    }
+    read_bytes_tag.next = match_bytes
+    const ref if_bytes = make Exit in G { transfer <- Branch:Transfer; value = show_bytes; destination = null; other = null }
+    const ref test_bytes = make Block in G { first = select_bytes_tag; exit = if_bytes; next = null }
+    visit_message.next = test_bytes
+    choose_report.other = test_bytes
+
+    const ref opening_bytes = make Bytes(14:ByteOffset, 32:UInt8) in G
+    opening_bytes[2:ByteOffset] <- 117:UInt8
+    opening_bytes[3:ByteOffset] <- 110:UInt8
+    opening_bytes[4:ByteOffset] <- 101:UInt8
+    opening_bytes[5:ByteOffset] <- 120:UInt8
+    opening_bytes[6:ByteOffset] <- 112:UInt8
+    opening_bytes[7:ByteOffset] <- 101:UInt8
+    opening_bytes[8:ByteOffset] <- 99:UInt8
+    opening_bytes[9:ByteOffset] <- 116:UInt8
+    opening_bytes[10:ByteOffset] <- 101:UInt8
+    opening_bytes[11:ByteOffset] <- 100:UInt8
+    opening_bytes[13:ByteOffset] <- 34:UInt8
+    const ref opening_text = make Value in G { shape <- StringLoan:Shape }
+    const ref opening = make Literal in G { output = opening_text; bits <- 0:UInt64; text = opening_bytes; next = null }
+    unexpected_bytes.next = opening
+    const ref read_opening = make Instruction in G {
+        opcode <- Constant:Opcode; output = opening_text; inputs = null; field = null; target = null; next = null
+    }
+    const ref open_self = make Operand in G { position <- 0:InputIndex; source = log; formal = self_arg; next = null }
+    const ref open_piece = make Operand in G {
+        position <- 1:InputIndex; source = opening_text; formal = piece_arg; next = null
+    }
+    open_self.next = open_piece
+    const ref open_quote = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = open_self; field = null; target = append; next = null
+    }
+    read_opening.next = open_quote
+
+    const ref begin_record = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref range_first = make Value in G { shape <- Offset:Shape }
+    const ref select_begin = make Instruction in G {
+        opcode <- LoadField:Opcode; output = range_first; inputs = begin_record; field = issue_offset; target = null; next = null
+    }
+    open_quote.next = select_begin
+    const ref past_record = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref range_past = make Value in G { shape <- Offset:Shape }
+    const ref select_end = make Instruction in G {
+        opcode <- LoadField:Opcode; output = range_past; inputs = past_record; field = issue_past; target = null; next = null
+    }
+    select_begin.next = select_end
+    const ref range_out = make Operand in G { position <- 0:InputIndex; source = log; formal = visible_builder; next = null }
+    const ref range_bytes = make Operand in G {
+        position <- 1:InputIndex; source = revision_bytes; formal = visible_source; next = null
+    }
+    const ref range_begin = make Operand in G {
+        position <- 2:InputIndex; source = range_first; formal = visible_begin; next = null
+    }
+    const ref range_until = make Operand in G {
+        position <- 3:InputIndex; source = range_past; formal = visible_end; next = null
+    }
+    range_out.next = range_bytes
+    range_bytes.next = range_begin
+    range_begin.next = range_until
+    const ref show_range = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = range_out; field = null; target = append_visible_bytes; next = null
+    }
+    select_end.next = show_range
+
+    const ref closing_bytes = make Bytes(2:ByteOffset, 34:UInt8) in G
+    closing_bytes[1:ByteOffset] <- 10:UInt8
+    const ref closing_text = make Value in G { shape <- StringLoan:Shape }
+    const ref closing = make Literal in G { output = closing_text; bits <- 0:UInt64; text = closing_bytes; next = null }
+    opening.next = closing
+    const ref read_closing = make Instruction in G {
+        opcode <- Constant:Opcode; output = closing_text; inputs = null; field = null; target = null; next = null
+    }
+    show_range.next = read_closing
+    const ref close_self = make Operand in G { position <- 0:InputIndex; source = log; formal = self_arg; next = null }
+    const ref close_piece = make Operand in G {
+        position <- 1:InputIndex; source = closing_text; formal = piece_arg; next = null
+    }
+    close_self.next = close_piece
+    const ref close_quote = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = close_self; field = null; target = append; next = null
+    }
+    read_closing.next = close_quote
+    const ref after_range = make Exit in G { transfer <- Jump:Transfer; value = null; destination = null; other = null }
+    const ref visit_range = make Block in G { first = read_opening; exit = after_range; next = null }
+    test_bytes.next = visit_range
+    if_bytes.destination = visit_range
+
+    # The remaining test reloads issue.unexpected for UnexpectedEnd.
+    const ref eof_record = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref kind_for_eof = make Value in G { shape <- Tag:Shape }
+    const ref select_eof_tag = make Instruction in G {
+        opcode <- LoadField:Opcode; output = kind_for_eof; inputs = eof_record; field = issue_kind; target = null; next = null
+    }
+    const ref eof_tag = make Value in G { shape <- Tag:Shape }
+    const ref unexpected_eof = make Literal in G { output = eof_tag; bits <- 2:UInt64; text = null; next = null }
+    closing.next = unexpected_eof
+    const ref read_eof_tag = make Instruction in G {
+        opcode <- Constant:Opcode; output = eof_tag; inputs = null; field = null; target = null; next = null
+    }
+    select_eof_tag.next = read_eof_tag
+    const ref eof_left = make Operand in G { position <- 0:InputIndex; source = kind_for_eof; formal = null; next = null }
+    const ref eof_right = make Operand in G { position <- 1:InputIndex; source = eof_tag; formal = null; next = null }
+    eof_left.next = eof_right
+    const ref show_eof = make Value in G { shape <- Truth:Shape }
+    const ref match_eof = make Instruction in G {
+        opcode <- Equal:Opcode; output = show_eof; inputs = eof_left; field = null; target = null; next = null
+    }
+    read_eof_tag.next = match_eof
+    const ref if_eof = make Exit in G { transfer <- Branch:Transfer; value = show_eof; destination = null; other = null }
+    const ref test_eof = make Block in G { first = select_eof_tag; exit = if_eof; next = null }
+    visit_range.next = test_eof
+    if_bytes.other = test_eof
+
+    const ref end_bytes = make Bytes(26:ByteOffset, 32:UInt8) in G
+    end_bytes[2:ByteOffset] <- 117:UInt8
+    end_bytes[3:ByteOffset] <- 110:UInt8
+    end_bytes[4:ByteOffset] <- 101:UInt8
+    end_bytes[5:ByteOffset] <- 120:UInt8
+    end_bytes[6:ByteOffset] <- 112:UInt8
+    end_bytes[7:ByteOffset] <- 101:UInt8
+    end_bytes[8:ByteOffset] <- 99:UInt8
+    end_bytes[9:ByteOffset] <- 116:UInt8
+    end_bytes[10:ByteOffset] <- 101:UInt8
+    end_bytes[11:ByteOffset] <- 100:UInt8
+    end_bytes[13:ByteOffset] <- 101:UInt8
+    end_bytes[14:ByteOffset] <- 110:UInt8
+    end_bytes[15:ByteOffset] <- 100:UInt8
+    end_bytes[17:ByteOffset] <- 111:UInt8
+    end_bytes[18:ByteOffset] <- 102:UInt8
+    end_bytes[20:ByteOffset] <- 105:UInt8
+    end_bytes[21:ByteOffset] <- 110:UInt8
+    end_bytes[22:ByteOffset] <- 112:UInt8
+    end_bytes[23:ByteOffset] <- 117:UInt8
+    end_bytes[24:ByteOffset] <- 116:UInt8
+    end_bytes[25:ByteOffset] <- 10:UInt8
+    const ref eof_text = make Value in G { shape <- StringLoan:Shape }
+    const ref eof_literal = make Literal in G { output = eof_text; bits <- 0:UInt64; text = end_bytes; next = null }
+    unexpected_eof.next = eof_literal
+    const ref read_eof_text = make Instruction in G {
+        opcode <- Constant:Opcode; output = eof_text; inputs = null; field = null; target = null; next = null
+    }
+    const ref eof_self = make Operand in G { position <- 0:InputIndex; source = log; formal = self_arg; next = null }
+    const ref eof_piece = make Operand in G { position <- 1:InputIndex; source = eof_text; formal = piece_arg; next = null }
+    eof_self.next = eof_piece
+    const ref print_eof = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = eof_self; field = null; target = append; next = null
+    }
+    read_eof_text.next = print_eof
+    const ref after_end = make Exit in G { transfer <- Jump:Transfer; value = null; destination = null; other = null }
+    const ref visit_eof = make Block in G { first = read_eof_text; exit = after_end; next = null }
+    test_eof.next = visit_eof
+    if_eof.destination = visit_eof
+
+    # Every ordinary arm passes the original issue to render_expected.
+    const ref expected_dest = make Operand in G {
+        position <- 0:InputIndex; source = log; formal = expected_builder; next = null
+    }
+    const ref expected_value = make Operand in G {
+        position <- 1:InputIndex; source = issue; formal = expected_arg; next = null
+    }
+    expected_dest.next = expected_value
+    const ref call_expected = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = expected_dest; field = null; target = render_expected; next = null
+    }
+    const ref after_expected = make Exit in G {
+        transfer <- Unreachable:Transfer; value = null; destination = null; other = null
+    }
+    const ref visit_expectations = make Block in G { first = call_expected; exit = after_expected; next = give_up }
+    visit_eof.next = visit_expectations
+    after_range.destination = visit_expectations
+    after_end.destination = visit_expectations
+    if_eof.other = visit_expectations
 
     return make Program in G { families = reports; entry = diagnostic; layout = coordinates; literals = radix }
 }
