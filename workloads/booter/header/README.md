@@ -297,7 +297,7 @@ the rank, comparisons, formatting and exit.
   A token or label visits its own bytes between quotes. EndOfInput
   prints `end of input` directly.
 
-The [two LF sites](Wire.cod#L4186-L4244) have different callers. In
+Both [LF calls](Wire.cod#L4186-L4244) occur in `render_expected`. In
 the [Report workload](../../render/Report.cod#L15-L34) the two label
 nodes named `name` exhaust the distinct choices on the second pass.
 This arm appends LF immediately and returns. The four detail items
