@@ -17,16 +17,17 @@ func same(left:const String in L, right:const String in R) -> bool ∀[const own
     return true
 }
 
-proc check_launch() -> void {
+proc check_launch() -> UInt64 {
     assert argv.size == 6
     assert same(argv[0], argv[argv.size - 1:UInt64])
     assert utf8_size(argv[2]) == 0
     assert same(argv[3], "账单")
     assert same(argv[3], argv[4])
     behave @print(argv.size)
+    return argv.size
 }
 
-check_launch()
+val argument_count <- check_launch()
 
 export proc inspect(entry:const CString in T) -> void ∀[const owner T] {
     own region original:SyntaxTree <- new_tree(32)

@@ -15,7 +15,7 @@ inductive Use where
 structure Library where
   uses : List Use
   declarations : List Declaration
-  calls : List Command
+  initializers : List Command
   intrinsic : List (String × Fact)
 
 private abbrev Bindings := List (String × Fact)
@@ -760,11 +760,16 @@ private def slotBehavior (types : Bindings) (fact : Fact) : Fact :=
   | .cap cap members => .cap cap (members.map fun (name, slot) => (name, complete slot))
   | _ => fact
 
-private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration) (intrinsic : Bindings) :
+private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List Declaration)
+    (intrinsic : Bindings) (initializers : List Command) :
     Build σ (Bodies × Publication × Bindings × List SumShape) := do
   for (name, _) in intrinsic do
     if (selected.visible.lookup name).isSome then throw s!"duplicate builtin name '{name}'"
   let mut types := intrinsic ++ selected.visible
+  for cmd in initializers do
+    if let .localVal name _ := cmd then
+      if (types.lookup name.text).isSome then throw (name.error "duplicate name")
+      types := (name.text, .prefixValue) :: types
   let mut publish : List Token := []
   let mut sums := []
   let mut products := []
@@ -1450,6 +1455,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let mut exports := intrinsic
   for name in publish.reverse do
     let some fact := bindings.lookup name.text | throw (name.error "unknown publication")
+    if fact matches .prefixValue then throw (name.error "seed needs private prefix values")
     if fact matches .handle .. then throw (name.error "seed needs private handles")
     let exposed := (publicCaps.lookup name.text <|> publicTemplates.lookup name.text <|>
       accessible.lookup name.text).getD fact
@@ -1629,8 +1635,9 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let mut procedures := []
   for lib in libraries do
     let (selected, forwarded) ← ofExcept (merge output earlier lib.uses)
-    let (localBodies, published, accessible, shapes) ← collect next selected lib.declarations lib.intrinsic
-    work := work.push (localBodies, lib.calls)
+    let (localBodies, published, accessible, shapes) ←
+      collect next selected lib.declarations lib.intrinsic lib.initializers
+    work := work.push (localBodies, lib.initializers)
     products := products ++ localBodies.products
     for (_, fact) in localBodies.bindings do
       if let .procedure symbol := fact then
@@ -1653,10 +1660,10 @@ private def assemble (libraries : Array Library) (uses : List Use) (marks : List
   let mut initializers := #[]
   let mut usesArguments := false
   let mut needs := []
-  for (localBodies, calls) in work do
+  for (localBodies, commands) in work do
     let (bodies, steps, demands, launch) ← withWorld localBodies.bindings fun view => do
       let bodies ← localBodies.functions.mapM fun (fn, sig) => Select.definition view fn sig
-      return (bodies, ← Select.entry view calls)
+      return (bodies, ← Select.dependency view commands)
     usesArguments := usesArguments || launch || bodies.any (·.usesArguments)
     definitions := definitions ++ bodies
     if !steps.isEmpty then

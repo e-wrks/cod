@@ -2056,6 +2056,10 @@ private partial def value (view : View X) (env : Env) (e : Expr)
             -- A later argument can write this same slot through a loan.
             pure ⟨k, .temporary (← fresh fun i => .readSlot i k target)⟩
           | some (.action action) => throw (actionMismatch view t expected action.shape)
+          | none =>
+            if lookup view t.text matches some .prefixValue then
+              throw (t.error "seed cannot read a module value")
+            throw (t.error "expected a scalar")
           | _ => throw (t.error "expected a scalar")
     | .field (.active cap sym) f => load (← activeField view cap sym f)
     | .field n f => do
@@ -3121,9 +3125,18 @@ def definition (view : View X) (fn : Function) (sig : Signature) : Except String
     throw (fn.name.error "seed needs a final value return or bottom call")
   return ⟨sig, state.demands, state.steps, outputs, state.observers, state.drain, state.usesArguments⟩
 
-def entry (view : View X) (cmds : List Command) : Except String (Array Step × List Demand × Bool) := do
-  let (_, state) ← (commands view [] cmds none .full).run {}
+private def startup (select : Build α) : Except String (Array Step × List Demand × Bool) := do
+  let (_, state) ← select.run {}
   return (state.steps, state.demands, state.usesArguments)
+
+-- Evaluate even an unused value at its written position. Keep the
+-- steps and demands, but never lend its temporary as module storage.
+def dependency (view : View X) (cmds : List Command) : Except String (Array Step × List Demand × Bool) :=
+  startup do
+    for cmd in cmds do discard (commands view [] [cmd] none .full)
+
+def entry (view : View X) (cmds : List Command) : Except String (Array Step × List Demand × Bool) :=
+  startup (commands view [] cmds none .full)
 
 end Select
 end Seed

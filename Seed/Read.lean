@@ -932,7 +932,8 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       unless placedRecord cmd || (cmd matches .receiveRef ..) do
         throw (t.error "expected a call or explicitly placed record in a here body")
     return cmd
-  if ← accept "val" then
+  if t.text == "val" && !start.tokens[start.next+1]?.any (·.text == "(") then
+    discard pop
     checkDeclaration scope t
     let n ← name
     expect "<-"
@@ -1833,7 +1834,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
 
 private def libraryBody (ops : Vocabulary) : Parser (List Declaration × List Command) := do
   let mut items := []
-  let mut calls := []
+  let mut initializers := []
   while !(← peek).text.isEmpty do
     discard (accept "\"\"\"")
     let head ← peek
@@ -1844,12 +1845,15 @@ private def libraryBody (ops : Vocabulary) : Parser (List Declaration × List Co
       let cmd ← statement ops (block ops)
       unless cmd matches .invoke none _ [] none | .discardCall _ [] none do
         throw (head.error "seed expects a niladic call in a module initializer")
-      calls := cmd :: calls
+      initializers := cmd :: initializers
+    else if head.text == "val" && cursor.tokens[cursor.next+1]?.any (·.isIdentifier) &&
+        cursor.tokens[cursor.next+2]?.any (·.text == "<-") then
+      initializers := (← statement ops (block ops)) :: initializers
     else
       let published ← accept "export"
       items := ⟨published, ← declaration ops published⟩ :: items
     discard (accept ";")
-  return (items.reverse, calls.reverse)
+  return (items.reverse, initializers.reverse)
 
 private def commands (ops : Vocabulary) : Parser (List Command) := do
   let mut cmds := []
@@ -1879,9 +1883,9 @@ def library (file : String) (bytes : ByteArray)
   let (ops, inputs) ← resolve selections
   for (key, op) in declared do
     if (ops.bare.lookup key).isSome then throw (op.token.error "cannot redeclare a selected fixity")
-  let (items, calls) ← ofExcept ((libraryBody (declared ++ ops.bare)).run' rest)
+  let (items, initializers) ← ofExcept ((libraryBody (declared ++ ops.bare)).run' rest)
   let marks := (exportImports selections).map fun t => Declaration.mk true (.publication t)
-  return (declared, ops, inputs, marks ++ items, calls)
+  return (declared, ops, inputs, marks ++ items, initializers)
 
 def entry (file : String) (bytes : ByteArray)
     (resolve : List Selection → Load σ (Fixities × α)) : Load σ (α × List Token × List Command) := do

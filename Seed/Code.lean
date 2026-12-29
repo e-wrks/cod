@@ -564,6 +564,8 @@ inductive StandardException where
   deriving BEq
 
 inductive Fact where
+  /-- The global occupies its name before startup. No readable storage in this subset. -/
+  | prefixValue
   | arguments
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
