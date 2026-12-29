@@ -5576,8 +5576,9 @@ exception, or whether the wrapper is `RethrownException` or
 
 After an unfinished `using "./Actions.cod" log as`, the separate
 name in `rethrow from failure;` leaves the alias missing at `rethrow`.
-The statement keeps its cause. Deleting `failure` leaves a second
-finding at the semicolon. In contrast, `log as rethrow` can finish
+The statement keeps its cause. A symbol such as `@cause` or the
+call `@load()` also starts an operand here. Deleting `failure` leaves
+a second finding at the semicolon. In contrast, `log as rethrow` can finish
 before a separate `from(failure)` call or `from <- value` transfer.
 To start a grouped-cause statement beside such a selector, close
 the selection first. Line breaks alone have no effect.

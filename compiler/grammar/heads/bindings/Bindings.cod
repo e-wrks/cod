@@ -93,9 +93,11 @@ func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme
     if (wrap && spells(source, next, "from")) {
         if (site == (InStatement:HeadSite)) return true
         # An alias named rethrow may finish before from(e) or from <- e.
-        # A separate name after from or a missing cause at ; cannot do so.
+        # A separate name or symbol after from cannot continue that call.
+        # At a terminator the written clause still needs its operand.
         scan(source, next.past, source.size, next)
-        return identifier(source, next) || spells(source, next, ";") || next.kind == (End:TokenKind)
+        return identifier(source, next) || next.kind == (SymbolName:TokenKind) ||
+            spells(source, next, ";") || next.kind == (End:TokenKind)
     }
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
