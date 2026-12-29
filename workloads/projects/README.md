@@ -5977,6 +5977,32 @@ a limitation on `Rep(m)` before binding the alias. `Next = Length`
 cannot acquire `Rep` through it. The [caller](Read.cod) replays
 both findings and reads the retained declarations.
 
+## Where can a unit declaration recover?
+
+CoD v0.11.0 [H-260](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ScalarUnitsAndIndexTypes.md#L28)
+uses `unit m;`. The [project setup](prepare.sh) gives the word
+`unit` three roles across two files.
+
+```cod
+# PublishUnit.cod
+unit unit; export unit unit func;
+# SelectUnit.cod
+using "./PublishUnit.cod" unit unit proc;
+export unit ;
+```
+
+The provider publishes a unit named `unit`. The client selects and
+publishes it. The next declarations name units `func` and `proc`.
+Neither starts a routine. Treating either word alone as the start
+of a routine loses the preceding publication or selection.
+
+In `MeasureGaps.cod`, [measure_gaps](Read.cod) follows the four
+declarations after the run ends. The first two have empty names at
+bytes 5 and 12. The third lacks a terminator at byte 21, also the
+start of the fourth. Only the complete `unit x;` supplies a binding
+for `export x`. The read fails with three local findings and the
+independent initializer error on line six.
+
 ## Select units once in each world
 
 [Prepare](prepare.sh) the measurement files with the other writers.

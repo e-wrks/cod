@@ -406,10 +406,24 @@ Publication alone leaves local selections untouched. Conversion bundles,
 quantity resolution and extension permissions still need work. This
 reader diagnoses a unit selected with `import` as unsupported.
 
-A missing semicolon before `func` keeps the following declaration and
-a later bad initializer. A missing semicolon before `unit`, `data`,
-`val` or `export unit` can still lose that initializer, as can a missing
-name in `unit ;`. Keep the possible publication `export unit ;` separate.
+At [12172d30](https://github.com/e-wrks/cod/tree/12172d30232c4c413f2e1de9a8e8ab63d387bec0)
+the [item boundary](grammar/heads/publication/Publication.cod)
+uses the following item to locate a missing semicolon after a
+measurement name. Before `unit`, `data`, `val` and `export unit` this
+now reaches the later bad initializer. A fresh `unit ;` retains an
+empty name. Formation requires both a name and a written terminator.
+The [two-file control](../workloads/projects/README.md#where-can-a-unit-declaration-recover)
+checks the separate publication and selection boundaries. Recovery
+there remains limited to a narrower set of continuations including
+EOF and a named routine.
+
+In 142 project comparisons with spaces or a comment ending in CRLF,
+`bcf81ef2` met 116 expectations. All 142 now reached EOF with the
+expected findings, including the later initializer where present.
+All seven frontend groups passed with the [matched seed](#pass-the-selected-span-by-value).
+The survey reached EOF with 286 clean outlines, 282 clean project
+reads and the same four failed bundled copies.
+
 A following call also exposed the
 [omitted selector boundary](#a-call-after-a-module-path).
 
