@@ -600,6 +600,11 @@ proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, nex
     val name <- identifier(source, next)
     if (name || spells(source, next, "while")) {
         if (continues(source, next, site)) return false
+        # Reuse the operand rule so a verb needs its symbol and opener.
+        if (written && name) {
+            val kind <- prefix(source, next, Operand:PrefixSite)
+            if (kind == (BehaveCall:ExpressionKind) || kind == (PerformCall:ExpressionKind)) return true
+        }
         # A second where [ can also begin an independent indexed write.
         val clause <- spells(source, next, "where")
         scan(source, next.past, source.size, next)

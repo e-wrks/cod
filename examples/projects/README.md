@@ -6803,8 +6803,11 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   Only an identifier, `::` and a complete symbol establish this
   qualified start. The qualifier, separator and member remain on the
   second statement. A direct call such as `Log::@record()` has the
-  same boundary. A preceding verb such as `behave` or `perform`
-  still needs separate recognition here.
+  same boundary. The next `outer(next) where [N]` precedes the
+  `behave init::@reject()` from [item](writers/Restoration.cod).
+  The ordinary operand rule recognizes `behave` or `perform` with
+  a free or qualified symbol and its opening parenthesis. The verb
+  alone cannot establish that boundary.
 * In `place`, `if[i] <- first` writes to an indexed destination.
   The next `if (ok) {}` ends at its own closing brace. The following
   `else[i] = placed` is a separate assignment. Neither branch word
