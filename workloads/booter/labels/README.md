@@ -86,6 +86,10 @@ shapes, including three distinct required names.
 
 This implements the positional and label rules for this one signature
 under CoD v0.11.0 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+The setup currently spells five owner arguments as `where [N -> N]`.
+The production reader loses a short `where [N]` before an adjacent
+`const ref` declaration or `return make`. The explicit spelling does
+not exercise that gap.
 The read and its syntax stay alive until the last link is printed.
 Operand typing, evaluation and translating the callee remain
 [separate obligations](../../../design/CorePilot.md#compare-cold-builds).
