@@ -5536,8 +5536,7 @@ typed catch. In the status check, reaching `() -> throw;` requests a
 fresh `UnexpectedCaseError`. In the retry decision, `() -> { throw; }`
 forwards the incoming failure unchanged. The [visitor](Returns.cod)
 finds the direct fallback at bytes [214,219) and the bare statement,
-including its terminator, at [315,321). A bare `rethrow;` would
-construct a wrapper and remains separate.
+including its terminator, at [315,321).
 
 The prepared `Tip.cod` uses the [relay's explicit selection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L599-L607)
 and wraps the [catch that reports the incoming tip](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L625-L629)
@@ -5552,6 +5551,25 @@ The upload uses an explicit `-> void` and `UInt64` for the job ID.
 The reader retains the propagation request. Later checking must
 establish that the catch still owns the incoming exception.
 See CoD v0.11.0 [Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
+
+## Wrap an exception
+
+In the released [relay and retry layer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L599-L607),
+`relay` can ask for a wrapper outside a catch because it supplies
+`e` explicitly. In the prepared `Wrapper.cod`, the [visitor](Returns.cod)
+finds the statement at [133,148), `from` at [141,145) and the operand
+at [146,147). Inside the catch, `retry_layer` supplies `caught` at
+[323,329). In `Incoming.cod` the same handler uses `rethrow;` at
+[310,318). It requests a new wrapper around the incoming tip.
+
+The [cause clause](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2183)
+in `rethrow from(caught);` keeps its grouped operand even with a
+callable or type named `from` in scope. Deleting just the operand
+leaves a written clause and a finding at the semicolon. The reader
+does not determine whether a supplied object identifies the matched
+exception, or whether the wrapper is `RethrownException` or
+`RethrownError`. See CoD v0.11.0
+[Exception construction and propagation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
 
 ## Keep an omitted routine result
 

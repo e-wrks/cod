@@ -132,7 +132,9 @@ export data CatchClause {
     keyword:ByteSpan, input:ByteSpan, name:ByteSpan,
     const ref target:const TypeUse, const ref body:const Block,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough }
+# A written from supplies a cause even if its operand still needs repair.
+export data CauseClause { keyword:ByteSpan, const ref value:const Expression }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow }
 # A local region borrow uses Statement.binding and the optional target.
 # Its marker is separate from any transfer in the initializer.
 export data RegionBorrow { keyword:ByteSpan, marker:ByteSpan }
@@ -147,11 +149,12 @@ export data InstallationSite { ptr marker:const ByteSpan, ptr signature:const Lo
 export data Statement {
     # A bare throw has no value. A name selects an existing exception,
     # while a constructor requests a new one.
+    # Rethrow requests a wrapper, with an optional explicit cause.
     # A direct throwing fallback belongs to the arm instead.
     kind:StatementKind, first:ByteOffset, past:ByteOffset,
     ptr qualification:const Qualification, ptr raw:const RawMode, ptr binding:const ByteSpan, ptr target:const TypeUse, ptr value:const Expression,
     ptr receipt:const Receipt, ptr transfer:const Transfer, ptr installation:const InstallationSite, ptr placement:const ActionPlacement, ptr borrow:const RegionBorrow,
-    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr next:Statement,
+    ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr cause:const CauseClause, ptr next:Statement,
 }
 
 # No input link means (). An empty site at the comma keeps the

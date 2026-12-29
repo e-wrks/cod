@@ -451,6 +451,18 @@ proc fail_job() throws UploadInterrupted {
     }
 }
 END
+cat > "$work/types/Wrapper.cod" <<'END'
+using "std:exceptions" NullPointerException;
+
+proc relay(exception e:NullPointerException) -> void throws NullPointerException {
+    rethrow from e;
+}
+proc retry_layer(exception e:NullPointerException) -> void throws NullPointerException {
+    try { relay(e); }
+    catch (caught:const NullPointerException) { rethrow from caught; }
+}
+END
+sed 's/rethrow from caught;/rethrow;/' "$work/types/Wrapper.cod" > "$work/types/Incoming.cod"
 cat > "$work/types/Tip.cod" <<'END'
 using "std:exceptions" NullPointerException;
 proc relay() -> void {

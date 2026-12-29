@@ -2060,8 +2060,13 @@ selector or alias named `throw` before an ordinary call or a semicolon.
 The statement reader distinguishes [`throw;` and `throw e;`](../examples/projects/README.md#forward-a-caught-failure).
 For an existing value it accepts a single identifier before `;`, `}`
 or the end of a module.
-Other operands, explicit causes, `rethrow;` and checking the lifetime
-of the incoming exception remain open.
+The [standard wrapper](../examples/projects/README.md#wrap-an-exception) has
+its own `Rethrow` statement. A bare `rethrow;` has no cause clause.
+After `rethrow from`, the reader keeps the keyword and the cause
+expression, including a zero-width `MissingOperand` before `;` or `}`.
+Other propagation operands, named constructors with explicit causes,
+named `rethrow` constructors, checking the catch lifetime and choosing
+the standard wrapper type remain open.
 
 The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
 retains `exception` in the parameter's mode span when a name follows.
