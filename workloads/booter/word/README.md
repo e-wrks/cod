@@ -126,3 +126,50 @@ The choice between interpreting the prepared operations in CoD, a JIT
 and a linked native boundary is pending. The last two require an
 interface for live operands. An interpreter would add an executor to
 maintain alongside emission.
+
+A separate process measurement on this pin followed one launch per stage.
+On Linux, wall time from a monotonic clock and peak resident size from wait4 (including loaded
+libraries) were 17.6 ms and 21,136 KiB for word translation, 12.9 ms
+and 52,392 KiB for the CoD process emitting bitcode. The corresponding
+seed translation of the existing lookup translator took 487 ms and
+64,132 KiB. Its C compilation and link at `-O0` took 5.93 s and
+329,316 KiB. Reading and translating the original target took 936 ms
+and 18,240 KiB. These operations do different work.
+
+### Distinguish reading the call from binding its arguments
+
+On the same pin, replace `source_position(low, lines[low], offset)` at
+line 37 of the shared pcl source with
+
+```cod
+source_position(low, offset -> offset, lines[low] -> line_start)
+```
+
+The leading input stays positional. The last two values are both
+`ByteOffset`. Prepare explicit inputs once in written order and match
+both labels against the selected signature under CoD v0.11.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+Dropping the two labels gives a different program. It still translated
+directly but failed at [byte_distance](../../../bundled/bytes/Storage.cod#L16)
+where the start exceeded the end. The original direct client printed 3.
+
+A disposable visitor followed the returned revision of the edited
+`pcl/SourceStorage.cod` to the receipt in `locate_source_position`.
+The production reader retained the same call at bytes [1328,1392)
+in the target, the direct client and the translator, respectively
+80, 88 and 94 reached revisions.
+
+| Value | Arrow | Parameter name |
+| --- | --- | --- |
+| `low` [1344,1347) | absent | absent |
+| `offset` [1349,1355) | [1356,1358) | `offset` [1359,1365) |
+| `lines[low]` [1367,1377) | [1378,1380) | `line_start` [1381,1391) |
+
+All three reads also succeeded for the original and three fully labelled
+orders. For the two build entries, the verified seed stopped at the first
+arrow with zero C. This was 37:72 above, 37:64 with all labels in order
+or just the two offsets exchanged, and 37:67 with first and last reversed.
+The existing lookup translator built with the original pcl returned 4
+and zero C on each labelled target. It produced 1,765 C bytes for the
+original. A reader still built from the earlier supplier must be counted
+separately from any rebuild incorporating the edit.

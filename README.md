@@ -2,7 +2,7 @@
 
 ## Needs human decision
 
-For the [labelled source_position call](workloads/booter/word/README.md#next-translation-decision), should the native CoD process interpret the prepared operations, execute them through a JIT, or link emitted code? Interpretation adds an executor to maintain. Native execution needs a live loan boundary and either runtime compilation or another build step. [Booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) stays open until the pilot results are available.
+For the [labelled source_position call](workloads/booter/word/README.md#next-translation-decision), should the native CoD process interpret the prepared operations, execute them through a JIT, or link emitted code? Interpretation adds an executor to maintain. The JIT and linked options need an interface for live loans and either runtime compilation or another build step. [Booter adoption](design/BooterAssessment.md#should-we-add-a-cod-booter) stays open until the pilot results are available.
 
 ## Current work
 
@@ -35,9 +35,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **2/2** Lean builds. **47/47** generated C comparisons matched. **46** direct entries ran. The separate [LLVM run](workloads/booter/projection/README.md) linked and exercised the **47th**. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **7/7** groups passed, including **184/184** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [9311e0aa](https://github.com/e-wrks/cod/tree/9311e0aa754ca992b5cbca509626ceb94e92fe5a) | **56/56** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [3bd7115f](https://github.com/e-wrks/cod/tree/3bd7115f0b6fb568b9c662be1594e19e24803a47) | **2/2** Lean builds. **48/48** generated C comparisons matched. **46** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md) and [word](workloads/booter/word/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [3bd7115f](https://github.com/e-wrks/cod/tree/3bd7115f0b6fb568b9c662be1594e19e24803a47) | **7/7** groups passed, including **189/189** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [3bd7115f](https://github.com/e-wrks/cod/tree/3bd7115f0b6fb568b9c662be1594e19e24803a47) | **59/59** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
