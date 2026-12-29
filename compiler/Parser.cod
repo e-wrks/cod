@@ -204,15 +204,25 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
             advance(source, run, token)
         }
         val mode_word <- spells(source, token, "ref") || spells(source, token, "ptr") || spells(source, token, "val")
-        if (spells(source, token, "own")) {
+        # A type named exception is ordinary unless followed by the
+        # owning result colon. Keep that colon with the mode, as for own region.
+        val holder <- spells(source, token, "exception")
+        if (holder || spells(source, token, "own")) {
             const ref next = new_lexeme() where [here -> L]
             scan(source, token.past, source.size, next)
-            if (spells(source, next, "region")) {
+            val owning <- if (holder) { spells(source, next, ":") } else { spells(source, next, "region") }
+            if (owning) {
                 advance(source, run, token)
-                advance(source, run, token)
+                if (!holder) { advance(source, run, token) }
                 const ref mode = make ByteSpan in N { first <- first; past <- token.past }
                 expect(":", source, run, issue, token)
                 draft.result_mode = mode
+                if (spells(source, token, "{") || spells(source, token, ";")) {
+                    val gap <- missing_name("result type", source, run, issue, token)
+                    const ref ty = plain_type_use(gap) where [N -> N]
+                    draft.result_type = ty
+                    return make ByteSpan { first <- first; past <- gap.past }
+                }
             }
         }
         if (pointer || (mode_word && target_follows(NestedTypes:NameRun, source, token))) {

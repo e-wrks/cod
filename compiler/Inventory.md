@@ -2088,6 +2088,10 @@ choosing the standard wrapper type remain open.
 The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
 retains `exception` in the parameter's mode span when a name follows.
 The same distinction applies to the first parameter after a selector.
+In [take_tip](../examples/projects/README.md#return-an-exception-holder),
+the owning result mode runs through the colon, as in `own region :`.
+An absent type after either mode stays empty at a body opener or a
+symbol declaration terminator. The mode and arrow remain available.
 This adds no ownership checks and does not widen the supported defaults
 or capability contracts.
 

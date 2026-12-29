@@ -451,6 +451,11 @@ proc fail_job() throws UploadInterrupted {
     }
 }
 END
+cat > "$work/types/Take.cod" <<'END'
+func take_tip(exception x:Exception) -> exception :Exception {
+    return x
+}
+END
 cat > "$work/types/Wrapper.cod" <<'END'
 using "std:exceptions" NullPointerException;
 

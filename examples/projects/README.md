@@ -5689,6 +5689,20 @@ access to the incoming tip of the caller's catch. The transfer of
 responsibility at entry and cleanup if auditing fails belong to
 checking and execution. See v0.11.0 [Exception ownership across control flow](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#exception-ownership-across-control-flow).
 
+## Return an exception holder
+
+The prepared `Take.cod` reads [CoD v0.11.0's take_tip](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L485-L487).
+The caller supplies the selected exception to the helper. A visitor
+can follow the owning parameter, the result mode `exception :`, the
+separate `Exception` type and the returned name `x` after the read.
+
+Only the colon after `exception` selects this result mode. A result
+spelled `exception` or `exception[Problem]` remains a type. Deleting
+only `Exception` from the written result leaves a missing type at the
+opening brace and keeps the body. Determining which object the caller
+hands over and when the helper relinquishes ownership requires checking
+and execution.
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected
