@@ -1,0 +1,4 @@
+using "os" { argv, exit }
+using "./Driver.cod" build
+val status <- build(argv[1])
+exit(status)

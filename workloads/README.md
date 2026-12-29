@@ -105,7 +105,9 @@ checks presence, exact bytes and checked failures in a temporary directory.
 The [file-backed compiler client](sources/README.md) reads revisions
 of the checkpoint definitions and the actual compiler syntax declarations.
 The [project reader](projects/README.md) follows operator selections
-from disk and prints `10` after a dependency edit. Run
+from disk and prints `10` after a dependency edit.
+The [billing workload](booter/README.md) follows selected operations through
+a compiler edit, C output and a separate program run. Run
 `workloads/positions/check.sh` for two independent builds, edits and failure cases.
 
 ## Verify a committed frontend change

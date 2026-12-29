@@ -1,0 +1,37 @@
+"""Compile one billing project in a fresh read."""
+default {}
+using "std:exceptions" IOException
+using "compiler" { SyntaxTree, new_tree, read_project }
+using "string/Builder.cod" StringBuilder
+using "./Select.cod" select_program
+using "./Rate.cod" Print
+using "./Sink.cod" send
+using "./Prepare.cod" { Schedule, Step, prepare_print }
+using "./Emit.cod" emit_print
+
+proc generate(output:const Print in V) -> Int32 throws IOException ∀[const owner V] {
+    const ref plan = make Schedule { first = null; last = null }
+    case prepare_print(plan, output) of {
+        null -> { return 3 };
+        ref last:const Step in here -> {
+            const ref unit = make StringBuilder()
+            emit_print(unit, plan, last.name)
+            const ref source = make String(unit)
+            send(source)
+        }
+    }
+    return 0
+}
+
+export proc build(root:const String in T) -> Int32 ∀[const owner T] {
+    own region read:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    try {
+        if (!read_project(root, "__main__.cod", "bundled", read.root, messages)) { return 1 }
+        case select_program(read.root) where [here -> V] of {
+            null -> { return 2 };
+            ref output:const Print in here -> { return generate(output) }
+        }
+    } catch (failure:const IOException) { return 74 }
+    return 0
+}

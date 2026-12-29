@@ -1,0 +1,16 @@
+"""Send the completed C unit to this process's standard output."""
+default {}
+using "std:exceptions" IOException
+using "os/file/Storage.cod" FileBytes
+using "compiler/Spelling.cod" text_bytes
+
+handle type Emission
+func "C" Emission();
+proc "C" write_unit(handle dest:Emission in H, bytes:const FileBytes in T)
+    -> void throws IOException ∀[const owner H, const owner T];
+
+export proc send(unit:const String in T) -> void throws IOException ∀[const owner T] {
+    own handle dest:Emission <- make own handle Emission()
+    const ref bytes = text_bytes(unit) where [here -> W]
+    write_unit(dest, bytes)
+}

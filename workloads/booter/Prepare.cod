@@ -1,0 +1,63 @@
+"""Number the dependencies of a print. Reject unrepresentable trial inputs
+before emitting any C. Every admitted intermediate lies in 0 through 9999.
+"""
+default {}
+using "cod/operators" { (==), (+), (-), (*), (<) }
+using "./Rate.cod" { Print, Value, Calculation, Arithmetic }
+
+export type Local =: UInt64
+export data Binary { op:Arithmetic, left:Local, right:Local }
+export data Step { name:Local, known:UInt64, ptr binary:const Binary, ptr next:Step }
+export data Schedule { ptr first:Step, ptr last:Step }
+
+func append(plan:Schedule in P, n:UInt64, ptr binary:const Binary in P)
+    -> ptr const Step in P ∀[owner P] {
+    if (9999:UInt64 < n) { return null in P }
+    const ref step = make Step in P { name <- 0:Local; known <- n; binary = binary; next = null }
+    case plan.last of {
+        null -> { plan.first = step };
+        ref previous:Step in P -> {
+            step.name <- (previous.name:UInt64 + 1):Local
+            previous.next = step
+        }
+    }
+    plan.last = step
+    return step
+}
+
+# Both operands already passed append, so even their product fits UInt64.
+func combine(plan:Schedule in P, op:Arithmetic, a:const Step in P, b:const Step in P)
+    -> ptr const Step in P ∀[owner P] {
+    if (op == (Subtract:Arithmetic) && a.known < b.known) { return null in P }
+    val n <- case op of {
+        Add -> a.known + b.known;
+        Multiply -> a.known * b.known;
+        Subtract -> a.known - b.known
+    }
+    const ref binary = make Binary in P { op <- op; left <- a.name; right <- b.name }
+    return append(plan, n, binary)
+}
+
+func prepare_value(plan:Schedule in P, value:const Value in V)
+    -> ptr const Step in P ∀[owner P, const owner V] {
+    case value.calculation of {
+        null -> { return append(plan, value.literal, null) };
+        ref calc:const Calculation in V -> {
+            case prepare_value(plan, calc.left) of {
+                null -> {};
+                ref left:const Step in P -> {
+                    case prepare_value(plan, calc.right) of {
+                        null -> {};
+                        ref right:const Step in P -> { return combine(plan, calc.op, left, right) }
+                    }
+                }
+            }
+        }
+    }
+    return null in P
+}
+
+export func prepare_print(plan:Schedule in P, output:const Print in V)
+    -> ptr const Step in P ∀[owner P, const owner V] {
+    return prepare_value(plan, output.input)
+}

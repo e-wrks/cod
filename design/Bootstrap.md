@@ -143,6 +143,96 @@ operation reaches native lowering, or when a new caller changes a row.
 A newly exposed gap belongs in this estimate even if another spelling
 already works.
 
+## How far can the Lean seed take a CoD booter?
+
+**One compiler change worked with the Lean seed held fixed. The upper
+bound on required seed coverage remains open.**
+The [billing workload](../workloads/booter/README.md) investigates this
+question. The [direct build](#what-each-build-establishes) remains in
+effect. The experiment builds neither production command.
+
+### Separate the customer's edit from the compiler edit
+
+The [selected tariff](../workloads/booter/README.md#follow-the-selected-rate)
+uses `3 ⊗ 4 + 10` with explicit `UInt64` operands. Changing the rank
+of the selected multiplication from 1450 to 1550 changes 42 to 22.
+Selecting addition in the method keeps the glyph and gives 17 at
+either rank. These edits change the application.
+
+The [compiler edit](https://github.com/e-wrks/cod/compare/9049ba12cfd0eb20bcb3ff851c16e66812482f7c...ccfcddbc30ae5eda2d70a3c5bfab005caffdea74)
+teaches the translator to apply a discount. Before the edit, selecting
+subtraction and appending `- 2:UInt64` gave status 2 without C. After
+the edit, `3 × (4 + 10 − 2)` gives 36 and `(3 × 4) + 10 − 2` gives
+20. With a discount of 15 the first grouping would require `14 − 15`.
+Preparation refuses it before emission. The second still prints 7.
+
+The Lean 4.37.1 seed (executable digest prefix `f57f599c`) built
+both versions. The control was a direct seed build of the billing
+**application** with [the entry from #841](https://github.com/e-wrks/cod/blob/4025690c76d541b870ec29535b9320117a75a118/workloads/projects/prepare.sh#L882-L891)
+and bundled sources under the project root. The constant 42 and all four
+explicit groupings using intrinsic `*`, `+` and `-` ran. With `⊗`,
+the seed stopped at
+`billing/Math.cod:2:1` on `infix`. Putting the declaration first
+reached the use of `⊗` at `billing/__modu__.cod:5:21` with the
+[workload source](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/check.sh#L18-L30). Both refusals produced no C.
+
+Lean can therefore build a CoD translator for a source form the seed
+cannot translate directly. The direct build has the same advantage
+whenever production handles a feature it never uses in its own source.
+
+### Lower bound for a translator sharing this reader
+
+Translating each version opened eight workload sources, 53 compiler
+sources and 33 bundled sources including 24 pcl files. Lean must translate
+the following operations and their dependencies. The counts measure
+file access. Individual operations can remain unused.
+
+For example, Lean had to translate owner parameters and readonly
+references across recursive calls, pattern matching on pointers and
+allocation of results in another region. It also had to translate
+[branded local numbers](../workloads/booter/Prepare.cod), use of
+`argv`, checked I/O, native borrowing and handle disposal. The driver exercises
+these operations even for a tariff with only three literals.
+
+| What ran | What a more general translator still has to demonstrate |
+| --- | --- |
+| [Formation](../workloads/booter/Select.cod) used the project reader, separate module worlds and one selected definition. | Combining contributions to [one identity](ModuleWorlds.md#one-world-two-aliases). The workload did not reach `compiler/Identities.cod`. |
+| [Checking](../workloads/booter/Check.cod) matched two formal bindings by name and type and recursively checked grouped operands. | General symbol tables, generic constraints and recursive types. The [dictionary and vector routes](#open-caller-checks) still fail. |
+| [Preparation](../workloads/booter/Prepare.cod) checked bounded intermediates and assigned local numbers. [Emission](../workloads/booter/Emit.cod) used the scheduled operands. | Calls with ownership and cleanup, runtime departures and the production LLVM interface. |
+| [The driver](../workloads/booter/Driver.cod) read a project and sent C through a checked handle. A directory in place of `Math.cod` and output to `/dev/full` each gave status 74 on Linux. | Command diagnostics, linking and safe replacement of a previous executable. |
+
+### What would establish an upper bound?
+
+The [discount change](../workloads/booter/README.md#what-changed)
+touched five CoD modules and the verification script. At both ranks
+we tried discounts of 0, 2, 11, 12, 14, 15, 22 and 23. The old version
+rejected all 16. The new one ran 12 and refused four underflows.
+The reader, libraries and seed stayed unchanged.
+
+Putting both [readonly visitors](https://github.com/e-wrks/cod/blob/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74/workloads/booter/Check.cod#L23-L56)
+under `prints_rate` stopped the seed at 23:6. The second parameter
+is a readonly `Argument` in one and a readonly `Statement` in the other.
+Count this once with the [open overload check](#open-caller-checks).
+
+The direct build already supported [full project snapshots](https://github.com/e-wrks/cod/pull/840)
+across five production modules without a Lean edit. Earlier, six of
+the eight [reference seed changes](#basis-of-the-estimate)
+each touched five or six Lean files. These counts show where a
+reviewer needs to look. They do not measure the cost of an edit.
+
+The direct estimate stays at **60–130 changes**. To count a saving,
+show an idiomatic **compiler** change beyond the seed's coverage
+and build it through a translator that still builds from that seed. If both the
+intermediate translator and production use the public dictionary,
+Lean still needs its dependencies. If only production uses it, a
+useful comparison would build the changed compiler lookup through
+the intermediate translator and exercise missing names and growth.
+Repeat with a different change to the compiler or its dependencies
+while the seed stays fixed. Count the costs of maintaining the extra
+translator, rebuilding it from Lean and verifying both the generated
+compiler and its clients. That work must cost less than the recurring
+seed changes it replaces.
+
 ## Lean seed acceptance evidence
 
 The [board](../README.md#lean-seed-acceptance) separates repeatable
@@ -181,6 +271,15 @@ the directory prefix. Coverage remained 54 compiler files, 37 bundled
 files and all 25 pcl files. Adding a workload can change both the
 entry set and the [roots enumerated by the frontend](../workloads/verify.py).
 
+At [ccfcddbc](https://github.com/e-wrks/cod/tree/ccfcddbc30ae5eda2d70a3c5bfab005caffdea74)
+adding the [billing driver](../workloads/booter/__main__.cod)
+brought the paired translations to 43. They include 42 checked-in
+entries and the assembled dependency client. The separate argument-order
+run brought executed checked-in entries to 43 as well. Two clean builds
+agreed and all seven frontend groups passed. The eight new workload
+sources brought direct project reads to 168. The compiler, bundled
+and pcl source counts above stayed unchanged.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
@@ -205,6 +304,25 @@ For the last four rows use the selection alone in a fresh entry to
 isolate the first refusal. The examples model likely dependencies.
 The set of concrete collections and host operations the finished compiler
 will use remains open.
+
+### Two more checks from the retained syntax
+
+The [project visitor](https://github.com/e-wrks/cod/blob/4025690c76d541b870ec29535b9320117a75a118/workloads/projects/Read.cod#L236-L248)
+checks a private declaration in two live reads. At
+[4025690c](https://github.com/e-wrks/cod/tree/4025690c76d541b870ec29535b9320117a75a118)
+both source edits below read cleanly as projects. Seed `f57f599c`
+rejected each edit before emitting C. The syntax result alone cannot
+establish either execution outcome.
+
+| Edit | First refusal | Acceptance |
+| --- | --- | --- |
+| In `check_origin`, bind `const ref body = provider.revision` before `val name`. Use `body` for the three following projections. | `Read.cod:241:39`, expected a call returning a reference. | Both sites in each read lead to the right declaration. The original stays at 33:10 after the edit puts the new one at 34:10. |
+| In [`copy_sites`](https://github.com/e-wrks/cod/blob/4025690c76d541b870ec29535b9320117a75a118/compiler/Revision.cod#L79-L108), move the allocation and link from `copy_site` into the receiving arm. Use `{{ ... }}` for the arm and set `tail = copy` before updating `sites`. | `Revision.cod:88:17`, unsupported statement in an explicit full scope. | After the binding world retires, both the selection and the use retain their own spans, spelling and original declaration in order. The unrelated authorized client still succeeds. |
+
+The separate helper and repeated projections already work. Single braces
+would violate [loop scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope).
+Count both checks under the reader and command row of the estimate.
+One change might cover several checks.
 
 ## What the seed needs
 
