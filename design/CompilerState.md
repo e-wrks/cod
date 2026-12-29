@@ -164,9 +164,19 @@ would let an unrelated client inherit the conflict. See the
 This interim choice leaves the child syntax and its
 interpretation unavailable after request return. Moving all worlds into
 the entry region would break isolation. In particular, [formation](../compiler/Formation.cod)
-currently stores links to syntax beside local bindings in pending symbol,
-cap and operation checks. Review those lifetimes before changing owners.
-The new lifetime requires separating those connections.
+still stores links to syntax beside local bindings for pending symbol
+contracts and type synonyms.
+
+In [Monitor.cod](../examples/projects/writers/Monitor.cod), `Service`
+extends `Clock` and `Logging`. Keep those two name spans in written
+order with the world's own head. A repeated parent must still be
+diagnosed at its second use. For `using Clock::@now`, keep the qualifier
+and member spans with the receiving layer. For `using @requestId`, there
+is no qualifier. Both checks need the selected bindings after all
+requests finish. Neither needs a stored edge to the cap declaration.
+Likewise the [shared equality operation](../bundled/cod/operators/Vocabulary.cod)
+needs its name and publication marks after selection. Its full signature
+stays in the syntax tree.
 
 **Next acceptance.** After recursive reading and parsing have finished,
 follow direct and forwarded requests to the same revision. Inspect the

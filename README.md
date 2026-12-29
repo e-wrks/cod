@@ -16,6 +16,6 @@ None pending.
 
 ## Current work
 
-- **Delivered in [#833](https://github.com/e-wrks/cod/pull/833)** — The seed [restores a borrowed session](design/LeanSeed.md#borrow-one-installed-handle-across-diagnostic-writes) after a nested call succeeds or fails. In a private trial the host could still write to stderr afterward.
-- **In progress** — Implement [full syntax snapshots for editor navigation](design/CompilerState.md#keep-full-syntax-for-each-project-read). Parse reachable project and manual dependency sources afresh on each read. After editing `Math.cod`, keep 14 in the earlier read and 10 in the new one.
-- **Next** — Check navigation after a failed dependency, repair and release of either read. [Diagnostic delivery](design/Diagnostics.md#delivery) still needs a file provider and command integration.
+- **Delivered** — [Formation](compiler/Formation.cod) keeps the names needed to check cap parents, inclusions and shared operators without keeping links to their syntax nodes.
+- **In progress** — Separate the remaining symbol and synonym checks from the syntax that [each project read will retain](design/CompilerState.md#keep-full-syntax-for-each-project-read). The reader still releases a child tree when its request returns.
+- **Next** — Follow both routes to `Math.cod` after an edit. Verify 14 in the earlier read and 10 in the new one, then check failure, repair and release of either read.
