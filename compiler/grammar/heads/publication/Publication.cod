@@ -386,7 +386,7 @@ func typed_catch(source:const SourceBytes in I, next:Lexeme in L)
     } else {
         if (spells(source, next, "[")) {
             const ref word = new_lexeme() where [here -> L]
-            if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return true
+            if (!name_run(NestedTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return true
             scan(source, next.past, source.size, next)
         }
     }

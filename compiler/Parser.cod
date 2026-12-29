@@ -2528,14 +2528,16 @@ func handler_follows(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, next.past, source.size, next)
     if (spells(source, next, ":")) {
         scan(source, next.past, source.size, next)
-        if (!identifier(source, next)) return false
-        val qualifier <- spells(source, next, "const")
-        scan(source, next.past, source.size, next)
-        if (qualifier && identifier(source, next)) { scan(source, next.past, source.size, next) }
-        if (spells(source, next, "[")) {
-            const ref word = new_lexeme() where [here -> L]
-            if (!name_run(FlatTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+        if (!spells(source, next, ")")) {
+            if (!identifier(source, next)) return false
+            val qualifier <- spells(source, next, "const")
             scan(source, next.past, source.size, next)
+            if (qualifier && identifier(source, next)) { scan(source, next.past, source.size, next) }
+            if (spells(source, next, "[")) {
+                const ref word = new_lexeme() where [here -> L]
+                if (!name_run(NestedTypes:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
+                scan(source, next.past, source.size, next)
+            }
         }
     }
     if (!spells(source, next, ")")) return false
@@ -2554,7 +2556,7 @@ proc catch_clause(context:StatementSite, draft:Draft in N, source:const SourceBy
     val binding <- name(source, run, issue, token)
     expect(":", source, run, issue, token)
     view r := current_reader(source, run, issue, token)
-    const ref ty = named_type(r, PlainType:TypeSite) where [N -> N]
+    const ref ty = named_type(r, CatchTarget:TypeSite) where [N -> N]
     case ty.owner_name of {
         null -> {};
         ref role:const ByteSpan in N -> {

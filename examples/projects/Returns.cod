@@ -179,6 +179,22 @@ proc catch_site(out:StringBuilder in D, clause:const CatchClause in N) -> void â
     position(clause.target.type_name.first)
     out.append("-")
     position(clause.target.type_name.past)
+    case clause.target.brackets of {
+        null -> {};
+        ref list:const ByteSpan in N -> {
+            assert clause.target.type_name.past <= list.first && list.past == clause.target.past
+            throw_site(out, " list", list.first, list.past)
+            case clause.target.arguments of {
+                null -> {};
+                ref arg:const Argument in N -> {
+                    assert list.first <= arg.value.first && arg.value.past <= list.past
+                    if (arg.value.kind == (AppliedType:ExpressionKind)) {
+                        throw_site(out, " applied", arg.value.first, arg.value.past)
+                    }
+                }
+            }
+        }
+    }
     out.append(")")
     position(clause.input.past)
     block_site(out, clause.body)
