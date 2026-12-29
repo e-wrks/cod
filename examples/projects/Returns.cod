@@ -5,7 +5,7 @@ using "bytes" { ByteOffset, ByteLength, (+) }
 using "cod/operators" { (<=), (==) }
 using "pcl" ByteSpan
 using "compiler/Revision.cod" { Document, Revision }
-using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CatchClause, CauseClause, FreshRegion, RegionOptions, TypeUse, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm }
+using "compiler/Syntax.cod" { Unit, Routine, Block, Statement, StatementKind, CatchClause, CauseClause, ExceptionMake, FreshRegion, RegionOptions, TypeUse, CaseArm, Expression, ExpressionKind, Argument, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "string/Builder.cod" StringBuilder
 using "string/Output.cod" { UInt64, var @sout }
@@ -211,6 +211,53 @@ proc capacity_site(out:StringBuilder in D, kind:const String in S, ptr entry:con
     }
 }
 
+proc propagation(out:StringBuilder in D, stmt:const Statement in N, operand:const Expression in N)
+    -> void ∀[owner D, const owner N] {
+    if (stmt.kind == (Rethrow:StatementKind)) {
+        throw_site(out, " rethrow", stmt.first, stmt.past)
+    } else { throw_site(out, " throw", stmt.first, stmt.past) }
+    case operand.made of {
+        null -> {};
+        ref site:const ExceptionMake in N -> {
+            assert stmt.kind == (Throw:StatementKind)
+            case stmt.cause of { null -> {}; _ -> { assert false } }
+            case stmt.fresh of { null -> {}; _ -> { assert false } }
+            case stmt.fields of { null -> {}; _ -> { assert false } }
+            throw_site(out, " make", operand.first, operand.past)
+            throw_site(out, " exception", site.keyword.first, site.keyword.past)
+            throw_site(out, " type", site.target.first, site.target.past)
+            throw_site(out, " inputs", site.inputs.first, site.inputs.past)
+            case site.cause of {
+                null -> {};
+                ref clause:const CauseClause in N -> {
+                    throw_site(out, " from", clause.keyword.first, clause.keyword.past)
+                    throw_site(out, " cause", clause.value.first, clause.value.past)
+                }
+            }
+            return
+        }
+    }
+    if (operand.kind == (Name:ExpressionKind)) {
+        throw_site(out, " name", operand.first, operand.past)
+    }
+    if (operand.kind == (ExceptionConstruction:ExpressionKind)) {
+        case operand.label of {
+            null -> { assert false };
+            ref ty:const ByteSpan in N -> { throw_site(out, " type", ty.first, ty.past) }
+        }
+        case stmt.fields of {
+            null -> { assert false };
+            ref fields:const ByteSpan in N -> {
+                assert fields.past == operand.past
+                throw_site(out, " fields", fields.first, fields.past)
+            }
+        }
+    }
+    if (operand.kind == (PositionalException:ExpressionKind)) {
+        throw_site(out, " constructor", operand.first, operand.past)
+    }
+}
+
 proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, const owner N] {
     ptr cursor:const Statement in N = block.body
     val more <- true
@@ -226,30 +273,7 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                             else { throw_site(out, " forward", stmt.first, stmt.past) }
                         };
                         ref operand:const Expression in N -> {
-                            if (operand.kind == (Name:ExpressionKind)) {
-                                throw_site(out, " throw", stmt.first, stmt.past)
-                                throw_site(out, " name", operand.first, operand.past)
-                            }
-                            if (operand.kind == (ExceptionConstruction:ExpressionKind)) {
-                                throw_site(out, " throw", stmt.first, stmt.past)
-                                case operand.label of {
-                                    null -> { assert false };
-                                    ref ty:const ByteSpan in N -> { throw_site(out, " type", ty.first, ty.past) }
-                                }
-                                case stmt.fields of {
-                                    null -> { assert false };
-                                    ref fields:const ByteSpan in N -> {
-                                        assert fields.past == operand.past
-                                        throw_site(out, " fields", fields.first, fields.past)
-                                    }
-                                }
-                            }
-                            if (operand.kind == (PositionalException:ExpressionKind)) {
-                                if (stmt.kind == (Rethrow:StatementKind)) {
-                                    throw_site(out, " rethrow", stmt.first, stmt.past)
-                                } else { throw_site(out, " throw", stmt.first, stmt.past) }
-                                throw_site(out, " constructor", operand.first, operand.past)
-                            }
+                            propagation(out, stmt, operand)
                         }
                     }
                     case stmt.cause of {

@@ -5775,6 +5775,23 @@ reading. A complete `log as own` also leaves a short declaration.
 After just `log as`, the short declaration still starts at `exception`
 and the alias is missing.
 
+## Throw a factory result
+
+In `Propagate.cod`, `fail_job` changes the return in `translate` to
+a [direct throw](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L138).
+The expression still constructs one object. The [visitor](Returns.cod)
+follows the statement's value to its `ExceptionMake` detail. In
+`fail_job` the cause precedes the fields. In `retry` the cause follows
+the argument list. Each cause belongs to the factory expression.
+The statement has no second cause, budget or field list.
+
+Compare [the named construction forms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation).
+In `throw make()` or `throw make from caught {}`, the type is named
+`make`. In `throw make exception from(caught)`, the type is named
+`from`. In the latter case `caught` is an argument. The reader records
+these sites for checking. It does not construct a trace or propagate
+an exception at runtime.
+
 ## Locate a typed catch
 
 The [file observer](../files/Read.cod) returns from both the protected

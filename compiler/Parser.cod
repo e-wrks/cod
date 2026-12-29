@@ -19,7 +19,7 @@ using "./Families.cod" { NameSite, family_name, operator_span, operator_call, ca
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, defaults, export_name }
 using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, named_continuation }
-using "./grammar/heads/bindings" { statement_head, begins_binding, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
+using "./grammar/heads/bindings" { statement_head, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type }
@@ -1022,13 +1022,6 @@ func ends_make(source:const SourceBytes in I, token:const Lexeme in L)
         spells(source, token, ",") || spells(source, token, ")") || spells(source, token, "]")
 }
 
-# After null or a positional initializer, in(x) and in[i] can begin
-# another statement. A placement requires the owner name.
-func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "in") && followed_by_name(source, token)
-}
-
 enum ConstructorSite:UInt8 { OrdinaryInput, RegionInput }
 
 # A constructor cannot turn into a callback header after the close.
@@ -1441,12 +1434,9 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
     if (maybe_make && identifier(source, token)) {
         const ref open = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, open)
-        # Keep make exception(x), make exception { ... } and the
-        # ordinary placement in r available for a type named exception.
-        if (spells(source, token, "exception") && identifier(source, open) &&
-            !named_placement(source, open)) {
-            # In val id <- make exception d:T <- diagnostic(id), the
-            # colon starts d's annotation. Leave the whole declaration.
+        if (exception_pair(source, token, open)) {
+            # In val id <- make exception in:T <- diagnostic(id), leave
+            # the declaration intact before considering placement in r.
             if (begins_binding(source, token)) return leaf(form, first, past) where [N -> N]
             view r := current_reader(source, run, issue, token)
             return make_exception(first, edge, r, draft)
@@ -2879,6 +2869,16 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         target = ty; receipt = receivers; raw = raw; transfer = null; installation = installation; borrow = borrow; holder = holder; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handler = null; cause = null; fresh = null; fields = null; next = null
     }
     if (kind == (Throw:StatementKind) || kind == (Rethrow:StatementKind)) {
+        # A factory produces the operand. Its optional placement and
+        # cause belong to that expression, even after positional inputs.
+        if (kind == (Throw:StatementKind) && named_head(source, token, "make", "exception")) {
+            view r := current_reader(source, run, issue, token)
+            val start <- r.take().first
+            const ref operand = make_exception(start, payload_edge(context, false), r, draft)
+            current.value = operand
+            current.past <- operand.past
+            return current
+        }
         # Only rethrow from(...) starts with a cause. In throw from(...)
         # the same word names the exception being constructed.
         if (kind == (Throw:StatementKind) || !spells(source, token, "from")) {
