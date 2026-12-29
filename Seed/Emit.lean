@@ -442,6 +442,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         success
       | .receiveRegion i region =>
         s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
+      | .terminate status => s!"(void)frame; exit({operand status});\n"
       | .registerDrain => "registered = true;\n"
       | .finish => success
       | .deliverPointer src => s!"*out = {pointer src};\n" ++ success

@@ -1485,7 +1485,7 @@ private def sameDeclaration (a b : Fact) : Bool :=
   | .constructor a i, .constructor b j => a.link == b.link && i == j
   | .storedConstructor a i, .storedConstructor b j => a.link == b.link && i == j
   | .hostPrint x, .hostPrint y => x.link == y.link
-  | .arguments, .arguments => true
+  | .arguments, .arguments | .hostExit, .hostExit => true
   | .exceptionType a, .exceptionType b => a == b
   | .utf8Slice, .utf8Slice | .appendSpan, .appendSpan
   | .builderStorage, .builderStorage | .appendUtf8, .appendUtf8
@@ -1590,10 +1590,10 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         -- Changing the receiving spelling introduces no new symbols.
         unless item.binding.isIdentifier do throw (item.binding.error "expected a cap name")
       else if item.rename.isSome && !(use matches .textStorage _) then
-        unless fact matches .arguments | .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
+        unless fact matches .arguments | .hostExit | .family _ | .procedure _ | .variable _ | .writer _ | .hostPrint _ do
           throw (item.binding.error "seed renames only globals, symbols, caps, ordinary routine families, abstract types, enums, plain products and lexical records")
       if mode == .exportFrom then
-        unless named || (fact matches .arguments | .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
+        unless named || (fact matches .arguments | .hostExit | .procedure _ | .variable _ | .writer _ | .hostPrint _ | .cap .. | .family _ | .viewHead _) do
           throw (t.error "seed forwards only globals, symbols, caps, ordinary routines, view operation heads, abstract types, enums, plain products and lexical records")
         forwarded := (item.binding, fact) :: forwarded
         continue

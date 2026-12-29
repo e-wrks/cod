@@ -567,6 +567,7 @@ inductive Fact where
   /-- The global occupies its name before startup. No readable storage in this subset. -/
   | prefixValue
   | arguments
+  | hostExit
   | catalog (family : Operator) (methods : BrandMethods)
   | viewHead (family : ViewFamily)
   | exceptionType (identity : StandardException)
@@ -951,6 +952,7 @@ inductive Step where
   | readBits (id : Nat) (symbol : Link)
   | installExit (symbol : Link) (value : Bool)
   | exit (symbol : Link)
+  | terminate (status : Operand)
   | readComponent (id : Nat) (symbol : Link) (index : Nat)
   | lendView (id : Nat) (record : ViewPlace) (shape : Link) (index : Nat) (writable : Bool)
   | writeView (record : ViewPlace) (index : Nat) (value : Value)

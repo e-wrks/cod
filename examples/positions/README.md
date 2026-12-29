@@ -10,6 +10,8 @@ entry then reads both billing projects and checks the returned status
 after [deferred reporting](../../design/LeanSeed.md#return-a-signed-status-through-cleanup). Expect
 `6` and `0` on separate lines for the count and diagnostic byte length.
 See [host argument ownership](../../design/LeanSeed.md#read-the-host-vector-before-the-first-initializer).
+The separate [operand check](../../design/LeanSeed.md#terminate-only-after-preparing-the-status)
+expects process status 64 without an operand and zero for one empty argument.
 
 A diagnostic needs the line and byte column of the selected token. A reader already
 tracking the line start can supply three zero-based quantities from one revision.
