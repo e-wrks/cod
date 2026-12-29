@@ -311,6 +311,14 @@ and the same commands on both sides.
   and links, their rework across source edits, and independent checks.
   A shared emitter is reusable production work. Reproducing its prepared
   operations in G₀ is additional work.
+* **Maintaining G₀.** Measure full reconstruction from explicit source now.
+  [Once the Core ADTs are sufficiently stable](CorePilot.md#when-to-revisit-a-dbmr),
+  compare the same edit and an incompatible layout change against a
+  versioned DBMR. Count authoring, inspection, review, validation, migration,
+  publication and recovery work. List the cold inputs, tools, dependencies
+  and extra seed support needed to reproduce each version and its B₀.
+  Exclude any route requiring a working production compiler along the way.
+  Graph size and save or load timings alone cannot settle that comparison.
 * **Cost to recover.** Weigh the verified Lean changes actually avoided
   against the cost of maintaining the hand-wired graph, building any
   additional libraries and native interfaces, repeating clean builds
