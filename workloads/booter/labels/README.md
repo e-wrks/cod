@@ -86,10 +86,18 @@ shapes, including three distinct required names.
 
 This implements the positional and label rules for this one signature
 under CoD v0.11.0 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
-The setup currently spells five owner arguments as `where [N -> N]`.
-The production reader loses a short `where [N]` before an adjacent
-`const ref` declaration or `return make`. The explicit spelling does
-not exercise that gap.
+
+In [Requests.cod](../../../compiler/core/Requests.cod), each call to
+`new_actual() where [N]` places a view in the caller's owner. The
+next `const ref` starts a fresh binding. After the third allocation
+`return make Invocation in N` uses all three. [Select.cod](Select.cod)
+likewise places the inputs and result in the same read. These five
+calls use the positional equivalent of `where [N -> N]` under
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
+No separator or line break is required. In contrast,
+`new_actual() where[i] <- value` starts a separate indexed destination.
+The frontend reads both entries and their dependencies from source.
+
 The read and its syntax stay alive until the last link is printed.
 Operand typing, evaluation and translating the callee remain
 [separate obligations](../../../design/CorePilot.md#compare-cold-builds).

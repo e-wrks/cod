@@ -23,9 +23,9 @@ func new_actual() -> ref Actual in N ∀[owner N] {
 }
 
 export func new_invocation() -> ref Invocation in N ∀[owner N] {
-    const ref a = new_actual() where [N -> N]
-    const ref b = new_actual() where [N -> N]
-    const ref c = new_actual() where [N -> N]
+    const ref a = new_actual() where [N]
+    const ref b = new_actual() where [N]
+    const ref c = new_actual() where [N]
     return make Invocation in N { count <- 0:ArgumentCount; a = a; b = b; c = c }
 }
 
