@@ -41,8 +41,11 @@ The program prints `478` and the byte count of [Syntax.cod](../../compiler/Synta
 * A separate outline request reads [compiler/Syntax.cod](../../compiler/Syntax.cod).
   Its saved spans reconstruct the dependency requests, all declarations
   and their members in [written order](Expected.cod), including binding
-  and target qualifiers. The observer runs after file completion and
-  parser cleanup. The outline carries no publication or parser state.
+  and target qualifiers. [The caller](Read.cod#L57-L86) keeps source
+  and line index outside the full scope that owns the parse run. It
+  drains the findings inside that block and checks the outline, source
+  size and second line start after [block cleanup](../../design/LeanSeed.md#release-the-run-in-its-declaring-full-scope).
+  The outline carries no publication or parser state.
 * For an absent file the compiler gets null. For a directory it gets a
   checked I/O failure. Neither path publishes a document or a selection,
   or advances the session. Only absence permits trying another candidate.

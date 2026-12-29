@@ -603,8 +603,9 @@ or target inference for a bare null.
 checks an expected item `in run` during a visit. An owning declaration
 identifies the region for placement. An ordinary use lends its root.
 A loan into the region does not make the loan's name an owner argument.
-The seed admits owning declarations at callable scope only. Its existing
-sequence of temporary identities spans the callable and its observers.
+The seed admits direct region bindings at callable scope and in an
+[explicit full scope](#release-the-run-in-its-declaring-full-scope).
+Temporary identities span the callable and its observers.
 Owner parameters still need the corresponding grant for allocation.
 Forwarded lexical placement through `there` remains separate.
 [CoD v0.9.0 declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/Calls.md#declaration-and-call-clauses)
@@ -637,6 +638,41 @@ callback frames. Giving every full body a new controller required 78.
 Both had the same allocation counts and peaks. The seed still rejects
 a `var` declaration directly inside an explicit full scope. Capturing
 an alias declared earlier is a separate operation.
+
+### Release the run in its declaring full scope
+
+In [outline](../workloads/sources/Read.cod#L57-L86) the source, line
+index and outline must outlive the parser session. Only the present
+arm needs a run. In its `{{ ... }}` block, `fresh_run` returns an owned
+region. The block must drain that region while its controller is live,
+even when no other local needs backing. Attaching it to the procedure
+frame would leave a pointer to a controller whose C lifetime ends at
+the closing braces.
+
+[Selection](../Seed/Select.lean) keeps the fresh owner distinct from
+the frame responsible for releasing it. `localHome` requests that frame
+at the declaration and `receiveRegion` carries it to
+[emission](../Seed/Emit.lean). Only a successful call attaches the
+received controller. Construction still uses `beginRegion` in the
+factory's own frame. Each visit enters a fresh block frame. Its existing
+cleanup runs on normal exit and before an enclosing catch resumes.
+See CoD v0.11.0 [Loop body scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+The earlier [C++ binding](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_seed_bodies.hh#L6623-L6638)
+paired the holder with [scope cleanup](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_llvm.hh#L5010-L5020).
+The [old booter](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/NameResolution.cod#L4344-L4383)
+resolved the initializer before introducing the name. Both restricted
+repeated acquisition. Here the block frame makes a second visit safe.
+A disposable two-visit caller at `53af51d7` printed 23 at `-O0` and
+`-O2`. Tracing attachment and release in a separate generated copy
+showed one release per receipt, cleanup before a checked catch, no
+receipt on a failed factory call and the earlier outer owner last.
+
+The seed still refuses acquisition inside a supplied body or a grouping
+branch. A group inside a full scope could end its controller's lifetime
+before that scope drains. Lending an already live outer region to a
+supplier remains possible. The owning handle restriction is unchanged.
 
 ### Keep a loan on its selected installation
 
