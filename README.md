@@ -14,10 +14,10 @@ Confidence is low until the checker and backend have real callers.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [51378d36](https://github.com/e-wrks/cod/tree/51378d365a67ce2bd82e7d75f31d2c1be3f03ac8) | **2/2** Lean builds. **44/44** generated C comparisons matched. All **44/44** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [51378d36](https://github.com/e-wrks/cod/tree/51378d365a67ce2bd82e7d75f31d2c1be3f03ac8) | **7/7** groups passed, including **170/170** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [51378d36](https://github.com/e-wrks/cod/tree/51378d365a67ce2bd82e7d75f31d2c1be3f03ac8) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
-| [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **8 open checks** for record overloads, five public library routes and [two edits to the project reader and visitor](design/Bootstrap.md#two-more-checks-from-the-retained-syntax). |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f) | **2/2** Lean builds. **44/44** generated C comparisons matched. All **44/44** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f) | **7/7** groups passed, including **170/170** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **7 open checks** for record overloads, five public library routes and [a selected field in the project visitor](design/Bootstrap.md#two-more-checks-from-the-retained-syntax). |
 
 ### Production compiler
 
@@ -30,10 +30,10 @@ Confidence is low until the checker and backend have real callers.
 
 ## Current work
 
-- **In progress** `cod-ir` — Proofing prioritizes [full ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work), starting with two paths to one Parcel definition. Semantics and proofs follow just ahead of each production feature. The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
+- **In progress** `cod-ir` — Proofing prioritizes [full ADT coverage](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work), including [two paths to one Parcel definition and the diagnostic session](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md). Semantics and proofs follow just ahead of each production feature. The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 - **Delivered** `prod-compiler` — Follow either request to the same [Math.cod revision](workloads/projects/README.md#follow-a-file-request-after-the-read). An edit gives 10 in the new helper and leaves 14 in the earlier one.
 - **Assessed** `lean-seed` — [Billing rates](workloads/booter/README.md) changed from 42 and 22 to 36 and 20 with the discount. The [assessment](design/Bootstrap.md#how-far-can-the-lean-seed-take-a-cod-booter) leaves the booter decision open.
 - **Delivered** `lean-seed` — A nested [diagnostic callback](design/LeanSeed.md#write-the-command-status-in-a-synchronous-callback) writes 74 on success. A failed right operand leaves 55 visible during cleanup.
 - **Delivered** `prod-compiler` — After the second [diagnostic write](workloads/delivery/README.md) fails, the caller sees both findings and writes through its earlier session.
-- **Next** `lean-seed` — Keep the [original declaration links](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) when a loop builds each link in an explicit scope.
+- **Delivered** `lean-seed` — A [loop-local binding](design/LeanSeed.md#keep-the-record-when-a-loop-binding-ends) builds each declaration link in the read owner. Both sites survive the iteration.
 - **Next** `prod-compiler` — Keep diagnostic details after each file’s parse run ends so a project reader can render them again.

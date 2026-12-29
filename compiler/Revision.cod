@@ -84,27 +84,24 @@ func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in
     while (more) {
         case cursor of {
             null -> { more <- false };
-            ref access:const DeniedAccess in N -> {
-                tail = copy_site(tail, access)
-                case sites of { null -> { sites = tail }; _ -> {} }
+            ref access:const DeniedAccess in N -> {{
+                const ref copy = make DeniedAccess in S {
+                    registration <- access.registration
+                    site <- access.site; declaration <- access.declaration; package <- access.package
+                    path = copy_bytes(access.path) where [S -> S]
+                    head = copy_bytes(access.head) where [S -> S]
+                    prior = null
+                }
+                case tail of {
+                    null -> { sites = copy };
+                    ref prev:DeniedAccess in S -> { prev.prior = copy }
+                }
+                tail = copy
                 cursor = access.prior
-            }
+            }}
         }
     }
     return sites
-}
-
-func copy_site(ptr tail:DeniedAccess in S, access:const DeniedAccess in N)
-    -> ref DeniedAccess in S ∀[owner S, const owner N] {
-    const ref copy = make DeniedAccess in S {
-        registration <- access.registration
-        site <- access.site; declaration <- access.declaration; package <- access.package
-        path = copy_bytes(access.path) where [S -> S]
-        head = copy_bytes(access.head) where [S -> S]
-        prior = null
-    }
-    case tail of { null -> {}; ref prev:DeniedAccess in S -> { prev.prior = copy } }
-    return copy
 }
 
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,

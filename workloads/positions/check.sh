@@ -442,6 +442,17 @@ printf "%s\n" "$free_ref:11:20: expected an existing scalar place, found '('" > 
 diff -u "$work/expected" "$work/actual"
 cp "$free_ref" "$work/$free_ref"
 
+# A loop-local name can link a record in S. Moving the record and
+# both byte arrays into the iteration instead would leave a dangling head.
+revision=compiler/Revision.cod
+sed -e 's/make DeniedAccess in S/make DeniedAccess in here/' \
+    -e '/copy_bytes(access\./s/\[S -> S\]/[here -> S]/' "$revision" > "$work/$revision"
+expect_status 1 "$seed" "$work" workloads/projects/__main__.cod > "$work/rejected.c" 2> "$work/actual"
+test ! -s "$work/rejected.c"
+printf "%s\n" "$revision:96:39: expected matching target, owner and access, found 'copy'" > "$work/expected"
+diff -u "$work/expected" "$work/actual"
+cp "$revision" "$work/$revision"
+
 # Repeat the same counts with a wide session and diagnostic owner.
 sed 's/32:UInt64/64:UInt64/' "$stream" > "$work/$stream"
 printf '%s\n' 5 18446744073709551615 > "$work/expected"

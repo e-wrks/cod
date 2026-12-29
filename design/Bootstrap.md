@@ -296,6 +296,13 @@ files and 38 of 68 bundled files, including all 25 pcl files. The new
 caller used the same trusted translation operations. The private file
 provider leaves the broader logger work in the estimate.
 
+At [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f)
+the seed built twice from clean sources and agreed on all 44 paired
+translations. All 44 checked-in entries ran, including the reader with
+the loop-local binding. The seven frontend groups passed with 170 direct
+reads. Tracing each entry again reached all 54 compiler files and 38 of
+68 bundled files, including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
@@ -343,10 +350,14 @@ establish either execution outcome.
 | In `check_origin`, bind `const ref body = provider.revision` before `val name`. Use `body` for the three following projections. | `Read.cod:241:39`, expected a call returning a reference. | Both sites in each read lead to the right declaration. The original stays at 33:10 after the edit puts the new one at 34:10. |
 | In [`copy_sites`](https://github.com/e-wrks/cod/blob/4025690c76d541b870ec29535b9320117a75a118/compiler/Revision.cod#L79-L108), move the allocation and link from `copy_site` into the receiving arm. Use `{{ ... }}` for the arm and set `tail = copy` before updating `sites`. | `Revision.cod:88:17`, unsupported statement in an explicit full scope. | After the binding world retires, both the selection and the use retain their own spans, spelling and original declaration in order. The unrelated authorized client still succeeds. |
 
-The separate helper and repeated projections already work. Single braces
-would violate [loop scope](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#loop-body-scope).
-Count both checks under the reader and command row of the estimate.
-One change might cover several checks.
+The second check passed at [2a9d3e74](https://github.com/e-wrks/cod/tree/2a9d3e742eac09b785b29d9315dd0146b4ca500f).
+The [explicit loop scope](LeanSeed.md#keep-the-record-when-a-loop-binding-ends)
+keeps the new record in the read owner. The projects client followed
+the declarations at 33:10 and 34:10, including both independent sites
+and the other authorized client. The selected field in the first check
+still stops at 241:39 without C. So do the six earlier cases at their
+own recorded sites. This leaves seven open checks. The estimate still
+allows for the other scoped local uses the reader and commands expose.
 
 ## What the seed needs
 
