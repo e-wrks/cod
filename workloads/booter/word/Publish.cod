@@ -2,7 +2,8 @@
 default {}
 
 using "std:exceptions" IOException
-using "compiler/core" { Program, Places, new_places, emit }
+using "compiler/core" { Program, Places, new_places }
+using "compiler/core/Emission.cod" emit
 using "./Wire.cod" build
 
 export proc publish() -> Int32 {

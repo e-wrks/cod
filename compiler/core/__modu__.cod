@@ -1,4 +1,4 @@
-"""Operations for emitting the prepared graph."""
+"""Prepared graph and scratch positions shared by execution entries."""
 default {}
 
 using "./Values.cod" { ValueNumber, ValueNumbers }
@@ -6,7 +6,6 @@ using "./Values.cod" { ValueNumber, ValueNumbers }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField,
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, new_places }
-using "./Emission.cod" emit
 export ValueNumber
 export ValueNumbers
 export Program
@@ -26,4 +25,3 @@ export Exit
 export Transfer
 export Places
 export new_places
-export emit

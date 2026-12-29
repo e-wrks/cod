@@ -8,7 +8,7 @@ using "cod/operators" { (==), (+) }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField, Shape,
     InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, FunctionNumber, BlockNumber,
-    add_function, add_block, add_value, function_number, block_number, value_number }
+    add_function, add_block, add_value, function_number, block_number, value_number, input_number, argument_number }
 using "./Values.cod" { ValueNumber, ValueNumbers }
 
 handle type NativeModule
@@ -41,21 +41,6 @@ proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOExcep
 proc "C" ir_load(handle m:NativeModule in S, dst:UInt64, slot:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_store(handle m:NativeModule in S, slot:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 
-func input(p:const Places in G, op:const Instruction in G, position:InputIndex)
-    -> ValueNumber ∀[const owner G] {
-    ptr cursor:const Operand in G = op.inputs
-    while (true) {
-        case cursor of {
-            null -> { assert false; return 0:ValueNumber }
-            ref arg:const Operand in G -> {
-                if (arg.position == position) return value_number(p, arg.source)
-                cursor = arg.next
-            }
-        }
-    }
-    return 0:ValueNumber
-}
-
 proc arguments(p:const Places in G, op:const Instruction in G, callee:const Method in G)
     -> void throws IOException ∀[const owner G] {
     ptr cursor:const Operand in G = op.inputs
@@ -69,16 +54,8 @@ proc arguments(p:const Places in G, op:const Instruction in G, callee:const Meth
                 case parameter of {
                     null -> { assert false }
                     ref target:const Formal in G -> {
-                        case arg.formal of {
-                            null -> { assert false }
-                            ref link:const Formal in G -> {
-                                assert link is target
-                                assert arg.position == target.position
-                                assert arg.source.shape == target.value.shape
-                                ir_argument(@module, value_number(p, arg.source):UInt64)
-                                parameter = target.next
-                            }
-                        }
+                        ir_argument(@module, argument_number(p, arg, target):UInt64)
+                        parameter = target.next
                     }
                 }
                 cursor = arg.next
@@ -93,7 +70,7 @@ proc projection(p:const Places in G, program:const Program in G, op:const Instru
         null -> { assert false }
         ref field:const SpanField in G -> {
             assert (field is program.first) || (field is program.past)
-            val base <- input(p, op, 0:InputIndex)
+            val base <- input_number(p, op, 0:InputIndex)
             ir_extract(@module, result:UInt64, base:UInt64, field.position:UInt64)
         }
     }
@@ -104,14 +81,14 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
     case op.output of {
         null -> {
             assert op.opcode == (Store:Opcode)
-            val slot <- input(p, op, 0:InputIndex)
-            val value <- input(p, op, 1:InputIndex)
+            val slot <- input_number(p, op, 0:InputIndex)
+            val value <- input_number(p, op, 1:InputIndex)
             ir_store(@module, slot:UInt64, value:UInt64)
         }
         ref output:const Value in G -> {
             if (op.opcode == (Element:Opcode)) {
-                val bytes <- input(p, op, 0:InputIndex)
-                val index <- input(p, op, 1:InputIndex)
+                val bytes <- input_number(p, op, 0:InputIndex)
+                val index <- input_number(p, op, 1:InputIndex)
                 const ref numbers = p.numbers
                 val address <- numbers()
                 ir_extract(@module, address:UInt64, bytes:UInt64, 0)
@@ -138,16 +115,16 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                 No -> { ir_bit(@module, id:UInt64, 0) }
                 Local -> {
                     ir_local(@module, id:UInt64)
-                    ir_store(@module, id:UInt64, input(p, op, 0:InputIndex):UInt64)
+                    ir_store(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64)
                 }
-                Load -> { ir_load(@module, id:UInt64, input(p, op, 0:InputIndex):UInt64) }
+                Load -> { ir_load(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64) }
                 Count -> {
-                    val bytes <- input(p, op, 0:InputIndex)
+                    val bytes <- input_number(p, op, 0:InputIndex)
                     ir_extract(@module, id:UInt64, bytes:UInt64, 1)
                 }
                 _ -> {
-                    val a <- input(p, op, 0:InputIndex)
-                    val b <- input(p, op, 1:InputIndex)
+                    val a <- input_number(p, op, 0:InputIndex)
+                    val b <- input_number(p, op, 1:InputIndex)
                     case op.opcode of {
                         Distance -> { ir_subtract(@module, id:UInt64, b:UInt64, a:UInt64) }
                         Sum -> { ir_add(@module, id:UInt64, a:UInt64, b:UInt64) }

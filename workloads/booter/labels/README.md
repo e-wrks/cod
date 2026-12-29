@@ -1,0 +1,83 @@
+# Which formal receives each offset?
+
+A call in [pcl](../../../bundled/pcl/SourceStorage.cod) can put two
+`ByteOffset` values in the opposite order. Both still type check if
+bound to the wrong parameters. This entry executes a hand-wired lookup
+on the actual argument label and the three names of the chosen signature.
+
+## Try an edit
+
+From the repository root with Lean 4.37.1 and a C11 compiler, run
+
+```sh
+lake build
+project=$(mktemp -d)
+cp -R compiler bundled "$project/"
+mkdir "$project/trial"
+cp workloads/booter/lookup/Location.cod "$project/trial/"
+workloads/booter/labels/run.sh .lake/build/bin/cod-lean "$project"
+```
+
+In the **copy** at `$project/bundled/pcl/SourceStorage.cod`, change
+`source_position(low, lines[low], offset)` to
+
+```cod
+source_position(low, offset -> offset, lines[low] -> line_start)
+```
+
+Repeat the last command. Each invocation compiles the CoD entry into a
+new temporary directory, links the file reader, runs in the target
+project and removes the executable on exit. No LLVM tools are required.
+Only the edited copy is input to the running reader. The clean tool
+sources, including the original pcl, are input to Lean.
+
+Expect three groups of five numbers, in written order. Each group
+holds two byte offsets for the value, the selected zero-based position
+and two byte offsets for the formal name. Ends are exclusive.
+
+| Written value | Position | Formal name |
+| --- | ---: | --- |
+| `low` [1344,1347) | 0 | `line_index` [357,367) |
+| `offset` [1349,1355) | 2 | `offset` [399,405) |
+| `lines[low]` [1367,1377) | 1 | `line_start` [376,386) |
+
+Change just the label `line_start` to `beginning`. Expect status 2
+and no links. Rename that parameter and its use in the declaration too.
+The same positions should return with new source offsets. Remove the
+temporary project when finished. To exercise the edited and repaired
+inputs together, run
+
+```sh
+python3 workloads/booter/labels/check.py .lake/build/bin/cod-lean
+```
+
+## Follow one label
+
+[Select.cod](Select.cod) reads the complete [lookup caller](../lookup/Location.cod)
+with `read_project`. The read owns the source bytes and syntax through
+the last visit. This trial fixes the original files, module selections,
+one three-argument signature and the one receipt in
+`locate_source_position`. It accepts edits to the argument order,
+labels and parameter spelling within that contract. There is no general
+overload or body check. A failed project read returns 1, an unsupported
+selection returns 2 and a checked I/O failure returns 74.
+
+[Wire.cod](../word/Wire.cod) explicitly connects three calls to the
+same `word` and its selected `named` method. Each call sees the same
+source and label site and a different name loan. Success returns the
+ordinal. Three misses return 3, outside the three valid positions.
+The [CoD interpreter](../../../compiler/core/Interpret.cod) follows
+these operations and branch links with separate registers for each
+activation. Its input positions refer to the live source, span and
+three counted strings for this call. [Position tables](../../../compiler/core/Places.cod)
+are separate from graph data. The [LLVM probe](../word/README.md)
+uses the same two spelling methods without the lookup entry.
+
+The host CoD caller still finds the fixed declaration, visits arguments
+in written order, handles positional inputs, detects duplicate or missing
+slots and links each actual to its selected formal. See CoD v0.11.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+The graph chooses the ordinal for each **written label**. This step
+neither evaluates the operands nor runs the callee. Translating the
+changed sources and rebuilding the reader with the same edit are
+[separate obligations](../../../design/CorePilot.md#compare-cold-builds).

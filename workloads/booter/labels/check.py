@@ -1,0 +1,89 @@
+"""Compare the returned links with written byte ranges in a second project."""
+import argparse
+import os
+from pathlib import Path
+from shutil import copyfile, copytree
+from subprocess import run
+from tempfile import TemporaryDirectory
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+ENTRY = HERE.relative_to(ROOT) / "__main__.cod"
+STORAGE = Path("bundled/pcl/SourceStorage.cod")
+POSITIONAL = "low, lines[low], offset"
+SWAP = "low, offset -> offset, lines[low] -> line_start"
+
+
+def expect(source, arguments, order):
+    # Only the oracle knows the expected order. The executable sees the project.
+    tokens = source.encode()
+    start = tokens.index(b"func source_position(")
+    formals = []
+    for item in tokens[start:].split(b"(", 1)[1].split(b")", 1)[0].split(b", "):
+        pos = tokens.index(item, start)
+        formals.append((pos, pos + item.index(b":")))
+    start = tokens.index(b"source_position(" + arguments.encode() + b")")
+    rows = []
+    for value, slot in zip(arguments.split(", "), order, strict=True):
+        expr = value.split(" -> ")[0].encode()
+        pos = tokens.index(expr, start)
+        rows.extend([pos, pos + len(expr), slot, *formals[slot]])
+        start = pos + len(value.encode())
+    return b"".join(b"%d\n" % item for item in rows)
+
+
+def check(project, binary):
+    supplier = project / STORAGE
+    base = supplier.read_text()
+    if base.count(POSITIONAL) != 1:
+        raise ValueError("expected a single positional source_position call")
+
+    def visit(arguments, order=None, *, status=0, renamed=False):
+        source = base.replace(POSITIONAL, arguments)
+        if renamed:
+            source = source.replace("line_start:ByteOffset", "beginning:ByteOffset")
+            source = source.replace("byte_distance(line_start,", "byte_distance(beginning,")
+        supplier.write_text(source)
+        result = run([binary], cwd=project, capture_output=True, timeout=30)
+        output = b"" if status else expect(source, arguments, order)
+        if (result.returncode, result.stdout, result.stderr) != (status, output, b""):
+            raise RuntimeError((arguments, status, output, result))
+
+    visit(POSITIONAL, [0, 1, 2])
+    visit(SWAP, [0, 2, 1])
+    visit("offset -> offset, lines[low] -> line_start, low -> line_index", [2, 1, 0])
+    visit(SWAP, renamed=True, status=2)
+    visit(SWAP.replace("line_start", "beginning"), [0, 2, 1], renamed=True)
+    visit(SWAP.replace("line_start", "offset"), status=2)
+    visit(SWAP.replace(" -> line_start", ""), status=2)
+    visit("low, offset -> offset", status=2)
+    visit(SWAP.replace("offset -> offset", "-> offset"), status=2)
+    visit(SWAP.replace("line_start", ""), status=1)
+    visit(SWAP, [0, 2, 1])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("seed", type=Path)
+    parser.add_argument("--unit", type=Path, help="already translated C unit")
+    args = parser.parse_args()
+    with TemporaryDirectory() as directory:
+        home = Path(directory)
+        unit = args.unit or home / "unit.c"
+        if not args.unit:
+            with unit.open("wb") as out:
+                run([args.seed, ROOT, ENTRY], stdout=out, check=True)
+        binary = home / "labels"
+        run([os.environ.get("CC", "cc"), "-std=c11", "-Wall", "-Wextra", "-Werror",
+             "-O0", "-D_POSIX_C_SOURCE=200809L", "-include", unit,
+             ROOT / "bundled/os/file/InputPosix.c", "-o", binary], check=True)
+        for folder in ("compiler", "bundled"):
+            copytree(ROOT / folder, home / folder)
+        (home / "trial").mkdir()
+        copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
+        check(home, binary)
+    print("verified three retained links, label swaps, rename, refusals and repair")
+
+
+if __name__ == "__main__":
+    main()

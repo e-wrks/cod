@@ -9,7 +9,7 @@ using "cod/operators" { (==), (+), (-), (<), (<=) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "./Prepared.cod" { Program, Method, Family, Block, Instruction, Formal, Value,
     Shape, SpanField, Opcode, Operand, InputIndex, Transfer, Exit }
-using "./Places.cod" { Places, add_value, value_number }
+using "./Places.cod" { Places, add_value, value_number, input_number, argument_number }
 using "./Values.cod" { ValueNumber, ValueNumbers }
 
 array Registers[ValueNumber]:UInt64
@@ -72,21 +72,6 @@ export proc number(p:Places in G, root:const Program in G) -> void ∀[owner G] 
     }
 }
 
-func input(p:const Places in G, op:const Instruction in G, position:InputIndex)
-    -> ValueNumber ∀[const owner G] {
-    ptr cursor:const Operand in G = op.inputs
-    while (true) {
-        case cursor of {
-            null -> { assert false; return 0:ValueNumber }
-            ref arg:const Operand in G -> {
-                if (arg.position == position) return value_number(p, arg.source)
-                cursor = arg.next
-            }
-        }
-    }
-    return 0:ValueNumber
-}
-
 func bind(p:const Places in G, op:const Instruction in G, callee:const Method in G,
     caller:const Registers in C, next:Registers in D) -> void ∀[const owner G, const owner C, owner D] {
     ptr cursor:const Operand in G = op.inputs
@@ -100,16 +85,8 @@ func bind(p:const Places in G, op:const Instruction in G, callee:const Method in
                 case formal of {
                     null -> { assert false }
                     ref target:const Formal in G -> {
-                        case arg.formal of {
-                            null -> { assert false }
-                            ref link:const Formal in G -> {
-                                assert link is target
-                                assert arg.position == target.position
-                                assert arg.source.shape == target.value.shape
-                                next[value_number(p, target.value)] <- caller[value_number(p, arg.source)]
-                                formal = target.next
-                            }
-                        }
+                        next[value_number(p, target.value)] <- caller[argument_number(p, arg, target)]
+                        formal = target.next
                     }
                 }
                 cursor = arg.next
@@ -142,7 +119,7 @@ func compute(p:const Places in G, op:const Instruction in G, slots:Registers in 
         }
         _ -> {}
     }
-    val a <- slots[input(p, op, 0:InputIndex)]
+    val a <- slots[input_number(p, op, 0:InputIndex)]
     case op.opcode of {
         Local -> { return a }
         Load -> { return a }
@@ -166,7 +143,7 @@ func compute(p:const Places in G, op:const Instruction in G, slots:Registers in 
         }
         _ -> {}
     }
-    val b <- slots[input(p, op, 1:InputIndex)]
+    val b <- slots[input_number(p, op, 1:InputIndex)]
     case op.opcode of {
         Distance -> { assert a <= b; return b - a }
         Sum -> { return a + b }
@@ -229,7 +206,7 @@ func run_block(p:const Places in G, block:const Block in G, slots:Registers in R
                 case op.output of {
                     null -> {
                         assert op.opcode == (Store:Opcode)
-                        slots[input(p, op, 0:InputIndex)] <- slots[input(p, op, 1:InputIndex)]
+                        slots[input_number(p, op, 0:InputIndex)] <- slots[input_number(p, op, 1:InputIndex)]
                     }
                     ref out:const Value in G -> {
                         slots[value_number(p, out)] <- compute(p, op, slots, source, first, past, x, y, z)
