@@ -577,6 +577,11 @@ proc recover_batch(id:UInt64) {
     catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
 }
 END
+cat > "$work/types/DeferredGroup.cod" <<'END'
+proc attempt() {
+    defer { body(); } catch (e:const E) { recover(e); } finally { cleanup(); }
+}
+END
 cat > "$work/types/AttemptHandlers.cod" <<'END'
 proc retry() {
 try {

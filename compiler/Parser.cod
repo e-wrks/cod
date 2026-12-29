@@ -2794,8 +2794,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         if (kind == (Try:StatementKind)) {
             read_handlers(nested, context, draft, source, run, issue, token)
         } else {
-            if (handler_follows(source, token)) {
-                reject(source, run, issue, token, Label:Expectation, "catch on try")
+            if (handler_follows(source, token) || finally_follows(source, token)) {
+                read_handlers(nested, GroupItem:StatementSite, draft, source, run, issue, token)
             }
         }
         return nested
