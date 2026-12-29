@@ -6,8 +6,8 @@ using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind, Request, publication_only }
-using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
-using "./../callables" { const_method, accessor_head, symbol_method_head, past_inputs, declaration_after_as }
+using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbolic_suffix, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
+using "./../callables" { const_method, accessor_head, symbol_method_head, bracket_family, receiver_arguments, named_continuation, past_inputs, declaration_after_as }
 using "./../bindings" { statement_head, catch_input, prefix, PrefixSite, HeadSite, begins_binding, throw_head, fresh_head, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
 
@@ -508,6 +508,48 @@ func interrupted_alias(source:const SourceBytes in I, token:const Lexeme in L)
         (spells(source, token, "symbol") && symbol_definition(source, token))
 }
 
+# A module has the same grammar whether selected directly or as a dependency.
+func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (token.kind != (Word:TokenKind)) {
+        return token.kind == (SymbolName:TokenKind) || spells(source, token, "{") ||
+            spells(source, token, "(") || spells(source, token, "[")
+    }
+    val form <- name_form(source, token)
+    if (owned_rule(form)) return false
+    if (form != (Neither:NameForm) || !declaration_start(source, token)) return true
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (spells(source, token, "ref")) return !symbol_definition(source, token)
+    if (!spells(source, next, "(")) return false
+    if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
+        scan(source, next.past, source.size, next)
+        if (bracket_family(source, next, spells(source, token, "export"))) return false
+        # A symbolic name is enclosed on its own. Leave e.g. proc(-1) a call.
+        if (next.kind == (Symbolic:TokenKind)) {
+            scan(source, next.past, source.size, next)
+            return !spells(source, next, ")")
+        }
+        if (spells(source, token, "export")) return true
+        # A name or application can start a receiver or an argument.
+        # Only (op)[ introduces a symbolic type. Keep (op)(x) a call.
+        if (identifier(source, next)) {
+            val qualifier <- spells(source, next, "const")
+            scan(source, next.past, source.size, next)
+            if (qualifier && (identifier(source, next) || symbolic_head(source, next, false))) return false
+        } else {
+            if (!symbolic_suffix(source, next, false, next)) return true
+        }
+        if (!receiver_arguments(source, next)) return true
+        if (spells(source, next, "in")) return false
+        if (!spells(source, next, ")")) return true
+        scan(source, next.past, source.size, next)
+        if (!spells(source, next, ".")) return true
+        return named_continuation(source, next)
+    }
+    return !spells(source, token, "data") || !symbolic_head(source, next, false)
+}
+
 # Leave the following item for its own reader. A contextual name
 # such as data may instead be the last explicit selector.
 func omitted(request:const Request in N, source:const SourceBytes in I, token:const Lexeme in L)
@@ -522,7 +564,7 @@ func omitted(request:const Request in N, source:const SourceBytes in I, token:co
     # Read a following call as one statement. Its first suffix will
     # tell us whether the name could also be a complete selection.
     if ((spells(source, next, ".") || spells(source, next, "(") || spells(source, next, "[")) &&
-        !publication_only(request) && !declaration_start(source, token)) return true
+        !publication_only(request) && starts_statement(source, token)) return true
     if (transfer_marker(source, next) || deferred_handler(source, token)) return true
     if (rule_or_qualified_call(source, token)) return true
     if (spells(source, next, "::")) return false

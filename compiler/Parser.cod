@@ -17,10 +17,10 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, mark_unresolved, defaults, export_name }
-using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, symbolic_suffix, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
-using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, bracket_family, receiver_arguments, requires_input_list, named_continuation }
+using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
+using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, requires_input_list }
 using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, PrefixSite, fresh_head, transfer_marker, value_binding, temporary_list }
-using "./grammar/heads/publication" { declaration_head, type_start, declaration_start, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
+using "./grammar/heads/publication" { declaration_head, type_start, starts_statement, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type, scalar_type, quantity }
 using "./grammar/signatures/actions" action_contract
@@ -4856,48 +4856,6 @@ proc declaration(here committed(ref request:Request in N) -> void,
     pending.misplaced = draft.misplaced
     pending.latest = draft.latest
     r.run.state.published <- r.run.state.published + 1
-}
-
-# A module has the same grammar whether selected directly or as a dependency.
-func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (token.kind != (Word:TokenKind)) {
-        return token.kind == (SymbolName:TokenKind) || spells(source, token, "{") ||
-            spells(source, token, "(") || spells(source, token, "[")
-    }
-    val form <- name_form(source, token)
-    if (owned_rule(form)) return false
-    if (form != (Neither:NameForm) || !declaration_start(source, token)) return true
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (spells(source, token, "ref")) return !symbol_definition(source, token)
-    if (!spells(source, next, "(")) return false
-    if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
-        scan(source, next.past, source.size, next)
-        if (bracket_family(source, next, spells(source, token, "export"))) return false
-        # A symbolic name is enclosed on its own. Leave e.g. proc(-1) a call.
-        if (next.kind == (Symbolic:TokenKind)) {
-            scan(source, next.past, source.size, next)
-            return !spells(source, next, ")")
-        }
-        if (spells(source, token, "export")) return true
-        # A name or application can start a receiver or an argument.
-        # Only (op)[ introduces a symbolic type. Keep (op)(x) a call.
-        if (identifier(source, next)) {
-            val qualifier <- spells(source, next, "const")
-            scan(source, next.past, source.size, next)
-            if (qualifier && (identifier(source, next) || symbolic_head(source, next, false))) return false
-        } else {
-            if (!symbolic_suffix(source, next, false, next)) return true
-        }
-        if (!receiver_arguments(source, next)) return true
-        if (spells(source, next, "in")) return false
-        if (!spells(source, next, ")")) return true
-        scan(source, next.past, source.size, next)
-        if (!spells(source, next, ".")) return true
-        return named_continuation(source, next)
-    }
-    return !spells(source, token, "data") || !symbolic_head(source, next, false)
 }
 
 # A nested argument can have a later chain than its containing call.
