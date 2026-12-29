@@ -271,6 +271,12 @@ for name in ScoreResult AdjustResult; do
     sed '1s/-> /-> exception : /' "examples/projects/writers/$name.cod" > "$work/score-results/$name.cod"
 done
 
+# Keep the requesting cap intact, then misspell just its inclusion.
+cp -R "$work/score-results" "$work/score-gap"
+sed 's/UInt64/exception :/' examples/projects/writers/Score.cod > "$work/score-gap/Score.cod"
+sed 's/using @score,/using @scorx,/' examples/projects/writers/Rating.cod > "$work/score-gap/Typo.cod"
+printf 'val later <- ;\n' >> "$work/score-gap/Typo.cod"
+
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
 cp -R examples/projects/writers/scoring examples/projects/writers/cartons "$work/writers/"
