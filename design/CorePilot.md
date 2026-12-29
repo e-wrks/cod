@@ -209,7 +209,7 @@ stopped translation at `SourceStorage.cod:37:72` after 13 files. No C
 was emitted.
 
 At [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339)
-the native host can also [publish the call after the search](../workloads/booter/jit/README.md#emit-the-call-after-the-search).
+the native host can also [publish the call after the search](https://github.com/e-wrks/cod/blob/fd211386b7b085440b092f96699b906a7591655f/workloads/booter/jit/README.md#emit-the-call-after-the-search).
 It releases the binder engine, keeps the selected plan and bodies in
 the read and opens another session of the shared LLVM emitter. The
 linked target takes the table, a valid predecessor and the offset.
@@ -218,6 +218,11 @@ assertion failure before either result reaches the receiver. This is a
 handler-free trial. Its [build and run costs](../workloads/booter/jit/README.md#cost-with-the-llvm-target)
 include the source lowering that Lean still needs to translate. The
 edited supplier still stops both clean rebuilds at 37:72.
+
+The [LLVM search](../workloads/booter/jit/README.md#compute-the-predecessor)
+now takes the source, its matching line table and an offset. It covers
+one position at a time. The C comparison still exercises both endpoints
+of each span and the caller's two writes.
 
 Keep the interpreter for short edits without LLVM and MCJIT for comparing
 [repeated use of a prepared binder](../workloads/booter/labels/README.md#what-does-binding-the-whole-call-cost).
