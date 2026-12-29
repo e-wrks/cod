@@ -979,7 +979,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         # A generator leaves either kind of body to the loop.
         if (chain.edge != (BeforeLoop:Edge) && spells(source, token, "{") && !starts_receipt(source, token) &&
             (chain.edge != (BeforeFields:Edge) || opens_scope(source, token))) {
-            const ref body = group(draft, source, run, issue, token)
+            const ref body = read_group(TailStatement:StatementSite, draft, source, run, issue, token)
             const ref supplied = make CallbackLiteral in N { head = null; body = body }
             args.trailing = supplied
             past <- body.past
@@ -1281,7 +1281,7 @@ proc callback_literal(draft:Draft in N, source:const SourceBytes in I, run:Parse
     val start <- token.first
     val end <- token.past
     expect("=>", source, run, issue, token)
-    const ref body = group(draft, source, run, issue, token)
+    const ref body = read_group(TailStatement:StatementSite, draft, source, run, issue, token)
     const ref head = make CallbackHead in N {
         parameters <- extent
         first = names.first; arrow <- make ByteSpan { first <- start; past <- end }
@@ -1370,14 +1370,18 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         val close <- value_brackets(edge, host, args, draft, r)
         return array_value(first, close.past, args)
     }
-    if (opens_scope(source, token)) {
-        const ref body = group(draft, source, run, issue, token)
+    # At a statement head the receipt rule has already taken :=.
+    # A single group can carry a postfix just like a full invocation.
+    if (spells(source, token, "{") && (edge == (Destination:Edge) ||
+        edge == (GroupDestination:Edge) || admits_tail(edge) || opens_scope(source, token))) {
+        const ref body = read_group(TailStatement:StatementSite, draft, source, run, issue, token)
         if (spells(source, token, ":=")) {
             reject(source, run, issue, token, Label:Expectation, "standalone receiving statement")
         }
         const ref literal = make CallbackLiteral in N { head = null; body = body }
+        val kind <- if (body.form == (Group:BlockForm)) { BlockValue:ExpressionKind } else { Immediate:ExpressionKind }
         const ref node = make Expression in N {
-            kind <- Immediate:ExpressionKind; first <- first; past <- body.past; literal = literal
+            kind <- kind; first <- first; past <- body.past; literal = literal
             label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
             operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null
         }
@@ -2432,12 +2436,19 @@ func control_site(context:StatementSite, source:const SourceBytes in I, token:co
     return GroupItem:StatementSite
 }
 
+# Both arms can supply a normal tail. A loop keeps its ordinary body site.
+func branch_site(context:StatementSite, kind:StatementKind, source:const SourceBytes in I, token:const Lexeme in L)
+    -> StatementSite ∀[const owner I, const owner L] {
+    if (kind == (Branch:StatementKind) && context == (TailStatement:StatementSite)) return context
+    return control_site(context, source, token)
+}
+
 proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
     if (kind != (Branch:StatementKind) || !spells(source, token, "return") ||
         statement_head(source, token) != (Return:StatementKind)) {
-        return read_group(control_site(context, source, token), draft, source, run, issue, token)
+        return read_group(branch_site(context, kind, source, token), draft, source, run, issue, token)
     }
     val site <- context
     if (context == (FunctionBody:StatementSite)) { site <- FunctionGuard:StatementSite }
@@ -2490,7 +2501,7 @@ proc parenthesized_control(first:ByteOffset, context:StatementSite, kind:Stateme
             ref chain:Chain in N -> { chain.item = null; draft.ending = null }
         }
         advance(source, run, token)
-        const ref other = read_group(control_site(context, source, token), draft, source, run, issue, token)
+        const ref other = read_group(branch_site(context, kind, source, token), draft, source, run, issue, token)
         current.alternative = other
         current.past <- other.past
     }
@@ -3468,7 +3479,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         const ref dest = expression(draft, source, run, issue, token, site, host, current, 0:PendingCases)
         val last <- dest.kind != (Ungrouped:ExpressionKind) && admits_tail(site) && final_item(source, token)
-        if (dest.kind == (Immediate:ExpressionKind) && !last) {
+        if (!last && (dest.kind == (Immediate:ExpressionKind) || dest.kind == (BlockValue:ExpressionKind))) {
             case dest.literal of {
                 null -> { assert false };
                 ref literal:const CallbackLiteral in N -> {

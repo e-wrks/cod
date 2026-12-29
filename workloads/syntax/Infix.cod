@@ -994,6 +994,19 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         out.append("<operand>")
         return
     }
+    if (kind == (BlockValue:ExpressionKind)) {
+        case value.literal of {
+            null -> { assert false };
+            ref block:const CallbackLiteral in N -> {
+                case block.head of { null -> {}; _ -> { assert false } }
+                assert block.body.form == (Group:BlockForm)
+                assert block.body.first == value.first && block.body.past == value.past
+                out.append("group ")
+                append_written(out, text, value.first, value.past)
+            }
+        }
+        return
+    }
     if (kind == (Callback:ExpressionKind) || kind == (Immediate:ExpressionKind)) {
         case value.literal of {
             null -> { assert false };

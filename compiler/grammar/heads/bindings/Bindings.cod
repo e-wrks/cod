@@ -415,7 +415,14 @@ func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (spells(source, token, "{")) {
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
-        if (!spells(source, next, "{") || temporary_list(source, next)) return Reception:StatementKind
+        if (spells(source, next, "{")) {
+            if (temporary_list(source, next)) return Reception:StatementKind
+        } else {
+            # A flat destination list can also start a group. Keep a
+            # written := even if the list is missing its closing brace.
+            if (single_receipt(source, next) || spells(source, next, ":=")) return Reception:StatementKind
+        }
+        return ValueTransfer:StatementKind
     }
     val install <- installation_or_transfer(source, token)
     if (install != (ValueTransfer:StatementKind)) return install
