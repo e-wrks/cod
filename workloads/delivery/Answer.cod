@@ -1,4 +1,4 @@
-"""Observe both selected findings after a scoped diagnostic delivery."""
+"""Observe selected findings and declaration conflicts after a scoped diagnostic delivery."""
 default {}
 
 using "bytes" ByteOffset
@@ -6,7 +6,8 @@ using "cod/operators" { (==), (+) }
 using "std:exceptions" IOException
 using "compiler/Files.cod" read_file
 using "compiler/Discovery.cod" { Sources, SourceRole }
-using "compiler" { Document, new_tree, SyntaxTree, Revision, ReachedText, ProjectFinding, render_finding, read_project }
+using "compiler" { Document, new_tree, SyntaxTree, Revision, ReachedText, ProjectFinding,
+    DeclarationConflict, DeclarationNote, DeniedAccess, AccessRequest, render_finding, render_conflict, render_findings, read_project }
 using "os" argv
 using "compiler/Spelling.cod" { text_bytes, same }
 using "pcl" { Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run, render_diagnostic }
@@ -99,7 +100,26 @@ proc send_finding(finding:const ProjectFinding in N) -> void throws IOException 
     send_record(message)
 }
 
-proc send_project(doc:const Document in N) -> void throws IOException ∀[const owner N] {
+proc send_declaration(row:const DeclarationConflict in N) -> void throws IOException ∀[const owner N] {
+    const ref message = make StringBuilder()
+    render_conflict(message, row)
+    send_record(message)
+}
+
+proc send_conflicts(doc:const Document in N) -> void throws IOException ∀[const owner N] {
+    ptr cursor:const DeclarationConflict in N = doc.conflicts
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref row:const DeclarationConflict in N -> {
+                send_declaration(row)
+                cursor = row.next
+            }
+        }
+    }
+}
+
+proc send_findings(doc:const Document in N) -> void throws IOException ∀[const owner N] {
     ptr cursor:const ProjectFinding in N = doc.findings
     while (true) {
         case cursor of {
@@ -113,7 +133,10 @@ proc send_project(doc:const Document in N) -> void throws IOException ∀[const 
 }
 
 proc deliver_project(doc:const Document in N) -> void throws IOException ∀[const owner N] {
-    with_stderr() { send_project(doc) }
+    with_stderr() {
+        send_findings(doc)
+        send_conflicts(doc)
+    }
 }
 
 proc project_status(doc:const Document in N) -> Int32 ∀[const owner N] {
@@ -168,6 +191,53 @@ func check_project(doc:const Document in N, entry:const String in E)
     }
 }
 
+# Reconstruct the three records after release, even if delivery stopped early.
+func append_request(records:StringBuilder in M, item:const ProjectFinding in N,
+    request:const AccessRequest in N, row:const DeclarationConflict in N)
+    -> void ∀[owner M, const owner N] {
+    assert item.client is request.client
+    case item.note of {
+        null -> { assert false };
+        ref note:const DeclarationNote in N -> {
+            assert note.access is request.access && note.provider is row.provider
+        }
+    }
+    val rendered <- render_finding(records, item)
+    assert rendered
+}
+
+func check_declaration(doc:const Document in N, row:const DeclarationConflict in N)
+    -> void ∀[const owner N] {
+    const ref records = make StringBuilder()
+    case row.next of { null -> {}; _ -> { assert false } }
+    case row.first.next of {
+        null -> { assert false };
+        ref last:const AccessRequest in N -> { assert last is row.last }
+    }
+    case row.last.next of { null -> {}; _ -> { assert false } }
+    case doc.findings of {
+        null -> { assert false };
+        ref first:const ProjectFinding in N -> {
+            append_request(records, first, row.first, row)
+            case first.next of {
+                null -> { assert false };
+                ref second:const ProjectFinding in N -> {
+                    append_request(records, second, row.last, row)
+                    case second.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+    render_conflict(records, row)
+    const ref full = make StringBuilder()
+    render_findings(full, doc)
+    const ref parts = make String(records)
+    const ref replay = make String(full)
+    const ref bytes = text_bytes(parts) where [here -> W]
+    const ref wanted = text_bytes(replay) where [here -> W]
+    assert same(bytes, wanted)
+}
+
 export proc project_answer(root:const String in R, entry:const String in E)
     -> Int32 ∀[const owner R, const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
@@ -176,7 +246,10 @@ export proc project_answer(root:const String in R, entry:const String in E)
     # Observer codes for a checked read failure above and an absent entry here.
     case tree.root.revision of { null -> { return 2 }; _ -> {} }
     val status <- project_status(tree.root)
-    check_project(tree.root, entry)
+    case tree.root.conflicts of {
+        null -> { check_project(tree.root, entry) };
+        ref row:const DeclarationConflict in tree -> { check_declaration(tree.root, row) }
+    }
     return status
 }
 

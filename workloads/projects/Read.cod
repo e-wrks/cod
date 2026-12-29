@@ -1658,7 +1658,7 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("return parsed_cleanly(revision)\n}\nreturn false\n}\n")
     driver.append("load root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in N messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
-    driver.append("keep_text\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nlink_declaration\nkeep_finding\nwrite_declaration\nrender_finding\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\nrender_findings\n")
+    driver.append("keep_text\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nlink_declaration\nkeep_finding\nwrite_declaration\nrender_finding\nadd_request\nrecord_conflict\nrender_conflict\nreport_conflicts\nrender_findings\n")
     const ref read = make String(driver)
     compiler_routines(doc, 24, 5, 6, read)
 }

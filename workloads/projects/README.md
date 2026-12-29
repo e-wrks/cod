@@ -7116,6 +7116,12 @@ the private declaration and the corresponding denial in the client.
 The [conflict list](#keep-the-current-parse-session-private) gives the
 declaration-side reports after the file findings.
 
+For [one checked write per record](../delivery/README.md#two-requesting-sites-and-one-declaration),
+use `render_finding(messages, finding)` on each finding, then
+`render_conflict(messages, row)` on each declaration conflict. Each
+client record includes its own declaration note where present.
+Each declaration record includes all its requesting sites.
+
 To append the entire report again use `render_findings(messages, doc)`.
 This needs neither the original builder nor any open file. The
 [observer](Read.cod) compares the two renderings with the expected

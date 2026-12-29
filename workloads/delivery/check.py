@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -25,9 +26,32 @@ SECOND = b"""answer.cod:3:19: error
 """
 
 
-def check(binary, status, output, *args, fault=None, descriptor=subprocess.PIPE):
+PRIVATE = (
+    b"""Private.cod:1:38: error
+  using \\"./Grammar.cod\\" Grammar as P { @active }
+  expected a public symbol of Grammar from bundled/pcl/Parsing.cod Parsing
+  Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.
+""",
+    b"""Private.cod:3:43: error
+  export proc bad() -> UInt64 { return P :: @active.run.cuts }
+  no visible member P::@active from bundled/pcl/Parsing.cod Parsing
+  Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.
+""",
+    """bundled/pcl/Parsing.cod:33:10: error
+      view @active:Context[S, P] ∀[const owner S, owner P],
+  Not exported, conflicting with public access requested from Private.cod:1:38.
+  Also requested from Private.cod:3:43.
+""".encode(),
+)
+
+
+def check(binary, status, output, *args, fault=None, records=(), descriptor=subprocess.PIPE):
+    env = dict(os.environ, FAULT=fault or "none")
+    for index, record in enumerate(records, 1):
+        env[f"REPORT_{index}"] = record.decode()
+    env["REPORT_COUNT"] = str(len(records))
     result = subprocess.run(
-        [binary, *args], cwd=binary.parent, env=dict(os.environ, FAULT=fault or "none"),
+        [binary, *args], cwd=binary.parent, env=env,
         stdout=subprocess.PIPE, stderr=descriptor,
     )
     if (result.returncode, result.stdout, result.stderr) != (status, b"", output):
@@ -62,22 +86,31 @@ def run(directory):
     for name, code in [("missing.cod", 2), ("rates", 3)]:
         check(direct, code, b"", "project", name)
         check(direct, code, b"host\n", "project", name, "host")
-    for args, path in [((), b"answer.cod"), (("project", entry), entry.encode())]:
-        first = FIRST.replace(b"answer.cod", path)
-        second = SECOND.replace(b"answer.cod", path)
-        check(direct, 1, first + second, *args)
-        check(direct, 1, first + second + b"host\n", *args, "host")
+    shutil.copytree("bundled", directory / "bundled")
+    writers = directory / "writers"
+    writers.mkdir()
+    for name in ("Private.cod", "Grammar.cod"):
+        shutil.copyfile(Path("workloads/projects/writers") / name, writers / name)
+    rates = tuple(record.replace(b"answer.cod", entry.encode()) for record in (FIRST, SECOND))
+    for args, records in [((), (FIRST, SECOND)), (("project", entry), rates),
+                          (("writers", "Private.cod"), PRIVATE)]:
+        full = b"".join(records)
+        check(direct, 1, full, *args)
+        check(direct, 1, full + b"host\n", *args, "host")
         read, write = os.pipe()
         os.close(read)
         with os.fdopen(write, "wb") as broken:
             check(direct, 74, None, *args, descriptor=broken)
 
-        check(nested, 1, first + second + b"host\n", *args, "host")
-        for fault, prefix in [
-            ("acquire", b""), ("first", b""), ("second", first),
-            ("partial", first[:7]), ("flush", b""),
-        ]:
-            check(nested, 74, prefix + b"host\n", *args, "host", fault=fault)
+        check(nested, 1, full + b"host\n", *args, "host", records=records)
+        first = records[0]
+        failures = [("acquire", b""), ("first", b""), ("second", first),
+                    ("partial", first[:7]), ("flush", b"")]
+        if len(records) == 3:
+            clients = first + records[1]
+            failures.extend([("third", clients), ("partial-third", clients + records[2][:7])])
+        for fault, prefix in failures:
+            check(nested, 74, prefix + b"host\n", *args, "host", fault=fault, records=records)
 
 
 if __name__ == "__main__":
