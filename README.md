@@ -15,8 +15,8 @@
 
 ### Proof
 
-- **In progress** `cod-ir` — Represent DBMR publication in the [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md). [Semantics and proofs](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work) follow just ahead of each production feature.
-- **Delivered** `cod-ir` — The graph represents [one correspondence for two roots](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-roots-one-correspondence), [embedded selections](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-children-and-one-shared-selection), [three live regions](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#three-live-regions), [saved readers and active sessions](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-pair-of-readers-in-two-sessions), [selected result fields](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#receiving-selected-fields) and [module startup](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#an-initializer-with-an-unused-result).
+- **In progress** `cod-ir` — Represent the [`build_index` launch](https://github.com/e-wrks/cod-lang/blob/main/spec/Concurrency.md#ownership-and-transfer) with one placement for both owners.
+- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) represents [DBMR publication](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-writers-one-filename), [one correspondence for two roots](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-roots-one-correspondence) and [embedded selections](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-children-and-one-shared-selection).
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
