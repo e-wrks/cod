@@ -176,7 +176,12 @@ govern the source. Three bounded checks support this call.
    untagged node alongside the existing fixed shapes. It checks every ordinal
    before using the LLVM type. A foreign field with identical position
    and role, the expected link in place of custom, and a repeated
-   ordinal all stopped before publication.
+   ordinal all stopped before publication. **The supplied layout and
+   the private caller must agree independently.** Changing the layout
+   itself by exchanging both head links and their positions together
+   retained the LLVM fields `{i64,i8,i64,ptr,ptr}`. The custom field
+   access moved from 4 to 3. Review stopped at IR inspection. Checking
+   the selected link against its own layout cannot catch that mismatch.
 2. The refinement has exactly one incoming edge, the direct true arm
    of a branch on presence of the same saved link. A different flag,
    a false edge or a second predecessor failed. This local check scans
@@ -234,6 +239,14 @@ leaves 263 bytes. Refusing the embedded LF escape leaves 268, ending in
 All depart with status 88. Completion returns true with 274 bytes.
 The [independent Lean visitor](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-completes-the-custom-line)
 uses supplied responses.
+
+Review also observed the store to `previous` in a disposable IR copy.
+At EOF of `?\n`, the chain 🚀, `note!`, `note`, `note`, 界 yielded
+zero-based node indices 2, 1, 4, 0. The first of the two equal nodes
+won. A limit of 34 refused LF after 界 with stores 2, 1. At 35 the
+next indentation failed after stores 2, 1, 4. At 42 the call returned
+true. All limits from 14 through 42 preserved the uninstrumented
+status, bytes and existing observations at both optimization levels.
 
 In separate copies, changing only `payload_base` from `winner` to
 `custom_head` printed `z` twice for the chain `z`, `a`. Changing only
