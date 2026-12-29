@@ -375,6 +375,16 @@ history and retry machinery. Pass only the completed outcome to cover
 a terminal rejection independently. Neither observation registers
 a diagnostic.
 
+For a [misplaced case item](../examples/projects/README.md#keep-a-misplaced-call-between-real-arms),
+ordinary syntax collection can succeed. Keep its statement with
+the case. A private link in the draft makes each such item available
+for local checking when its enclosing declaration or statement commits.
+The project reader receives these items after `during`. It reports each
+placement once even if operator grouping fails. The syntax-only
+`collect` caller still sees ordinary errors inside the call. A speculative
+suffix, a selector probe or a later abandoned routine cannot contribute
+a placement to this read.
+
 A [two-request read](../examples/declarations/Check.cod) starts clean.
 Only the second acquisition sees the missing initializer between them.
 Both missing-path reports wait for formation. The first absence already

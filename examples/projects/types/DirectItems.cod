@@ -6,5 +6,5 @@ func score(flag:bool) -> UInt64 {
 }
 proc visit(flag:bool) -> void {
     case flag of { true -> accept(); audit(flag -> item); false -> skip() }
+    val later <- ;
 }
-val later <- ;

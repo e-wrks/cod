@@ -1724,12 +1724,12 @@ proc direct_items() -> void {
     messages.append(placement)
     messages.append("DirectItems.cod:8:38: error\n      case flag of { true -> accept(); audit(flag -> item); false -> skip() }\n")
     messages.append(placement)
-    messages.append("DirectItems.cod:10:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("DirectItems.cod:9:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref findings = make String(messages)
     try { observe("types", "DirectItems.cod", "installed", false, findings, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 3, 0, 3,
-        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\n}\n")
+        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\nval later ?\n}\n")
 }
 
 export proc missing_arms() -> void {

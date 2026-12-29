@@ -1656,7 +1656,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
     # Use the ordinary enclosing delimiters and clause rules. The
     # deferred call requirement applies only to the grouped root.
-    val edge <- if (site == (DeferredCall:Edge)) { host } else { site }
+    val edge <- if (site == (DeferredCall:Edge) || site == (CaseItem:Edge)) { host } else { site }
     val first <- token.first
     ptr initial:const Expression in N = null
     # A Behavior statement has already recognized behave and its symbol.
@@ -1683,6 +1683,9 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     if (admits_tail(edge)) {
         chain.edge <- if (final_item(source, token)) { Free:Edge } else { Destination:Edge }
     }
+    # A misplaced expression can have any root. A written assignment
+    # or transfer still needs its destination and its source.
+    if (site == (CaseItem:Edge) && !transfer_marker(source, token)) { chain.edge <- Free:Edge }
     if (chain.edge == (Destination:Edge) && spells(source, token, "<-")) { chain.split = statement }
     if (site == (DeferredCall:Edge) || (chain.edge == (Destination:Edge) && !transfer_marker(source, token))) {
         # A missing operand has its own finding. Group the written
@@ -1705,7 +1708,7 @@ func initialized_binding(kind:StatementKind) -> bool {
         kind == (ActionBinding:StatementKind) || kind == (FunctionBinding:StatementKind)
 }
 
-enum StatementSite:UInt8 { ModulePrefix, GroupItem, FunctionBody, TailStatement, CodeItem, ArmItem, ArmTail }
+enum StatementSite:UInt8 { ModulePrefix, GroupItem, FunctionBody, TailStatement, CodeItem, ArmItem, ArmTail, DirectItem }
 
 func in_arm(site:StatementSite) -> bool {
     return site == (ArmItem:StatementSite) || site == (ArmTail:StatementSite)
@@ -1746,6 +1749,7 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
 # A direct function item keeps the ordinary group's clause witnesses
 # while its last expression can supply a value like a full scope's.
 func statement_edge(site:StatementSite) -> Edge {
+    if (site == (DirectItem:StatementSite)) return CaseItem:Edge
     if (site == (FunctionBody:StatementSite)) return FunctionItem:Edge
     if (site == (TailStatement:StatementSite) || site == (ArmTail:StatementSite)) return TailItem:Edge
     if (site == (GroupItem:StatementSite) || site == (ArmItem:StatementSite)) return GroupDestination:Edge
@@ -1753,7 +1757,8 @@ func statement_edge(site:StatementSite) -> Edge {
 }
 
 func payload_edge(site:StatementSite, write:bool) -> Edge {
-    if (site == (GroupItem:StatementSite) || site == (ArmItem:StatementSite) || site == (FunctionBody:StatementSite)) {
+    if (site == (GroupItem:StatementSite) || site == (ArmItem:StatementSite) ||
+        site == (FunctionBody:StatementSite) || site == (DirectItem:StatementSite)) {
         return if (write) { GroupSource:Edge } else { GroupValue:Edge }
     }
     if (site == (CodeItem:StatementSite)) return if (write) { CodeSource:Edge } else { CodeItem:Edge }
@@ -2516,7 +2521,7 @@ proc case_item(site:StatementSite, list:CaseItems in N, draft:Draft in N, source
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (identifier(source, token) && call_opener(source, token)) {
-        const ref item = read_statement(GroupItem:StatementSite, draft, source, run, issue, token)
+        const ref item = read_statement(DirectItem:StatementSite, draft, source, run, issue, token)
         if (spells(source, token, ";")) { item.past <- take(source, run, token).past }
         case list.last_misplaced of {
             null -> { list.misplaced = item };
@@ -3062,7 +3067,12 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         val indexed <- first != 0:ByteOffset && first == draft.indexed_where
         val past <- token.past
         val site <- statement_edge(context)
-        val host <- if (site == (Destination:Edge)) { payload_edge(context, false) } else { site }
+        val host <- site
+        case site of {
+            Destination -> { host <- payload_edge(context, false) }
+            CaseItem -> { host <- GroupDestination:Edge }
+            _ -> {}
+        }
         const ref dest = expression(draft, source, run, issue, token, site, host, current, 0:PendingCases)
         val last <- dest.kind != (Ungrouped:ExpressionKind) && admits_tail(site) && final_item(source, token)
         if (dest.kind == (Immediate:ExpressionKind) && !last) {
