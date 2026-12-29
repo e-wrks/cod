@@ -9,7 +9,7 @@ using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
 using "./Spelling.cod" { indexed_family, named }
-using "./Syntax.cod" { Expression, ExpressionKind, Operation, SliceStep, Statement, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
+using "./Syntax.cod" { Expression, ExpressionKind, Operation, SliceStep, Statement, Block, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
 # have the same ordinal even when they occupy different rows.
@@ -61,7 +61,7 @@ export enum Edge:UInt8 {
 export data PossibleStep { range:ByteOffset, first:ByteOffset, past:ByteOffset }
 
 export data Chain {
-    edge:Edge, ptr following:const PossibleStep, ptr split:Statement,
+    edge:Edge, ptr split:Statement, ptr item:Statement, ptr block:Block, ptr guard:Block,
     const ref result:Expression, ptr value:const Expression,
     ptr first:Step, ptr last:Step, ptr stop:Step, ptr top:Step, ptr previous:Chain,
 }
@@ -158,7 +158,7 @@ export func group_input(args:const Arguments in N) -> ptr const Expression in N 
 
 # A final comma prevents the first call after either candidate
 # from grouping a single operand. Later calls keep their own commas.
-export func call_comma(chain:Chain in N) -> void ∀[const owner N] {
+func call_comma(chain:Chain in N) -> void ∀[const owner N] {
     case chain.stop of {
         null -> {};
         ref marker:Step in N -> {
@@ -173,6 +173,35 @@ export func call_comma(chain:Chain in N) -> void ∀[const owner N] {
             }
         }
     }
+}
+
+# Only a call immediately after the marker can also start a statement.
+func open_marker(step:const Step in N) -> bool ∀[const owner N] {
+    case step.stride of { null -> { return false }; _ -> {} }
+    case step.operand of { null -> {}; _ -> { return false } }
+    return case step.suffix of { null -> true; _ -> false }
+}
+
+export func append_call(chain:Chain in N, first:ByteOffset, past:ByteOffset, args:const Arguments in N, trailing:bool)
+    -> void ∀[owner N] {
+    case chain.last of {
+        null -> {};
+        ref step:Step in N -> {
+            if (open_marker(step)) {
+                step.suffix = args
+                chain.result.past <- past
+                if (!trailing) {
+                    case group_input(args) of {
+                        null -> {};
+                        ref inner:const Expression in N -> { step.operand = grouped(first, past, inner) }
+                    }
+                }
+                return
+            }
+        }
+    }
+    if (trailing) { call_comma(chain) }
+    append_postfix(chain, Call:ExpressionKind, first, past, args)
 }
 
 # Reuse a word's suffix as a right operand. A step keyword retains
@@ -398,13 +427,82 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
     return true
 }
 
+func postfix_value(kind:ExpressionKind, first:ByteOffset, past:ByteOffset, head:const Expression in N,
+    ptr label:const ByteSpan in N, suffix:const Arguments in N) -> ref const Expression in N ∀[owner N] {
+    return make Expression in N {
+        kind <- kind; first <- first; past <- past
+        label = label; placement = null; manager = null; access = suffix.access; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
+    }
+}
+
+# The terminator stays on the last statement. If the first statement
+# guards a single return, the new call belongs outside that guard.
+func insert_call(chain:Chain in N, item:Statement in N, end:ByteOffset, call:const Expression in N)
+    -> void ∀[owner N] {
+    const ref following = make Statement in N {
+        kind <- ExpressionStatement:StatementKind; first <- call.first; past <- item.past
+        value = call; binding = null; target = null; receipt = null; raw = null; transfer = null
+        installation = null; alias = null; borrow = null; holder = null; placement = null
+        group = null; qualification = null; alternative = null; arms = null; handlers = null
+        cause = null; fresh = null; fields = null; slots = null; next = item.next
+    }
+    chain.result.past <- end
+    item.past <- end
+    item.next = following
+    case chain.guard of {
+        null -> {};
+        ref guard:Block in N -> {
+            guard.past <- end
+            case guard.body of {
+                null -> { assert false };
+                ref one:Statement in N -> { one.past <- end }
+            }
+        }
+    }
+    case chain.block of {
+        null -> {};
+        ref block:Block in N -> {
+            case following.next of { null -> { block.last = following }; _ -> {} }
+        }
+    }
+}
+
+func separate_call(chain:Chain in N, step:Step in N, word:const PossibleStep in N) -> bool ∀[owner N] {
+    case step.next of { null -> {}; _ -> { return false } }
+    case step.suffix of {
+        null -> { return false };
+        ref args:const Arguments in N -> {
+            case chain.item of {
+                null -> { return false };
+                ref item:Statement in N -> {
+                    case chain.value of {
+                        null -> { return false };
+                        ref end:const Expression in N -> {
+                            const ref head = leaf(Name:ExpressionKind, word.first, word.past) where [N -> N]
+                            const ref call = postfix_value(Call:ExpressionKind, word.first, chain.result.past, head, args.label, args)
+                            insert_call(chain, item, end.past, call)
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # A weaker infix may already have closed the range. Only its own
 # pending marker can supply the rank and start for this by.
 func push_stride(chain:Chain in N, step:Step in N, word:const PossibleStep in N)
     -> bool ∀[owner N] {
+    case step.suffix of {
+        null -> {};
+        _ -> {
+            case step.operand of { null -> { return separate_call(chain, step, word) }; _ -> {} }
+        }
+    }
     while (true) {
         case chain.top of {
-            null -> { return false }
+            null -> { return separate_call(chain, step, word) }
             ref top:Step in N -> {
                 if (top.first == word.range) {
                     step.row <- top.row
@@ -414,7 +512,7 @@ func push_stride(chain:Chain in N, step:Step in N, word:const PossibleStep in N)
                     chain.value = step.operand
                     return true
                 }
-                if (top.first < word.range) return false
+                if (top.first < word.range) return separate_call(chain, step, word)
                 pop(chain, top)
             }
         }
@@ -460,11 +558,7 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
                     }
                 }
             }
-            const ref node = make Expression in N {
-                kind <- kind; first <- first; past <- step.past
-                label = label; placement = null; manager = null; access = suffix.access; child = head; arguments = suffix.first; clause = suffix.clause; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = suffix.trailing
-            }
-            chain.value = node
+            chain.value = postfix_value(kind, first, step.past, head, label, suffix)
         }
     }
 }
@@ -547,6 +641,32 @@ func join_transfer(chain:Chain in N, item:const Statement in N) -> void ∀[owne
     }
 }
 
+# A complete argument list can require a call. If no statement
+# can receive one, keep the list as the damaged operand of this step.
+func step_list(chain:const Chain in N, step:Step in N, args:const Arguments in N,
+    source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    -> void ∀[owner N, const owner I, owner P] {
+    case step.operand of { null -> {}; _ -> { return } }
+    case chain.item of {
+        null -> {};
+        _ -> { case step.next of { null -> { return }; _ -> {} } }
+    }
+    case args.label of {
+        null -> { assert false };
+        ref list:const ByteSpan in N -> {
+            issue.expected_failure(source, list.first, byte_distance(list.first, list.past),
+                Label:Expectation, "grouped step operand")
+            run.register_diagnostic(issue)
+            step.operand = make Expression in N {
+                kind <- Ungrouped:ExpressionKind; first <- list.first; past <- list.past
+                label = list; child = null; arguments = args.first; clause = args.clause; literal = args.trailing
+                placement = null; manager = null; access = null; operation = null; alternatives = null
+                arms = null; made = null; options = null; type_arguments = null; qualification = null
+            }
+        }
+    }
+}
+
 export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     here transfers(first:ByteOffset, past:ByteOffset) -> bool,
     here blocked(first:ByteOffset, past:ByteOffset) -> bool,
@@ -574,11 +694,16 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                             step.row <- operator_row(blocked, step.first, step.past, table, source, run, issue)
                             if (step.row == table.count) { grouping <- false }
                         }
-                        _ -> {}
+                        _ -> {
+                            case step.suffix of {
+                                null -> {};
+                                ref args:const Arguments in N -> { step_list(chain, step, args, source, run, issue) }
+                            }
+                        }
                     }
                     if (grouping && !push(chain, step, table, ranks.prefix)) {
-                        issue.expected_failure(source, step.first, byte_distance(step.first, operator_end(step)), Label:Expectation,
-                            "explicit parentheses")
+                        issue.expected_failure(source, step.first, byte_distance(step.first, operator_end(step)),
+                            Label:Expectation, "explicit parentheses")
                         run.register_diagnostic(issue)
                         grouping <- false
                     }
@@ -621,18 +746,6 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
         case chain.top of {
             null -> { more <- false };
             ref top:Step in N -> {
-                # Only operators still pending at the end can own a step.
-                case chain.following of {
-                    null -> {};
-                    ref word:const PossibleStep in N -> {
-                        if (top.first == word.range) {
-                            issue.expected_failure(source, word.first, byte_distance(word.first, word.past),
-                                Label:Expectation, "range without an explicit step")
-                            run.register_diagnostic(issue)
-                            return
-                        }
-                    }
-                }
                 # Tighter operands have already reduced. A right tie
                 # takes the written transfer on its right, even if
                 # this interior operator is not itself a transfer.
