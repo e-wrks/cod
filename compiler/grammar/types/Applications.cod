@@ -13,7 +13,7 @@ using "./../reader" { Reader, saved }
 
 enum TypeSite:UInt8 {
     PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortReceiver, ExplicitReceiver,
-    FormalType, PossibleContract, ViewAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, HolderAnnotation, CatchTarget, AliasTarget,
+    FormalType, PossibleContract, ViewAnnotation, ValueAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, HolderAnnotation, CatchTarget, AliasTarget,
 }
 
 proc unit_name(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {

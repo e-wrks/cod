@@ -2965,6 +2965,20 @@ proc quantities() -> void {
         "read rows:Rows[Cell[UInt32(Row)]] -> Cell[UInt32(Col)]\n{\nreturn rows[UInt32(Row)]\n}\nmeasure a:Float64(m) b:Float64(s*) c:Float64(m*<-cm<-mm) -> UInt32(Row)\n{\nval i:UInt32(Row) row()\nreturn i\n}\naxis -> T\n{\nreturn case(s){(val t:UInt32(Row))->one;(val lo:UInt32(Row) .. by _)->start;(.. val hi:UInt32(Col))->stop;(.. by val d:UInt32(Step))->step;_->other}\n}\n")
 }
 
+proc local_applications() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    own region damaged:SyntaxTree <- new_tree(64)
+    try {
+        observe("writers", "Applications.cod", "bundled", true, "", tree.root)
+        observe("writers", "BetweenArms.cod", "bundled", false,
+            "BetweenArms.cod:1:34: error\n  func f()->T { return case s of { val x:Rows[UInt32(Row)] <- m; _ -> z } }\n  A direct case item must be an arm. Move this statement into an arm.\nBetweenArms.cod:2:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
+    } catch (failure:const IOException) { assert false }
+    compiler_routines(tree.root, 6, 0, 6,
+        "typed -> T\n{\nval x:Rows[UInt32] rows\nconst val y:Rows[Cell[UInt32(Row)]] pass(make Rows[Cell[UInt32(Row)]]())\nreturn y\n}\npick following:func(UInt8)->bool -> T\n{\nval accepts:func(UInt8)->bool following\nconst val amount:func(m) n\nreturn accepts(b)\n}\ndirect -> T\n{\nreturn make Rows[UInt32(Row)]()\n}\nsplit -> T\n{\nreturn make\ncall Rows[UInt32(Row)]()\n}\nindexed -> T\n{\nval x make\ntable[UInt32(Row)]<-x\nreturn x\n}\narm -> T\n{\nreturn case(s){val x:Rows[UInt32(Row)]->x;_->y}\n}\n")
+    compiler_routines(damaged.root, 2, 0, 2,
+        "f -> T\n{\nreturn case(s){val x:Rows[UInt32(Row)] <- m;\n_->z}\n}\nlater -> T\n{\nval bad ?\nreturn 1\n}\n")
+}
+
 proc quantity_arguments() -> void {
     own region plain:SyntaxTree <- new_tree(32)
     own region measured:SyntaxTree <- new_tree(64)
@@ -3402,6 +3416,7 @@ export proc missing_signature_parts() -> void {
     saved_steps()
     mirrored_heads()
     quantities()
+    local_applications()
     quantity_arguments()
     quantity_bases()
     measure_sites()

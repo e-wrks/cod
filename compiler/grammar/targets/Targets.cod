@@ -9,7 +9,7 @@ using "./../../Families.cod" { NameSite, family_name }
 using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
-using "./../heads" { NameRun, target_follows, reference_target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
+using "./../heads" { NameRun, unit_before_transfer, target_follows, reference_target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
 using "./../reader" { Reader, saved }
 using "./../types" { TypeSite, quantity, ClauseSite, function_type, ArgumentSite, type_arguments }
 
@@ -26,8 +26,7 @@ func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
     }
 }
 
-# The axis and a local val have a simple type head. Leave callable
-# signatures and type applications to their respective callers.
+# An array axis admits a representation and its exact unit.
 proc scalar_type(view r:Reader[I,P,L], head:ByteSpan)
     -> ref const TypeUse in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref ty = plain_type_use(head) where [N -> N]
@@ -56,7 +55,7 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
     if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
     if (site == (CatchTarget:TypeSite) && r.at(")")) return r.missing("catch type")
     if (site == (AliasTarget:TypeSite) && r.at("->")) return r.missing("alias target type")
-    if (site == (HolderAnnotation:TypeSite) && r.at("<-")) return r.missing("binding type")
+    if ((site == (HolderAnnotation:TypeSite) || site == (ValueAnnotation:TypeSite)) && r.at("<-")) return r.missing("binding type")
     if (site == (ReferenceAnnotation:TypeSite) && r.at(",")) return r.missing("binding type")
     if ((site == (LocalAnnotation:TypeSite) || site == (ReferenceAnnotation:TypeSite)) && r.at("=")) return r.missing("binding type")
     return family_name(OrdinaryName:NameSite, r.source, r.run, r.issue, r.token)
@@ -68,13 +67,14 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     val handler <- site == (CatchTarget:TypeSite)
     val explicit <- site == (ExplicitReceiver:TypeSite)
     val alias <- site == (AliasTarget:TypeSite)
-    val nested <- alias || formal || site == (DirectResult:TypeSite) || site == (HolderAnnotation:TypeSite) ||
+    val bits <- site == (ValueAnnotation:TypeSite)
+    val nested <- bits || alias || formal || site == (DirectResult:TypeSite) || site == (HolderAnnotation:TypeSite) ||
         site == (ArmType:TypeSite) || handler || explicit || site == (ShortReceiver:TypeSite)
     val member <- site == (CapBorrow:TypeSite)
     val borrowed <- member || site == (BorrowedSymbol:TypeSite)
     ptr qualifier:const ByteSpan in N = null
     val view_contract <- site == (ViewAnnotation:TypeSite)
-    if (!view_contract && !alias && r.at("const")) {
+    if (!view_contract && !alias && !bits && r.at("const")) {
         val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
         val qualified <- case site of {
             ReferenceAnnotation -> reference_target_follows(r.source, r.token);
@@ -93,11 +93,11 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # A bare view contract can name a result parameter. An application
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !r.at("[")) return current
-    val plain <- alias || explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
+    val plain <- bits || alias || explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
         site == (ArmType:TypeSite) || handler || site == (LocalAnnotation:TypeSite) ||
         site == (ReferenceAnnotation:TypeSite) || site == (HolderAnnotation:TypeSite)
     if (plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
-    val function <- maybe_func && r.at("(")
+    val function <- maybe_func && r.at("(") && !(bits && unit_before_transfer(r.source, r.token))
     if (function) {
         val position <- PlainFunction:ClauseSite
         if (site == (DirectResult:TypeSite)) { position <- ResultType:ClauseSite }
@@ -131,13 +131,13 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
         current.arguments = args.first
         current.past <- extent.past
     } else {
-        if ((formal || site == (ArmType:TypeSite) || site == (DirectResult:TypeSite)) && r.at("(")) {
+        if ((bits || formal || site == (ArmType:TypeSite) || site == (DirectResult:TypeSite)) && r.at("(")) {
             const ref suffix = quantity(r, site) where [N -> N]
             current.quantity = suffix
             current.past <- suffix.parentheses.past
         }
     }
-    if (alias || view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
+    if (bits || alias || view_contract || site == (ShortReceiver:TypeSite) || !r.at("in")) return current
     val end <- r.take().past
     current.symbolic_owner <- borrowed && r.token.kind == (SymbolName:TokenKind)
     # A written receiver on a function-valued symbol still needs
