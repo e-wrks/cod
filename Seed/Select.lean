@@ -262,6 +262,32 @@ private def hereActual (env : Env) : Actual → Bool
     | .atom t => (env.lookup t.text matches some (.observer ..) | some (.outerCallback ..))
     | _ => false
 
+-- Read only declarations here. Capturing a loan, loading a field or
+-- evaluating an earlier argument belongs to preparation after selection.
+private def boundRecord? (env : Env) (e : Expr) : Option RecordShape := do
+  let .atom name := operandOf e | none
+  match ← env.lookup name.text with
+  | .loan l | .outerLoan l =>
+    let .record shape := l.layout | none
+    return shape
+  | .required (.record shape) _ | .outerRequired (.record shape) _
+  | .ownedRegion _ shape _ => return shape
+  | _ => none
+
+private def recordInput? (env : Env) (arg : Actual) : Option Link := do
+  let .expression e := arg | none
+  let target ← match operandOf e with
+    | .field parent name => do
+      let base ← boundRecord? env parent
+      let field ← (Layout.record base).field? name.text
+      match field.kind with
+      | .edge target { nullable := false, .. } _ => pure target
+      | .embedded shape => pure shape.target
+      | _ => none
+    | _ => pure (← boundRecord? env e).target
+  guard target.arguments.isEmpty
+  return target.head
+
 private def candidates (env : Env) (heads : List Signature) (args : List Actual)
     (inputs : Signature → List Formal := Signature.params) : List Signature := Id.run do
   let arity := args.length
@@ -272,10 +298,15 @@ private def candidates (env : Env) (heads : List Signature) (args : List Actual)
   let mut rows := choices.map fun h => (h, (inputs h).toArray)
   for arg in args, i in [:arity] do
     let expects := fun (row : Signature × Array Formal) => row.2[i]?.bind Formal.expectsHere
-    unless rows.any (fun r => expects r == some true) &&
-        rows.any (fun r => expects r == some false) do continue
-    let body := hereActual env arg
-    rows := rows.filter fun r => (expects r).all (· == body)
+    if rows.any (fun r => expects r == some true) &&
+        rows.any (fun r => expects r == some false) then
+      let body := hereActual env arg
+      rows := rows.filter fun r => (expects r).all (· == body)
+    else
+      let nominal := fun (row : Signature × Array Formal) => row.2[i]?.bind Formal.readonlyRecord?
+      unless rows.all (fun r => (nominal r).isSome) do continue
+      let some actual := recordInput? env arg | continue
+      rows := rows.filter fun r => nominal r == some actual
     if rows.length <= 1 then break
   return rows.map Prod.fst
 
