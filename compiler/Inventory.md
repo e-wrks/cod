@@ -514,7 +514,8 @@ For a possible `forall[…]` target before `in`, callers supply
 `FlatTypes` or `NestedTypes` to `target_follows`. In `named_type`
 the same site decision selects both the probe and the committed
 application reader. Formals, case arms, both receiver sites,
-[local exception targets](../examples/projects/README.md#receive-an-exception-holder)
+[local exception targets](../examples/projects/README.md#receive-an-exception-holder),
+[function variable results](../examples/projects/README.md#keep-the-result-on-a-function-variable)
 and [direct routine results](../examples/projects/types/ReceiverApplications.cod)
 use the nested form. In a result the leading mode and the `const`
 probe must both recognize that same application. A following `in O`
@@ -561,7 +562,10 @@ own spans in N.
 
 The same entry selects `ArgumentSite`, `type_arguments` and `forward_name`
 from [Applications](grammar/types/Applications.cod). That file defines
-all three. Parser borrows the current reader at each application. A
+all three. Summaries also selects `symbol_output` directly from
+Applications for the target of an owning or applied result on a free
+function variable. This helper stays outside the namespace interface.
+Parser borrows the current reader at each application. A
 named type, binder bound or field saves the bracket span in N. An
 annotation, construction, type declaration or implementation pattern
 uses it directly. Only a nested list admits an applied argument. Its
@@ -2120,11 +2124,18 @@ In [take_tip](../examples/projects/README.md#return-an-exception-holder),
 the owning result mode runs through the colon, as in `own region :`.
 An absent type after either mode stays empty at a body opener or a
 procedural symbol family terminator. The mode and arrow remain available.
-A [function-valued variable](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#L453)
-declared with `func symbol` uses a different type reader. Its result
-still stops at the owning colon or the opening bracket of an applied type.
-This adds no ownership checks and does not widen the supported defaults
-or capability contracts.
+A [function-valued variable](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+uses a different type reader. Both [free spellings](../examples/projects/README.md#keep-the-result-on-a-function-variable)
+keep the entire written output for the contract copy. For an applied
+type or `exception :` result, `FunctionOutput` also keeps a located
+`TypeUse` and any owning mode. `output_head` gives the actual name for
+checking and for `complete_function`, including a gap before `;` or
+a functor receiver. A plain output still needs only its span.
+This is a spelling projection. It establishes no structural equality
+of types. Function inputs still admit zero or one plain name. This
+extension does not cover function types in fields or formal parameters.
+Ownership checks, supported defaults and direct capability contracts
+are unchanged.
 
 The production reader selects the 22 public types of `std:exceptions`
 through the ordinary [resource selection](../examples/projects/README.md#follow-file-reads-into-the-shared-library)

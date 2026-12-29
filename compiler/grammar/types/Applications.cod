@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../../Lexer.cod" { scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../Syntax.cod" { Expression, ExpressionKind, Argument }
+using "./../../Syntax.cod" { Expression, ExpressionKind, Argument, TypeUse, FunctionOutput }
 using "./../../Grouping.cod" { Arguments, leaf }
 using "./../../Spelling.cod" check_type_name
 using "./../heads" { element_mode, followed_by_name }
@@ -52,6 +52,24 @@ proc type_arguments(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N
     return r.squares(() => {{ return site == (FormalArgument:ArgumentSite) && r.at(")") }}) {{
         name_argument(r, site, args)
     }}
+}
+
+# A variable's receiver follows the result. Stop before its in O.
+export proc symbol_output(view r:Reader[I,P,L], ptr mode:const ByteSpan in N,
+    ptr qualifier:const ByteSpan in N, head:ByteSpan)
+    -> ref const FunctionOutput in N ∀[owner N, const owner I, owner P, const owner L] {
+    const ref target = make TypeUse in N {
+        operator_name <- false; symbolic_owner <- false; type_name <- head; past <- head.past
+        readonly = qualifier; brackets = null; arguments = null; owner_name = null; function = null
+    }
+    if (r.at("[")) {
+        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+        const ref extent = saved(type_arguments(r, NestedArgument:ArgumentSite, args)) where [N -> N]
+        target.brackets = extent
+        target.arguments = args.first
+        target.past <- extent.past
+    }
+    return make FunctionOutput in N { mode = mode; target = target }
 }
 
 # Only a bare name and an exact ellipsis at an argument boundary

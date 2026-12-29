@@ -6,7 +6,7 @@ using "pcl" ByteSpan
 using "./../../Lexer.cod" TokenKind
 using "./../../TokenReader.cod" require
 using "./../../Families.cod" { NameSite, family_name }
-using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType }
+using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head }
 using "./../../Grouping.cod" Arguments
 using "./../../Spelling.cod" check_type_name
 using "./../heads" { NameRun, target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
@@ -89,7 +89,10 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
         const ref fn = function_type(r, position) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
-        if (plain) { check_type_name(r.source, fn.output.first, fn.output.past, r.run, r.issue) }
+        if (plain) {
+            val result <- output_head(fn)
+            check_type_name(r.source, result.first, result.past, r.run, r.issue)
+        }
         case fn.exits of {
             null -> {};
             ref ceiling:const ContractSet in N -> {

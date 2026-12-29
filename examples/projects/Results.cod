@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, ArmAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseArm, ArmAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "examples/syntax/Infix.cod" { call_kind, show, show_use, show_arm_prefix, show_arm_suffix, show_receivers, show_types }
 
@@ -33,22 +33,43 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
     }
     out.append(")")
     append_written(out, text, fn.arrow.first, fn.arrow.past)
-    if (fn.output.first == fn.output.past) {
-        case fn.exits of {
-            null -> {
-                val marker <- byte_at(text, fn.output.first)
-                if (marker == 102 || marker == 226) {
-                    if (marker == 102) { check_introducer(text, fn.output.first, "forall") }
-                    else { check_introducer(text, fn.output.first, "∀") }
-                } else {
-                    assert marker == 44 || marker == 125 || marker == 59 || marker == 41 || marker == 123 ||
-                        (marker == 105 && byte_at(text, fn.output.first + 1:ByteLength) == 110)
+    val head <- output_head(fn)
+    case fn.result of {
+        null -> {};
+        ref detail:const FunctionOutput in N -> {
+            assert detail.target.past == fn.output.past
+            case detail.target.owner_name of { null -> {}; _ -> { assert false } }
+            case detail.mode of {
+                null -> { assert fn.output.first == head.first };
+                ref mode:const ByteSpan in N -> {
+                    assert fn.output.first == mode.first && mode.past <= head.first
+                    assert byte_at(text, mode.past - 1:ByteLength) == 58
+                    append_written(out, text, mode.first, mode.past)
+                    out.append(" ")
                 }
             }
-            ref exits:const ContractSet in N -> { assert fn.output.first == exits.keyword.first }
+            if (head.first != head.past) {
+                target(out, text, detail.target)
+                return
+            }
+        }
+    }
+    if (head.first == head.past) {
+        case fn.exits of {
+            null -> {
+                val marker <- byte_at(text, head.first)
+                if (marker == 102 || marker == 226) {
+                    if (marker == 102) { check_introducer(text, head.first, "forall") }
+                    else { check_introducer(text, head.first, "∀") }
+                } else {
+                    assert marker == 44 || marker == 125 || marker == 59 || marker == 41 || marker == 123 ||
+                        (marker == 105 && byte_at(text, head.first + 1:ByteLength) == 110)
+                }
+            }
+            ref exits:const ContractSet in N -> { assert head.first == exits.keyword.first }
         }
         out.append("?")
-    } else { append_written(out, text, fn.output.first, fn.output.past) }
+    } else { append_written(out, text, head.first, head.past) }
 }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)
@@ -2341,16 +2362,17 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                             }
                         }
                     }
-                    if (fn.output.first == fn.output.past) {
+                    val head <- output_head(fn)
+                    if (head.first == head.past) {
                         assert leading || symbol.form == (ByType:SymbolForm)
                         case symbol.target.owner_name of {
                             null -> {
-                                assert fn.output.first == symbol.target.past && byte_at(text, fn.output.first) == 59
-                                assert fn.output.first + 1:ByteLength == symbol.past
+                                assert head.first == symbol.target.past && byte_at(text, head.first) == 59
+                                assert head.first + 1:ByteLength == symbol.past
                             }
                             ref owner:const ByteSpan in N -> {
-                                assert !leading && fn.output.first < owner.first && owner.past == symbol.target.past
-                                assert byte_at(text, fn.output.first) == 105 && byte_at(text, symbol.past - 1:ByteLength) == 59
+                                assert !leading && head.first < owner.first && owner.past == symbol.target.past
+                                assert byte_at(text, head.first) == 105 && byte_at(text, symbol.past - 1:ByteLength) == 59
                             }
                         }
                     }

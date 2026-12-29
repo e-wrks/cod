@@ -1303,8 +1303,8 @@ func failed_selections(failures:StringBuilder in D) -> void ∀[owner D] {
 
 func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failed_heads(failures)
-    failures.append("compiler/grammar/types/Summaries.cod:1:1: error\n  \\\"\\\"\\\"Read function types and summaries up to the next clause or enclosing delimiter.\\\"\\\"\\\"\n  Dependency failed through compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/types/Applications.cod:1:1: error\n  \\\"\\\"\\\"Read committed type arguments and recognize a forwarded name in a call.\\\"\\\"\\\"\n  Dependency failed through compiler/TokenReader.cod\n")
+    failures.append("compiler/grammar/types/Summaries.cod:1:1: error\n  \\\"\\\"\\\"Read function types and summaries up to the next clause or enclosing delimiter.\\\"\\\"\\\"\n  Dependency failed through compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/types/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Read type arguments, function types and summaries in their enclosing grammar.\\\"\\\"\\\"\n  Dependency failed through compiler/grammar/types/Summaries.cod -> compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/targets/Targets.cod:1:1: error\n  \\\"\\\"\\\"Read a located type use at a committed site. Leave delayed contract names for the enclosing signature.\\\"\\\"\\\"\n  Dependency failed through compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/targets/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Read named types and build plain targets for signatures, bindings and symbols.\\\"\\\"\\\"\n  Dependency failed through compiler/grammar/targets/Targets.cod -> compiler/TokenReader.cod\n")
@@ -2339,17 +2339,26 @@ proc receiver_gaps() -> void {
         "position -> T\n{\nval line<- ? val byte_column<- := source_position(low,lines[low],offset)\nreturn case(item){Pair{? ? val x<-left ? val y<-right }->y;_->line}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
-proc score_result() -> void {
+proc score_result(folder:const String in S, owning:bool) -> void ∀[const owner S] {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("ScoreResult.cod:1:27: error\n  export func symbol @score(,) -> # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    if (owning) {
+        messages.append("ScoreResult.cod:1:27: error\n  export func symbol @score(,) -> exception : # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    } else {
+        messages.append("ScoreResult.cod:1:27: error\n  export func symbol @score(,) -> # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
+    }
     messages.append("ScoreResult.cod:2:5: error\n      ;\n  unexpected \";\"\n  expected label \"function result\"\n")
     messages.append("ScoreResult.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("writers", "ScoreResult.cod", "bundled", false, expected, tree.root) }
+    try { observe(folder, "ScoreResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 1, 0, 1,
-        "\nexport func symbol @score(?)->?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+    if (owning) {
+        compiler_routines(tree.root, 1, 0, 1,
+            "\nexport func symbol @score(?)->exception : ?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+    } else {
+        compiler_routines(tree.root, 1, 0, 1,
+            "\nexport func symbol @score(?)->?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+    }
 }
 
 proc forward_result() -> void {
@@ -2392,16 +2401,25 @@ proc owner_result() -> void {
         "apply f:func(A)->? in O x:A -> C owner O\n{\nreturn 42\n}\n")
 }
 
-proc adjust_result() -> void {
+proc adjust_result(folder:const String in S, owning:bool) -> void ∀[const owner S] {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("AdjustResult.cod:1:39: error\n  export symbol @adjust:func(UInt64) -> in O ∀[owner O];\n  unexpected \"in\"\n  expected label \"function result\"\n")
+    if (owning) {
+        messages.append("AdjustResult.cod:1:51: error\n  export symbol @adjust:func(UInt64) -> exception : in O ∀[owner O];\n  unexpected \"in\"\n  expected label \"function result\"\n")
+    } else {
+        messages.append("AdjustResult.cod:1:39: error\n  export symbol @adjust:func(UInt64) -> in O ∀[owner O];\n  unexpected \"in\"\n  expected label \"function result\"\n")
+    }
     messages.append("AdjustResult.cod:2:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
-    try { observe("writers", "AdjustResult.cod", "bundled", false, expected, tree.root) }
+    try { observe(folder, "AdjustResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 1, 0, 1,
-        "\nexport symbol @adjust:func(UInt64)->? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+    if (owning) {
+        compiler_routines(tree.root, 1, 0, 1,
+            "\nexport symbol @adjust:func(UInt64)->exception : ? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+    } else {
+        compiler_routines(tree.root, 1, 0, 1,
+            "\nexport symbol @adjust:func(UInt64)->? in O owner O;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+    }
 }
 
 proc action_terms() -> void {
@@ -2883,11 +2901,13 @@ export proc missing_signature_parts() -> void {
     action_inputs()
     action_result()
     summary_result()
-    adjust_result()
+    adjust_result("writers", false)
+    adjust_result("score-results", true)
     owner_result()
     forward_result()
     formal_result()
-    score_result()
+    score_result("writers", false)
+    score_result("score-results", true)
     receiver_gaps()
     mixed_receivers()
     receiver_types()
