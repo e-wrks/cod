@@ -22,6 +22,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Verified** `cod-ir` — The [independent Lean expected list](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-ends-the-expected-list) emits one LF on duplicate exhaustion and nothing for an empty list.
 - **Verified** `cod-ir` — The [independent Lean selection](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-custom-message-comes-next) compares custom spellings. [Output](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-lf-completes-the-custom-line) separates the embedded escape from the final LF.
 - **Verified** `cod-ir` — The [independent Lean continuation](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-message-follows-the-excerpt) distinguishes a custom message from ordinary EOF and checks nine refusal points after LF.
 - **Verified** `cod-ir` — With supplied primitive responses the [Lean excerpt](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-the-caller-append-the-newline) keeps 55 bytes at a refused LF, including all [escape digits](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-digit-was-refused).
@@ -60,9 +61,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [49092cf4](https://github.com/e-wrks/cod/tree/49092cf46517b42850bdcb0a31f8a31737f3c74d) | **2/2** Lean builds. **53/53** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md), [position rendering](workloads/booter/decimal/README.md) and [diagnostic excerpt](workloads/booter/header/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [49092cf4](https://github.com/e-wrks/cod/tree/49092cf46517b42850bdcb0a31f8a31737f3c74d) | **7/7** groups passed, including **215/215** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [49092cf4](https://github.com/e-wrks/cod/tree/49092cf46517b42850bdcb0a31f8a31737f3c74d) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [7a61a7ab](https://github.com/e-wrks/cod/tree/7a61a7abc30a293cd544acd63008346e457f3033) | **2/2** Lean builds. **53/53** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md), [native labels](workloads/booter/jit/README.md), [line lookup](workloads/booter/line/README.md), [position rendering](workloads/booter/decimal/README.md) and [diagnostic list entries](workloads/booter/header/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [7a61a7ab](https://github.com/e-wrks/cod/tree/7a61a7abc30a293cd544acd63008346e457f3033) | **7/7** groups passed, including **215/215** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [7a61a7ab](https://github.com/e-wrks/cod/tree/7a61a7abc30a293cd544acd63008346e457f3033) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler

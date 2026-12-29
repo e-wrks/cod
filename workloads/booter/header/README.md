@@ -71,9 +71,12 @@ supplies matching buffers except for deliberate miss controls.
 
 ## Which writes survive?
 
-[The prefix](Wire.cod#L905-L1232) reads the five fields of
+[The prefix](Wire.cod#L905-L1232) lays out all five fields of
 [Diagnostic](../../../bundled/pcl/DiagnosticStorage.cod#L22-L29) in
-declaration order. The issue and the two optional targets share one
+declaration order. Execution reads `unexpected_past` before `offset`.
+It reads `custom` after the excerpt LF and checks the tag only when
+that link is absent. The probe stops before `render_expected` reads
+the expected link. The issue and the two optional targets share one
 fixture owner. The builder and the readonly source and starts remain
 separate. Addresses are stable for the synchronous visit and never
 enter G₀. The private packing establishes no production layout.
