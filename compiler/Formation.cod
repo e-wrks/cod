@@ -1894,7 +1894,7 @@ export func select_group(entries:const Bindings in D, scope:Bindings in W, sourc
     }, entries, scope, source, request, from_parent, run, issue)
 }
 
-func receive_names(here bundle(ref site:const ByteSpan in W) -> void, entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
+func receive_names(here bundle(site:ByteSpan) -> void, entries:const Bindings in D, scope:Bindings in W, source:const SourceBytes in I,
     request:const Request in N, from_parent:bool, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     val before <- run.state.registered

@@ -297,9 +297,8 @@ def Layout.sameType : Layout → Layout → Bool
   | _, _ => false
 
 inductive HereInput where
-  | boolean
+  | bits (kind : ValueType)
   | loan (layout : Layout) (owner : String) (writable : Bool)
-  | word (brand : Option Link)
 
 structure HereContract where
   inputs : List HereInput
@@ -935,8 +934,7 @@ inductive HereReceipt where
   | void | boolean (id : Nat) | borrow (id : Nat)
 
 inductive HereArgument where
-  | boolean (value : Value)
-  | word (value : Value)
+  | bits (value : Value)
   | loan (target : Loan)
 
 inductive Displacement where

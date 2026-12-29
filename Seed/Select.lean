@@ -1085,8 +1085,7 @@ private def forwardHere (name : Token) (source : Callback) (actual : HereContrac
   if actual.inputs.length != expected.inputs.length then throw (name.error "wrong here input count")
   for input in expected.inputs, received in actual.inputs do
     match input, received with
-    | .boolean, .boolean => pure ()
-    | .word a, .word b =>
+    | .bits a, .bits b =>
       unless a == b do throw (name.error "incompatible forwarded here input")
     | .loan ty binder writable, .loan arg role access =>
       unless ty.sameType arg && (owners.lookup binder).any (·.shares (.parameter role)) && writable == access do
@@ -1832,8 +1831,7 @@ private def hereArguments (read : Expr → ValueType → Build Value) (borrow : 
   for actual in args, input in inputs do
     let .expression e := actual | throw (callee.error "expected a here input")
     let arg ← match input with
-      | .boolean => do pure (HereArgument.boolean (← read e .boolean))
-      | .word brand => do pure (HereArgument.word (← read e (.wordOf brand)))
+      | .bits kind => do pure (HereArgument.bits (← read e kind))
       | .loan layout binder writable => do
         let l ← borrow e layout
         unless l.layout.sameType layout && l.owner.shares (.parameter binder) &&
@@ -3129,8 +3127,7 @@ private partial def prepareObserver (view : View X) (env : Env) (callee : Token)
     let mut scope := []
     for name in names, input in inputs, i in [:names.length] do
       let binding ← match input with
-        | .boolean => localBits ⟨.boolean, .parameter i⟩
-        | .word brand => localBits ⟨.wordOf brand, .parameter i⟩
+        | .bits kind => localBits ⟨kind, .parameter i⟩
         | .loan layout binder writable => do
           let some owner := owners.lookup binder | throw (name.error "unbound here owner")
           pure (.loan ⟨layout, owner, writable, .parameter i⟩)
