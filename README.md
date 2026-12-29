@@ -8,7 +8,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Wire the [separate booter’s own line lookup](design/CorePilot.md#what-should-the-authored-graph-look-like) for a [damaged read](workloads/booter/jit/README.md#which-calls-does-the-host-reader-actually-make). Lean still builds the reader.
+- **In progress** `core-pilot` — [Hand-wire the production operations in G₀](design/CorePilot.md#what-should-the-authored-graph-look-like). Start with the [reader’s own line lookup](design/CorePilot.md#derive-a-reader-operation). Emit LLVM IR and link the probe with the reader and pcl sources absent from the construction build. Standalone B₀ must eventually read both and emit the production compiler.
 - **Delivered** `core-pilot` — The [LLVM target](workloads/booter/jit/README.md#follow-the-provider) follows the provider's revision through either overload order. Two equal-size files give different coordinates at the same offsets.
 - **Delivered** `core-pilot` — [LLVM span lookup](workloads/booter/jit/README.md#write-both-ends-of-a-span) computes both predecessors. Failure in the second call leaves the first point written. Passing one point twice lets the later call overwrite it.
 - **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
@@ -18,6 +18,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **In progress** `cod-ir` — Follow [diagnostic rendering](bundled/pcl/Diagnostics.cod) to the excerpt call. In the [22-byte example](workloads/render/Report.cod) the excerpt ends at byte 21 even though the unexpected bytes end at 14.
+- **Verified** `cod-ir` — The [independent Lean line lookup](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-writes-survive-a-failed-line-lookup) returns false before any write for a past-end offset. A bad next start leaves the point written and the end offset unchanged. Inputs are supplied.
 - **Verified** `cod-ir` — The [independent Lean location graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-revision-supplied-the-line-starts) selects both overloads and follows direct and saved revision loans with supplied declarations and live edges.
 - **Delivered** `cod-ir` — The [archive policy](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-receiver-produces-the-batch) keeps the shelf receiver selected while the inner call prepares the batch. Execution remains open.
 - **Verified** `cod-ir` — The [independent Lean span](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-record-received-the-end-position) preserves the first record through a second-call failure and distinguishes shared destinations.
@@ -33,6 +35,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 | Evidence | Result |
 | --- | --- |
+| [Isolated construction](workloads/booter/README.md#isolate-the-construction-inputs) | The spelling probe built with 14 CoD files, **zero reader and zero pcl files**. It emitted 1,684 bytes of bitcode. A [full cold build](design/CorePilot.md#compare-cold-builds) through B₀ to G₁ remains open. |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
 | [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. Eleven LLVM variants each matched **4,206 spans** through the provider. Rebuilding either entry with the edited pcl [fails at 37:72](design/CorePilot.md#why-does-the-reader-need-this-call). The reader uses that routine to report a missing label. |
 | [Lean reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) | Checks cover operand origins, a byte loop and argument order on native Lean graphs in memory. They never inspect a CoD process or DBMR. The [coverage map](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks the ADTs separately. |

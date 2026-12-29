@@ -8,13 +8,12 @@ that **changed compiler**, including the library code it calls, from source
 without changing Lean? How often would a CoD booter itself need a new
 operation in Lean?
 
-**In progress.** The [CoD IR Core pilot](CorePilot.md) starts with
-a [manually wired graph of a separate trusted-source booter](CorePilot.md#what-should-the-authored-graph-look-like).
-Its reference is the Core program the production compiler would emit
-for that booter. Lean still builds the [reader used on a damaged input](CorePilot.md#why-does-the-reader-need-this-call).
-The [first source edit](CorePilot.md#what-the-two-entries-still-share)
-works through both entries. It also breaks their build
-when applied to their own reader.
+**In progress.** The [CoD IR Core pilot](CorePilot.md) derives the
+[prepared graph G₀](CorePilot.md#what-should-the-authored-graph-look-like)
+from production sources by hand. Its construction host must build
+without the production reader or pcl sources. The [existing entries](CorePilot.md#what-the-two-entries-still-share)
+can handle the mixed call as input. Both still depend on the reader
+that stops their own builds on that edit.
 
 **[Recommendation for discussion](#should-we-add-a-cod-booter)** — Keep
 the direct build for now. The standalone translator handled two caller
@@ -26,9 +25,9 @@ from an index. Billing remains a smoke test.
 
 ## Compare the same sources
 
-| Step | Direct | With a possible CoD booter |
+| Step | Direct | Core pilot |
 | --- | --- | --- |
-| Starting with Lean 4.37.1 and no working CoD | Build the Lean seed from source. | Same. Use it to build the CoD booter including all its own dependencies. |
+| Starting with Lean 4.37.1 and no working CoD | Build the Lean seed from source. | Same. Build the isolated construction host. Emit LLVM IR for G₀ and link B₀. |
 | Build the trusted sources of the finished compiler | The seed translates both entries, shared sources, bundled dependencies and their native interfaces. | The resulting booter translates exactly those inputs. A pass that still feeds changed compiler CoD back to Lean would leave that dependency in place. |
 | Run application clients | Production checks the full application contract. | The same checks, outputs and failure behavior are required. |
 | Maintain the build | Rebuild from clean sources, edit a compiler operation and a dependency, then repeat. | Also rebuild the intermediate translator, check what it emitted and repeat with the same Lean sources. Count rework inside the booter too. |
@@ -55,39 +54,40 @@ index. The working [spec at e0340ebb](https://github.com/e-wrks/cod-lang/tree/e0
 has the identical Git tree `24c199f6`. Revisit later changes when
 released. The engineering examples below assume no new language rules.
 
-Read each row twice. In the direct build, Lean must translate whatever
-the compiler and its dependencies **use**. With a booter, the booter
-inherits that whole task. Lean still has to translate every such use in
-the booter and in its dependencies, even when a file is shared with
-production. A compiler can implement a feature for applications without
-using it in its own source. The last column gives a way to tell the
-difference. These are demand estimates, with executable results linked
-separately.
+For each row, ask who must **execute** the operation and who must
+**translate its source**. In the direct build Lean translates what the
+compiler and its dependencies use. In the pilot B₀ inherits that task.
+Trace each production operation needed to perform it into G₀. Lean
+translates the explicit construction program and all source dependencies
+of that host, including the reusable emitter. A feature used only by an
+application may need production checking without ever appearing in the
+compiler's own source. These are demand estimates. The trials below
+identify the behavior actually observed.
 
 ### Compiler sources and application obligations
 
 | Released area | Idiomatic demand in the finished toolchain | Consequence for the two builders |
 | --- | --- | --- |
-| [Source](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md) | The [grammar](../compiler/Parser.cod) consumes Unicode, doclets, operators, caps, patterns and type-level syntax. Its authors use alternatives, typed literals and nested cases. | Sharing the reader puts its rules and pcl in Lean's input. Recognizing a client's type-level block differs from using one to configure a library bounds guard. Such a library puts evaluation of the guard in its builder. |
+| [Source](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md) | The [grammar](../compiler/Parser.cod) consumes Unicode, doclets, operators, caps, patterns and type-level syntax. Its authors use alternatives, typed literals and nested cases. | G₀ must contain the production reader operations. B₀ has to read the rules themselves. Even a type-level block configuring a library bounds guard needs evaluation by the builder of that library. |
 | [Modules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md) | Resolve replacements before loading, preserve aliases and declaration keys, combine contributions in isolated worlds, order startup. An aggregate and a direct route to the same dictionary must agree. | Both trusted routes need the selected definitions used by their sources. A prepared source tree can avoid running a package manager during bootstrap. It cannot erase a receiving world's interpretation. |
 | [Calls](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md) | Overload a visitor on two readonly record types. Use method requirements on keys, supplied callbacks for reporting, scoped symbols for logging and checked I/O. | The builder of each caller needs real applicability, owner arguments, argument order, access and restoration. Packs, owner sets, dynamic dispatch and callable captures also enter when used by a shared formatter or traversal. |
 | [Storage](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md) | Keep method IDs distinct, lend a revision through a fixed field, grow a working table, preserve the target of a previous selection across movement. | Both need nominal distinctions and correct borrows. Units and opaque application types require production checking even when neither translator uses them for its own quantities. |
 | [Iteration](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md) | Copy byte ranges and link diagnostic records in an explicit loop scope. Traverse generic tables with early exit. | A reused reader needs the [lifetime of a loop-local binding](LeanSeed.md#keep-the-record-when-a-loop-binding-ends). Iterables, zipped traversal and generator feedback add demands as their actual libraries enter a build. |
 | [Results and cleanup](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md) | Receive two span endpoints. Prepare a signed status before cleanup. Stop delivery on a failed write and restore an enclosing handler. | Both need the actual result, failure and cleanup paths. Tail transfers, existential owners and pending-return inspection would add translation work wherever their authors use them. |
 | [Builtin facilities](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md) | The driver reads arguments, identifies source sites and routes checked failures. Allocation uses region alignment, storage reuse and intrinsic vocabulary. | A serial tool still needs initialization and process status. Supplying argv cannot replace application-side validation of a missing operand. Preserve builtin identities under library replacement. |
-| [Native interoperation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/NativeInterop.md) | Borrow files and tool handles. Submit verified LLVM bitcode and invoke matching Clang. Preserve native error details and dispose exactly once. | A C-emitting booter can avoid calling LLVM itself. It must still translate production's interfaces, borrowed locations, native-backed objects and any manual allocation used in those wrappers. Include provider builds and linking. |
+| [Native interoperation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/NativeInterop.md) | Borrow files and tool handles. Submit verified LLVM bitcode and invoke matching Clang. Preserve native error details and dispose exactly once. | The host emits G₀ and B₀ emits G₁ through LLVM. Account for each provider, handle lifetime, allocation, failure and link at both stages. |
 | [Regions](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Regions.md) | World-private bindings expire before the retained read. Managed package images require compatible layouts, validation and immutable publication. | A serial reader already needs distinct owners. When the compiler uses DBMRs its builder must preserve mapping and post-install sync failure. Application schema migration alone does not put a migrator into the compiler. |
 | [Transfer](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md) | A copied diagnostic retains order and independent bytes. Copying a shared cyclic checked graph to another owner would require one correspondence, initialization and rollback. | Explicit list copies exercise bits transfer and reference binding. They give no evidence for graph transfer. Count session machinery when the compiler or a dependency actually uses it. |
-| [Concurrency](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Concurrency.md) | A parallel builder can distribute module work and collect results. Launch needs a target swarm and fresh TLS. A send alone cannot acknowledge a result. | The [initial build](Building.md#execution-order) is serial. If production introduces parallel workers, its builder needs their launch, ownership, completion and failure paths. A serial booter could keep them out of its own sources. |
+| [Concurrency](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Concurrency.md) | A parallel builder can distribute module work and collect results. Launch needs a target swarm and fresh TLS. A send alone cannot acknowledge a result. | The [initial build](Building.md#execution-order) is serial. If production introduces parallel workers, its builder needs their launch, ownership, completion and failure paths. B₀ can translate worker code while running serially. |
 
 ### Dependencies of the compiler and of the booter
 
 | Library contract | A caller and an observable mistake | What follows the source into its builder |
 | --- | --- | --- |
-| [Bytes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Bytes.md) | In `a界!`, the span [1, 4) has length 3. Treating the length as the end loses a byte. | Both readers need branded offsets, distances, arrays and shared aliases between file and parser modules. |
-| [Parser](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md) | [Look up a position](../compiler/SourcePosition.cod) in an edited revision. An old line table corrupts the diagnostic. On retry, a committed failure must survive. | Sharing pcl brings callbacks, rollback, progress, allocation and retained diagnostics into Lean. The booter must also translate later production grammar rules. |
+| [Bytes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Bytes.md) | In `a界!`, the span [1, 4) has length 3. Treating the length as the end loses a byte. | Follow branded offsets through the reader and its shared file and parser aliases. The isolated spelling build still imports the bytes module. |
+| [Parser](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md) | [Look up a position](../compiler/SourcePosition.cod) in an edited revision. An old line table corrupts the diagnostic. On retry, a committed failure must survive. | Callbacks, rollback, progress, allocation and retained diagnostics belong in G₀ where reached. Even an import of syntax that brings pcl into the host fails isolation. |
 | [String](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/String.md) | Render both original and renamed names. Preserve embedded NUL in text and reject it in a CString argument. | A byte sink still needs host paths and checked output. A renderer using `str`, ASCII names or collectors brings comparison, composition and method contracts with it. |
-| [Collections](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md) | Grow a symbol dictionary. Observe hit, miss, duplicate and collisions. Keep deterministic presentation independent of bucket order. | Budget generic modes, indexed operations, iterables, reuse and loans. A simpler booter table may spare Lean a dependency. Count maintaining both tables. |
+| [Collections](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md) | Grow a symbol dictionary. Observe hit, miss, duplicate and collisions. Keep deterministic presentation independent of bucket order. | B₀ must translate the table implementation. Generic modes, iterables, reuse and loans reach Lean when the construction host or emitter uses the same library. |
 | [Ordering](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Ordering.md) | Sort findings at the same offset without swapping registration order. Preserve distinct keys that merely compare alike for display. | Builtin numeric comparisons alone do not exercise same-type and directional cross-type evidence or library selection. Charge each where used. |
 | [Monad](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Monad.md) | Sequence grammar actions and retry an alternative only on ordinary rejection. A stored receiver must survive a holder rebind. | Calling a selected parser combinator can use a smaller contract than storing and composing general function and procedure receivers. Inspect the selected implementation. |
 | [Paths](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Paths.md) | Resolve a dependency relative to the selected root. Reducing `link/../out` lexically can change the target. | Typed component construction, lexical returns, joins and checked lookup follow the library. Supplying a prepared root removes no such use in an imported body. |
@@ -241,38 +241,33 @@ the next reader upgrade unknown.
 
 ## Where Lean might stabilize
 
-**Lower bound for the route under study.** Follow the construction
-of the booter itself, including its transitive library bodies. With
-the production reader this already reaches recursive module reads,
-isolated formation, pattern matching, owner parameters, borrowing,
-lexical allocation, symbol installations, supplied bodies and checked
-native I/O. Building the [lookup entry](../workloads/booter/README.md#measured-work)
-alone opened 53 compiler and 33 bundled files. Its own method table uses
-a linked list and selection on one nominal operand. A useful translator
-must also handle general symbol lookup, specialization, control flow,
-storage lifetimes, representation and code emission in idiomatic CoD.
-Lean needs the forms **used to implement** those operations. For example,
-a booter written with `dict` needs support for the actual dictionary bodies
-even if its first input never uses a dictionary. No minimal set is known.
+**Construction host.** For the [prepared production graph](CorePilot.md#what-should-the-authored-graph-look-like),
+Lean must handle the explicit CoD wiring, Core representation, working
+storage, owned callables, LLVM emission, cleanup and everything those
+sources import. Count whole files even for one declaration. The
+[isolated spelling probe](../workloads/booter/README.md#isolate-the-construction-inputs)
+still reaches the bytes module. It gives a measured starting point for
+one operation, with no numerical bound on a complete build.
 
-**Candidate stopping point.** Keep a serial trusted translator able to
-maintain its own reader, tables, typed operations, layouts, native
-boundary and emitter in idiomatic CoD. A production-only extension then
-changes the booter's accepted inputs or generated code, possibly neither.
-Test this by rebuilding the translator on a fixed Lean seed after editing
-its own tables and by rebuilding the changed compiler and dependencies
-through it. If a shared generic table, diagnostic callback or new layout
-forces another seed feature, the proposed stopping point failed. Freezing
-a fork of pcl would add the cost of keeping two grammars and recovery
-paths consistent. No restricted dialect is assumed.
+**Native booter.** The reader and pcl are outside those Lean inputs.
+Their reachable operations still cost production implementation, manual
+derivation into G₀ and verification. B₀ has to read and translate the
+sources that implement them. A new grammar rule can change G₀ without
+changing Lean. A new representation needed by construction or emission
+can reach both. Check both changes over repeated clean builds before
+estimating how much work moves.
 
-The most plausible saving is in operations a serial C emitter can
-implement without using them in its own code. It could emit calls for
-production worker launch, image publication or LLVM without starting a
-swarm, mapping a package cache or linking LLVM itself. Conversely, if
-both builders adopt the same generic tables, stored actions, graph
-transfers and native wrappers, their demands on Lean can converge.
-The [pinned reader](#pin-the-translator-dependencies-independently)
+**Earlier source translator.** Building the [lookup entry](../workloads/booter/README.md#measured-work)
+opened 53 compiler and 33 bundled files. Lean had to handle recursive
+reads, world formation, pattern matching, owner parameters, symbol
+installations, supplied bodies and checked native I/O. This measures the
+cost of compiling the reader as part of that host. The common-library
+estimate below is conditional on that older dependency choice.
+
+A serial translator can omit running a swarm or using a package cache
+and still need to emit both operations in production. In the Core pilot
+LLVM emission itself is required on both sides. The
+[pinned reader](#pin-the-translator-dependencies-independently)
 separated two revisions. It gives no upper bound on future source forms.
 
 | Change to carry beyond direct coverage | Independent observation that could refute the proposed separation |
@@ -303,7 +298,7 @@ and the same commands on both sides.
   interval would move to 84–148. No observed build calibrates those
   increments. Cross-target execution and optimization add seed work only
   for new forms in the compiler or its dependencies.
-* **With a booter.** The first four rows of the direct estimate
+* **With the earlier shared reader.** The first four rows of the direct estimate
   total 4½–9½ reference groups (36–76 changes). If the booter needs the
   same reader, identity, collections, text and file operations in full,
   this much projected seed work is shared. At most the remaining 3–6
@@ -311,10 +306,15 @@ and the same commands on both sides.
   out of Lean. A booter's own typed graph and emitter may need some of
   them. A smaller dependency set changes both numbers. Neither interval
   is a quote for building the booter.
+* **With G₀.** Neither interval applies. Count actual seed extensions
+  for construction and emission, then separately count authored nodes
+  and links, their rework across source edits, and independent checks.
+  A shared emitter is reusable production work. Reproducing its prepared
+  operations in G₀ is additional work.
 * **Cost to recover.** Weigh the verified Lean changes actually avoided
-  against implementing and maintaining another translator, any private
-  libraries and native interface, extra clean rebuild time and testing
-  generated artifacts. Recheck both stages on every shared dependency
+  against the cost of maintaining the hand-wired graph, building any
+  additional libraries and native interfaces, repeating clean builds
+  and testing generated artifacts. Recheck both stages on every shared dependency
   change. Count time to locate, correct and verify a mismatch as well as
   elapsed build time. Two compilers can agree because they share a bug.
   Keep an independent expected result for each edit.
@@ -334,6 +334,7 @@ no evidence yet that maintaining it saves work over repeated upgrades.
 | Option | Benefit | Cost or unresolved risk |
 | --- | --- | --- |
 | Keep the direct build | One trusted translation path. A shared improvement benefits the reader, checker and driver. | Changes to idiomatic compiler and library sources can continue to reach Lean. |
+| Emit G₀ and link B₀ | Keep production reader and pcl source changes out of Lean. | Hand-wire their reachable operations and the emitter. Show that B₀ can build the changed compiler from source. |
 | Add a booter sharing current libraries | Production-only changes can move into CoD, as both caller edits did. | Maintain another translator. The shared pcl overload required extending Lean even with a working saved translator. |
 | Version the booter and its dependencies separately | Rebuild the translator with known inputs even as production moves ahead. | Keep an older reader and libraries usable, teach the booter the newer forms, and verify compatibility at upgrades. The [older dependency build](#pin-the-translator-dependencies-independently) exercised one revision gap. |
 
@@ -354,13 +355,11 @@ Compare the seed changes avoided with the cost of maintaining and
 verifying the extra translator across those edits. Neither finished
 command exists yet. How often an upgrade would reach Lean is unknown.
 
-The [pilot comparison](CorePilot.md#compare-cold-builds) will charge
-manual wiring and independent verification to the new route. It must demonstrate
-a rebuild after a change beyond the fixed seed. Lean still builds the
-reader for both entries.
-Whether they will need the finished compiler's full library operations
-remains unknown. The conditional 36–76 above estimates only the
-shared work under that assumption.
+The [pilot comparison](CorePilot.md#compare-cold-builds) must demonstrate
+a rebuild after a change beyond the fixed seed. Count the production
+work that survives either decision separately from the cost of keeping
+the hand wiring faithful. The two existing entries still rely on Lean
+to translate their reader. No full G₀ build has established a saving.
 
 The decision remains open. No additional build stage or permanent
 language subset has been adopted. The historical C++ bootstrap is

@@ -1,10 +1,10 @@
-# Can we build the translator from its prepared graph?
+# Can a hand-wired production graph bootstrap the compiler?
 
-The [lookup translator](../workloads/booter/lookup/Translate.cod) recognized
-an edited library. Rebuilding that translator from source with the same
-edit stopped in pcl at 9:13. Its own reader needed the new overload too.
-[Extending Lean](BooterAssessment.md#change-a-library-on-both-sides)
-enabled both builds. Can we keep Lean fixed across the next such change?
+A maintainer edits [one call in pcl](#why-does-the-reader-need-this-call).
+The interpreter and MCJIT trials can translate it as input. Rebuild either host
+with the same change in its reader and Lean stops at 37:72. Can we keep
+Lean fixed by taking the reader and pcl out of the host's source inputs
+while keeping their actual operations in the native booter?
 
 Run the **CoD IR Core pilot** in [workloads/booter](../workloads/booter/README.md).
 The [direct Lean build](Bootstrap.md) remains the baseline. Whether to add
@@ -33,9 +33,10 @@ empty name at [2, 2) and rejected `SourceLines` there. Only the original
 matched `SourceLines` at [2, 13). This establishes the expected behavior
 before either graph experiment.
 
-The first trial puts `word` **in the booter**. The [compiler's lookup](../compiler/SourcePosition.cod)
-is code **translated by the booter**. Emitting a hand-wired version of the
-latter could exercise a backend without translating a single line of CoD.
+This [first hand-wired example](../workloads/booter/word/README.md)
+uses a lookup workload to test operand order. It establishes no
+production reader. The [reader operation](#derive-a-reader-operation)
+below starts from the production source itself.
 
 ## What belongs in Core?
 
@@ -60,57 +61,84 @@ production compiler is responsible for checking applications.
 
 ## What should the authored graph look like?
 
-**Pilot decision.** The authored graph represents a **separate booter**
-that translates trusted CoD sources. Write the graph exactly as the
-production compiler would lower that booter to Core after
-[selection and preparation](CoDIR.md#carry-the-checked-program-to-both-commands).
-A cold build has no production compiler available. Follow its lowering
-rules by hand in the construction program.
+**Pilot decision.** G₀ is the prepared, fused Core graph of the production
+compiler operations needed to build the production compiler from trusted
+sources. Develop those operations in idiomatic `.cod`. For each one, derive
+by hand what production [selection and preparation](CoDIR.md#carry-the-checked-program-to-both-commands)
+would leave in Core. Write that result explicitly in the construction
+program. This replaces the earlier [separate translator design](https://github.com/e-wrks/cod/blob/cf045f4f4d9cc5daf15f6b3a409bbfcb83991137/design/CorePilot.md#what-should-the-authored-graph-look-like).
+There is one production reader and one set of pcl rules to follow.
 
-| Stage | What it builds |
+| What runs | Work it must do | Output |
+| --- | --- | --- |
+| Lean seed and host tools | Build the CoD construction program, reusable Core operations, LLVM emitter and minimal dependencies with **zero production reader files and zero pcl source files**. | Native construction host |
+| Construction host | Allocate and wire G₀ in memory. Invoke the CoD emitter on G₀ through the LLVM C interface in this same process. | LLVM IR for the booter |
+| LLVM and Clang | Compile and link the emitted program with the required runtime and native interfaces. | Standalone native booter B₀ |
+| B₀ | Read the production sources and dependencies, including the reader and pcl. Form their worlds, select operations and prepare the production compiler graph G₁. Run the emission operations compiled into B₀ on G₁. | LLVM IR for the production compiler |
+| LLVM and Clang, then the resulting compiler | Build the compiler. Exercise the [commands](Building.md#one-compiler-two-entries), their failures and the next self-build. | Evidence about the compiler produced by this route |
+
+The two emissions must share production logic. The construction host executes
+the emitter that Lean translated. **G₀ itself must contain the reachable
+operations of that emitter** so B₀ can emit G₁ without calling back into
+the construction host. For example, follow [emit](../compiler/core/Emission.cod)
+through signature declarations, bodies, entry selection and publication.
+Account for each external LLVM operation and runtime dependency at both
+links. The native boundary must never decide which operation a source
+expression means. Each emission has its own handles and cleanup.
+
+The distinction matters even for an optimization such as caching. B₀
+can build without using a cache. If the production sources implement a
+cache, B₀ still has to translate the operations they use. Likewise G₀
+already contains the prepared calls of the reader, but B₀ must discover
+dependencies and select methods anew in the sources it reads.
+
+Record the correspondence as each caller is added. Start with its
+production source, the actual inputs and a result that distinguishes
+two plausible lowerings. Identify the selected methods, operands and
+formal links in order, the owners of live operands and the continuation
+on each exit. Track the work that the linked probe still supplies.
+Neither a second parser nor a call to a Lean-built `read_project` can
+stand in for the production operations.
+
+### Derive a reader operation
+
+Delete `line_start` after the arrow in the [mixed call](#why-does-the-reader-need-this-call).
+The production [project visit](../compiler/Project.cod) retains a finding
+while the parse run is live. Rendering [that finding](../bundled/pcl/Diagnostics.cod)
+borrows the client's own source and line table and supplies an offset,
+a writable point and a separate writable byte offset. A precomputed line
+table or selected plan passed into B₀ would bypass the read we need to test.
+
+The first reader probe follows five production methods. Start at [try_locate_line](../bundled/pcl/IndexedSource.cod).
+Follow [locate_source_position and source_position](../bundled/pcl/SourceStorage.cod)
+through the search, the argument and result links and both point writes.
+Read the line just stored to select the next start. Keep both uses of
+[byte_distance](../bundled/bytes/Storage.cod) visible. It measures the
+column displacement and checks the distance available to the subtraction
+in `next - 1:ByteLength`. The guard `offset < next` establishes that one
+byte can be subtracted. Only success writes `past`.
+
+| Supplied to this operation | Expected observation |
 | --- | --- |
-| Lean seed | The explicit CoD construction program, reusable Core operations, emitter and their dependencies. |
-| Construction program | The booter's own prepared graph in memory. The agent writes every allocation and edge by hand. |
-| Booter | A different graph derived from the actual sources of the production compiler and its dependencies. The same Core operations must mean the same thing in both graphs. |
-| Production compiler | Checked applications, including the compiler's own subsequent builds. |
+| Offset 19 in 18 bytes | Early false. Both destinations remain unchanged. |
+| Starts 0, 7, 19 in 18 bytes at offset 9 | Late false. The point holds 2:3 and `past` is unchanged. This deliberately inconsistent table probes the guard. |
+| Starts 0, 7, 18 at EOF 18 | True. The point holds 3:1 and `past` is 18. |
+| [Damaged revision](../workloads/booter/jit/README.md#which-calls-does-the-host-reader-actually-make) at byte 1,381 | Starts 1,285 and 1,383 give 37:97 and `past` 1,382. |
 
-For each booter operation, start with its ordinary CoD caller.
-Which interpretation and method did preparation select? Which values
-were saved, in which order, and where do they go? Which owner keeps a
-borrow alive on each exit? For a field read, retain the selected base
-and member. A special instruction for a particular file's line table
-would bypass the field selection the production compiler has to express.
+Keep an indexed failure distinct from false. In this caller, failure to
+render reaches the assertion in `analyze`. Successfully rendering a bad
+input still leaves a failed read. The [existing comparison host](../workloads/booter/jit/Run.cod) returns 1
+for damage, 2 for an unknown label after a clean read and 74 for checked
+I/O failure. The isolated probe supplies the live inputs. A complete reader must
+also acquire the revision, build the index, run the visit, retain and
+render findings, and clean up on every exit. The probe leaves that work open.
 
-Consider the booter's own [project read](../workloads/booter/jit/Run.cod).
-In the proposed graph the call to `read_project` has a selected method.
-The files reached, their revisions and the methods selected **in the
-input program** depend on that read. Only a clean read can reach the
-argument selection and target emission in this caller.
-
-Delete a label in the [mixed call](#why-does-the-reader-need-this-call).
-The visit in [analyze](../compiler/Project.cod) retains a finding in
-the read owner while the parse run is live. Follow its rendering to
-[`try_locate_line`](../bundled/pcl/IndexedSource.cod) and
-[`locate_source_position`](../bundled/pcl/SourceStorage.cod).
-Carry the two readonly loans from the same revision, the offset and
-the writable point. On success, `try_locate_line` reads the line
-from that point, validates the next start if present and writes the
-end offset through a separate loan. Preserve the paths that reject a
-bad position or fail an indexed read. Keep the parse run's cleanup
-distinct from the lifetime of the read owner. In the current host a
-damaged read returns 1 after reporting. An I/O exception reaches 74.
-The booter must be able to run this path before any code from the
-damaged project can run. A host callback that computes the
-location would hide the operation we want to measure.
-
-[The five hand-wired methods](../workloads/booter/word/Wire.cod)
-exercise spelling and argument selection. The [LLVM span trial](../workloads/booter/jit/README.md#write-both-ends-of-a-span)
-shows how the same Core emitter handles a search and two writes in
-a program translated **by** the host. The reader, surrounding control
-flow and target construction still come from CoD translated by Lean.
-The [Core representation at this stage](https://github.com/e-wrks/cod/blob/9f091f988197b72d90954f92e71281c3339ace2f/compiler/core/Prepared.cod)
-has one prepared method per family and one projectable pair layout.
-These limits describe the experiment.
+The [independent Lean check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-writes-survive-a-failed-line-lookup)
+uses a native Lean graph in memory. At byte 9, changing the next index
+to the current line's zero-based index returns false after the point
+writes. Using column 3 instead reaches an indexed failure at count 3.
+Dev checks the hand wiring by executing its emitted program. [The two observations](#one-mistake-in-two-independent-graphs)
+share a source question and establish separate results.
 
 ## Keep construction boring
 
@@ -171,14 +199,15 @@ establishes no correspondence with production storage or LLVM output.
 The existing Lean seed still translates the construction program as
 trusted source.
 
-## Build and invoke in one CoD process
+<a id="build-and-invoke-in-one-cod-process"></a>
 
-Build the construction program and the reusable Core operations into one
-native CoD program. In the same process, allocate the graph, finish the
-wiring and invoke the owned callables through the prepared entry. Keep
-the graph owner alive through the last operation and its cleanup. Drop
-the graph after use. No DBMR is saved or reopened. There is no graph
-transfer to a separate emitter process.
+## Construct and emit in one CoD process
+
+Construction and the first LLVM emission run in one CoD process.
+Keep G₀ alive until emission and cleanup finish. The host can then exit.
+B₀ starts from its own linked code and builds G₁ in its own memory.
+The host supplies LLVM IR to the build tools. No saved DBMR or graph transport
+is needed.
 
 The [value numbering workload](../workloads/booter/core/__main__.cod)
 uses two [callable counters](LeanSeed.md#number-values-during-one-emission).
@@ -193,16 +222,10 @@ the actual emitter. Both versions pass LLVM verification. The wrong
 edge loses the nonempty matches at execution while retaining the empty
 match through EOF. The hand-wired program still has no source reader.
 
-This choice puts construction and invocation together. Separately,
-trace what the resulting native code can do. If the graph emits just
-`word` and a seed-built caller does the rest, the result exercises
-one operation. A full trial must identify which executable reads and
-translates the changed sources, where it uses the same emitter, and
-every dependency still built by Lean.
-
 ## Try entries on demand
 
-**Decision.** Try several ways to run the booter's prepared operations.
+Use the existing entries to compare individual operations during edits.
+The cold experiment requires the linked executable B₀.
 Follow the [`cod` edit cycle](Building.md#one-compiler-two-entries).
 Build the requested entry when needed, run it immediately on the host
 and leave no user executable. A failed edit must never launch a previous
@@ -231,10 +254,8 @@ entry, its private build steps and unused dependencies as soon as its
 consumers have moved. Keep the evidence and revision needed to explain
 the result. No permanent menu of executors is required.
 
-Bring persistence or a change to the one-process design to human review
-before depending on it. If construction starts to dominate the edit
-cycle, compare its measured cost with the work of restoring identities,
-bindings and lifetimes.
+Bring persistence or a proposal to transport a graph between processes
+to human review before depending on it.
 
 ## What the two entries still share
 
@@ -337,33 +358,30 @@ would measure the direct cost. [Pinning the host reader separately](BooterAssess
 would measure the cost of supporting two revisions. Neither shows a
 clean build from the same changed sources with Lean held fixed.
 
-At the next review, trace which reader operations the booter graph
-performs and which still run as seed-built support. Count both the
-hand wiring and the support code. Check the damaged read and repair
-alongside the span results before crediting any saving in the
-[bootstrap estimate](BooterAssessment.md#compare-the-remaining-effort).
-
 ## Compare cold builds
 
-1. Start from the pinned Lean 4.37.1 toolchain and sources, without a
-   prebuilt CoD compiler or saved booter. Build the seed, then the construction
-   program, Core and CoD emitter with their actual dependencies. Record what
-   Lean reads, including native interfaces.
-2. Construct and invoke in one process. Follow the prepared operations
-   through LLVM emission and the resulting native code. Account for the
-   runtime, layout and linking assumptions at each use of the emitter.
-   Keep native handles local even if the graph is reused.
-3. Change a real compiler or library operation that the fixed seed cannot
-   translate. Show the direct refusal. Have the native booter translate the
-   changed trusted sources and their dependencies without passing the target
-   back to Lean. List each dependency also needed to build the translator.
-   Rebuild with the edit on both sides. Identify any separately pinned copy.
-4. Run the resulting caller. For lookup, keep the independent
-   [4,206-span comparison](../workloads/booter/README.md#rebuild-with-the-same-line-table-edit)
-   through EOF. A wrong byte-column computation could pass a wiring check.
-   Exercise refusal, cleanup and failed publication too. Only the completed
-   [two commands](Building.md#one-compiler-two-entries) can establish
-   application delivery.
+1. Build the pinned Lean 4.37.1 seed from clean inputs. Stage only the
+   construction source, reusable Core and emitter, their minimal libraries
+   and native interfaces. Remove the production reader and pcl entirely,
+   including copies, old revisions and indirect imports through syntax,
+   diagnostics, spelling, drivers and fixtures. Audit files and trace
+   actual opens. Check the [isolated control](../workloads/booter/README.md#isolate-the-construction-inputs)
+   separately from the full construction build.
+2. Run the host on demand. Emit LLVM IR directly from G₀, verify and link
+   it. Require a fresh B₀. On any failure discard partial output and never
+   run a stale executable. Record exactly which files each tool opens.
+3. Give B₀ the production sources and libraries for the first time.
+   Trace its own opens through building G₁ and emitting the compiler.
+   No pre-parsed tree, external selector, seed-built reader service or
+   residual Lean translation of those inputs is admissible. Check damage,
+   repair, refusal, I/O failures, cleanup and publication separately.
+4. Repeat from scratch on the [mixed pcl edit](#why-does-the-reader-need-this-call)
+   that stops the direct build at 37:72. Hold Lean fixed. Derive and count
+   any G₀ changes needed to follow the production operations. The edited
+   call must work in B₀'s own reader and in the compiler it builds.
+   Inspect the damaged-input diagnostic and compare [4,206 spans](../workloads/booter/README.md#rebuild-with-the-same-line-table-edit)
+   through EOF against the independent scan. A same-type edge change can
+   pass LLVM verification and still return the wrong column.
 
 Reassess [all 19 released specification areas](BooterAssessment.md#start-from-the-released-language)
 for the finished compiler and its dependencies. The lower bound includes
