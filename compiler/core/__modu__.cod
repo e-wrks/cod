@@ -1,0 +1,6 @@
+"""Operations for emitting the prepared graph."""
+default {}
+
+using "./Values.cod" { ValueNumber, ValueNumbers }
+export ValueNumber
+export ValueNumbers

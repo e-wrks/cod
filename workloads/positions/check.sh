@@ -181,6 +181,8 @@ for build in first second; do
     run_file_case projects "$work"
     printf '%s\n' 6 0 > "$work/expected"
     run_file_case launch "$work" __main__.cod "" 账单 账单 "$work/$build-launch"
+    printf '0\n0\n2\n1\n' > "$work/expected"
+    run_case "$build-numbering" workloads/booter/core/__main__.cod
     workloads/booter/check.sh "$seed" "$work/$build-booter.c"
     python3 workloads/booter/lookup/check.py "$seed" --unit "$work/$build-lookup.c"
     python3 workloads/delivery/check.py "$seed" "$work/$build-delivery.c"
@@ -189,7 +191,7 @@ for build in first second; do
     expect_status 0 "$work/$build-operand" ""
 done
 cmp "$work/first.c" "$work/second.c"
-for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch booter lookup delivery operand; do
+for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch numbering booter lookup delivery operand; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 

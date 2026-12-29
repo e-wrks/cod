@@ -126,12 +126,12 @@ the graph owner alive through the last operation and its cleanup. Drop
 the graph after use. No DBMR is saved or reopened. There is no graph
 transfer to a separate emitter process.
 
-For instance, an operation assigning numbers during lowering can keep
-its counter on its receiver. Two emission sessions need independent
-counts even on the same graph. Run one session twice through the same
-receiver and interleave another session. The first should see 1 then 2,
-the other 1. This state belongs to emission. It cannot assign the edges
-of the authored program.
+The [value numbering workload](../workloads/booter/core/__main__.cod)
+uses two [callable counters](LeanSeed.md#number-values-during-one-emission).
+Both start at 0. The first returns 0, then 1, which the caller discards.
+The second returns 0. Calling each again gives 2 and 1 respectively.
+These are positions in one emission. Neither counter wires graph edges.
+The workload exercises the counters independently of graph construction.
 
 This choice puts construction and invocation together. Separately,
 trace what the resulting native code can do. If the graph emits just
