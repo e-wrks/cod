@@ -8,7 +8,8 @@ that **changed compiler**, including the library code it calls, from source
 without changing Lean? How often would a CoD booter itself need a new
 operation in Lean?
 
-**In progress.** The [CoD IR Core pilot](CorePilot.md) derives the
+**Deferred while the [production parser](Parsing.md#complete-the-production-parser) takes priority.**
+The [CoD IR Core pilot](CorePilot.md) derives the
 [prepared graph G₀](CorePilot.md#what-should-the-authored-graph-look-like)
 from production sources by hand. Its construction host must build
 without the production reader or pcl sources. The [existing entries](CorePilot.md#what-the-two-entries-still-share)

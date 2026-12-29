@@ -8,16 +8,10 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **Delivered** `core-pilot` — [Payload retention](workloads/booter/payload/README.md) checks the destination before the source and preserves earlier bytes through backing movement. The linked probe assumes distinct owners.
-- **Delivered** `core-pilot` — The [expected visitor](workloads/booter/header/README.md#which-lf-ends-the-expected-list) finishes both LF paths. Refusing `⊕` preserves 59 bytes. The finding and revision are supplied.
-- **Delivered** `core-pilot` — The [custom visitor](workloads/booter/header/README.md#which-custom-message-comes-next) prints distinct messages in byte order. Refusing the embedded escape or final LF leaves 268 or 273 bytes.
-- **Delivered** `core-pilot` — The [linked excerpt](workloads/booter/header/README.md#which-bytes-are-tried) renders [2,21) through LF. Malformed UTF-8 escapes one byte at a time. A refused rocket write leaves 17 bytes and stops.
-- **Delivered** `core-pilot` — The [linked renderer](workloads/booter/decimal/README.md) prints both fields across four backing moves. With room for nine more bytes, refusal of digit 7 preserves `file.cod:184467440`.
-- **Delivered** `core-pilot` — The [isolated G₀ component](workloads/booter/line/README.md) emits five production line lookup methods. The linked probe distinguishes early false, a miss after writing 2:3 and a failed index.
-- **Delivered** `core-pilot` — The [LLVM target](workloads/booter/jit/README.md#follow-the-provider) follows the provider's revision through either overload order. Two equal-size files give different coordinates at the same offsets.
-- **Delivered** `core-pilot` — [LLVM span lookup](workloads/booter/jit/README.md#write-both-ends-of-a-span) computes both predecessors. Failure in the second call leaves the first point written. Passing one point twice lets the later call overwrite it.
-- **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
-- **Delivered** `core-pilot` — The [interpreter](workloads/booter/labels/README.md#run-the-prepared-call) and [MCJIT](workloads/booter/jit/README.md) both drive the existing C comparison. At byte 9 they prepare 7, 9, 1 in the three-cycle. Passing saved positions 2/0/1 gives the callee 1, 7, 9.
+- **First priority** `prod-compiler` — [Complete the production CoD lexer and parser](design/Parsing.md#complete-the-production-parser) using [bundled pcl](bundled/pcl/Inventory.md). Cover the released language and library forms, recover through the whole input and retain located syntax across project reads.
+- **In progress** `prod-compiler` — Keep the [checked callback](compiler/Inventory.md#what-still-fails-on-that-reader) and enclosing routine's `throws` clauses separate. A missing callback type must leave the outer clause and later errors visible.
+- **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader). A labelled call can read cleanly and still block a rebuild when used inside pcl.
+- **Deferred** `core-pilot` — Preserve the [completed comparisons](#cod-ir-core-pilot). Further booter work follows the parser. Direct bootstrap stays in place.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before another binding or a return.
 - **Delivered** `lean-seed` — Two [emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
 
@@ -43,7 +37,29 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ## Milestones
 
+### Production compiler
+
+| Stage | Demonstrated | Still to show |
+| --- | --- | --- |
+| [Shared frontend](compiler/Inventory.md#baseline-before-the-checked-callback) | At `c0251270` all 286 outlines were clean. All 286 project reads reached EOF and 282 were clean, including all 62 compiler inputs. The four failures were bundled modules in the project role. The [project reader](design/CompilerState.md#keep-full-syntax-for-each-project-read) keeps each reached revision’s grouped syntax and [selected findings](compiler/Inventory.md#keeping-the-selected-issues-after-parsing) after return. | Retain slice bounds and steps. Recover a missing parameter close and report the next independent error. The [stable schema and local experiment](design/Packages.md#select-the-production-schema-beside-an-experiment) remain a design case for package selection. |
+| [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
+| [Two commands](design/Building.md#one-compiler-two-entries) | The [launch workload](workloads/launch/Read.cod) reads two billing projects using a host argument and returns a status through cleanup. The [diagnostic workload](workloads/delivery/README.md) delivers live or retained findings and returns 74 through cleanup on a failed write or final flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
+| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
+
 ### CoD IR Core pilot
+
+Further work is deferred. The following results remain available for comparison.
+
+- **Delivered** `core-pilot` — [Payload retention](workloads/booter/payload/README.md) checks the destination before the source and preserves earlier bytes through backing movement. The linked probe assumes distinct owners.
+- **Delivered** `core-pilot` — The [expected visitor](workloads/booter/header/README.md#which-lf-ends-the-expected-list) finishes both LF paths. Refusing `⊕` preserves 59 bytes. The finding and revision are supplied.
+- **Delivered** `core-pilot` — The [custom visitor](workloads/booter/header/README.md#which-custom-message-comes-next) prints distinct messages in byte order. Refusing the embedded escape or final LF leaves 268 or 273 bytes.
+- **Delivered** `core-pilot` — The [linked excerpt](workloads/booter/header/README.md#which-bytes-are-tried) renders [2,21) through LF. Malformed UTF-8 escapes one byte at a time. A refused rocket write leaves 17 bytes and stops.
+- **Delivered** `core-pilot` — The [linked renderer](workloads/booter/decimal/README.md) prints both fields across four backing moves. With room for nine more bytes, refusal of digit 7 preserves `file.cod:184467440`.
+- **Delivered** `core-pilot` — The [isolated G₀ component](workloads/booter/line/README.md) emits five production line lookup methods. The linked probe distinguishes early false, a miss after writing 2:3 and a failed index.
+- **Delivered** `core-pilot` — The [LLVM target](workloads/booter/jit/README.md#follow-the-provider) follows the provider's revision through either overload order. Two equal-size files give different coordinates at the same offsets.
+- **Delivered** `core-pilot` — [LLVM span lookup](workloads/booter/jit/README.md#write-both-ends-of-a-span) computes both predecessors. Failure in the second call leaves the first point written. Passing one point twice lets the later call overwrite it.
+- **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
+- **Delivered** `core-pilot` — The [interpreter](workloads/booter/labels/README.md#run-the-prepared-call) and [MCJIT](workloads/booter/jit/README.md) both drive the existing C comparison. At byte 9 they prepare 7, 9, 1 in the three-cycle. Passing saved positions 2/0/1 gives the callee 1, 7, 9.
 
 | Evidence | Result |
 | --- | --- |
@@ -68,12 +84,3 @@ remain open.
 | [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **7/7** groups passed, including **218/218** direct project reads. |
 | [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
-
-### Production compiler
-
-| Stage | Demonstrated | Still to show |
-| --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#reader-survey-for-cod-v0110) | In the CoD v0.11.0 survey all 225 project reads reached the end and 221 were clean, including all 54 compiler inputs. The [project reader](design/CompilerState.md#keep-full-syntax-for-each-project-read) keeps each reached revision’s grouped syntax and [selected findings](compiler/Inventory.md#keeping-the-selected-issues-after-parsing) after return. | Keep reporting later errors when syntax is incomplete. The [stable schema and local experiment](design/Packages.md#select-the-production-schema-beside-an-experiment) remain a design case for package selection. |
-| [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
-| [Two commands](design/Building.md#one-compiler-two-entries) | The [launch workload](workloads/launch/Read.cod) reads two billing projects using a host argument and returns a status through cleanup. The [diagnostic workload](workloads/delivery/README.md) delivers live or retained findings and returns 74 through cleanup on a failed write or final flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
-| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
