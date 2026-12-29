@@ -9,9 +9,9 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 ### Dev
 
 - **First priority** `prod-compiler` — [Complete the lexer and parser](design/Parsing.md#complete-the-production-parser) with [bundled pcl](bundled/pcl/Inventory.md). Preserve located syntax and [recover through the whole input](design/Parsing.md#recovery-before-self-hosting).
-- **In progress** `prod-compiler` — Read [quantity elements and synonyms](compiler/Inventory.md#quantity-type-sites) and distinguish [nested groups and invocations](compiler/Inventory.md#a-group-starting-with-a-full-scope).
+- **In progress** `prod-compiler` — Read [unit declarations and selections](compiler/Inventory.md#quantity-type-sites) and distinguish [nested groups and invocations](compiler/Inventory.md#a-group-starting-with-a-full-scope).
 - **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader).
-- **Delivered** `prod-compiler` — [Retired numeral suffixes](workloads/projects/README.md#which-block-owns-the-next-word) on explicit returns get a finding while single-return guards keep the enclosing tail.
+- **Delivered** `prod-compiler` — [Quantity declarations](workloads/projects/README.md#where-does-the-element-type-end) retain the unit and distinguish a following call. Synonym resolution reports its current limit.
 
 ### Proof
 
@@ -23,7 +23,7 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#read-a-dot-or-a-numeral) | At `835d17a8` all 286 outlines were clean. All 286 project reads reached EOF. 282 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
+| [Shared frontend](compiler/Inventory.md#quantity-type-sites) | At `e19a3ab9` all 286 outlines were clean. All 286 project reads reached EOF. 282 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Launch](workloads/launch/Read.cod) reads two billing projects. [Diagnostic delivery](workloads/delivery/README.md) returns 74 after cleanup on a failed write or flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |

@@ -5816,11 +5816,12 @@ The visitor also sees the later loop over `1 ..= 5 by 2` and its body.
 
 ## Keep the representation and unit together
 
-[Quantities.cod](prepare.sh) puts a unit on both the index of
-`array Rates[UInt32(Neuron)]:Float32` and the fields of a separate
-record. The [declaration observer](../declarations/Check.cod) reads
-the index head, the unit between its parentheses and the end of the
-axis. The element is still the separate name `Float32`.
+[Quantities.cod](prepare.sh) declares
+`array Rates[UInt32(Neuron)]:Float32(Value)`. The
+[declaration observer](../declarations/Check.cod) reads the two
+representation names and each unit between its own parentheses.
+The axis ends after `(Neuron)`. The element ends after `(Value)`.
+The same observer visits a brand backing and two record fields.
 
 [Read.quantities](Read.cod) then reads three formals from the same
 revision. Under CoD v0.11.0 [Units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#units-and-nominal-scalar-domains),
@@ -5840,6 +5841,51 @@ the unit in the result, the typed local and the ordinary and
 in a parameter still has a type argument. The fixture supplies
 names for reading. Resolving a unit and checking any conversions
 remain separate work.
+
+## Where does the element type end?
+
+[QuantityBases.cod](prepare.sh) puts a possible statement
+right after an array element type.
+
+```cod
+array A[UInt32]:Float32; (Value)(read)()
+array B[UInt32]:Float32(Value); (read)()
+array C[UInt32]:Float32(Value)(read)()
+array D[UInt32]:Float32(Value)[1].next()
+```
+
+The first call starts at `(Value)`. The second starts at `(read)`.
+In the third line both readings fit. CoD v0.11.0
+[Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+discusses a single grouping in an executable block. For this module
+boundary the [reader](../../compiler/Parser.cod) reports its own
+limit at `(Value)` and asks for a separator on either side. It
+keeps the bare element for recovery and reaches the later missing
+initializer. This does not establish a general separator requirement.
+
+The fourth line also admits two readings. With a semicolon before
+`(Value)`, the receiver indexes `(Value)` at 1. With a semicolon
+after it, the receiver is the array literal `[1]`. Both use
+the same bracket list. The local limitation applies to this pair
+too, even with a transfer such as `[1] <- x` in place of the method
+call. Whether the destination can be written is a later question.
+
+In `Float32(Value)(read,)()` the comma prevents grouping `read`.
+The first statement therefore starts at `(Value)`. In
+`Float32(Value)(read)` there would be no call or transfer after
+a grouped `read`. The same statement start wins. The reader checks
+the [actual input list](../../compiler/Grouping.cod) and the next
+operation without looking up either name.
+
+[UnitAlias.cod](prepare.sh) chooses a known representation, so a
+lost unit could make a subsequent synonym resolve successfully.
+Under [Nominal and opaque brands](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-and-opaque-brands),
+`type Length = Rep(m)` must denote the whole right-hand type.
+[Formation](../../compiler/Formation.cod) copies the unit sites into
+the receiving world. Until it can resolve that identity, it reports
+a limitation on `Rep(m)` before binding the alias. `Next = Length`
+cannot acquire `Rep` through it. The [caller](Read.cod) replays
+both findings and reads the retained declarations.
 
 ## Keep the guard after a slice pattern
 
