@@ -157,8 +157,10 @@ sources directly with Lean building a CoD booter that translates them.
 The [direct build](#what-each-build-establishes) remains in effect.
 
 The [workloads](../workloads/booter/README.md) separate compiler edits
-from application edits. Billing below is a smoke test. Its translator
-builds neither production command and establishes no upper bound.
+from application edits. [Source lookup](BooterAssessment.md#a-saved-translator-and-a-clean-rebuild)
+ran through a fixed CoD translator. A shared library edit then broke
+the translator’s clean rebuild. See the [recommendation and alternatives](BooterAssessment.md#should-we-add-a-cod-booter).
+Billing below remains a smoke test.
 
 ### Separate the customer's edit from the compiler edit
 
@@ -302,6 +304,18 @@ translations. All 44 checked-in entries ran, including the reader with
 the loop-local binding. The seven frontend groups passed with 170 direct
 reads. Tracing each entry again reached all 54 compiler files and 38 of
 68 bundled files, including all 25 pcl files.
+
+At [736c4fa4](https://github.com/e-wrks/cod/tree/736c4fa41def296cd71fb3847b49fdf7b054de59)
+the [standalone lookup](../workloads/booter/README.md) ran alongside
+the billing smoke test. Both clean seed builds agreed. [All 45 C comparisons](https://github.com/e-wrks/cod/pull/851#issuecomment-8183324064)
+matched, covering 44 checked-in entries and the assembled dependency
+client. The separate argument-order check brought the number of
+checked-in entries run to 45.
+All seven frontend groups passed with 179 direct reads. Tracing all
+45 entries reached all 54 compiler files and 38 of 68 bundled files,
+including all 25 pcl files. The [direct controls](BooterAssessment.md#a-saved-translator-and-a-clean-rebuild)
+still stopped at the overload and selected field. The seven checks
+below remain open.
 
 ## Open caller checks
 
