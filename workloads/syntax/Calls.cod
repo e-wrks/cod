@@ -124,7 +124,7 @@ func observe(doc:const Document in N) -> ByteOffset ∀[const owner N] {
 }
 
 export proc score_call(input:const array[UInt8, UInt64] in B) -> ByteOffset ∀[const owner B] {
-    const ref dest = make Document { revision = null; texts = null; conflicts = null }
+    const ref dest = make Document { revision = null; texts = null; findings = null; conflicts = null }
     own region run:ParseRun <- fresh_run(32)
     const ref findings = read_revision(input, dest, run.session, run.issue)
     assert findings.size == 0

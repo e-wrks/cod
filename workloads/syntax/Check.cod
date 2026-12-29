@@ -126,7 +126,7 @@ func partial(unit:const Unit in N, closed:bool) -> void ∀[const owner N] {
 }
 
 export proc suffix(input:const array[UInt8, UInt64] in B, at:ByteOffset, closed:bool) -> void ∀[const owner B] {
-    const ref root = make Document { revision = null; texts = null; conflicts = null }
+    const ref root = make Document { revision = null; texts = null; findings = null; conflicts = null }
     read(input, root, 32, 1, at, at)
     check_partial(root, closed, at)
 }
@@ -150,7 +150,7 @@ func check_call(routine:const Routine in N, stop:ByteOffset) -> void ∀[const o
 
 export proc unclosed_call(input:const array[UInt8, UInt64] in B, gap:ByteOffset, stop:ByteOffset)
     -> void ∀[const owner B] {
-    const ref root = make Document { revision = null; texts = null; conflicts = null }
+    const ref root = make Document { revision = null; texts = null; findings = null; conflicts = null }
     read(input, root, 32, 2, gap, stop)
     if (input.size == stop:UInt64) {
         check_partial(root, false, stop)
@@ -264,7 +264,7 @@ func real_only(root:const Document in N, at:ByteOffset) -> void ∀[const owner 
 
 export proc damaged_quote(input:const array[UInt8, UInt64] in B, first:ByteOffset, bad:ByteOffset, at:ByteOffset)
     -> void ∀[const owner B] {
-    const ref root = make Document { revision = null; texts = null; conflicts = null }
+    const ref root = make Document { revision = null; texts = null; findings = null; conflicts = null }
     read(input, root, 32, if (first == bad) { 1:UInt64 } else { 2:UInt64 }, first, bad)
     real_only(root, at)
 }

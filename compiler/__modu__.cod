@@ -7,15 +7,18 @@ reached in this read. Its ReachedText.revision keeps the bytes, lines,
 grouped syntax and any denials, including on a failed provider.
 Follow a denied cap access with declared_in on that document’s texts.
 Follow document conflicts back to all requesting sites.
-Check the read result for the whole project, including dependencies.
+Document.findings keeps the selected issues with their source revisions.
+After a completed read with an entry, use render_findings to append
+the same reports again, including declaration conflicts. A missing entry
+has only the original path message. Check the whole project's read result.
 """
 default {}
 
-using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, parsed_cleanly }
+using "./Revision.cod" { SyntaxTree, new_tree, Document, Revision, ReachedText, FileUse, AccessRequest, DeclarationConflict, DeclarationNote, ProjectFinding, parsed_cleanly }
 using "./Discovery.cod" RequestOutcome
 using "./Syntax.cod" Unit
 using "./Formation.cod" DeniedAccess
-using "./Project.cod" { read_project, declared_in }
+using "./Project.cod" { read_project, declared_in, render_findings }
 
 export SyntaxTree
 export new_tree
@@ -27,6 +30,9 @@ export RequestOutcome
 export DeniedAccess
 export AccessRequest
 export DeclarationConflict
+export DeclarationNote
+export ProjectFinding
+export render_findings
 export declared_in
 export parsed_cleanly
 export Unit

@@ -846,6 +846,9 @@ sed '/^    view a:A/c\
     view a: := x()\
     view b: := ;\
     view c := x()' workloads/projects/types/Apply.cod > "$work/types/DamagedApply.cod"
+# At top level the brace cannot close a block. It stops collection at
+# the same byte as the two locally recovered delimiter omissions.
+printf 'g([x,}\n' > "$work/types/Tied.cod"
 cat > "$work/types/Brackets.cod" <<'END'
 using "cod/operators" (+)
 proc first() -> T { return source[at + ,g(i),token.first + ] }

@@ -3301,7 +3301,11 @@ Private adds none. Both clients keep the selection before the qualified
 use. For each site the visitor checks that the denial belongs to the
 requesting text and follows both requests through `Grammar.cod` to
 the same provider. This works after the separate formation regions
-have retired. The repaired document has no such errors.
+have retired. The [replay](#replay-a-completed-read) checks the same
+client, denial and provider by identity from each finding. Two renders
+of the combined document leave four requests on the single declaration.
+After the newer documents retire, the first still locates the declaration
+at 33:10. The repaired document has no such errors.
 See CoD v0.11.0 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-cap-members)
 and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#bottom-returning-here-symbols).
 
@@ -7101,6 +7105,32 @@ The compiler process receives its own host arguments. With an explicit
 source selector, the launched program sees that written spelling at
 index zero when present. A deployed program receives its own host vector.
 
+## Replay a completed read
+
+After `read_project` returns with an entry revision, visit
+`Document.findings` through the [compiler namespace](../../compiler/__modu__.cod).
+Each `ProjectFinding` keeps one selected pcl diagnostic and the reached
+text for its byte offsets. Follow `next` for dependency completion order
+and the bundle order within each file. Follow `note`, when present, to
+the private declaration and the corresponding denial in the client.
+The [conflict list](#keep-the-current-parse-session-private) gives the
+declaration-side reports after the file findings.
+
+To append the entire report again use `render_findings(messages, doc)`.
+This needs neither the original builder nor any open file. The
+[observer](Read.cod) compares the two renderings with the expected
+bytes, including the installed path prefix. The project still fails
+on any error. The links grant no access to a rejected declaration.
+
+In the [Tied.cod edit](prepare.sh), `g([x,}` stands alone at module
+level. The brace belongs to no enclosing block. At 1:6 the terminal
+declaration error comes first, then the missing `)`, then the missing
+`]`. The [bundle](../../bundled/pcl/DiagnosticBundles.cod) orders
+terminal failure ahead of registrations and equal registrations newest
+first. Copying in reverse order or sorting again by byte could change
+that result. Compare the [same expression inside a block](#keep-the-missing-argument-in-its-slot)
+where the block consumes the brace.
+
 ## Distinguish read failures
 
 The [project reader](../../compiler/Project.cod) has three outcomes for
@@ -7124,7 +7154,8 @@ The same entry under `unreadable` encounters a directory in the project
 slot for the catalog. At this revision the provider's message has
 already been rendered. Both entry findings are still pending and the
 entry has no retained revision. The observer checks the exception,
-absent revision and earlier message prefix. It leaves open how a
+absent revision and exact earlier message, with no published finding
+or conflict list. It leaves open how a
 future reader should deliver pending findings on interruption.
 
 The planned `cod` and `cfe` commands share this need. The current
@@ -7258,7 +7289,7 @@ ending in a local or explicitly selected nominal head. Alias cycles and
 other bases, including unresolved builtin names, lack a supported target.
 Array axes and elements use simple names. This client preserves those
 spans without checking the types. General packages, module cycles,
-member lookup on receivers, general family extensions, overload resolution, structured reporting for tools and delivery through
+member lookup on receivers, general family extensions, overload resolution, tool presentation and delivery through
 the commands remain open. Only the then arm of an ordinary `if`
 admits a [single-return guard](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/SymbolicDynamicScope.md#single-return-guards).
 One semicolon can end that return before an `else`. The alternative and

@@ -6,7 +6,7 @@ using "cod/operators" { (==), (+), (-), (<=) }
 using "std:text-storage" { utf8_size, utf8_byte, try_append_utf8_span }
 using "std:exceptions" IOException
 using "string/Builder.cod" StringBuilder
-using "compiler" { parsed_cleanly, SyntaxTree, new_tree, Document, Revision, Unit, read_project, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
+using "compiler" { parsed_cleanly, SyntaxTree, new_tree, Document, Revision, Unit, read_project, render_findings, ProjectFinding, DeclarationNote, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
 
 # The file and syntax observers below also inspect individual compiler stages.
 using "compiler/Formation.cod" Package
@@ -169,6 +169,7 @@ proc changed(expected:const String in E) -> UInt64 throws IOException ∀[const 
     read("workloads/projects/graph", "Main.cod", repaired.root)
     assert result(repaired.root) == 14
     math_routes(repaired.root, "1450", Available:RequestOutcome)
+    check_replay(broken.root, expected)
     math_routes(broken.root, "1450", FailedProvider:RequestOutcome)
     math_routes(current.root, "1550", Available:RequestOutcome)
     math_routes(old.root, "1450", Available:RequestOutcome)
@@ -187,6 +188,17 @@ proc observe(root:const String in R, entry:const String in T, libraries:const St
     const ref messages = make StringBuilder()
     val clean <- read_project(root, entry, libraries, doc, messages)
     assert clean == ok
+    const ref actual = make String(messages)
+    check_text(actual, expected)
+    case doc.revision of {
+        null -> {};
+        _ -> { check_replay(doc, expected) }
+    }
+}
+
+func check_replay(doc:const Document in N, expected:const String in E) -> void ∀[const owner N, const owner E] {
+    const ref messages = make StringBuilder()
+    render_findings(messages, doc)
     const ref actual = make String(messages)
     check_text(actual, expected)
 }
@@ -295,6 +307,32 @@ func check_denial(request:const AccessRequest in N, provider:const ReachedText i
     }
 }
 
+# The saved issue must refer to the same access through both paths, even
+# when two different callers use identical spelling at the same offset.
+func check_note(doc:const Document in N, request:const AccessRequest in N,
+    provider:const ReachedText in N) -> void ∀[const owner N] {
+    ptr cursor:const ProjectFinding in N = doc.findings
+    val seen <- false
+    while (true) {
+        case cursor of {
+            null -> { assert seen; return };
+            ref item:const ProjectFinding in N -> {
+                case item.note of {
+                    null -> {};
+                    ref note:const DeclarationNote in N -> {
+                        if (note.access is request.access) {
+                            assert !seen && item.client is request.client && note.provider is provider
+                            assert item.issue.offset == note.access.site.first
+                            seen <- true
+                        }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
 # Walk from the one declaration back to the two sites in each client.
 func check_conflict(doc:const Document in N, line:UInt64, count:UInt64) -> void ∀[const owner N] {
     ptr cursor:const AccessRequest in N = null
@@ -320,6 +358,7 @@ func check_conflict(doc:const Document in N, line:UInt64, count:UInt64) -> void 
                             null -> { assert false };
                             ref provider:const ReachedText in N -> { assert provider is row.provider }
                         }
+                        check_note(doc, request, row.provider)
                         check_denial(request, row.provider)
                         check_origin(doc, request.access, line)
                         cursor = request.next
@@ -350,31 +389,43 @@ func private_messages(out:StringBuilder in M, at:const String in L) -> void ∀[
     out.append("  Also requested from Private.cod:3:43.\n")
 }
 
-export proc private_sites() -> void {
-    const ref original = make StringBuilder()
-    private_messages(original, "33:10")
-    const ref expected = make String(original)
+proc newer_sites() -> void {
     const ref moved = make StringBuilder()
     private_messages(moved, "34:10")
     const ref updated = make String(moved)
     const ref messages = make StringBuilder()
     own region clients:SyntaxTree <- new_tree(64)
-    own region tree:SyntaxTree <- new_tree(32)
     own region shifted:SyntaxTree <- new_tree(64)
     own region repaired:SyntaxTree <- new_tree(32)
     try {
-        observe("writers", "Private.cod", "bundled", false, expected, tree.root)
         observe("writers", "Private.cod", "shifted", false, updated, shifted.root)
         val accepted <- read_project("writers", "Clients.cod", "bundled", clients.root, messages)
         assert !accepted
         observe("writers", "Allowed.cod", "shifted", true, "", repaired.root)
     } catch (failure:const IOException) { assert false }
+    check_replay(shifted.root, updated)
     check_private(shifted.root, 34)
-    check_private(tree.root, 33)
-    check_conflict(tree.root, 33, 2)
     check_conflict(shifted.root, 34, 2)
+    const ref combined = make String(messages)
+    check_conflict(clients.root, 33, 4)
+    check_replay(clients.root, combined)
+    check_replay(clients.root, combined)
     check_conflict(clients.root, 33, 4)
     case repaired.root.conflicts of { null -> {}; _ -> { assert false } }
+    case repaired.root.findings of { null -> {}; _ -> { assert false } }
+}
+
+export proc private_sites() -> void {
+    const ref original = make StringBuilder()
+    private_messages(original, "33:10")
+    const ref expected = make String(original)
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "Private.cod", "bundled", false, expected, tree.root) }
+    catch (failure:const IOException) { assert false }
+    newer_sites()
+    check_replay(tree.root, expected)
+    check_private(tree.root, 33)
+    check_conflict(tree.root, 33, 2)
 }
 
 proc unavailable() -> void throws IOException {
@@ -407,6 +458,8 @@ proc stop_early(trace:StringBuilder in M) -> void ∀[owner M] {
 }
 
 func no_entry(doc:const Document in N) -> void ∀[const owner N] {
+    case doc.findings of { null -> {}; _ -> { assert false } }
+    case doc.conflicts of { null -> {}; _ -> { assert false } }
     case doc.revision of { null -> {}; _ -> { assert false } }
 }
 
@@ -429,10 +482,7 @@ proc pending_entry(provider:const String in S) -> void ∀[const owner S] {
     } catch (failure:const IOException) {
         no_entry(tree.root)
         const ref actual = make String(messages)
-        assert utf8_size(provider) <= utf8_size(actual)
-        for (i in 0:UInt64 .. utf8_size(provider)) {
-            assert utf8_byte(actual, i) == utf8_byte(provider, i)
-        }
+        check_text(actual, provider)
     }
     executable_prefix(finished.root, "val pending ?\n", 2, true)
 }
@@ -1468,9 +1518,9 @@ export proc regional_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
-        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref revision:const Revision ptr requests:const FileUse ptr next:ReachedText\ndata FileUse site:ByteSpan outcome:RequestOutcome ptr provider:const ReachedText ptr next:FileUse\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref revision:const Revision ptr requests:const FileUse ptr next:ReachedText\ndata FileUse site:ByteSpan outcome:RequestOutcome ptr provider:const ReachedText ptr next:FileUse\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata DeclarationNote const ref provider:const ReachedText const ref access:const DeniedAccess\ndata ProjectFinding const ref client:const ReachedText const ref issue:const Diagnostic ptr note:const DeclarationNote ptr next:const ProjectFinding\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr findings:const ProjectFinding ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
     compiler_routines(retained.root, 10, 0, 1,
-        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null;conflicts=null}}\n}\nparsed_cleanly\ncomplete\ncopy_bytes\ncopy_sites\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole rows:Operators in W -> ref const Bindings in W owner W owner N const owner I owner P owner D const owner T\nparse_unit\n")
+        "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null;findings=null;conflicts=null}}\n}\nparsed_cleanly\ncomplete\ncopy_bytes\ncopy_sites\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole rows:Operators in W -> ref const Bindings in W owner W owner N const owner I owner P owner D const owner T\nparse_unit\n")
 
     check_declarations(session.root, "private region ParseRun ref session:ParseSession ref issue:Diagnostic\n")
     const ref run = make StringBuilder()
@@ -1600,16 +1650,16 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     driver.append("val rendered ")
     if (damaged) { driver.append("?") }
     else { driver.append("false") }
-    driver.append("\nval installed (role!=[ProjectFile:SourceRole])\ncase dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\n")
-    driver.append("call keep_text(reached,path,role,revision)\ncall reports.visit() (error)=> group {\n")
-    driver.append("                report_path(messages, path, installed)\n                messages.append(\":\")\n                rendered <- render_diagnostic(messages, error, source, lines)\n                assert rendered\n")
-    driver.append("                link_declaration(reached, run.session, error, messages)\n            }\n")
+    driver.append("\ncase dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\n")
+    driver.append("const ref client keep_text(reached,path,role,revision)\ncall reports.visit() (error)=> group {\n")
+    driver.append("                const ref finding = keep_finding(reached, client, run.session, error)\n")
+    driver.append("                rendered <- write_finding(messages, finding)\n                assert rendered\n            }\n")
     driver.append("return parsed_cleanly(revision)\n}\nreturn false\n}\n")
     driver.append("load root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in N messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
-    driver.append("keep_text\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nwrite_declaration\nlink_declaration\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\n")
+    driver.append("keep_text\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nlink_declaration\nkeep_finding\nwrite_declaration\nwrite_finding\nadd_request\nrecord_conflict\nreport_definition\nreport_conflicts\nrender_findings\n")
     const ref read = make String(driver)
-    compiler_routines(doc, 21, 5, 6, read)
+    compiler_routines(doc, 24, 5, 6, read)
 }
 
 export proc expression_sources() -> void {
@@ -1904,7 +1954,10 @@ export proc missing_operands() -> void {
     own region options:SyntaxTree <- new_tree(64)
     own region thrown:SyntaxTree <- new_tree(64)
     own region guarded:SyntaxTree <- new_tree(32)
+    own region tied:SyntaxTree <- new_tree(32)
     try {
+        observe("types", "Tied.cod", "installed", false,
+            "Tied.cod:1:6: error\n  g([x,}\n  unexpected \"}\"\n  expected label \"routine declaration\"\nTied.cod:1:6: error\n  g([x,}\n  unexpected \"}\"\n  expected \")\"\nTied.cod:1:6: error\n  g([x,}\n  unexpected \"}\"\n  expected \"]\"\n", tied.root)
         observe("types", "Outer.cod", "installed", false,
             "Outer.cod:1:33: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\nOuter.cod:1:41: error\n  proc test() -> T { val v <- f(a,,g(x,y),,z) return 42 }\n  unexpected \",\"\n  expected label \"expression\"\n", outer.root)
         observe("types", "Inner.cod", "installed", false,

@@ -48,15 +48,25 @@ export data DeclarationConflict {
     ptr next:DeclarationConflict,
 }
 
+# A private-name note keeps the registered site and its declaring file together.
+export data DeclarationNote {
+    const ref provider:const ReachedText, const ref access:const DeniedAccess,
+}
+
+export data ProjectFinding {
+    const ref client:const ReachedText, const ref issue:const Diagnostic,
+    ptr note:const DeclarationNote, ptr next:const ProjectFinding,
+}
+
 export data Document {
     ptr revision:const Revision, ptr texts:const ReachedText,
-    ptr conflicts:const DeclarationConflict,
+    ptr findings:const ProjectFinding, ptr conflicts:const DeclarationConflict,
 }
 export region SyntaxTree { ref root:Document }
 
 export func new_tree(width:UInt64) -> own region :SyntaxTree {
     return make region(width -> ptr_bits) {
-        root = make Document { revision = null; texts = null; conflicts = null }
+        root = make Document { revision = null; texts = null; findings = null; conflicts = null }
     }
 }
 

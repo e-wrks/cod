@@ -133,7 +133,11 @@ Each `FileUse` carries its own site and outcome. Its optional provider
 leads to the exact bytes, line starts and syntax used during that read.
 The recursive call can finish, release its world and parse run, and
 leave the grouped result available. Errors can leave a partial unit.
-The caller still owns a separate message buffer.
+The caller still owns a separate message buffer. On a completed read
+with an entry, `Document.findings` keeps the selected file diagnostics.
+Each includes its own [retained payloads](../bundled/pcl/DiagnosticStorage.cod)
+and points to the reached text for its offsets. The caller can release
+the original builder and [render again](../workloads/projects/README.md#replay-a-completed-read).
 
 [Discovery](../compiler/Discovery.cod) records a file in progress
 before reading its dependencies. A repeated request for a completed
