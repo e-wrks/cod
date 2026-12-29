@@ -452,6 +452,17 @@ func axis()->T { return case s of {
     _ -> other
 } }
 END
+cat > "$work/writers/ResultTypes.cod" <<'END'
+func position() -> { line:Rows[Cell[UInt32(Row)]], byte_column:func(m), apply:func(A)->val } ∀[view val] {
+    return { rows -> line, column -> byte_column, f -> apply }
+}
+END
+cat > "$work/writers/ResultUnitGap.cod" <<'END'
+func position() -> { line:Rows[Cell[UInt32()]], byte_column:UInt64 } {
+    return { rows -> line, column -> byte_column }
+}
+func later()->T { val bad <- ; return 1 }
+END
 cat > "$work/writers/FuncType.cod" <<'END'
 type func =: UInt32
 unit m;

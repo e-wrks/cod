@@ -42,6 +42,7 @@ export func scalar(text:const SourceBytes in N, name:ByteSpan) -> Shape ∀[cons
 
 func target(text:const SourceBytes in N, ty:const TypeUse in N) -> Shape ∀[const owner N] {
     case ty.brackets of { null -> {}; _ -> { return Unsupported:Shape } }
+    case ty.quantity of { null -> {}; _ -> { return Unsupported:Shape } }
     case ty.function of { null -> {}; _ -> { return Unsupported:Shape } }
     val readonly <- false
     case ty.readonly of { null -> {}; _ -> { readonly <- true } }
@@ -82,12 +83,12 @@ func output(text:const SourceBytes in N, routine:const Routine in N) -> Shape �
             return scalar(text, routine.result)
         };
         ref line:const ResultField in N -> {
-            if (!word(text, line.label, "line") || !word(text, line.type_name, "UInt64")) return Unsupported:Shape
+            if (!word(text, line.label, "line") || target(text, line.target) != (Word:Shape)) return Unsupported:Shape
             case line.next of {
                 null -> {};
                 ref column:const ResultField in N -> {
                     case column.next of { null -> {}; _ -> { return Unsupported:Shape } }
-                    if (word(text, column.label, "byte_column") && word(text, column.type_name, "UInt64")) return Pair:Shape
+                    if (word(text, column.label, "byte_column") && target(text, column.target) == (Word:Shape)) return Pair:Shape
                 }
             }
         }

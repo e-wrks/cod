@@ -212,6 +212,23 @@ nor retains an address across movement. The transient C pointers belong
 to this single immutable input and its stack outputs. This says nothing
 about a general managed layout or production ABI.
 
+The [result field reader](../../compiler/Inventory.md#the-type-of-each-result-field)
+now retains applications and quantities. [Methods](lookup/Methods.cod)
+requires a plain supported type at the corresponding inputs and fields.
+On `0516e34d`, changing only `past` to `ByteOffset(Row)` in
+`byte_distance` still produced the original 1,765 C bytes. The comparison
+had checked only the representation name.
+
+In a separate run on `bcf81ef2`, appending `(Row)` or `[Row]` at
+each of eight sites in turn produced no C. Gathering stopped with
+status 2 for `line_index`, both result fields, `first` and the direct
+`ByteLength` result. Header checking stopped with status 3 for
+`line_start`, `offset` and `past`. Repair restored the original bytes.
+The ordinary lookup including rebuild and direct comparison, the
+interpreted binding and the native binding checks passed their
+4,206-span comparisons. These edits test the limits of this reader
+client without expanding its translation scope.
+
 A failed read returns 1, unsupported formation 2, a refused header 3
 and a refused body 4. The driver requires empty output for tested
 refusals. A checked I/O failure returns 74 and any partial output must be
