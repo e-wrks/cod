@@ -22,7 +22,8 @@ The compiler's logging origin and the user's diagnostic span belong to different
 The [fixed source location](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#building-the-compiler-before-locations-are-available) allowance names the C++ seed and CoD booter. The [Lean seed](LeanSeed.md#preserve-real-source-locations) supplies real locations for the compiler's own logs from the first use. Even the first production compiler must emit actual [locations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#source-locations) for client programs. Two calls in different files must show their respective filenames. Check [caller-context defaults](Calls.md#when-is-a-default-evaluated) separately.
 
 In [the delivery workload](../workloads/delivery/README.md#two-owners-of-the-same-findings),
-a direct call records the site in `workloads/delivery/Answer.cod`.
+the [requested default](LeanSeed.md#supply-the-requested-logging-site)
+records the call to `send_finding` in `workloads/delivery/Answer.cod`.
 The two reports for `rates/账单.cod` keep their own path and positions.
 The observer checks the compiler origin privately. It does not add it
 to the user's diagnostic or change whether delivery is required.

@@ -371,6 +371,13 @@ including the separate argument-order check. With the verified seed
 reads. A separate trace of the 45 entries reached all 54 compiler
 sources and 38 of 68 bundled files, including all 25 pcl files.
 
+The [caller-context origin](LeanSeed.md#supply-the-requested-logging-site)
+at [3de08f26](https://github.com/e-wrks/cod/tree/3de08f269489338be8920d75cf20cf84639ce1d3)
+moved selection to the call of `send_finding`. The previous seed
+stopped at the first brace of the default at Answer.cod 114:41.
+The new seed matched the requested sites in two separate loose files
+and kept a forwarded location intact through an installed helper.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

@@ -45,15 +45,13 @@ A missing entry (observer status 2) and a checked failure reading a
 directory (3) never start this delivery. These codes distinguish the
 inputs in the workload. They set no command policy.
 
-Before the checked write of each project finding, `send_finding`
-passes the result of the renamed [location intrinsic](../../design/LeanSeed.md#preserve-real-source-locations)
-to `check_origin` through a readonly `in static` input. Its helper
-`check_filename` borrows both the filename and the expected literal
-with the same restriction. Together they check both words of the loose package marker,
-the filename `workloads/delivery/Answer.cod` and the position of the
-first byte of `origin()` at 115:18. If the call moves, check its new
-position against the written bytes. The independently expected user
-messages still start with their own paths.
+In `Answer.cod`, `send_finding(item)` requests the [logging site](../../design/LeanSeed.md#supply-the-requested-logging-site)
+through the default `{{ return origin() }}`. Before writing, the
+observer checks the loose package marker, the static filename
+`workloads/delivery/Answer.cod` and the first byte of the call at
+148:17. Changing just the call to `send_finding(item, -> site)` selects
+the same byte. If the call moves, check the new position against the
+source. The user messages retain their own filenames and positions.
 
 ## Two requesting sites and one declaration
 
