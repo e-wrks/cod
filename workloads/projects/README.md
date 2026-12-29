@@ -5814,6 +5814,22 @@ prevents grouping and `hi` already fills the stop.
 outer call. The independent initializer error remains at 4:28.
 The visitor also sees the later loop over `1 ..= 5 by 2` and its body.
 
+## Keep the guard after a slice pattern
+
+[Mirror.cod](prepare.sh) imports equality for
+`(.. by val d:Int64) | d == -1`. The [case reader](../../compiler/Parser.cod)
+keeps the annotation on the [step binding](../syntax/README.md#read-the-fields-of-a-mirrored-pattern)
+and the guard outside the pair. An initial `val lo` or `_` becomes
+the start field only when followed by a range separator inside the
+parentheses. This lets the ordinary heads keep their own bindings.
+
+[Read.mirrored_heads](Read.cod) checks all ten arms after the read
+fails. At 8:11, `(.. by)` has a written marker and an empty field
+site at the close. At 9:12 the second endpoint of `(_ ..= val hi)`
+violates the requirement that at least one bound be blank. The reader
+reports `val` and retains both fields. The final arms, the later
+initializer finding at 14:28 and its following return all survive.
+
 ## Resume an open list at the result arrow
 
 In [InputClose.cod](prepare.sh#L358-L367) the callback in
