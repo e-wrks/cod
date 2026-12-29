@@ -109,6 +109,35 @@ These are used bytes in the construction frame, excluding allocator
 overhead, LLVM and other frames. This small case gives no reason to
 persist a graph.
 
+## Run the same graph two ways
+
+On [5d9e87b7](https://github.com/e-wrks/cod/tree/5d9e87b757f95bebd9c8b37df4086cf3dbbe9abb/workloads/booter/word)
+the same hand-wired program, entry adapter and eleven calls ran through
+two native paths. Both used the verified seed `aa86d1ce` and LLVM 19.1.7
+on x86-64 Linux. Both agreed with the table above on the original and
+on the one-edge edit.
+
+| Entry | Work timed from a fresh launch | Median |
+| --- | --- | ---: |
+| Temporary link | Build the graph, emit verified bitcode, link the probe with Clang at `-O1`, run it and remove both temporary files | 104.77 ms |
+| In-process JIT | Build the graph, verify the module, compile it with LLVM MCJIT at level 1, invoke the same probe and release the engine | 17.88 ms |
+
+These are wall times for 15 launches of each original entry, alternating
+which ran first. Both host programs were already built. The linked
+case includes compiling the C caller on every run. The JIT case includes
+that caller in the host. These numbers measure the two ways of starting
+this small probe. They exclude building the host and translating a
+changed CoD library.
+
+The disposable JIT experiment replaced the bitcode write after verification.
+It released the builder, transferred the module to the engine, looked up
+`word` and called it while both the engine and the borrowed bytes were
+live. An invalid module stopped before creating the engine. A missing
+entry released the engine without invoking the probe. Both paths released
+the session. The C caller owned the test bytes. The trial leaves borrowing
+from a live compiler revision open. The [linked probe](check.py) remains
+available. The experimental adapter was removed after measurement.
+
 ## Next translation decision
 
 The seed opened nine CoD files for this entry (five in Core, two
@@ -122,12 +151,10 @@ In [SourceStorage.cod](../../../bundled/pcl/SourceStorage.cod) the
 two written byte offsets while keeping their labels must preserve which
 is the start of the line. The next experiment must account for both
 reading that changed target and rebuilding the translator's own reader.
-The choice between interpreting the prepared operations in CoD, a JIT
-and a linked native boundary is pending. The last two require an
-interface for live operands. An interpreter would add an executor to
-maintain alongside emission.
+The [on-demand comparison](../../../design/CorePilot.md#try-entries-on-demand)
+uses this call to decide which entries are useful in practice.
 
-A separate process measurement on this pin followed one launch per stage.
+A separate process measurement on the earlier 3bd7115f revision followed one launch per stage.
 On Linux, wall time from a monotonic clock and peak resident size from wait4 (including loaded
 libraries) were 17.6 ms and 21,136 KiB for word translation, 12.9 ms
 and 52,392 KiB for the CoD process emitting bitcode. The corresponding
@@ -171,5 +198,21 @@ arrow with zero C. This was 37:72 above, 37:64 with all labels in order
 or just the two offsets exchanged, and 37:67 with first and last reversed.
 The existing lookup translator built with the original pcl returned 4
 and zero C on each labelled target. It produced 1,765 C bytes for the
-original. A reader still built from the earlier supplier must be counted
-separately from any rebuild incorporating the edit.
+original.
+
+On [5d9e87b7](https://github.com/e-wrks/cod/tree/5d9e87b757f95bebd9c8b37df4086cf3dbbe9abb)
+the unedited runs shared 79 CoD files across all three operations.
+Only `trial/Location.cod` among the 80 target files was absent from
+the 94 files used to build the translator. The edit above changed
+one of those shared files.
+
+| Operation | Distinct CoD files opened before the edit | After the edit |
+| --- | ---: | ---: |
+| Seed builds the direct client | 88 | 11, stopped at 37:72 |
+| Seed builds the lookup translator | 94 | 13, stopped at 37:72 |
+| Previously built translator reads the target | 80 | 80, returned 4 |
+
+The counts come from successful `openat` calls traced with `strace -f`
+on Linux, grouped by file within each run. The two smaller counts
+reflect early failures. The last row still uses the original reader.
+Report that run separately from rebuilding the reader with the edit.

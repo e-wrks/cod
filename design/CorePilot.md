@@ -146,12 +146,41 @@ one operation. A full trial must identify which executable reads and
 translates the changed sources, where it uses the same emitter, and
 every dependency still built by Lean.
 
-Bring an alternative to human review before depending on it. For
-example, if rebuilding the graph on each run dominates the edit cycle,
-show construction time separately from translation and emission.
-Compare the saving with the cost of restoring compatible identities,
-bindings and lifetimes. A persistence or linking design would need
-its own justification.
+## Try entries on demand
+
+**Decision.** Try several ways to run the booter's prepared operations.
+Follow the [`cod` edit cycle](Building.md#one-compiler-two-entries).
+Build the requested entry when needed, run it immediately on the host
+and leave no user executable. A failed edit must never launch a previous
+result. A developer trying one entry should not have to build the others.
+
+Start with the [same change in pcl](../workloads/booter/word/README.md#distinguish-reading-the-call-from-binding-its-arguments).
+At byte 9 the program prepares the values 1, 9, 7 in written order.
+Binding by label gives the callee 1, 7, 9 and returns line 2, byte
+column 3. Binding by position would measure a distance backwards.
+Each entry must let the prepared program make that decision. A shell,
+native adapter or test fixture must not rearrange the arguments for it.
+
+The [first native comparison](../workloads/booter/word/README.md#run-the-same-graph-two-ways)
+exercises only the spelling check. For the labelled call, compare an
+in-process interpreter written in CoD with native execution through LLVM.
+Charge an interpreter to the code Lean must build and maintain. For a
+JIT or a temporary link, account for compilation and the lifetime of
+each live loan across the call. Keep target emission in the shared
+CoD emitter. An interpreted operation alone cannot demonstrate a
+bootstrapped native translator.
+
+Keep an entry while it earns its place in actual edits. Compare the
+time to a correct answer, the work to diagnose a failed edit and the
+extra code and dependencies each route needs. Remove an unhelpful
+entry, its private build steps and unused dependencies as soon as its
+consumers have moved. Keep the evidence and revision needed to explain
+the result. No permanent menu of executors is required.
+
+Bring persistence or a change to the one-process design to human review
+before depending on it. If construction starts to dominate the edit
+cycle, compare its measured cost with the work of restoring identities,
+bindings and lifetimes.
 
 ## Compare cold builds
 
