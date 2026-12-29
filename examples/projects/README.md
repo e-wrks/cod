@@ -565,7 +565,13 @@ statement `case` uses the transfer in a direct arm. In the edited
 file the reader reports missing operands at the first branch close
 (4:31), the arm separator (8:35) and the case close (8:49).
 The [visitor](Read.cod) checks all four alternatives after both reads.
-An empty statement arm still has no missing result. See
+
+The next copy of the case in `MissingChoices.cod` removes both
+transfers entirely. The arrows stay on the arms. The missing bodies
+at 9:28 and 9:35 leave the separator and closing brace in place.
+The reader reports the next missing initializer at 10:18 as well.
+Each gap has kind `MissingArmBody`. A result case would require
+a value and keep `MissingArmResult`. A written `{}` is a block. See
 [CoD v0.11.0 Source, Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
 ## Keep a transfer after a missing source

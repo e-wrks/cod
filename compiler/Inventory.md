@@ -1948,7 +1948,13 @@ statement. Interpreting a bracket head as a type or a value is separate.
 [ChoosePoint](../examples/projects/README.md#return-a-transferred-point)
 uses a transfer directly in `if` branches and direct case arms. The
 same expression positions as for positional call clauses admit it,
-including defaults, control tests and case subjects.
+including defaults, control tests and case subjects. After a written
+arm arrow, deleting the entire direct expression up to the next
+semicolon or closing brace leaves a zero-width `MissingArmBody`
+in a statement case and `MissingArmResult` in a result case.
+An empty written block still has its own braces. Deleting only the
+right operand of a transfer keeps that operation.
+
 In [a case subject](../examples/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results),
 an operator can leave its operand missing at `of {`. The two significant
 tokens belong to the enclosing case. The word `of` can itself supply the

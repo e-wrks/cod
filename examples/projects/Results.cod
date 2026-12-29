@@ -1615,7 +1615,14 @@ func arms(out:StringBuilder in D, text:const String in S, item:const Statement i
                             null -> { assert false };
                             ref value:const Expression in N -> {
                                 assert arm.arrow.past <= value.first && value.past < item.past
-                                show(out, text, value)
+                                if (value.kind == (MissingArmBody:ExpressionKind)) {
+                                    assert value.first == value.past
+                                    case arm.terminator of {
+                                        null -> { assert byte_at(text, value.first) == 125 };
+                                        ref stop:const ByteSpan in N -> { assert stop.first == value.first }
+                                    }
+                                    out.append("<arm body>")
+                                } else { show(out, text, value) }
                                 out.append("\n")
                                 past <- value.past
                             }

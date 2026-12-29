@@ -2403,8 +2403,11 @@ proc direct_arm(site:StatementSite, catch_all:bool, ptr guard:const CaseGuard in
         val word <- take(source, run, token)
         return leaf(ThrowingFallback:ExpressionKind, word.first, word.past) where [N -> N]
     }
-    if (site == (ArmTail:StatementSite) && (spells(source, token, ";") || spells(source, token, "}"))) {
-        return missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
+    if (ends_statement(site, source, token)) {
+        if (site == (ArmTail:StatementSite)) {
+            return missing_expression(MissingArmResult:ExpressionKind, "case result", source, run, issue, token) where [N -> N]
+        }
+        return missing_expression(MissingArmBody:ExpressionKind, "case arm body", source, run, issue, token) where [N -> N]
     }
     # Once an operator needs an operand, either arm can leave
     # the separator or closing brace to the surrounding case.
