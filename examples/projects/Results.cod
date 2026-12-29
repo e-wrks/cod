@@ -2089,8 +2089,9 @@ func show_installation_inputs(out:StringBuilder in D, text:const String in S, in
                             null -> { assert false };
                             ref label:const ByteSpan in N -> {
                                 assert arrow.past <= label.first && label.past <= extent.past
-                                if (label.first == label.past && arg.value.kind == (DefaultRequest:ExpressionKind)) {
-                                    assert arg.value.past == arrow.past
+                                if (arg.value.kind == (DefaultRequest:ExpressionKind)) {
+                                    if (label.first == label.past) { assert arg.value.past == arrow.past }
+                                    else { assert arg.value.past == label.past }
                                 }
                                 show_argument_name(out, text, label, extent.past)
                                 past <- label.past

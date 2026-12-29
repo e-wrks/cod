@@ -159,6 +159,25 @@ reader makes no lookup to decide. Revisit the bare comparison with
 language design before depending on that priority for recovery or
 formatting.
 
+### An owner projection or a labelled argument
+
+In [RequestedKey.cod](../examples/projects/types/RequestedKey.cod),
+`init and(-> k)` takes a list because a leading
+[default request](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L1723)
+has no grouped value. A trailing comma also requires a list in
+`init is(cb -> state,)`.
+
+Without that comma in `init is(cb -> state)`, the destination
+could be `is` with a labelled constructor input. The name `init`
+could also be the left operand of an identity comparison with
+a grouped owner projection on the right. CoD v0.11.0
+[Source](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L406)
+and the [explicit argument examples](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L1770-L1778)
+distinguish these roles once the enclosing grammar is known. Revisit
+the priority with language design before accepting either reading in
+this overlap. The absence of a matching name or a failure in checking
+cannot choose the syntax.
+
 ### Read committed inputs once
 
 For the [cap procedure and exit reader at 295014a](https://github.com/e-wrks/cod/blob/295014a4128164441c1c5cb51ab60376cef8dbab/compiler/Parser.cod#L4998-L5007),
