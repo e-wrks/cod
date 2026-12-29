@@ -173,8 +173,8 @@ exposed a shared type gap. At `5493d006`, using the wrapper above,
 `(val lo:UInt32(Row) .. by _)`, `(.. val hi:UInt32(Row))` and
 `(.. by val d:UInt32(Row))` stop at 47, 50 and 52. Plain `UInt32`
 and applied `Cell[Row]` reach the later initializer in all four slots.
-A typed local value has a separate short annotation reader that also
-stops at the bracket in `Cell[Row]`.
+At `5493d006` a typed local value also stopped at the bracket in
+`Cell[Row]`. See the [later local change](#local-applications-and-construction-heads).
 
 At `d704bf67`, substitute each of the [three parameter forms](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#units-and-nominal-scalar-domains)
 in `func length(amount:Float64(m)) -> void {}`. The reader stops at
@@ -311,7 +311,7 @@ choice of holder for a functor value.
 
 Under [Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names),
 `func` can itself name a type. The local `func(m) <- n` takes
-a quantity. Other sites remain open. A formal `a:func(m)`
+a quantity. At `2805ddf2` other sites still failed. A formal `a:func(m)`
 stops at the enclosing close and `a:func(m*)` at the star.
 The direct result stops at the body opener. In a short arm
 `val v:func(m) -> apply(v)` the reader consumes the arm arrow
@@ -325,6 +325,38 @@ The seven frontend groups passed with seed `f31393c1`.
 The [survey](#baseline-before-the-checked-callback) reached EOF
 on 286 inputs, with 286 clean outlines, 282 clean project reads
 and the same four bundled copies failing.
+
+### Which arrow belongs to the arm?
+
+[The next reader](https://github.com/e-wrks/cod/tree/0516e34db7ac8df6a5f2e42553e6c3908242d0f3)
+preserves `func` as a [type name](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names)
+before an exact unit on a formal, direct result, field or case
+binding. A formal also accepts the conversion permission and route.
+A [short arm](grammar/types/Applications.cod) can supply the first
+arrow itself. In `val v:func(m) -> apply(v)` the call is the arm
+body. In `val v:func(m)->T in O | ok(v) -> apply(v)` the guard
+follows the signature and its owner. With `val n:func(m) -> T in -> x`,
+`in` instead starts the next arm, just as it does after an explicit
+semicolon following `T`. In `(val n:func(m)->T in ) -> x` the close
+makes the missing owner observable and the next routine still reads.
+
+The [project visitor](../workloads/projects/README.md#when-can-func-name-the-representation)
+checks the saved sites. With a later broken initializer, nine
+positions each received bare `func`, `UInt32(m)`, two spellings of
+a quantity on `func` and four callable signatures. All 72 reached
+the later error alone, as did three permission and route cases.
+The previous reader failed the 18 quantities on `func` and all
+three permissions. The seven frontend groups passed on the
+[matched seed](#pass-the-selected-span-by-value). All 286 survey
+entries reached EOF with clean outlines, 282 clean project reads
+and the same four bundled copies failing.
+
+Braced result fields have a separate reader. In
+`func f()->{a:UInt32(m), b:T} {return {x -> a,y -> b}}` the
+read stops at byte 19 on `(`. With `Rows[T]` or
+`Rows[UInt32(Row)]` it stops on `[` at 17. With `func(m)` it
+stops on the comma at 20. A plain type or `func(m)->T`
+preserves the second field and reaches the next routine.
 
 ### Selecting a measurement unit
 
@@ -477,6 +509,30 @@ callback support.
 Track the [five public library checks](../design/Bootstrap.md#open-caller-checks)
 against actual uses. An unused library operation can need grammar
 coverage without occurring in the parser build.
+
+#### Local annotations and callable holders
+
+The [project input](#local-applications-and-construction-heads)
+experiment changes when Lean must translate the same source.
+At `0516e34d` build [bytes](../workloads/bytes/__main__.cod) with
+verified seed `f31393c1`. Insert each line separately before the
+loop in [byte_run_end](../bundled/pcl/ByteInput.cod), calling
+`test` instead of `following` when a test binding is present.
+
+| Inserted line | Seed stop at line 115 |
+| --- | --- |
+| `val counter:UInt64 <- 0:UInt64` | Column 16 on the colon |
+| `val test:func(UInt8)->bool <- following` | Column 13 on the colon |
+| `const val test:func(UInt8)->bool <- following` | Column 19 on the colon |
+| `val test <- following` | Column 17 expecting a scalar |
+| `func test = following` | Column 10 on the holder name |
+
+The first three reach the local annotation limit, including a
+scalar control. The last two probe use of the selected callable
+and a lexical function holder. All five stopped with zero C.
+The original and restored input produced identical 534,535-byte
+translations. These edits probe the seed. The shipped byte loop
+already invokes its parameter directly.
 
 ### Pass the selected span by value
 

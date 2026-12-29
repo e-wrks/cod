@@ -452,6 +452,20 @@ func axis()->T { return case s of {
     _ -> other
 } }
 END
+cat > "$work/writers/FuncType.cod" <<'END'
+type func =: UInt32
+unit m;
+data Pair[owner O] { amount:func(m), apply:func(A)->B in O }
+func scale(a:func(m* <- cm), b:func(m)->U in O)->func(m) { return a }
+func choose()->T { return case s of {
+    val x:func(m) -> apply(x);
+    val y:func(m)->T in O | ok(y) -> use(y);
+    (val z:func(m)) -> z;
+    (.. by val d:func # 界
+        (by)) -> d;
+    _ -> fallback
+} }
+END
 cat > "$work/writers/Applications.cod" <<'END'
 func typed()->T {
     val x:Rows[UInt32] <- rows

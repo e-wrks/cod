@@ -21,7 +21,7 @@ using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delim
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, requires_input_list }
 using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, PrefixSite, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, starts_statement, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
-using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
+using "./grammar/types" { unit_after_func, ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type, scalar_type, quantity }
 using "./grammar/signatures/actions" action_contract
 using "./grammar/signatures/names" { check_action_field, check_operation, check_routine }
@@ -2614,11 +2614,11 @@ proc direct_arm(site:StatementSite, arrow:ByteSpan, catch_all:bool, ptr guard:co
     return expression(draft, source, run, issue, token, BracedItem:Edge)
 }
 
-proc arm_annotation(view r:Reader[I,P,L]) -> ptr const TypeAnnotation in N
+proc arm_annotation(view r:Reader[I,P,L], site:TypeSite) -> ptr const TypeAnnotation in N
     ∀[owner N, const owner I, owner P, const owner L] {
     if (!r.at(":")) return null in N
     val colon <- r.take()
-    const ref named = named_type(r, ArmType:TypeSite) where [N -> N]
+    const ref named = named_type(r, site) where [N -> N]
     return make TypeAnnotation in N { colon <- colon; target = named }
 }
 
@@ -2631,7 +2631,7 @@ proc slice_field(view r:Reader[I,P,L]) -> ref const SliceField in N
     val mode <- r.expect("val")
     val local <- if (r.at(")") || r.at(":")) { r.missing("identifier") } else { r.name() }
     const ref label = make ByteSpan in N { first <- local.first; past <- local.past }
-    ptr declared:const TypeAnnotation in N = arm_annotation(r) where [N -> N]
+    ptr declared:const TypeAnnotation in N = arm_annotation(r, ArmType:TypeSite) where [N -> N]
     return make SliceField in N { head <- mode; binding = label; annotation = declared }
 }
 
@@ -2712,7 +2712,8 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
         binding = span
         if (!pointer) {
             view r := current_reader(source, run, issue, token)
-            declared = arm_annotation(r) where [N -> N]
+            val position <- if (enclosed) { ArmType:TypeSite } else { ShortArmType:TypeSite }
+            declared = arm_annotation(r, position) where [N -> N]
         }
     }
     ptr slice:const SlicePattern in N = null
@@ -3790,7 +3791,7 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
             field.past <- ty.past
             if (spells(source, token, "(")) {
                 view r := current_reader(source, run, issue, token)
-                if (fn) {
+                if (fn && !unit_after_func(r, PlainType:TypeSite)) {
                     const ref signature = function_type(r, FunctionField:ClauseSite) where [N -> N]
                     entry.function = signature
                     field_owner(entry, source, run, issue, token)

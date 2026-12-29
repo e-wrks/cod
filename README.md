@@ -9,9 +9,9 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 ### Dev
 
 - **First priority** `prod-compiler` — [Complete the lexer and parser](design/Parsing.md#complete-the-production-parser) with [bundled pcl](bundled/pcl/Inventory.md). Preserve located syntax and [recover through the whole input](design/Parsing.md#recovery-before-self-hosting).
-- **In progress** `prod-compiler` — Distinguish [`func` as a type name from callable signatures](compiler/Inventory.md#local-applications-and-construction-heads) and [nested groups from invocations](compiler/Inventory.md#a-group-starting-with-a-full-scope).
+- **In progress** `prod-compiler` — Read [braced result types](compiler/Inventory.md#which-arrow-belongs-to-the-arm) and distinguish [nested groups from invocations](compiler/Inventory.md#a-group-starting-with-a-full-scope).
 - **In progress** `lean-seed` — [Build and exercise the reader and its dependencies](compiler/Inventory.md#what-still-fails-when-building-the-reader).
-- **Delivered** `prod-compiler` — [Local types and constructions](workloads/projects/README.md#does-make-start-the-returned-value) retain applications with units.
+- **Delivered** `prod-compiler` — [Quantity and callable types](workloads/projects/README.md#when-can-func-name-the-representation) preserve the role of `func` and each arrow.
 
 ### Proof
 
@@ -23,7 +23,7 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#local-applications-and-construction-heads) | At `2805ddf2` all 286 outlines were clean. All 286 project reads reached EOF. 282 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
+| [Shared frontend](compiler/Inventory.md#which-arrow-belongs-to-the-arm) | At `0516e34d` all 286 outlines were clean. All 286 project reads reached EOF. 282 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Launch](workloads/launch/Read.cod) reads two billing projects. [Diagnostic delivery](workloads/delivery/README.md) returns 74 after cleanup on a failed write or flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
@@ -42,6 +42,6 @@ remain open.
 | Check | Verified result |
 | --- | --- |
 | [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [f4fea344](https://github.com/e-wrks/cod/tree/f4fea344791f309b0221a4a2efb8f51a77b20149) | **2/2** Lean builds. **54/54** generated C comparisons matched. **47** direct entries ran. **7** separate LLVM checks passed. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [2805ddf2](https://github.com/e-wrks/cod/tree/2805ddf28c3de1d90f1d633b11546b8eea0a2af9) | **7/7** groups passed, including **218/218** direct project reads. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [0516e34d](https://github.com/e-wrks/cod/tree/0516e34db7ac8df6a5f2e42553e6c3908242d0f3) | **7/7** groups passed, including **218/218** direct project reads. |
 | [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [f4fea344](https://github.com/e-wrks/cod/tree/f4fea344791f309b0221a4a2efb8f51a77b20149) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |

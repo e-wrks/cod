@@ -5888,6 +5888,26 @@ following arm and also reports the missing initializer at 2:30.
 The matching short receiver in Applications.cod takes the arm arrow
 under [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
+## When can func name the representation?
+
+[FuncType.cod](prepare.sh) declares a type named `func` and
+a unit `m`. Its two plain record fields put `func(m)` beside
+`func(A)->B in O`. The [declaration check](../declarations/Check.cod)
+reads the unit from the first and the function and owner from
+the second. The existing [monad caller](../../bundled/monad/__modu__.cod)
+also has two function fields, with different throwing summaries.
+
+In `scale`, the formal `func(m* <- cm)` names the permission
+and route. The result `func(m)` has only the unit. In `choose`,
+[the arm visitor](../syntax/Infix.cod) checks the inner arrow,
+output and owner before the guard and separate arm arrow.
+The adjacent single-arrow case calls `apply(x)` in the body.
+The final mirrored pattern uses the contextual name `by` as
+a unit after a comment and as the step marker before `val d`.
+See CoD v0.11.0 [Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names)
+and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+The fixture checks grammar and retained syntax only.
+
 ## Where does the element type end?
 
 [QuantityBases.cod](prepare.sh) puts a possible statement

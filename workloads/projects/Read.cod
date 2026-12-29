@@ -2965,6 +2965,15 @@ proc quantities() -> void {
         "read rows:Rows[Cell[UInt32(Row)]] -> Cell[UInt32(Col)]\n{\nreturn rows[UInt32(Row)]\n}\nmeasure a:Float64(m) b:Float64(s*) c:Float64(m*<-cm<-mm) -> UInt32(Row)\n{\nval i:UInt32(Row) row()\nreturn i\n}\naxis -> T\n{\nreturn case(s){(val t:UInt32(Row))->one;(val lo:UInt32(Row) .. by _)->start;(.. val hi:UInt32(Col))->stop;(.. by val d:UInt32(Step))->step;_->other}\n}\n")
 }
 
+proc func_type_name() -> void {
+    own region tree:SyntaxTree <- new_tree(32)
+    try { observe("writers", "FuncType.cod", "bundled", true, "", tree.root) }
+    catch (failure:const IOException) { assert false }
+    check_declarations(tree.root, "private brand func:UInt32\nprivate data Pair owner O amount:func(m) apply:func(A)->B in O\n")
+    compiler_routines(tree.root, 2, 0, 2,
+        "scale a:func(m*<-cm) b:func(m)->U in O -> func(m)\n{\nreturn a\n}\nchoose -> T\n{\nreturn case(s){val x:func(m)->apply(x);val y:func(m)->T in O|ok(y) ->use(y);(val z:func(m))->z;(.. by val d:func(by))->d;_->fallback}\n}\n")
+}
+
 proc local_applications() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     own region damaged:SyntaxTree <- new_tree(64)
@@ -3416,6 +3425,7 @@ export proc missing_signature_parts() -> void {
     saved_steps()
     mirrored_heads()
     quantities()
+    func_type_name()
     local_applications()
     quantity_arguments()
     quantity_bases()
