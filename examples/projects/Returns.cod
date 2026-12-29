@@ -344,6 +344,7 @@ proc call_sites(out:StringBuilder in D, call:const Expression in N) -> void ∀[
         }
     }
     ptr cursor:const Argument in N = call.arguments
+    case cursor of { null -> { out.append(" empty") }; _ -> {} }
     val more <- true
     while (more) {
         case cursor of {
@@ -434,6 +435,8 @@ proc sites(out:StringBuilder in D, block:const Block in N) -> void ∀[owner D, 
                                             assert call.kind == (Call:ExpressionKind) && call.past <= stmt.past
                                             throw_site(out, " invoke", call.first, call.past)
                                             call_sites(out, call)
+                                            out.append(" end")
+                                            position(stmt.past)
                                         }
                                     }
                                 };

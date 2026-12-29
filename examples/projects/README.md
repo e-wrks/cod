@@ -4936,7 +4936,8 @@ bundle, so the observer expects `)` then `]` and still reaches the
 later initializer. In `nested`, both ordinary calls in `m[f(g(x]`
 end at the same insertion site. Only the index consumes the `]`.
 A completed bracket in an earlier argument of `f(m[x],g(x]` gives
-the second argument no such boundary. In `g(}` no expression starts.
+the second argument no such boundary. In `g(}` the call keeps an
+empty input list and leaves the brace for the enclosing group.
 
 In `missing_right`, the operand after `+` and the close of `g` in
 `m[k,g(x + ]` both end at the start of the written `]`. The call
@@ -6061,8 +6062,19 @@ A handler body distinguishes a deferred visit from `defer catch(e);`.
 The name `defer` can itself be called or used as a receiver or an
 infix operand. After a path or `log as`, `defer` can complete the
 selection before a separate call. A path terminator starts a new
-statement. Wider callee forms and execution remain open. A missing
-close immediately after an opener still stops at a semicolon or brace.
+statement. Wider callee forms and execution remain open.
+
+In [EmptyCalls.cod](prepare.sh), deleting the final `)` of
+`defer init(res_var)()` leaves an empty list at [40,59), including
+the intervening UTF-8 comment and CRLF. Its missing close is at 3:9.
+The semicolon ends the statement at byte 60. In `defer f(g(;` the
+outer list at [72,75) contains the call to `g`. Its empty inner list
+at [74,75) needs a close at the same 4:15. The [observer](Read.cod)
+checks both findings, the statement end at 76 and the independent
+initializer at 6:14. In `cache[init(res_var)(]` the enclosing index
+alone consumes the bracket. An unmatched `]` outside an index or
+an opener at end of input can still stop the read.
+
 An ordinary module-level `init(res_var)() where [Item] { log() }`
 can also stop at `where`. The same positional clause inside a
 procedure and a labeled `where [N -> W]` at module level both read.
@@ -6601,9 +6613,19 @@ qualifications only when it closes. The observer checks the two
 intact `behave` (also after an unfinished selection), contextual calls
 named `data`, `proc`, `func` and `export` beside declarations and an
 unfinished call after a complete qualified use. In `Incomplete.cod`
-the earlier `behave Log::@stop()` survives. The next call,
-`behave Log::@discard(;`, leaves the retained cursor at byte 80,
-with the semicolon and newline still unread. The cursor remains
+both `behave Log::@stop()` and `behave Log::@discard(;` survive.
+The second call closes by recovery before the semicolon. Its
+qualification still needs checking. Only `@stop` is declared, so
+the missing member at 3:13 precedes the missing `)` at 3:22.
+Changing just the member leaves the close finding at 3:19.
+Restoring just the close leaves the member finding. Either issue
+fails the read even though the cursor reaches the end and a
+following damaged initializer still reports at 4:14.
+
+[Mismatched.cod](prepare.sh) replaces that semicolon with `]`.
+No enclosing index owns it. The read stops at byte 80 expecting
+an expression, with the bracket and newline still unread. Only the
+first call and its qualification survive. The cursor remains
 available after the project reader releases its run.
 
 In the same example
