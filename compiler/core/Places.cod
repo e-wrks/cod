@@ -56,8 +56,27 @@ export func add_block(p:Places in G, key:const Block in G)
     return index
 }
 
+func placed(p:const Places in G, key:const Value in G)
+    -> ptr const ValueEntry in G ∀[const owner G] {
+    ptr cursor:const ValueEntry in G = p.values
+    while (true) {
+        case cursor of {
+            null -> { return null in G }
+            ref entry:const ValueEntry in G -> {
+                if (key is entry.key) return entry
+                cursor = entry.next
+            }
+        }
+    }
+    return null in G
+}
+
+# Each formal or instruction result defines its own value. A second
+# definition could replace the saved link or the flag that tested it.
+# Repeated reads and stores through a slot keep its original number.
 export proc add_value(p:Places in G, key:const Value in G)
     -> ValueNumber ∀[owner G] {
+    case placed(p, key) of { null -> {}; _ -> { assert false } }
     const ref numbers = p.numbers
     val index <- numbers()
     p.values = make ValueEntry in G { key = key; number <- index; next = p.values }
@@ -96,15 +115,9 @@ export func block_number(p:const Places in G, key:const Block in G)
 
 export func value_number(p:const Places in G, key:const Value in G)
     -> ValueNumber ∀[const owner G] {
-    ptr cursor:const ValueEntry in G = p.values
-    while (true) {
-        case cursor of {
-            null -> { assert false; return 0:ValueNumber }
-            ref entry:const ValueEntry in G -> {
-                if (key is entry.key) return entry.number
-                cursor = entry.next
-            }
-        }
+    case placed(p, key) of {
+        null -> { assert false }
+        ref entry:const ValueEntry in G -> { return entry.number }
     }
     return 0:ValueNumber
 }
