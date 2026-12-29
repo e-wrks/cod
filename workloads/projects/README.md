@@ -5912,6 +5912,32 @@ publication. Only `Plain` contributes a brand to the declaration report.
   brand `Plain` also succeeds. Using the selected unit as a type and
   omitting an initializer give the last two of five replayed errors.
 
+## Which name starts the next statement?
+
+[RequestTie and RequestCall](prepare.sh) differ by one comma.
+
+```cod
+using "./Measures.cod" unit(k)()
+using "./Measures.cod" cm
+using "./Another.cod" m as other
+func later()->T { val bad <- ; return 1 }
+```
+
+In the first line, a separator before `unit` would leave an omitted
+selector followed by a call chain. A separator after `unit` would
+request that name and leave `(k)()`. The grammar cannot use the
+provider's exports to settle this. [Read.cod](Read.cod) checks the
+unresolved word at [23,27) and the [reader limitation](../../compiler/Inventory.md#a-call-after-a-module-path)
+at 1:24. The next request for `cm` succeeds.
+
+Change the first call to `unit(k,)()`. Under [CoD v0.11.0 comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
+`(k,)` cannot group an expression. Now the first request selects the
+default `m` and the statement spans [23,33). The second request reopens
+the same unit source, giving a finding at 2:24. Both reads still reach
+the other provider and the initializer at 4:30. Both fail. Replaying
+the retained findings reproduces the original messages after the
+parse run has ended.
+
 ## Keep the guard after a slice pattern
 
 [Mirror.cod](prepare.sh) imports equality for

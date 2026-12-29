@@ -228,6 +228,12 @@ Resolving units inside quantities, resolving quantity aliases and
 reading quantities inside nested applications remain open.
 Brand backing eligibility belongs to checking.
 
+In `func read(x:Rows[UInt32(Row)]) -> T { return x }` the reader stops
+at the inner opener at byte 23. A nested `Rows[Cell[UInt32(Row)]]`
+stops at 28. The plain `Rows[UInt32]` reaches the following routine.
+A typed local `val x:Rows[UInt32] <- m` already stops at the bracket,
+a separate boundary before the argument reader.
+
 The first frontend run on the bracket correction caught a stale
 expected signature. The [grouping visitor](../workloads/projects/__main__.cod)
 reads every leading `here` input, including the new check for the
@@ -271,10 +277,8 @@ A missing semicolon before `func` keeps the following declaration and
 a later bad initializer. A missing semicolon before `unit`, `data`,
 `val` or `export unit` can still lose that initializer, as can a missing
 name in `unit ;`. Keep the possible publication `export unit ;` separate.
-After `using "./P.cod"`, a following `foo(x)` or `unit(x)` can be a
-call after an omitted selector. The reader can consume the name as
-a selector too early. For `foo(k)()` both explicit semicolon placements
-can work and give different statement starts.
+A following call also exposed the
+[omitted selector boundary](#a-call-after-a-module-path).
 
 At [347ae8d8](https://github.com/e-wrks/cod/tree/347ae8d8a4d0e14b45970793d45db4d84a36610a)
 the verified Lean 4.37.1 seed `2248594a` passed all seven frontend
@@ -282,6 +286,49 @@ groups, including 218 direct project reads. The separate
 [survey](#baseline-before-the-checked-callback) reached EOF on all 286
 project reads. All outlines and 282 projects were clean. The same four
 bundled files failed as project copies.
+
+### A call after a module path
+
+CoD v0.11.0 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-a-module)
+gives an omitted selector the provider's default entries. A following
+`foo(x)` or `unit.next()` can start a module statement. Previously the
+reader could consume the name as a singleton selector and lose a
+later declaration.
+
+The [module statement head](grammar/heads/publication/Publication.cod)
+now serves both item entry and the possible omission. The first fix
+used a broader declaration test that still lost `default(x)` and
+`type.next()`. For a possible second reading, the
+[statement reader](Parser.cod) inspects the same first
+[chain](Grouping.cod) used at a quantity boundary. It reads no list
+twice. A trailing comma in `foo(k,)()` rules out grouping `k`.
+A call clause or a supplied body also belongs to the call.
+
+For `using "./P.cod" foo(k)()`, both `…; foo(k)()` and
+`… foo; (k)()` can work. [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+addresses statement inference in executable blocks. Here the reader
+reports its own module boundary limit. Neither lookup nor spacing
+settles it. The [unresolved selector](Syntax.cod) retains the word.
+[Discovery](Discovery.cod) still visits the provider, and
+[delivery](Revision.cod) consumes its answer exactly once. An
+available provider grants neither defaults nor the named selection.
+[Catalog lookup](Formation.cod) also withholds selections and still
+reports an unsupported resource.
+
+At [ba47f236](https://github.com/e-wrks/cod/tree/ba47f23658272498594b808d0c551f05094198e1)
+the [project examples](../workloads/projects/README.md#which-name-starts-the-next-statement)
+distinguish the two outcomes by reopening a provider. Separate runs
+compared 336 combinations of separators, trivia, `using`, `import` and
+call suffixes, plus 224 reads with 14 spellings at statement entry
+and after a path. A missing file or failed provider kept its finding.
+An unresolved `IOException(k)()` after `"std:exceptions"` could not
+supply the type to a later alias.
+
+All seven frontend groups passed with the matching `f31393c1` seed
+from [f4fea344](#pass-the-selected-span-by-value), including 218
+direct project reads. In the separate [survey](#baseline-before-the-checked-callback)
+all 286 entries reached EOF, with 286 clean outlines and 282 clean
+project reads. The same four bundled files failed as project copies.
 
 ### A group starting with a full scope
 
