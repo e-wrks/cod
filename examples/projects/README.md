@@ -3944,10 +3944,20 @@ The [callable head reader](../../compiler/grammar/heads/callables/Callables.cod)
 looks through the matching pair on scratch. A comma in `f(x,y)`
 inside `init or(f(x,y))` belongs to the inner call.
 
+[RequestedKey.cod](types/RequestedKey.cod) declares a default for
+`k`. The first constructor `init and(-> k)` requests it. The request
+starts at the arrow and ends with the name. In `init is(2:UInt64 -> k,)`
+the comma identifies the list and the supplied value ends before the
+arrow. The observer checks the default and both deliveries. The reader
+does not evaluate a default. See CoD v0.11.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+
 A single possible operand retains the infix reading in `init and(b)`
-and `init is(b) <- value`. A single labelled argument such as
-`init and(x -> key)` still stops at the arrow. A damaged pair without
-a matching close also lacks the evidence used here.
+and `init is(b) <- value`. A leading request cannot supply a grouped
+value. An arrow after a name can occur in an
+[owner projection](../../design/Parsing.md#an-owner-projection-or-a-labelled-argument).
+The reader still stops at the arrow in `init is(cb -> state)`.
+An unmatched pair also lacks the evidence used here.
 
 [NotPeer.cod](prepare.sh) renames the first slot to `not`. In
 `init b(2:UInt64, not)`, the second argument is the peer's name.

@@ -3058,6 +3058,7 @@ export proc missing_signature_parts() -> void {
 }
 
 proc tie_nodes() -> void {
+    own region requested:SyntaxTree <- new_tree(32)
     own region peer:SyntaxTree <- new_tree(32)
     own region renamed:SyntaxTree <- new_tree(32)
     own region labels:SyntaxTree <- new_tree(32)
@@ -3074,6 +3075,7 @@ proc tie_nodes() -> void {
         observe("types", "Peer.cod", "bundled", true, "", ready.root)
         observe("types", "WordPeer.cod", "bundled", true, "", renamed.root)
         observe("types", "NotPeer.cod", "bundled", true, "", peer.root)
+        observe("types", "RequestedKey.cod", "bundled", true, "", requested.root)
         observe("types", "PeerLabels.cod", "bundled", false,
             "PeerLabels.cod:13:18: error\n      init a(f(b ->;\n  unexpected \";\"\n  expected \")\"\nPeerLabels.cod:13:18: error\n      init a(f(b ->;\n  unexpected \";\"\n  expected label \"identifier\"\nPeerLabels.cod:13:18: error\n      init a(f(b ->;\n  unexpected \";\"\n  expected \")\"\nPeerLabels.cod:15:1: error\n  }\n  unexpected \"}\"\n  expected label \"identifier\"\nPeerLabels.cod:15:1: error\n  }\n  unexpected \"}\"\n  expected \")\"\nPeerLabels.cod:16:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", labels.root)
         observe("types", "UnclosedPeer.cod", "bundled", false, errors, unclosed.root)
@@ -3085,6 +3087,9 @@ proc tie_nodes() -> void {
         "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(b->?<missing )><missing )>;\ninit b(->?<missing )>\n}\nval later ?\n", 6, true)
     executable_prefix(unclosed.root,
         "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(<missing )><missing )>;\ninit b(2:UInt64,a)\n}\nval later ?\n", 3, true)
+    results(requested.root, "func Link k:UInt64{1:UInt64}\n{\nkey<-k\n}\n")
+    executable_prefix(requested.root,
+        "ref and:Node, is:Node,\n{\nand=make Link in graph\nis=make Link in graph\ninit and(->k);\ninit is(2:UInt64->k)\n}\n", 0, true)
     executable_prefix(peer.root,
         "ref not:Node, b:Node,\n{\nnot=make Link in graph\nb=make Link in graph\ninit not(1:UInt64,b);\ninit b(2:UInt64,not)\n}\n", 0, true)
     executable_prefix(renamed.root,

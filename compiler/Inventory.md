@@ -2177,10 +2177,11 @@ with simple named destinations. They share constructor inputs with
 `effect init`. An extra comma or a missing close at a semicolon
 retains both calls. A label deleted after `->` together with the
 close leaves two gaps at the semicolon. For a destination named
-`and`, `or` or `is`, the reader recognizes an empty pair or a direct
-comma in a closed list unless a callback arrow follows. A single
-grouped operand keeps the infix reading. A lone labelled argument
-without a comma still stops at the arrow.
+`and`, `or` or `is`, an empty pair, direct comma or leading default
+request identifies a closed list unless a callback arrow follows.
+A single grouped operand keeps the infix reading. A lone
+[arrow after a name](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
+without a comma still stops the read.
 An argument named `not` can end at a comma, `)` or its label arrow.
 The expression `f((not))` still gets a prefix operand finding inside
 the group. See the [identity comparison boundary](../design/Parsing.md#an-argument-ending-in-is-not).

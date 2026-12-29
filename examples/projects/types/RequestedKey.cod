@@ -1,0 +1,13 @@
+data Node = Link { key:UInt64 } | End {};
+
+func Link(k:UInt64 { 1:UInt64 }) {
+    key <- k
+}
+
+# graph is a live writable region.
+ref and:Node, is:Node, {
+    and = make Link in graph;
+    is = make Link in graph;
+    init and(-> k);
+    init is(2:UInt64 -> k,)
+}

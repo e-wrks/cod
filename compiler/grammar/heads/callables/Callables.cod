@@ -75,7 +75,7 @@ func bracket_family(source:const SourceBytes in I, token:const Lexeme in L, mark
     return spells(source, next, "(") || spells(source, next, "->")
 }
 
-enum Inputs:UInt8 { Incomplete, Empty, Unseparated, Separated }
+enum Inputs:UInt8 { Incomplete, Empty, Unseparated, Separated, Request }
 enum Enclosure:UInt8 { Round, Square, Braced }
 data Surrounding { opening:Enclosure, ptr next:Surrounding }
 
@@ -89,7 +89,9 @@ func inputs(source:const SourceBytes in I, next:Lexeme in L)
     ptr outer:Surrounding in here = null
     ptr spare:Surrounding in here = null
     scan(source, next.past, source.size, next)
-    val content <- if (spells(source, next, ")")) { Empty:Inputs } else { Unseparated:Inputs }
+    val content <- Unseparated:Inputs
+    if (spells(source, next, ")")) { content <- Empty:Inputs }
+    if (spells(source, next, "->")) { content <- Request:Inputs }
     while (next.kind != (End:TokenKind)) {
         if (next.kind == (Malformed:TokenKind) || next.kind == (Unexpected:TokenKind) ||
             next.kind == (Unclosed:TokenKind)) return Incomplete:Inputs
@@ -139,12 +141,13 @@ func past_inputs(source:const SourceBytes in I, next:Lexeme in L)
     return !(inputs(source, next) == (Incomplete:Inputs))
 }
 
-# An empty pair or a direct comma rules out a grouped operand. A
-# following callback arrow can still make this an expression.
+# A leading -> requests a default. After an operand the same arrow
+# might instead project an owner. A callback can also be an operand.
 func requires_input_list(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val content <- inputs(source, next)
-    return (content == (Empty:Inputs) || content == (Separated:Inputs)) && !spells(source, next, "=>")
+    if (content == (Incomplete:Inputs) || content == (Unseparated:Inputs)) return false
+    return !spells(source, next, "=>")
 }
 
 # Look past a possible receiver application on scratch. An indexed
