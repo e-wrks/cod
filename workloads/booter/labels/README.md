@@ -120,7 +120,8 @@ Writing `offset -> offset` repairs it. By contrast, an initial
 
 Use only the trusted project above. Keep the original compiler, libraries,
 imports, declarations and bodies, with the one `source_position` call
-and its two fresh value receivers as the edit sites. The surrounding
+and its two fresh value receivers as the edit sites. An extra call
+clause or trailing supplier on that call rejects both modes. The surrounding
 source and its interfaces are assumptions of this experiment. **Do not
 run the resulting C on arbitrary input projects.** This is the earlier
 [CoD-to-C lookup comparison](../README.md#earlier-comparisons), with a

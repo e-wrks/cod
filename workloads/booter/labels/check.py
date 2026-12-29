@@ -114,6 +114,15 @@ def downstream(project, host, seed):
             count = lookup.visit(work, unit, fixtures)
             print("bound lookup", order, count, "spans")
 
+        call = f"source_position({SWAP})"
+        for suffix in (" {{ return }}", " (z) => { observe(z) }", " where [X -> T]"):
+            (project / STORAGE).write_text(lookup.edit(mixed, call, call + suffix))
+            lookup.run([host], project, status=2)
+            lookup.run(command, project, status=2)
+        (project / STORAGE).write_text(mixed)
+        if lookup.run([host], project) != expect(mixed, SWAP, [0, 2, 1]):
+            raise SystemExit("wrong links after removing the suffix")
+        lookup.visit(work, lookup.run(command, project), fixtures)
         for source, status in [
             (lookup.edit(mixed, "offset -> offset", "offset -> absent"), 2),
             (lookup.edit(mixed, "offset -> offset", "low -> offset"), 4),

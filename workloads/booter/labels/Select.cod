@@ -119,6 +119,10 @@ func selected(source:const SourceBytes in N,
     call:const Expression in N, target:const Routine in N)
     -> ptr Trial in N ∀[owner N] {
     if (call.kind != (Call:ExpressionKind)) return null in N
+    # This trial binds only the written argument list. A clause or
+    # trailing supplier would require a separate binding decision.
+    case call.clause of { null -> {}; _ -> { return null in N } }
+    case call.literal of { null -> {}; _ -> { return null in N } }
     case call.child of {
         null -> { return null in N }
         ref head:const Expression in N -> {
