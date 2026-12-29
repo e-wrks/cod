@@ -1,0 +1,4 @@
+using "os" exit
+using "./Publish.cod" publish
+val status <- publish()
+exit(status)

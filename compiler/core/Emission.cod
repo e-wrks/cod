@@ -62,6 +62,10 @@ proc "C" ir_byte_at(handle m:NativeModule in S, dst:UInt64, base:UInt64, index:U
 proc "C" ir_constant(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_bit(handle m:NativeModule in S, dst:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_local(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_pair_slot(handle m:NativeModule in S, dst:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_readonly(handle m:NativeModule in S, dst:UInt64, source:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_external(handle m:NativeModule in S, fn:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_unreachable(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_load(handle m:NativeModule in S, dst:UInt64, slot:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_store(handle m:NativeModule in S, slot:UInt64, value:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_pointer(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
@@ -212,12 +216,16 @@ proc read_field(p:const Places in G, program:const Program in G, op:const Instru
         null -> { assert false }
         ref base:const Operand in G -> {
             assert base.position == 0:InputIndex
-            assert base.source.shape == (PointLoan:Shape) || base.source.shape == (ReadPoint:Shape)
             case base.next of { null -> {}; _ -> { assert false } }
             case op.field of {
                 null -> { assert false }
                 ref field:const LayoutField in G -> {
-                    check_field(program.layout, Coordinates:Shape, field)
+                    if (base.source.shape == (ReadOffsets:Shape)) {
+                        check_field(program.layout, OffsetPair:Shape, field)
+                    } else {
+                        assert base.source.shape == (PointLoan:Shape) || base.source.shape == (ReadPoint:Shape)
+                        check_field(program.layout, Coordinates:Shape, field)
+                    }
                     assert result == field.result
                     val slot <- value_number(p, base.source)
                     ir_load_field(@module, id:UInt64, slot:UInt64, field.position:UInt64)
@@ -380,11 +388,35 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                 One -> { ir_constant(@module, id:UInt64, 1) }
                 Yes -> { ir_bit(@module, id:UInt64, 1) }
                 No -> { ir_bit(@module, id:UInt64, 0) }
+                AllocatePair -> {
+                    assert output.shape == (PointLoan:Shape)
+                    case op.inputs of { null -> {}; _ -> { assert false } }
+                    ir_pair_slot(@module, id:UInt64)
+                }
+                Readonly -> {
+                    assert output.shape == (ReadPoint:Shape)
+                    val original <- required(p, op.inputs, 0:InputIndex, PointLoan:Shape, true)
+                    ir_readonly(@module, id:UInt64, original:UInt64)
+                }
                 Local -> {
                     ir_local(@module, id:UInt64)
-                    ir_store(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64)
+                    if (output.shape == (OffsetLoan:Shape)) {
+                        val initial <- required(p, op.inputs, 0:InputIndex, Offset:Shape, true)
+                        ir_store(@module, id:UInt64, initial:UInt64)
+                    } else {
+                        assert output.shape == (LocalIndex:Shape)
+                        ir_store(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64)
+                    }
                 }
-                Load -> { ir_load(@module, id:UInt64, input_number(p, op, 0:InputIndex):UInt64) }
+                Load -> {
+                    if (output.shape == (Offset:Shape)) {
+                        val slot <- required(p, op.inputs, 0:InputIndex, OffsetLoan:Shape, true)
+                        ir_load(@module, id:UInt64, slot:UInt64)
+                    } else {
+                        val slot <- required(p, op.inputs, 0:InputIndex, LocalIndex:Shape, true)
+                        ir_load(@module, id:UInt64, slot:UInt64)
+                    }
+                }
                 Count -> {
                     case op.inputs of {
                         null -> { assert false }
@@ -450,6 +482,7 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     LineLoan -> { ir_bytes(@module) }
                     PointLoan -> { ir_pointer(@module) }
                     ReadPoint -> { ir_pointer(@module) }
+                    ReadOffsets -> { ir_pointer(@module) }
                     BuilderLoan -> { ir_bytes(@module) }
                     StringLoan -> { ir_bytes(@module) }
                     OffsetLoan -> { ir_pointer(@module) }
@@ -556,6 +589,10 @@ proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
                 ir_storage_failed(@module)
                 return
             }
+            if (exit.transfer == (Unreachable:Transfer)) {
+                ir_unreachable(@module)
+                return
+            }
             if (exit.transfer == (Return:Transfer)) {
                 assert result == (Unit:Shape)
                 ir_return_void(@module)
@@ -598,6 +635,15 @@ proc instructions(p:Places in G, program:const Program in G, block:const Block i
 
 proc lower(p:Places in G, program:const Program in G, method:const Method in G)
     -> void throws IOException ∀[owner G] {
+    if (method.entry.exit.transfer == (External:Transfer)) {
+        case method.entry.first of { null -> {}; _ -> { assert false } }
+        case method.entry.next of { null -> {}; _ -> { assert false } }
+        case method.entry.exit.value of { null -> {}; _ -> { assert false } }
+        case method.entry.exit.destination of { null -> {}; _ -> { assert false } }
+        case method.entry.exit.other of { null -> {}; _ -> { assert false } }
+        ir_external(@module, function_number(p, method):UInt64)
+        return
+    }
     parameters(p, method)
     allocate_blocks(p, method)
     ptr cursor:const Block in G = method.entry

@@ -16,6 +16,7 @@ typedef struct {
     LLVMBuilderRef builder;
     LLVMTypeRef byte, word, bit, pointer, bytes, span, product, views, nested;
     Table methods, blocks, values;
+    LLVMValueRef external;
     LLVMTypeRef *inputs;
     LLVMValueRef *arguments;
     unsigned input_count, argument_count;
@@ -148,6 +149,16 @@ NativeStatus cod_native_ir_void_function(void *handle, uint64_t id) {
     return declare(m, id, LLVMVoidTypeInContext(m->context));
 }
 
+/* The private link has one declaration at the edge of the component. */
+NativeStatus cod_native_ir_external(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    LLVMValueRef fn = at(&m->methods, id);
+    if (!fn || !LLVMIsDeclaration(fn) || m->external) return invalid;
+    LLVMSetLinkage(fn, LLVMExternalLinkage);
+    m->external = fn;
+    return ok;
+}
+
 NativeStatus cod_native_ir_function(void *handle, uint64_t id, uint64_t width) {
     NativeModule *m = handle;
     if (width != 1 && width != 64) return invalid;
@@ -189,6 +200,13 @@ NativeStatus cod_native_ir_parameter(void *handle, uint64_t id, uint64_t fn, uin
 static bool open_block(const NativeModule *m) {
     LLVMBasicBlockRef block = LLVMGetInsertBlock(m->builder);
     return block && !LLVMGetBasicBlockTerminator(block);
+}
+
+NativeStatus cod_native_ir_unreachable(void *handle) {
+    NativeModule *m = handle;
+    if (!open_block(m)) return invalid;
+    LLVMBuildUnreachable(m->builder);
+    return ok;
 }
 
 static bool output(const NativeModule *m, uint64_t id) {
@@ -512,17 +530,36 @@ NativeStatus cod_native_ir_local(void *handle, uint64_t dst) {
     return append(&m->values, LLVMBuildAlloca(m->builder, m->word, ""));
 }
 
+NativeStatus cod_native_ir_pair_slot(void *handle, uint64_t dst) {
+    NativeModule *m = handle;
+    if (!output(m, dst)) return invalid;
+    return append(&m->values, LLVMBuildAlloca(m->builder, m->span, ""));
+}
+
+static bool pair_loan(NativeModule *m, LLVMValueRef base) {
+    return has_type(base, m->pointer) && (LLVMIsAArgument(base) ||
+           (LLVMIsAAllocaInst(base) && LLVMGetAllocatedType(base) == m->span));
+}
+
+NativeStatus cod_native_ir_readonly(void *handle, uint64_t dst, uint64_t source) {
+    NativeModule *m = handle;
+    LLVMValueRef base = at(&m->values, source);
+    if (!output(m, dst) || !pair_loan(m, base)) return invalid;
+    return append(&m->values, base);
+}
+
 NativeStatus cod_native_ir_load(void *handle, uint64_t dst, uint64_t source) {
     NativeModule *m = handle;
     LLVMValueRef slot = at(&m->values, source);
-    if (!slot || !LLVMIsAAllocaInst(slot) || !output(m, dst)) return invalid;
+    if (!slot || !LLVMIsAAllocaInst(slot) || LLVMGetAllocatedType(slot) != m->word || !output(m, dst))
+        return invalid;
     return append(&m->values, LLVMBuildLoad2(m->builder, m->word, slot, ""));
 }
 
 NativeStatus cod_native_ir_load_field(void *handle, uint64_t dst, uint64_t source, uint64_t field) {
     NativeModule *m = handle;
     LLVMValueRef base = at(&m->values, source);
-    if (!output(m, dst) || !has_type(base, m->pointer) || !LLVMIsAArgument(base) ||
+    if (!output(m, dst) || !pair_loan(m, base) ||
         field >= LLVMCountStructElementTypes(m->span)) return invalid;
     LLVMValueRef address = LLVMBuildStructGEP2(m->builder, m->span, base, (unsigned)field, "");
     return append(&m->values, LLVMBuildLoad2(m->builder, m->word, address, ""));
@@ -540,8 +577,8 @@ NativeStatus cod_native_ir_write_loan(void *handle, uint64_t dst, uint64_t src) 
 NativeStatus cod_native_ir_store_field(void *handle, uint64_t dst, uint64_t field, uint64_t src) {
     NativeModule *m = handle;
     LLVMValueRef base = at(&m->values, dst), value = at(&m->values, src);
-    if (!open_block(m) || !has_type(base, m->pointer) || !LLVMIsAArgument(base) ||
-        field >= LLVMCountStructElementTypes(m->span) || !has_type(value, m->word)) return invalid;
+    if (!open_block(m) || !pair_loan(m, base) || field >= LLVMCountStructElementTypes(m->span) ||
+        !has_type(value, m->word)) return invalid;
     LLVMValueRef address = LLVMBuildStructGEP2(m->builder, m->span, base, (unsigned)field, "");
     LLVMBuildStore(m->builder, value, address);
     return ok;
@@ -550,7 +587,8 @@ NativeStatus cod_native_ir_store_field(void *handle, uint64_t dst, uint64_t fiel
 NativeStatus cod_native_ir_store(void *handle, uint64_t dest, uint64_t source) {
     NativeModule *m = handle;
     LLVMValueRef slot = at(&m->values, dest), value = at(&m->values, source);
-    if (!slot || !LLVMIsAAllocaInst(slot) || !has_type(value, m->word) || !open_block(m))
+    if (!slot || !LLVMIsAAllocaInst(slot) || LLVMGetAllocatedType(slot) != m->word ||
+        !has_type(value, m->word) || !open_block(m))
         return invalid;
     LLVMBuildStore(m->builder, value, slot);
     return ok;

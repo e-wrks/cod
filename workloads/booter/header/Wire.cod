@@ -1,0 +1,1214 @@
+"""Prepared diagnostic prefix through the first visible-byte call."""
+default {}
+using "bytes" { Bytes, ByteOffset }
+using "compiler/core" { Program, Family, Method, Formal, Value, Literal, LayoutField, Layout,
+    Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
+
+export func build() -> ref const Program in G ∀[owner G] {
+    const ref line = make LayoutField in G { position <- 0:FieldIndex; result <- Unsigned:Shape }
+    const ref column = make LayoutField in G { position <- 1:FieldIndex; result <- Unsigned:Shape }
+    const ref coordinates = make Layout in G { kind <- Coordinates:Shape; first = line; second = column; next = null }
+
+    # byte_distance(first, past)
+    const ref first = make Value in G { shape <- Offset:Shape }
+    const ref past = make Value in G { shape <- Offset:Shape }
+    const ref begin_arg = make Formal in G { position <- 0:InputIndex; value = first; next = null }
+    const ref end_arg = make Formal in G { position <- 1:InputIndex; value = past; next = null }
+    begin_arg.next = end_arg
+
+    const ref ordered = make Value in G { shape <- Truth:Shape }
+    const ref check_first = make Operand in G { position <- 0:InputIndex; source = first; formal = null; next = null }
+    const ref check_past = make Operand in G { position <- 1:InputIndex; source = past; formal = null; next = null }
+    check_first.next = check_past
+    const ref compare = make Instruction in G {
+        opcode <- AtMost:Opcode; output = ordered; inputs = check_first; field = null; target = null; next = null
+    }
+    const ref test = make Exit in G { transfer <- Branch:Transfer; value = ordered; destination = null; other = null }
+    const ref precondition = make Block in G { first = compare; exit = test; next = null }
+    const ref raise_distance = make Exit in G {
+        transfer <- AssertionFailure:Transfer; value = null; destination = null; other = null
+    }
+    const ref inverted = make Block in G { first = null; exit = raise_distance; next = null }
+    const ref length = make Value in G { shape <- Length:Shape }
+    const ref from = make Operand in G { position <- 0:InputIndex; source = first; formal = null; next = null }
+    const ref until = make Operand in G { position <- 1:InputIndex; source = past; formal = null; next = null }
+    from.next = until
+    const ref difference = make Instruction in G {
+        opcode <- Distance:Opcode; output = length; inputs = from; field = null; target = null; next = null
+    }
+    const ref send_length = make Exit in G { transfer <- Return:Transfer; value = length; destination = null; other = null }
+    const ref subtract = make Block in G { first = difference; exit = send_length; next = null }
+    precondition.next = inverted
+    inverted.next = subtract
+    test.destination = subtract
+    test.other = inverted
+    const ref distance = make Method in G { inputs = begin_arg; result <- Length:Shape; entry = precondition }
+
+    # source_position(line_index, line_start, offset)
+    const ref index = make Value in G { shape <- Unsigned:Shape }
+    const ref start = make Value in G { shape <- Offset:Shape }
+    const ref offset = make Value in G { shape <- Offset:Shape }
+    const ref index_arg = make Formal in G { position <- 0:InputIndex; value = index; next = null }
+    const ref start_arg = make Formal in G { position <- 1:InputIndex; value = start; next = null }
+    const ref offset_arg = make Formal in G { position <- 2:InputIndex; value = offset; next = null }
+    index_arg.next = start_arg
+    start_arg.next = offset_arg
+
+    const ref one_line = make Value in G { shape <- Unsigned:Shape }
+    const ref line_step = make Instruction in G {
+        opcode <- One:Opcode; output = one_line; inputs = null; field = null; target = null; next = null
+    }
+    const ref row = make Value in G { shape <- Unsigned:Shape }
+    const ref base_line = make Operand in G { position <- 0:InputIndex; source = index; formal = null; next = null }
+    const ref add_line = make Operand in G { position <- 1:InputIndex; source = one_line; formal = null; next = null }
+    base_line.next = add_line
+    const ref number = make Instruction in G {
+        opcode <- Sum:Opcode; output = row; inputs = base_line; field = null; target = null; next = null
+    }
+    line_step.next = number
+    const ref delta = make Value in G { shape <- Length:Shape }
+    const ref line_start = make Operand in G { position <- 0:InputIndex; source = start; formal = begin_arg; next = null }
+    const ref limit = make Operand in G { position <- 1:InputIndex; source = offset; formal = end_arg; next = null }
+    line_start.next = limit
+    const ref measure = make Instruction in G {
+        opcode <- Call:Opcode; output = delta; inputs = line_start; field = null; target = distance; next = null
+    }
+    number.next = measure
+    const ref count = make Value in G { shape <- Unsigned:Shape }
+    const ref measured = make Operand in G { position <- 0:InputIndex; source = delta; formal = null; next = null }
+    const ref convert = make Instruction in G {
+        opcode <- Rebrand:Opcode; output = count; inputs = measured; field = null; target = null; next = null
+    }
+    measure.next = convert
+    const ref one_byte = make Value in G { shape <- Unsigned:Shape }
+    const ref byte_step = make Instruction in G {
+        opcode <- One:Opcode; output = one_byte; inputs = null; field = null; target = null; next = null
+    }
+    convert.next = byte_step
+    const ref col = make Value in G { shape <- Unsigned:Shape }
+    const ref base_column = make Operand in G { position <- 0:InputIndex; source = count; formal = null; next = null }
+    const ref add_column = make Operand in G { position <- 1:InputIndex; source = one_byte; formal = null; next = null }
+    base_column.next = add_column
+    const ref byte_column = make Instruction in G {
+        opcode <- Sum:Opcode; output = col; inputs = base_column; field = null; target = null; next = null
+    }
+    byte_step.next = byte_column
+    const ref pair = make Value in G { shape <- Coordinates:Shape }
+    const ref give_line = make Operand in G { position <- 0:InputIndex; source = row; formal = null; next = null }
+    const ref give_column = make Operand in G { position <- 1:InputIndex; source = col; formal = null; next = null }
+    give_line.next = give_column
+    const ref assemble = make Instruction in G {
+        opcode <- Pair:Opcode; output = pair; inputs = give_line; field = null; target = null; next = null
+    }
+    byte_column.next = assemble
+    const ref send_pair = make Exit in G { transfer <- Return:Transfer; value = pair; destination = null; other = null }
+    const ref calculate = make Block in G { first = line_step; exit = send_pair; next = null }
+    const ref position = make Method in G { inputs = index_arg; result <- Coordinates:Shape; entry = calculate }
+
+    # locate_source_position(source, lines, offset, result)
+    const ref source = make Value in G { shape <- SourceLoan:Shape }
+    const ref lines = make Value in G { shape <- LineLoan:Shape }
+    const ref at = make Value in G { shape <- Offset:Shape }
+    const ref point = make Value in G { shape <- PointLoan:Shape }
+    const ref source_arg = make Formal in G { position <- 0:InputIndex; value = source; next = null }
+    const ref lines_arg = make Formal in G { position <- 1:InputIndex; value = lines; next = null }
+    const ref at_arg = make Formal in G { position <- 2:InputIndex; value = at; next = null }
+    const ref point_arg = make Formal in G { position <- 3:InputIndex; value = point; next = null }
+    source_arg.next = lines_arg
+    lines_arg.next = at_arg
+    at_arg.next = point_arg
+
+    const ref end = make Value in G { shape <- Offset:Shape }
+    const ref bytes = make Operand in G { position <- 0:InputIndex; source = source; formal = null; next = null }
+    const ref size = make Instruction in G {
+        opcode <- Count:Opcode; output = end; inputs = bytes; field = null; target = null; next = null
+    }
+    const ref valid = make Value in G { shape <- Truth:Shape }
+    const ref sought = make Operand in G { position <- 0:InputIndex; source = at; formal = null; next = null }
+    const ref eof = make Operand in G { position <- 1:InputIndex; source = end; formal = null; next = null }
+    sought.next = eof
+    const ref within = make Instruction in G {
+        opcode <- AtMost:Opcode; output = valid; inputs = sought; field = null; target = null; next = null
+    }
+    size.next = within
+    const ref guard = make Exit in G { transfer <- Branch:Transfer; value = valid; destination = null; other = null }
+    const ref check = make Block in G { first = size; exit = guard; next = null }
+    const ref raise_range = make Exit in G {
+        transfer <- AssertionFailure:Transfer; value = null; destination = null; other = null
+    }
+    const ref outside = make Block in G { first = null; exit = raise_range; next = null }
+    guard.other = outside
+    check.next = outside
+
+    # Initialize the three mutable indices.
+    const ref zero = make Value in G { shape <- Unsigned:Shape }
+    const ref initial = make Instruction in G {
+        opcode <- Zero:Opcode; output = zero; inputs = null; field = null; target = null; next = null
+    }
+    const ref low = make Value in G { shape <- LocalIndex:Shape }
+    const ref left_end = make Operand in G { position <- 0:InputIndex; source = zero; formal = null; next = null }
+    const ref init_low = make Instruction in G {
+        opcode <- Local:Opcode; output = low; inputs = left_end; field = null; target = null; next = null
+    }
+    initial.next = init_low
+    const ref entries = make Value in G { shape <- Unsigned:Shape }
+    const ref table = make Operand in G { position <- 0:InputIndex; source = lines; formal = null; next = null }
+    const ref get_count = make Instruction in G {
+        opcode <- Count:Opcode; output = entries; inputs = table; field = null; target = null; next = null
+    }
+    init_low.next = get_count
+    const ref high = make Value in G { shape <- LocalIndex:Shape }
+    const ref right_end = make Operand in G { position <- 0:InputIndex; source = entries; formal = null; next = null }
+    const ref init_high = make Instruction in G {
+        opcode <- Local:Opcode; output = high; inputs = right_end; field = null; target = null; next = null
+    }
+    get_count.next = init_high
+    const ref first_low = make Value in G { shape <- Unsigned:Shape }
+    const ref after_init = make Operand in G { position <- 0:InputIndex; source = low; formal = null; next = null }
+    const ref read_initial = make Instruction in G {
+        opcode <- Load:Opcode; output = first_low; inputs = after_init; field = null; target = null; next = null
+    }
+    init_high.next = read_initial
+    const ref middle = make Value in G { shape <- LocalIndex:Shape }
+    const ref mid_value = make Operand in G { position <- 0:InputIndex; source = first_low; formal = null; next = null }
+    const ref init_middle = make Instruction in G {
+        opcode <- Local:Opcode; output = middle; inputs = mid_value; field = null; target = null; next = null
+    }
+    read_initial.next = init_middle
+    const ref begin_loop = make Exit in G { transfer <- Jump:Transfer; value = null; destination = null; other = null }
+    const ref initialize = make Block in G { first = initial; exit = begin_loop; next = null }
+    guard.destination = initialize
+    outside.next = initialize
+
+    # while low + 1 < high
+    const ref left = make Value in G { shape <- Unsigned:Shape }
+    const ref check_low = make Operand in G { position <- 0:InputIndex; source = low; formal = null; next = null }
+    const ref read_left = make Instruction in G {
+        opcode <- Load:Opcode; output = left; inputs = check_low; field = null; target = null; next = null
+    }
+    const ref one = make Value in G { shape <- Unsigned:Shape }
+    const ref step = make Instruction in G {
+        opcode <- One:Opcode; output = one; inputs = null; field = null; target = null; next = null
+    }
+    read_left.next = step
+    const ref successor = make Value in G { shape <- Unsigned:Shape }
+    const ref current = make Operand in G { position <- 0:InputIndex; source = left; formal = null; next = null }
+    const ref increment = make Operand in G { position <- 1:InputIndex; source = one; formal = null; next = null }
+    current.next = increment
+    const ref advance = make Instruction in G {
+        opcode <- Sum:Opcode; output = successor; inputs = current; field = null; target = null; next = null
+    }
+    step.next = advance
+    const ref right = make Value in G { shape <- Unsigned:Shape }
+    const ref check_high = make Operand in G { position <- 0:InputIndex; source = high; formal = null; next = null }
+    const ref read_right = make Instruction in G {
+        opcode <- Load:Opcode; output = right; inputs = check_high; field = null; target = null; next = null
+    }
+    advance.next = read_right
+    const ref more = make Value in G { shape <- Truth:Shape }
+    const ref following = make Operand in G { position <- 0:InputIndex; source = successor; formal = null; next = null }
+    const ref boundary = make Operand in G { position <- 1:InputIndex; source = right; formal = null; next = null }
+    following.next = boundary
+    const ref again = make Instruction in G {
+        opcode <- Below:Opcode; output = more; inputs = following; field = null; target = null; next = null
+    }
+    read_right.next = again
+    const ref condition = make Exit in G { transfer <- Branch:Transfer; value = more; destination = null; other = null }
+    const ref loop = make Block in G { first = read_left; exit = condition; next = null }
+    begin_loop.destination = loop
+    initialize.next = loop
+
+    # middle <- low + (high - low) / 2
+    const ref base = make Value in G { shape <- Unsigned:Shape }
+    const ref low_base = make Operand in G { position <- 0:InputIndex; source = low; formal = null; next = null }
+    const ref fetch_base = make Instruction in G {
+        opcode <- Load:Opcode; output = base; inputs = low_base; field = null; target = null; next = null
+    }
+    const ref upper = make Value in G { shape <- Unsigned:Shape }
+    const ref top = make Operand in G { position <- 0:InputIndex; source = high; formal = null; next = null }
+    const ref fetch_high = make Instruction in G {
+        opcode <- Load:Opcode; output = upper; inputs = top; field = null; target = null; next = null
+    }
+    fetch_base.next = fetch_high
+    const ref lower = make Value in G { shape <- Unsigned:Shape }
+    const ref bottom = make Operand in G { position <- 0:InputIndex; source = low; formal = null; next = null }
+    const ref fetch_low = make Instruction in G {
+        opcode <- Load:Opcode; output = lower; inputs = bottom; field = null; target = null; next = null
+    }
+    fetch_high.next = fetch_low
+    const ref width = make Value in G { shape <- Unsigned:Shape }
+    const ref width_from = make Operand in G { position <- 0:InputIndex; source = lower; formal = null; next = null }
+    const ref width_to = make Operand in G { position <- 1:InputIndex; source = upper; formal = null; next = null }
+    width_from.next = width_to
+    const ref interval = make Instruction in G {
+        opcode <- Distance:Opcode; output = width; inputs = width_from; field = null; target = null; next = null
+    }
+    fetch_low.next = interval
+    const ref unit = make Value in G { shape <- Unsigned:Shape }
+    const ref literal = make Instruction in G {
+        opcode <- One:Opcode; output = unit; inputs = null; field = null; target = null; next = null
+    }
+    interval.next = literal
+    const ref two = make Value in G { shape <- Unsigned:Shape }
+    const ref once = make Operand in G { position <- 0:InputIndex; source = unit; formal = null; next = null }
+    const ref twice = make Operand in G { position <- 1:InputIndex; source = unit; formal = null; next = null }
+    once.next = twice
+    const ref double = make Instruction in G {
+        opcode <- Sum:Opcode; output = two; inputs = once; field = null; target = null; next = null
+    }
+    literal.next = double
+    const ref half = make Value in G { shape <- Unsigned:Shape }
+    const ref dividend = make Operand in G { position <- 0:InputIndex; source = width; formal = null; next = null }
+    const ref divisor = make Operand in G { position <- 1:InputIndex; source = two; formal = null; next = null }
+    dividend.next = divisor
+    const ref halve = make Instruction in G {
+        opcode <- Divide:Opcode; output = half; inputs = dividend; field = null; target = null; next = null
+    }
+    double.next = halve
+    const ref midpoint = make Value in G { shape <- Unsigned:Shape }
+    const ref origin = make Operand in G { position <- 0:InputIndex; source = base; formal = null; next = null }
+    const ref displacement = make Operand in G { position <- 1:InputIndex; source = half; formal = null; next = null }
+    origin.next = displacement
+    const ref sum = make Instruction in G {
+        opcode <- Sum:Opcode; output = midpoint; inputs = origin; field = null; target = null; next = null
+    }
+    halve.next = sum
+    const ref slot = make Operand in G { position <- 0:InputIndex; source = middle; formal = null; next = null }
+    const ref save = make Operand in G { position <- 1:InputIndex; source = midpoint; formal = null; next = null }
+    slot.next = save
+    const ref save_middle = make Instruction in G {
+        opcode <- Store:Opcode; output = null; inputs = slot; field = null; target = null; next = null
+    }
+    sum.next = save_middle
+
+    # Compare the checked middle element with the requested offset.
+    const ref probe = make Value in G { shape <- Unsigned:Shape }
+    const ref mid_slot = make Operand in G { position <- 0:InputIndex; source = middle; formal = null; next = null }
+    const ref read_middle = make Instruction in G {
+        opcode <- Load:Opcode; output = probe; inputs = mid_slot; field = null; target = null; next = null
+    }
+    save_middle.next = read_middle
+    const ref candidate = make Value in G { shape <- Offset:Shape }
+    const ref mid_lines = make Operand in G { position <- 0:InputIndex; source = lines; formal = null; next = null }
+    const ref mid_index = make Operand in G { position <- 1:InputIndex; source = probe; formal = null; next = null }
+    mid_lines.next = mid_index
+    const ref read_start = make Instruction in G {
+        opcode <- OffsetAt:Opcode; output = candidate; inputs = mid_lines; field = null; target = null; next = null
+    }
+    read_middle.next = read_start
+    const ref fits = make Value in G { shape <- Truth:Shape }
+    const ref trial = make Operand in G { position <- 0:InputIndex; source = candidate; formal = null; next = null }
+    const ref wanted = make Operand in G { position <- 1:InputIndex; source = at; formal = null; next = null }
+    trial.next = wanted
+    const ref compare_start = make Instruction in G {
+        opcode <- AtMost:Opcode; output = fits; inputs = trial; field = null; target = null; next = null
+    }
+    read_start.next = compare_start
+    const ref choose = make Exit in G { transfer <- Branch:Transfer; value = fits; destination = null; other = null }
+    const ref search = make Block in G { first = fetch_base; exit = choose; next = null }
+    condition.destination = search
+    loop.next = search
+
+    const ref new_low = make Value in G { shape <- Unsigned:Shape }
+    const ref for_low = make Operand in G { position <- 0:InputIndex; source = middle; formal = null; next = null }
+    const ref take_low = make Instruction in G {
+        opcode <- Load:Opcode; output = new_low; inputs = for_low; field = null; target = null; next = null
+    }
+    const ref to_low = make Operand in G { position <- 0:InputIndex; source = low; formal = null; next = null }
+    const ref low_value = make Operand in G { position <- 1:InputIndex; source = new_low; formal = null; next = null }
+    to_low.next = low_value
+    const ref set_low = make Instruction in G {
+        opcode <- Store:Opcode; output = null; inputs = to_low; field = null; target = null; next = null
+    }
+    take_low.next = set_low
+    const ref resume_low = make Exit in G { transfer <- Jump:Transfer; value = null; destination = loop; other = null }
+    const ref move_left = make Block in G { first = take_low; exit = resume_low; next = null }
+    choose.destination = move_left
+    search.next = move_left
+
+    const ref new_high = make Value in G { shape <- Unsigned:Shape }
+    const ref for_high = make Operand in G { position <- 0:InputIndex; source = middle; formal = null; next = null }
+    const ref take_high = make Instruction in G {
+        opcode <- Load:Opcode; output = new_high; inputs = for_high; field = null; target = null; next = null
+    }
+    const ref to_high = make Operand in G { position <- 0:InputIndex; source = high; formal = null; next = null }
+    const ref high_value = make Operand in G { position <- 1:InputIndex; source = new_high; formal = null; next = null }
+    to_high.next = high_value
+    const ref set_high = make Instruction in G {
+        opcode <- Store:Opcode; output = null; inputs = to_high; field = null; target = null; next = null
+    }
+    take_high.next = set_high
+    const ref resume_high = make Exit in G { transfer <- Jump:Transfer; value = null; destination = loop; other = null }
+    const ref move_right = make Block in G { first = take_high; exit = resume_high; next = null }
+    choose.other = move_right
+    move_left.next = move_right
+
+    # Prepare low, lines[low], offset in written order.
+    const ref selected = make Value in G { shape <- Unsigned:Shape }
+    const ref final_low = make Operand in G { position <- 0:InputIndex; source = low; formal = null; next = null }
+    const ref save_index = make Instruction in G {
+        opcode <- Load:Opcode; output = selected; inputs = final_low; field = null; target = null; next = null
+    }
+    const ref subscript = make Value in G { shape <- Unsigned:Shape }
+    const ref for_read = make Operand in G { position <- 0:InputIndex; source = low; formal = null; next = null }
+    const ref read_index = make Instruction in G {
+        opcode <- Load:Opcode; output = subscript; inputs = for_read; field = null; target = null; next = null
+    }
+    save_index.next = read_index
+    const ref selected_start = make Value in G { shape <- Offset:Shape }
+    const ref final_lines = make Operand in G { position <- 0:InputIndex; source = lines; formal = null; next = null }
+    const ref final_index = make Operand in G { position <- 1:InputIndex; source = subscript; formal = null; next = null }
+    final_lines.next = final_index
+    const ref save_start = make Instruction in G {
+        opcode <- OffsetAt:Opcode; output = selected_start; inputs = final_lines; field = null; target = null; next = null
+    }
+    read_index.next = save_start
+    const ref coords = make Value in G { shape <- Coordinates:Shape }
+    const ref pass_index = make Operand in G { position <- 0:InputIndex; source = selected; formal = index_arg; next = null }
+    const ref pass_start = make Operand in G { position <- 1:InputIndex; source = selected_start; formal = start_arg; next = null }
+    const ref pass_at = make Operand in G { position <- 2:InputIndex; source = at; formal = offset_arg; next = null }
+    pass_index.next = pass_start
+    pass_start.next = pass_at
+    const ref locate = make Instruction in G {
+        opcode <- Call:Opcode; output = coords; inputs = pass_index; field = null; target = position; next = null
+    }
+    save_start.next = locate
+
+    # Both receipts precede the two ordinary transfers.
+    const ref received_line = make Value in G { shape <- Unsigned:Shape }
+    const ref line_base = make Operand in G { position <- 0:InputIndex; source = coords; formal = null; next = null }
+    const ref take_line = make Instruction in G {
+        opcode <- Project:Opcode; output = received_line; inputs = line_base; field = line; target = null; next = null
+    }
+    locate.next = take_line
+    const ref received_column = make Value in G { shape <- Unsigned:Shape }
+    const ref col_base = make Operand in G { position <- 0:InputIndex; source = coords; formal = null; next = null }
+    const ref take_column = make Instruction in G {
+        opcode <- Project:Opcode; output = received_column; inputs = col_base; field = column; target = null; next = null
+    }
+    take_line.next = take_column
+    const ref record_line = make Operand in G { position <- 0:InputIndex; source = point; formal = null; next = null }
+    const ref save_line = make Operand in G { position <- 1:InputIndex; source = received_line; formal = null; next = null }
+    record_line.next = save_line
+    const ref write_line = make Instruction in G {
+        opcode <- StoreField:Opcode; output = null; inputs = record_line; field = line; target = null; next = null
+    }
+    take_column.next = write_line
+    const ref record_column = make Operand in G { position <- 0:InputIndex; source = point; formal = null; next = null }
+    const ref save_column = make Operand in G { position <- 1:InputIndex; source = received_column; formal = null; next = null }
+    record_column.next = save_column
+    const ref write_column = make Instruction in G {
+        opcode <- StoreField:Opcode; output = null; inputs = record_column; field = column; target = null; next = null
+    }
+    write_line.next = write_column
+    const ref done = make Exit in G { transfer <- Return:Transfer; value = null; destination = null; other = null }
+    const ref deliver = make Block in G { first = save_index; exit = done; next = null }
+    condition.other = deliver
+    move_right.next = deliver
+    const ref locate_source_position = make Method in G { inputs = source_arg; result <- Unit:Shape; entry = check }
+
+    # (-)(past:ByteOffset, count:ByteLength). Keep the selected
+    # byte_distance call and assertion even for the one-byte caller.
+    const ref endpoint = make Value in G { shape <- Offset:Shape }
+    const ref amount = make Value in G { shape <- Length:Shape }
+    const ref endpoint_arg = make Formal in G { position <- 0:InputIndex; value = endpoint; next = null }
+    const ref amount_arg = make Formal in G { position <- 1:InputIndex; value = amount; next = null }
+    endpoint_arg.next = amount_arg
+    const ref beginning = make Value in G { shape <- Offset:Shape }
+    const ref byte_zero = make Instruction in G {
+        opcode <- Zero:Opcode; output = beginning; inputs = null; field = null; target = null; next = null
+    }
+    const ref available = make Value in G { shape <- Length:Shape }
+    const ref pass_zero = make Operand in G { position <- 0:InputIndex; source = beginning; formal = begin_arg; next = null }
+    const ref pass_end = make Operand in G { position <- 1:InputIndex; source = endpoint; formal = end_arg; next = null }
+    pass_zero.next = pass_end
+    const ref capacity = make Instruction in G {
+        opcode <- Call:Opcode; output = available; inputs = pass_zero; field = null; target = distance; next = null
+    }
+    byte_zero.next = capacity
+    const ref enough = make Value in G { shape <- Truth:Shape }
+    const ref needed = make Operand in G { position <- 0:InputIndex; source = amount; formal = null; next = null }
+    const ref maximum = make Operand in G { position <- 1:InputIndex; source = available; formal = null; next = null }
+    needed.next = maximum
+    const ref allowed = make Instruction in G {
+        opcode <- AtMost:Opcode; output = enough; inputs = needed; field = null; target = null; next = null
+    }
+    capacity.next = allowed
+    const ref validate = make Exit in G { transfer <- Branch:Transfer; value = enough; destination = null; other = null }
+    const ref check_count = make Block in G { first = byte_zero; exit = validate; next = null }
+    const ref raise_count = make Exit in G {
+        transfer <- AssertionFailure:Transfer; value = null; destination = null; other = null
+    }
+    const ref underflow = make Block in G { first = null; exit = raise_count; next = null }
+    validate.other = underflow
+    check_count.next = underflow
+
+    const ref past_word = make Value in G { shape <- Unsigned:Shape }
+    const ref cast_end = make Operand in G { position <- 0:InputIndex; source = endpoint; formal = null; next = null }
+    const ref as_past = make Instruction in G {
+        opcode <- Rebrand:Opcode; output = past_word; inputs = cast_end; field = null; target = null; next = null
+    }
+    const ref count_word = make Value in G { shape <- Unsigned:Shape }
+    const ref cast_length = make Operand in G { position <- 0:InputIndex; source = amount; formal = null; next = null }
+    const ref as_count = make Instruction in G {
+        opcode <- Rebrand:Opcode; output = count_word; inputs = cast_length; field = null; target = null; next = null
+    }
+    as_past.next = as_count
+    const ref remainder = make Value in G { shape <- Unsigned:Shape }
+    const ref subtrahend = make Operand in G { position <- 0:InputIndex; source = count_word; formal = null; next = null }
+    const ref minuend = make Operand in G { position <- 1:InputIndex; source = past_word; formal = null; next = null }
+    subtrahend.next = minuend
+    const ref reduce = make Instruction in G {
+        opcode <- Distance:Opcode; output = remainder; inputs = subtrahend; field = null; target = null; next = null
+    }
+    as_count.next = reduce
+    const ref reduced = make Value in G { shape <- Offset:Shape }
+    const ref cast_result = make Operand in G { position <- 0:InputIndex; source = remainder; formal = null; next = null }
+    const ref as_offset = make Instruction in G {
+        opcode <- Rebrand:Opcode; output = reduced; inputs = cast_result; field = null; target = null; next = null
+    }
+    reduce.next = as_offset
+    const ref send_offset = make Exit in G {
+        transfer <- Return:Transfer; value = reduced; destination = null; other = null
+    }
+    const ref subtract_bytes = make Block in G { first = as_past; exit = send_offset; next = null }
+    validate.destination = subtract_bytes
+    underflow.next = subtract_bytes
+    const ref minus = make Method in G { inputs = endpoint_arg; result <- Offset:Shape; entry = check_count }
+
+    # try_locate_line(source, lines, offset, position, ref past)
+    const ref text = make Value in G { shape <- SourceLoan:Shape }
+    const ref starts = make Value in G { shape <- LineLoan:Shape }
+    const ref target = make Value in G { shape <- Offset:Shape }
+    const ref output = make Value in G { shape <- PointLoan:Shape }
+    const ref finish = make Value in G { shape <- OffsetLoan:Shape }
+    const ref text_arg = make Formal in G { position <- 0:InputIndex; value = text; next = null }
+    const ref starts_arg = make Formal in G { position <- 1:InputIndex; value = starts; next = null }
+    const ref target_arg = make Formal in G { position <- 2:InputIndex; value = target; next = null }
+    const ref output_arg = make Formal in G { position <- 3:InputIndex; value = output; next = null }
+    const ref finish_arg = make Formal in G { position <- 4:InputIndex; value = finish; next = null }
+    text_arg.next = starts_arg
+    starts_arg.next = target_arg
+    target_arg.next = output_arg
+    output_arg.next = finish_arg
+
+    # Every ordinary miss returns false without restoring earlier writes.
+    const ref no = make Value in G { shape <- Truth:Shape }
+    const ref failed = make Instruction in G {
+        opcode <- No:Opcode; output = no; inputs = null; field = null; target = null; next = null
+    }
+    const ref send_no = make Exit in G { transfer <- Return:Transfer; value = no; destination = null; other = null }
+    const ref miss = make Block in G { first = failed; exit = send_no; next = null }
+
+    const ref text_size = make Value in G { shape <- Offset:Shape }
+    const ref for_size = make Operand in G { position <- 0:InputIndex; source = text; formal = null; next = null }
+    const ref inspect_size = make Instruction in G {
+        opcode <- Count:Opcode; output = text_size; inputs = for_size; field = null; target = null; next = null
+    }
+    const ref over = make Value in G { shape <- Truth:Shape }
+    const ref actual_size = make Operand in G { position <- 0:InputIndex; source = text_size; formal = null; next = null }
+    const ref proposed = make Operand in G { position <- 1:InputIndex; source = target; formal = null; next = null }
+    actual_size.next = proposed
+    const ref too_far = make Instruction in G {
+        opcode <- Below:Opcode; output = over; inputs = actual_size; field = null; target = null; next = null
+    }
+    inspect_size.next = too_far
+    const ref reject_over = make Exit in G { transfer <- Branch:Transfer; value = over; destination = miss; other = null }
+    const ref entry = make Block in G { first = inspect_size; exit = reject_over; next = null }
+
+    const ref total = make Value in G { shape <- Unsigned:Shape }
+    const ref for_total = make Operand in G { position <- 0:InputIndex; source = starts; formal = null; next = null }
+    const ref inspect_count = make Instruction in G {
+        opcode <- Count:Opcode; output = total; inputs = for_total; field = null; target = null; next = null
+    }
+    const ref none = make Value in G { shape <- Unsigned:Shape }
+    const ref empty_count = make Instruction in G {
+        opcode <- Zero:Opcode; output = none; inputs = null; field = null; target = null; next = null
+    }
+    inspect_count.next = empty_count
+    const ref empty = make Value in G { shape <- Truth:Shape }
+    const ref extent = make Operand in G { position <- 0:InputIndex; source = total; formal = null; next = null }
+    const ref lower_limit = make Operand in G { position <- 1:InputIndex; source = none; formal = null; next = null }
+    extent.next = lower_limit
+    const ref is_empty = make Instruction in G {
+        opcode <- Equal:Opcode; output = empty; inputs = extent; field = null; target = null; next = null
+    }
+    empty_count.next = is_empty
+    const ref reject_empty = make Exit in G { transfer <- Branch:Transfer; value = empty; destination = miss; other = null }
+    const ref size_check = make Block in G { first = inspect_count; exit = reject_empty; next = null }
+    reject_over.other = size_check
+    entry.next = size_check
+
+    const ref initial_index = make Value in G { shape <- Unsigned:Shape }
+    const ref index_zero = make Instruction in G {
+        opcode <- Zero:Opcode; output = initial_index; inputs = null; field = null; target = null; next = null
+    }
+    const ref initial_start = make Value in G { shape <- Offset:Shape }
+    const ref first_table = make Operand in G { position <- 0:InputIndex; source = starts; formal = null; next = null }
+    const ref first_index = make Operand in G { position <- 1:InputIndex; source = initial_index; formal = null; next = null }
+    first_table.next = first_index
+    const ref first_read = make Instruction in G {
+        opcode <- OffsetAt:Opcode; output = initial_start; inputs = first_table; field = null; target = null; next = null
+    }
+    index_zero.next = first_read
+    const ref expected = make Value in G { shape <- Offset:Shape }
+    const ref offset_zero = make Instruction in G {
+        opcode <- Zero:Opcode; output = expected; inputs = null; field = null; target = null; next = null
+    }
+    first_read.next = offset_zero
+    const ref anchored = make Value in G { shape <- Truth:Shape }
+    const ref actual = make Operand in G { position <- 0:InputIndex; source = initial_start; formal = null; next = null }
+    const ref required = make Operand in G { position <- 1:InputIndex; source = expected; formal = null; next = null }
+    actual.next = required
+    const ref at_start = make Instruction in G {
+        opcode <- Equal:Opcode; output = anchored; inputs = actual; field = null; target = null; next = null
+    }
+    offset_zero.next = at_start
+    const ref require_zero = make Exit in G { transfer <- Branch:Transfer; value = anchored; destination = null; other = miss }
+    const ref origin_check = make Block in G { first = index_zero; exit = require_zero; next = null }
+    reject_empty.other = origin_check
+    size_check.next = origin_check
+
+    # The call writes both fields. Load the actual point's line afterwards.
+    const ref pass_source = make Operand in G { position <- 0:InputIndex; source = text; formal = source_arg; next = null }
+    const ref pass_lines = make Operand in G { position <- 1:InputIndex; source = starts; formal = lines_arg; next = null }
+    const ref pass_offset = make Operand in G { position <- 2:InputIndex; source = target; formal = at_arg; next = null }
+    const ref pass_point = make Operand in G { position <- 3:InputIndex; source = output; formal = point_arg; next = null }
+    pass_source.next = pass_lines
+    pass_lines.next = pass_offset
+    pass_offset.next = pass_point
+    const ref find = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = pass_source; field = null; target = locate_source_position; next = null
+    }
+    const ref written_line = make Value in G { shape <- Unsigned:Shape }
+    const ref for_line = make Operand in G { position <- 0:InputIndex; source = output; formal = null; next = null }
+    const ref observe = make Instruction in G {
+        opcode <- LoadField:Opcode; output = written_line; inputs = for_line; field = line; target = null; next = null
+    }
+    find.next = observe
+    const ref after_count = make Value in G { shape <- Unsigned:Shape }
+    const ref for_count = make Operand in G { position <- 0:InputIndex; source = starts; formal = null; next = null }
+    const ref check_size = make Instruction in G {
+        opcode <- Count:Opcode; output = after_count; inputs = for_count; field = null; target = null; next = null
+    }
+    observe.next = check_size
+    const ref another = make Value in G { shape <- Truth:Shape }
+    const ref current_line = make Operand in G { position <- 0:InputIndex; source = written_line; formal = null; next = null }
+    const ref total_lines = make Operand in G { position <- 1:InputIndex; source = after_count; formal = null; next = null }
+    current_line.next = total_lines
+    const ref has_next = make Instruction in G {
+        opcode <- Below:Opcode; output = another; inputs = current_line; field = null; target = null; next = null
+    }
+    check_size.next = has_next
+    const ref split = make Exit in G { transfer <- Branch:Transfer; value = another; destination = null; other = null }
+    const ref lookup = make Block in G { first = find; exit = split; next = null }
+    require_zero.destination = lookup
+    origin_check.next = lookup
+
+    # The one-based line is the next zero-based index.
+    const ref next_index = make Value in G { shape <- Unsigned:Shape }
+    const ref for_subscript = make Operand in G { position <- 0:InputIndex; source = output; formal = null; next = null }
+    const ref inspect_line = make Instruction in G {
+        opcode <- LoadField:Opcode; output = next_index; inputs = for_subscript; field = line; target = null; next = null
+    }
+    const ref next_start = make Value in G { shape <- Offset:Shape }
+    const ref next_table = make Operand in G { position <- 0:InputIndex; source = starts; formal = null; next = null }
+    const ref next_entry = make Operand in G { position <- 1:InputIndex; source = next_index; formal = null; next = null }
+    next_table.next = next_entry
+    const ref inspect_next = make Instruction in G {
+        opcode <- OffsetAt:Opcode; output = next_start; inputs = next_table; field = null; target = null; next = null
+    }
+    inspect_line.next = inspect_next
+    const ref actual_end = make Value in G { shape <- Offset:Shape }
+    const ref text_input = make Operand in G { position <- 0:InputIndex; source = text; formal = null; next = null }
+    const ref inspect_end = make Instruction in G {
+        opcode <- Count:Opcode; output = actual_end; inputs = text_input; field = null; target = null; next = null
+    }
+    inspect_next.next = inspect_end
+    const ref invalid = make Value in G { shape <- Truth:Shape }
+    const ref end_bound = make Operand in G { position <- 0:InputIndex; source = actual_end; formal = null; next = null }
+    const ref check_next = make Operand in G { position <- 1:InputIndex; source = next_start; formal = null; next = null }
+    end_bound.next = check_next
+    const ref beyond = make Instruction in G {
+        opcode <- Below:Opcode; output = invalid; inputs = end_bound; field = null; target = null; next = null
+    }
+    inspect_end.next = beyond
+    const ref reject_next = make Exit in G { transfer <- Branch:Transfer; value = invalid; destination = miss; other = null }
+    const ref next_check = make Block in G { first = inspect_line; exit = reject_next; next = null }
+    split.destination = next_check
+    lookup.next = next_check
+
+    const ref inside = make Value in G { shape <- Truth:Shape }
+    const ref queried = make Operand in G { position <- 0:InputIndex; source = target; formal = null; next = null }
+    const ref exclusive = make Operand in G { position <- 1:InputIndex; source = next_start; formal = null; next = null }
+    queried.next = exclusive
+    const ref precedes = make Instruction in G {
+        opcode <- Below:Opcode; output = inside; inputs = queried; field = null; target = null; next = null
+    }
+    const ref ordered_next = make Exit in G { transfer <- Branch:Transfer; value = inside; destination = null; other = miss }
+    const ref line_check = make Block in G { first = precedes; exit = ordered_next; next = null }
+    reject_next.other = line_check
+    next_check.next = line_check
+
+    # past <- next - 1:ByteLength
+    const ref lf_width = make Value in G { shape <- Length:Shape }
+    const ref single_byte = make Instruction in G {
+        opcode <- One:Opcode; output = lf_width; inputs = null; field = null; target = null; next = null
+    }
+    const ref lf = make Value in G { shape <- Offset:Shape }
+    const ref following_start = make Operand in G { position <- 0:InputIndex; source = next_start; formal = endpoint_arg; next = null }
+    const ref back_one = make Operand in G { position <- 1:InputIndex; source = lf_width; formal = amount_arg; next = null }
+    following_start.next = back_one
+    const ref step_back = make Instruction in G {
+        opcode <- Call:Opcode; output = lf; inputs = following_start; field = null; target = minus; next = null
+    }
+    single_byte.next = step_back
+    const ref lf_target = make Operand in G { position <- 0:InputIndex; source = finish; formal = null; next = null }
+    const ref lf_value = make Operand in G { position <- 1:InputIndex; source = lf; formal = null; next = null }
+    lf_target.next = lf_value
+    const ref save_lf = make Instruction in G {
+        opcode <- Store:Opcode; output = null; inputs = lf_target; field = null; target = null; next = null
+    }
+    step_back.next = save_lf
+    const ref after_lf = make Exit in G { transfer <- Jump:Transfer; value = null; destination = null; other = null }
+    const ref write_lf = make Block in G { first = single_byte; exit = after_lf; next = null }
+    ordered_next.destination = write_lf
+    line_check.next = write_lf
+
+    # past <- source.size
+    const ref last = make Value in G { shape <- Offset:Shape }
+    const ref final_text = make Operand in G { position <- 0:InputIndex; source = text; formal = null; next = null }
+    const ref read_size = make Instruction in G {
+        opcode <- Count:Opcode; output = last; inputs = final_text; field = null; target = null; next = null
+    }
+    const ref eof_target = make Operand in G { position <- 0:InputIndex; source = finish; formal = null; next = null }
+    const ref eof_value = make Operand in G { position <- 1:InputIndex; source = last; formal = null; next = null }
+    eof_target.next = eof_value
+    const ref save_eof = make Instruction in G {
+        opcode <- Store:Opcode; output = null; inputs = eof_target; field = null; target = null; next = null
+    }
+    read_size.next = save_eof
+    const ref after_eof = make Exit in G { transfer <- Jump:Transfer; value = null; destination = null; other = null }
+    const ref write_eof = make Block in G { first = read_size; exit = after_eof; next = null }
+    split.other = write_eof
+    write_lf.next = write_eof
+
+    const ref yes = make Value in G { shape <- Truth:Shape }
+    const ref succeeded = make Instruction in G {
+        opcode <- Yes:Opcode; output = yes; inputs = null; field = null; target = null; next = null
+    }
+    const ref send_yes = make Exit in G { transfer <- Return:Transfer; value = yes; destination = null; other = null }
+    const ref success = make Block in G { first = succeeded; exit = send_yes; next = miss }
+    after_lf.destination = success
+    after_eof.destination = success
+    write_eof.next = success
+    const ref try_locate_line = make Method in G { inputs = text_arg; result <- Truth:Shape; entry = entry }
+
+    const ref distances = make Family in G { method = distance; next = null }
+    const ref subtractions = make Family in G { method = minus; next = distances }
+    const ref positions = make Family in G { method = position; next = subtractions }
+    const ref searches = make Family in G { method = locate_source_position; next = positions }
+    const ref lookups = make Family in G { method = try_locate_line; next = searches }
+
+    # Builder.cod. The actual String overload receives the selected
+    # builder and a separate readonly piece. Storage can refuse growth.
+    const ref receiver = make Value in G { shape <- BuilderLoan:Shape }
+    const ref piece = make Value in G { shape <- StringLoan:Shape }
+    const ref self_arg = make Formal in G { position <- 0:InputIndex; value = receiver; next = null }
+    const ref piece_arg = make Formal in G { position <- 1:InputIndex; value = piece; next = null }
+    self_arg.next = piece_arg
+    const ref storage = make Operand in G { position <- 0:InputIndex; source = receiver; formal = null; next = null }
+    const ref contents = make Operand in G { position <- 1:InputIndex; source = piece; formal = null; next = null }
+    storage.next = contents
+    const ref stored = make Value in G { shape <- Truth:Shape }
+    const ref append_bytes = make Instruction in G {
+        opcode <- AppendUtf8:Opcode; output = stored; inputs = storage; field = null; target = null; next = null
+    }
+    const ref test_storage = make Exit in G {
+        transfer <- Branch:Transfer; value = stored; destination = null; other = null
+    }
+    const ref commit = make Block in G { first = append_bytes; exit = test_storage; next = null }
+    const ref appended = make Exit in G { transfer <- Return:Transfer; value = null; destination = null; other = null }
+    const ref append_done = make Block in G { first = null; exit = appended; next = null }
+    const ref refused = make Exit in G {
+        transfer <- StorageFailure:Transfer; value = null; destination = null; other = null
+    }
+    const ref storage_failure = make Block in G { first = null; exit = refused; next = null }
+    commit.next = append_done
+    append_done.next = storage_failure
+    test_storage.destination = append_done
+    test_storage.other = storage_failure
+    const ref append = make Method in G { inputs = self_arg; result <- Unit:Shape; entry = commit }
+
+    # Diagnostics.cod, append_decimal(out, value).
+    const ref out = make Value in G { shape <- BuilderLoan:Shape }
+    const ref value = make Value in G { shape <- Unsigned:Shape }
+    const ref out_arg = make Formal in G { position <- 0:InputIndex; value = out; next = null }
+    const ref value_arg = make Formal in G { position <- 1:InputIndex; value = value; next = null }
+    out_arg.next = value_arg
+    const ref ten = make Value in G { shape <- Unsigned:Shape }
+    const ref radix = make Literal in G { output = ten; bits <- 10:UInt64; text = null; next = null }
+    const ref read_ten = make Instruction in G {
+        opcode <- Constant:Opcode; output = ten; inputs = null; field = null; target = null; next = null
+    }
+    const ref threshold = make Operand in G { position <- 0:InputIndex; source = ten; formal = null; next = null }
+    const ref compared = make Operand in G { position <- 1:InputIndex; source = value; formal = null; next = null }
+    threshold.next = compared
+    const ref multiple = make Value in G { shape <- Truth:Shape }
+    const ref compare_value = make Instruction in G {
+        opcode <- AtMost:Opcode; output = multiple; inputs = threshold; field = null; target = null; next = null
+    }
+    read_ten.next = compare_value
+    const ref recurse_test = make Exit in G { transfer <- Branch:Transfer; value = multiple; destination = null; other = null }
+    const ref test_value = make Block in G { first = read_ten; exit = recurse_test; next = null }
+    const ref decimal = make Method in G { inputs = out_arg; result <- Unit:Shape; entry = test_value }
+
+    const ref numerator = make Operand in G { position <- 0:InputIndex; source = value; formal = null; next = null }
+    const ref base_ten = make Operand in G { position <- 1:InputIndex; source = ten; formal = null; next = null }
+    numerator.next = base_ten
+    const ref quotient = make Value in G { shape <- Unsigned:Shape }
+    const ref divide = make Instruction in G {
+        opcode <- Divide:Opcode; output = quotient; inputs = numerator; field = null; target = null; next = null
+    }
+    const ref forward = make Operand in G { position <- 0:InputIndex; source = out; formal = out_arg; next = null }
+    const ref prefix = make Operand in G { position <- 1:InputIndex; source = quotient; formal = value_arg; next = null }
+    forward.next = prefix
+    const ref recurse = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = forward; field = null; target = decimal; next = null
+    }
+    divide.next = recurse
+    const ref resume = make Exit in G { transfer <- Jump:Transfer; value = null; destination = null; other = null }
+    const ref leading = make Block in G { first = divide; exit = resume; next = null }
+    test_value.next = leading
+    recurse_test.destination = leading
+
+    const ref last_number = make Operand in G { position <- 0:InputIndex; source = value; formal = null; next = null }
+    const ref modulus = make Operand in G { position <- 1:InputIndex; source = ten; formal = null; next = null }
+    last_number.next = modulus
+    const ref digit = make Value in G { shape <- Unsigned:Shape }
+    const ref find_digit = make Instruction in G {
+        opcode <- Remainder:Opcode; output = digit; inputs = last_number; field = null; target = null; next = null
+    }
+    const ref digits = make Bytes(10:ByteOffset, 48:UInt8) in G
+    digits[1:ByteOffset] <- 49:UInt8
+    digits[2:ByteOffset] <- 50:UInt8
+    digits[3:ByteOffset] <- 51:UInt8
+    digits[4:ByteOffset] <- 52:UInt8
+    digits[5:ByteOffset] <- 53:UInt8
+    digits[6:ByteOffset] <- 54:UInt8
+    digits[7:ByteOffset] <- 55:UInt8
+    digits[8:ByteOffset] <- 56:UInt8
+    digits[9:ByteOffset] <- 57:UInt8
+    const ref alphabet = make Value in G { shape <- StringLoan:Shape }
+    const ref numerals = make Literal in G { output = alphabet; bits <- 0:UInt64; text = digits; next = null }
+    radix.next = numerals
+    const ref read_digits = make Instruction in G {
+        opcode <- Constant:Opcode; output = alphabet; inputs = null; field = null; target = null; next = null
+    }
+    find_digit.next = read_digits
+    const ref digit_width = make Value in G { shape <- Unsigned:Shape }
+    const ref constant_one = make Instruction in G {
+        opcode <- One:Opcode; output = digit_width; inputs = null; field = null; target = null; next = null
+    }
+    read_digits.next = constant_one
+    const ref digit_index = make Operand in G { position <- 0:InputIndex; source = digit; formal = null; next = null }
+    const ref plus_one = make Operand in G { position <- 1:InputIndex; source = digit_width; formal = null; next = null }
+    digit_index.next = plus_one
+    const ref slice_end = make Value in G { shape <- Unsigned:Shape }
+    const ref next_digit_boundary = make Instruction in G {
+        opcode <- Sum:Opcode; output = slice_end; inputs = digit_index; field = null; target = null; next = null
+    }
+    constant_one.next = next_digit_boundary
+    const ref slice_text = make Operand in G { position <- 0:InputIndex; source = alphabet; formal = null; next = null }
+    const ref slice_first = make Operand in G { position <- 1:InputIndex; source = digit; formal = null; next = null }
+    const ref slice_past = make Operand in G { position <- 2:InputIndex; source = slice_end; formal = null; next = null }
+    slice_text.next = slice_first
+    slice_first.next = slice_past
+    const ref character = make Value in G { shape <- StringLoan:Shape }
+    const ref slice = make Instruction in G {
+        opcode <- Slice:Opcode; output = character; inputs = slice_text; field = null; target = null; next = null
+    }
+    next_digit_boundary.next = slice
+    const ref destination = make Operand in G { position <- 0:InputIndex; source = out; formal = self_arg; next = null }
+    const ref written = make Operand in G { position <- 1:InputIndex; source = character; formal = piece_arg; next = null }
+    destination.next = written
+    const ref write_digit = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = destination; field = null; target = append; next = null
+    }
+    slice.next = write_digit
+    const ref finish_digit = make Exit in G {
+        transfer <- Return:Transfer; value = null; destination = null; other = null
+    }
+    const ref trailing = make Block in G { first = find_digit; exit = finish_digit; next = null }
+    leading.next = trailing
+    resume.destination = trailing
+    recurse_test.other = trailing
+
+    # render_position(out, position). Select the column after both
+    # earlier calls have returned to this activation.
+    const ref builder = make Value in G { shape <- BuilderLoan:Shape }
+    const ref read_point = make Value in G { shape <- ReadPoint:Shape }
+    const ref builder_arg = make Formal in G { position <- 0:InputIndex; value = builder; next = null }
+    const ref read_arg = make Formal in G { position <- 1:InputIndex; value = read_point; next = null }
+    builder_arg.next = read_arg
+    const ref record = make Operand in G { position <- 0:InputIndex; source = read_point; formal = null; next = null }
+    const ref print_line = make Value in G { shape <- Unsigned:Shape }
+    const ref select_line = make Instruction in G {
+        opcode <- LoadField:Opcode; output = print_line; inputs = record; field = line; target = null; next = null
+    }
+    const ref line_out = make Operand in G { position <- 0:InputIndex; source = builder; formal = out_arg; next = null }
+    const ref row_number = make Operand in G { position <- 1:InputIndex; source = print_line; formal = value_arg; next = null }
+    line_out.next = row_number
+    const ref emit_line = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = line_out; field = null; target = decimal; next = null
+    }
+    select_line.next = emit_line
+    const ref colon = make Bytes(1:ByteOffset, 58:UInt8) in G
+    const ref separator = make Value in G { shape <- StringLoan:Shape }
+    const ref punctuation = make Literal in G { output = separator; bits <- 0:UInt64; text = colon; next = null }
+    numerals.next = punctuation
+    const ref read_colon = make Instruction in G {
+        opcode <- Constant:Opcode; output = separator; inputs = null; field = null; target = null; next = null
+    }
+    emit_line.next = read_colon
+    const ref colon_out = make Operand in G { position <- 0:InputIndex; source = builder; formal = self_arg; next = null }
+    const ref mark = make Operand in G { position <- 1:InputIndex; source = separator; formal = piece_arg; next = null }
+    colon_out.next = mark
+    const ref write_colon = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = colon_out; field = null; target = append; next = null
+    }
+    read_colon.next = write_colon
+    const ref location = make Operand in G { position <- 0:InputIndex; source = read_point; formal = null; next = null }
+    const ref print_column = make Value in G { shape <- Unsigned:Shape }
+    const ref select_column = make Instruction in G {
+        opcode <- LoadField:Opcode; output = print_column; inputs = location; field = column; target = null; next = null
+    }
+    write_colon.next = select_column
+    const ref column_out = make Operand in G { position <- 0:InputIndex; source = builder; formal = out_arg; next = null }
+    const ref column_number = make Operand in G { position <- 1:InputIndex; source = print_column; formal = value_arg; next = null }
+    column_out.next = column_number
+    const ref emit_column = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = column_out; field = null; target = decimal; next = null
+    }
+    select_column.next = emit_column
+    const ref rendered = make Exit in G { transfer <- Return:Transfer; value = null; destination = null; other = null }
+    const ref render_entry = make Block in G { first = select_line; exit = rendered; next = null }
+    const ref render = make Method in G { inputs = builder_arg; result <- Unit:Shape; entry = render_entry }
+
+    const ref renderers = make Family in G { method = render; next = null }
+    const ref decimals = make Family in G { method = decimal; next = null }
+    const ref strings = make Family in G { method = append; next = null }
+    renderers.next = decimals
+    decimals.next = strings
+
+    # Stop at entry to append_visible_bytes. Its implementation still has
+    # to handle control bytes, partial encodings and refused appends.
+    const ref visible_out = make Value in G { shape <- BuilderLoan:Shape }
+    const ref visible_bytes = make Value in G { shape <- SourceLoan:Shape }
+    const ref visible_first = make Value in G { shape <- Offset:Shape }
+    const ref visible_past = make Value in G { shape <- Offset:Shape }
+    const ref visible_builder = make Formal in G { position <- 0:InputIndex; value = visible_out; next = null }
+    const ref visible_source = make Formal in G { position <- 1:InputIndex; value = visible_bytes; next = null }
+    const ref visible_begin = make Formal in G { position <- 2:InputIndex; value = visible_first; next = null }
+    const ref visible_end = make Formal in G { position <- 3:InputIndex; value = visible_past; next = null }
+    visible_builder.next = visible_source
+    visible_source.next = visible_begin
+    visible_begin.next = visible_end
+    const ref visible_boundary = make Exit in G {
+        transfer <- External:Transfer; value = null; destination = null; other = null
+    }
+    const ref external = make Block in G { first = null; exit = visible_boundary; next = null }
+    const ref visible = make Method in G { inputs = visible_builder; result <- Unit:Shape; entry = external }
+
+    # The private Diagnostic view packs just offset and unexpected_past
+    # in declaration order. The coordinate layout has its own fields.
+    const ref issue_offset = make LayoutField in G { position <- 0:FieldIndex; result <- Offset:Shape }
+    const ref issue_past = make LayoutField in G { position <- 1:FieldIndex; result <- Offset:Shape }
+    const ref issue_layout = make Layout in G {
+        kind <- OffsetPair:Shape; first = issue_offset; second = issue_past; next = null
+    }
+    coordinates.next = issue_layout
+
+    # render_diagnostic(out, issue, source, lines)
+    const ref log = make Value in G { shape <- BuilderLoan:Shape }
+    const ref issue = make Value in G { shape <- ReadOffsets:Shape }
+    const ref revision_bytes = make Value in G { shape <- SourceLoan:Shape }
+    const ref revision_starts = make Value in G { shape <- LineLoan:Shape }
+    const ref log_arg = make Formal in G { position <- 0:InputIndex; value = log; next = null }
+    const ref issue_arg = make Formal in G { position <- 1:InputIndex; value = issue; next = null }
+    const ref revision_arg = make Formal in G { position <- 2:InputIndex; value = revision_bytes; next = null }
+    const ref starts_input = make Formal in G { position <- 3:InputIndex; value = revision_starts; next = null }
+    log_arg.next = issue_arg
+    issue_arg.next = revision_arg
+    revision_arg.next = starts_input
+
+    const ref refused_result = make Value in G { shape <- Truth:Shape }
+    const ref set_false = make Instruction in G {
+        opcode <- No:Opcode; output = refused_result; inputs = null; field = null; target = null; next = null
+    }
+    const ref give_false = make Exit in G {
+        transfer <- Return:Transfer; value = refused_result; destination = null; other = null
+    }
+    const ref give_up = make Block in G { first = set_false; exit = give_false; next = null }
+
+    # Short circuit before the size test and before either local.
+    const ref end_base = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref unexpected_end = make Value in G { shape <- Offset:Shape }
+    const ref read_end = make Instruction in G {
+        opcode <- LoadField:Opcode; output = unexpected_end; inputs = end_base; field = issue_past; target = null; next = null
+    }
+    const ref offset_base = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref unexpected_start = make Value in G { shape <- Offset:Shape }
+    const ref load_issue_start = make Instruction in G {
+        opcode <- LoadField:Opcode; output = unexpected_start; inputs = offset_base; field = issue_offset; target = null; next = null
+    }
+    read_end.next = load_issue_start
+    const ref left_end_value = make Operand in G {
+        position <- 0:InputIndex; source = unexpected_end; formal = null; next = null
+    }
+    const ref right_start_value = make Operand in G {
+        position <- 1:InputIndex; source = unexpected_start; formal = null; next = null
+    }
+    left_end_value.next = right_start_value
+    const ref reversed = make Value in G { shape <- Truth:Shape }
+    const ref check_span = make Instruction in G {
+        opcode <- Below:Opcode; output = reversed; inputs = left_end_value; field = null; target = null; next = null
+    }
+    load_issue_start.next = check_span
+    const ref reject_order = make Exit in G {
+        transfer <- Branch:Transfer; value = reversed; destination = give_up; other = null
+    }
+    const ref diagnostic_entry = make Block in G { first = read_end; exit = reject_order; next = null }
+    const ref diagnostic = make Method in G { inputs = log_arg; result <- Truth:Shape; entry = diagnostic_entry }
+
+    const ref past_base = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref upper_offset = make Value in G { shape <- Offset:Shape }
+    const ref read_upper = make Instruction in G {
+        opcode <- LoadField:Opcode; output = upper_offset; inputs = past_base; field = issue_past; target = null; next = null
+    }
+    const ref file_input = make Operand in G {
+        position <- 0:InputIndex; source = revision_bytes; formal = null; next = null
+    }
+    const ref file_size = make Value in G { shape <- Offset:Shape }
+    const ref get_size = make Instruction in G {
+        opcode <- Count:Opcode; output = file_size; inputs = file_input; field = null; target = null; next = null
+    }
+    read_upper.next = get_size
+    const ref size_input = make Operand in G { position <- 0:InputIndex; source = file_size; formal = null; next = null }
+    const ref upper_input = make Operand in G {
+        position <- 1:InputIndex; source = upper_offset; formal = null; next = null
+    }
+    size_input.next = upper_input
+    const ref span_too_long = make Value in G { shape <- Truth:Shape }
+    const ref exceeds = make Instruction in G {
+        opcode <- Below:Opcode; output = span_too_long; inputs = size_input; field = null; target = null; next = null
+    }
+    get_size.next = exceeds
+    const ref reject_size = make Exit in G {
+        transfer <- Branch:Transfer; value = span_too_long; destination = give_up; other = null
+    }
+    const ref upper_bound = make Block in G { first = read_upper; exit = reject_size; next = null }
+    diagnostic_entry.next = upper_bound
+    reject_order.other = upper_bound
+
+    # Only now prepare a fresh writable point and a separate scalar slot.
+    const ref local_point = make Value in G { shape <- PointLoan:Shape }
+    const ref new_point = make Instruction in G {
+        opcode <- AllocatePair:Opcode; output = local_point; inputs = null; field = null; target = null; next = null
+    }
+    const ref line_initial = make Value in G { shape <- Unsigned:Shape }
+    const ref zero_line = make Instruction in G {
+        opcode <- Zero:Opcode; output = line_initial; inputs = null; field = null; target = null; next = null
+    }
+    new_point.next = zero_line
+    const ref clear_row = make Operand in G { position <- 0:InputIndex; source = local_point; formal = null; next = null }
+    const ref empty_row = make Operand in G { position <- 1:InputIndex; source = line_initial; formal = null; next = null }
+    clear_row.next = empty_row
+    const ref initialize_line = make Instruction in G {
+        opcode <- StoreField:Opcode; output = null; inputs = clear_row; field = line; target = null; next = null
+    }
+    zero_line.next = initialize_line
+    const ref column_initial = make Value in G { shape <- Unsigned:Shape }
+    const ref zero_column = make Instruction in G {
+        opcode <- Zero:Opcode; output = column_initial; inputs = null; field = null; target = null; next = null
+    }
+    initialize_line.next = zero_column
+    const ref clear_col = make Operand in G { position <- 0:InputIndex; source = local_point; formal = null; next = null }
+    const ref empty_col = make Operand in G {
+        position <- 1:InputIndex; source = column_initial; formal = null; next = null
+    }
+    clear_col.next = empty_col
+    const ref initialize_column = make Instruction in G {
+        opcode <- StoreField:Opcode; output = null; inputs = clear_col; field = column; target = null; next = null
+    }
+    zero_column.next = initialize_column
+    const ref past_initial = make Value in G { shape <- Offset:Shape }
+    const ref zero_past = make Instruction in G {
+        opcode <- Zero:Opcode; output = past_initial; inputs = null; field = null; target = null; next = null
+    }
+    initialize_column.next = zero_past
+    const ref clear_past = make Operand in G {
+        position <- 0:InputIndex; source = past_initial; formal = null; next = null
+    }
+    const ref past_slot = make Value in G { shape <- OffsetLoan:Shape }
+    const ref new_slot = make Instruction in G {
+        opcode <- Local:Opcode; output = past_slot; inputs = clear_past; field = null; target = null; next = null
+    }
+    zero_past.next = new_slot
+
+    const ref target_base = make Operand in G { position <- 0:InputIndex; source = issue; formal = null; next = null }
+    const ref issue_at = make Value in G { shape <- Offset:Shape }
+    const ref read_issue_offset = make Instruction in G {
+        opcode <- LoadField:Opcode; output = issue_at; inputs = target_base; field = issue_offset; target = null; next = null
+    }
+    new_slot.next = read_issue_offset
+    const ref pass_revision = make Operand in G {
+        position <- 0:InputIndex; source = revision_bytes; formal = text_arg; next = null
+    }
+    const ref pass_starts = make Operand in G {
+        position <- 1:InputIndex; source = revision_starts; formal = starts_arg; next = null
+    }
+    const ref pass_location = make Operand in G {
+        position <- 2:InputIndex; source = issue_at; formal = target_arg; next = null
+    }
+    const ref pass_local_point = make Operand in G {
+        position <- 3:InputIndex; source = local_point; formal = output_arg; next = null
+    }
+    const ref pass_end_slot = make Operand in G {
+        position <- 4:InputIndex; source = past_slot; formal = finish_arg; next = null
+    }
+    pass_revision.next = pass_starts
+    pass_starts.next = pass_location
+    pass_location.next = pass_local_point
+    pass_local_point.next = pass_end_slot
+    const ref found_line = make Value in G { shape <- Truth:Shape }
+    const ref visit_line = make Instruction in G {
+        opcode <- Call:Opcode; output = found_line; inputs = pass_revision; field = null; target = try_locate_line; next = null
+    }
+    read_issue_offset.next = visit_line
+    const ref if_found = make Exit in G {
+        transfer <- Branch:Transfer; value = found_line; destination = null; other = give_up
+    }
+    const ref find_point = make Block in G { first = new_point; exit = if_found; next = null }
+    upper_bound.next = find_point
+    reject_size.other = find_point
+
+    # The same point now supplies the readonly parameter.
+    const ref stored_position = make Operand in G {
+        position <- 0:InputIndex; source = local_point; formal = null; next = null
+    }
+    const ref readable = make Value in G { shape <- ReadPoint:Shape }
+    const ref reborrow = make Instruction in G {
+        opcode <- Readonly:Opcode; output = readable; inputs = stored_position; field = null; target = null; next = null
+    }
+    const ref position_out = make Operand in G { position <- 0:InputIndex; source = log; formal = builder_arg; next = null }
+    const ref position_input = make Operand in G {
+        position <- 1:InputIndex; source = readable; formal = read_arg; next = null
+    }
+    position_out.next = position_input
+    const ref render_location = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = position_out; field = null; target = render; next = null
+    }
+    reborrow.next = render_location
+
+    # ": error\n  "
+    const ref header_bytes = make Bytes(10:ByteOffset, 32:UInt8) in G
+    header_bytes[0:ByteOffset] <- 58:UInt8
+    header_bytes[2:ByteOffset] <- 101:UInt8
+    header_bytes[3:ByteOffset] <- 114:UInt8
+    header_bytes[4:ByteOffset] <- 114:UInt8
+    header_bytes[5:ByteOffset] <- 111:UInt8
+    header_bytes[6:ByteOffset] <- 114:UInt8
+    header_bytes[7:ByteOffset] <- 10:UInt8
+    const ref header_text = make Value in G { shape <- StringLoan:Shape }
+    const ref header = make Literal in G { output = header_text; bits <- 0:UInt64; text = header_bytes; next = null }
+    punctuation.next = header
+    const ref read_header = make Instruction in G {
+        opcode <- Constant:Opcode; output = header_text; inputs = null; field = null; target = null; next = null
+    }
+    render_location.next = read_header
+    const ref header_out = make Operand in G { position <- 0:InputIndex; source = log; formal = self_arg; next = null }
+    const ref header_input = make Operand in G {
+        position <- 1:InputIndex; source = header_text; formal = piece_arg; next = null
+    }
+    header_out.next = header_input
+    const ref write_header = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = header_out; field = null; target = append; next = null
+    }
+    read_header.next = write_header
+
+    # position.line - 1, then lines[line], then the past written by lookup.
+    const ref selected_point = make Operand in G { position <- 0:InputIndex; source = local_point; formal = null; next = null }
+    const ref line_number = make Value in G { shape <- Unsigned:Shape }
+    const ref reload_line = make Instruction in G {
+        opcode <- LoadField:Opcode; output = line_number; inputs = selected_point; field = line; target = null; next = null
+    }
+    write_header.next = reload_line
+    const ref one_based = make Value in G { shape <- Unsigned:Shape }
+    const ref index_origin = make Instruction in G {
+        opcode <- One:Opcode; output = one_based; inputs = null; field = null; target = null; next = null
+    }
+    reload_line.next = index_origin
+    const ref subtract_one = make Operand in G { position <- 0:InputIndex; source = one_based; formal = null; next = null }
+    const ref from_number = make Operand in G {
+        position <- 1:InputIndex; source = line_number; formal = null; next = null
+    }
+    subtract_one.next = from_number
+    const ref excerpt_index = make Value in G { shape <- Unsigned:Shape }
+    const ref line_subscript = make Instruction in G {
+        opcode <- Distance:Opcode; output = excerpt_index; inputs = subtract_one; field = null; target = null; next = null
+    }
+    index_origin.next = line_subscript
+    const ref excerpt_table = make Operand in G {
+        position <- 0:InputIndex; source = revision_starts; formal = null; next = null
+    }
+    const ref entry_index = make Operand in G {
+        position <- 1:InputIndex; source = excerpt_index; formal = null; next = null
+    }
+    excerpt_table.next = entry_index
+    const ref excerpt_start = make Value in G { shape <- Offset:Shape }
+    const ref lookup_start = make Instruction in G {
+        opcode <- OffsetAt:Opcode; output = excerpt_start; inputs = excerpt_table; field = null; target = null; next = null
+    }
+    line_subscript.next = lookup_start
+    const ref stored_end = make Operand in G {
+        position <- 0:InputIndex; source = past_slot; formal = null; next = null
+    }
+    const ref excerpt_end = make Value in G { shape <- Offset:Shape }
+    const ref reload_past = make Instruction in G {
+        opcode <- Load:Opcode; output = excerpt_end; inputs = stored_end; field = null; target = null; next = null
+    }
+    lookup_start.next = reload_past
+
+    const ref excerpt_out = make Operand in G {
+        position <- 0:InputIndex; source = log; formal = visible_builder; next = null
+    }
+    const ref excerpt_bytes = make Operand in G {
+        position <- 1:InputIndex; source = revision_bytes; formal = visible_source; next = null
+    }
+    const ref excerpt_from = make Operand in G {
+        position <- 2:InputIndex; source = excerpt_start; formal = visible_begin; next = null
+    }
+    const ref excerpt_until = make Operand in G {
+        position <- 3:InputIndex; source = excerpt_end; formal = visible_end; next = null
+    }
+    excerpt_out.next = excerpt_bytes
+    excerpt_bytes.next = excerpt_from
+    excerpt_from.next = excerpt_until
+    const ref visit_excerpt = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = excerpt_out; field = null; target = visible; next = null
+    }
+    reload_past.next = visit_excerpt
+    const ref no_continuation = make Exit in G {
+        transfer <- Unreachable:Transfer; value = null; destination = null; other = null
+    }
+    const ref emit_report = make Block in G { first = reborrow; exit = no_continuation; next = give_up }
+    find_point.next = emit_report
+    if_found.destination = emit_report
+
+    const ref reports = make Family in G { method = diagnostic; next = lookups }
+    const ref excerpts = make Family in G { method = visible; next = null }
+    distances.next = renderers
+    strings.next = excerpts
+    return make Program in G { families = reports; entry = diagnostic; layout = coordinates; literals = radix }
+}
