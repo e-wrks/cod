@@ -3857,11 +3857,15 @@ name, target type and owner with no value expression. A written
 the same following call. The read fails. Checking what the call
 establishes through `init ref var n` is separate.
 
-The reader currently recognizes the standalone form at a semicolon,
-block close or end of input. Without a separator it still expects
-`=` before an adjacent `create(node)` or `node = make Node in arena`.
-Directly among case heads, `ref node:Node;` still reports a missing
-arm arrow.
+[AdjacentNode.cod](prepare.sh) places the call on the same line and
+removes the first semicolon. Under v0.11.0 [Source § Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals),
+the target still includes `in arena`. After that type a comma starts
+the group and `=` introduces a binding initializer. Otherwise the
+enclosing list reads the next item. Thus in
+`ref node:Node in arena node = make Node in arena` the second
+`node` begins a separate assignment. An immediate `<-` cannot
+initialize the slot and fails at the next expression. Directly
+among case heads, `ref node:Node;` still reports a missing arm arrow.
 
 In `fresh = make Link in D`
 the right side ends at `D`. The symbol in `@transfer.register(child, fresh)`

@@ -3059,13 +3059,17 @@ export proc missing_signature_parts() -> void {
 
 proc create_node() -> void {
     own region slot:SyntaxTree <- new_tree(32)
+    own region adjacent:SyntaxTree <- new_tree(32)
     own region unfinished:SyntaxTree <- new_tree(32)
     try {
         observe("types", "CreateNode.cod", "bundled", true, "", slot.root)
+        observe("types", "AdjacentNode.cod", "bundled", true, "", adjacent.root)
         observe("types", "UnfinishedNode.cod", "bundled", false,
             "UnfinishedNode.cod:9:26: error\n  ref node:Node in arena = ;\n  unexpected \";\"\n  expected label \"initializer\"\n", unfinished.root)
     } catch (failure:const IOException) { assert false }
-    executable_prefix(slot.root, "ref node:Node in arena\ncall create(node)\n", 0, true)
+    const ref declarations = "ref node:Node in arena\ncall create(node)\n"
+    executable_prefix(slot.root, declarations, 0, true)
+    executable_prefix(adjacent.root, declarations, 0, true)
     executable_prefix(unfinished.root, "ref node:Node in arena ?\ncall create(node)\n", 1, true)
 }
 

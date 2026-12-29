@@ -107,6 +107,10 @@ sed '
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
 sed 's/ref node:Node in arena;/ref node:Node in arena = ;/' "$work/types/CreateNode.cod" > "$work/types/UnfinishedNode.cod"
+sed '/^ref node:Node in arena;$/ {
+    N
+    s/;\n/ /
+}' "$work/types/CreateNode.cod" > "$work/types/AdjacentNode.cod"
 {
     sed 's/register(child, fresh)/register(child,, fresh)/' "$work/types/LinkGraph.cod"
     echo 'val later <- ;'
