@@ -8,7 +8,7 @@ A maintainer has the sources and Lean 4, with no working CoD compiler. How can t
 
 The initial [seed toolchain](../lean-toolchain) is [Lean 4.37.1](https://github.com/leanprover/lean4/releases/tag/v4.37.1). Pin the exact version so a new stable release leaves existing builds unchanged. Upgrade deliberately when the seed benefits.
 
-The [CoD IR Core pilot](CorePilot.md) compares a hand-wired translator with this build. It changes no bootstrap prerequisite.
+The [CoD IR Core pilot](CorePilot.md) investigates emitting a native booter from hand-wired production operations. The direct build remains the baseline.
 
 ## Maintaining the compiler in CoD
 
@@ -181,7 +181,10 @@ already works.
 **Assess the full released language and library contracts.** Start with
 [the finished compiler and its dependencies](BooterAssessment.md),
 including work ahead of today's translator. Compare Lean building those
-sources directly with Lean building a CoD booter that translates them.
+sources directly with Lean building the [construction host](CorePilot.md#what-should-the-authored-graph-look-like).
+That host must exclude the production reader and pcl sources. It emits
+LLVM IR for the prepared production operations in G₀. The linked native
+booter must then translate those sources and emit the compiler.
 The [direct build](#what-each-build-establishes) remains in effect.
 
 The [workloads](../workloads/booter/README.md) separate compiler edits

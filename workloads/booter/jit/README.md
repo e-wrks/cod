@@ -471,10 +471,10 @@ before bitcode publication. Repair reproduced all 2,240 bytes.
 
 ### Which calls does the host reader actually make?
 
-The [cold build](../../../design/CorePilot.md#why-does-the-reader-need-this-call)
-still includes the reader. At the earlier
+This [comparison host](../../../design/CorePilot.md#why-does-the-reader-need-this-call)
+still builds the reader with Lean. At
 [444c2197](https://github.com/e-wrks/cod/tree/444c21977ec1b67fbc73d082370c2fe0dc3d2948)
-The native host used the original pcl and seed
+the native host used the original pcl and seed
 `aa86d1ce`. I built it with GCC `-O0 --coverage` and LLVM 19.1.7
 and ran `--bitcode` on three edits of the same project. Each run
 started with fresh counters. I counted distinct generated

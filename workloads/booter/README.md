@@ -4,21 +4,71 @@
 
 ## CoD IR Core pilot
 
-Run [the interpreter](labels/README.md) or [MCJIT](jit/README.md) on the same labelled call in the edited pcl supplier.
+Build the [prepared production operations](../../design/CorePilot.md#what-should-the-authored-graph-look-like)
+needed to compile trusted production sources. Write each operation in
+production CoD and [wire its Core representation by hand](../../design/CorePilot.md#keep-construction-boring).
+The construction host must emit LLVM IR for that graph (G₀) with **no
+production reader or pcl source dependencies**. Link a native booter
+(B₀). Only B₀ gets the production sources to read, lower into G₁ and emit.
+The [first reader operation](../../design/CorePilot.md#derive-a-reader-operation)
+is a component of that work. A complete B₀ remains open.
 
-Write the [separate booter's graph](../../design/CorePilot.md#what-should-the-authored-graph-look-like)
-as the production compiler would lower it to Core. Build the graph
-and invoke its owned callables in one CoD process.
-Start with the [translator’s own call](lookup/Methods.cod) to
-[`named`](../../compiler/Spelling.cod). Run the [hand-wired call and loop](word/README.md).
-Change the end projection to the start in a disposable copy and
-compare recognition of a nonempty name. The
-[pilot plan](../../design/CorePilot.md) separates this native result
-from the independent in-memory Lean example and from translating an
-edited compiler dependency.
+### Isolate the construction inputs
+
+The [word probe](word/README.md) is a small control for the build
+boundary. It emits a spelling check and has no reader of its own.
+Use a checkout with [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3)
+available, its matching seed, the [LLVM tools](word/README.md) and
+`strace` on x86-64 Linux. From the repository root, export `LLVM_CONFIG`
+to the matching executable and run
+
+```sh
+(
+    set -eu
+    seed="$PWD/.lake/build/bin/cod-lean"
+    tmp=$(mktemp -d)
+    trap 'rm -r -- "$tmp"' EXIT
+    git archive 828ca58f -- \
+        workloads/booter/word workloads/booter/Bitcode.h \
+        compiler/core/__modu__.cod compiler/core/Values.cod \
+        compiler/core/Prepared.cod compiler/core/Places.cod \
+        compiler/core/Sequence.cod compiler/core/Emission.cod \
+        compiler/core/Requests.cod compiler/core/LLVM.c \
+        bundled/os/__modu__.cod bundled/cod/operators/__modu__.cod \
+        bundled/bytes/__modu__.cod bundled/bytes/Storage.cod >"$tmp/input.tar"
+    tar -xf "$tmp/input.tar" -C "$tmp"
+    cd "$tmp"
+    strace -f -qq -s 2048 -e trace=open,openat,openat2 -o opens \
+        "$seed" . workloads/booter/word/__main__.cod >unit.c
+    grep -E '\.cod", .*\) += [0-9]+' opens
+    python3 workloads/booter/word/check.py "$seed" --unit unit.c
+)
+```
+
+The staged tree contains exactly three CoD workload sources, seven
+Core files and four bundled files. All 14 opened. With Lean 4.37.1 seed
+`aa86d1ce` the resulting 291,096 C bytes matched the full checkout.
+The host emitted 1,684 bytes of bitcode. The linked caller matched all
+eleven results at `-O0` and `-O1`. The changed edge lost the two nonempty
+matches. Failed publication to `/dev/full` returned 74.
+
+The [emitter](https://github.com/e-wrks/cod/blob/828ca58f778bd9f3c8aa5af3ec33e349cab87de3/compiler/core/Emission.cod#L476) at that revision also
+declares the older `bind_call` route. Count its `Requests.cod` and
+`bytes` imports even though this probe never invokes it.
+`bytes/Storage.cod` contains `byte_distance`. The next probe must show
+where that operation actually runs.
+
+### Compare the existing entries
+
+On the same revision and seed, translating the [interpreter](labels/README.md)
+opened 105 distinct CoD files and [MCJIT](jit/README.md) opened 112.
+Each opened 53 compiler sources outside Core and 24 pcl sources.
+Both use a seed-built reader before reaching the hand-wired graph.
+They remain useful for testing the labelled call and the shared emitter.
+They cannot demonstrate the [cold build](../../design/CorePilot.md#compare-cold-builds).
 
 The [native entry comparison](word/README.md#run-the-same-graph-two-ways)
-measures a temporary link and an in-process JIT. The next
+measures a temporary link and an in-process JIT. The
 [on-demand entries](../../design/CorePilot.md#try-entries-on-demand)
 bind the arguments of the same edited library call. Each can
 [emit the lookup comparison](labels/README.md#run-the-prepared-call)
