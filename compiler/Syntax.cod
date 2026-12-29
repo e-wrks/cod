@@ -14,6 +14,8 @@ export data AccessSite {
 }
 export data Expression {
     kind:ExpressionKind, first:ByteOffset, past:ByteOffset,
+    # Call keeps its argument list in label, from the opener through
+    # the close or up to its insertion site, before any clause or supplier.
     # PerformCall and BehaveCall keep the verb in label and the
     # entire SymbolRead in child. Later suffixes have their own sites.
     # RetiredSuffix retains the rejected word in label and the numeral in child.

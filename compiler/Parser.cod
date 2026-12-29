@@ -952,6 +952,8 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
                 past <- supplied.body.past
             }
         }
+        const ref parentheses = make ByteSpan in N { first <- extent.first; past <- extent.past }
+        args.label = parentheses
         append_postfix(chain, Call:ExpressionKind, first, past, args)
         return
     }

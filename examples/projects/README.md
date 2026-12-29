@@ -4917,7 +4917,17 @@ the written `)`. In `return f(x)[y)` the call has already closed, so the unexpec
 parenthesis still stops the read.
 
 The [postfix reader](../../compiler/Parser.cod) also uses `value_list`
-for ordinary calls. In `index`, `m[g(x,]` keeps one argument on `g`.
+for ordinary calls. In `proc test() { factory(a())(b()); }`, the first
+list occupies [21,26) and the second [26,31). Each call has its own
+list span on `label`, apart from its callee, arguments, optional
+`where` clause and supplier. With the last close deleted, both `b()`
+and the outer list end at byte 30. The [visitor](../syntax/Infix.cod)
+checks for a close beyond the last argument, so the inner close stays
+with `b()`. In `init(res_var) # 界` followed by CRLF, one space and
+`()` in the same wrapper, the final empty list is [36,38). See the
+[CoD v0.11.0 call operands](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L775).
+
+In `index`, `m[g(x,]` keeps one argument on `g`.
 The missing `)` is at the start of the `]` and the index ends after it.
 In `tied`, `g([x,}` leaves both lists at the start of the routine's
 closing brace. The inner list registers its missing `]` first. At
