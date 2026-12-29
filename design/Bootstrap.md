@@ -131,7 +131,7 @@ same `Hashable` declaration blocks both dictionary lookup and formatting.
 
 | CoD the seed must support | Estimated effort relative to those eight changes | What drives the range |
 | --- | ---: | --- |
-| Reader and command control flow | 1–2× | Further overloads, scoped locals, the [logger](Diagnostics.md#delivery) and source locations. The high end includes new interactions among callbacks, cleanup and checked exits. |
+| Reader and command control flow | 1–2× | Further overloads, scoped locals, the [logger](Diagnostics.md#delivery) and defaults for [source locations](LeanSeed.md#preserve-real-source-locations). The high end includes new interactions among callbacks, cleanup and checked exits. |
 | Public UUID and formatted identifiers | 1–2× | [Defining identities](CoDIR.md#start-at-publication) through the library, defaults, derived operations, parsing and formatting. Shared interface work is counted below. |
 | Shared container and text dependencies | 2–4× | Method requirements, generic element modes, indexed access and growth. More work if the compiler needs several distinct ownership and reuse policies. |
 | Paths and file operations | 1–2× | Component construction, typed failures and host calls beyond today's [file input](Native.md#reading-compiler-source-files). |
@@ -340,6 +340,14 @@ including the separate argument-order check. With the verified seed
 `1267795a`, all seven frontend groups passed, including 179 direct project
 reads. A separate trace of the 45 entries reached all 54 compiler
 sources and 38 of 68 bundled files, including all 25 pcl files.
+
+The [direct logging origin](LeanSeed.md#preserve-real-source-locations)
+in the delivery caller needs a real filename and byte position even
+for a loose build. At [c89be4d8](https://github.com/e-wrks/cod/tree/c89be4d89536a5d362b03ebb23dd88f9600f0694)
+the seed can supply those fields for a direct call. The earlier
+`1267795a` stopped at the selection in Answer.cod at 5:20 with no C.
+Package identities, caller-context defaults and a command logger
+remain separate from this check.
 
 ## Open caller checks
 

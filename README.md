@@ -9,15 +9,15 @@
 ### Dev
 
 - **Assessed** `lean-seed` — [All 19 specification chapters](design/BooterAssessment.md#start-from-the-released-language) reviewed. Rebuilding against the edited pcl required extending Lean. A translator built with [earlier dependencies](design/BooterAssessment.md#pin-the-translator-dependencies-independently) could process the edited target.
-- **In progress** `lean-seed` — Trace a helper’s [logging origin](design/Diagnostics.md#which-source-location) through a default argument, separately from the user’s diagnostic span.
+- **In progress** `lean-seed` — Pass the [logging origin](design/Diagnostics.md#which-source-location) through an explicit `in static` parameter, then a caller-context default.
+- **Delivered** `lean-seed` — A [direct call](design/LeanSeed.md#preserve-real-source-locations) in a loose source returns the compiler filename, package marker, line and byte column. The user's diagnostic still names the reached file.
 - **Delivered** `prod-compiler` — Read the [source location helper](workloads/projects/types/ReportSite.cod) with both builtin names selected in its own file. Callers can request the default through a rename.
 - **Delivered** `prod-compiler` — [Write both client reports and the declaration](workloads/delivery/README.md#two-requesting-sites-and-one-declaration). Partial delivery of the third leaves the same read available for replay.
-- **Delivered** `lean-seed` — [Distinguish a line table from its index](design/LeanSeed.md#distinguish-a-line-table-from-an-index). Both direct callers print 3. [Saved and rebuilt translators](workloads/booter/README.md#rebuild-with-the-same-line-table-edit) match 4,206 spans each per caller.
 
 ### Proof
 
-- **In progress** `cod-ir` — Share the selected traversal between a [loop and a trailing here body](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#generator-and-loop-body). Feedback from one yield is separate from the generator’s final `void`.
-- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks [a saved offset and a live tree loan](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-offset-and-one-live-tree) through cleanup.
+- **In progress** `cod-ir` — Represent per-handoff selection and fresh scalar targets in [receiving headers](https://github.com/e-wrks/cod-lang/blob/main/design/RangedForAndGenerators.md#one-receiving-header-for-both-call-forms).
+- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) distinguishes [feedback, break and supplier return](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-traversal-two-call-forms). [Result and handoff reception](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-header-for-each-handoff) share destinations and keep separate links.
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones

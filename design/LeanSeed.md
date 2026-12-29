@@ -1716,6 +1716,32 @@ parameter, even if another name would denote a cap outside the declaration.
 
 ## Preserve real source locations
 
-Supply real [CoD v0.8.3 source locations](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/BuiltinModules.md#source-locations) from the first use, including the compiler’s own [log origins](Diagnostics.md#which-source-location). Select the site at call binding. A [caller-context default](Calls.md#when-is-a-default-evaluated) uses the requesting call. A definition-context default uses the intrinsic in its declaration. Explicit forwarding preserves the selected value.
+Supply real [CoD v0.11.0 source locations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#source-locations) from the first use, including the compiler’s own [log origins](Diagnostics.md#which-source-location). Select the site at call binding. A [caller-context default](Calls.md#when-is-a-default-evaluated) uses the requesting call. A definition-context default uses the intrinsic in its declaration. Explicit forwarding preserves the selected value.
 
 Retain original UTF-8 offsets and the selected source's package UUID and logical filename. Number lines from one. Compute the byte column as one plus the distance in bytes from the start of that line. After the prefix `界🚀`, the next character starts at byte column 8. Counting characters would give 3.
+
+The [delivery caller](../workloads/delivery/Answer.cod) selects
+`source_location as origin` and passes `origin()` explicitly.
+The installed language catalog supplies the nominal type and the
+function. A rename preserves the selected fact. A user routine of
+the same name still uses its own body. To project `pkg_uuid`, require
+the link of the catalog’s own published `UUID` and its two-word layout.
+Looking up a visible type of that spelling alone let an imported
+lookalike change which formal could receive the value.
+
+For a loose source, carry the root-relative filename alongside the
+display name during scanning. In particular, the diagnostic prefix
+`project/` on a loose file under `bundled/` must never enter that
+filename. The selected token supplies both coordinates. Only loose
+sources get the all-zero package marker. Reject intrinsic sites in
+installed files and under `.cod/packages/` until their actual package
+identities are available.
+
+Each direct use in this subset gets a readonly image. After the image
+tag, four aligned 64-bit words hold the UUID pair, line and byte column.
+The filename starts at offset 32 from the record with its byte count
+and then exactly that many UTF-8 bytes. An ordinary readonly `String`
+loan can select it. No stored edge, regional allocation or cleanup is
+needed. This representation is private to trusted translation.
+Construction of a `SourceLocation` by user code, explicit static
+parameters and defaults remain outside this step.
