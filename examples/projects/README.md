@@ -1132,10 +1132,19 @@ initializer error and the final return remain available.
 
 In `retry`, the call `f(` and its enclosing `init a(` each lack their
 own `)` at 17:40. The index in the next block lacks `]` at 18:43.
-The [readback](Read.cod) checks the two block closes, the initializer
-finding at 19:18 and the final return. A written `cache[]` reads.
-With only `cache[` before the block close the reader still asks for
-the first element and stops there.
+At 19:42 only the opening bracket of `cache[` is present. The reader
+reports a missing `]` at the quote and leaves the list empty. At 20:23
+the written `]` in `cache[other[];` closes only the inner list. The
+outer close is missing at the semicolon. The [readback](Read.cod)
+checks all three block closes, the initializer finding at 21:18
+and the final return.
+
+The same rule leaves the enclosing `)` of `inspect(cache[)` intact.
+Under CoD v0.11.0 [static array literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CollectionsAndBuiltinContainers.md#L400),
+`E[]` can supply an empty literal and `[]` needs independent type
+evidence. The reader keeps the written head when present. A comma
+without an element still gets an [argument gap](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists).
+Checking the type or selecting an indexed operation comes later.
 
 CoD v0.11.0 [selects ordinary statements](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#compile-time-selection-of-ordinary-statements)
 by default when the option is absent. [An omitted block](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/TypeLevelProgramming.md#selecting-ordinary-statements-with-an-option)

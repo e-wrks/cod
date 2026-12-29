@@ -16,6 +16,8 @@ proc later() -> T {
 proc retry() -> T {
     'unless (opt "inner") {' init a(f( '}'
     'unless (opt "inner") {' x <- cache[i '}'
+    'unless (opt "inner") {' x <- cache[ '}'
+    x <- cache[other[];
     val later <- ;
     return 42
 }
