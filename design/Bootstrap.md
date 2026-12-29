@@ -333,6 +333,14 @@ including the separate argument-order check. With the verified seed
 reads. A separate trace of the 45 entries reached all 54 compiler
 sources and 38 of 68 bundled files, including all 25 pcl files.
 
+At [24f79dac](https://github.com/e-wrks/cod/tree/24f79dac267a06abe523cb0532368814fe4b7931)
+the [independent milestone](https://github.com/e-wrks/cod/pull/856#issuecomment-8184481088) matched 45 generated C units
+across two clean builds. All 45 checked-in workload entries ran,
+including the separate argument-order check. With the verified seed
+`1267795a`, all seven frontend groups passed, including 179 direct project
+reads. A separate trace of the 45 entries reached all 54 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

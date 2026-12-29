@@ -16,8 +16,8 @@
 
 ### Proof
 
-- **In progress** `cod-ir` — Distinguish a [bodyless `defer catch` visit](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#deferred-registration-and-execution) from handling a failure in the registration’s own body.
-- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) represents [Actor cleanup with an independent sibling](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#finishing-one-actor) and [receiver validation before making a packet available](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#a-packet-of-keys). An ordinary send supplies no receipt.
+- **In progress** `cod-ir` — Track a saved offset and a live tree loan through cleanup in [`scoreParts`](https://github.com/e-wrks/cod-lang/blob/main/design/ActionReceiverConstraints.md#one-offset-as-bits-and-as-a-loan).
+- **Delivered** `cod-ir` — The [IR graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) distinguishes [a visit to the deferred queue](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#one-visit-to-the-queue) from local recovery and [a pending tail transfer](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#a-callback-after-cleanup) from a ready result.
 - **Verified** `cod-ir` — The [billing reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Quote.lean) distinguishes methods 2, 3 and 2 at the same price of 10.
 
 ## Milestones
@@ -31,9 +31,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [d361aa02](https://github.com/e-wrks/cod/tree/d361aa027c56871be0b57388d4383fe4c6ba90ad) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [d361aa02](https://github.com/e-wrks/cod/tree/d361aa027c56871be0b57388d4383fe4c6ba90ad) | **7/7** groups passed, including **179/179** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [d361aa02](https://github.com/e-wrks/cod/tree/d361aa027c56871be0b57388d4383fe4c6ba90ad) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [24f79dac](https://github.com/e-wrks/cod/tree/24f79dac267a06abe523cb0532368814fe4b7931) | **2/2** Lean builds. **45/45** generated C comparisons matched. All **45/45** checked-in workload entries ran. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [24f79dac](https://github.com/e-wrks/cod/tree/24f79dac267a06abe523cb0532368814fe4b7931) | **7/7** groups passed, including **179/179** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [24f79dac](https://github.com/e-wrks/cod/tree/24f79dac267a06abe523cb0532368814fe4b7931) | **54/54** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
