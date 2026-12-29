@@ -106,6 +106,12 @@ sed '
 
 mkdir -p "$work/types"
 cp examples/projects/types/*.cod "$work/types/"
+# Join both reservations to their successors on the same line.
+sed '/^    a = make Link in graph;$/ {
+    N
+    N
+    s/;\n    / /g
+}' "$work/types/Peer.cod" > "$work/types/AdjacentPeer.cod"
 # Keep the same two-node graph with a contextual name for its first slot.
 rename_peer() {
     sed "s/ref a:Node/ref $1:Node/; s/^    a =/    $1 =/; s/init a(/init $1(/; s/2:UInt64, a)/2:UInt64, $1)/" \

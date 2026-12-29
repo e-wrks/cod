@@ -1157,6 +1157,9 @@ proc construction(first:ByteOffset, draft:Draft in N, source:const SourceBytes i
             }
             manager = choice
         }
+        # The owner and any manager are complete. Leave a following
+        # word to the ordinary expression or the next statement.
+        if (!positional && token.kind == (Word:TokenKind)) { kind <- BareMake:ExpressionKind }
     }
     # After a committed make, a symbol starts a separate use, as in
     # fresh = make Link in D followed by @transfer.register(...).

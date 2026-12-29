@@ -3922,6 +3922,15 @@ a comma between the first two arguments gives a missing input at
 13:21 in [MissingPeerInput.cod](prepare.sh). Both calls and an
 independent missing initializer at 16:14 remain in the returned tree.
 
+[AdjacentPeer.cod](prepare.sh) joins both reservations and the first
+construction on one line, removing the two intervening semicolons.
+The same observer checks all four statements in order. Under v0.11.0
+[Source § Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+a line break has no role in that decision. After `make Link in graph`
+a named manager such as `by self.reuser` extends the placement, while
+`by()` can start a separate call. A following `is` can continue an
+identity comparison.
+
 Use `Statement.kind` to interpret the `init` marker and argument sites.
 `InPlaceConstruction` names a reserved destination in `binding`.
 `DirectInstallation` selects a symbol as in `effect init @pair(3, 7)`

@@ -2020,10 +2020,12 @@ trivia leading to the absent owner. Outside a case head the typed
 `ref node:Node in arena;` has no initializer. Inserting `=` before
 the semicolon leaves a located missing initializer. Without either
 token the adjacent `create(node)` still starts a separate statement.
-In the miss arm a symbol can begin the next statement after
-`make Link in D`. An ordinary name as in `fresh.next = fresh` or
-`y = make Link in D` still needs a separator there. An exception
-construction still requires its arguments or fields.
+A symbol or ordinary name can begin the next statement after
+`make Link in D`. In the miss arm the symbol starts the registration.
+In the two-node group the second reservation and first `init` follow
+without separators. A written `by self.reuser` stays with the placement
+and `is` can still continue the expression. An exception construction
+still requires its arguments or fields.
 
 In a [case pattern](../examples/projects/README.md#match-the-installed-level),
 digits and an adjacent minus have one head span. The digits, a written

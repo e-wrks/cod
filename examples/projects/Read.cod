@@ -3074,6 +3074,7 @@ export proc missing_signature_parts() -> void {
 }
 
 proc tie_nodes() -> void {
+    own region adjacent:SyntaxTree <- new_tree(32)
     own region requested:SyntaxTree <- new_tree(32)
     own region peer:SyntaxTree <- new_tree(32)
     own region renamed:SyntaxTree <- new_tree(32)
@@ -3089,6 +3090,7 @@ proc tie_nodes() -> void {
     own region damaged:SyntaxTree <- new_tree(32)
     try {
         observe("types", "Peer.cod", "bundled", true, "", ready.root)
+        observe("types", "AdjacentPeer.cod", "bundled", true, "", adjacent.root)
         observe("types", "WordPeer.cod", "bundled", true, "", renamed.root)
         observe("types", "NotPeer.cod", "bundled", true, "", peer.root)
         observe("types", "RequestedKey.cod", "bundled", true, "", requested.root)
@@ -3110,8 +3112,9 @@ proc tie_nodes() -> void {
         "ref not:Node, b:Node,\n{\nnot=make Link in graph\nb=make Link in graph\ninit not(1:UInt64,b);\ninit b(2:UInt64,not)\n}\n", 0, true)
     executable_prefix(renamed.root,
         "ref and:Node, b:Node,\n{\nand=make Link in graph\nb=make Link in graph\ninit and(1:UInt64,b);\ninit b(2:UInt64,and)\n}\n", 0, true)
-    executable_prefix(ready.root,
-        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,b);\ninit b(2:UInt64,a)\n}\n", 0, true)
+    const ref cycle = "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,b);\ninit b(2:UInt64,a)\n}\n"
+    executable_prefix(ready.root, cycle, 0, true)
+    executable_prefix(adjacent.root, cycle, 0, true)
     executable_prefix(damaged.root,
         "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,?,b);\ninit b(2:UInt64,a)\n}\nval later ?\n", 2, true)
 }
