@@ -6,7 +6,8 @@ using "./Values.cod" { ValueNumber, ValueNumbers }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, PairField, PairLayout,
     Shape, InputIndex, FieldIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
 using "./Places.cod" { Places, new_places }
-using "./Sequence.cod" { Sequence, Arguments, argument, invoke, project, zero, one, binary, unary, store }
+using "./Sequence.cod" { Sequence, Arguments, argument, invoke, invoke_void, project, zero, one,
+    binary, unary, store, store_field }
 export ValueNumber
 export ValueNumbers
 export Program
@@ -31,9 +32,11 @@ export Sequence
 export Arguments
 export argument
 export invoke
+export invoke_void
 export project
 export one
 export binary
 export zero
 export unary
 export store
+export store_field

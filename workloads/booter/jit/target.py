@@ -12,27 +12,56 @@ STRICT = ["-std=c11", "-Wall", "-Wextra", "-Werror"]
 
 
 def signature(ir):
-    decl = re.search(r"\{ i64, i64 \} @locate\(([^)]*)\)", ir)
+    decl = re.search(r"void @locate\(([^)]*)\)", ir)
     target = re.search(r'^target triple = "(x86_64-.*linux-.*)"', ir, re.M)
     if not decl or not target or [p.split()[0] for p in decl[1].split(",")] != [
-            "ptr", "i64", "ptr", "i64", "i64"]:
+            "ptr", "i64", "ptr", "i64", "i64", "i64", "ptr", "ptr"]:
         raise ValueError("unexpected private lookup boundary")
     return target[1]
 
 
-def request(fixture, offsets):
+def request(fixture, spans):
     data, encoded = fixture
-    return encoded + data + b"".join(b"%d\n" % i for i in offsets)
+    return encoded + data + b"".join(b"%d %d\n" % pair for pair in spans)
 
 
-def check_positions(binary, project, fixtures, shift):
+def check_spans(binary, project, fixtures, shift):
     for fixture in fixtures:
         data, _ = fixture
-        result = execute([binary], project, data=request(fixture, range(len(data) + 1)))
-        oracle = b"".join(b" ".join(line.split()[:2]) + b"\n"
-                          for line in expected(data, shift).splitlines())
-        if result != oracle:
-            raise SystemExit(f"wrong LLVM line or column for {data[:20]!r}")
+        spans = [(i, i + 1) for i in range(len(data))] + [(len(data), len(data))]
+        result = execute([binary], project, data=request(fixture, spans))
+        if result != expected(data, shift):
+            raise SystemExit(f"wrong LLVM start or finish for {data[:20]!r}")
+
+
+def check_effects(binary, project, sample, *, inverted, strict, bad_index, shift, redirected):
+    untouched = b"101 102 201 202\n"
+
+    def observe(span, want, status=0, alias=False):
+        args = [binary, "--alias"] if alias else [binary]
+        result = execute(args, project, data=request(sample, [span]), status=status)
+        if result != want:
+            raise SystemExit(f"{args} {span} observed {result!r}, expected {want!r}")
+
+    # The two checks in locate_span must precede even the first write.
+    observe((9, 7), untouched, 86)
+    observe((7, 19), untouched, 86)
+    if bad_index is not None:
+        observe((bad_index, bad_index), b"index 3 count 3\n" + untouched, 87)
+    elif inverted:
+        observe((9, 9), untouched, 86)
+        observe((7, 7), b"2 1 2 1\n")
+        for alias in (False, True):
+            observe((7, 9), b"2 1 201 202\n", 86, alias)
+    elif strict:
+        observe((7, 9), b"1 8 2 3\n")
+        observe((18, 18), b"2 12 2 12\n")
+    elif redirected:
+        observe((7, 9), b"2 3 201 202\n")
+    else:
+        observe((7, 9), b"2 %d 2 %d\n" % (1 + shift, 3 + shift))
+        observe((7, 9), b"2 %d 201 202\n" % (3 + shift), alias=True)
+        observe((18, 18), b"3 %d 201 202\n" % (1 + shift), alias=True)
 
 
 def compare(project, host, fixtures, tools):
@@ -46,9 +75,9 @@ def compare(project, host, fixtures, tools):
     sample = next(item for item in fixtures if item[0] == SAMPLE)
     if sample[1] != b"18 3\n0\n7\n18\n":
         raise SystemExit("unexpected reader index")
-    positions = sum(len(data) + 1 for data, _ in fixtures)
+    spans = sum(len(data) + 1 for data, _ in fixtures)
 
-    def trial(name, source, *, shift=0, inverted=False, strict=False, bad_index=None):
+    def trial(name, source, *, shift=0, inverted=False, strict=False, bad_index=None, redirected=False):
         storage.write_text(source)
         unit = execute(command, project)
         with TemporaryDirectory() as directory:
@@ -60,22 +89,11 @@ def compare(project, host, fixtures, tools):
             for level in ("-O0", "-O2"):
                 binary = module.with_suffix("." + level[1:])
                 run([clang, *STRICT, level, CALLER, module, "-o", binary], check=True)
-                # The source assertion runs even on a path with a bad index.
-                execute([binary], project, data=request(sample, [19]), status=86)
-                if bad_index is not None:
-                    error = execute([binary], project, data=request(sample, [bad_index]), status=87)
-                    if error != b"index 3 count 3\n":
-                        raise SystemExit("wrong index or logical bound")
-                elif inverted:
-                    execute([binary], project, data=request(sample, [9]), status=86)
-                    if execute([binary], project, data=request(sample, [7])) != b"2 1\n":
-                        raise SystemExit("equal offsets should pass")
-                elif strict:
-                    if execute([binary], project, data=request(sample, [7, 9, 18])) != b"1 8\n2 3\n2 12\n":
-                        raise SystemExit("strict comparison lost the edited line boundary")
-                else:
-                    check_positions(binary, project, fixtures, shift)
-        coverage = "focused" if bad_index or inverted or strict else f"{positions} positions"
+                check_effects(binary, project, sample, inverted=inverted, strict=strict,
+                              bad_index=bad_index, shift=shift, redirected=redirected)
+                if not (inverted or strict or bad_index is not None or redirected):
+                    check_spans(binary, project, fixtures, shift)
+        coverage = "focused" if bad_index or inverted or strict or redirected else f"{spans} spans"
         print("LLVM target", name, len(unit), "bytes, -O0/-O2", coverage)
         return unit
 
@@ -94,6 +112,13 @@ def compare(project, host, fixtures, tools):
     wrong = edit(mixed, SWAP, "low, offset -> line_start, lines[low] -> offset")
     trial("failed assertion or equal inputs", wrong, inverted=True)
 
+    wrapper = project / "compiler/SourcePosition.cod"
+    saved = wrapper.read_text()
+    wrapper.write_text(edit(saved, "lines, past, finish)", "lines, past, start)"))
+    trial("second write to start", mixed, redirected=True)
+    wrapper.write_text(edit(saved, "lines, first, start)", "lines, first, source)"))
+    execute(command, project, status=4)
+    wrapper.write_text(saved)
     for change, status in [
         (edit(mixed, "offset -> offset", "offset -> missing"), 2),
         (edit(mixed, "offset -> offset", "low -> offset"), 4),

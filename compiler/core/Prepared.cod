@@ -11,7 +11,7 @@ export type FieldIndex =: UInt64
 # The caller retains the backing through the synchronous call.
 export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
-    LineLoan, Coordinates, Unsigned
+    LineLoan, Coordinates, Unsigned, PointLoan, Unit
 }
 
 export data Value { shape:Shape }
@@ -34,7 +34,7 @@ export data Operand {
 
 export enum Opcode:UInt8 {
     Project, Call, Count, Distance, Equal, Below, Sum, Element,
-    Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide
+    Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField
 }
 
 export data Instruction {
@@ -63,6 +63,21 @@ export data Program {
     const ref layout:const PairLayout,
 }
 
+export func check_field(layout:const PairLayout in G, field:const PairField in G)
+    -> void ∀[const owner G] {
+    if (field is layout.first) {
+        assert field.position == 0:FieldIndex
+    } else {
+        assert field is layout.second
+        assert field.position == 1:FieldIndex
+    }
+    case layout.kind of {
+        SpanBits -> { assert field.result == (Offset:Shape) }
+        Coordinates -> { assert field.result == (Unsigned:Shape) }
+        _ -> { assert false }
+    }
+}
+
 export func check_projection(layout:const PairLayout in G, op:const Instruction in G)
     -> void ∀[const owner G] {
     case op.inputs of {
@@ -76,17 +91,7 @@ export func check_projection(layout:const PairLayout in G, op:const Instruction 
     case op.field of {
         null -> { assert false }
         ref field:const PairField in G -> {
-            if (field is layout.first) {
-                assert field.position == 0:FieldIndex
-            } else {
-                assert field is layout.second
-                assert field.position == 1:FieldIndex
-            }
-            case layout.kind of {
-                SpanBits -> { assert field.result == (Offset:Shape) }
-                Coordinates -> { assert field.result == (Unsigned:Shape) }
-                _ -> { assert false }
-            }
+            check_field(layout, field)
             case op.output of {
                 null -> { assert false }
                 ref output:const Value in G -> { assert output.shape == field.result }

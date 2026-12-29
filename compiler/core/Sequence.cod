@@ -44,7 +44,17 @@ func append(code:Sequence in G, operation:Opcode, shape:Shape, ptr inputs:const 
 
 export func invoke(code:Sequence in G, method:const Method in G, args:const Arguments in G)
     -> ref const Value in G ∀[owner G] {
+    assert method.result != (Unit:Shape)
     return append(code, Call:Opcode, method.result, args.first, null in G, method)
+}
+
+export func invoke_void(code:Sequence in G, method:const Method in G, args:const Arguments in G)
+    -> void ∀[owner G] {
+    assert method.result == (Unit:Shape)
+    const ref op = make Instruction in G {
+        opcode <- Call:Opcode; output = null; inputs = args.first; field = null; target = method; next = null
+    }
+    record(code, op)
 }
 
 export func project(code:Sequence in G, base:const Value in G, field:const PairField in G)
@@ -74,13 +84,25 @@ export func unary(code:Sequence in G, operation:Opcode, value:const Value in G, 
     return append(code, operation, result, input, null in G, null in G)
 }
 
-export func store(code:Sequence in G, slot:const Value in G, value:const Value in G) -> void ∀[owner G] {
-    assert slot.shape == (LocalIndex:Shape)
-    assert value.shape == (Unsigned:Shape)
+func write(code:Sequence in G, operation:Opcode, slot:const Value in G, ptr field:const PairField in G,
+    value:const Value in G) -> void ∀[owner G] {
     const ref b = make Operand in G { position <- 1:InputIndex; source = value; formal = null; next = null }
     const ref a = make Operand in G { position <- 0:InputIndex; source = slot; formal = null; next = b }
     const ref op = make Instruction in G {
-        opcode <- Store:Opcode; output = null; inputs = a; field = null; target = null; next = null
+        opcode <- operation; output = null; inputs = a; field = field; target = null; next = null
     }
     record(code, op)
+}
+
+export func store(code:Sequence in G, slot:const Value in G, value:const Value in G) -> void ∀[owner G] {
+    assert slot.shape == (LocalIndex:Shape)
+    assert value.shape == (Unsigned:Shape)
+    write(code, Store:Opcode, slot, null in G, value)
+}
+
+export func store_field(code:Sequence in G, destination:const Value in G, field:const PairField in G,
+    value:const Value in G) -> void ∀[owner G] {
+    assert destination.shape == (PointLoan:Shape)
+    assert value.shape == field.result
+    write(code, StoreField:Opcode, destination, field, value)
 }
