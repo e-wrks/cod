@@ -115,6 +115,66 @@ Follow the [indexed argument](Construction.md#borrowing-a-row) through a later a
 
 The concrete data structures remain open. Preparing these operations need not add another whole-program traversal.
 
+### Bind written operands to a selected signature
+
+In [the reader](../compiler/Inventory.md#build-the-reader-with-labelled-inputs),
+`line_start` and `offset` both take a `ByteOffset`. A type check alone
+cannot tell whether the subtraction will run backwards. Follow
+[v0.11.0 Calls § Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+
+1. [Read](../Seed/Read.lean) each supplied expression with its optional
+   label. [Formation](../Seed/Form.lean) keeps the public input names on
+   a direct signature. They contribute neither to positional signature
+   identity nor to overload ranking.
+2. In [selection](../Seed/Select.lean), `bindFixedInputs` takes one
+   candidate's parameter names, in declaration order. It returns one
+   slot per written argument. Reject unknown names, occupied slots,
+   extra inputs and unfilled required slots. A positional input can
+   follow an in-position label. Once a label displaces an input,
+   every subsequent input needs a label. Check even a sole candidate.
+   Probe each operand against its mapped formal. The full visible
+   family still supplies the call's symbol requirements.
+3. `prepareCall` visits the written operands once, under the selected
+   formals and their allocation roles. `inFormalOrder` reorders saved
+   values, loans and deferred uses. Each deferred use receives the
+   corresponding instantiated formal. A failed operand leaves earlier
+   effects intact and skips later operands and the call.
+
+This applies the [earlier compilers' distinction](#study-the-earlier-compilers)
+between a written input and its destination to the seed's own signatures.
+The [positions check](../workloads/positions/check.sh) calls
+`source_position` as `locate`. Three increments select slots 1, 2, 0.
+Pass saved positions 2, 0, 1, giving values 3, 1, 2. The observable
+line, column and final count are 4, 2, 3. Sorting before the increments
+or applying the forward map twice changes the answer.
+
+A written request for the trailing
+[source location](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#source-locations)
+occupies that slot without supplying an operand. An omitted location
+leaves the same default to supply. Order the saved explicit inputs
+first, then append that location once. A renamed call still selects
+the written call site for the caller default. The definition default
+selects the intrinsic's own site. Explicit forwarding preserves the
+supplied site. Only this immutable intrinsic has this treatment.
+General defaults, labelled receivers and combining labels with supplied
+callback bodies remain outside this cut.
+
+`runConstructor` binds the public inputs of the selected constructor.
+The reserved destination stays last and is unavailable to the caller.
+Both in-place installation and construction use this path. In the UUID
+control, `9 -> low, 7 -> high` supplies 7 and 9. Using the arm's private
+names, trying to fill the destination or omitting a required word fails
+before C output.
+
+At [44906ef0](https://github.com/e-wrks/cod/tree/44906ef08537065b164d76e5ee9092e4b38e2274)
+a disposable three-input caller varied each argument across positional,
+three known names and a foreign name, with and without a trailing comma.
+Including arity controls, 28 of 261 calls produced the expected permutation
+and count at both `-O0` and `-O2`. The other 233 emitted no C. A failing
+second operand printed only 1 and 2. In a separate call a value saved
+as 3 remained 3, a writable loan observed the later increment to 4,
+and the callee's write of 29 reached the caller.
+
 ### Keep a live reference slot distinct from its selected target
 
 The [file observer](../workloads/files/Read.cod) changes which snapshot
