@@ -2256,7 +2256,39 @@ func symbol_contracts(scope:Bindings in N, pending:PendingUses in N,
 
 # Both owned heads and super-cap edges can name a later selection.
 data PendingCap {
-    const ref head:Binding, ptr rule:const RulePrefix, ptr parents:const CapParent, ptr next:PendingCap,
+    const ref head:Binding, name:ByteSpan, ptr next:PendingCap,
+}
+
+func add_parent(pending:PendingUses in W, head:Binding in W, name:ByteSpan,
+    ptr last:PendingCap in W) -> ref PendingCap in W ∀[owner W] {
+    const ref use = make PendingCap in W { head = head; name <- name; next = pending.caps }
+    case last of {
+        null -> { pending.caps = use };
+        ref prior:PendingCap in W -> {
+            use.next = prior.next
+            prior.next = use
+        }
+    }
+    return use
+}
+
+# A later head is checked first, but its own parents must retain
+# their written order for repeated names and cycle diagnostics.
+func need_parents(pending:PendingUses in W, head:Binding in W, parent:const SuperCap in N)
+    -> void ∀[owner W, const owner N] {
+    ptr cursor:const CapParent in N = parent.first
+    ptr last:PendingCap in W = null
+    while (true) {
+        case cursor of {
+            null -> { return };
+            ref item:const CapParent in N -> {
+                if (item.name.first < item.name.past) {
+                    last = add_parent(pending, head, item.name, last)
+                }
+                cursor = item.next
+            }
+        }
+    }
 }
 
 # Discovery refuses a dependency still being read. Its completed
@@ -2378,31 +2410,11 @@ func repeated_cap(head:const Binding in N, source:const SourceBytes in I, site:B
 func resolve_caps(pending:PendingUses in N, scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     ptr cursor:PendingCap in N = pending.caps
-    ptr parents:const CapParent in N = null
-    val more <- true
     while (true) {
         case cursor of {
             null -> { return };
             ref use:PendingCap in N -> {
-                case use.rule of {
-                    null -> {};
-                    ref rule:const RulePrefix in N -> {
-                        resolve_cap(use.head, rule.cap_name, scope, source, run, issue)
-                    }
-                }
-                parents = use.parents
-                more <- true
-                while (more) {
-                    case parents of {
-                        null -> { more <- false };
-                        ref parent:const CapParent in N -> {
-                            if (parent.name.first < parent.name.past) {
-                                resolve_cap(use.head, parent.name, scope, source, run, issue)
-                            }
-                            parents = parent.next
-                        }
-                    }
-                }
+                resolve_cap(use.head, use.name, scope, source, run, issue)
                 cursor = use.next
             }
         }
@@ -2461,23 +2473,26 @@ func operation_slot(head:Binding in N, first:ByteOffset, past:ByteOffset, source
 # A fresh operation can supply a fixity as soon as its head is collected.
 # A reference needs the local bindings from all selections first.
 data SharedUse {
-    const ref head:Binding, const ref signature:const KnowhowOperation,
+    const ref head:Binding, name:ByteSpan, published:bool, defaulted:bool,
     ptr next:SharedUse,
 }
 data PendingInclusion {
-    const ref layer:CapLayer, const ref entry:const CapMember, ptr next:PendingInclusion,
+    const ref layer:CapLayer, name:ByteSpan, ptr qualifier:const ByteSpan, ptr next:PendingInclusion,
 }
 
 data PendingUses { ptr operations:SharedUse, ptr caps:PendingCap, ptr inclusions:PendingInclusion, ptr symbols:PendingSymbol }
 
 # Keep one family per declaring head and original operation name.
-func collect_operation(scope:Bindings in N, pending:PendingUses in N, head:Binding in N, source:const SourceBytes in I,
-    requirement:const KnowhowOperation in N) -> void ∀[owner N, const owner I] {
+func collect_operation(scope:Bindings in W, pending:PendingUses in W, head:Binding in W, source:const SourceBytes in I,
+    requirement:const KnowhowOperation in N) -> void ∀[owner W, const owner N, const owner I] {
     case requirement.sharing of {
         null -> {};
         _ -> {
-            const ref use = make SharedUse in N {
-                head = head; signature = requirement; next = pending.operations
+            val defaulted <- false
+            case requirement.default_export of { null -> {}; _ -> { defaulted <- true } }
+            const ref use = make SharedUse in W {
+                head = head; name <- requirement.name; published <- requirement.published
+                defaulted <- defaulted; next = pending.operations
             }
             pending.operations = use
             return
@@ -2485,10 +2500,10 @@ func collect_operation(scope:Bindings in N, pending:PendingUses in N, head:Bindi
     }
     val first <- requirement.name.first
     val past <- requirement.name.past
-    ptr current:Binding in N = operation_slot(head, first, past, source)
+    ptr current:Binding in W = operation_slot(head, first, past, source)
     case current of {
         null -> {};
-        ref item:Binding in N -> {
+        ref item:Binding in W -> {
             item.published <- item.published || requirement.published
             case requirement.default_export of { null -> {}; _ -> { item.defaulted <- true } }
             return
@@ -2500,11 +2515,11 @@ func collect_operation(scope:Bindings in N, pending:PendingUses in N, head:Bindi
     op.operator_name <- requirement.operator_name
     op.next = head.operations
     head.operations = op
-    const ref fresh = make LocalOperation in N { head = head; slot = op; family = op; next = scope.fresh }
+    const ref fresh = make LocalOperation in W { head = head; slot = op; family = op; next = scope.fresh }
     scope.fresh = fresh
 }
 
-func share_operation(scope:Bindings in N, head:Binding in N, op:const KnowhowOperation in N, source:const SourceBytes in I,
+func share_operation(scope:Bindings in N, op:SharedUse in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
     val first <- op.name.first
     val past <- op.name.past
@@ -2515,12 +2530,12 @@ func share_operation(scope:Bindings in N, head:Binding in N, op:const KnowhowOpe
             val free <- family.kind == (Family:Head)
             case family.declaring of { null -> {}; _ -> { free <- false } }
             if (free) {
-                ptr prior:Binding in N = operation_slot(head, op.name.first, op.name.past, source)
+                ptr prior:Binding in N = operation_slot(op.head, first, past, source)
                 case prior of {
                     null -> {
                         const ref slot = copy_binding(false, scope, family.spelling, family, op.published, false)
-                        slot.next = head.operations
-                        head.operations = slot
+                        slot.next = op.head.operations
+                        op.head.operations = slot
                     };
                     ref existing:Binding in N -> {
                         if (!same_head(existing, family)) {
@@ -2531,7 +2546,7 @@ func share_operation(scope:Bindings in N, head:Binding in N, op:const KnowhowOpe
                     }
                 }
                 family.published <- family.published || op.published
-                case op.default_export of { null -> {}; _ -> { family.defaulted <- true } }
+                if (op.defaulted) { family.defaulted <- true }
                 return
             }
             const ref out = make StringBuilder()
@@ -4796,10 +4811,16 @@ func declare_variable(scope:Bindings in N, pending:PendingUses in N, file:const 
     }
 }
 
-func need_symbol(pending:PendingUses in N, layer:CapLayer in N, entry:const CapMember in N)
-    -> void ∀[owner N] {
-    const ref needed = make PendingInclusion in N {
-        layer = layer; entry = entry; next = pending.inclusions
+func need_symbol(pending:PendingUses in W, layer:CapLayer in W, entry:const CapMember in N)
+    -> void ∀[owner W, const owner N] {
+    const ref needed = make PendingInclusion in W {
+        layer = layer; name <- entry.name; qualifier = null; next = pending.inclusions
+    }
+    case entry.inclusion of {
+        null -> { assert entry.free_inclusion };
+        ref use:const Qualification in N -> {
+            needed.qualifier = make ByteSpan in W { first <- use.qualifier.first; past <- use.qualifier.past }
+        }
     }
     pending.inclusions = needed
 }
@@ -4826,8 +4847,7 @@ func declare_cap(scope:Bindings in N, pending:PendingUses in N, file:const Sourc
     case decl.parent of {
         null -> {};
         ref parent:const SuperCap in N -> {
-            const ref needed = make PendingCap in N { head = head; parents = parent.first; rule = null; next = pending.caps }
-            pending.caps = needed
+            need_parents(pending, head, parent)
         }
     }
     ptr cursor:const CapMember in N = decl.members
@@ -5174,10 +5194,10 @@ func visible_member(layer:const CapLayer in N, file:const SourceBytes in N, pack
 
 func qualify_member(here accept(ref key:const DefinitionKey in N, ref member:const Requirement in N) -> void,
     scope:Bindings in N, head:const Binding in N, file:const SourceBytes in N, package:Package,
-    use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
+    name:ByteSpan, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
-    val first <- use.suffix.first
-    val past <- use.suffix.past
+    val first <- name.first
+    val past <- name.past
     ptr cursor:const CapLayer in N = head.ceiling
     ptr selected:const DefinitionKey in N = null
     ptr chosen:const Requirement in N = null
@@ -5194,7 +5214,7 @@ func qualify_member(here accept(ref key:const DefinitionKey in N, ref member:con
                         case selected of {
                             null -> { selected = layer.key; chosen = member };
                             ref other:const DefinitionKey in N -> {
-                                member_conflict(head, other, layer.key, member.name, use.suffix, source, run, issue)
+                                member_conflict(head, other, layer.key, member.name, name, source, run, issue)
                                 return
                             }
                         }
@@ -5206,8 +5226,8 @@ func qualify_member(here accept(ref key:const DefinitionKey in N, ref member:con
     }
     case selected of {
         null -> {
-            missing_member(head, source, use, run, issue)
-            denied_access(run.state.registered:DenialPosition, scope, head, source, use.suffix)
+            missing_member(head, source, name, SymbolAccess:QualificationKind, run, issue)
+            denied_access(run.state.registered:DenialPosition, scope, head, source, name)
         };
         ref key:const DefinitionKey in N -> {
             case chosen of {
@@ -5259,8 +5279,12 @@ func pending_target(pending:PendingUses in N, base:CapLayer in N) -> bool ∀[ow
         case cursor of {
             null -> { return false };
             ref item:PendingInclusion in N -> {
-                if (!item.entry.free_inclusion && item.entry.name.first < item.entry.name.past &&
-                    reaches_cap(base, item.layer.key)) return true
+                case item.qualifier of {
+                    null -> {};
+                    _ -> {
+                        if (item.name.first < item.name.past && reaches_cap(base, item.layer.key)) return true
+                    }
+                }
                 cursor = item.next
             }
         }
@@ -5280,16 +5304,16 @@ func free_requirement(head:const Binding in N) -> ptr const Requirement in N ∀
 func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in N,
     scope:Bindings in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner N, const owner I, owner P] {
-    val first <- item.entry.name.first
-    val past <- item.entry.name.past
+    val first <- item.name.first
+    val past <- item.name.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
         null -> {
             # An inclusion names the symbol without a selector kind. A
             # failed request can explain this spelling but adds no member.
-            if (blocked_name(failed, Variable:SelectionKind, item.entry.name, source) ||
-                blocked_name(failed, Procedure:SelectionKind, item.entry.name, source)) { return }
-            case withheld(scope, source, item.entry.name) of {
+            if (blocked_name(failed, Variable:SelectionKind, item.name, source) ||
+                blocked_name(failed, Procedure:SelectionKind, item.name, source)) { return }
+            case withheld(scope, source, item.name) of {
                 null -> {};
                 ref denied:const Binding in N -> {
                     case free_requirement(denied) of {
@@ -5322,12 +5346,12 @@ func include_free(ptr failed:const FailedRequest in N, item:PendingInclusion in 
     }
 }
 
-func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, use:const Qualification in N,
+func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, qualifier:ByteSpan, name:ByteSpan,
     scope:Bindings in N, file:const SourceBytes in N, package:Package,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
-    val first <- use.qualifier.first
-    val past <- use.qualifier.past
+    val first <- qualifier.first
+    val past <- qualifier.past
     ptr found:Binding in N = local_entry(scope, source, first, past)
     case found of {
         null -> {
@@ -5339,7 +5363,7 @@ func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, use:const 
                 null -> { type_denial("cap name", head, source, first, past, run, issue) };
                 ref base:CapLayer in N -> {
                     # Even an incomplete inclusion needs a cap as qualifier.
-                    if (use.suffix.first == use.suffix.past) { return }
+                    if (name.first == name.past) { return }
                     if (pending_target(pending, base)) {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation,
                             "cap without pending local inclusions")
@@ -5349,7 +5373,7 @@ func resolve_inclusion(pending:PendingUses in N, layer:CapLayer in N, use:const 
                     complete_ceiling(base)
                     qualify_member((key, member) => {
                         include_symbol(layer, key, member)
-                    }, scope, head, file, package, use, source, run, issue)
+                    }, scope, head, file, package, name, source, run, issue)
                 }
             }
         }
@@ -5368,7 +5392,10 @@ func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses
         case cursor of {
             null -> { more <- false };
             ref item:PendingInclusion in N -> {
-                if (item.entry.free_inclusion) { include_free(failed, item, scope, source, run, issue) }
+                case item.qualifier of {
+                    null -> { include_free(failed, item, scope, source, run, issue) };
+                    _ -> {}
+                }
                 cursor = item.next
             }
         }
@@ -5379,10 +5406,10 @@ func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses
         case cursor of {
             null -> { more <- false };
             ref item:PendingInclusion in N -> {
-                case item.entry.inclusion of {
+                case item.qualifier of {
                     null -> {};
-                    ref use:const Qualification in N -> {
-                        resolve_inclusion(pending, item.layer, use, scope, file, package, source, run, issue)
+                    ref prefix:const ByteSpan in N -> {
+                        resolve_inclusion(pending, item.layer, prefix, item.name, scope, file, package, source, run, issue)
                     }
                 }
                 cursor = item.next
@@ -5403,11 +5430,11 @@ func resolve_inclusions(ptr failed:const FailedRequest in N, pending:PendingUses
     }
 }
 
-func missing_member(head:const Binding in N, source:const SourceBytes in I, use:const Qualification in N,
+func missing_member(head:const Binding in N, source:const SourceBytes in I, name:ByteSpan, kind:QualificationKind,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner N, const owner I, owner P] {
-    val first <- use.suffix.first
-    val past <- use.suffix.past
-    val operator <- use.kind == (OperatorCall:QualificationKind)
+    val first <- name.first
+    val past <- name.past
+    val operator <- kind == (OperatorCall:QualificationKind)
     const ref out = make StringBuilder()
     out.append("no visible member ")
     append(out, head.spelling)
@@ -5455,7 +5482,7 @@ func qualify_call(head:const Binding in N, file:const SourceBytes in N, package:
     ptr slot:const Binding in N = find_operation(head, kind, local,
         use.suffix.first, use.suffix.past, source)
     case slot of {
-        null -> { missing_member(head, source, use, run, issue) };
+        null -> { missing_member(head, source, use.suffix, use.kind, run, issue) };
         _ -> {}
     }
 }
@@ -5485,7 +5512,7 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                         null -> {};
                         ref layer:CapLayer in N -> { complete_ceiling(layer) }
                     }
-                    qualify_member((key, member) => {}, scope, head, file, package, use, source, run, issue)
+                    qualify_member((key, member) => {}, scope, head, file, package, use.suffix, source, run, issue)
                 }
             } else { type_denial("cap name", head, source, first, past, run, issue) }
             return
@@ -5502,7 +5529,7 @@ func qualify(scope:Bindings in N, file:const SourceBytes in N, package:Package,
                     qualify_member((key, member) => {
                         issue.expected_failure(source, first, byte_distance(first, past), Label:Expectation, "cap name")
                         run.register_diagnostic(issue)
-                    }, scope, refused, file, package, use, source, run, issue)
+                    }, scope, refused, file, package, use.suffix, source, run, issue)
                     return
                 }
             }
@@ -6204,8 +6231,7 @@ func collect_routine(scope:Bindings in N, pending:PendingUses in N, file:const S
             case written.prefix of {
                 null -> {};
                 ref prefix:const RulePrefix in N -> {
-                    const ref needed = make PendingCap in N { head = head; rule = prefix; parents = null; next = pending.caps }
-                    pending.caps = needed
+                    add_parent(pending, head, prefix.cap_name, null in N):void
                 }
             }
             return
@@ -6418,7 +6444,7 @@ export func form(here from_file(ref dest:Bindings in N, ref request:Request in N
         case pending.operations of {
             null -> { more <- false };
             ref use:SharedUse in N -> {
-                share_operation(scope, use.head, use.signature, source, run, issue)
+                share_operation(scope, use, source, run, issue)
                 pending.operations = use.next
             }
         }
