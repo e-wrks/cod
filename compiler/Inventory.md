@@ -295,8 +295,8 @@ production owns both delimiters, its draft and any missing node.
   require the written close.
 * For value brackets, `value_brackets` supplies `bracket_argument` and
   the outside observation to the same `value_list`. That rule takes
-  the current opener and handles an immediate written close. Otherwise
-  it shares `Reader.through_close` with `squares`. That method uses
+  the current opener and returns the closing site from
+  `Reader.through_close`, also used by `squares`. That method uses
   `Reader.commas` and gives the written close priority over insertion.
   A value list allows a zero-item suffix. In `String[]` the grouped expression
   retains the head as its child and ends after `]` with no argument.
@@ -2398,14 +2398,17 @@ These observations are pinned to 025a5d6. The subsequent
 The [routine binder change](../examples/projects/README.md#keep-routine-binders-after-empty-entries)
 and [formal application change](../examples/projects/types/FormalCloses.cod)
 also preserve the next declaration after `forall[]` and `Box[Box[T])`
-respectively. The same list boundary now preserves the operand and
-closing gaps in `g(x + }`. In `return m[}` the bracket list now
-keeps its empty extent at the block close and reports a missing `]`.
-A separate `where [` after a call can still stop the read. For example,
-in `proc test() { x <- f() where [; audit() }` the reader cannot
-commit a generic clause. The indexed destination reports “call clause
-or indexed transfer” at 1:24 and a missing `]` at 1:31. Before empty
-bracket recovery it stopped on an expected expression at 1:31.
+respectively.
+
+At [#812](https://github.com/e-wrks/cod/pull/812), `g(x + }` preserved
+both the operand and closing gaps and `return m[}` reported a missing
+`]` at the block close. In `proc test() { x <- f() where [; audit() }`
+the reader could not commit a generic clause. It stopped with “call
+clause or indexed transfer” at 1:24 and a missing `]` at 1:31.
+[Recovery at that outer bracket](../examples/projects/README.md#recover-a-name-after-the-call-clause-is-certain)
+now keeps both findings, `audit()` and the next declaration.
+
+The following list records the earlier behavior at 025a5d6.
 
 * In `return g(m[x;` the inner bracket lacks a direct statement boundary.
   The missing `]` is terminal. Restoring either close lets the other
@@ -2414,8 +2417,8 @@ bracket recovery it stopped on an expected expression at 1:31.
 * In `return g(x) where [T;`, the clause probe lacks a complete positional
   list or a labelled arrow. The reader reports “labeled call clause or
   indexed transfer” at `where` and a missing `]` at the semicolon, then
-  stops. The current wording drops “labeled” and the stop remains. A separator
-  before `where` starts an independent index and preserves later findings.
+  stops. A separator before `where` starts an independent index and
+  preserves later findings.
 * `m[}` and `g(x + }` still need an expression. An unfinished type
   application in `func f(x:Box[Box[T]) -> T {return 0}` and an empty
   routine binder clause in `func f()->T forall[] { return 1 }` also

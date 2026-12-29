@@ -1717,6 +1717,14 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         return
     }
     if (item.kind == (ExpressionStatement:StatementKind)) {
+        # UnclosedClause leaves the semicolon outside the recovered brackets.
+        if (expr.kind == (Brackets:ExpressionKind)) {
+            assert item.first == expr.first && expr.past + 1:ByteLength == item.past
+            assert byte_at(text, expr.past) == 59
+            show(out, text, expr)
+            out.append(";\n")
+            return
+        }
         if (expr.kind == (Discard:ExpressionKind)) { out.append("discard ") }
         else {
             if (call_kind(expr.kind)) { out.append("call ") }

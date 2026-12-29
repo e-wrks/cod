@@ -2255,7 +2255,7 @@ proc misplaced_clause() -> void {
     own region unclosed:SyntaxTree <- new_tree(32)
     try {
         observe("types", "UnclosedClause.cod", "installed", false,
-            "UnclosedClause.cod:1:28: error\n  func f() -> T { return g() where [T; }\n  unexpected \"where\"\n  expected label \"call clause or indexed transfer\"\nUnclosedClause.cod:1:36: error\n  func f() -> T { return g() where [T; }\n  unexpected \";\"\n  expected \"]\"\n",
+            "UnclosedClause.cod:1:28: error\n  func f() -> T { return g() where [T; }\n  unexpected \"where\"\n  expected label \"call clause or indexed transfer\"\nUnclosedClause.cod:1:36: error\n  func f() -> T { return g() where [T; }\n  unexpected \";\"\n  expected \"]\"\nUnclosedClause.cod:2:28: error\n  proc retry() -> void { g() where [items[i]; audit() }\n  unexpected \"where\"\n  expected label \"call clause or indexed transfer\"\nUnclosedClause.cod:2:43: error\n  proc retry() -> void { g() where [items[i]; audit() }\n  unexpected \";\"\n  expected \"]\"\nUnclosedClause.cod:3:30: error\n  func later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n",
             unclosed.root)
         observe("types", "QuantifiedCall.cod", "installed", false,
             "QuantifiedCall.cod:2:18: error\n      visit(items) forall [Item] (item) => { observe(item) }\n  unexpected \"forall\"\n  expected \"where\"\nQuantifiedCall.cod:3:12: error\n      take() ∀[N, T -> ]\n  unexpected \"∀\"\n  expected \"where\"\nQuantifiedCall.cod:3:24: error\n      take() ∀[N, T -> ]\n  unexpected \"]\"\n  expected label \"identifier\"\nQuantifiedCall.cod:5:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", calls.root)
@@ -2264,6 +2264,8 @@ proc misplaced_clause() -> void {
         observe("types", "Misplaced.cod", "installed", false,
             "Misplaced.cod:1:32: error\n  export func identity(x:T) -> T where\n  unexpected \"where\"\n  expected \"forall\"\nMisplaced.cod:3:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
+    compiler_routines(unclosed.root, 3, 0, 3,
+        "f -> T\n{\nreturn g()\nwhere[T<missing ]>;\n}\nretry -> void\n{\ncall g()\nwhere[items[i]<missing ]>;\ncall audit()\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(inferred.root, 2, 0, 2,
         "export func identity x:T T\n{\nreturn x\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
     compiler_routines(calls.root, 2, 0, 2,
