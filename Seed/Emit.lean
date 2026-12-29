@@ -365,7 +365,9 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       depth := depth + 1
     let pending := if deferred.isSome then { path with depth, drain := true } else
       { path with depth, restore := restore ++ path.restore, caught := restore ++ path.caught }
-    let success := pending.restore ++ success
+    -- A value return saves the bits in the call's private result slot.
+    -- Its caller cannot receive them until the registered work finishes.
+    let success := pending.restore ++ (if pending.drain then "goto drain;\n" else success)
     code := code ++ match op with
       | .acquire i name =>
         s!"extern NativeStatus cod_new_{name}(void **);\nextern void cod_dispose_{name}(void *);\n" ++
@@ -438,7 +440,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .receiveRegion i region =>
         s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
       | .registerDrain => "registered = true;\n"
-      | .finish => if pending.drain then pending.restore ++ "goto drain;\n" else success
+      | .finish => success
       | .deliverPointer src => s!"*out = {pointer src};\n" ++ success
       | .deliverRef ref => s!"*out = {operand ref.operand};\n" ++ success
       | .outwardVoid => leave pending "(Departure){.target = self->supplier}" ++ "\n"

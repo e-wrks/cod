@@ -2574,15 +2574,20 @@ proc installed_procedure(kind:StatementKind, draft:Draft in N, source:const Sour
 
 # Unlike a postfix list this cannot become a callback header. Finish
 # its own gaps here even when a later argument or the close rejects.
-proc installation_inputs(view r:Reader[I,P,L], draft:Draft in N, selected:Statement in N, site:InstallationSite in N)
-    -> void ∀[const owner I, owner P, const owner L, owner N] {
-    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
+proc constructor_inputs(view r:Reader[I,P,L], draft:Draft in N, args:Arguments in N)
+    -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
     val gaps <- false
     defer { if (gaps) { report_gaps(args, r.source, r.run, r.issue) } }
     val input <- ConstructorArgument:Edge
-    val span <- r.round() {{
+    return r.round() {{
         if (call_argument(input, input, args, draft, r.source, r.run, r.issue, r.token)) { gaps <- true }
     }}
+}
+
+proc installation_inputs(view r:Reader[I,P,L], draft:Draft in N, selected:Statement in N, site:InstallationSite in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
+    val span <- constructor_inputs(r, draft, args)
     site.inputs = make InstallationInputs in N { parentheses <- span; first = args.first }
     selected.past <- span.past
 }
