@@ -1792,7 +1792,8 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
                     }
                 } else {
                     assert expr.kind == (Field:ExpressionKind) || expr.kind == (Integer:ExpressionKind) ||
-                        expr.kind == (Name:ExpressionKind)
+                        expr.kind == (Name:ExpressionKind) || expr.kind == (BlockValue:ExpressionKind) ||
+                        expr.kind == (Immediate:ExpressionKind)
                 }
                 case item.next of { null -> {}; _ -> { assert false } }
                 assert item.first == expr.first && expr.past <= item.past
@@ -2308,8 +2309,9 @@ func without_value(out:StringBuilder in D, text:const String in S, item:const St
         case item.group of {
             null -> { assert false };
             ref scope:const Block in N -> {
-                assert scope.form == (FullScope:BlockForm)
+                assert scope.form == (FullScope:BlockForm) || scope.form == (Group:BlockForm)
                 assert scope.first == item.first && scope.past <= item.past
+                assert byte_at(text, scope.first) == 123 && byte_at(text, scope.past - 1:ByteLength) == 125
                 statements(out, text, scope)
             }
         }

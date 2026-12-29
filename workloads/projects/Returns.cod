@@ -93,14 +93,19 @@ proc tail_site(out:StringBuilder in D, block:const Block in N) -> void ∀[owner
     }
 }
 
-proc immediate(out:StringBuilder in D, expr:const Expression in N) -> void ∀[owner D, const owner N] {
+proc standalone(out:StringBuilder in D, expr:const Expression in N) -> void ∀[owner D, const owner N] {
     case expr.literal of {
         null -> { assert false };
         ref scope:const CallbackLiteral in N -> {
             case scope.head of { null -> {}; _ -> { assert false } }
-            assert scope.body.form == (FullScope:BlockForm)
             assert expr.first == scope.body.first && expr.past == scope.body.past
-            out.append(" immediate")
+            if (expr.kind == (Immediate:ExpressionKind)) {
+                assert scope.body.form == (FullScope:BlockForm)
+                out.append(" immediate")
+            } else {
+                assert expr.kind == (BlockValue:ExpressionKind) && scope.body.form == (Group:BlockForm)
+                out.append(" group")
+            }
             block_site(out, scope.body)
             sites(out, scope.body)
             tail_site(out, scope.body)
@@ -109,8 +114,8 @@ proc immediate(out:StringBuilder in D, expr:const Expression in N) -> void ∀[o
 }
 
 proc arguments(out:StringBuilder in D, call:const Expression in N) -> void ∀[owner D, const owner N] {
-    if (call.kind == (Immediate:ExpressionKind)) {
-        immediate(out, call)
+    if (call.kind == (Immediate:ExpressionKind) || call.kind == (BlockValue:ExpressionKind)) {
+        standalone(out, call)
         return
     }
     if (call.kind == (Discard:ExpressionKind) || call.kind == (Bang:ExpressionKind)) {

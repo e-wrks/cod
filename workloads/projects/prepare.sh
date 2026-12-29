@@ -901,6 +901,18 @@ defer { throw error_two; }                    # D2
 # H handles error_two, then error_one; close_log runs once.
 }
 END
+printf '%s\r\n' \
+    'proc discard(flag:bool) -> void {' \
+    '    act(); { if (flag) { true } else { 17:UInt64 } }:void' \
+    '    act() { if (flag) { true } else { 17:UInt64 } }:void' \
+    '    act(); {{ if (flag) { true } else { 17:UInt64 } }}:void' \
+    '    act(); { work() } # 界' \
+    '    :void' \
+    '    { x <- y }:void' \
+    '    { x <- y } := fetch();' \
+    '    {{ x <- y }} := fetch();' \
+    '    { return; }; done()' \
+    '}' > "$work/types/Standalone.cod"
 cat > "$work/types/DeferredGroup.cod" <<'END'
 proc attempt() {
     defer { body(); } catch (e:const E) { recover(e); } finally { cleanup(); }
