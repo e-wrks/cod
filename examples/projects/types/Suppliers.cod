@@ -1,4 +1,7 @@
 visit(items) where [Item] (item) => { observe(item) }:void
+init(res_var)() where [Item] { log() }
+prepare(items) where [Item] {{}}
+prepare(items) where [Item] {{}} := receive()
 prepare(items) where [Item]; where[i] <- value
 
 proc symbol @visit(items:Item) -> void ∀[Item];

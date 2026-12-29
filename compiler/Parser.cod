@@ -588,7 +588,8 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
     -> bool ∀[const owner I, const owner L] {
     if (single_value(edge)) return true
     # A named case can start the next statement after an ordinary call.
-    # Even standalone behave can have a supplier with a written =>.
+    # A trailing supplier can start with either brace form or a header.
+    # Only postfix needs to distinguish a separate receiving list.
     val standalone_behave <- edge == (Invocation:Edge)
     if (standalone_behave || edge == (Destination:Edge) ||
         edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge) ||
@@ -596,7 +597,7 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
         scan(source, next.past, source.size, next)
         val site <- if (standalone_behave || edge == (Destination:Edge)) { host } else { edge }
         return (!standalone_behave && case_head(source, next)) ||
-            (written && (clause_end(site, source, next) || literal_head(source, next, false)))
+            (written && (spells(source, next, "{") || clause_end(site, source, next) || literal_head(source, next, false)))
     }
     val payload <- edge == (TailValue:Edge) || edge == (Source:Edge)
     if (!payload && edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
@@ -605,7 +606,7 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
     if (case_head(source, next)) return true
     # A brace cannot extend an indexed destination. The call suffix
     # distinguishes its trailing supplier from a new receiving statement.
-    if (spells(source, next, "{")) return !payload
+    if (spells(source, next, "{")) return written || !payload
     # At a value tail only a written where claims these followers.
     # An indexed forall[i] can still be a separate final value.
     val tail <- payload || edge == (TailItem:Edge)
