@@ -28,7 +28,12 @@ func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     return NoAction:ActionHead
 }
 
-enum NameForm:UInt8 { Neither, Dotted, SymbolUse, CallHead, LocalAction, LocalFunction, FunctionRule, ProcedureRule }
+func transfer_marker(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "=") || spells(source, token, "<-") || spells(source, token, "<-:+")
+}
+
+enum NameForm:UInt8 { Neither, Dotted, WrittenDestination, SymbolUse, CallHead, LocalAction, LocalFunction, FunctionRule, ProcedureRule }
 
 func owned_rule(form:NameForm) -> bool {
     return form == (FunctionRule:NameForm) || form == (ProcedureRule:NameForm)
@@ -42,6 +47,7 @@ func name_form(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, next, ".")) return Dotted:NameForm
+    if (transfer_marker(source, next)) return WrittenDestination:NameForm
     val qualified <- spells(source, next, "::")
     if (qualified) {
         scan(source, next.past, source.size, next)

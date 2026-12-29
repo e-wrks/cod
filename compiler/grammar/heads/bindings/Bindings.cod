@@ -5,14 +5,9 @@ using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind }
-using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, named_head, target_follows, followed_by_name, following_symbol, behavior_head }
+using "./../__modu__.cod" { ActionHead, action_head, NameRun, name_run, NameForm, name_form, transfer_marker, named_head, target_follows, followed_by_name, following_symbol, behavior_head }
 using "./../callables" method_arrow
 using "cod/operators" (==)
-
-func transfer_marker(source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "=") || spells(source, token, "<-") || spells(source, token, "<-:+")
-}
 
 func value_binding(kind:StatementKind) -> bool {
     return kind == (ValueBinding:StatementKind) || kind == (FixedValue:StatementKind)
@@ -388,7 +383,8 @@ func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     # A dotted or qualified operand can begin with a contextual word.
     val form <- name_form(source, token)
-    if (form == (Dotted:NameForm) || form == (SymbolUse:NameForm) || form == (CallHead:NameForm)) return ValueTransfer:StatementKind
+    if (form == (Dotted:NameForm) || form == (SymbolUse:NameForm) ||
+        form == (CallHead:NameForm) || form == (WrittenDestination:NameForm)) return ValueTransfer:StatementKind
     if (form == (LocalFunction:NameForm)) return FunctionBinding:StatementKind
     if (form == (LocalAction:NameForm) || action_head(source, token) != (NoAction:ActionHead)) return ActionBinding:StatementKind
     # Only at a statement start. After a path, own can complete the

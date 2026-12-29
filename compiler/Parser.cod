@@ -4450,7 +4450,7 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, token, "ref")) return !symbol_definition(source, token)
-    if (transfer_marker(source, next) || spells(source, next, ".") || spells(source, next, "[")) return true
+    if (spells(source, next, "[")) return true
     if (!spells(source, next, "(")) return false
     if (spells(source, token, "proc") || spells(source, token, "func") || spells(source, token, "export")) {
         scan(source, next.past, source.size, next)

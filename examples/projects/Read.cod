@@ -1733,22 +1733,22 @@ proc direct_items() -> void {
     messages.append(placement)
     messages.append("DirectItems.cod:12:17: error\n      var cuts -> ; cuts <-:+ 1\n  unexpected \";\"\n  expected label \"alias place\"\n")
     messages.append("DirectItems.cod:13:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
-    messages.append("DirectItems.cod:31:35: error\n      val var count:const throws in -> box.count\n  unexpected \"->\"\n  expected label \"slot owner\"\n")
-    messages.append("DirectItems.cod:32:16: error\n      var local: -> p\n  unexpected \"->\"\n  expected label \"alias target type\"\n")
-    messages.append("DirectItems.cod:33:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
-    messages.append("DirectItems.cod:36:20: error\n      case flag of { selected = reserved; true -> accept(); selected <- 4; _ -> skip() }\n")
+    messages.append("DirectItems.cod:38:35: error\n      val var count:const throws in -> box.count\n  unexpected \"->\"\n  expected label \"slot owner\"\n")
+    messages.append("DirectItems.cod:39:16: error\n      var local: -> p\n  unexpected \"->\"\n  expected label \"alias target type\"\n")
+    messages.append("DirectItems.cod:40:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("DirectItems.cod:43:20: error\n      case flag of { selected = reserved; true -> accept(); selected <- 4; _ -> skip() }\n")
     messages.append(placement)
-    messages.append("DirectItems.cod:36:59: error\n      case flag of { selected = reserved; true -> accept(); selected <- 4; _ -> skip() }\n")
+    messages.append("DirectItems.cod:43:59: error\n      case flag of { selected = reserved; true -> accept(); selected <- 4; _ -> skip() }\n")
     messages.append(placement)
-    messages.append("DirectItems.cod:37:32: error\n      val next <- case flag of { slots[choose(mid <- input)] = ; ; _ -> 0 }\n")
+    messages.append("DirectItems.cod:44:32: error\n      val next <- case flag of { slots[choose(mid <- input)] = ; ; _ -> 0 }\n")
     messages.append(placement)
-    messages.append("DirectItems.cod:37:62: error\n      val next <- case flag of { slots[choose(mid <- input)] = ; ; _ -> 0 }\n  unexpected \";\"\n  expected label \"assignment source\"\n")
-    messages.append("DirectItems.cod:38:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    messages.append("DirectItems.cod:44:62: error\n      val next <- case flag of { slots[choose(mid <- input)] = ; ; _ -> 0 }\n  unexpected \";\"\n  expected label \"assignment source\"\n")
+    messages.append("DirectItems.cod:45:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref findings = make String(messages)
     try { observe("types", "DirectItems.cod", "installed", false, findings, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 6, 0, 6,
-        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\ncase flag\nref item:const Node in O = source;\nref var ->\nhandle(var)\nval level case(flag){val n:UInt8 <- ;\nval n:UInt8->n}\ncase flag\nref var selected -> current;\nref var ->\nhandle(var)\nvar cuts -> <operand>\ncuts<-:+1\nval later ?\n}\nstock -> void\n{\nval available:UInt64 10\nval reserved:UInt64 3\nval before available\nref current available\ncurrent<-8\nref retained current\nref var selected -> current\nselected=reserved\nselected<-4\n}\nslots ref p:Node in O box:Box in O -> void const owner O\n{\nvar a in O -> p\nconst ref var item:const Node in O -> box.item\nvar in:const in O -> box.item\nval var count:const throws in ? -> box.count\nvar local:? -> p\nval later ?\n}\nupdate flag:bool -> void\n{\ncase flag\nselected = reserved;\ntrue ->\naccept()\nselected <- 4;\n_ ->\nskip()\nval next case(flag){slots[choose(mid <- input)] = ;\n;_->0}\nval later ?\n}\n")
+        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\ncase flag\nref item:const Node in O = source;\nref var ->\nhandle(var)\nval level case(flag){val n:UInt8 <- ;\nval n:UInt8->n}\ncase flag\nref var selected -> current;\nref var ->\nhandle(var)\nvar cuts -> <operand>\ncuts<-:+1\nval later ?\n}\nstock -> void\n{\nval available:UInt64 10\nval reserved:UInt64 3\nval before available\nref current available\ncurrent<-8\nref retained current\nref var selected -> current\nselected=reserved\nselected<-4\nref var if -> current\nif=available\nref return current\nreturn<-6\nref assert current\nassert<-7\nreturn\n}\nslots ref p:Node in O box:Box in O -> void const owner O\n{\nvar a in O -> p\nconst ref var item:const Node in O -> box.item\nvar in:const in O -> box.item\nval var count:const throws in ? -> box.count\nvar local:? -> p\nval later ?\n}\nupdate flag:bool -> void\n{\ncase flag\nselected = reserved;\ntrue ->\naccept()\nselected <- 4;\n_ ->\nskip()\nval next case(flag){slots[choose(mid <- input)] = ;\n;_->0}\nval later ?\n}\n")
 }
 
 export proc missing_arms() -> void {
