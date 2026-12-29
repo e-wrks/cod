@@ -594,6 +594,9 @@ func single_value(edge:Edge) -> bool {
 proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (clause_end(site, source, next)) return true
+    # In reserve() where [D] @transfer.register(...) the symbol
+    # starts another statement. It cannot extend an indexed place.
+    if (written && next.kind == (SymbolName:TokenKind)) return true
     if (identifier(source, next) || spells(source, next, "while")) {
         if (continues(source, next, site)) return false
         # A second where [ can also begin an independent indexed write.
