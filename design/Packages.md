@@ -202,6 +202,42 @@ Apply the choice to each dependency, including transitive dependencies. An unrel
 - **Active package and manual dependencies.** Read the current files on every invocation. Parse and check reached modules afresh. Read and write no persistent compiler cache for those packages. Use a selected worktree for a retained package even when a cached revision exists. Leave the managed copy and developer's worktree untouched. Keep temporary build products outside the project and discard them after use. Share completed work within the invocation where valid.
 - **Managed Git dependencies.** Both commands use `~/.cache/cod/`. Keep a local checkout and one current intermediate DBMR per [package UUID](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#git-package-identity-and-local-worktree-dependencies). The key uses the canonical repository URL and stable branch. Record the resolved commit in the image. Two branches at one commit remain separate. Regenerate the whole package when the selected commit changes, including rollback. A loose source requires no invented package identity.
 
+### Select the production schema beside an experiment
+
+An agent is [trying a new inspection model for edition E42](https://github.com/e-wrks/cod-lang/blob/main/design/DomainLanguageDesign.md#trying-a-new-ontology-against-production-data).
+The stable system keeps serving orders. The agent edits a schema, its
+queries and a small migration program in the active worktree. Running
+that entry on demand should require neither publishing the edits nor
+installing a different schema for production.
+
+The [two selections](https://github.com/e-wrks/cod-lang/blob/main/design/CodProjectStructureAndPkgMgmt.md#keeping-production-and-experiments-in-one-build)
+use two distinct compatibility lines of one Git repository. A temporary
+checkout branch cannot create that distinction. Apply replacement, then
+resolve the [dependency alias](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#dependency-aliases-for-coexisting-branches)
+`stable` to the managed production package. Resolve that package's own
+requests in its dependency context. Ordinary lookup sees the experiment.
+The entry can rename either export without changing a defining identity.
+
+| Edit between runs | Expected observation |
+| --- | --- |
+| Add a position to the experimental inspection record without committing | Read the edit on the next invocation. The stable reader still opens the same production revision. A compiler cache entry cannot hide the edit. |
+| Rename only the dependency alias and its uses | Resolve the same production types and saved callable selections, including those from private dependencies. The experimental record stays distinct. |
+| Remove a module from the selected production package | Diagnose the missing selection even if the experimental worktree contains a file of that name. |
+| Abandon the experiment | Production keeps serving the selected revision. No candidate or compiler cache refresh can change that choice. |
+
+Keep the compiler's intermediate package image separate from the
+[application DBMR](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Regions.md#migrating-a-dbmr-between-stable-branches).
+For a repeatable trial the agent records the production data revision,
+resolved package revisions and actual worktree edits. The ordinary CoD
+program maps the data into a fresh candidate. First validate the business
+answers on a small batch. Then verify the mapping, indexes, provenance,
+sharing and costs at production scale. [Adoption](https://github.com/e-wrks/cod-lang/blob/main/design/ConstructionAndAcquisition.md#keeping-a-stable-database-in-service)
+is a separate decision.
+
+This is a resolver design example. It leaves alias spelling and metadata
+open and assumes no support for loading incompatible revisions of a
+single defining identity together.
+
 ## Decide whether a result still applies
 
 Check actual dependencies, [interpretation](ModuleWorlds.md), compiler and grammar versions, relevant options, target and ABI. Recompute when evidence is missing or differs. A valid package identity alone cannot justify a hit. Keep live LLVM handles and process addresses out of persistent results. An image neither grants visibility nor fixes an LLVM partition.
