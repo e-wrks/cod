@@ -152,7 +152,7 @@ cover the caller and direct control, 41 C lines the boundary and visitor,
 and 214 Python lines the driver. Maintaining the intermediate route
 requires updating the admitted shapes and checking both boundaries
 when representation or interfaces change. For example the record
-views here expose only five fields across four readonly types.
+views here expose only six fields across four readonly types.
 
 One timed rebuild took 0.48 s to produce 3,128,089 bytes of translator
 C and 5.89 s to compile at `-O0`. Three original and three combined

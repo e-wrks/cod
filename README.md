@@ -8,7 +8,7 @@ None pending.
 
 ### Dev
 
-- **Assessing** `lean-seed` — [Compare direct and intermediate builds](design/BooterAssessment.md) across all 11 language chapters and eight library chapters. Try changing [source lookup](compiler/SourcePosition.cod) on the same seed. Billing is a smoke test. The CoD booter decision remains open.
+- **Assessing** `lean-seed` — [Compare direct and intermediate builds](design/BooterAssessment.md) across all 11 language chapters and eight library chapters. A fixed [lookup translator](workloads/booter/README.md) ran both caller edits over 4,206 spans. Rebuilding it still depends on shared library coverage. The CoD booter decision remains open.
 - **In progress** `prod-compiler` — Replay project findings after each parse run ends, preserving request and declaration sites.
 - **Delivered** `pcl` — The [failure client](workloads/failures/README.md) reads both ordered lists and their bytes after the original runs end.
 - **Delivered** `lean-seed` — A [loop-local binding](design/LeanSeed.md#keep-the-record-when-a-loop-binding-ends) builds each declaration link in the read owner. Both sites survive the iteration.
