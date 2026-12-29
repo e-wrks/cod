@@ -920,7 +920,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .pointer binding (← expression ops)
   let constant ← accept "const"
   if constant && (← peek).text == "val" then
-    checkDeclaration scope t
+    unless scope matches .observer do checkDeclaration scope t
     discard pop
     let n ← name
     expect "<-"
