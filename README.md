@@ -16,7 +16,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **Delivered** `cod-ir` — [The owning relay](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-forwards-the-upload-failure) and [the retry](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-cause-does-the-retry-keep) retain distinct causes. Receiving overlap comes next.
+- **Delivered** `cod-ir` — [The owning relay](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-forwards-the-upload-failure) and [the retry](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-cause-does-the-retry-keep) retain distinct causes. The [receiving overlap](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#what-still-reads-the-payload) checks the live payload. Result ownership comes next.
 - **Delivered** `cod-ir` — The [deferred factory](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-receiver-did-the-factory-return) keeps the saved action and uses the live supplies. A [transparent catch](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-object-does-the-holder-take) distinguishes two wrapper selections.
 - **Delivered** `cod-ir` — [Argument order and defaults](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-offset-starts-the-line) distinguish preparing 1, 9, 7 from binding 1, 7, 9 at entry.
 - **Verified** `cod-ir` — [Four Lean proofs](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) cover a native Lean graph in memory. Redirecting the past operand to the first projection is rejected even when both offsets are equal.
