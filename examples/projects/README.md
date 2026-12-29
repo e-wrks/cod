@@ -5959,7 +5959,18 @@ inside `proc retry()`. The [visitor](Returns.cod) reads the protected
 group at [19,36), a readonly target at the first catch, and the binding
 with omitted annotation in the next. The finalizer keyword starts at
 142 and its block ends at 172. The same list can hold only a finalizer.
-A try requires at least one catch or a finalizer.
+A try requires at least one catch or a finalizer. The clause span runs
+from the first keyword through the last body. A trailing semicolon
+belongs to the statement.
+
+[MissingHandler.cod](prepare.sh) removes every clause. The protected
+group still ends at byte 46. The empty list at [47,47) identifies the
+insertion site on the enclosing brace at 3:1. The read fails there
+and also reports the unrelated initializer at 4:14. With a semicolon
+immediately after the group the gap moves to 2:24. In a quoted code
+block it can fall at the apostrophe of the closing pair. These are
+statement ends. A written handler keyword without its body remains a
+separate error.
 
 In the original excerpt without the procedure wrapper, change only
 the second header to `catch (error:BatchError[Batch[)`. The two missing
