@@ -8,6 +8,8 @@ Find the affected operation in the [decision index](design/README.md). Identify 
 
 Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-compiler-in-cod) to improve the language, libraries and tools. For correct implementations within the same order of magnitude as hand-optimized code on equivalent work, prioritize how easily humans and agents can read, write, review and maintain the code. Show the trade-off through a real change.
 
+For the [CoD IR Core pilot](design/CorePilot.md#keep-construction-boring), keep the booter DCG construction program boring. Agents must write every node allocation, operand and edge explicitly in `.cod`, including repetitive wiring, forward references, sharing and cycles. Never generate this program or use helpers, a DSL, combinators or implicit wiring to construct it. Keep ergonomic helpers in the production compiler. Write reusable Core operations and emission in idiomatic CoD.
+
 Prefer [numeric brands for compiler quantities](design/Bootstrap.md#give-compiler-quantities-distinct-types). Use a nominal integer brand for each distinct role, reuse it across callers and keep raw `UInt64` at boundaries that require that representation. Show the mistake the type distinction prevents. Extend the seed when needed to preserve the intended CoD interface.
 
 When a real caller needs a settled CoD feature, [decide immediately to implement it](design/Bootstrap.md#what-the-seed-needs), including the necessary Lean seed and pcl support. Choose how to deliver it by authoring ergonomics. Cost, a workaround and the current subset cannot delay that decision. Only complex diagnostic analysis may be deferred temporarily. Discuss alternatives to implementing the feature with the human user only on concrete evidence of an engineering obstacle intrinsic to Lean.
@@ -37,6 +39,8 @@ For both compilers, [make the invalid operation impossible](design/CompilerState
 Proofing leads [CoD¹ IR design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#coverage-and-order-of-work) in `cod-lang/ir/`. Prioritize comprehensive coverage of the semantic graph with algebraic data types (ADTs). Design reviews the architecture and accepts changes.
 
 Share the next production caller and the failure it must prevent during ordinary design review. Develop reference semantics and proofs just ahead of that feature. For [billing](design/CoDIR.md), compare the available family and selected method even when the price agrees. Follow the released specification. Report ADT coverage, executable reference behavior and compiler acceptance separately.
+
+For the [Core pilot](design/CorePilot.md#one-mistake-in-two-independent-graphs), Lean proofs cover a native Lean DCG in memory only. Do not involve DCGs from a CoD process or DBMR. Verify the manually wired CoD program separately.
 
 Keep production storage, algorithms, execution preparation, lowering and bootstrap here. There is no automatic translation or verified correspondence between the two. Production proofs remain optional. A [targeted assessment of executable seed code](design/LeanProofs.md#assess-a-proof-opportunity) is secondary to IR work. Keep exploratory artifacts out of Git.
 
