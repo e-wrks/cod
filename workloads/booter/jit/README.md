@@ -24,12 +24,60 @@ Keep the original source templates except for the argument and receipt edits
 there. A nonzero exit invalidates all output. The command without the
 switch still prints links. The native check includes the C comparison.
 
+## Follow the provider
+
+The private `--bitcode` target starts at
+[`locate`](../lookup/Location.cod). It follows `provider.revision`
+and then the selected revision's `source` and `lines`. The
+[caller](Location.cod) saves each first operand once. It uses the
+operand's logical type to select the declaration and checks its identity
+against the body it prepared. This trial admits one provider and one
+revision wrapper with disjoint first inputs. The declarations may share
+the name `locate` in either order. Replacing the direct projection by
+`const ref body = provider.revision` also works. Selecting
+`provider.path` instead returns 4 with no bitcode. Keep the surrounding
+project, declarations and imports fixed as in the [lookup trial](../README.md#what-the-fixed-translator-does).
+This exercises one case of CoD v0.11.0
+[Overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution)
+and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
+
+[Target.cod](Target.cod) describes just the fields used here. One
+private view contains another with two counted loans. The workload
+selects the field by name. The same [Core projection](../../../compiler/core/Prepared.cod)
+used for span and coordinate fields requires a unique layout for the
+logical base role in this program, the selected field in declaration
+order and the right result kind. A second record sharing a role would
+need an explicit type or layout link. LLVM's two identical pointer/count
+types cannot distinguish these loans. The adapter only packs them.
+These views establish neither a production record layout nor an identity
+test for the records.
+
+For example, the two 18-byte sources below have three starts each.
+The same span lies on different lines according to which
+revision supplied the index.
+
+| Source with escapes shown | Starts | Result for [7, 9) |
+| --- | --- | --- |
+| `# 界\r\nval x <- 3\n` | 0, 7, 18 | `2 1 2 3` |
+| `# 012345\r\n#abcdef\n` | 0, 10, 18 | `1 8 1 10` |
+
+In `--check`, the private [sample observer](../lookup/Inputs.cod)
+reads each sample through the production reader. With `--snapshot`
+it sends the ordinary byte size and starts followed by the exact bytes
+from that same live revision. The harness checks the complete stream
+against the ordinary observation and original input, then uses both
+parts from the snapshot. A nonzero status disqualifies even a complete
+header. On the first sample, limiting a regular output file to 0, 12,
+13 or 29 bytes with `SIGXFSZ` ignored in the child gave status 74
+and exactly that prefix. All 30 bytes arrived on success. An empty
+source gives `0 1\n0\n` with no payload.
+
 ## Write both ends of a span
 
 Use the [mixed call in the edited copy](../labels/README.md#try-an-edit).
 Keep the surrounding declarations, imports, loan lifetimes and input
-types fixed. The private `--bitcode` option now starts at
-[locate_span](../../../compiler/SourcePosition.cod#L59). It compiles
+types fixed. The two wrappers call
+[locate_span](../../../compiler/SourcePosition.cod#L59). The target includes
 both assertions and both calls of
 [locate_source_position](../../../bundled/pcl/SourceStorage.cod#L23).
 The [earlier single-position trial](https://github.com/e-wrks/cod/blob/b2ac3a7d27424fdc52e067afef06ac4bd218dfa8/workloads/booter/jit/README.md#compute-the-predecessor)
@@ -126,9 +174,7 @@ count to the private sink. The [position table](../../../compiler/core/Places.co
 reserves distinct block numbers across those splits and later methods.
 Neither failure status defines general exception handling.
 
-The check command uses [Inputs.cod](../lookup/Inputs.cod) to obtain size
-and starts for each exact fixture from the production reader. It passes
-the original bytes alongside them. [target.py](target.py) compares
+Using [the snapshots](#follow-the-provider), [target.py](target.py) compares
 both ends of 4,206 spans with an independent byte walk at `-O0` and
 `-O2`. Each byte supplies one span and each EOF an empty span.
 
@@ -181,8 +227,7 @@ A fresh LLVM session lowers the target with the same
 [Core emitter](../../../compiler/core/Emission.cod) as the binder.
 [Sequence.cod](../../../compiler/core/Sequence.cod) records source
 operations on the target side. The authored [booter graph](../word/Wire.cod)
-still allocates and connects its nodes by hand. Each program has one
-projectable pair layout. A span's two offsets and a coordinate's two
+still allocates and connects its nodes by hand. A span's two offsets and a coordinate's two
 unsigned values lower to the same machine pair. Core checks the base
 kind, actual field identity, position and result kind before extraction.
 The line table and bytes also share a pointer and count. The line loan
@@ -402,3 +447,53 @@ operations and LLVM leaves. The trial's CoD source lowering changed by
 225 additions and 91 deletions. The remaining edits cover the private
 adapter, caller and observer. The hand-wired binding program is unchanged.
 The earlier C comparison still covers the outer `Location.cod` calls.
+
+### Cost with the provider and revision
+
+At [828ca58f](https://github.com/e-wrks/cod/tree/828ca58f778bd9f3c8aa5af3ec33e349cab87de3)
+the interpreter host opened 105 files and the native host 112,
+including [Location.cod](Location.cod). With the same timing scopes,
+seed and concurrent build, the native host took 0.608 s to translate
+(3,608,882 C bytes) and 3.066 s to compile and link. Median launch
+through bitcode output took 0.926 s for 2,240 bytes. Linking the
+probe took 0.129 s. Both hosts still read 80 target files with
+79 shared. Rebuilding either against the same mixed edit failed at
+37:72 after 13 opens. Repair restored the open sets and identical C.
+
+Eleven variants each matched 4,206 spans at both optimization levels.
+Five extend the previous six with the saved revision and both orders
+of the two overloads with and without that local. Seven further edits
+exercise destination changes, search boundaries and failures. In
+separate disposable builds a wrong ordinal, reversed field order,
+absent and competing layouts, a foreign field of the same type and
+ordinal, an unrelated result and exchanged loan roles all stopped
+before bitcode publication. Repair reproduced all 2,240 bytes.
+
+### Which calls does the host reader actually make?
+
+The [cold build](../../../design/CorePilot.md#why-does-the-reader-need-this-call)
+still includes the reader. At the earlier
+[444c2197](https://github.com/e-wrks/cod/tree/444c21977ec1b67fbc73d082370c2fe0dc3d2948)
+The native host used the original pcl and seed
+`aa86d1ce`. I built it with GCC `-O0 --coverage` and LLVM 19.1.7
+and ran `--bitcode` on three edits of the same project. Each run
+started with fresh counters. I counted distinct generated
+`static inline Departure callN` functions entered in the host
+translation unit from the gcov function entry lines.
+
+| Target call | Status | Entered out of 1,304 | Visits to `try_locate_line` |
+| --- | ---: | ---: | ---: |
+| Mixed call | 0 | 767 | 0 |
+| Replace the final label with `missing` | 2 | 662 | 0 |
+| Delete just `line_start` after the arrow | 1 | 613 | 88 |
+
+The last edit reached [the report visit](../../../compiler/Project.cod),
+`keep_finding`, `render_finding`, [diagnostic rendering](../../../bundled/pcl/Diagnostics.cod)
+and the [line lookup](../../../bundled/pcl/IndexedSource.cod) 88 times
+each, including dependent reports. The first location points at
+`)` at byte 1,381 of 1,447. Starts 1,285 and 1,383 give 37:97
+and LF at 1,382. The read failed before the binder ran. Both other
+runs entered the binder. Only the mixed call produced bitcode.
+These counts describe executed host functions on these inputs.
+They exclude adapters and runtime code and cannot estimate a number
+of Core nodes or the complete reachable closure of a trusted booter.
