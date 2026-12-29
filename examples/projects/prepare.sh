@@ -258,6 +258,19 @@ mkdir -p "$work/streams/pcl" "$work/streams/os/file"
 cp bundled/os/file/Input.cod bundled/os/file/Storage.cod "$work/streams/os/file/"
 cp bundled/pcl/*.cod "$work/streams/pcl/"
 
+# Receive the variable through Rating without a direct selection in ScoreOnly.
+mkdir -p "$work/score-results"
+for name in Rating ScoreOnly Pricing Reject Clock; do
+    cp "examples/projects/writers/$name.cod" "$work/score-results/"
+done
+for name in Score OtherScore; do
+    sed 's/UInt64/exception :SaveError[Batch[UInt64]]/' "examples/projects/writers/$name.cod" > "$work/score-results/$name.cod"
+done
+sed 's/-> UInt64 in/-> exception :const SaveError in/' examples/projects/writers/Adjust.cod > "$work/score-results/Adjust.cod"
+for name in ScoreResult AdjustResult; do
+    sed '1s/-> /-> exception : /' "examples/projects/writers/$name.cod" > "$work/score-results/$name.cod"
+done
+
 mkdir -p "$work/writers/output"
 cp examples/projects/writers/*.cod "$work/writers/"
 cp -R examples/projects/writers/scoring examples/projects/writers/cartons "$work/writers/"

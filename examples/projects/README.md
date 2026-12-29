@@ -2623,6 +2623,28 @@ a procedure family. The rejected method identifies `Score.cod @score`.
 See CoD v0.8.8 [Procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#procedure-call-forms)
 and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#public-selectors).
 
+## Keep the result on a function variable
+
+In the [prepared](prepare.sh) `score-results` project, change the result
+in [Score](writers/Score.cod) and [OtherScore](writers/OtherScore.cod) to
+`exception :SaveError[Batch[UInt64]]`. Both
+[variable spellings](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+retain the [owning mode](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L485-L487)
+and the nested type. [ScoreOnly](writers/ScoreOnly.cod) still receives
+`@score` through [Rating](writers/Rating.cod) alone and publishes
+`@points`. The copied output runs from `exception` through the last
+bracket. In the edited [Adjust](writers/Adjust.cod), `const` qualifies
+`SaveError`. The following `in O` belongs to the functor variable.
+
+Compare [ScoreResult](writers/ScoreResult.cod) and
+[AdjustResult](writers/AdjustResult.cod) with their prepared variants.
+Inserting `exception :` still leaves a missing target at the semicolon
+or the receiver's `in`. [Results](Results.cod) visits that empty head
+separately from the written mode. The later initializer still has its
+own finding. No complete function contract can be copied from a mode
+alone. These reads exercise the written contract. They do not check
+whether a function returns an exception or install one.
+
 ## Keep the receiver owner on a functor-valued variable
 
 [Adjust.cod](writers/Adjust.cod) declares
@@ -5732,20 +5754,6 @@ named `exception`. To construct an exception of type `from`, write
 These are syntax examples. They do not supply implementations of
 `record`, `f` and `g` or verify placement, transfer or cleanup.
 
-In `ThrowReceiver.cod` a call to `.report()` follows the outer field
-list. The preceding `log as throw` completes the selection. In the
-second request the call to `.wrap()` supplies the cause **before**
-the outer fields. The path selects defaults and `throw` starts a
-statement. Both requests reach the same `Actions.cod`. The provider
-has no exported name `throw`.
-
-After an ambiguous path or alias, a damaged argument such as
-`E(id,,x).report()` still leaves the receiver visible. The missing
-argument is diagnosed once. With `E(f(],,b).report()` the unmatched
-delimiter stops the factory reader before the dot. An unterminated
-`log as throw` then gets a missing alias too. Writing the semicolon
-after `throw` fixes the selector boundary independently.
-
 ## Receive an exception holder
 
 The [translate_for_job helper](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L168-L175)
@@ -5805,6 +5813,20 @@ In `throw make()` or `throw make from caught {}`, the type is named
 `from`. In the latter case `caught` is an argument. The reader records
 these sites for checking. It does not construct a trace or propagate
 an exception at runtime.
+
+In `ThrowReceiver.cod` a call to `.report()` follows the outer field
+list. The preceding `log as throw` completes the selection. In the
+second request the call to `.wrap()` supplies the cause **before**
+the outer fields. The path selects defaults and `throw` starts a
+statement. Both requests reach the same `Actions.cod`. The provider
+has no exported name `throw`.
+
+After an ambiguous path or alias, a damaged argument such as
+`E(id,,x).report()` still leaves the receiver visible. The missing
+argument is diagnosed once. With `E(f(],,b).report()` the unmatched
+delimiter stops the factory reader before the dot. An unterminated
+`log as throw` then gets a missing alias too. Writing the semicolon
+after `throw` fixes the selector boundary independently.
 
 ## Locate a typed catch
 

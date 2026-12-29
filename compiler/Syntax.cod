@@ -173,12 +173,23 @@ export data Statement {
     ptr group:const Block, ptr alternative:const Block, ptr arms:CaseArm, ptr handler:const CatchClause, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
 }
 
+# A symbol can have an owning or applied result. Keep the whole
+# written output for forwarding and the actual head for validation.
+export data FunctionOutput { ptr mode:const ByteSpan, const ref target:const TypeUse }
+
 # No input link means (). An empty site at the comma keeps the
 # missing input in (,) distinct from an empty list.
 export data FunctionType {
     inputs:ByteSpan, arrow:ByteSpan, output:ByteSpan,
-    ptr input:const ByteSpan, ptr exits:const ContractSet,
+    ptr input:const ByteSpan, ptr result:const FunctionOutput, ptr exits:const ContractSet,
 }
+export func output_head(fn:const FunctionType in N) -> val ByteSpan ∀[const owner N] {
+    case fn.result of {
+        null -> { return fn.output };
+        ref detail:const FunctionOutput in N -> { return detail.target.type_name }
+    }
+}
+
 # On a ref or ptr symbol, symbolic_owner distinguishes the
 # entire @name in owner_name from a lexical owner name.
 export data TypeUse {

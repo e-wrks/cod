@@ -5,8 +5,9 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../../Lexer.cod" { Lexeme, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../Syntax.cod" { ContractSet, FunctionType }
-using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start, quantifier }
+using "./../../Syntax.cod" { ContractSet, FunctionType, FunctionOutput, TypeUse }
+using "./Applications.cod" symbol_output
+using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start, quantifier, NameRun, target_follows }
 using "./../reader" { Reader, saved }
 using "./../../Spelling.cod" check_type_name
 
@@ -147,6 +148,15 @@ func lone_input_gap(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, ")")
 }
 
+# A result named exception, including exception[T], has no owning mode.
+func exception_result(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "exception")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, ":")
+}
+
 proc function_type(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
     val opening <- r.expect("(")
@@ -160,15 +170,34 @@ proc function_type(view r:Reader[I,P,L], site:ClauseSite)
     }
     val closing <- r.expect(")")
     val arrow <- r.expect("->")
-    val output <- if (function_result_gap(site, r.source, r.token)) {
+    val symbol <- site == (SymbolResult:ClauseSite) || site == (TypedSymbolResult:ClauseSite)
+    ptr mode:const ByteSpan in N = null
+    ptr qualifier:const ByteSpan in N = null
+    val first <- r.token.first
+    val owning <- symbol && exception_result(r.source, r.token)
+    if (owning) {
+        r.advance()
+        mode = make ByteSpan in N { first <- first; past <- r.take().past }
+        if (r.at("const") && target_follows(NestedTypes:NameRun, r.source, r.token)) {
+            qualifier = saved(r.take()) where [N -> N]
+        }
+    }
+    val name <- if (function_result_gap(site, r.source, r.token)) {
         r.missing("function result")
     } else { r.name() }
+    val output <- make ByteSpan { first <- first; past <- name.past }
+    ptr result:const FunctionOutput in N = null
+    if (owning || (symbol && r.at("["))) {
+        const ref detail = symbol_output(r, mode, qualifier, name)
+        result = detail
+        output.past <- detail.target.past
+    }
     if (site == (FunctionField:ClauseSite)) {
         check_type_name(r.source, output.first, output.past, r.run, r.issue)
     }
     const ref fn = make FunctionType in N {
         inputs <- make ByteSpan { first <- opening.first; past <- closing.past }
-        input = input; arrow <- arrow; output <- output
+        input = input; arrow <- arrow; output <- output; result = result
         exits = null
     }
     # Only an input or an owner-bearing field admits an inner summary.
