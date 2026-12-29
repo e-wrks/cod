@@ -253,6 +253,26 @@ call follows the guard in the enclosing sequence. The [observer](Infix.cod)
 checks source extents, payloads, the following sibling and the final
 block link after the parse run has ended.
 
+### Two possible step markers
+
+In `val r <- lo .. by(k) by(m)`, the first marker wins. The
+initializer has an omitted stop and a grouped step `k`. The next
+statement calls `by(m)`. Adding a semicolon between them or a final
+comma after `m` keeps that split. In `f(lo .. by(k) by(m), j)`, the
+argument cannot be followed by a statement there. The stop calls
+`by(k)` and the step groups `m`. See the [clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+and [#32](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947).
+
+The [chain](../../compiler/Grouping.cod) used to lose the first
+candidate as soon as it collected the second word. It now links the
+later site through its postfixes. A new operator rules out a separate
+postfix call. At grouping the reader also knows whether an `else`
+prevents the split. It can reuse both argument lists and the normal
+statement links. In `lo .. by -1 by(m).run()` the minus belongs to
+the signed step even without an infix declaration. In
+`lo .. by(k) by -1` the last two tokens cannot stand as a call, so
+the first call supplies the stop.
+
 The seed now permits a required `const ref result:Expression` in a chain.
 The fixed edge keeps the same destination across growth. The writable
 target receives the final span and operation. Readonly access through
