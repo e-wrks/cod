@@ -125,6 +125,15 @@ export func grouped(first:ByteOffset, past:ByteOffset, inner:const Expression in
     }
 }
 
+export func array_value(first:ByteOffset, past:ByteOffset, args:const Arguments in N)
+    -> ref const Expression in N ∀[owner N] {
+    return make Expression in N {
+        kind <- ArrayLiteral:ExpressionKind; first <- first; past <- past; arguments = args.first
+        label = null; placement = null; manager = null; access = null; child = null; clause = null
+        operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+}
+
 # Only one ordinary expression can also be read in grouping parentheses.
 export func group_input(args:const Arguments in N) -> ptr const Expression in N ∀[const owner N] {
     case args.clause of { null -> {}; _ -> { return null in N } }
@@ -153,13 +162,17 @@ export func call_comma(chain:Chain in N) -> void ∀[const owner N] {
 
 func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, source:const SourceBytes in I)
     -> void ∀[owner N, const owner I] {
-    if (next.kind == (Call:ExpressionKind)) {
+    if (next.kind == (Call:ExpressionKind) || next.kind == (Brackets:ExpressionKind)) {
         case next.suffix of {
             null -> { assert false };
             ref args:const Arguments in N -> {
-                case group_input(args) of {
-                    null -> { return };
-                    ref inner:const Expression in N -> { next.operand = grouped(next.first, next.past, inner) }
+                if (next.kind == (Brackets:ExpressionKind)) {
+                    next.operand = array_value(next.first, next.past, args)
+                } else {
+                    case group_input(args) of {
+                        null -> { return };
+                        ref inner:const Expression in N -> { next.operand = grouped(next.first, next.past, inner) }
+                    }
                 }
             }
         }
@@ -172,11 +185,8 @@ func advance_from(marker:Step in N, word:const Expression in N, next:Step in N, 
         if (next.kind != (Binary:ExpressionKind)) { return }
         if (named(source, next.first, next.past, "-")) { next.kind <- Negative:ExpressionKind }
         else {
-            if (named(source, next.first, next.past, "+")) { next.kind <- Positive:ExpressionKind }
-            else {
-                if (!named(source, next.first, next.past, "!")) { return }
-                next.kind <- Bang:ExpressionKind
-            }
+            if (!named(source, next.first, next.past, "+")) { return }
+            next.kind <- Positive:ExpressionKind
         }
         const ref stride = make PossibleStep in N { range <- marker.first; first <- word.first; past <- word.past }
         marker.next = make Step in N {

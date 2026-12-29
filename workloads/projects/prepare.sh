@@ -365,6 +365,7 @@ func later()->UInt64 { val x <- ; return 42 }
 func stopped()->T { return m[lo .. by -1 by 2, j] }
 func signed()->T { return m[lo .. by -1 * 2, j] }
 func grouped()->T { return m[lo .. by(k), lo .. (by(k)), j] }
+func words()->T { return m[lo .. by and -1, lo .. by or +2, lo .. by is -3, lo .. by and x, lo .. by (-)(k,j)] }
 END
 cat > "$work/writers/InputClose.cod" <<'END'
 func f(x:UInt64 -> UInt64 { return x }

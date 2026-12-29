@@ -190,6 +190,8 @@ mixed("1400", "m[lo .. (by(k)),lo .. by by 2]", "m[(lo..[by(k)]),(lo..by by 2)]"
 mixed("1400", "m[lo .. (by) by (k),a .. b by by(k)]", "m[(lo..[by] by [k]),(a..b by by(k))]")
 mixed("1400", "m[lo .. by(k),lo .. by by(k),lo .. by(k) by 2]", "m[(lo..<open> by [k]),(lo..<open> by by(k)),(lo..by(k) by 2)]")
 mixed("1400", "m[..= by # 界\r\n (f(k,j)),lo .. by (by(k))]", "m[(<open>..=<open> by [f(k,j)]),(lo..<open> by [by(k)])]")
+mixed("1400", "m[lo .. by {{ k }},lo .. by !ready,lo .. by (⊗)(k,j)]", "m[(lo..<open> by immediate full {{ k }}),(lo..<open> by !{ready}),(lo..<open> by (⊗)(k,j))]")
+mixed("1400", "m[lo .. by[1][0],lo .. by[1] by 2,lo .. (by[1])]", "m[(lo..<open> by <array>[1][0]),(lo..by[1] by 2),(lo..[by[1]])]")
 mixed("1400", "m[lo .. by and(),lo .. by is(k,),lo .. by or.x]", "m[(lo..<open> by and()),(lo..<open> by is(k)),(lo..<open> by or.x)]")
 mixed("1400", "m[lo .. by(k -> arg),lo .. by(k) => { f(k) }]", "m[(lo..by(k->arg)),(lo..<open> by (k)=> group { f(k) })]")
 mixed("1400", "m[lo .. by(k) where [T],lo .. by(k) { f(k) }]", "m[(lo..by(k) where [T]),(lo..by(k) group { f(k) })]")

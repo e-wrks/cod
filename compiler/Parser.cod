@@ -32,7 +32,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, call_comma, group_input, grouped, prefer_advance }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, call_comma, group_input, grouped, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -1379,11 +1379,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         view r := current_reader(source, run, issue, token)
         val close <- value_brackets(edge, host, args, draft, r)
-        return make Expression in N {
-            kind <- ArrayLiteral:ExpressionKind; first <- first; past <- close.past; arguments = args.first
-            label = null; placement = null; manager = null; access = null; child = null; clause = null
-            operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
-        }
+        return array_value(first, close.past, args)
     }
     if (opens_scope(source, token)) {
         const ref body = group(draft, source, run, issue, token)
@@ -1580,18 +1576,30 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
     set_operand(chain, atom)
 }
 
+# A callback header and a call of a parenthesized operator start
+# operands. Neither can be a call suffix on the preceding word.
+func round_operand(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "(")) return false
+    const ref first = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, first)
+    return operator_call(FreeFamily:NameSite, source, first) || literal_head(source, token, false)
+}
+
 func bare_advance(source:const SourceBytes in I, next:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (next.kind == (Word:TokenKind)) {
-        # A member suffix leaves the contextual word on its operand.
-        # A final bare word cannot introduce a Boolean or identity RHS.
+        # Even a connective can name the advance. In by and -1 the
+        # minus continues that name as an infix. In by and x only
+        # the connective reading can take x as its right operand.
         if (!continues(source, next, BracketItem:Edge)) return true
         const ref after = new_lexeme() where [here -> L]
         scan(source, next.past, source.size, after)
-        return spells(source, after, ",") || spells(source, after, "]") ||
-            (spells(source, after, "(") && !literal_head(source, after, false))
+        if (spells(source, after, ",") || spells(source, after, "]")) return true
+        return continues(source, after, BracketItem:Edge) && !spells(source, after, "!") && !round_operand(source, after)
     }
-    return next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind) ||
+    return opens_scope(source, next) || spells(source, next, "!") || round_operand(source, next) ||
+        next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind) ||
         next.kind == (SymbolName:TokenKind) || next.kind == (Quoted:TokenKind) ||
         next.kind == (TripleQuoted:TokenKind)
 }
@@ -1608,7 +1616,7 @@ func open_stop(source:const SourceBytes in I, token:const Lexeme in L)
         scan(source, next.past, source.size, next)
         return !bare_advance(source, next)
     }
-    return bare_advance(source, next) || literal_head(source, next, false)
+    return bare_advance(source, next)
 }
 
 proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
