@@ -1895,6 +1895,11 @@ An initial `[-> S]` gives no such commitment and can still stop the read.
 
 [Selection recovery](../examples/worlds/README.md#recover-a-selection-before-formation) removes requests from abandoned alternatives before formation. [Vocabulary](Vocabulary.cod) compares the significant decimal digits of ranks before mapping them to pcl rows. [Grouping](Grouping.cod) consumes the saved chains once. The [two vocabularies](../examples/worlds/README.md) give 14 and 10 for the same `a ⊗ b + c` at 1450 and 1550. A renamed re-export preserves the original family. The [installed path writes](../examples/projects/README.md#group-the-path-writes) use five private operator families. Unused conflicting bindings still fail. `甲⊗+乙` keeps one operator token.
 
+An ordinary `Call` retains its own [parentheses](../examples/projects/README.md#keep-the-missing-argument-in-its-slot)
+in `label`, through the close or up to the insertion site. The call's
+extent can also include a clause and supplier. For `PerformCall` and
+`BehaveCall` the label continues to identify the verb.
+
 An [explicit operator call](../examples/projects/README.md#keep-each-clause-on-its-call)
 such as `(<|>)(p,q)` retains an `OperatorName` expression. Its extent
 includes the parentheses and its label covers the symbol. Grouping checks

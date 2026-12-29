@@ -645,13 +645,19 @@ func show_brackets(out:StringBuilder in D, text:const String in T, value:const E
 
 # A clause or trailing supplier already required a written close.
 # Otherwise the final argument can itself end in a right parenthesis.
-func call_closed(value:const Expression in N, text:const String in T, last:ByteOffset)
+func call_closed(value:const Expression in N, text:const String in T, last:ByteOffset, suffix:ByteOffset)
     -> bool ∀[const owner N, const owner T] {
-    case value.clause of { null -> {}; _ -> { return true } }
-    case value.literal of { null -> {}; _ -> { return true } }
-    assert last <= value.past
-    if (last < value.past && byte_at(text, value.past - 1:ByteLength) == 41) return true
-    assert call_boundary(text, value.past)
+    val end <- suffix
+    if (value.kind != (Call:ExpressionKind)) {
+        case value.clause of { null -> {}; _ -> { return true } }
+        case value.literal of { null -> {}; _ -> { return true } }
+        end <- value.past
+    }
+    # A nested call's written close can end at the exact insertion
+    # site of the outer close. It belongs to the last argument.
+    assert last <= end
+    if (last < end && byte_at(text, end - 1:ByteLength) == 41) return true
+    assert call_boundary(text, end)
     return false
 }
 
@@ -1148,8 +1154,10 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 } else {
                     assert value.first == child.first && child.past <= value.past
                     show(out, text, child)
+                }
+                if (!call_kind(kind)) {
                     case value.label of {
-                        null -> { assert call_kind(kind) || kind == (Brackets:ExpressionKind) };
+                        null -> { assert kind == (Brackets:ExpressionKind) };
                         ref label:const ByteSpan in N -> {
                             assert child.past <= label.first && label.past <= value.past
                             if (kind == (Field:ExpressionKind)) { out.append(".") }
@@ -1173,15 +1181,25 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     return
                 }
                 assert call_kind(kind)
+                val suffix <- child.past
+                if (kind == (Call:ExpressionKind)) {
+                    case value.label of {
+                        null -> { assert false };
+                        ref inputs:const ByteSpan in N -> {
+                            assert child.past <= inputs.first && inputs.first < inputs.past && inputs.past <= value.past
+                            assert byte_at(text, inputs.first) == 40
+                            suffix <- inputs.past
+                        }
+                    }
+                }
                 out.append("(")
                 val last <- show_arguments(out, text, value)
-                if (call_closed(value, text, last)) { out.append(")") }
+                if (call_closed(value, text, last, suffix)) { out.append(")") }
                 else { out.append("<missing )>") }
-                val suffix <- child.past
                 case value.clause of {
                     null -> {};
                     ref clause:const CallClause in N -> {
-                        assert child.past <= clause.first && clause.past <= value.past
+                        assert suffix <= clause.first && clause.past <= value.past
                         suffix <- clause.past
                         show_clause(out, text, clause)
                     }
