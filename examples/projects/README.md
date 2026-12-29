@@ -6075,9 +6075,9 @@ initializer at 6:14. In `cache[init(res_var)(]` the enclosing index
 alone consumes the bracket. An unmatched `]` outside an index or
 an opener at end of input can still stop the read.
 
-An ordinary module-level `init(res_var)() where [Item] { log() }`
-can also stop at `where`. The same positional clause inside a
-procedure and a labeled `where [N -> W]` at module level both read.
+The same final call can take a [positional clause and a trailing
+supplier](#keep-each-clause-on-its-call). Its argument list still
+ends before `where`, even when the whole call ends after the body.
 
 ## Read the generic expression drafts
 
@@ -6451,6 +6451,16 @@ indexed destination, even across line breaks. The same decision
 applies to a written `where` inside a CodeBlock. See CoD v0.8.8
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
 
+A following brace also rules out an indexed destination. In
+`init(res_var)() where [Item] { log() }` the final call owns the clause
+and the supplier. In `prepare(items) where [Item] {{}}` it owns the
+empty full scope. With `{{}} := receive()` instead, the call ends at
+`]` and a separate statement receives the results. The [call suffix](../../compiler/Parser.cod)
+already distinguishes those braces. The same decision works at module
+level, in a CodeBlock, in the value of a full-scope statement and after
+standalone `behave`. See CoD v0.11.0
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
+
 The same project keeps `where [Item]` on `prepare(items)` before
 the semicolon. The next statement writes through the independent
 destination `where[i]`. Inside `fetch`, the adjacent `'}` closes the
@@ -6472,7 +6482,7 @@ also establishes the positional clause.
 In a full callback, [read_request](../../compiler/grammar/Selections.cod)
 returns `selection(r, published, level) where [N]` from its producer.
 The first slot of `selection` is `owner N`. The call keeps its positional
-clause before the close, a semicolon or another `where [`. The same
+clause before the close, a semicolon, a brace or another `where [`. The same
 applies to a final call and to a transfer source. A second clause
 on the same call is an error. A separate write through `where[i].p`
 still owns its index. Compare `build() where [i]` with `build(); where[i]`.
