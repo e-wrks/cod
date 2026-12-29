@@ -20,7 +20,9 @@ measures a temporary link and an in-process JIT. The next
 [on-demand entries](../../design/CorePilot.md#try-entries-on-demand)
 bind the arguments of the same edited library call. Each can
 [emit the lookup comparison](labels/README.md#run-the-prepared-call)
-using the links from that read. Keep only
+using the links from that read. MCJIT can also [emit a separate LLVM
+target](jit/README.md#emit-the-call-after-the-search) for the same call
+given the line index at the end of the search. Keep only
 entries that help with real changes.
 
 The [projection caller](projection/README.md) sends two dynamic offsets

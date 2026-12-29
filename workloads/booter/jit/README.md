@@ -24,6 +24,102 @@ Keep the original source templates except for the argument and receipt edits
 there. A nonzero exit invalidates all output. The command without the
 switch still prints links. The native check includes the C comparison.
 
+## Emit the call after the search
+
+Use the [edited copy](../labels/README.md#try-an-edit) with the mixed
+call. Keep the rest of that project fixed. This trusted trial accepts a
+single selected signature and assumes the original imports, types, search,
+parameter roles and surrounding declarations. It starts at the receipt
+in [locate_source_position](../../../bundled/pcl/SourceStorage.cod#L37).
+The emitted continuation needs the **live predecessor index** from the
+search for the supplied offset in that same revision.
+
+The [private caller](Caller.c) supplies the two line starts 0 and 7 for
+`abcdef\nabc`. Give it low 0 for offsets 0 through 6 and low 1 for
+offsets 7 through 10, including EOF. Only supply these valid pairs.
+With the tools and project above, run from the repository root
+
+```sh
+(
+    set -eu
+    tmp=$(mktemp -d)
+    trap 'rm -r -- "$tmp"' EXIT
+    python3 workloads/booter/jit/run.py .lake/build/bin/cod-lean "$project" \
+        --bitcode >"$tmp/target.bc"
+    "$("$LLVM_CONFIG" --bindir)/clang" -std=c11 -O2 \
+        workloads/booter/jit/Caller.c "$tmp/target.bc" -o "$tmp/look"
+    printf '1 9\n' | "$tmp/look"
+)
+```
+
+Expect `2 3`. The host prepares LLVM bitcode only on request. The
+subshell links and runs only after success. A failed host write returns
+74 and invalidates the entire output. The check command above also
+compares the Clang and LLVM signatures and runs the programs at
+`-O0` and `-O2` on x86-64 Linux.
+
+Edit the **copy** of [SourceStorage.cod](../../../bundled/pcl/SourceStorage.cod)
+and rerun the subshell. At byte 9, with low 1, try the following changes
+individually.
+
+| Change | Outcome |
+| --- | --- |
+| Write `lines[low] -> line_start, offset -> offset, low -> line_index` | Save 7, 9, 1 and supply 1, 7, 9. Return `2 3`. |
+| Write `offset -> offset, low -> line_index, lines[low] -> line_start` | The inverse cycle also returns `2 3`. |
+| Receive into `{ val byte_column <-, val line <- }` | The caller selects by name and still returns `2 3`. |
+| Change only `+ 1 -> byte_column` to `+ 2 -> byte_column` | Different bitcode returns `2 4`. |
+| Write `low, offset -> line_start, lines[low] -> offset` | Both offsets still type check. Translation and linking succeed. The program exits 86 with no pair. |
+
+For that last call `1 7` still gives `2 1`. The selected
+[byte_distance](../../../bundled/bytes/Storage.cod#L15) checks 7 ≤ 7
+there, and 9 ≤ 7 at byte 9. Swapping the operands of **only** the
+assertion has the same effect on the original mixed call.
+[CoD v0.11.0, Moving between endpoints](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Bytes.md#moving-between-endpoints)
+requires an unchecked `AssertionFailedError`. The prepared failure
+exit precedes subtraction, the caller's receipt and both writes. The
+handler-free program terminates at a private sink. This demonstrates
+the departure and absent delivery. Catching, trace construction and
+general exceptional cleanup are outside this probe.
+
+### What runs where?
+
+The host reads the entire project once. It executes the hand-wired
+binder and releases that engine. [Target.cod](Target.cod) uses its
+links and the retained bodies in the same read. It checks the selected
+declaration by identity. [Expressions.cod](Expressions.cod) prepares
+operands in source order. [Procedures.cod](Procedures.cod) reads the
+assertion, calculation and named results. [Receipt.cod](Receipt.cod)
+follows each actual to its formal, then each selected field to a fresh
+local and the final writes. See CoD v0.11.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
+and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
+The expression reader is limited to this caller, including its simple
+names, constants 1 and 2, annotations, indexing and arithmetic. It
+refuses an unsupported operation before publishing. For example, using
+`<` in the assertion first needs that operator in scope. Without it the
+read fails (1). With it the target refuses the unsupported comparison
+(4). An unknown argument label fails binding (2). These are distinct from
+failure while running a successfully built target (86).
+
+A fresh LLVM session lowers the target with the same
+[Core emitter](../../../compiler/core/Emission.cod) as the binder.
+[Sequence.cod](../../../compiler/core/Sequence.cod) records source
+operations on the target side. The authored [booter graph](../word/Wire.cod)
+still allocates and connects its nodes by hand. Each program has one
+projectable pair layout. A span's two offsets and a coordinate's two
+unsigned values lower to the same machine pair. Core checks the base
+kind, actual field identity, position and result kind before extraction.
+The line table and bytes also share a pointer and count. The line loan
+takes an unsigned index and loads a 64-bit offset. A byte loan loads one
+byte. The caller keeps the backing stable for the whole call.
+
+The [C adapter](Entry.c) packs the line loan and passes two scalars.
+It has no search, argument binding, assertion predicate or coordinate
+computation. The final signature and failure status are local to this
+trial. The independent [Lean check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-a-prepared-line-reach-its-receiver)
+runs on a separate native Lean graph.
+
 ## Where the decision happens
 
 [Run.cod](Run.cod) reads the complete project. The [shared visitor](../labels/Select.cod)
@@ -161,3 +257,42 @@ the 333-line CoD emitter and 309 lines of private LLVM C shared with
 the bitcode caller. Its extra workload code includes a 38-line CoD
 driver, 113 lines of C for the local entry and session, and the 71-line
 launcher. Neither entry yet closes the [cold build](../../../design/CorePilot.md#compare-cold-builds).
+
+### Cost with the LLVM target
+
+At [a0a58e76](https://github.com/e-wrks/cod/tree/a0a58e76ffbbdfd76067061b0256397033db0339)
+the verified Lean 4.37.1 seed `aa86d1ce` still built the reader,
+[hand-authored binder](../word/Wire.cod), emitter and source lowering.
+On x86-64 Linux with LLVM and Clang 19.1.7, the same successful-open
+trace on each host reached the following files, including the original
+pcl. The two C sizes are for the hosts.
+
+| Host | CoD files | Generated C bytes | Translate | Compile and link at -O0 | Read and report links |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Interpreter | 105 | 3,405,132 | 0.507 s | 2.286 s | 0.900 s |
+| MCJIT | 109 | 3,515,848 | 0.545 s | 2.825 s | 0.910 s |
+
+These are local wall times from process launch through exit with other
+builds active. Translation and compilation each ran once per host.
+Read times are medians of three fresh runs of each built host on the
+mixed edit, capturing output. The same measure for native `--bitcode`
+was 0.890 s for 1,700 bytes, including project reading, both sessions
+and disposal. A single subsequent Clang `-O2` link with the caller took
+0.098 s. Timing excluded the separate file traces. These few runs
+measure the work involved and cannot resolve small speed differences.
+
+Both hosts opened 80 CoD files for the edited target, 79 shared
+with their own build. Rebuilding each from that same edited directory
+stopped at 37:72 after 13 opens without C. Repair restored identical C.
+The seven LLVM target comparisons still need the supplied predecessor.
+The earlier C route covers the search and both ends of 4,206 spans.
+
+Relative to [the formal-link build](https://github.com/e-wrks/cod/tree/863160b6),
+the reusable Core change added 193 lines of CoD and removed 21, with
+53 additions and three deletions in its LLVM C leaves. Four new
+workload modules take 735 lines of CoD for this bounded source lowering.
+Count those separately from reusable Core and from the six additions
+and five deletions in the hand-authored graph for the selected layout.
+These are source counts, excluding the driver, adapters, checks and
+documentation. No part of the search or the cold rebuild is credited
+to this result.

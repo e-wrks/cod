@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Use the selected pcl call, its two result fields and the byte distance assertion in the [shared LLVM emitter](design/CorePilot.md#compare-cold-builds).
+- **In progress** `core-pilot` — Include the [predecessor search](bundled/pcl/SourceStorage.cod#L25-L36) before the native location call. The [cold rebuild](design/CorePilot.md#compare-cold-builds) with the edited dependency remains open.
+- **Delivered** `core-pilot` — Given the live line index, the [LLVM target](workloads/booter/jit/README.md#emit-the-call-after-the-search) computes both fields. At byte 9 the mixed call gives 2:3. Exchanging the labels builds but fails before either field is delivered.
 - **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
 - **Delivered** `core-pilot` — The [interpreter](workloads/booter/labels/README.md#run-the-prepared-call) and [MCJIT](workloads/booter/jit/README.md) both drive the existing C comparison. At byte 9 they prepare 7, 9, 1 in the three-cycle. Passing saved positions 2/0/1 gives the callee 1, 7, 9.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before another binding or a return.
@@ -16,7 +17,9 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
-- **In progress** `cod-ir` — Follow [byte_distance](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Bytes.md#moving-between-endpoints) through the independent Lean graph. Reversing 7 and 9 must raise `AssertionFailedError` before either coordinate is delivered.
+- **In progress** `cod-ir` — Trace the [line search](bundled/pcl/SourceStorage.cod#L25-L36) through equality at the next line start.
+- **Verified** `cod-ir` — On the [independent Lean graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#does-a-prepared-line-reach-its-receiver), reversing 7 and 9 raises `AssertionFailedError` before receipt.
+- **Delivered** `cod-ir` — The [result views](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-two-trees-share-an-owner) retain shared or independent owner bindings. The [selected reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-reader-supplies-the-tree) can supply one tree or choose among three owners.
 - **Delivered** `cod-ir` — The [reader contracts](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#when-does-the-reader-supply-h) distinguish choosing an owner once from choosing one on each call. The [combined reader](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-owners-can-abc-supply) retains all three possible owners. The data types represent these facts. Inferring them remains open.
 - **Verified** `cod-ir` — In the [Lean argument check](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-argument-supplies-the-line-start), written arguments target slots 1/2/0. The callee reads saved positions 2/0/1. Exchanging two offsets can satisfy binding and fail the independent origin check.
 
@@ -27,7 +30,7 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 | Evidence | Result |
 | --- | --- |
 | [One CoD process](workloads/booter/word/README.md) | Hand-wired `word` and `named` run without a saved DBMR. Redirecting one operand loses two nonempty matches. |
-| [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target, including a reversed receipt. Rebuilding either entry with the edited pcl still fails at 37:72. The shared LLVM target remains open. |
+| [Two entries on demand](design/CorePilot.md#what-the-two-entries-still-share) | Four variants per entry each matched **4,206 spans** with the C target. The shared LLVM emitter covers the call after the search, including a reversed receipt. Rebuilding either entry with the edited pcl still fails at 37:72. |
 | [Lean reference](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md) | Checks cover operand origins, a byte loop and argument order on native Lean graphs in memory. They never inspect a CoD process or DBMR. The [coverage map](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md) tracks the ADTs separately. |
 
 ### Lean seed acceptance
