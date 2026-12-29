@@ -1,0 +1,7 @@
+data Node = Link { key:UInt64, ref next:Node } | End {};
+
+func Link(k:UInt64, not init ref peer:Node in O) ∀[owner O] {
+    assert k != 0:UInt64;
+    key <- k;
+    next = peer
+}

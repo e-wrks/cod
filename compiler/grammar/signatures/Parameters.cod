@@ -121,19 +121,26 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
             reject(r.source, r.run, r.issue, r.token, Label:Expectation, "action input")
         }
     }
-    val initial <- r.at("init") && followed_by_name(r.source, r.token)
+    val peer <- named_head(r.source, r.token, "not", "init")
+    val initial <- peer || (r.at("init") && followed_by_name(r.source, r.token))
     ptr place:const InitialPlace in N = null
     ptr reference:const ByteSpan in N = null
     if (initial) {
+        ptr negation:const ByteSpan in N = null
+        if (peer) { negation = saved(r.take()) where [N -> N] }
         val keyword <- r.take()
         ptr variable:const ByteSpan in N = null
-        if (place_mode(r.source, r.token) && followed_by_name(r.source, r.token)) {
-            reference = saved(r.take()) where [N -> N]
-            if (r.at("var") && followed_by_name(r.source, r.token)) {
-                variable = saved(r.take()) where [N -> N]
+        if (peer) {
+            reference = saved(r.expect("ref")) where [N -> N]
+        } else {
+            if (place_mode(r.source, r.token) && followed_by_name(r.source, r.token)) {
+                reference = saved(r.take()) where [N -> N]
+                if (r.at("var") && followed_by_name(r.source, r.token)) {
+                    variable = saved(r.take()) where [N -> N]
+                }
             }
         }
-        place = make InitialPlace in N { keyword <- keyword; variable = variable }
+        place = make InitialPlace in N { negation = negation; keyword <- keyword; variable = variable }
     }
     ptr raw:const ByteSpan in N = null
     if (!initial && named_head(r.source, r.token, "raw", "ptr")) {

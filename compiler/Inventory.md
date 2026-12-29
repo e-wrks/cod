@@ -2162,7 +2162,10 @@ routine whose name could start another declaration. In
 [`init dst:Link in D`](../examples/projects/types/LinkTarget.cod)
 both the ordinary mode and the slot marker are absent. The mode
 in `init ref var:Link in D` is `ref` and the name is `var`.
-Reading the signature does not check initialization duties.
+The [identity-only peer](../examples/projects/types/Peer.cod) retains
+the preceding `not` in `not init ref peer:Node in O`. Its `ref`
+is the written mode and the caller-slot marker is absent. Reading
+the signature does not check initialization duties or payload access.
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
 selects five operators privately. The [projects client](../examples/projects/README.md#select-the-free-bracket-families)

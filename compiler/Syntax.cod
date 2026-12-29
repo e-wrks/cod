@@ -251,7 +251,8 @@ export data ArgumentDemand {
 
 # The ordinary mode, if written, stays on Parameter. Only a written
 # var marks the caller's slot. init alone does not imply one.
-export data InitialPlace { keyword:ByteSpan, ptr variable:const ByteSpan }
+# In not init ref the peer supplies an identity without a readable payload.
+export data InitialPlace { ptr negation:const ByteSpan, keyword:ByteSpan, ptr variable:const ByteSpan }
 
 # A second brace pair marks a niladic invocation in the caller.
 # Its explicit return is local to that invocation.

@@ -185,7 +185,7 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 # Inside an opening parenthesis, inspect the first name on disposable
 # lookahead. A marker followed by a colon is itself the parameter name.
 func formal_head(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
-    if (named_head(source, next, "raw", "ptr")) return true
+    if (named_head(source, next, "raw", "ptr") || named_head(source, next, "not", "init")) return true
     # init in O can still be the receiver of a following method.
     if (spells(source, next, "init") && followed_by_name(source, next)) {
         scan(source, next.past, source.size, next)
