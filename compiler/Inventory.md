@@ -554,7 +554,7 @@ At `c0251270` with seed `aa86d1ce`, each row changed one file in a clean
 tree. Each original translated. Each edit stopped before any C output.
 Restoring the source restored the original C bytes. The
 [two labelled calls](#build-the-reader-with-labelled-inputs) now build.
-The checked callback in the third row remains open.
+The [checked callback in the third row](#catch-a-checked-delivery) also builds.
 
 | Author's edit | First refusal and the required check |
 | --- | --- |
@@ -572,8 +572,7 @@ the same seed built a reader that consumed both clauses in `retry_once`.
 For `proc with_stderr(here deliver() -> void throws IOException) -> void throws IOException { deliver() }`,
 deleting just the inner `IOException` and adding LF and `val n <- ;`
 gave findings at 47 and 99 and reached EOF at 100. This experiment
-checks recovery. The delivery edit above still requires executable
-callback support.
+checks recovery. The delivery edit also exercises the callback at run time.
 
 Track the [five public library checks](../design/Bootstrap.md#open-caller-checks)
 against actual uses. An unused library operation can need grammar
@@ -602,6 +601,28 @@ and a lexical function holder. All five stopped with zero C.
 The original and restored input produced identical 534,535-byte
 translations. These edits probe the seed. The shipped byte loop
 already invokes its parameter directly.
+
+### Catch a checked delivery
+
+At [ef06e4a4](https://github.com/e-wrks/cod/tree/ef06e4a4d0a47f10a81d3345807d195c70842ba2)
+the Lean seed builds and runs [delivery](../workloads/delivery/README.md#which-invocation-retries)
+both as published and with just the inner `throws IOException` added to
+`with_stderr` in a disposable tree. Seed `be5ab45d` stopped at 24:48
+on that edit. The published callback still takes an unchecked input.
+A group can escape to its supplier there. A full body that must
+propagate an I/O failure to that unchecked input is refused before C.
+
+With a checked input the [receiver](../workloads/delivery/Retry.cod)
+can catch and retry a full invocation. A grouped failure passes through
+that receiver to the supplier. On persistent refusal the full case
+prints 2 then 74 and the group prints only 74. See the
+[selection and cleanup boundary](../design/LeanSeed.md#catch-a-checked-callback-at-its-destination).
+The [three-opening choice](#a-group-starting-with-a-full-scope) remains open.
+
+The new entry and its helper bring the source survey to 288 files.
+All 288 outlines read cleanly. All 288 project reads reached EOF,
+284 cleanly. The same four bundled files still fail as project copies.
+The frontend run separately checked all 220 direct project inputs.
 
 ### Build the reader with labelled inputs
 

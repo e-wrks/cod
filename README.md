@@ -9,9 +9,8 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 ### Dev
 
 - **First priority** `prod-compiler` — [Complete the lexer and parser](design/Parsing.md#complete-the-production-parser) with [bundled pcl](bundled/pcl/Inventory.md). Preserve located syntax and [recover through the whole input](design/Parsing.md#recovery-before-self-hosting).
-- **In progress** `prod-compiler` — Distinguish [nested groups from invocations](compiler/Inventory.md#a-group-starting-with-a-full-scope).
-- **In progress** `lean-seed` — Carry [checked callback failures](compiler/Inventory.md#what-still-fails-when-building-the-reader) through delivery.
-- **Delivered** `prod-compiler` — [Nested arguments](compiler/Inventory.md#nested-arguments-in-declarations) survive in declarations and are rejected in view owner slots.
+- **In progress** `prod-compiler` — Distinguish [standalone groups, invocations and receipts](compiler/Inventory.md#a-group-starting-with-a-full-scope).
+- **Delivered** `lean-seed` — [Checked delivery](workloads/delivery/README.md#which-invocation-retries) reaches the receiver’s or supplier’s handler according to the supplied body.
 
 ### Proof
 
@@ -23,7 +22,7 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#nested-arguments-in-declarations) | At `f0063325` all 286 outlines were clean. All 286 project reads reached EOF. 282 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
+| [Shared frontend](compiler/Inventory.md#catch-a-checked-delivery) | At `ef06e4a4` all 288 outlines were clean. All 288 project reads reached EOF. 284 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Launch](workloads/launch/Read.cod) reads two billing projects. [Diagnostic delivery](workloads/delivery/README.md) returns 74 after cleanup on a failed write or flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
@@ -41,7 +40,7 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [44906ef0](https://github.com/e-wrks/cod/tree/44906ef08537065b164d76e5ee9092e4b38e2274) | **2/2** Lean builds. **54/54** generated C comparisons matched. **47** direct entries ran. **7** separate LLVM checks passed. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [f0063325](https://github.com/e-wrks/cod/tree/f00633251a40716f791d7c0e5f27ca0e49de16c3) | **7/7** groups passed, including **218/218** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [44906ef0](https://github.com/e-wrks/cod/tree/44906ef08537065b164d76e5ee9092e4b38e2274) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ef06e4a4](https://github.com/e-wrks/cod/tree/ef06e4a4d0a47f10a81d3345807d195c70842ba2) | **2/2** Lean builds. **55/55** generated C comparisons matched. **48** direct entries ran. **7** separate LLVM checks passed. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [ef06e4a4](https://github.com/e-wrks/cod/tree/ef06e4a4d0a47f10a81d3345807d195c70842ba2) | **7/7** groups passed, including **220/220** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ef06e4a4](https://github.com/e-wrks/cod/tree/ef06e4a4d0a47f10a81d3345807d195c70842ba2) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |

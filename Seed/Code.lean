@@ -303,6 +303,7 @@ inductive HereInput where
 structure HereContract where
   inputs : List HereInput
   result : HereResult Layout String
+  throwsIO : Bool
 
 /-- The bindings of these view components are fixed. Access applies to
     the selected target, independently of that binding. A signature
@@ -1075,7 +1076,7 @@ inductive Step where
   | loop (test : Array Step) (condition : Value) (body : Array Step)
   /-- A value call needs a fresh receipt even when discarded.
       A departure bypasses every use of that slot. -/
-  | observe (source : Callback) (inputs : List HereArgument) (answer : HereReceipt)
+  | observe (source : Callback) (inputs : List HereArgument) (answer : HereReceipt) (handler : IOExit)
   | invoke (id : Nat) (callee : Signature) (args : List Argument) (destination : Option Backing)
       (handler : IOExit)
   | print (value : Value)
@@ -1107,6 +1108,8 @@ inductive Demand where
 structure HereBody where
   /-- Only a full body has its own return destination. -/
   localReturn : Option (HereResult Layout Owner)
+  /-- A group can add a checked departure at the supplying call. -/
+  supplierIO : Bool
   inputs : List HereInput
   demands : List Demand
   steps : Array Step

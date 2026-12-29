@@ -193,13 +193,13 @@ for build in first second; do
     python3 workloads/booter/payload/check.py "$seed" --translate > "$work/$build-payload.c"
     workloads/booter/check.sh "$seed" "$work/$build-booter.c"
     python3 workloads/booter/lookup/check.py "$seed" --unit "$work/$build-lookup.c"
-    python3 workloads/delivery/check.py "$seed" "$work/$build-delivery.c"
+    python3 workloads/delivery/check.py "$seed" "$work/$build-delivery.c" "$work/$build-retry.c"
     compile_case "$build-operand" operand/__main__.cod
     expect_status 64 "$work/$build-operand"
     expect_status 0 "$work/$build-operand" ""
 done
 cmp "$work/first.c" "$work/second.c"
-for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch numbering projection word labels jit line decimal header payload booter lookup delivery operand; do
+for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch numbering projection word labels jit line decimal header payload booter lookup delivery retry operand; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 

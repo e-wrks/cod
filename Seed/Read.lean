@@ -421,14 +421,15 @@ private def parameter : Parser (Token × ParamType) := do
       expect ":"
       return Sum.inl (input, ← name)
     expect "->"
-    if ← accept "ref" then
-      let readonly ← accept "const"
-      let target ← typeName
-      expect "in"
-      return (n, .observer inputs (.borrow target (← name) (!readonly)))
-    if ← accept "bool" then return (n, .observer inputs .boolean)
-    expect "void"
-    return (n, .observer inputs .void)
+    let result ← if ← accept "ref" then do
+        let readonly ← accept "const"
+        let target ← typeName
+        expect "in"
+        pure (HereResult.borrow target (← name) (!readonly))
+      else if ← accept "bool" then pure .boolean
+      else do expect "void"; pure .void
+    let raises ← if ← accept "throws" then do pure (some (← name)) else pure none
+    return (n, .observer inputs result raises)
   let fixed := (← peek).text == "const" && cursor.tokens[cursor.next+1]?.any (·.text == "ptr")
   if fixed then discard pop
   if fixed || ((← peek).text == "ptr" && marked) then

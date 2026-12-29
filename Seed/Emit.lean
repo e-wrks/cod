@@ -150,8 +150,19 @@ private def leave (path : Exits) (status : String) : String :=
 
 private def failed (pending : Exits) := leave pending "(Departure){.failed = true}"
 
-private def checked (pending : Exits) (call : String) : String :=
-  s!"\{ Departure d = {call}; if (d.failed || d.target) {leave pending "d"} }\n"
+-- An escaping group skips receiver catches. It reaches an enclosing
+-- handler at the supplying call, before finish clears that frame's target.
+private def routeIO (pending : Exits) : IOExit → String
+  | .propagate => ""
+  | .caught id =>
+    s!"if (d.io_error && (!d.target || d.target == &frame)) \{ {pending.caught}release_to(&frame, owners{id}); goto caught{id}; } "
+  | .supplier => "if (d.io_error && !d.target) d.target = self->supplier; "
+
+private def checked (pending : Exits) (call : String) (handler : IOExit := .propagate)
+    (setup := "") (bottom := false) : String :=
+  let exit := if bottom then leave pending "d"
+    else s!"if (d.failed || d.target) {leave pending "d"}"
+  s!"\{ {setup}Departure d = {call}; {routeIO pending handler}{exit} }\n"
 
 private def failure (pending : Exits) (test : String) (site : Site) (msg : String) : String :=
   s!"if ({test}) \{\n    fputs(\"{location site}: {msg}\\n\", stderr);\n" ++
@@ -312,13 +323,7 @@ private def invoke (spec : Specialization) (pending : Exits) (id : Nat) (sig : S
     -- Only a successful call delivers the initialized result to CoD.
     | some ty => (s!"{ty} v{id} = \{0};\n", params ++ [s!"&v{id}"])
   let call := s!"call{n}({String.intercalate ", " actuals})"
-  let route := match handler with
-    | .propagate => ""
-    | .caught id => s!"if (d.io_error && !d.target) \{ {pending.caught}release_to(&frame, owners{id}); goto caught{id}; } "
-    | .supplier => "if (d.io_error && !d.target) d.target = self->supplier; "
-  let exit := if sig.single matches some .bottom then leave pending "d"
-    else s!"if (d.failed || d.target) {leave pending "d"}"
-  decl ++ s!"\{ {setup}Departure d = {call}; {route}{exit} }\n"
+  decl ++ checked pending call handler setup (sig.single matches some .bottom)
 
 private def indent (s : String) : String :=
   String.join (s.splitOn "\n" |>.filterMap fun line =>
@@ -620,7 +625,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
           indent (steps body pending) ++ "}\n"
       | .loop test cond body =>
         "for (;;) {\n" ++ indent (steps test pending ++ s!"if (!{scalar cond}) break;\n" ++ steps body pending) ++ "}\n"
-      | .observe cb inputs answer =>
+      | .observe cb inputs answer handler =>
         let f := callback cb
         let cells := inputs.map fun
           | .bits v => s!"\{ .as_{cType v.kind} = {scalar v} }"
@@ -631,7 +636,8 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
           | .void => ("", "(HereOutput){0}")
           | .boolean i => (s!"bool v{i};\n", s!"(HereOutput)\{.flag = &v{i}}")
           | .borrow i => (s!"Ref v{i};\n", s!"(HereOutput)\{.loan = &v{i}}")
-        decl ++ checked pending s!"{f}.call(&{f}, {args}, active, {out})"
+        let call := s!"{f}.call(&{f}, {args}, active, {out})"
+        decl ++ checked pending call handler
       | .invokeEvidence i source offset =>
         checked pending s!"operation{i}(p{i}, {operand source.operand}, {scalar offset})"
       | .invoke i sig args dest handler => invoke spec pending i sig args dest handler

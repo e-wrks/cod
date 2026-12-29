@@ -1,0 +1,42 @@
+"""Distinguish a receiver catch from the handler at the supplying call."""
+default {}
+
+using "std:exceptions" IOException
+using "compiler/Spelling.cod" text_bytes
+using "os/file/StandardError.cod" { with_stderr, send }
+symbol from "std:io" @print
+
+proc once() -> void throws IOException {
+    const ref bytes = text_bytes("ok") where [here -> W]
+    send(bytes)
+}
+
+# Only the test provider refuses before accepting any bytes.
+proc retry(here go() -> void throws IOException) -> void throws IOException {
+    try { go() }
+    catch (first:const IOException) {
+        behave @print(2:UInt64)
+        go()
+    }
+}
+
+proc middle(here go() -> void throws IOException) -> void throws IOException {
+    retry(go)
+}
+
+proc relay(here go() -> void) -> void { go() }
+
+export proc exercise() -> void {
+    try {
+        middle() {{ with_stderr() { once() } }}
+        behave @print(1:UInt64)
+    } catch (failure:const IOException) { assert false }
+    try {
+        middle() { with_stderr() { once() } }
+        assert false
+    } catch (failure:const IOException) { behave @print(74:UInt64) }
+    try {
+        relay() { with_stderr() { once() } }
+        assert false
+    } catch (failure:const IOException) { behave @print(74:UInt64) }
+}

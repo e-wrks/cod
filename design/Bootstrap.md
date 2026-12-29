@@ -657,6 +657,16 @@ Tracing successful opens during the 54 translations counted 62/62
 compiler and 38/68 bundled sources, including 25/25 pcl. Those
 counts describe translation inputs. The edits used disposable trees.
 
+At [ef06e4a4](https://github.com/e-wrks/cod/tree/ef06e4a4d0a47f10a81d3345807d195c70842ba2)
+the seed [routed checked callbacks](LeanSeed.md#catch-a-checked-callback-at-its-destination).
+Two clean Lean 4.37.1 frontend builds matched at SHA-256 prefix
+`a9d27ba6`. All seven groups passed, including 220 direct project reads.
+The [retry caller](../workloads/delivery/README.md#which-invocation-retries)
+added one pair to independent acceptance. All 55 C pairs matched,
+48 direct entries ran and seven separate LLVM 19.1.7 checks passed.
+Successful opens across the 55 translations covered 62/62 compiler
+files and 38/68 bundled files, including 25/25 pcl.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

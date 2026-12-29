@@ -407,11 +407,47 @@ then overwrites its local in cleanup. Its caller still receives 74.
 When the inner procedure prepares 74 but its own cleanup fails, the
 assignment never commits. The outer cleanup prints 55 once. This uses
 the existing [scalar return path](#return-a-signed-status-through-cleanup).
-The seed still requires a supported checked departure in the supplied
-body. In the checked file comparison, the supplying procedure declares
-`throws IOException` and its caller catches the failure. Moving that
-catch immediately around the supplying call in a nonthrowing procedure
-still fails selection.
+At `44906ef0` the supplying procedure could declare `throws IOException`
+and its caller could catch the failure. Moving that catch around the
+supplying call itself failed selection.
+
+### Catch a checked callback at its destination
+
+The [delivery caller](../workloads/delivery/README.md#which-invocation-retries)
+passes a write through a forwarding procedure. CoD v0.11.0
+[Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#incoming-bindings-and-checked-departures)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#direct-lexical-access)
+give the two bodies different destinations. As in
+[`retry_once`](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableStorageAndHereAccess.md#single-brace-bodies-for-a-here-callable),
+a full invocation can fail back to the receiver. A group can leave
+directly for the supplier's handler. Catching every I/O failure at the
+nearest receiver would repeat a write on the grouped path.
+
+The earlier C++ [signature reader](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_declarations.hh#L455-L464)
+separates the callback's checked type from the enclosing one. Its
+[transfer path](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_llvm.hh#L3135)
+and the booter's [completion checks](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/CompletionChecking.cod#L1352-L1373)
+also distinguish a protected destination from a departure that escapes.
+Here [formation](../Seed/Form.lean) checks the selected `IOException`
+identity at each written clause. The seed can then keep the callback
+permission on `HereContract` through instantiation and forwarding.
+A checked input cannot be forwarded into an unchecked slot.
+
+[Preparation](../Seed/Select.lean) assigns an I/O exit to each invocation.
+A full body needs the callback permission to propagate. A group records
+whether any checked call escapes to its supplier. That fact can require
+a handler at the supplying call even when the relay itself declares no
+checked failure. Acquisition and flush still belong to the receiver.
+
+[Emission](../Seed/Emit.lean) targets a grouped failure at the live
+supplier only on its first escape. A nested group can belong to a full
+callback activation. Forwarding preserves the chosen destination.
+A catch requires an I/O failure with either no target yet or this very
+activation as its target. Test that before finishing the frame, release
+intervening scopes, then enter the handler. An outward return or an
+assertion bypasses it. This covers the seed's existing I/O category,
+supported try blocks and callback result modes. General exception
+objects, checked functions and nested handlers remain outside this cut.
 
 ### Pass a span to a callback by value
 
