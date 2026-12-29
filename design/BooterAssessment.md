@@ -11,8 +11,8 @@ operation in Lean?
 **[Recommendation for discussion](#should-we-add-a-cod-booter)** — Keep
 the direct build for now. The standalone translator handled two caller
 edits beyond the seed's coverage. [Changing a shared library](#change-a-library-on-both-sides)
-then prevented Lean from rebuilding that translator. Billing remains
-a smoke test.
+blocked a clean rebuild until the seed could distinguish a line table
+from an index. Billing remains a smoke test.
 
 [Released scope](#start-from-the-released-language) · [Lookup results](#a-saved-translator-and-a-clean-rebuild) · [Bounds](#where-lean-might-stabilize) · [Costs](#compare-the-remaining-effort)
 
@@ -173,6 +173,14 @@ The first input type distinguishes the table from its numeric index.
    inputs in `SourceStorage.cod` without emitting C. The reader itself
    depends on pcl.
 
+The old 9:13 result applies to `a8cb9331`. Even after both caller edits
+built directly, `e1fcb497` still refused the library at 9:13 on both
+direct entries and on the clean translator build. At [16c7bbb3](https://github.com/e-wrks/cod/tree/16c7bbb3124038d3b980c08ebdddfa31edd137c9),
+[repeat the same upgrade](../workloads/booter/README.md#rebuild-with-the-same-line-table-edit)
+with `1267795a`. Both direct entries printed 3. The saved translator
+and a clean rebuild with the changed pcl each matched all 4,206 spans
+for each entry. This time a change to Lean enabled both routes.
+
 ### Change the translator itself
 
 Two checks show how seed work returns even when the compiler operation
@@ -261,7 +269,7 @@ separated two revisions. It gives no upper bound on future source forms.
 
 | Change to carry beyond direct coverage | Independent observation that could refute the proposed separation |
 | --- | --- |
-| Readonly overloads and a selected revision field in [source lookup](../compiler/SourcePosition.cod) | The [edited caller](#a-saved-translator-and-a-clean-rebuild) passed through EOF. Rebuilding with the shared overload failed. A future test with two live revisions could also detect a lookup in the wrong one. |
+| Readonly overloads and a selected revision field in [source lookup](../compiler/SourcePosition.cod) | The [edited caller](#a-saved-translator-and-a-clean-rebuild) passed through EOF. The later [table input change](LeanSeed.md#distinguish-a-line-table-from-an-index) enabled a rebuild with the shared overload. A future test with two live revisions could also detect a lookup in the wrong one. |
 | Change a checker from a linear list to a generic name table | Rehash while two aliases refer to one declaration. Distinct local definitions still conflict. Losing a missing-key result or choosing by spelling fails the change. Check whether the booter uses the same table. |
 | Add a checked exit while preparing an operation for native lowering | Force a second write to fail. Preserve both diagnostics, restore the previous installation, and block publication. The [live delivery caller](../workloads/delivery/README.md) supplies the expected behavior. Its direct success alone establishes no intermediate build. |
 | Evolve package storage and parallel processing | Reopen an old image after a refresh fails. Run two world interpretations concurrently without exchanging methods. A compiled but unreadable cache or a lost worker result fails the route. |
@@ -313,22 +321,24 @@ and the same commands on both sides.
 The [field binding](Bootstrap.md#two-more-checks-from-the-retained-syntax)
 and [readonly overload](Bootstrap.md#open-caller-checks) now build directly.
 Both occur in a small translator's own maintenance path. The [shared
-array overload](#change-a-library-on-both-sides) remains a separate
-rebuild check.
+array overload](#change-a-library-on-both-sides) needed another change
+in Lean to rebuild from the edited library. That change also enabled
+the direct build with the same edit.
 Pinning dependencies let the older seed build this translator. We have
 no evidence yet that maintaining it saves work over repeated upgrades.
 
 | Option | Benefit | Cost or unresolved risk |
 | --- | --- | --- |
 | Keep the direct build | One trusted translation path. A shared improvement benefits the reader, checker and driver. | Changes to idiomatic compiler and library sources can continue to reach Lean. |
-| Add a booter sharing current libraries | Production-only changes can move into CoD, as both caller edits did. | Maintain another translator. The shared pcl overload broke its clean build. |
+| Add a booter sharing current libraries | Production-only changes can move into CoD, as both caller edits did. | Maintain another translator. The shared pcl overload required extending Lean even with a working saved translator. |
 | Version the booter and its dependencies separately | Rebuild the translator with known inputs even as production moves ahead. | Keep an older reader and libraries usable, teach the booter the newer forms, and verify compatibility at upgrades. The [older dependency build](#pin-the-translator-dependencies-independently) exercised one revision gap. |
 
 For scale, the [lookup workload](../workloads/booter/README.md#measured-work)
 added 803 CoD lines for translation and input, besides the sink, target
-caller and verification. One local rebuild of the translator took about
+caller and verification. In the original experiment one local rebuild took about
 6.4 seconds after Lean was built. Running the entire comparison took
-about 32 seconds. The direct client also acquires the sample. These
+about 32 seconds. The later library comparison added a separate 6.79 s
+rebuild plus direct and generated runs. The direct client also acquires the sample. These
 timings cannot predict a speedup or price a complete extra translator.
 
 Evidence that would change the recommendation is a sustained saving

@@ -288,6 +288,18 @@ private def recordInput? (env : Env) (arg : Actual) : Option Link := do
   guard target.arguments.isEmpty
   return target.head
 
+-- Only a typed name can supply this distinction. Neither the value
+-- of a number nor the width of its representation identifies its type.
+private def arrayActual? (env : Env) (arg : Actual) : Option Bool := do
+  let .expression e := arg | none
+  let .atom name := operandOf e | none
+  match ← env.lookup name.text with
+  | .loan l | .outerLoan l => if l.layout matches .array .. then some true else none
+  | .required (.array ..) _ | .outerRequired (.array ..) _ => some true
+  | .bits ⟨.word, _⟩ _ | .outerBits ⟨.word, _⟩ _
+  | .slot .word _ | .outer (.lent (.word none _)) _ => some false
+  | _ => none
+
 private def candidates (env : Env) (heads : List Signature) (args : List Actual)
     (inputs : Signature → List Formal := Signature.params) : List Signature := Id.run do
   let arity := args.length
@@ -306,6 +318,8 @@ private def candidates (env : Env) (heads : List Signature) (args : List Actual)
     -- Reject known mismatches independently of the other columns.
     if let some actual := recordInput? env arg then
       rows := rows.filter fun r => (r.2[i]?.bind Formal.readonlyRecord?).all (· == actual)
+    if let some actual := arrayActual? env arg then
+      rows := rows.filter fun r => (r.2[i]?.bind Formal.expectsArray).all (· == actual)
     if rows.length <= 1 then break
   return rows.map Prod.fst
 

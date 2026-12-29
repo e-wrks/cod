@@ -373,6 +373,13 @@ def Formal.readonlyRecord? : Formal → Option Link
   | .borrow (.record shape) _ false => if shape.arguments.isEmpty then some shape.link else none
   | _ => none
 
+/-- A borrowed named array and a UInt64 input are disjoint even
+    when the array uses UInt64 indices. No inference from a brand. -/
+def Formal.expectsArray : Formal → Option Bool
+  | .borrow (.array ..) _ false => some true
+  | .bits .word => some false
+  | _ => none
+
 inductive Single (Role : Type) where
   | bottom
   | lexical (record : LexicalRecord)

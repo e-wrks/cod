@@ -1417,6 +1417,8 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
             if distinguishedByHere head.params sig.params then continue
             if (head.params.zip sig.params).any (fun (a, b) =>
                 a.readonlyRecord?.any fun x => b.readonlyRecord?.any (· != x)) then continue
+            if (head.params.zip sig.params).any (fun (a, b) =>
+                a.expectsArray.any fun x => b.expectsArray.any (· != x)) then continue
             if let some a := head.unaryInput then
               if let some b := sig.unaryInput then
                 unless a.sameType b do continue

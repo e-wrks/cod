@@ -173,6 +173,24 @@ requirements from every visible sibling. This step supplies no ordering
 between overlapping candidates and no new inference from literals,
 result types or record applications.
 
+### Distinguish a line table from an index
+
+The [staged pcl edit](BooterAssessment.md#change-a-library-on-both-sides)
+uses `source_position(lines, low, offset)` to find a line start, then
+`source_position(line_index, lines[line_index], offset)` to format
+the answer. Both calls have three inputs. The first takes a readonly
+`SourceLines` array. The other takes its `UInt64` index. See CoD
+v0.11.0 [Calls § Overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#overload-resolution).
+
+Formation admits these disjoint inputs. Selection uses the existing
+type of a named operand, including a grouped name, to exclude only
+known mismatches. It never reads the table or computes an index to
+choose a head. Ordinary argument preparation still checks the actual
+array type and owner. In either declaration order, a different array
+with the same axes failed there. A branded offset and an untyped
+literal supply no evidence for the unbranded index. The seed has no
+new numeric conversion or rule for ordering competing array types.
+
 ### Pass a readonly entry operand to the project reader
 
 [The billing client](../workloads/projects/Read.cod) receives

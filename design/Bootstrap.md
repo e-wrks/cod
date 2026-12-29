@@ -333,6 +333,14 @@ including the separate argument-order check. With the verified seed
 reads. A separate trace of the 45 entries reached all 54 compiler
 sources and 38 of 68 bundled files, including all 25 pcl files.
 
+At [24f79dac](https://github.com/e-wrks/cod/tree/24f79dac267a06abe523cb0532368814fe4b7931)
+the [independent milestone](https://github.com/e-wrks/cod/pull/856#issuecomment-8184481088) matched 45 generated C units
+across two clean builds. All 45 checked-in workload entries ran,
+including the separate argument-order check. With the verified seed
+`1267795a`, all seven frontend groups passed, including 179 direct project
+reads. A separate trace of the 45 entries reached all 54 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
@@ -362,6 +370,13 @@ reversed and the name forwarded and renamed. The [direct lookup](../workloads/bo
 and the combined billing visitor passed as well. The five checks below
 still refused the same inputs before C. The estimate still covers the
 many other input combinations in compiler dependencies.
+
+At [16c7bbb3](https://github.com/e-wrks/cod/tree/16c7bbb3124038d3b980c08ebdddfa31edd137c9) the
+[shared pcl edit](BooterAssessment.md#change-a-library-on-both-sides)
+also built with the [table and index inputs](LeanSeed.md#distinguish-a-line-table-from-an-index).
+The same seed built both direct callers and a fresh translator using
+the edited library. This comparison is separate from the five public
+library checks below.
 
 | Caller | Observed boundary | Result needed |
 | --- | --- | --- |
