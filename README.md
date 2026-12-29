@@ -8,7 +8,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Dev
 
-- **In progress** `core-pilot` — Pass the saved operands to the [shared LLVM emitter](design/CorePilot.md#compare-cold-builds) by formal identity. The written order can differ from the declaration order.
+- **In progress** `core-pilot` — Use the selected pcl call, its two result fields and the byte distance assertion in the [shared LLVM emitter](design/CorePilot.md#compare-cold-builds).
+- **Delivered** `core-pilot` — Inside the binder, [both Core entries](workloads/booter/labels/README.md#which-order-does-core-use) pass saved operands by formal identity. Three text loans target slots 3/4/2 and supply the callee from positions 4/2/3.
 - **Delivered** `core-pilot` — The [interpreter](workloads/booter/labels/README.md#run-the-prepared-call) and [MCJIT](workloads/booter/jit/README.md) both drive the existing C comparison. At byte 9 they prepare 7, 9, 1 in the three-cycle. Passing saved positions 2/0/1 gives the callee 1, 7, 9.
 - **Delivered** `prod-compiler` — The [binder setup](compiler/core/Requests.cod) reads with positional owner clauses before another binding or a return.
 - **Delivered** `lean-seed` — Two [emission counters](workloads/booter/core/__main__.cod) advance independently through writable call operators, including a discarded result.
