@@ -16,6 +16,6 @@ None pending.
 
 ## Current work
 
-- **Delivered** — Each [module world](design/CompilerState.md#one-region-per-module-world) owns its bindings. A client can still locate a denied access through a renamed cap after that world retires.
-- **In progress** — Keep full syntax for [every reached revision](design/CompilerState.md#keep-full-syntax-for-each-project-read). Child trees still expire when their requests return.
-- **Next** — Follow both routes to `Math.cod` after an edit. Verify 14 in the earlier read and 10 in the new one, then check failure, repair and release of either read.
+- **Delivered** `prod-compiler` — Each [module world](design/CompilerState.md#one-region-per-module-world) owns its bindings. A client can still locate a denied access through a renamed cap after that world retires.
+- **In progress** `prod-compiler` — Keep full syntax for [every reached revision](design/CompilerState.md#keep-full-syntax-for-each-project-read). Child trees still expire when their requests return.
+- **Next** `prod-compiler` — Follow both routes to `Math.cod` after an edit. Verify 14 in the earlier read and 10 in the new one, then check failure, repair and release of either read.
