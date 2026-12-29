@@ -355,6 +355,18 @@ cp workloads/projects/writers/*.cod "$work/writers/"
     sed 's/bool throws IOException/bool throws/' "$work/writers/CheckedDelivery.cod"
     echo 'func later() -> UInt64 { val broken <- ; return 42 }'
 } > "$work/writers/UncheckedName.cod"
+cat > "$work/writers/Steps.cod" <<'END'
+using "cod/operators" { (+), (-), (*) }
+func axis()->T { return m[lo + 1 .. hi - 1 by k * 2, j] }
+func stop()->T { return m[lo .. (by - 1), j] }
+func reverse()->T { return m[lo .. by -1, j] }
+func gap()->T { return m[lo .. hi by, j] }
+func later()->UInt64 { val x <- ; return 42 }
+func stopped()->T { return m[lo .. by -1 by 2, j] }
+func signed()->T { return m[lo .. by -1 * 2, j] }
+func grouped()->T { return m[lo .. by(k), lo .. (by(k)), j] }
+func words()->T { return m[lo .. by and -1, lo .. by or +2, lo .. by is -3, lo .. by and x, lo .. by (-)(k,j)] }
+END
 cat > "$work/writers/InputClose.cod" <<'END'
 func f(x:UInt64 -> UInt64 { return x }
 proc check(here body() -> void throws Inner-> void throws Outer { body() }
