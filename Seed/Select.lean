@@ -303,10 +303,13 @@ private def member (base : Loan) (name : Token) : Build Field := do
   let some f := base.layout.field? name.text | throw (name.error "unknown field")
   return f
 
-private def field (base : Loan) (name : Token) : Build Place := do
-  let f ← member base name
-  let .bits kind writable := f.kind | throw (name.error "expected a bits field")
+private def bitsPlace? (base : Loan) (f : Field) : Option Place := do
+  let .bits kind writable := f.kind | none
   return ⟨kind, { base with writable := base.writable && writable }, .field f.offset⟩
+
+private def field (base : Loan) (name : Token) : Build Place := do
+  let some p := bitsPlace? base (← member base name) | throw (name.error "expected a bits field")
+  return p
 
 private def edge (base : Loan) (name : Token) : Build StoredRef := do
   let f ← member base name
@@ -2010,11 +2013,28 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
     unless kind.writable do throw (sym.error "readonly reference target")
     emit (.assign target (← transferValue view env e kind.valueType))
     return
+  let replace := fun (n : Token) (dest : Loan) => do
+    unless dest.writable do throw (n.error "readonly destination")
+    let .record shape := dest.layout | throw (n.error "expected a product")
+    let some (kind, slots) := shape.scalarStorage?
+      | throw (n.error "expected a product of Boolean, UInt64, branded word or enum fields")
+    unless shape.fields.all (·.kind matches .bits _ true) do
+      throw (n.error "seed needs writable fields for product replacement")
+    -- Keep the selected loan. Even an aliased source must be complete
+    -- before the first write, and a failed call must leave no writes.
+    let saved ← transferValue view env e kind
+    storeProduct dest slots saved
   if let .atom n := dest then
     match ← localBinding env n with
     | some (.slot kind target) =>
       unless target.writable do throw (n.error "readonly slot")
       emit (.assign target (← transferValue view env e kind))
+    | some (.loan target) =>
+      -- localBinding projects a region's roots for field access.
+      -- Transferring the holder itself requires a region operation.
+      if env.lookup n.text matches some (.ownedRegion ..) then
+        throw (n.error "seed does not transfer whole regions")
+      replace n target
     | _ => throw (n.error "expected a writable local")
     return
   if let .field n f := dest then
@@ -2023,14 +2043,18 @@ private partial def store (view : View X) (env : Env) (dest e : Expr) : Build Un
       emit (.writeView record.place i (← transferValue view env e kind))
       return
   -- Select and bounds-check before evaluating the right operand.
-  let p ← match dest with
-    | .field (.active cap sym) f => activeField view cap sym f
-    | .field n f => field (← object view env n (fun e k => value view env e (some k))) f
-    | .index n idx =>
-      element (exprSite n).site (← container view env n) (fun axis => value view env idx (some axis))
-    | _ => throw ((exprSite dest).error "expected a writable destination")
-  unless p.base.writable do throw ((exprSite dest).error "readonly destination")
-  emit (.store p (← transferValue view env e p.kind.valueType))
+  let write := fun (p : Place) => do
+    unless p.base.writable do throw ((exprSite dest).error "readonly destination")
+    emit (.store p (← transferValue view env e p.kind.valueType))
+  match dest with
+  | .field (.active cap sym) f => write (← activeField view cap sym f)
+  | .field n f =>
+    let base ← object view env n (fun e k => value view env e (some k))
+    if let some p := bitsPlace? base (← member base f) then write p
+    else replace f (← projectLoan view base f)
+  | .index n idx =>
+    write (← element (exprSite n).site (← container view env n) fun axis => value view env idx (some axis))
+  | _ => throw ((exprSite dest).error "expected a writable destination")
 
 -- Named receipts, direct bindings and forwarders prepare the same call.
 -- The destination constrains the result only after selection.

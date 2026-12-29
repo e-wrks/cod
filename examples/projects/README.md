@@ -4402,6 +4402,9 @@ an explicit conversion through UUID. The seed supports one unguarded
 statement arm with named `val` fields on a flat word product.
 The caller edits the original high or low word after conversion in
 each direction. The saved UUID and TypeId keep their original words.
+It then [updates the existing key](../../design/LeanSeed.md#replace-a-product-through-a-live-reference)
+with `key <- typed`. Replacing `typed` from the edited UUID gives
+that local a low word of 5 while the key still holds 11 and 13.
 An explicit path from SymbolId to TypeId goes through UUID.
 [Read.cod](Read.cod)
 selects its helper and the `@request_id` symbol. Without a local `UUID`

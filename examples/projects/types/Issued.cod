@@ -14,7 +14,7 @@ export func check_issued() -> void {
     const ref positional = make UUID(3, 7)
     assert named_id.high == 3 && named_id.low == 7
     assert positional.high == 3 && positional.low == 7
-    ref key = make TypeId(7 -> low, 3 -> high)
+    const ref key = make TypeId(7 -> low, 3 -> high)
     assert first_word(key) == 3 && key.low == 7
 
     val saved <- key:UUID
@@ -30,6 +30,11 @@ export func check_issued() -> void {
     val typed <- raw:TypeId
     raw.low <- 5
     assert typed.low == 13 && raw.low == 5
+
+    key <- typed
+    typed <- raw:TypeId
+    assert typed.low == 5
+    assert first_word(key) == 11 && key.low == 13
 
     const ref symbol = make SymbolId(17, 19)
     assert first_word((symbol:UUID):TypeId) == 17
