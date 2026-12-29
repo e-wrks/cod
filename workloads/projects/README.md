@@ -5887,6 +5887,31 @@ a limitation on `Rep(m)` before binding the alias. `Next = Length`
 cannot acquire `Rep` through it. The [caller](Read.cod) replays
 both findings and reads the retained declarations.
 
+## Select units once in each world
+
+[Prepare](prepare.sh) the measurement files with the other writers.
+In [Read.cod](Read.cod), `measure_sites` inspects the retained declarations
+after the read. In `Measures.cod`, the doclet occupies [0,15), the default
+export [16,30), the export keyword [24,30), `unit` [31,35) and the first
+semicolon [37,38). The second unit `cm` ends at 47 and has a separate
+publication. Only `Plain` contributes a brand to the declaration report.
+
+`measure_choices` distinguishes three consequences of the
+[one-shot rule](../../compiler/Inventory.md#selecting-a-measurement-unit).
+
+- `MeasureUse` gets `m` and `cm` via different providers and another
+  module's independent `m` as `scale`. The defining file alone would
+  wrongly reject the first two. Name equality alone would lose the third.
+- `MeasureBatch` requests two different units from `Lengths` separately.
+  They come from different definitions. The second request still reopens
+  one provider and fails.
+- In `MeasureErrors`, `{ m, missing }` fails. The next request for `m`
+  succeeds. The spelling without `./` at 3:22 reopens the provider.
+  At 4:23 `Lengths.distance` reaches the original `m` again. This
+  refusal leaves `Lengths.other` available. A later request for the
+  brand `Plain` also succeeds. Using the selected unit as a type and
+  omitting an initializer give the last two of five replayed errors.
+
 ## Keep the guard after a slice pattern
 
 [Mirror.cod](prepare.sh) imports equality for

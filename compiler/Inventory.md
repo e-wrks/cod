@@ -224,8 +224,8 @@ reported the unsupported resolution at their own right-hand side.
 Two providers spelling `Rep(m)` each reported their own site.
 The other provider's plain synonym still worked when only one
 used a quantity. These observations establish no unit identity.
-Resolving units and quantity aliases, reading unit declarations
-and reading quantities inside nested applications remain open.
+Resolving units inside quantities, resolving quantity aliases and
+reading quantities inside nested applications remain open.
 Brand backing eligibility belongs to checking.
 
 The first frontend run on the bracket correction caught a stale
@@ -238,6 +238,50 @@ seed `2248594a`, the seven frontend groups passed, including 218
 direct project reads. The [survey](#baseline-before-the-checked-callback)
 reached EOF on all 286 project reads. All outlines and 282 projects
 were clean. The same four bundled copies failed.
+
+### Selecting a measurement unit
+
+CoD v0.11.0 [H-260](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ScalarUnitsAndIndexTypes.md#L28)
+introduces `unit m;`. The [reader](Parser.cod) keeps a source-ordered
+`Unit.measures` list of [declarations](Syntax.cod). The measurement
+head is distinct from a nominal type. A local `unit unit;` can precede
+`unit(x)` and `unit <- value`. Publication can appear on the declaration
+or separately.
+
+[H-134](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ScalarUnitsAndIndexTypes.md#uom-definitions-one-shot-using-and-conversion-bundles)
+gives [formation](Formation.cod) two questions for each receiving world.
+
+1. Has this unit already been selected? Compare the original head
+   against admitted names and the current group, including renames.
+2. Has this provider supplied units before? [Discovery](Discovery.cod)
+   passes the resolved origin alongside the exports. [Revision](Revision.cod)
+   supplies its package and path. Only a successful group containing
+   units records that source in the receiver. The four catalog resources
+   need no file origin.
+
+The [project examples](../workloads/projects/README.md#select-units-once-in-each-world)
+exercise both decisions. A separate 170 project reads included
+`Catalog` and `Catalog/__modu__.cod` reaching the same provider, a
+repeated unit in one list, separate defaults and aliased re-exports.
+Publication alone leaves local selections untouched. Conversion bundles,
+quantity resolution and extension permissions still need work. This
+reader diagnoses a unit selected with `import` as unsupported.
+
+A missing semicolon before `func` keeps the following declaration and
+a later bad initializer. A missing semicolon before `unit`, `data`,
+`val` or `export unit` can still lose that initializer, as can a missing
+name in `unit ;`. Keep the possible publication `export unit ;` separate.
+After `using "./P.cod"`, a following `foo(x)` or `unit(x)` can be a
+call after an omitted selector. The reader can consume the name as
+a selector too early. For `foo(k)()` both explicit semicolon placements
+can work and give different statement starts.
+
+At [347ae8d8](https://github.com/e-wrks/cod/tree/347ae8d8a4d0e14b45970793d45db4d84a36610a)
+the verified Lean 4.37.1 seed `2248594a` passed all seven frontend
+groups, including 218 direct project reads. The separate
+[survey](#baseline-before-the-checked-callback) reached EOF on all 286
+project reads. All outlines and 282 projects were clean. The same four
+bundled files failed as project copies.
 
 ### A group starting with a full scope
 
@@ -305,6 +349,14 @@ callback support.
 Track the [five public library checks](../design/Bootstrap.md#open-caller-checks)
 against actual uses. An unused library operation can need grammar
 coverage without occurring in the parser build.
+
+The [unit selection](#selecting-a-measurement-unit) also exposes a
+seed gap. In `receive_names` the callback needs a snapshot of the
+first selected span. With `here bundle(site:ByteSpan) -> void`, seed
+`2248594a` refuses the pair of byte offsets at the formal. Ordinary
+parameters already admit this flat product. The [seed signature](../Seed/Form.lean)
+currently requires a loan for that callback input. Forwarding a snapshot
+must preserve both fields even if another argument changes the source.
 
 ### Keep the outline run in its full scope
 
