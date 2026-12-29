@@ -16,8 +16,8 @@ No decision is needed now. Revisit [booter adoption](design/BooterAssessment.md#
 
 ### Proof
 
+- **Delivered** `cod-ir` — [Two diagnostics](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#two-diagnostics-with-one-span) retain distinct snapshots even at identical byte offsets.
 - **Delivered** `cod-ir` — [Result fields](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-value-reaches-the-column) remain distinct before the caller reorders or omits either one.
-
 - **Verified** `cod-ir` — In the [independent Lean graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Core.md#which-argument-supplies-the-line-start), arguments target slots 1/2/0 in written order. The callee reads the saved values in order 2/0/1. Swapping the two offsets can still bind legally and fail the origin check.
 - **Delivered** `cod-ir` — [Result ownership](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-region-did-this-call-return) is recorded.
 - **Delivered** `cod-ir` — [The owning relay](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#who-forwards-the-upload-failure) and [the retry](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-cause-does-the-retry-keep) retain distinct causes. The [receiving overlap](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#what-still-reads-the-payload) records which borrowed payload is still read. An overlap checker remains open.
@@ -42,9 +42,9 @@ remain open.
 
 | Check | Verified result |
 | --- | --- |
-| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [b8b7df60](https://github.com/e-wrks/cod/tree/b8b7df60982c0db94b2f8aec292d20b11ec5f7a5) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [b8b7df60](https://github.com/e-wrks/cod/tree/b8b7df60982c0db94b2f8aec292d20b11ec5f7a5) | **7/7** groups passed, including **197/197** direct project reads. |
-| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [b8b7df60](https://github.com/e-wrks/cod/tree/b8b7df60982c0db94b2f8aec292d20b11ec5f7a5) | **61/61** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
+| [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3) | **2/2** Lean builds. **50/50** generated C comparisons matched. **47** direct entries ran. Separate LLVM runs linked and exercised [projection](workloads/booter/projection/README.md), [word](workloads/booter/word/README.md) and [native labels](workloads/booter/jit/README.md). |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3) | **7/7** groups passed, including **197/197** direct project reads. |
+| [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3) | **61/61** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |
 
 ### Production compiler
