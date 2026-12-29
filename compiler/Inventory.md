@@ -535,9 +535,11 @@ Two boundaries still fail at this pin.
   must remain an ordinary operand, including before `-> slot`.
 - Inside `act(); { BODY }:void`, direct arms in
   `case flag of { true -> true; _ -> 17:UInt64 }` work. Bracing the
-  two results loses the later error, as do
-  `try { true } catch (e:const E) { missing() }` and
-  `try { work() } catch (e:const E) { 17:UInt64 }`. The same gaps
+  two results loses the later error. So do
+  `try { true } catch (e:const E) { missing() }` and a catch ending
+  in a bare name. With `try { work() } catch (e:const E) { 17:UInt64 }`
+  the reader reports an extra “call or explicit discard” at 1:64 and
+  still reaches the later initializer. The same gaps
   occur in an immediate invocation and supplied bodies. Carry the
   normal result sites through arms, protected bodies and handlers.
   Keep arm control, finalizers and deferred work distinct.
@@ -546,6 +548,30 @@ With the verified seed from `ef06e4a4` all seven frontend groups passed,
 including 220 direct project reads. The 288-file survey reached EOF
 throughout, with 288 clean outlines and 284 clean projects. The same
 four bundled files have findings as project copies.
+
+### Groups in round lists
+
+At [9abcd3b7](https://github.com/e-wrks/cod/tree/9abcd3b7a4ee29aecb3a8dd06989064f6d820001)
+the [round-list comparisons](../workloads/syntax/README.md#which-braces-supply-a-callback)
+cover the first gap above. With a bad initializer after each caller,
+126 argument variants reached that error alone, up from 42 at
+`add2db12`. The inputs varied the body, surrounding list and trivia.
+In 24 returned trees the two outer result labels and all the nested
+argument labels kept their own arrows. A missing label before a comma
+or close and an empty position between commas each reported both errors.
+
+Admitting the group in `primary` alone left `pass(lo .. by { k })`
+stopped at the brace. The [reader](Parser.cod) now uses the same
+operand start when it looks beyond a possible step marker or a
+connective. All 128 range comparisons reached the independent error.
+They varied the start, operator, trivia, stop and step shapes and
+the following argument. A direct `a[{ k }]` still stops at the brace.
+The `case` and `try` gaps above apply inside these operands too.
+
+All seven frontend groups passed using the clean builds from
+`ef06e4a4`, including 220 direct project reads. The survey reached
+EOF on all 288 files with 288 clean outlines, 284 clean project
+reads and the same four bundled project-copy findings.
 
 ### A group starting with a full scope
 
