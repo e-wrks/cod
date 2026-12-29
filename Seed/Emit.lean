@@ -623,8 +623,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .observe cb inputs answer =>
         let f := callback cb
         let cells := inputs.map fun
-          | .boolean v => s!"\{ .boolean = {scalar v} }"
-          | .word v => s!"\{ .word = {scalar v} }"
+          | .bits v => s!"\{ .as_{cType v.kind} = {scalar v} }"
           | .loan l => s!"\{ .loan = {operand l.operand} }"
         let args := if cells.isEmpty then "NULL" else
           "(HereInput[]){ " ++ String.intercalate ", " cells ++ " }"
@@ -715,8 +714,7 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
     s!"    *out = (result{fn.signature.link.index})\{ {outputs} };\n"
   let observers := fn.observers.toList.zipIdx.map fun (body, i) =>
     let params := body.inputs.zipIdx.map fun (input, j) => match input with
-      | .boolean => s!"bool p{j} = inputs[{j}].boolean;\n(void)p{j};\n"
-      | .word _ => s!"uint64_t p{j} = inputs[{j}].word;\n(void)p{j};\n"
+      | .bits kind => s!"{cType kind} p{j} = inputs[{j}].as_{cType kind};\n(void)p{j};\n"
       | .loan .. => s!"Ref p{j} = inputs[{j}].loan;\n(void)p{j};\n"
     let (destination, tail) := match body.localReturn with
       | some .void => ("    frame.delivery.kind = VOID_RESULT;\n", indent success)
@@ -861,9 +859,19 @@ static inline void store_tag(TagSlot slot, uint8_t value) {
 
 "#
 
-private def observerTypes := r#"
+private def observerTypes (definitions : List Definition) : String :=
+  -- Include forwarding contracts even when the definition supplies no
+  -- body. Unrelated product sizes must not widen callback arguments.
+  let types := definitions.flatMap fun fn =>
+    let offered := fn.signature.params.flatMap fun
+      | .observer contract => contract.inputs
+      | _ => []
+    (offered ++ fn.observers.toList.flatMap (·.inputs)).filterMap fun
+      | .bits kind => some (cType kind)
+      | .loan .. => none
+  let fields := types.eraseDups.map fun ty => s!"{ty} as_{ty}; "
+  "typedef union { Ref loan; " ++ String.join fields ++ "} HereInput;\n" ++ r#"
 typedef union { WordSlot word; BoolSlot boolean; uint32_t *rune; int32_t *i32; TagSlot tag; } Slot;
-typedef union { bool boolean; uint64_t word; Ref loan; } HereInput;
 typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef union { bool *flag; Ref *loan; } HereOutput;
 typedef struct Observer Observer;
@@ -957,7 +965,7 @@ def program (p : Program) : String :=
       (specialize shape).map fun result => (some result, fn)
   let types := String.join (p.products.map productType) ++ deliveryType products
   runtime types ++ savedType (p.products.map Prod.fst) p.records ++
-  slotTypes ++ bindingType p.usesArguments p.writers p.slots p.handlers ++ observerTypes ++
+  slotTypes ++ bindingType p.usesArguments p.writers p.slots p.handlers ++ observerTypes p.definitions ++
   String.join (p.records.map viewType) ++
   String.join (p.sums.map sumType) ++
   String.join (p.definitions.map (prototype ·.signature)) ++ "\n" ++

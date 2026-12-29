@@ -353,6 +353,45 @@ body. In the checked file comparison, the supplying procedure declares
 catch immediately around the supplying call in a nonthrowing procedure
 still fails selection.
 
+### Pass a span to a callback by value
+
+[Formation](../compiler/Formation.cod) calls `bundle(site)` after a
+successful unit request. The callback needs the first selected span.
+CoD v0.11.0 [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#bits-payloads)
+uses this very product as an example. [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
+requires a snapshot at the actual's evaluation. A later argument can
+overwrite both offsets before the body starts.
+
+At the historical pin, the [C++ preparation](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_seed_bodies.hh#L1120-L1139)
+keeps value offers out of the loan owner list. The [CoD booter](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/object/HereObjectPlan.cod#L165-L205)
+distinguishes a written operand from the formal order. The current
+seed already prepares positional inputs in written order. The missing
+operation was to take an ordinary value input through that path.
+
+- [Form](../Seed/Form.lean) resolves ordinary and callback value inputs
+  through `bitsInput`. It admits the existing scalars and flat products
+  of words, branded words and enum tags.
+- [Select](../Seed/Select.lean) compares the actual value types when
+  forwarding. A loan still needs a matching target, owner and access.
+  At invocation, `readProduct` loads the selected fields into a value
+  before preparing the next actual. Capturing an earlier by-value
+  binding can reuse that fixed value.
+- [Emit](../Seed/Emit.lean) defines each product before the callback
+  input union. Only the C types used by emitted contracts and bodies
+  need value members. This includes a contract a procedure only
+  forwards. The C initializer uses prepared operands. The callback
+  takes the product directly from that member.
+
+At [f4fea344](https://github.com/e-wrks/cod/tree/f4fea344791f309b0221a4a2efb8f51a77b20149)
+a disposable `visit(target, change(target), target)` sent [7,9), 31
+and [17,19) at both `-O0` and `-O2`. With a readonly loan first, the
+first input also saw [17,19). Direct, forwarded, captured and renamed
+inputs worked. A same-shaped foreign record, a loan in place of a
+value and different word brands stopped translation before C. An
+unrelated six-word product had its definition and no callback union
+member. This covers synchronous inputs. Callback results and general
+nested products have separate requirements.
+
 ### Terminate only after preparing the status
 
 The [dependency example](../workloads/projects/types/RequireOperand.cod)

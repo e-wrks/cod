@@ -636,6 +636,16 @@ translation pairs matched, 47 direct entries ran and the seven LLVM
 19.1.7 comparisons passed separately. Translation opened 62/62 compiler,
 38/68 bundled and 25/25 pcl files.
 
+At [f4fea344](https://github.com/e-wrks/cod/tree/f4fea344791f309b0221a4a2efb8f51a77b20149)
+the reader passed a [selected span](LeanSeed.md#pass-a-span-to-a-callback-by-value)
+through a callback by value. Two clean Lean 4.37.1 builds matched at
+`f31393c1`. All seven frontend groups passed, including 218 direct
+project reads. Independent acceptance matched 54 translation pairs,
+ran 47 direct entries and passed all seven separate LLVM 19.1.7 checks.
+Tracing the 54 translations opened 62/62 compiler and 38/68 bundled
+files, including 25/25 pcl. The [reader survey](../compiler/Inventory.md#pass-the-selected-span-by-value)
+also reads the remaining bundled files as project entries.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

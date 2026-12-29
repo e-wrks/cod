@@ -350,13 +350,19 @@ Track the [five public library checks](../design/Bootstrap.md#open-caller-checks
 against actual uses. An unused library operation can need grammar
 coverage without occurring in the parser build.
 
-The [unit selection](#selecting-a-measurement-unit) also exposes a
-seed gap. In `receive_names` the callback needs a snapshot of the
-first selected span. With `here bundle(site:ByteSpan) -> void`, seed
-`2248594a` refuses the pair of byte offsets at the formal. Ordinary
-parameters already admit this flat product. The [seed signature](../Seed/Form.lean)
-currently requires a loan for that callback input. Forwarding a snapshot
-must preserve both fields even if another argument changes the source.
+### Pass the selected span by value
+
+The [unit selection](#selecting-a-measurement-unit) needs the first
+selected span. With `here bundle(site:ByteSpan) -> void` in
+[receive_names](Formation.cod), seed `2248594a` refused the pair of
+byte offsets at the formal. At [f4fea344](https://github.com/e-wrks/cod/tree/f4fea344791f309b0221a4a2efb8f51a77b20149)
+the [callback](../design/LeanSeed.md#pass-a-span-to-a-callback-by-value)
+receives the same snapshot as an ordinary value input. Two clean
+Lean 4.37.1 builds agreed at `f31393c1`. All seven frontend groups
+passed, including the [unit requests](../workloads/projects/README.md#select-units-once-in-each-world)
+and 218 direct project reads. All 286 survey entries reached EOF,
+with 286 clean outlines and 282 clean projects. The four failures
+were the same bundled project copies.
 
 ### Keep the outline run in its full scope
 
