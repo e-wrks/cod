@@ -1,10 +1,36 @@
-"""One invocation per span, in request order. Each answer is an input
-index or the extent of the signature when none of its names matched.
+"""Input views and result of one three-formal call. Keep the full count
+even if the last written argument has no view. Positions map from
+written order into the chosen declaration. Only read them on success.
 """
 default {}
 using "bytes" ByteOffset
 using "./Prepared.cod" InputIndex
 
-export data Request {
-    first:ByteOffset, past:ByteOffset, answer:InputIndex, ptr next:Request,
+export type ArgumentCount =: UInt64
+
+export data Actual {
+    present:bool, labelled:bool, first:ByteOffset, past:ByteOffset,
+}
+export data Invocation {
+    count:ArgumentCount, const ref a:Actual, const ref b:Actual, const ref c:Actual,
+}
+export data Positions {
+    accepted:bool, first:InputIndex, second:InputIndex, third:InputIndex,
+}
+
+func new_actual() -> ref Actual in N ∀[owner N] {
+    return make Actual in N { present <- false; labelled <- false; first <- 0:ByteOffset; past <- 0:ByteOffset }
+}
+
+export func new_invocation() -> ref Invocation in N ∀[owner N] {
+    const ref a = new_actual() where [N -> N]
+    const ref b = new_actual() where [N -> N]
+    const ref c = new_actual() where [N -> N]
+    return make Invocation in N { count <- 0:ArgumentCount; a = a; b = b; c = c }
+}
+
+export func new_positions() -> ref Positions in N ∀[owner N] {
+    return make Positions in N {
+        accepted <- false; first <- 0:InputIndex; second <- 0:InputIndex; third <- 0:InputIndex
+    }
 }

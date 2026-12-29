@@ -1,4 +1,4 @@
-# Look up a label with MCJIT
+# Bind a three-input call with MCJIT
 
 Use the [same edited project](../labels/README.md#try-an-edit) on
 x86-64 Linux with Lean 4.37.1, LLVM development tools and matching
@@ -22,18 +22,18 @@ runs the same checks independently, without LLVM.
 ## Where the decision happens
 
 [Run.cod](Run.cod) reads the complete project. The [shared visitor](../labels/Select.cod)
-selects the one supplier, signature and receipt in this trial and collects
-the written labels. An entirely positional call skips graph construction,
-LLVM emission and JIT execution. The host itself is still linked with LLVM.
+selects the one signature and receipt in this trial. It keeps the
+actual count and the presence and label facts for the first three
+arguments. Even an all-positional call now runs the graph. The
+`candidate` method skips name lookup on the positional path.
 
-With a label present, [Wire.cod](../word/Wire.cod) constructs the same
-`choose` root as the interpreter. [Emission.cod](../../../compiler/core/Emission.cod)
-lowers all three methods, including their actual argument links, in a
-single session. The [private native adapter](Entry.c) packs ten scalar
-arguments into the five pairs expected by the entry. The first is a pointer
-and byte count, the second two byte offsets, the last three a pointer and
-byte count each. The result is one 64-bit ordinal. Only the emitted
-program compares spellings.
+[Wire.cod](../word/Wire.cod) constructs the same `bind` root as the
+interpreter. [Emission.cod](../../../compiler/core/Emission.cod)
+lowers all five methods, including their actual argument links, in
+one session. At the [private native boundary](Entry.c), four counted
+views supply the source and formal names. The adapter passes the count
+independently. For each of the three actuals it packs two bits and
+a span from four scalar words. Only the emitted program chooses slots.
 
 The actual labels and all three formals belong to **one immutable revision**.
 The provider copies its counted bytes once during the loan. It checks
@@ -44,12 +44,12 @@ its own start. This interface cannot take a name from a different file.
 It trusts the prepared methods, including the length test before their
 byte reads. LLVM verification alone cannot establish that property.
 
-An ordinary miss returns 3. The CoD visitor rejects it with status 2 and
-publishes no links. The visitor still decides positional binding, duplicate
-occupation and omissions under CoD v0.11.0
-[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
-The graph does not yet bind a whole call or translate the revised compiler.
-This private invocation creates no public calling convention or saved graph.
+The graph returns a product with one success bit and three positions
+in written order. The adapter unpacks it into four session-local words.
+The CoD visitor reads the positions only on success. An ordinary
+[binding rejection](../labels/README.md#follow-one-label) returns status 2
+without any links. An invalid native boundary stops execution separately.
+This trial establishes no public calling convention or saved graph.
 
 ## Who owns a failed build?
 
@@ -62,7 +62,10 @@ ends, including on an entry lookup failure. Disposal releases the engine
 before the context and frees the copied bytes. The managed loan expires
 when the copy returns. No native address belongs to the graph.
 
-## Change the same program two ways
+## Earlier comparison with lookup alone
+
+The measurements below apply to the earlier entry, which invoked
+`choose` once per written label and left positional binding in CoD.
 
 On [b8b7df60](https://github.com/e-wrks/cod/tree/b8b7df60982c0db94b2f8aec292d20b11ec5f7a5)
 the two launchers ran the mixed edit independently with the other
@@ -146,7 +149,7 @@ unique to the running reader. A rebuild from that same edited project
 stopped at **37:72** after 13 opens with zero C for both entries. Repair
 restored each build's original opens and byte-identical C.
 
-On the corrected pin both routes reuse the 269-line CoD visitor,
+On the corrected lookup-only pin both routes reuse the 269-line CoD visitor,
 the graph and the position tables. The interpreted route adds 259
 lines of CoD operations and a 59-line driver. The native route uses
 the 333-line CoD emitter and 309 lines of private LLVM C shared with

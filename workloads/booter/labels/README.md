@@ -2,8 +2,8 @@
 
 A call in [pcl](../../../bundled/pcl/SourceStorage.cod) can put two
 `ByteOffset` values in the opposite order. Both still type check if
-bound to the wrong parameters. This entry executes a hand-wired lookup
-on the actual argument label and the three names of the chosen signature.
+bound to the wrong parameters. The hand-wired graph binds all three arguments of the
+selected signature in one call.
 
 ## Try an edit
 
@@ -62,25 +62,96 @@ labels and parameter spelling within that contract. There is no general
 overload or body check. A failed project read returns 1, an unsupported
 selection returns 2 and a checked I/O failure returns 74.
 
-[Wire.cod](../word/Wire.cod) explicitly connects three calls to the
-same `word` and its selected `named` method. Each call sees the same
-source and label site and a different name loan. Success returns the
-ordinal. Three misses return 3, outside the three valid positions.
-The [CoD interpreter](../../../compiler/core/Interpret.cod) follows
-these operations and branch links with separate registers for each
-activation. Its input positions refer to the live source, span and
-three counted strings for this call. [Position tables](../../../compiler/core/Places.cod)
-are separate from graph data. The [LLVM probe](../word/README.md)
-uses the same two spelling methods without the lookup entry.
+The interpreter and [MCJIT](../jit/README.md) use the same
+[hand-wired graph](../word/Wire.cod). Its entry is `bind`.
+[Select.cod](Select.cod) keeps the written argument count, even for
+four arguments, and three views of the syntax. Each view has a real
+value bit, a separate label bit and the label span. A default request
+has no value. The visitor checks the supported signature and syntax
+shapes, including three distinct required names.
 
-[Select.cod](Select.cod), shared with the [native entry](../jit/README.md), still finds the fixed declaration, visits arguments
-in written order, handles positional inputs, detects duplicate or missing
-slots and links each actual to its selected formal. See CoD v0.11.0
-[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
-The graph chooses the ordinal for each **written label**. This step
-neither evaluates the operands nor runs the callee. Translating the
-changed sources and rebuilding the reader with the same edit are
+1. The entry requires exactly three values. With no defaults, a request
+   or a missing argument rejects the call.
+2. Each `candidate` invocation returns its position for a positional
+   input. For a label it invokes `choose`, which compares against the
+   three actual formal names through `word` and `named`.
+3. The graph checks the range of each returned position. After a
+   displacement it requires every later argument to have a label.
+   Three distinct positions in range fill all three required slots.
+4. The success bit and three position fields come from the graph.
+   On success the visitor follows the positions back to the real
+   parameters and preserves the actual arguments in source order.
+   All rejection edges share one result. Neither entry reads its
+   positions as assignments.
+
+This implements the positional and label rules for this one signature
+under CoD v0.11.0 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+The setup currently spells five owner arguments as `where [N -> N]`.
+The production reader loses a short `where [N]` before an adjacent
+`const ref` declaration or `return make`. The explicit spelling does
+not exercise that gap.
+The read and its syntax stay alive until the last link is printed.
+Operand typing, evaluation and translating the callee remain
 [separate obligations](../../../design/CorePilot.md#compare-cold-builds).
+
+## Which direction do the positions go?
+
+For `source_position(lines[low] -> line_start, offset -> offset, low -> line_index)`,
+the written values bind to positions **1, 2, 0**. A caller that prepares
+the operands in that order must pass the prepared values **2, 0, 1** in
+declaration order. Swapping just the two offsets cannot detect confusion
+between a permutation and its inverse.
+
+In `source_position(lines[low] -> line_start, low -> line_index, offset)`
+all three positions would be distinct and the types would fit. The
+positional last input is still illegal after the first displacement.
+Writing `offset -> offset` repairs it. By contrast, an initial
+`low -> line_index` keeps the ordinary positional path open.
+
+## What does binding the whole call cost?
+
+At [7f4623db](https://github.com/e-wrks/cod/tree/7f4623db92538c0b27637850a8fe3bb2d3858ca3)
+the [construction program](../word/Wire.cod) has 349 explicit allocation
+sites and 176 subsequent field assignments. One of two roots is built.
+Adding `candidate` and `bind` to the spelling trial cost 194 sites and
+106 assignments. Both entries use the same wiring.
+
+In a disposable copy, exchanging just the last two fields of the
+accepted result changed the mixed edit from **0/2/1** to **0/1/2** in
+both entries. The written value spans stayed fixed. Writing
+`low, offset -> line_start, lines[low] -> offset` instead gives **0/1/2**
+on the intact graph. These labels really do request the wrong arithmetic.
+Binding alone cannot establish the precondition of `byte_distance`.
+
+The following are median elapsed times in **nanoseconds** for 11 pairs
+of fresh processes on the development host, alternating which ran first.
+Disposable probes used `CLOCK_MONOTONIC` in the generated host C and
+the native adapter, with Clang 19.1.7 at `-O0` and the mixed edit above.
+The uninstrumented C units matched the two generated at this pin.
+
+| Interval | Interpreter | MCJIT |
+| --- | ---: | ---: |
+| Construct and prepare | 57,940 | 9,666,063 |
+| First invocation | 760,981 | 350 |
+| 1,000 additional invocations together | 801,021,585 | 46,468 |
+| Finish and release | 742 | 131,268 |
+
+Preparation starts just before `build(true)`. It ends at the interpreter
+call operator or the first call through the native function pointer.
+It includes numbering and input preparation, plus compilation and the
+private revision copy for MCJIT. The next two intervals time those
+calls with the same live inputs. The interpreter writes CoD results on
+each call. The native entry reuses its buffers and transfers only the
+last result back into CoD. The final interval ends as the enclosing
+operation returns, including disposal. Each process reported the
+expected 60 bytes. Host compilation, project reading, selection,
+formatting and process startup are outside these intervals.
+
+For one decision the interpreter avoided the native setup cost. The
+repeated calls show what changes if the same prepared entry can be
+reused. They do not measure a project making a thousand distinct calls.
+Compile only the entry being tried. Neither path requires installing
+a tool for future invocations.
 
 ## Cost of the first entry
 

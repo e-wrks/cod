@@ -1,4 +1,4 @@
-/* Private LLVM C leaves for the prepared, synchronous scalar caller.
+/* Private LLVM C leaves for prepared synchronous calls.
    CoD chooses the operation, destination and operands of each instruction. */
 #include <limits.h>
 #include <llvm-c/Analysis.h>
@@ -14,7 +14,7 @@ typedef struct {
     LLVMContextRef context;
     LLVMModuleRef module;
     LLVMBuilderRef builder;
-    LLVMTypeRef byte, word, bit, pointer, bytes, span;
+    LLVMTypeRef byte, word, bit, pointer, bytes, span, product;
     Table methods, blocks, values;
     LLVMTypeRef *inputs;
     LLVMValueRef *arguments;
@@ -77,6 +77,8 @@ NativeStatus cod_new_NativeModule(void **out) {
     LLVMTypeRef span[] = {m->word, m->word};
     m->bytes = LLVMStructTypeInContext(m->context, loan, 2, false);
     m->span = LLVMStructTypeInContext(m->context, span, 2, false);
+    LLVMTypeRef fields[] = {m->bit, m->word, m->word, m->word};
+    m->product = LLVMStructTypeInContext(m->context, fields, 4, false);
     *out = m;
     return ok;
 rollback:
@@ -109,14 +111,29 @@ NativeStatus cod_native_ir_word(void *handle) {
     return input_type(m, m->word);
 }
 
-NativeStatus cod_native_ir_function(void *handle, uint64_t id, uint64_t width) {
+NativeStatus cod_native_ir_flag(void *handle) {
     NativeModule *m = handle;
-    if (id != m->methods.count || (width != 1 && width != 64)) return invalid;
-    LLVMTypeRef type = LLVMFunctionType(width == 1 ? m->bit : m->word, m->inputs, m->input_count, false);
+    return input_type(m, m->bit);
+}
+
+static NativeStatus declare(NativeModule *m, uint64_t id, LLVMTypeRef result) {
+    if (id != m->methods.count) return invalid;
+    LLVMTypeRef type = LLVMFunctionType(result, m->inputs, m->input_count, false);
     m->input_count = 0;
     LLVMValueRef f = LLVMAddFunction(m->module, "method", type);
     LLVMSetLinkage(f, LLVMInternalLinkage);
     return append(&m->methods, f);
+}
+
+NativeStatus cod_native_ir_function(void *handle, uint64_t id, uint64_t width) {
+    NativeModule *m = handle;
+    if (width != 1 && width != 64) return invalid;
+    return declare(m, id, width == 1 ? m->bit : m->word);
+}
+
+NativeStatus cod_native_ir_product_function(void *handle, uint64_t id) {
+    NativeModule *m = handle;
+    return declare(m, id, m->product);
 }
 
 NativeStatus cod_native_ir_block(void *handle, uint64_t id, uint64_t fn) {
@@ -257,6 +274,20 @@ NativeStatus cod_native_ir_byte_at(void *handle, uint64_t dst, uint64_t base, ui
         !has_type(i, m->word) || !output(m, dst)) return invalid;
     LLVMValueRef addr = LLVMBuildGEP2(m->builder, m->byte, ptr, &i, 1, "");
     return append(&m->values, LLVMBuildLoad2(m->builder, m->byte, addr, ""));
+}
+
+NativeStatus cod_native_ir_product(void *handle, uint64_t dst, uint64_t accepted,
+                                   uint64_t a, uint64_t b, uint64_t c) {
+    NativeModule *m = handle;
+    LLVMValueRef fields[] = {at(&m->values, accepted), at(&m->values, a),
+                             at(&m->values, b), at(&m->values, c)};
+    if (!output(m, dst)) return invalid;
+    for (unsigned i = 0; i < 4; ++i)
+        if (!has_type(fields[i], LLVMStructGetTypeAtIndex(m->product, i))) return invalid;
+    LLVMValueRef value = LLVMGetUndef(m->product);
+    for (unsigned i = 0; i < 4; ++i)
+        value = LLVMBuildInsertValue(m->builder, value, fields[i], i, "");
+    return append(&m->values, value);
 }
 
 NativeStatus cod_native_ir_constant(void *handle, uint64_t dst, uint64_t value) {

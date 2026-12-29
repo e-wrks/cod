@@ -63,7 +63,7 @@ def main():
         (home / "trial").mkdir()
         copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
         check(home, host)
-        print("verified in-process native label lookup, refusals and repair")
+        print("verified in-process native binding, refusals and repair")
     return 0
 
 

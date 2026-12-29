@@ -56,6 +56,13 @@ def check(project, binary):
 
     visit(POSITIONAL, [0, 1, 2])
     visit(SWAP, [0, 2, 1])
+    visit("low -> line_index, lines[low], offset", [0, 1, 2])
+    visit("lines[low] -> line_start, low -> line_index, offset", status=2)
+    visit("lines[low] -> line_start, low -> line_index, offset -> offset", [1, 0, 2])
+    visit("lines[low] -> line_start, offset -> offset, low -> line_index", [1, 2, 0])
+    visit("offset -> offset, low -> line_index, lines[low] -> line_start", [2, 0, 1])
+    visit("offset -> offset, lines[low] -> line_start, low", status=2)
+    visit(SWAP + ", low", status=2)
     visit("offset -> offset, lines[low] -> line_start, low -> line_index", [2, 1, 0])
     visit("offset -> field_c, lines[low] -> field_b, low -> field_a", [2, 1, 0], peers=True)
     visit("low, offset -> field_d, lines[low] -> field_b", peers=True, status=2)
@@ -89,7 +96,7 @@ def main():
         (home / "trial").mkdir()
         copyfile(HERE.parent / "lookup/Location.cod", home / "trial/Location.cod")
         check(home, binary)
-    print("verified three retained links, label swaps, rename, refusals and repair")
+    print("verified three retained links, cycles, displacement, refusals and repair")
 
 
 if __name__ == "__main__":
