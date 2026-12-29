@@ -1017,7 +1017,7 @@ func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "in") && followed_by_name(source, token)
 }
 
-enum ConstructorSite:UInt8 { OrdinaryInput, RegionInput, ExceptionInput }
+enum ConstructorSite:UInt8 { OrdinaryInput, RegionInput }
 
 # A constructor cannot turn into a callback header after the close.
 # Report its gaps immediately, leaving each comma to Reader.round.
@@ -1790,42 +1790,42 @@ proc return_item(args:Arguments in N, draft:Draft in N, source:const SourceBytes
     labeled_argument(args, value, arrow, label)
 }
 
+proc exception_operand(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    val word <- name(source, run, issue, token)
+    if (!spells(source, token, "(") && !spells(source, token, "{")) {
+        return leaf(Name:ExpressionKind, word.first, word.past) where [N -> N]
+    }
+    check_type_name(source, word.first, word.past, run, issue)
+    const ref head = make ByteSpan in N { first <- word.first; past <- word.past }
+    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+    val form <- ExceptionConstruction:ExpressionKind
+    val past <- token.past
+    if (spells(source, token, "(")) {
+        form <- PositionalException:ExpressionKind
+        view r := current_reader(source, run, issue, token)
+        val extent <- constructor_inputs(r, draft, args)
+        past <- extent.past
+    } else {
+        expect("{", source, run, issue, token)
+        while (!spells(source, token, "}")) {
+            initializer(args, draft, source, run, issue, token)
+        }
+        past <- token.past
+        expect("}", source, run, issue, token)
+    }
+    const ref exception = make Expression in N {
+        kind <- form; first <- word.first; past <- past
+        label = head; arguments = args.first; placement = null; manager = null; access = null; child = null; clause = null; operation = null
+        alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+    return exception
+}
+
 proc payload(kind:StatementKind, site:StatementSite, edge:Edge, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    if (kind == (Throw:StatementKind)) {
-        val word <- name(source, run, issue, token)
-        if (!spells(source, token, "(") && !spells(source, token, "{")) {
-            return leaf(Name:ExpressionKind, word.first, word.past) where [N -> N]
-        }
-        check_type_name(source, word.first, word.past, run, issue)
-        const ref head = make ByteSpan in N { first <- word.first; past <- word.past }
-        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val form <- ExceptionConstruction:ExpressionKind
-        val past <- token.past
-        if (spells(source, token, "(")) {
-            form <- PositionalException:ExpressionKind
-            view r := current_reader(source, run, issue, token)
-            val extent <- r.round() {{
-                const ref value = constructor_value(ExceptionInput:ConstructorSite, draft, source, run, issue, token)
-                args.append_value(value)
-            }}
-            past <- extent.past
-        } else {
-            expect("{", source, run, issue, token)
-            while (!spells(source, token, "}")) {
-                initializer(args, draft, source, run, issue, token)
-            }
-            past <- token.past
-            expect("}", source, run, issue, token)
-        }
-        const ref exception = make Expression in N {
-            kind <- form; first <- word.first; past <- past
-            label = head; arguments = args.first; placement = null; manager = null; access = null; child = null; clause = null; operation = null
-            alternatives = null; arms = null; options = null; type_arguments = null; qualification = null; literal = null
-        }
-        return exception
-    }
     val assignment <- kind == (ReferenceAssignment:StatementKind)
     val write <- assignment || kind == (ValueTransfer:StatementKind)
     val install <- kind == (Installation:StatementKind)
@@ -2376,6 +2376,10 @@ proc statement_kind(source:const SourceBytes in I, token:const Lexeme in L)
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
         if (spells(source, next, ";") || spells(source, next, "from")) return Rethrow:StatementKind
+        if (identifier(source, next)) {
+            scan(source, next.past, source.size, next)
+            if (spells(source, next, "(")) return Rethrow:StatementKind
+        }
     }
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
@@ -2781,7 +2785,15 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         kind <- kind; first <- first; past <- first; binding = binding; value = null
         target = ty; receipt = receivers; raw = raw; transfer = null; installation = installation; borrow = borrow; placement = placement; group = null; qualification = qualification; alternative = null; arms = null; handler = null; cause = null; next = null
     }
-    if (kind == (Rethrow:StatementKind)) {
+    if (kind == (Throw:StatementKind) || kind == (Rethrow:StatementKind)) {
+        # Only rethrow from(...) starts with a cause. In throw from(...)
+        # the same word names the exception being constructed.
+        if (kind == (Throw:StatementKind) || !spells(source, token, "from")) {
+            const ref operand = exception_operand(draft, source, run, issue, token)
+            current.value = operand
+            current.past <- operand.past
+            if (operand.kind != (PositionalException:ExpressionKind) || !spells(source, token, "from")) return current
+        }
         val keyword <- take(source, run, token)
         val edge <- payload_edge(context, false)
         const ref value = required_expression(edge, MissingOperand:ExpressionKind, "exception cause",

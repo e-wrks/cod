@@ -463,6 +463,7 @@ proc retry_layer(exception e:NullPointerException) -> void throws NullPointerExc
 }
 END
 sed 's/rethrow from caught;/rethrow;/' "$work/types/Wrapper.cod" > "$work/types/Incoming.cod"
+sed 's/rethrow from caught;/rethrow DomainError() from echo(caught);/' "$work/types/Wrapper.cod" > "$work/types/Domain.cod"
 cat > "$work/types/Tip.cod" <<'END'
 using "std:exceptions" NullPointerException;
 proc relay() -> void {

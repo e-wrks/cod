@@ -2064,9 +2064,12 @@ The [standard wrapper](../examples/projects/README.md#wrap-an-exception) has
 its own `Rethrow` statement. A bare `rethrow;` has no cause clause.
 After `rethrow from`, the reader keeps the keyword and the cause
 expression, including a zero-width `MissingOperand` before `;` or `}`.
-Other propagation operands, named constructors with explicit causes,
-named `rethrow` constructors, checking the catch lifetime and choosing
-the standard wrapper type remain open.
+[Positional constructors](../examples/projects/README.md#construct-an-exception-with-a-cause)
+keep the verb, constructor and optional cause separate. Their arguments
+share label and gap handling with direct installations. Other propagation
+operands, explicit causes before a field list, fresh region placement,
+checking the catch lifetime and choosing the standard wrapper type
+remain open.
 
 The [audit helper](../examples/projects/README.md#pass-an-exception-to-an-audit-helper)
 retains `exception` in the parameter's mode span when a name follows.
