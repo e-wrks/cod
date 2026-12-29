@@ -101,6 +101,26 @@ queued data. It cannot attest to the state of a separate buffered stream.
 Disposal releases the session without closing, flushing or retrying.
 A host unable to coordinate its stream this way needs a separate provider.
 
+## Which invocation retries?
+
+[Retry.cod](Retry.cod) supplies the same write through `middle` twice.
+The receiver catches a failed full invocation, prints 2 and tries once
+more. With a group, the failure reaches the handler around `middle`
+instead. A third group escapes through `relay`, which has no checked
+clause. See the [checked callback rule](../../design/LeanSeed.md#catch-a-checked-callback-at-its-destination).
+
+[First.c](retry/First.c) refuses the first write before accepting any
+bytes. It checks that disposal precedes reacquisition. Only the second
+borrow accepts `ok` and flushes. The other two refuse their first writes.
+Each of the four borrows ends once and the descriptor stays open.
+[The entry](retry/__main__.cod) exits successfully with stdout lines
+`2`, `1`, `74`, `74` and exactly `ok` on stderr. The receiver's print
+distinguishes an actual catch from a provider repeating a write.
+
+This adds one translation pair to independent acceptance. The retry
+belongs only to this observer. A real diagnostic may already be partly
+visible when writing or flushing fails.
+
 ## Failure controls
 
 The same generated C linked with [Fault.c](Fault.c) checks both session
