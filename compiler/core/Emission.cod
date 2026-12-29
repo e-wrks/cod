@@ -65,6 +65,20 @@ proc "C" ir_slice(handle m:NativeModule in S, dst:UInt64, text:UInt64, first:UIn
 proc "C" ir_append(handle m:NativeModule in S, dst:UInt64, receiver:UInt64, piece:UInt64)
     -> void throws IOException ∀[const owner S];
 proc "C" ir_storage_failed(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_reserve_bytes(handle m:NativeModule in S, dst:UInt64, region:UInt64, count:UInt64, fill:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_reservation_failed(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
+proc "C" ir_byte_loan(handle m:NativeModule in S, dst:UInt64, region:UInt64, offset:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_byte_count(handle m:NativeModule in S, dst:UInt64, loan:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_byte_destination(handle m:NativeModule in S, dst:UInt64, loan:UInt64, index:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_write_byte(handle m:NativeModule in S, dest:UInt64, value:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_read_bytes(handle m:NativeModule in S, dst:UInt64, loan:UInt64)
+    -> void throws IOException ∀[const owner S];
+proc "C" ir_loan_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_equal(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_less(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_at_most(handle m:NativeModule in S, dst:UInt64, a:UInt64, b:UInt64) -> void throws IOException ∀[const owner S];
@@ -188,6 +202,50 @@ proc guard_bounds(p:Places in G, inside:ValueNumber, index:ValueNumber, count:Va
     ir_position(@module, valid:UInt64)
 }
 
+# This storage leaf reserves zero as a failed offset. Only the live
+# successor can form a writable loan in the supplied owner.
+proc allocate_bytes(p:Places in G, op:const Instruction in G, output:const Value in G)
+    -> void throws IOException ∀[owner G] {
+    assert output.shape == (WritableBytes:Shape)
+    val region <- required(p, op.inputs, 0:InputIndex, Allocator:Shape, false)
+    val size <- required(p, op.inputs, 1:InputIndex, Offset:Shape, false)
+    val fill <- required(p, op.inputs, 2:InputIndex, Byte:Shape, true)
+    const ref numbers = p.numbers
+    val offset <- numbers()
+    val zero <- numbers()
+    val failed <- numbers()
+    ir_reserve_bytes(@module, offset:UInt64, region:UInt64, size:UInt64, fill:UInt64)
+    ir_constant(@module, zero:UInt64, 0)
+    ir_equal(@module, failed:UInt64, offset:UInt64, zero:UInt64)
+    val refused <- reserve_block(p)
+    val ready <- reserve_block(p)
+    ir_fragment(@module, refused:UInt64)
+    ir_fragment(@module, ready:UInt64)
+    ir_branch(@module, failed:UInt64, refused:UInt64, ready:UInt64)
+    ir_position(@module, refused:UInt64)
+    ir_reservation_failed(@module)
+    ir_position(@module, ready:UInt64)
+    val loan <- add_value(p, output)
+    ir_byte_loan(@module, loan:UInt64, region:UInt64, offset:UInt64)
+}
+
+# Check before evaluating the source. Keep only the loan and the
+# successful index across that evaluation, even if it grows the owner.
+proc index_destination(p:Places in G, op:const Instruction in G, output:const Value in G)
+    -> void throws IOException ∀[owner G] {
+    assert output.shape == (ByteDestination:Shape)
+    val loan <- required(p, op.inputs, 0:InputIndex, WritableBytes:Shape, false)
+    val index <- required(p, op.inputs, 1:InputIndex, Offset:Shape, true)
+    const ref numbers = p.numbers
+    val count <- numbers()
+    val valid <- numbers()
+    ir_byte_count(@module, count:UInt64, loan:UInt64)
+    ir_less(@module, valid:UInt64, index:UInt64, count:UInt64)
+    guard_bounds(p, valid, index, count)
+    val dest <- add_value(p, output)
+    ir_byte_destination(@module, dest:UInt64, loan:UInt64, index:UInt64)
+}
+
 proc write(p:const Places in G, program:const Program in G, op:const Instruction in G)
     -> void throws IOException ∀[const owner G] {
     case op.inputs of {
@@ -204,6 +262,11 @@ proc write(p:const Places in G, program:const Program in G, op:const Instruction
                     case op.field of {
                         null -> {
                             assert op.opcode == (Store:Opcode)
+                            if (base.source.shape == (ByteDestination:Shape)) {
+                                assert source.source.shape == (Byte:Shape)
+                                ir_write_byte(@module, slot:UInt64, value:UInt64)
+                                return
+                            }
                             if (base.source.shape == (NodeSlot:Shape) || base.source.shape == (TaggedSlot:Shape)) {
                                 assert source.source.shape == slot_contents(base.source.shape)
                                 ir_save_link(@module, slot:UInt64, value:UInt64)
@@ -415,6 +478,14 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
             }
         }
         ref output:const Value in G -> {
+            if (op.opcode == (AllocateBytes:Opcode)) {
+                allocate_bytes(p, op, output)
+                return
+            }
+            if (op.opcode == (IndexDestination:Opcode)) {
+                index_destination(p, op, output)
+                return
+            }
             if (op.opcode == (Slice:Opcode)) {
                 assert output.shape == (StringLoan:Shape)
                 val text <- required(p, op.inputs, 0:InputIndex, StringLoan:Shape, false)
@@ -536,6 +607,11 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                     ir_pair_slot(@module, id:UInt64)
                 }
                 Readonly -> {
+                    if (output.shape == (RetainedBytes:Shape)) {
+                        val bytes <- required(p, op.inputs, 0:InputIndex, WritableBytes:Shape, true)
+                        ir_read_bytes(@module, id:UInt64, bytes:UInt64)
+                        return
+                    }
                     assert output.shape == (ReadPoint:Shape)
                     val original <- required(p, op.inputs, 0:InputIndex, PointLoan:Shape, true)
                     ir_readonly(@module, id:UInt64, original:UInt64)
@@ -575,15 +651,15 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
                         null -> { assert false }
                         ref loan:const Operand in G -> {
                             case loan.source.shape of {
-                                SourceLoan -> {}
-                                LineLoan -> {}
-                                TextLoan -> {}
+                                SourceLoan -> { assert output.shape == (Offset:Shape) }
+                                LineLoan -> { assert output.shape == (Unsigned:Shape) }
+                                TextLoan -> { assert output.shape == (Length:Shape) }
                                 _ -> { assert false }
                             }
+                            val bytes <- required(p, op.inputs, 0:InputIndex, loan.source.shape, true)
+                            ir_extract(@module, id:UInt64, bytes:UInt64, 1)
                         }
                     }
-                    val bytes <- input_number(p, op, 0:InputIndex)
-                    ir_extract(@module, id:UInt64, bytes:UInt64, 1)
                 }
                 _ -> {
                     val a <- input_number(p, op, 0:InputIndex)
@@ -621,6 +697,7 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
                     InputSlot -> { ir_function(@module, fn:UInt64, 64) }
                     Plan -> { ir_product_function(@module, fn:UInt64) }
                     Coordinates -> { ir_pair_function(@module, fn:UInt64) }
+                    RetainedBytes -> { ir_loan_function(@module, fn:UInt64) }
                     Unit -> { ir_void_function(@module, fn:UInt64) }
                     Length -> { ir_function(@module, fn:UInt64, 64) }
                     Offset -> { ir_function(@module, fn:UInt64, 64) }
@@ -631,6 +708,7 @@ proc declare(p:Places in G, method:const Method in G) -> void throws IOException
             ref f:const Formal in G -> {
                 assert f.position:UInt64 == index
                 case f.value.shape of {
+                    Allocator -> { ir_pointer(@module) }
                     SourceLoan -> { ir_bytes(@module) }
                     TextLoan -> { ir_bytes(@module) }
                     LineLoan -> { ir_bytes(@module) }
@@ -718,7 +796,7 @@ proc declare_record(first:const LayoutField in G, role:LayoutNumber) -> void thr
     }
 }
 
-proc records(first:const Layout in G) -> void throws IOException ∀[const owner G] {
+proc records(ptr first:const Layout in G) -> void throws IOException ∀[const owner G] {
     ptr cursor:const Layout in G = first
     while (true) {
         case cursor of {

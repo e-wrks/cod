@@ -16,7 +16,8 @@ export enum Shape:UInt8 {
     SourceLoan, SpanBits, TextLoan, Offset, Length, Byte, Truth, LocalIndex, InputSlot, Arity, Plan,
     LineLoan, Coordinates, Unsigned, PointLoan, Unit, NestedView, LoanPair, OffsetLoan,
     ReadPoint, BuilderLoan, StringLoan, ReadRecord, Tag, OptionalNode, OptionalTaggedNode, ReadNode,
-    NodeSlot, Order, ReadTaggedNode, TaggedSlot, ItemKind
+    NodeSlot, Order, ReadTaggedNode, TaggedSlot, ItemKind,
+    Allocator, WritableBytes, RetainedBytes, ByteDestination
 }
 
 export data Value { shape:Shape }
@@ -46,7 +47,8 @@ export enum Opcode:UInt8 {
     Project, Call, Count, Distance, Equal, Below, Sum, Element,
     Zero, One, Yes, No, Local, Load, Store, Assemble, AtMost, OffsetAt, Pair, Rebrand, Divide, StoreField, LoadField,
     Constant, Remainder, Slice, AppendUtf8, AllocatePair, Readonly,
-    WidenByte, CheckedByte, TryAppendSpan, Present, Refine, Absent, Optional
+    WidenByte, CheckedByte, TryAppendSpan, Present, Refine, Absent, Optional,
+    AllocateBytes, IndexDestination
 }
 
 export data Instruction {
@@ -72,7 +74,7 @@ export data Family {
 }
 export data Program {
     const ref families:const Family, const ref entry:const Method,
-    const ref layout:const Layout,
+    ptr layout:const Layout,
     ptr literals:const Literal,
 }
 
@@ -168,7 +170,7 @@ func check_member(layout:const Layout in G, field:const LayoutField in G)
     }
 }
 
-export func check_field(layouts:const Layout in G, base:Shape, field:const LayoutField in G)
+export func check_field(ptr layouts:const Layout in G, base:Shape, field:const LayoutField in G)
     -> void ∀[const owner G] {
     ptr cursor:const Layout in G = layouts
     val found <- false
@@ -210,7 +212,7 @@ export func check_field(layouts:const Layout in G, base:Shape, field:const Layou
     }
 }
 
-export func check_projection(layouts:const Layout in G, op:const Instruction in G)
+export func check_projection(ptr layouts:const Layout in G, op:const Instruction in G)
     -> void ∀[const owner G] {
     case op.inputs of {
         null -> { assert false }
