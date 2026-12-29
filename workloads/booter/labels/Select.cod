@@ -5,17 +5,13 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" { (==), (+), (<) }
-using "std:exceptions" IOException
-using "std:text-storage" try_append_utf8_span
-using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ByteSpan }
-using "compiler" { ReachedText, Revision, Unit, Document, SyntaxTree, new_tree, read_project }
+using "compiler" { ReachedText, Revision, Unit, Document }
 using "compiler/Discovery.cod" SourceRole
 using "compiler/Syntax.cod" { Routine, Argument, Statement, Block, Expression, ExpressionKind, Parameter }
 using "compiler/Spelling.cod" named
-using "compiler/core" { Program, Places, InputIndex, new_places }
-using "compiler/core/Interpret.cod" { Interpreter, number }
-using "workloads/booter/word/Wire.cod" build
+using "compiler/core" InputIndex
+using "compiler/core/Requests.cod" Request
 symbol from "std:io" @print
 
 data Link {
@@ -50,22 +46,19 @@ func attach(links:Links in N, actual:const Argument in N, formal:const Parameter
     return true
 }
 
-func route(choose:const Interpreter in G, source:const SourceBytes in N, call:const Expression in N,
-    a:const Parameter in N, b:const Parameter in N, c:const Parameter in N, links:Links in N)
-    -> bool ∀[const owner G, owner N] {
-    const ref first = make StringBuilder()
-    const ref second = make StringBuilder()
-    const ref third = make StringBuilder()
-    if (!try_append_utf8_span(first, source, a.name.first, a.name.past)) return false
-    if (!try_append_utf8_span(second, source, b.name.first, b.name.past)) return false
-    if (!try_append_utf8_span(third, source, c.name.first, c.name.past)) return false
-    const ref x = make String(first)
-    const ref y = make String(second)
-    const ref z = make String(third)
-    ptr cursor:const Argument in N = call.arguments
+
+export data Trial {
+    const ref source:const SourceBytes, const ref call:const Expression,
+    const ref a:const Parameter, const ref b:const Parameter, const ref c:const Parameter,
+    ptr requests:Request,
+}
+
+# A request borrows the same revision as the three names. No spelling
+# comparison or argument permutation here.
+func collect(trial:Trial in N) -> bool ∀[owner N] {
+    ptr cursor:const Argument in N = trial.call.arguments
+    ptr last:Request in N = null
     val i <- 0:UInt64
-    val labelled <- false
-    val slot <- 0:InputIndex
     while (true) {
         case cursor of {
             null -> { return i == 3 }
@@ -75,22 +68,62 @@ func route(choose:const Interpreter in G, source:const SourceBytes in N, call:co
                 case arg.mode of { null -> {}; _ -> { return false } }
                 case arg.ellipsis of { null -> {}; _ -> { return false } }
                 case arg.label of {
+                    null -> {}
+                    ref label:const ByteSpan in N -> {{
+                        const ref request = make Request in N {
+                            first <- label.first; past <- label.past; answer <- 3:InputIndex; next = null
+                        }
+                        case last of {
+                            null -> { trial.requests = request }
+                            ref tail:Request in N -> { tail.next = request }
+                        }
+                        last = request
+                    }}
+                }
+                cursor = arg.next
+                i <-:+ 1
+            }
+        }
+    }
+    return false
+}
+
+func route(trial:const Trial in N, links:Links in N) -> bool ∀[owner N] {
+    ptr replies:const Request in N = trial.requests
+    ptr cursor:const Argument in N = trial.call.arguments
+    val i <- 0:UInt64
+    val labelled <- false
+    val slot <- 0:InputIndex
+    while (true) {
+        case cursor of {
+            null -> {
+                case replies of { null -> { return true }; _ -> { return false } }
+            }
+            ref arg:const Argument in N -> {
+                case arg.label of {
                     null -> {
                         if (labelled) return false
                         slot <- i:InputIndex
                     }
                     ref label:const ByteSpan in N -> {
-                        slot <- choose(source, label.first, label.past, x, y, z)
+                        case replies of {
+                            null -> { return false }
+                            ref response:const Request in N -> {
+                                assert response.first == label.first && response.past == label.past
+                                slot <- response.answer
+                                replies = response.next
+                            }
+                        }
                         if (slot:UInt64 != i) { labelled <- true }
                     }
                 }
                 if (slot:UInt64 == 0) {
-                    if (!attach(links, arg, a, slot)) return false
+                    if (!attach(links, arg, trial.a, slot)) return false
                 } else {
                     if (slot:UInt64 == 1) {
-                        if (!attach(links, arg, b, slot)) return false
+                        if (!attach(links, arg, trial.b, slot)) return false
                     } else {
-                        if (slot:UInt64 != 2 || !attach(links, arg, c, slot)) return false
+                        if (slot:UInt64 != 2 || !attach(links, arg, trial.c, slot)) return false
                     }
                 }
                 cursor = arg.next
@@ -101,50 +134,52 @@ func route(choose:const Interpreter in G, source:const SourceBytes in N, call:co
     return false
 }
 
-func selected(choose:const Interpreter in G, source:const SourceBytes in N,
-    call:const Expression in N, target:const Routine in N, links:Links in N)
-    -> bool ∀[const owner G, owner N] {
-    if (call.kind != (Call:ExpressionKind)) return false
+func selected(source:const SourceBytes in N,
+    call:const Expression in N, target:const Routine in N)
+    -> ptr Trial in N ∀[owner N] {
+    if (call.kind != (Call:ExpressionKind)) return null in N
     case call.child of {
-        null -> { return false }
+        null -> { return null in N }
         ref head:const Expression in N -> {
-            if (head.kind != (Name:ExpressionKind) || !named(source, head.first, head.past, "source_position")) return false
+            if (head.kind != (Name:ExpressionKind) || !named(source, head.first, head.past, "source_position")) return null in N
         }
     }
     case target.parameters of {
-        null -> { return false }
+        null -> { return null in N }
         ref a:const Parameter in N -> {
             case a.next of {
-                null -> { return false }
+                null -> { return null in N }
                 ref b:const Parameter in N -> {
                     case b.next of {
-                        null -> { return false }
+                        null -> { return null in N }
                         ref c:const Parameter in N -> {
-                            case c.next of { null -> {}; _ -> { return false } }
-                            return route(choose, source, call, a, b, c, links)
+                            case c.next of { null -> {}; _ -> { return null in N } }
+                            return make Trial in N {
+                                source = source; call = call; a = a; b = b; c = c; requests = null
+                            }
                         }
                     }
                 }
             }
         }
     }
-    return false
+    return null in N
 }
 
-func receipt(choose:const Interpreter in G, source:const SourceBytes in N,
-    block:const Block in N, target:const Routine in N, links:Links in N)
-    -> bool ∀[const owner G, owner N] {
+func receipt(source:const SourceBytes in N,
+    block:const Block in N, target:const Routine in N)
+    -> ptr Trial in N ∀[owner N] {
     ptr cursor:const Statement in N = block.body
     while (true) {
         case cursor of {
-            null -> { return false }
+            null -> { return null in N }
             ref stmt:const Statement in N -> {
                 case stmt.receipt of {
                     null -> {}
                     _ -> {
                         case stmt.value of {
-                            null -> { return false }
-                            ref call:const Expression in N -> { return selected(choose, source, call, target, links) }
+                            null -> { return null in N }
+                            ref call:const Expression in N -> { return selected(source, call, target) }
                         }
                     }
                 }
@@ -152,11 +187,11 @@ func receipt(choose:const Interpreter in G, source:const SourceBytes in N,
             }
         }
     }
-    return false
+    return null in N
 }
 
-func inspect(choose:const Interpreter in G, revision:const Revision in N, links:Links in N)
-    -> bool ∀[const owner G, owner N] {
+func inspect(revision:const Revision in N)
+    -> ptr Trial in N ∀[owner N] {
     ptr cursor:const Routine in N = revision.syntax.first
     ptr head:const Routine in N = null
     ptr body:const Block in N = null
@@ -164,27 +199,27 @@ func inspect(choose:const Interpreter in G, revision:const Revision in N, links:
         case cursor of {
             null -> {
                 case head of {
-                    null -> { return false }
+                    null -> { return null in N }
                     ref target:const Routine in N -> {
                         case body of {
-                            null -> { return false }
-                            ref block:const Block in N -> { return receipt(choose, revision.source, block, target, links) }
+                            null -> { return null in N }
+                            ref block:const Block in N -> { return receipt(revision.source, block, target) }
                         }
                     }
                 }
             }
             ref f:const Routine in N -> {
                 if (named(revision.source, f.name.first, f.name.past, "source_position")) {
-                    case head of { null -> { head = f }; _ -> { return false } }
+                    case head of { null -> { head = f }; _ -> { return null in N } }
                 }
                 if (named(revision.source, f.name.first, f.name.past, "locate_source_position")) {
-                    case body of { null -> { body = f.block }; _ -> { return false } }
+                    case body of { null -> { body = f.block }; _ -> { return null in N } }
                 }
                 cursor = f.next
             }
         }
     }
-    return false
+    return null in N
 }
 
 proc show(links:const Links in N) -> void ∀[const owner N] {
@@ -204,30 +239,31 @@ proc show(links:const Links in N) -> void ∀[const owner N] {
     }
 }
 
-export proc run() -> Int32 {
-    const ref program = build(true) where [here -> G]
-    const ref places = new_places() where [here -> G]
-    number(places, program)
-    const ref choose = make Interpreter { program = program; places = places }
-    own region read:SyntaxTree <- new_tree(32)
-    const ref links = make Links in read { first = null; last = null }
-    const ref messages = make StringBuilder()
-    try {
-        if (!read_project(".", "trial/Location.cod", "bundled", read.root, messages)) { return 1 }
-    } catch (failure:const IOException) { return 74 }
-    ptr cursor:const ReachedText in read = read.root.texts
+export func select(doc:const Document in N) -> ptr Trial in N ∀[owner N] {
+    ptr cursor:const ReachedText in N = doc.texts
     while (true) {
         case cursor of {
-            null -> { return 2 }
-            ref file:const ReachedText in read -> {
+            null -> { return null in N }
+            ref file:const ReachedText in N -> {
                 if (file.role == (BundledFile:SourceRole) && named(file.path, 0:ByteOffset, file.path.size, "pcl/SourceStorage.cod")) {
-                    if (!inspect(choose, file.revision, links)) return 2
-                    show(links)
-                    return 0
+                    case inspect(file.revision) of {
+                        null -> { return null in N }
+                        ref trial:Trial in N -> {
+                            if (!collect(trial)) return null in N
+                            return trial
+                        }
+                    }
                 }
                 cursor = file.next
             }
         }
     }
-    return 2
+    return null in N
+}
+
+export proc report(trial:Trial in N) -> Int32 ∀[owner N] {
+    const ref links = make Links in N { first = null; last = null }
+    if (!route(trial, links)) return 2
+    show(links)
+    return 0
 }

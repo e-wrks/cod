@@ -1,0 +1,38 @@
+"""Compile the same lookup on demand for one signature in one revision."""
+default {}
+using "std:exceptions" IOException
+using "string/Builder.cod" StringBuilder
+using "compiler" { SyntaxTree, new_tree, read_project }
+using "compiler/Syntax.cod" Parameter
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/core" new_places
+using "compiler/core/Requests.cod" Request
+using "compiler/core/Emission.cod" lookup
+using "workloads/booter/word/Wire.cod" build
+using "workloads/booter/labels/Select.cod" { Trial, select, report }
+
+proc execute(trial:const Trial in N, first:Request in N) -> void throws IOException ∀[owner N] {
+    const ref program = build(true) where [here -> G]
+    const ref places = new_places() where [here -> G]
+    lookup(program, places, trial.source, trial.a.name.first, trial.a.name.past,
+        trial.b.name.first, trial.b.name.past, trial.c.name.first, trial.c.name.past, first)
+}
+
+export proc run() -> Int32 {
+    own region read:SyntaxTree <- new_tree(32)
+    const ref messages = make StringBuilder()
+    try {
+        if (!read_project(".", "trial/Location.cod", "bundled", read.root, messages)) { return 1 }
+        case select(read.root) of {
+            null -> { return 2 }
+            ref trial:Trial in read -> {
+                case trial.requests of {
+                    null -> {}
+                    ref first:Request in read -> { execute(trial, first) }
+                }
+                return report(trial)
+            }
+        }
+    } catch (failure:const IOException) { return 74 }
+    return 2
+}

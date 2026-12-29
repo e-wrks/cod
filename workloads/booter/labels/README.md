@@ -53,7 +53,7 @@ python3 workloads/booter/labels/check.py .lake/build/bin/cod-lean
 
 ## Follow one label
 
-[Select.cod](Select.cod) reads the complete [lookup caller](../lookup/Location.cod)
+[Run.cod](Run.cod) reads the complete [lookup caller](../lookup/Location.cod)
 with `read_project`. The read owns the source bytes and syntax through
 the last visit. This trial fixes the original files, module selections,
 one three-argument signature and the one receipt in
@@ -73,7 +73,7 @@ three counted strings for this call. [Position tables](../../../compiler/core/Pl
 are separate from graph data. The [LLVM probe](../word/README.md)
 uses the same two spelling methods without the lookup entry.
 
-The host CoD caller still finds the fixed declaration, visits arguments
+[Select.cod](Select.cod), shared with the [native entry](../jit/README.md), still finds the fixed declaration, visits arguments
 in written order, handles positional inputs, detects duplicate or missing
 slots and links each actual to its selected formal. See CoD v0.11.0
 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).

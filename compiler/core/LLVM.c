@@ -1,10 +1,7 @@
 /* Private LLVM C leaves for the prepared, synchronous scalar caller.
    CoD chooses the operation, destination and operands of each instruction. */
-#include <errno.h>
 #include <limits.h>
-#include <unistd.h>
 #include <llvm-c/Analysis.h>
-#include <llvm-c/BitWriter.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/TargetMachine.h>
 
@@ -22,6 +19,8 @@ typedef struct {
     LLVMTypeRef *inputs;
     LLVMValueRef *arguments;
     unsigned input_count, argument_count;
+    void *session;
+    void (*release)(void *);
 } NativeModule;
 
 static const NativeStatus ok = {COD_NATIVE_OK, 0};
@@ -54,6 +53,7 @@ void cod_dispose_NativeModule(void *handle) {
     free(m->values.items);
     if (m->builder) LLVMDisposeBuilder(m->builder);
     if (m->module) LLVMDisposeModule(m->module);
+    if (m->session) m->release(m->session);
     if (m->context) LLVMContextDispose(m->context);
     free(m);
 }
@@ -109,10 +109,10 @@ NativeStatus cod_native_ir_word(void *handle) {
     return input_type(m, m->word);
 }
 
-NativeStatus cod_native_ir_function(void *handle, uint64_t id) {
+NativeStatus cod_native_ir_function(void *handle, uint64_t id, uint64_t width) {
     NativeModule *m = handle;
-    if (id != m->methods.count) return invalid;
-    LLVMTypeRef type = LLVMFunctionType(m->bit, m->inputs, m->input_count, false);
+    if (id != m->methods.count || (width != 1 && width != 64)) return invalid;
+    LLVMTypeRef type = LLVMFunctionType(width == 1 ? m->bit : m->word, m->inputs, m->input_count, false);
     m->input_count = 0;
     LLVMValueRef f = LLVMAddFunction(m->module, "method", type);
     LLVMSetLinkage(f, LLVMInternalLinkage);
@@ -187,7 +187,9 @@ NativeStatus cod_native_ir_call(void *handle, uint64_t dst, uint64_t fn) {
 NativeStatus cod_native_ir_return(void *handle, uint64_t value) {
     NativeModule *m = handle;
     LLVMValueRef v = at(&m->values, value);
-    if (!v || LLVMTypeOf(v) != m->bit || !open_block(m)) return invalid;
+    if (!v || !open_block(m)) return invalid;
+    LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(m->builder));
+    if (LLVMTypeOf(v) != LLVMGetReturnType(LLVMGlobalGetValueType(fn))) return invalid;
     LLVMBuildRet(m->builder, v);
     return ok;
 }
@@ -291,23 +293,17 @@ NativeStatus cod_native_ir_store(void *handle, uint64_t dest, uint64_t source) {
     return ok;
 }
 
-/* The linked caller supplies only the platform-specific entry adapter. */
-static bool adapt_entry(NativeModule *m, LLVMValueRef entry);
-
-NativeStatus cod_native_ir_publish(void *handle, uint64_t id) {
-    NativeModule *m = handle;
-    LLVMValueRef entry = at(&m->methods, id);
-    if (!entry || m->argument_count || m->input_count || !adapt_entry(m, entry)) return invalid;
-    char *message = NULL;
-    LLVMBool error = LLVMVerifyModule(m->module, LLVMReturnStatusAction, &message);
+/* Failure is reported by the LLVM status even when the diagnostic
+   allocation fails. Keep cleanup independent of the message. */
+static void finish_message(char *message, bool error) {
+    if (!message) return;
     if (error) fputs(message, stderr);
     LLVMDisposeMessage(message);
-    if (error) return invalid;
-    LLVMMemoryBufferRef buffer = LLVMWriteBitcodeToMemoryBuffer(m->module);
-    size_t size = LLVMGetBufferSize(buffer);
-    ssize_t sent = write(STDOUT_FILENO, LLVMGetBufferStart(buffer), size);
-    int cause = sent < 0 ? errno : EIO;
-    LLVMDisposeMemoryBuffer(buffer);
-    if (sent < 0 || (size_t)sent != size) return (NativeStatus){COD_NATIVE_IO, cause};
-    return ok;
+}
+
+static bool verified(NativeModule *m) {
+    char *message = NULL;
+    LLVMBool error = LLVMVerifyModule(m->module, LLVMReturnStatusAction, &message);
+    finish_message(message, error);
+    return !error;
 }

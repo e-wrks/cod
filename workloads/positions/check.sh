@@ -186,6 +186,7 @@ for build in first second; do
     "$seed" "$work" workloads/booter/projection/__main__.cod > "$work/$build-projection.c"
     "$seed" "$work" workloads/booter/word/__main__.cod > "$work/$build-word.c"
     "$seed" "$work" workloads/booter/labels/__main__.cod > "$work/$build-labels.c"
+    "$seed" "$work" workloads/booter/jit/__main__.cod > "$work/$build-jit.c"
     workloads/booter/check.sh "$seed" "$work/$build-booter.c"
     python3 workloads/booter/lookup/check.py "$seed" --unit "$work/$build-lookup.c"
     python3 workloads/delivery/check.py "$seed" "$work/$build-delivery.c"
@@ -194,15 +195,16 @@ for build in first second; do
     expect_status 0 "$work/$build-operand" ""
 done
 cmp "$work/first.c" "$work/second.c"
-for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch numbering projection word labels booter lookup delivery operand; do
+for example in grammar indexed revisions runes contracts predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds declarations files sources projects launch numbering projection word labels jit booter lookup delivery operand; do
     cmp "$work/first-$example.c" "$work/second-$example.c"
 done
 
 python3 workloads/booter/labels/check.py "$seed" --unit "$work/second-labels.c"
 
-# Both seeds translated both LLVM callers. Each provider run
+# Both seeds translated all three LLVM callers. Each provider run
 # is reported separately so the direct build still needs only the C tools.
 python3 workloads/booter/projection/check.py "$seed" --if-available --unit "$work/second-projection.c"
+python3 workloads/booter/jit/run.py "$seed" --check --if-available --unit "$work/second-jit.c"
 python3 workloads/booter/word/check.py "$seed" --if-available --unit "$work/second-word.c"
 
 # The Rune head cannot hide the nominal distinction at the first input.

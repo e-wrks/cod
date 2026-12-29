@@ -4,7 +4,7 @@
 
 ## CoD IR Core pilot
 
-[Run the interpreted label lookup](labels/README.md) on the actual edited pcl supplier.
+Run [the interpreter](labels/README.md) or [MCJIT](jit/README.md) on the same labelled call in the edited pcl supplier.
 
 Build the graph and invoke its owned callables in one CoD process.
 Start with the [translator’s own call](lookup/Methods.cod) to

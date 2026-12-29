@@ -4,6 +4,8 @@ calls and allocate all blocks of each body before emitting its branches.
 default {}
 
 using "std:exceptions" IOException
+using "bytes" { Bytes, ByteOffset }
+using "./Requests.cod" Request
 using "cod/operators" { (==), (+) }
 using "./Prepared.cod" { Program, Family, Method, Formal, Value, SpanField, Shape,
     InputIndex, Operand, Opcode, Instruction, Block, Exit, Transfer }
@@ -18,7 +20,7 @@ symbol @module:own handle NativeModule;
 proc "C" ir_span(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_bytes(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
 proc "C" ir_word(handle m:NativeModule in S) -> void throws IOException ∀[const owner S];
-proc "C" ir_function(handle m:NativeModule in S, id:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_function(handle m:NativeModule in S, id:UInt64, width:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_block(handle m:NativeModule in S, id:UInt64, fn:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_position(handle m:NativeModule in S, block:UInt64) -> void throws IOException ∀[const owner S];
 proc "C" ir_parameter(handle m:NativeModule in S, dst:UInt64, fn:UInt64, input:UInt64) -> void throws IOException ∀[const owner S];
@@ -139,13 +141,15 @@ proc instruction(p:Places in G, program:const Program in G, op:const Instruction
 }
 
 proc declare(p:Places in G, method:const Method in G) -> void throws IOException ∀[owner G] {
-    assert method.result == (Truth:Shape)
+    val width <- 1:UInt64
+    if (method.result == (InputSlot:Shape)) { width <- 64 }
+    else { assert method.result == (Truth:Shape) }
     ptr input:const Formal in G = method.inputs
     val index <- 0:UInt64
     while (true) {
         case input of {
             null -> {
-                ir_function(@module, add_function(p, method):UInt64)
+                ir_function(@module, add_function(p, method):UInt64, width)
                 return
             }
             ref f:const Formal in G -> {
@@ -237,7 +241,7 @@ func destination(p:const Places in G, ptr next:const Block in G)
     return 0:BlockNumber
 }
 
-proc terminate(p:const Places in G, exit:const Exit in G)
+proc terminate(p:const Places in G, exit:const Exit in G, result:Shape)
     -> void throws IOException ∀[const owner G] {
     case exit.value of {
         null -> {
@@ -245,11 +249,12 @@ proc terminate(p:const Places in G, exit:const Exit in G)
             ir_jump(@module, destination(p, exit.destination):UInt64)
         }
         ref operand:const Value in G -> {
-            assert operand.shape == (Truth:Shape)
             val test <- value_number(p, operand)
             if (exit.transfer == (Return:Transfer)) {
+                assert operand.shape == result
                 ir_return(@module, test:UInt64)
             } else {
+                assert operand.shape == (Truth:Shape)
                 assert exit.transfer == (Branch:Transfer)
                 val yes <- destination(p, exit.destination)
                 val no <- destination(p, exit.other)
@@ -259,14 +264,14 @@ proc terminate(p:const Places in G, exit:const Exit in G)
     }
 }
 
-proc instructions(p:Places in G, program:const Program in G, block:const Block in G)
+proc instructions(p:Places in G, program:const Program in G, block:const Block in G, result:Shape)
     -> void throws IOException ∀[owner G] {
     val id <- block_number(p, block)
     ir_position(@module, id:UInt64)
     ptr cursor:const Instruction in G = block.first
     while (true) {
         case cursor of {
-            null -> { terminate(p, block.exit); return }
+            null -> { terminate(p, block.exit, result); return }
             ref op:const Instruction in G -> {
                 instruction(p, program, op)
                 cursor = op.next
@@ -284,9 +289,45 @@ proc lower(p:Places in G, program:const Program in G, method:const Method in G)
         case cursor of {
             null -> { return }
             ref block:const Block in G -> {
-                instructions(p, program, block)
+                instructions(p, program, block, method.result)
                 cursor = block.next
             }
+        }
+    }
+}
+
+proc "C" ir_compile(handle m:NativeModule in S, entry:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_copy(handle m:NativeModule in S, bytes:const Bytes in T)
+    -> void throws IOException ∀[const owner S, const owner T];
+proc "C" ir_view(handle m:NativeModule in S, first:UInt64, past:UInt64) -> void throws IOException ∀[const owner S];
+proc "C" ir_apply(handle m:NativeModule in S, first:UInt64, past:UInt64)
+    -> UInt64 throws IOException ∀[const owner S];
+
+# Private entry with a fixed calling convention, like Interpreter.(()).
+# Compile once for this sequence. The provider borrows the array only
+# for its copy. All three names are views of that same revision.
+export proc lookup(program:const Program in G, places:Places in G,
+    source:const Bytes in N, a_first:ByteOffset, a_past:ByteOffset,
+    b_first:ByteOffset, b_past:ByteOffset, c_first:ByteOffset, c_past:ByteOffset,
+    first:Request in N) -> void throws IOException ∀[owner G, owner N] {
+    effect @module <- make own handle NativeModule()
+    signatures(places, program)
+    bodies(places, program)
+    val entry <- function_number(places, program.entry)
+    ir_compile(@module, entry:UInt64)
+    ir_copy(@module, source)
+    ir_view(@module, a_first:UInt64, a_past:UInt64)
+    ir_view(@module, b_first:UInt64, b_past:UInt64)
+    ir_view(@module, c_first:UInt64, c_past:UInt64)
+    ptr cursor:Request in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref request:Request in N -> {{
+                val index <- ir_apply(@module, request.first:UInt64, request.past:UInt64)
+                request.answer <- index:InputIndex
+                cursor = request.next
+            }}
         }
     }
 }

@@ -38,11 +38,16 @@ def check(project, binary):
     if base.count(POSITIONAL) != 1:
         raise ValueError("expected a single positional source_position call")
 
-    def visit(arguments, order=None, *, status=0, renamed=False):
+    def visit(arguments, order=None, *, status=0, renamed=False, peers=False):
         source = base.replace(POSITIONAL, arguments)
         if renamed:
             source = source.replace("line_start:ByteOffset", "beginning:ByteOffset")
             source = source.replace("byte_distance(line_start,", "byte_distance(beginning,")
+        if peers:
+            start, end = source.index("func source_position("), source.index("export type SourceBytes")
+            routine = source[start:end].replace("line_index", "field_a").replace(
+                "line_start", "field_b").replace("offset", "field_c")
+            source = source[:start] + routine + source[end:]
         supplier.write_text(source)
         result = run([binary], cwd=project, capture_output=True, timeout=30)
         output = b"" if status else expect(source, arguments, order)
@@ -52,6 +57,8 @@ def check(project, binary):
     visit(POSITIONAL, [0, 1, 2])
     visit(SWAP, [0, 2, 1])
     visit("offset -> offset, lines[low] -> line_start, low -> line_index", [2, 1, 0])
+    visit("offset -> field_c, lines[low] -> field_b, low -> field_a", [2, 1, 0], peers=True)
+    visit("low, offset -> field_d, lines[low] -> field_b", peers=True, status=2)
     visit(SWAP, renamed=True, status=2)
     visit(SWAP.replace("line_start", "beginning"), [0, 2, 1], renamed=True)
     visit(SWAP.replace("line_start", "offset"), status=2)

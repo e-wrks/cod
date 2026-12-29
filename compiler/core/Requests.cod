@@ -1,0 +1,10 @@
+"""One invocation per span, in request order. Each answer is an input
+index or the extent of the signature when none of its names matched.
+"""
+default {}
+using "bytes" ByteOffset
+using "./Prepared.cod" InputIndex
+
+export data Request {
+    first:ByteOffset, past:ByteOffset, answer:InputIndex, ptr next:Request,
+}
