@@ -2483,7 +2483,7 @@ private partial def voidCall (view : View X) (env : Env) (receiver : Option Expr
   | _, .returned => throw (callee.error "expected a void result")
   | some (.bits _), .discard | some (.borrow ..), .discard | some (.pointer ..), .discard => pure ()
   | some (.bits kind), .statement =>
-    unless kind matches .word | .byte | .boolean | .rune | .u32 | .brand _ | .enumeration _ | .product .. do
+    unless kind matches .word | .byte | .boolean | .rune | .u32 | .i32 | .brand _ | .enumeration _ | .product .. do
       throw (callee.error "expected a scalar or flat product")
   | _, _ => throw (callee.error "unsupported discarded result")
   let (sig, res) ← invoke view env callee sig actuals clause

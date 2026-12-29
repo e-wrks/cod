@@ -227,7 +227,10 @@ numeral operand and check the mathematical integer before constructing
 the signed value, including −2147483648. See [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#numeric-inference-and-text-literals).
 The trusted caller uses typed and contextual decimals, scalar storage,
 value arguments, results and selected equality. Select `(==)` explicitly
-for the status comparison using `!=`. Signed arithmetic, general
+for the status comparison using `!=`. A caller that keeps the earlier
+`inspect(argv[1])` statement still runs the call and its cleanup,
+discarding the successful scalar result under [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+Signed arithmetic, general
 conversions and a process termination call are separate work.
 
 ### Deliver a file request once
