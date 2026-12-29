@@ -136,7 +136,7 @@ private def formal (types : Bindings) (owners : List Token) (ty : ParamType)
     unless owners.any (·.text == o.text) do throw (o.error "undeclared owner")
     pure o.text
   match ty with
-  | .callerSite _ call => throw (call.error "expected a trailing procedure default")
+  | .locationDefault _ call _ => throw (call.error "expected a trailing procedure default")
   | .pointer p fixed =>
     let ty ← resolveType (fun key => types.lookup key) p.ty p.arguments
     let some target := ty.target? | throw (p.ty.error "expected a stored target")
@@ -1310,7 +1310,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
       | _ => throw (ty.error "expected UInt64 or a numeric brand on UInt64")
     let params ← if fn.demands.isEmpty then
         ofExcept (fn.params.zipIdx.mapM fun ((label, ty), i) => do
-          let .callerSite t call := ty
+          let .locationDefault t call context := ty
             | return ← formal localTypes owners ty (fn.receiver.isSome && i == 0)
           unless fn.kind == .procedure && fn.receiver.isNone && fn.rule.isNone &&
               !fn.native && !fn.requirement && i + 1 == fn.params.length do
@@ -1320,7 +1320,13 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
             | throw (call.error "seed needs the source_location intrinsic")
           unless (← layout localTypes t).sameType (.location uuid) do
             throw (t.error "expected SourceLocation")
-          return .staticInput (.callerSite label.text uuid))
+          let definition ← match context with
+            | .caller => pure none
+            | .definition => do
+              if (fn.params.take i).any (·.1.text == call.text) then
+                throw (call.error "seed needs an unshadowed source_location intrinsic")
+              pure (some call)
+          return .staticInput (.locationDefault ⟨label.text, uuid, definition⟩))
       else pure [← ofExcept (constrainedFormal localTypes fn parameters)]
     for (n, input) in fn.params do
       if fn.native && (input matches .lexical ..) then
@@ -1453,7 +1459,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
         | some (visible, prior) => do
           if publicHead && !visible then publish := fn.name :: publish
           for head in prior do
-            if head.callerSite?.isSome || sig.callerSite?.isSome then
+            if head.locationDefault?.isSome || sig.locationDefault?.isSome then
               throw (fn.name.error "seed needs a single head for a location default")
             if head.params.length != sig.params.length then continue
             if distinguishedByHere head.params sig.params then continue

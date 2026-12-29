@@ -462,15 +462,16 @@ private def parameter : Parser (Token × ParamType) := do
   expect "in"
   let owner ← name
   if readonly && !byRef && args.isEmpty && owner.text == "static" && (← accept "{") then
-    expect "{"
-    expect "return"
+    let caller ← accept "{"
+    if caller then expect "return"
     let intrinsic ← name
     expect "("
     expect ")"
-    discard (accept ";")
+    if caller then
+      discard (accept ";")
+      expect "}"
     expect "}"
-    expect "}"
-    return (n, .callerSite ty intrinsic)
+    return (n, .locationDefault ty intrinsic (if caller then .caller else .definition))
   return (n, .borrow ty owner (!readonly) args byRef)
 
 private def callbackAhead : Parser Bool := do

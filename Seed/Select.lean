@@ -306,7 +306,7 @@ private def candidates (env : Env) (heads : List Signature) (args : List Actual)
   let arity := args.length
   let choices := heads.filter fun h =>
     let count := (inputs h).length
-    count == arity || (count == arity + 1 && h.callerSite?.isSome)
+    count == arity || (count == arity + 1 && h.locationDefault?.isSome)
   unless choices matches _ :: _ :: _ do return choices
   -- Only competing heads need positional access. Keep the original
   -- signatures for checking the actual types, owners and callback bodies.
@@ -1276,17 +1276,17 @@ private def locationLoan (uuid : RecordShape) (name : Token) : Build Loan := do
 -- In this subset the one optional site comes after every ordinary input.
 -- Supplying a value skips the default, even in a file without a loose site.
 private def bindTrailingSite (callee : Token) (sig : Signature) (args : List Actual) :
-    Build (List Actual × Option RecordShape) := do
+    Build (List Actual × Option LocationDefault) := do
   let count := sig.params.length
   if args.length == count then
     if let some (.request label) := args.getLast? then
-      let some (expected, uuid) := sig.callerSite? | throw (label.error "no location default")
-      unless label.text == expected do throw (label.error "expected the trailing location parameter")
-      return (args.dropLast, some uuid)
+      let some source := sig.locationDefault? | throw (label.error "no location default")
+      unless label.text == source.label do throw (label.error "expected the trailing location parameter")
+      return (args.dropLast, some source)
     return (args, none)
   if args.length + 1 == count then
     if let some (.request label) := args.getLast? then throw (label.error "missing required argument")
-    if let some (_, uuid) := sig.callerSite? then return (args, some uuid)
+    if let some source := sig.locationDefault? then return (args, some source)
   throw (callee.error s!"expected {count} arguments")
 
 private def prepareCall (view : View X) (env : Env)
@@ -1405,8 +1405,10 @@ private def prepareCall (view : View X) (env : Env)
         owners ← bindOwner owners binder l.owner e
         pure (.loan { l with writable })
     inputs := (fun _ _ => pure arg) :: inputs
-  if let some uuid := requested then
-    let site ← locationLoan uuid callee
+  if let some source := requested then
+    -- Only this intrinsic has an immutable answer with no callee-entry
+    -- computation. General definition defaults belong in the callee.
+    let site ← locationLoan source.uuid (source.definition.getD callee)
     inputs := (fun _ _ => pure (.loan site)) :: inputs
   -- Merge with all ordinary evidence before checking the supplied
   -- bodies. Naming an owner does not supply an allocation grant.
