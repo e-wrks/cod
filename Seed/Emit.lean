@@ -455,8 +455,9 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         s!"*out = (Frame)\{.data = v{i}.data, .used = v{i}.used, .wide = v{i}.wide, " ++
         s!".rules = v{i}.rules, .root = {operand roots.operand}.offset};\nv{i}.data = NULL;\n" ++
         success
-      | .receiveRegion i region =>
-        s!"attach(&frame, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
+      | .receiveRegion i region home =>
+        let frame := controller (home.elim .here .scope)
+        s!"attach({frame}, &v{region});\nRef v{i} = \{&v{region}, NULL, v{region}.root};\n(void)v{i};\n"
       | .terminate status => s!"(void)frame; exit({operand status});\n"
       | .registerDrain => "registered = true;\n"
       | .finish => success

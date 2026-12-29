@@ -969,8 +969,7 @@ private def captureBacking (role : Owner) (source : Backing) : Build Backing := 
 private def backing (site : Token) (owner : Owner) : Build Backing := do
   match owner with
   | .frame => captureBacking .frame .here
-  -- Read admits owning bindings only at callable scope. Even a full
-  -- observer must reach the controller through its immediate supplier.
+  -- An observer reaches an enclosing controller through its supplier.
   | .region i => captureBacking owner (.region i)
   | .scope id => captureBacking owner (.scope id)
   | .reference _ _ id => captureBacking owner (.selected id)
@@ -2882,6 +2881,10 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
             returned (exprSite e) sig res
       env ← bindReference env n fixed ref
     | .ownRegion n schema callee args =>
+      -- A grouping block can end the controller's C lifetime before the
+      -- enclosing full scope drains. Only accept direct declarations.
+      unless (site matches .callable | .full) && !(← get).inObserver do
+        throw (n.error "seed needs a direct region binding in the callable or an explicit full scope")
       let .type (.region roots) _ ← ofExcept (resolve view schema)
         | throw (schema.error "expected a region schema")
       let actuals := args.map Actual.expression
@@ -2889,7 +2892,8 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let some (.region actual) := sig.single | throw (callee.error "expected an owning result")
       unless roots.link == actual.link do throw (schema.error "different region schema")
       let (_, region, _) ← invoke view env callee sig actuals
-      let id ← fresh fun i => .receiveRegion i region
+      let home ← localHome
+      let id ← fresh fun i => .receiveRegion i region home
       env ← bind env n (.ownedRegion region roots id)
     | .returnRegion site width initializers =>
       let some (.region roots) := result | throw (site.error "expected an owning region return")
