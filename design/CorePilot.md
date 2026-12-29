@@ -69,6 +69,14 @@ would leave in Core. Write that result explicitly in the construction
 program. This replaces the earlier [separate translator design](https://github.com/e-wrks/cod/blob/cf045f4f4d9cc5daf15f6b3a409bbfcb83991137/design/CorePilot.md#what-should-the-authored-graph-look-like).
 There is one production reader and one set of pcl rules to follow.
 
+**The production compiler is the output of this bootstrap.** Start
+without a working CoD compiler. A maintainer must be able to build,
+inspect, validate, revise and reproduce G₀ and B₀ using the Lean seed
+and the permitted host toolchain alone. This includes any required
+migration. A tool that needs production to build or run would make
+that step circular, even if a previously published graph still boots.
+The same rule applies to [any later storage comparison](#when-to-revisit-a-dbmr).
+
 | What runs | Work it must do | Output |
 | --- | --- | --- |
 | Lean seed and host tools | Build the CoD construction program, reusable Core operations, LLVM emitter and minimal dependencies with **zero production reader files and zero pcl source files**. | Native construction host |
@@ -241,6 +249,48 @@ both methods in one CoD process and reaches the same counter through
 the actual emitter. Both versions pass LLVM verification. The wrong
 edge loses the nonempty matches at execution while retaining the empty
 match through EOF. The hand-wired program still has no source reader.
+
+## When to revisit a DBMR
+
+**Reconstruct G₀ in memory on every build for now.** Keep the
+[explicit construction source](#keep-construction-boring) under review.
+The [line lookup’s Program](https://github.com/e-wrks/cod/blob/2474bea25db3386b2ec1e0d8dcb39c356649890a/compiler/core/Prepared.cod#L61-L64)
+held the families, entry and layout. The
+[diagnostic header’s Program](https://github.com/e-wrks/cod/blob/84de76273f2dcefb642b2690636d78147cec1dde/compiler/core/Prepared.cod#L69-L73)
+also holds literal entries. Today a maintainer revises the allocations
+and links alongside the Core definitions. Maintaining a disk image would
+also mean handling the old root layout each time it changes. Even a
+matching declaration UUID cannot establish
+[layout compatibility](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Regions.md#layout-checksums).
+
+Reopen the comparison **only when the Core algebraic data types (ADTs)
+are sufficiently stable**. Look for production changes that usually fit
+the existing nodes, operand roles and exits without changing the schema.
+Stability warrants evaluation only. No persistent representation has
+been adopted.
+
+Then compare full reconstruction with maintaining the booter DCG as
+immutable versions of a [disk-backed memory region](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Regions.md#dbmr-acquisition-modes).
+Can ordinary `.cod` programs built by the Lean seed inspect and summarize
+the actual graph, check an edit and construct a private candidate?
+For example, show a reviewer which value supplies
+[`excerpt_until`](https://github.com/e-wrks/cod/blob/84de76273f2dcefb642b2690636d78147cec1dde/workloads/booter/header/Wire.cod#L1192-L1194).
+The line end and the end of the unexpected bytes both have type
+`ByteOffset`. Using the second [shortens the excerpt](https://github.com/e-wrks/cod/pull/884)
+from [2,21) to [2,14). Keep the installed version readonly and
+[publish the checked candidate separately](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Regions.md#publishing-a-private-graph).
+Include the cost of [migrating an incompatible schema](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Regions.md#migrating-a-dbmr-between-stable-branches).
+A migrator available only in production would disqualify that route.
+
+Use [semantic editing](https://github.com/e-wrks/cod-lang/blob/main/design/SemanticEditing.md)
+as context for reviewing changes. The absence of a mature HLVM editor
+can raise the estimated editing cost. No required step may depend on a
+future editor. Keep production reader and pcl sources out of the
+[construction host](#compare-cold-builds) in both cases and
+[compare maintenance costs](BooterAssessment.md#compare-the-remaining-effort).
+Any seed-built graph tools would run as CoD programs. The
+[Lean proofs](#one-mistake-in-two-independent-graphs) remain confined
+to independent native Lean graphs in memory.
 
 ## Try entries on demand
 
