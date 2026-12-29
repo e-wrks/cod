@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix }
+export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix, MissingExceptionInputs }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {
@@ -28,7 +28,7 @@ export data Expression {
     ptr qualification:const Qualification, ptr literal:const CallbackLiteral, ptr options:const RegionOptions,
     # AppliedType keeps the head in label and its own list here. A make
     # head uses the same list before any initializer arguments.
-    ptr type_arguments:const Argument,
+    ptr type_arguments:const Argument, ptr made:const ExceptionMake,
 }
 
 # A block supplied directly after a call has no written parameter list or arrow.
@@ -137,6 +137,14 @@ export data CatchClause {
 export data CauseClause { keyword:ByteSpan, const ref value:const Expression }
 # A fresh exception's budget is distinct from the constructor inputs.
 export data FreshRegion { keyword:ByteSpan, region_name:ByteSpan, const ref options:const RegionOptions }
+# For make exception the label names the type. The target extends
+# through its type arguments. The input span includes both delimiters
+# even when PositionalException or ExceptionConstruction has no entries.
+# Only MissingExceptionInputs has a zero-width input span.
+export data ExceptionMake {
+    keyword:ByteSpan, target:ByteSpan, inputs:ByteSpan,
+    ptr cause:const CauseClause, ptr fresh:const FreshRegion,
+}
 export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow }
 # A local region borrow uses Statement.binding and the optional target.
 # Its marker is separate from any transfer in the initializer.

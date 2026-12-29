@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, ArmAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, Alternatives, CaseArm, ArmAnnotation, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -650,6 +650,35 @@ func call_closed(value:const Expression in N, text:const String in T, last:ByteO
 
 # Print each binary node in parentheses, each explicit group in brackets,
 # and each call with its callee first. Read the leaves from their byte spans.
+func exception_placement(out:StringBuilder in D, text:const String in T, value:const Expression in N)
+    -> void ∀[owner D, const owner T, const owner N] {
+    case value.made of {
+        null -> {};
+        ref site:const ExceptionMake in N -> {
+            case site.cause of {
+                null -> {};
+                ref cause:const CauseClause in N -> {
+                    out.append(" ")
+                    append_written(out, text, cause.keyword.first, cause.keyword.past)
+                    out.append(" ")
+                    show(out, text, cause.value)
+                }
+            }
+            case site.fresh of {
+                null -> {};
+                ref fresh:const FreshRegion in N -> {
+                    out.append(" ")
+                    append_written(out, text, fresh.keyword.first, fresh.keyword.past)
+                    out.append(" ")
+                    append_written(out, text, fresh.region_name.first, fresh.region_name.past)
+                    out.append(" ")
+                    append_written(out, text, fresh.options.first, fresh.options.past)
+                }
+            }
+        }
+    }
+}
+
 export func show(out:StringBuilder in D, text:const String in T, value:const Expression in N)
     -> void ∀[owner D, const owner T, const owner N] {
     # Only the argument's arrow and label carry a default request.
@@ -796,15 +825,35 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         return
     }
     val acquire <- kind == (HandleAcquisition:ExpressionKind)
-    val raised_args <- kind == (PositionalException:ExpressionKind)
-    val raising <- raised_args || kind == (ExceptionConstruction:ExpressionKind)
-    if (raising) {
-        val close <- byte_at(text, value.past - 1:ByteLength)
-        if (raised_args) { assert close == 41 } else { assert close == 125 }
+    val constructor_call <- kind == (PositionalException:ExpressionKind)
+    val missing_inputs <- kind == (MissingExceptionInputs:ExpressionKind)
+    val exception_form <- constructor_call || kind == (ExceptionConstruction:ExpressionKind) || missing_inputs
+    if (exception_form) {
+        val past <- value.past
+        case value.made of {
+            null -> { assert !missing_inputs };
+            ref site:const ExceptionMake in N -> {
+                assert value.first < site.keyword.first && site.keyword.past < site.target.first
+                assert site.target.past <= site.inputs.first && site.inputs.past <= value.past
+                assert missing_inputs == (site.inputs.first == site.inputs.past)
+                if (!missing_inputs) {
+                    val open <- byte_at(text, site.inputs.first)
+                    if (constructor_call) { assert open == 40 } else { assert open == 123 }
+                }
+                past <- site.inputs.past
+                out.append("make ")
+                append_written(out, text, site.keyword.first, site.keyword.past)
+                out.append(" ")
+            }
+        }
+        if (!missing_inputs) {
+            val close <- byte_at(text, past - 1:ByteLength)
+            if (constructor_call) { assert close == 41 } else { assert close == 125 }
+        }
     }
-    if (raising || kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
-        val positional <- kind == (Positional:ExpressionKind) || acquire || raised_args
-        if (!raising) { out.append("make ") }
+    if (exception_form || kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
+        val positional <- kind == (Positional:ExpressionKind) || acquire || constructor_call
+        if (!exception_form) { out.append("make ") }
         if (acquire) { out.append("own handle ") }
         case value.label of {
             null -> { assert false };
@@ -866,6 +915,8 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 out.append(")")
             }
         }
+        if (exception_form && !positional) { exception_placement(out, text, value) }
+        if (missing_inputs) { out.append("<inputs>") return }
         if (!positional) { show_placement(out, text, value, kind == (BareMake:ExpressionKind)) }
         if (kind == (BareMake:ExpressionKind)) { return }
         if (positional) { out.append("(") } else { out.append("{") }
@@ -886,7 +937,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         }
                     }
                     if (item.value.kind == (MissingArgument:ExpressionKind)) {
-                        assert (raised_args || kind == (Positional:ExpressionKind)) && item.value.first == item.value.past
+                        assert (constructor_call || kind == (Positional:ExpressionKind)) && item.value.first == item.value.past
                         assert byte_at(text, item.value.first) == 44
                         out.append("?")
                     } else { show(out, text, item.value) }
@@ -900,6 +951,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             }
         }
         if (positional) { out.append(")") } else { out.append("}") return }
+        if (constructor_call) { exception_placement(out, text, value) }
         show_placement(out, text, value, true)
         return
     }

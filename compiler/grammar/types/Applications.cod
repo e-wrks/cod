@@ -28,7 +28,7 @@ proc argument_value(view r:Reader[I,P,L], site:ArgumentSite, marked:bool)
         kind <- AppliedType:ExpressionKind; first <- ty.first; past <- extent.past
         label = saved(ty) where [N -> N]; type_arguments = inner.first
         placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-        operation = null; alternatives = null; arms = null; options = null; qualification = null; literal = null
+        operation = null; alternatives = null; arms = null; made = null; options = null; qualification = null; literal = null
     }
 }
 

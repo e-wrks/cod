@@ -456,6 +456,36 @@ func take_tip(exception x:Exception) -> exception :Exception {
     return x
 }
 END
+cat > "$work/types/Diagnostic.cod" <<'END'
+data SaveException <: Exception { job_id:u64 }
+
+func diagnostic(id:u64, budget:u64) -> exception :SaveException {
+    return make exception SaveException in region (budget -> capacity) {
+        job_id <- id;
+    };
+}
+END
+cat > "$work/types/Translate.cod" <<'END'
+data WriteException <: Exception { job_id:u64 }
+data SaveException <: Exception { job_id:u64 }
+
+func translate(exception original:WriteException) -> exception :SaveException {
+    return make exception SaveException from original {
+        job_id <- original.job_id;
+    };
+}
+
+func report(audit:Audit) -> Status {
+    return record(make exception SaveException(f()) from g(), audit)
+}
+END
+cat > "$work/types/Failure.cod" <<'END'
+data SaveError <: Error { job_id:u64 }
+
+func diagnostic(id:u64) -> exception :SaveError {
+    return make exception SaveError { job_id <- id; };
+}
+END
 cat > "$work/types/Wrapper.cod" <<'END'
 using "std:exceptions" NullPointerException;
 
