@@ -1371,9 +1371,10 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         return array_value(first, close.past, args)
     }
     # At a statement head the receipt rule has already taken :=.
+    # In a round list only a callback head supplies an inline body.
     # A single group can carry a postfix just like a full invocation.
     if (spells(source, token, "{") && (edge == (Destination:Edge) ||
-        edge == (GroupDestination:Edge) || admits_tail(edge) || opens_scope(source, token))) {
+        edge == (GroupDestination:Edge) || admits_tail(edge) || round_item(edge) || opens_scope(source, token))) {
         const ref body = read_group(TailStatement:StatementSite, draft, source, run, issue, token)
         if (spells(source, token, ":=")) {
             reject(source, run, issue, token, Label:Expectation, "standalone receiving statement")
