@@ -118,6 +118,30 @@ Ordinary lexical records, knowhow operations and scanners remain useful
 for their own jobs. A [revision](../examples/revisions/Compare.cod) pairs
 bytes with their line index for a location lookup.
 
+### An indexed destination beside a return or assertion
+
+Open question for language design. In a routine with a local named
+`return`, should `return[i] <- 4` write an element and continue or
+return the result of a transfer? The same choice for `assert` determines
+whether the caller requests an assertion. The distinction matters even
+before checking whether either operation is legal.
+
+* `(return)[i] <- 4` gives the reader a grouped name, an indexed
+  destination and a statement transfer. See v0.11.0
+  [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#member-selection-and-receiver-access).
+* `return ([i] <- 4)` gives it a grouped transfer expression with an
+  array literal on the left. See [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals),
+  [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#symbolic-tokens-and-operations)
+  and [Selecting the operation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Transfer.md#selecting-the-operation).
+
+With neither pair of parentheses the current reader takes the verb
+and the transfer expression for both words. Whitespace, comments and
+the availability of a local binding do not change that observation.
+The access specified for [static array literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CollectionsAndBuiltinContainers.md#static-array-literals)
+is a checking concern. Failure there cannot retry the parse. Revisit
+with language design before relying on either priority for ungrouped
+source or dropping parentheses in a formatter.
+
 ### Read committed inputs once
 
 For the [cap procedure and exit reader at 295014a](https://github.com/e-wrks/cod/blob/295014a4128164441c1c5cb51ab60376cef8dbab/compiler/Parser.cod#L4998-L5007),

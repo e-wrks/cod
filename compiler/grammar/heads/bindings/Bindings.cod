@@ -416,7 +416,9 @@ func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
             return Deferred:StatementKind
         }
     }
-    if (spells(source, token, "if")) return Branch:StatementKind
+    # Unlike a return or assertion, a branch cannot take an array
+    # literal immediately after its opening word.
+    if (spells(source, token, "if") && form != (Bracketed:NameForm)) return Branch:StatementKind
     if (spells(source, token, "while")) return Loop:StatementKind
     if (spells(source, token, "for")) {
         const ref next = new_lexeme() where [here -> L]

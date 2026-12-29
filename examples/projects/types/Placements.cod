@@ -11,6 +11,8 @@ proc place() -> void {
         [N -> D]
     where(placed)
     where[i] <- first
+    if[i] <- first
+    if (ok) {} else[i] = placed
     build(); where[i](placed)
     val forall <- table
     build() forall[i](placed)
