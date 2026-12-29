@@ -3858,8 +3858,9 @@ before the symbol. This isolated routine exercises syntax only.
 [cycle example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/GraphTransfer.md#tying-a-required-cycle)
 through the installed catalog. Its explicit selection of the
 [intrinsic session](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#transfer-session-access)
-now succeeds. Only a bundled read of `cod/lang/__modu__.cod` contributes
-the public variable symbol `@transfer`. It has no default mark. A written
+now succeeds. The installed builtin reading of `cod/lang/__modu__.cod`
+(`ReadBundled` then `LanguageCatalog`) contributes the public variable
+symbol `@transfer`. It has no default mark. A written
 declaration of the same name collides during formation. A failed catalog
 publishes nothing. [MissingLink.cod](prepare.sh) adds an empty argument
 at 12:42 in the registration and a separate empty initializer at 19:14.
