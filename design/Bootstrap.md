@@ -317,6 +317,14 @@ including all 25 pcl files. The [direct controls](BooterAssessment.md#a-saved-tr
 still stopped at the overload and selected field. Seven checks
 remained open on that revision.
 
+At [62dba408](https://github.com/e-wrks/cod/tree/62dba4085b50481c5cda7033c7a874d31cf09519)
+the [independent milestone](https://github.com/e-wrks/cod/pull/854#issuecomment-8183953073) matched 45 generated C units
+across two clean builds. All 45 checked-in workload entries ran,
+including the separate argument-order check. With the verified seed
+`869b5fb5`, all seven frontend groups passed, including 179 direct project
+reads. A separate trace of the 45 entries reached all 54 compiler
+sources and 38 of 68 bundled files, including all 25 pcl files.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
