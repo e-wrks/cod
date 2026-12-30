@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from units import link
+import units
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,7 +61,7 @@ def build(root, source, provider, level, entry="__main__.cod"):
                         "-include", RUNTIME / "cod_native.h", "-include", "string.h",
                         "-c", ROOT / unit, "-o", obj], check=True)
         objects.append(obj)
-    link(tree, program, flags, objects)
+    units.link(tree, program, flags, objects)
     return program
 
 
