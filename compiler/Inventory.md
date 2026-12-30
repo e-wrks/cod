@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Free method headers for command entries
+
+At [f54a57e4](https://github.com/e-wrks/cod/tree/f54a57e4d9aeff66dbe2980b5d4878effb5016f6)
+[formation](Formation.cod) visits the ordinary local free definitions
+after selections and synonyms have established the declaring scope.
+Collecting only newly inserted names would lose the second overload.
+Joining on spelling would also add the unrelated `save` procedure
+from [pcl](../bundled/pcl/Expressions.cod) to the command.
+
+[Methods](formation/Methods.cod) keeps the declaration site and the
+supported header for each contribution. The current subset covers
+ordinary functions and procedures returning `Int32` or `UInt64` with
+zero or more named readonly text loans and explicit constant owner
+binders inferred from those loans. Each use of a binder points to its
+declaration in that method. The file check here covers local definitions
+only. Extensions can contribute from a different file. Declaration spans
+locate diagnostics and cannot serve as stable
+[method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#method-definition-keys).
+
+The `cfe` entry sees just `Command.cod`'s `save` at `[4274,4278)`.
+After the read, its inputs in order are `root`, `entry`, `bundled`
+and `output`. The first three accept `String` and the last accepts
+`CString`. The four binders `R`, `E`, `B` and `O` permit four reads
+from one argument vector under CoD v0.11.1
+[Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Calls.md#specificity-of-input-owner-equalities).
+`cod` uses `run` with the first three roles. Both entries call `usage`
+with one `String`. All three procedures return `Int32`.
+
+A direct alias and another through two re-exports each retained both
+definitions of the same family once. An unsupported sibling keeps its
+site and an absent header. Even with the supported declaration first,
+[the command](Command.cod) stops at the unsupported declaration. No
+method has been selected yet. The next operation needs the types and
+access of the entry operands, including `argv.size` and `argv[i]`.
+
+For each command the seed and production opened the same 91 distinct
+CoD sources, 57 compiler and 34 bundled including 24 pcl. Both production commands stopped
+at missing preparation on clean inputs. Neither can build a successor yet.
+
 ### Free names in a command entry
 
 At [cac100f3](https://github.com/e-wrks/cod/tree/cac100f39eae0f7b6076ffeb5e1aad87c4c329bb)

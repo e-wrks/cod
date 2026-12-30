@@ -7661,6 +7661,11 @@ keeps the procedure symbol at `@print` and the free family at `rate`.
 In `rates/renamed/__main__.cod`, the observer reads `amount` at the
 use site and still finds `rate` in the defining key. The two spellings
 would diverge if the reader used the local alias as a new family.
+Both carry the [same nullary header](../../compiler/Inventory.md#free-method-headers-for-command-entries)
+returning `UInt64`. The [command check](../launch/commands.py) adds a
+second `rate` with a scalar input outside the current header subset.
+Both commands report its definition at `billing/__modu__.cod:2:13`
+even when the use of `amount()` has no arguments.
 
 [Unit](../../compiler/Syntax.cod) keeps the written top-level statements
 and qualified uses in order. A statement contributes its chains and
