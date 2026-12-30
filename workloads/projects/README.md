@@ -7286,34 +7286,39 @@ The formation code calls `text_bytes` and `bindings` with labeled
 actuals. The [placement input](types/Placements.cod) passes several names
 to an inner invocation and to successive calls. Each invocation keeps
 one `CallClause` from `where` through the closing bracket. Walk `items`
-and each `ClauseActual.next` in source order. Each item retains the
-actual name. A written binding keeps both arrow and label in one
-`ClauseLabel`. Grouping carries the clause with its call suffix,
-before any trailing callback.
+and each `Argument.next` in source order. An actual keeps its own
+mode, operand and optional marker and label. A plain name such as
+`here` need not yet have a type or owner role. An applied type keeps
+its inner arguments. A quantity keeps the unit and its parentheses.
+The [syntax observer](../syntax/__main__.cod) checks those sites and
+both occurrences in `chosen(two) where [n2 -> N, n2 -> N]`.
+Checking a repeated binding needs the selected signature.
 
-The [syntax observer](../syntax/__main__.cod) keeps both occurrences in
-`chosen(two) where [n2 -> N, n2 -> N]`. Rejecting a second binding of N
-needs the signature at matching. See CoD v0.8.8
-[declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses)
-and the [action examples](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/ActionReceiverConstraints.md).
+### A clause before the next call
 
-The reader accepts a nonempty list of names with optional labels and
-one optional trailing comma. An arrow after a run of names establishes
-the clause. For a purely positional list, a surrounding argument,
-bracket item or parenthesized expression leaves no room for a new
-statement. In an ordinary group the reader also accepts the list at
-`;` or `}`, before a trailing supplier, before a receiving list or
-before another `where [`.
-This includes braced field writes such as
-`make Box { value <- id(x) where [T] }`. Each invocation gets one
-clause. The reader checks the second keyword independently because
-it can still start a separate indexed write.
+CoD v0.11.1 [Calls](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Calls.md#declaration-and-call-clauses)
+gives each invocation one clause before any supplier. The subsequent
+[working clarification](https://github.com/e-wrks/cod-lang/blob/48011b87a5f6477387987d75bd3f91efad4307d3/spec/Source.md#a-call-clause-or-an-indexed-read)
+chooses the first legal `where` clause when an indexed statement would also fit.
+In `return build() where [N](x) where [T]` the factory takes N, and
+the invocation of its result takes T. Both calls belong to the return.
+
+At `17c5dd7f` the reader stopped at `where` before a second pair.
+A first correction at `190477ec` silently split `f() where[Cell[T]]()`
+into `f()` and an indexed call. A list of simple names missed both
+`Cell[T]` and `g(i)`, which can spell a quantity just like `UInt32(Row)`.
+At [the corrected pin](../../compiler/Inventory.md#a-clause-before-the-next-call)
+the first clause keeps those arguments. The extra parentheses in
+`f() where[g((i))]()` force an independent indexed call.
+A semicolon in `f(); where[Cell[T]]()` does the same.
 
 Compare the following sites in [Placements.cod](types/Placements.cod).
 
 * In `place`, `where(placed)` follows a labelled clause. The call
   `where(next)` follows the positional `where [N]` on `outer(placed)`.
-  Both start a separate statement. Under CoD v0.11.0
+  Both start a separate statement. The semicolon after `where(next)`
+  leaves `where[i] <- first` as an indexed transfer. Without it the
+  transfer would target the result of `where(next) where[i]`. Under CoD v0.11.0
   [Source § Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
   both readings survive a horizontal join. The word must not continue
   the expression. In `outer() where [N] and(y) <- 1` the reader keeps
@@ -7385,12 +7390,6 @@ Compare the following sites in [Placements.cod](types/Placements.cod).
   distinction applies at module level, in a full scope and in a
   CodeBlock. A call spelled `case(x)` supplies no such evidence.
 
-Under CoD v0.8.8 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#case-heads-and-control),
-a bare name can start the next arm. A parenthesized head can still
-look like another invocation. In `A -> g() (where) -> h()` the reader
-takes `(where)` as arguments and stops at the arrow. The same happens
-after a call clause. A separator before `(where)` preserves the arm.
-
 In [Suppliers.cod](types/Suppliers.cod), the module statement gives
 `visit(items)` both `where [Item]` and `(item) => { observe(item) }`.
 The trailing `:void` discards the result of the whole call. The return
@@ -7417,13 +7416,9 @@ a second clause on that same invocation, so the reader stops at the
 second `where`. In `init(res_var) where [N -> W]() where [Item];` each
 invocation has one clause. Reversing these clauses works in the
 argument of `inspect(init(res_var) where [Item]() where [N -> W])`.
-Outside a single expression the positional clause before `()` can
-still stop the read at the first `where`.
-The reader uses the same following `where [`
-in groups, at module level, in a CodeBlock and after standalone `behave`.
-A separate `where(x)` can follow a written positional clause.
-An indexed call `where[i]()` can still stop the read at the second
-`where`. An explicit semicolon after the clause separates that call.
+A separate `where(x)` or `where[i]()` can follow a consumed clause.
+In a delimited argument such as `pass(f() where [X] where [Y])`,
+there is no second statement position. A second clause fails there.
 
 The same project keeps `where [Item]` on `prepare(items)` before
 the semicolon. The next statement writes through the independent
@@ -7435,24 +7430,20 @@ leaves the terminator for the enclosing rule.
 
 Line breaks have the same effect as spaces under CoD v0.8.8
 [delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#delimiters-and-literals).
-The earlier split at `build() where[i].p <- second` remains a reader
-limitation. The same tokens could supply a positional argument and
-select a field of the result. The reader still diagnoses
-`build() where [N](input)` at `where`. An explicit semicolon permits
-an independent indexed call. For a statement in a full scope or
-grouped value arm, a [following brace](#recognize-a-temporary-reception)
-also establishes the positional clause.
+In `build() where[i].p <- second` the destination is the field of
+the call result. To write to the field of an indexed value instead,
+end the first call with a semicolon.
 
 In a full callback, [read_request](../../compiler/grammar/Selections.cod)
 returns `selection(r, published, level) where [N]` from its producer.
 The first slot of `selection` is `owner N`. The call keeps its positional
 clause before the close, a semicolon, a brace or another `where [`. The same
 applies to a final call and to a transfer source. A second clause
-on the same call is an error. A separate write through `where[i].p`
-still owns its index. Compare `build() where [i]` with `build(); where[i]`.
+on the same call is an error. After a consumed clause, a separate write through
+`where[i].p` still owns its index. Compare `build() where [i]` with `build(); where[i]`.
 Only the second ends in an independent indexed value. A variable named
 `forall` can still supply the indexed tail in `build() forall[i]`.
-Compound actuals and checking the signature remain open.
+Matching these actuals against a selected signature remains open.
 
 Likewise a positional construction and a bare `null` take a placement
 only when `in` is followed by an owner name. This leaves `in(1)` and
@@ -7470,7 +7461,7 @@ still have independent findings. The structural rendering uses
 `where` for both clauses and retains the callback and empty label.
 
 This recovery applies only at the first clause position on an
-invocation, with the same evidence as a written `where`. A declined
+invocation. The glyph `∀` cannot name a table. A declined
 `forall` can start an independent indexed call. In
 [Placements.cod](types/Placements.cod), `build() forall[i](placed)`
 keeps two calls. The first call has no generic arguments.
@@ -7543,8 +7534,9 @@ for the missing label. T remains the last item.
 
 CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists)
 require a finding for an empty item. Recovery here needs a committed
-clause. It leaves `where [N,,M]`, `where []` and `where [-> S]` on the
-earlier undecided path.
+clause. Both `where [N,,M]` and `where [-> S]` retain a missing
+actual. In `pass(f() where [])` the empty clause also needs an actual.
+At a statement boundary `where[]` can instead be an indexed value.
 
 ## Separate nested construction from an indexed destination
 

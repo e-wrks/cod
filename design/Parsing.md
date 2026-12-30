@@ -7,12 +7,12 @@ ownership on failed reads, the measured dependency edit and command integration 
 
 ## Complete the production parser
 
-**First development priority.** Both commands need the same production
-lexer and parser, whichever bootstrap route we eventually choose. Build
-the idiomatic CoD implementation with the [Lean seed](Bootstrap.md),
-including the real [bundled pcl](../bundled/pcl/Inventory.md). Preserve
-the [Core pilot](CorePilot.md) and its comparisons for later review.
-The direct build remains the baseline.
+Prioritize the real compiler and its dependencies through
+[independent self-hosting](Bootstrap.md#what-each-build-establishes).
+Both commands share the production lexer and parser built on
+[bundled pcl](../bundled/pcl/Inventory.md). Fix any gap that blocks
+this build or changes its meaning. Keep the remaining coverage criteria
+below for delivery and resume peripheral cases after self-hosting.
 
 A maintainer adding a checked callback must be able to distinguish
 `throws` on the callback from `throws` on the enclosing routine. The two clauses
