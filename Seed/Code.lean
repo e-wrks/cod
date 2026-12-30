@@ -191,17 +191,27 @@ def FieldKind.alignment : FieldKind → Measure
   | .embedded shape => shape.alignment
   | kind => kind.width
 
-def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordShape := Id.run do
-  let align := fun (n a : Nat) => (n + a - 1) / a * a
-  let mut offset := Measure.fixed 0
-  let mut alignment := Measure.fixed 1
+private def alignUp (n alignment : Nat) := (n + alignment - 1) / alignment * alignment
+
+-- Both records and stored alternatives place fields in declaration order.
+-- An alternative starts after the tag. References never need the size of
+-- their target, even when that target is the enclosing sum.
+private def placeSlots (fields : List (Token × α)) (start : Measure)
+    (width alignment : α → Measure) (slot : String → α → Measure → β) :
+    List β × Measure × Measure := Id.run do
+  let mut offset := start
+  let mut required := Measure.fixed 1
   let mut placed := []
   for (label, kind) in fields do
-    offset := offset.zip kind.alignment align
-    alignment := alignment.zip kind.alignment max
-    placed := Field.mk label.text kind offset :: placed
-    offset := offset.zip kind.width (· + ·)
-  placed := placed.reverse
+    offset := offset.zip (alignment kind) alignUp
+    required := required.zip (alignment kind) max
+    placed := slot label.text kind offset :: placed
+    offset := offset.zip (width kind) (· + ·)
+  return (placed.reverse, offset, required)
+
+def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordShape := Id.run do
+  let (placed, offset, alignment) :=
+    placeSlots fields (.fixed 0) FieldKind.width FieldKind.alignment Field.mk
   -- An embedded type is already complete. Keep its nominal description
   -- with this field, including when the caller cannot name that type.
   let product := placed.mapM fun field => do
@@ -212,7 +222,7 @@ def RecordShape.place (id : Link) (fields : List (Token × FieldKind)) : RecordS
       | .embedded child => do pure (← child.valueType?, true)
       | _ => none
     return ProductField.mk field.name kind writable field.offset
-  return { link := id, fields := placed, size := offset.zip alignment align, alignment, product }
+  return { link := id, fields := placed, size := offset.zip alignment alignUp, alignment, product }
 
 def Operator.result : Operator → ValueType
   | .lt | .le | .gt | .ge | .eq => .boolean
@@ -231,21 +241,47 @@ structure SumShape where
   variants : List Variant
   deriving Inhabited
 
-/-- The payload is a required, fixed loan of a readonly record or named array.
-    It is never an element of the value union, even on a fieldless arm. -/
+/-- A stored reference preserves its formed target, including when
+    that target has no visible name in the matching body. -/
 inductive PayloadTarget where
   | record (shape : RecordShape)
   | array (id : Link) (shape : ArrayShape)
+  | enclosing
+  deriving Inhabited
+
+inductive PayloadKind where
+  | loan (target : PayloadTarget)
+  | scalar (kind : Element)
+  deriving Inhabited
+
+def PayloadKind.width : PayloadKind → Measure
+  | .loan _ => ⟨4, 8⟩
+  | .scalar kind => .fixed kind.width
+
+structure PayloadField where
+  name : String
+  kind : PayloadKind
+  offset : Measure
   deriving Inhabited
 
 structure StoredSum where
   link : Link
-  variants : List (String × Option (String × PayloadTarget))
+  variants : List (String × List PayloadField)
+  size : Measure
   deriving Inhabited
 
--- One byte for the tag, then one aligned owner-relative offset.
-def StoredSum.payload : Measure := ⟨4, 8⟩
-def StoredSum.size : Measure := payload.zip payload (· + ·)
+def StoredSum.place (id : Link) (choices : List (String × List (Token × PayloadKind))) :
+    StoredSum := Id.run do
+  let mut extent := Measure.fixed 1
+  let mut alignment := Measure.fixed 1
+  let mut variants := []
+  for (name, fields) in choices do
+    let (slots, last, required) :=
+      placeSlots fields (.fixed 1) PayloadKind.width PayloadKind.width PayloadField.mk
+    extent := extent.zip last max
+    alignment := alignment.zip required max
+    variants := (name, slots) :: variants
+  return ⟨id, variants.reverse, extent.zip alignment alignUp⟩
 
 inductive Layout where
   | parameter (id : Link)

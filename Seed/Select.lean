@@ -884,7 +884,8 @@ private def enumTag (labels : List String) (label : Token) : Build Nat := do
   let some tag := labels.idxOf? label.text | throw (label.error "unknown enum member")
   return tag
 
-private def payloadType : PayloadTarget → Layout
+private def payloadType (sum : StoredSum) : PayloadTarget → Layout
+  | .enclosing => .storedSum sum
   | .record shape => .record shape
   | .array id shape => .array id shape
 
@@ -928,13 +929,22 @@ private def bindPayload (env : Env) (subject : CaseSubject) (ctor : Token) (fact
     return (tag, shape.variants.length, scope)
   | .stored base, .storedConstructor shape tag =>
     unless base.layout.sameType (.storedSum shape) do throw (ctor.error "wrong sum type")
-    if bindings.isEmpty then return (tag, shape.variants.length, env)
-    let [.loan dest label] := bindings | throw (ctor.error "expected a fixed reference binding")
-    let some (name, target) := shape.variants[tag]!.2 | throw (label.error "empty alternative")
-    unless label.text == name do throw (label.error "unknown payload field")
-    let id ← fresh fun i => .readEdge i base (.field StoredSum.payload)
-    let loan := Loan.mk (payloadType target) base.owner false (.temporary id)
-    return (tag, shape.variants.length, ← bind env dest (.loan loan))
+    let fields := shape.variants[tag]!.2
+    let mut scope := env
+    for binding in bindings do
+      let (dest, label) := match binding with
+        | .loan d l | .value d l => (d, l)
+      let some field := fields.find? (·.name == label.text)
+        | throw (label.error "unknown payload field")
+      match binding, field.kind with
+      | .loan .., .loan target =>
+        let id ← fresh fun i => .readEdge i base (.field field.offset)
+        let loan := Loan.mk (payloadType shape target) base.owner false (.temporary id)
+        scope ← bind scope dest (.loan loan)
+      | .value .., .scalar kind =>
+        scope ← bindVal scope dest (← load ⟨kind, base, .field field.offset⟩)
+      | _, _ => throw (label.error "payload binding does not match field mode")
+    return (tag, shape.variants.length, scope)
   | _, _ => throw (ctor.error "expected a constructor of the subject type")
 
 private def predicate (view : View X) (env : Env) (e : Expr) (input : ValueType) : Build Predicate := do
@@ -2591,15 +2601,19 @@ private partial def makeRecord (view : View X) (env : Env) (ty : Token) (args : 
   let owner := (← placement.mapM (placementOwner env)).getD .frame
   if let some (.storedConstructor shape tag) := lookup view ty.text then
     unless args.isEmpty do throw (ty.error "unexpected constructor arguments")
-    let fields ← initializers shape.variants[tag]!.2.toList Prod.fst ty fields
+    let fields ← initializers shape.variants[tag]!.2 (·.name) ty fields
     let storage ← backing ty owner
-    let id ← fresh fun i => .record i ty.site storage StoredSum.size
+    let id ← fresh fun i => .record i ty.site storage shape.size
     let base := Loan.mk (.storedSum shape) owner true (.temporary id)
-    for (label, (_, target), init) in fields do
-      let .bind arg := init | throw (label.error "expected a reference initializer")
-      let some link := (payloadType target).target? | throw (label.error "expected a stored target")
-      let src ← linkSource view env arg link owner false false
-      emit (.writeEdge base StoredSum.payload src)
+    for (label, field, init) in fields do
+      match field.kind, init with
+      | .loan target, .bind arg =>
+        let some link := (payloadType shape target).target? | throw (label.error "expected a stored target")
+        let src ← linkSource view env arg link owner false false
+        emit (.writeEdge base field.offset src)
+      | .scalar kind, .transfer arg =>
+        emit (.store ⟨kind, base, .field field.offset⟩ (← transferValue view env arg kind.valueType))
+      | _, _ => throw (label.error "initializer does not match payload field mode")
     emit (.store ⟨.byte, base, .field (.fixed 0)⟩ ⟨.byte, .literal tag.toUInt64⟩)
     return base
   let .record shape ← localType view ty args | throw (ty.error "expected a record")
