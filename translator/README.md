@@ -3298,3 +3298,36 @@ Source, meaning, launch and delivery passed twice. The `RequireOperand`
 trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands stopped before output at the second
 supplier in [all_symbols](../compiler/Formation.cod#L5660).
+
+### Select a public symbol
+
+[Translator c3a59b07](https://github.com/e-wrks/cod/tree/c3a59b07d6aa8613b9d070778f3c981c475a770d/translator)
+reads inline groups and full bodies in the ordinary argument list.
+[all_symbols](../compiler/Formation.cod#L5641-L5668) forwards accept
+first and supplies an absence handler second. Each callback keeps its
+written slot and receives the parameters of that slot. A single-brace
+return crosses the receiver back to the supplier. Double braces give
+the invocation its own return destination
+([v0.12.1 Calls, Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)).
+
+Disposable clients exposed private declarations with export marks only.
+Each exited 73 at `-O0` and `-O2` with both offering-world widths.
+
+* [public_member](../compiler/Formation.cod#L5498-L5542) supplied the
+  original selector, defining key and requirement for public @x. Private
+  @y drew no wildcard visit. Asking for @y directly passed the selector
+  to the absence handler. The single-brace return left the trace at 5.
+  With a full callback the continuation ran and raised it to 13.
+* [bind_symbol](../compiler/Formation.cod#L5544-L5558) discarded the
+  nullable result of [forward](../compiler/Formation.cod#L1753-L1791).
+  After 524288 more bytes, the pending rows had one forwarded @y from
+  @x with site [0,2). Both local binding lists, the admitted forwarding
+  list and the original operator list stayed empty.
+
+Two clean builds produced SHA-256
+`b384c01a7fcc0f19d30230e5e5edf074e91c61130df308842a1bcf94f07fc4cd`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including
+24 pcl files. Both complete commands stopped before output at
+[record_method](../compiler/Formation.cod#L7081-L7083) on the supplied
+type resolver's contract.
