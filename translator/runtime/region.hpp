@@ -91,7 +91,10 @@ private:
     friend class Region;
     friend struct Location;
     void write(std::uint64_t offset, std::uint64_t target) {
-        if (target) check(target);
+        // The alignment and width of the stored offset apply to its slot.
+        // A non-null target starts at a positive, representable allocation
+        // offset. Its own layout was checked when reserving that object.
+        if (target) check_range(target, 1);
         if (stride == 4) store<std::uint32_t>(offset, target);
         else store<std::uint64_t>(offset, target);
     }
@@ -121,18 +124,18 @@ private:
         }
         used = end;
     }
-    void check(std::uint64_t offset) const {
+    void check_slot(std::uint64_t offset) const {
         if (offset < 8 || offset % stride || offset > used || stride > used - offset)
             throw RegionFailure{};
     }
     template<class Edge> Edge load(std::uint64_t offset) const {
-        check(offset);
+        check_slot(offset);
         Edge edge;
         std::memcpy(&edge, base.get() + offset, sizeof edge);
         return edge;
     }
     template<class Edge> void store(std::uint64_t offset, std::uint64_t value) {
-        check(offset);
+        check_slot(offset);
         const auto edge = static_cast<Edge>(value);
         std::memcpy(base.get() + offset, &edge, sizeof edge);
     }

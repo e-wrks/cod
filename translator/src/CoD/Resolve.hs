@@ -9,7 +9,7 @@ import CoD.Header
 import CoD.Sources (Source, Revision, Closure, physical)
 import CoD.World
 import Control.DeepSeq (force)
-import Control.Monad (foldM, unless)
+import Control.Monad (foldM, unless, when)
 import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -40,7 +40,10 @@ translate files = do
       result `seq` pure (Set.union rest more, result : done)
     execute source scope (Binding (Written _ label) value) =
       Just . C.Set (C.Binding source label) <$> condition scope Map.empty value
-    execute _ scope (Execute stmt) = Just <$> statement scope Map.empty (Scalar C.Void) stmt
+    execute _ scope (Execute stmt) = do
+      action <- statement scope Map.empty (Scalar C.Void) stmt
+      when (installs [action]) (Left "unsupported module installation")
+      pure (Just action)
     execute _ _ (Define _) = Right Nothing
 
 -- Only selected calls create work. Include both guards and status producers.
@@ -194,8 +197,10 @@ statement scope locals output (Protect body failure@(Written _ key) ty handler) 
   where
     run = sequenceBody scope locals output
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
-statement scope locals _ (Invoke name inputs (Just supplied)) = do
+statement scope locals output (Invoke name inputs (Just supplied)) = do
   body <- sequenceBody scope locals (Scalar C.Void) supplied
+  when (installs body) (at name "installation in a single-brace callback")
+  unless (output == Scalar C.Void || not (C.leaves body)) (at name "unsupported supplier return")
   (call, resultType) <- suppliedCall scope locals name inputs body
   unless (resultType == Scalar C.Void) (at inputs "expected a void call")
   pure (C.Call call)
@@ -210,6 +215,12 @@ statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
       (call, resultType) <- invocation scope locals name inputs
       unless (resultType == Scalar C.Void) (at inputs "expected a void call")
       pure (C.Call call)
+
+installs :: [C.Statement] -> Bool
+installs = C.within isInstall
+  where
+    isInstall C.Install{} = True
+    isInstall _ = False
 
 status :: Scope w -> Parameters w -> Expr -> Either String C.Status
 status scope locals (Call name inputs) = do

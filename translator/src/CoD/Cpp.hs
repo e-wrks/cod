@@ -1,4 +1,4 @@
-{-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE DeriveAnyClass, LambdaCase #-}
 -- One translation unit per source. Only object links survive selection.
 module CoD.Cpp where
 
@@ -62,6 +62,23 @@ data Unit = Unit Source [Binding] [Binding] [(Link, Procedure)] [Statement]
 directory :: Source -> FilePath
 directory (Source root file) = (case root of Project -> "project"; Bundled -> "bundled") </> file
 
+-- Single braces retain the supplier's control and storage destinations.
+within :: (Statement -> Bool) -> [Statement] -> Bool
+within test = any visit
+  where
+    descend = within test
+    visit stmt = test stmt || case stmt of
+      While _ body -> descend body
+      Call (Invoke _ inputs) -> or [descend body | Callback body <- inputs]
+      If _ yes no -> descend yes || descend no
+      Protect body handler -> descend body || descend handler
+      Match _ _ absent present -> descend absent || descend present
+      Loop _ _ _ body -> descend body
+      _ -> False
+
+leaves :: [Statement] -> Bool
+leaves = within (\case Leave -> True; _ -> False)
+
 render :: [Unit] -> [(FilePath, String)]
 render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : map emitUnit units
   where
@@ -109,16 +126,14 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     field (Binding src name) = "v_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
     slot (Binding src name) = "s_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
     method (ObjectCode src n) = "p_" ++ unitName src ++ show n
-    lexical = any $ \stmt -> case stmt of
+    lexical = within $ \stmt -> case stmt of
       Let _ (New Nothing _ _ _) -> True
-      While _ body -> lexical body
       PassOwner _ Nothing _ -> True
-      -- A supplied group shares the lexical scope of its supplier.
-      Call (Invoke _ inputs) -> or [lexical body | Callback body <- inputs]
-      If _ yes no -> lexical yes || lexical no
-      Protect body handler -> lexical body || lexical handler
-      Match _ _ absent present -> lexical absent || lexical present
-      Loop _ _ _ body -> lexical body
+      _ -> False
+    owns = within $ \stmt -> case stmt of
+      Acquire{} -> True
+      OwnHandle{} -> True
+      Install{} -> True
       _ -> False
     decl link (Open _) =
       ["extern \"C\" NativeStatus cod_new_" ++ link ++ "(void**);"
@@ -176,23 +191,28 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Unary -> ["    check_status(cod_native_" ++ link ++ "(handle));"]
       WithBytes -> ["    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes)));"]
     bodyOf (Procedure _ _ body) =
-      ["  Backing lexical{Edges::Narrow};" | lexical body] ++ statements "  " body
-    statements indent body = concat (zipWith (emit indent) [0::Int ..] body)
-    emit indent position stmt = case stmt of
+      ["  Backing lexical{Edges::Narrow};" | lexical body] ++
+      ["  Activation activation;" | owns body || leaves body] ++
+      if leaves body then ["  try {"] ++ statements "    " body ++
+        ["  } catch (const VoidReturn& transfer) {"
+        ,"    if (transfer.target != &activation) throw;"
+        ,"  }"]
+      else statements "  " body
+    statements indent = concatMap (emit indent)
+    emit indent stmt = case stmt of
       Acquire n inv ->
-        [indent ++ "std::unique_ptr<Region> " ++ local n ++ ";"] ++
-        application indent inv (\rhs -> [local n ++ " = " ++ rhs ++ ";"])
+        [indent ++ "[[maybe_unused]] Region* " ++ local n ++ ";"] ++
+        application indent inv (\rhs -> [local n ++ " = activation.keep(" ++ rhs ++ ").get();"])
       Update dest write -> [indent ++ writeAt (value dest) write]
       Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
-      Leave -> [indent ++ "return;"]
+      Leave -> [indent ++ "throw VoidReturn{&activation};"]
       While test body -> [indent ++ "while (" ++ value test ++ ") {"]
                          ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
       BuildRegion width order ->
         [indent ++ "return make_region(" ++ value width ++ ", {"
          ++ intercalate ", " (map show order) ++ "});"]
-      OwnHandle n m -> [indent ++ "Resource " ++ local n ++ " = " ++ method m ++ "(ctx);"]
-      Install n m -> [indent ++ "Installation installed" ++ show position ++ "{ctx." ++ slot n
-                      ++ ", " ++ method m ++ "(ctx)};"]
+      OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
+      Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
       Deliver f -> [indent ++ value f ++ "();"]
       Protect body handler -> [indent ++ "try {"] ++ statements ("  " ++ indent) body
         ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler

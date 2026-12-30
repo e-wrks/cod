@@ -1,0 +1,125 @@
+"""Observe source-level choices across the C++ boundary."""
+
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from units import link
+
+
+ROOT = Path(__file__).resolve().parent.parent
+EXE = Path(sys.argv[1]).resolve(strict=True)
+TICKET = b'''
+#include "cod_native.h"
+#include <cstdint>
+#include <cstdlib>
+static unsigned char tickets[] = {0,1,2};
+static unsigned live;
+extern "C" NativeStatus cod_new_Ticket(void **p) {
+    *p = &tickets[++live];
+    return {COD_NATIVE_OK, 0};
+}
+extern "C" void cod_dispose_Ticket(void *p) {
+    if (p != &tickets[live--]) std::abort();
+}
+extern "C" NativeStatus cod_native_ticket_id(void *p, std::uint64_t *result) {
+    *result = *static_cast<unsigned char *>(p);
+    return {COD_NATIVE_OK, 0};
+}
+'''
+
+def check(source, native=None, refusal=None):
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        (root / "bundled").symlink_to(ROOT / "bundled")
+        (root / "__main__.cod").write_text('using "os" exit\n' + source)
+        tree = root / "out"
+        result = subprocess.run([EXE, "cpp", root, "__main__.cod", tree], env={}, capture_output=True)
+        if refusal:
+            if not result.returncode or result.stdout or tree.exists() or refusal not in result.stderr:
+                raise SystemExit(result)
+            return
+        if result.returncode or result.stderr or result.stdout:
+            raise SystemExit(result)
+        units = []
+        if native:
+            provider = root / "provider.cpp"
+            provider.write_bytes(native)
+            units.append(provider)
+        program = root / "run"
+        for level in ("-O0", "-O2"):
+            link(tree, program, [level, "-Wall", "-Wextra", "-Werror"], units)
+            run = subprocess.run([program], env={}, capture_output=True)
+            if run.returncode != 7 or run.stderr or run.stdout:
+                raise SystemExit(f"{source}\n{level} expected 7, got {run}")
+
+
+# The intervening invocation has its own return target. It must pass on
+# the outer transfer, including through its own single-brace argument.
+check("""
+proc once(here deliver() -> void) -> void { deliver() exit(9) }
+proc relay(here next() -> void) -> void { once() { next() return; } exit(6) }
+proc worker() -> void { relay() { return; } exit(8) }
+worker() exit(7)
+""")
+
+check("""
+using "std:exceptions" IOException
+using "cod/operators" (==)
+handle type Ticket
+func "C" Ticket() throws IOException;
+proc "C" ticket_id(handle key:Ticket in S) -> UInt64 throws IOException ∀[const owner S];
+symbol @ticket:own handle Ticket;
+proc inside(flag:bool) -> void throws IOException {
+    if (flag) { effect @ticket <- make own handle Ticket() }
+    if (ticket_id(@ticket) == 2) return;
+    exit(9)
+}
+proc outer() -> void throws IOException {
+    effect @ticket <- make own handle Ticket()
+    inside(true)
+    if (ticket_id(@ticket) == 1) exit(7)
+}
+try { outer() } catch (failure:const IOException) {}
+""", TICKET)
+
+# A present target can occupy a single unaligned byte at the very end.
+cell = """
+enum Mark:UInt8 { A, B }
+data Cell { mark:Mark }
+"""
+check(cell + """
+data Pair { const ref seen:Cell }
+proc test() -> void {
+    const ref first = make Cell { mark <- A:Mark }
+    const ref second = make Cell { mark <- B:Mark }
+    const ref pair = make Pair { seen = second }
+}
+test() exit(7)
+""")
+check('using "cod/operators" (==)\n' + cell + """
+data List { ptr selected:Cell }
+region Schema { ref root:List }
+func fresh(width:UInt64) -> own region:Schema {
+    return make region(width -> ptr_bits) { root = make List { selected = null } }
+}
+proc fill(list:List in N) -> void ∀[owner N] {
+    const ref first = make Cell in N { mark <- A:Mark }
+    const ref second = make Cell in N { mark <- B:Mark }
+    list.selected = second
+    ptr cursor:Cell in N = list.selected
+    case cursor of {
+        null -> { exit(8) }
+        ref item:Cell in N -> { if (item.mark == B:Mark) return; }
+    }
+    exit(9)
+}
+proc test() -> void {
+    own region narrow:Schema <- fresh(32)
+    fill(narrow.root)
+    own region wide:Schema <- fresh(64)
+    fill(wide.root)
+}
+test() exit(7)
+""")

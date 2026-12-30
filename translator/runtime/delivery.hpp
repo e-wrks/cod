@@ -2,6 +2,8 @@
 #include "cod_native.h"
 #include "region.hpp"
 #include <memory>
+#include <list>
+#include <variant>
 
 inline NativeInput borrow(RegionalBytes bytes) {
     const auto size = bytes.size();
@@ -48,6 +50,30 @@ public:
     }
     ~Installation() { slot = previous; }
 };
+
+// One instance per called routine. CoD groups, including branches and
+// supplied groups, register in the surrounding full scope. A C++ block
+// only limits the spelling of a local. No deferred bodies are admitted yet.
+class Activation {
+    using Tree = std::unique_ptr<Region>;
+    using Entry = std::variant<Installation, Resource, Tree>;
+    std::list<Entry> live;
+public:
+    Activation() = default;
+    Activation(const Activation&) = delete;
+    ~Activation() {
+        while (!live.empty()) live.pop_back();
+    }
+    void install(void *&slot, Resource value) {
+        live.emplace_back(std::in_place_type<Installation>, slot, std::move(value));
+    }
+    template<class T> T& keep(T value) {
+        return std::get<T>(live.emplace_back(std::in_place_type<T>, std::move(value)));
+    }
+};
+
+// A synchronous supplier remains on the stack through nested calls.
+struct VoidReturn { const Activation *target; };
 
 inline void *current(void *slot) {
     if (!slot) throw BoundaryFailure{};
