@@ -18,7 +18,7 @@ data Elements h = Octets | BrandedWords h deriving (Eq, Ord, Functor, Generic, N
 data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
-  | RuneValue | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
+  | RunePredicate | RuneValue | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h Access | HereReader | AbstractLoan | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]

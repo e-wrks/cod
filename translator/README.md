@@ -1699,3 +1699,45 @@ Two clean archives of 0d8a2942 agreed on the executable (SHA-256
 RequireOperand C++ and source inventories. Both passed source, meaning,
 launch and delivery. Each complete command still selected 101 files
 including 24 pcl and stopped at Command.cod 117:17 before C++ emission.
+
+## Run the production scanner
+
+At [b6b5ab48](https://github.com/e-wrks/cod/tree/b6b5ab481f0be202afbd9eef83cf1dde3994cdba/translator),
+[scan](../compiler/Lexer.cod#L136-L197) passes two predicates to
+[rune_end](../bundled/pcl/RuneInput.cod#L10-L23). The first accepts a
+word head. The second can also accept a digit or combining mark.
+See CoD v0.12.1 [Rune predicates and lexemes](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#rune-predicates-and-lexemes)
+and [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#callable-selection-and-storage).
+
+The translator selects a unique method for the Rune input in the
+receiving world, then requires a nonthrowing func with a Boolean result.
+It follows the selected body even when the only use is a function value.
+This covers direct noncapturing predicates. The C++ pointer receives
+the current context at invocation. A renamed predicate alongside a
+UInt64 overload worked in either order. Exchanging the two predicates
+changed the exclusive end of `x9y` from 3 to 1. Substituting a proc,
+a throwing func or a UInt64 result refused translation before output.
+
+The [character tables](../bundled/pcl/CharacterData.cod#L13-L18) use
+`point / 128 * 2`. The selected operators group from the left at equal
+rank under the [standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#standard-operator-vocabulary).
+The translator orders the operands and checks UInt64 multiplication,
+division and remainder. Overflow and zero divisors terminate the trusted
+run. The last nonzero point 261183 gave class 2. Points 261184, 261247,
+261248 and 1114111 gave zero, including the cutoff before a table access.
+
+At -O0 and -O2 direct callers gave the [Unicode examples](../workloads/unicode/README.md)
+their expected byte ends 7/9/15, 2/4/9 and 3/5/5. Sixteen separate token
+checks included an exponent, markers and a supplementary character.
+The bytes `61 32 ff 62 cc` in hex produced a word ending at 2, malformed
+input at 2, a word at 3 and malformed input at 4 before the end.
+[Delivery](check-delivery.py) now keeps Lexer.cod unchanged under both
+load roots. The bounded collect checks a symbol name containing a
+combining mark, an unexpected @ before a digit and a decimal ending at
+14. This still replaces the declarations call.
+
+Two clean archives agreed on the translator (SHA-256
+`008641721e2ad8347d76d23c34c4cf479acf452871f89ae77013936dbba9f086`),
+RequireOperand C++ and source lists. Both passed the source, meaning,
+launch and delivery checks. Each complete command selected 101 sources
+including 24 pcl and stopped at Command.cod 117:17 before emission.

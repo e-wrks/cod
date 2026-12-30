@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow [scan](compiler/Lexer.cod#L136-L197) through Unicode classification and the two selected [rune_end predicates](bundled/pcl/RuneInput.cod#L10-L23). Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Borrow the live Reader in [declarations](compiler/Parser.cod#L4849-L4864) and forward its request through [collect](compiler/Parser.cod#L4891-L4896). Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [The production scanner](translator/README.md#run-the-production-scanner) used its selected Rune predicates and Unicode tables in both load paths. A malformed byte after a word remained for the next scan.
 - **Delivered** `seed-translator` — [Bounded Rune decoding](translator/README.md#decode-one-rune-and-match-the-result) distinguished a damaged comment from one bad byte. Repeated matches now keep distinct payload slots through delayed writes.
-- **Delivered** `seed-translator` — [A copied ByteSpan](translator/README.md#copy-a-byte-span) kept both offsets in scan. A bounded skip supplied equal offsets to continue scanning and unequal offsets to return a malformed token.
 
 ### Proof
 

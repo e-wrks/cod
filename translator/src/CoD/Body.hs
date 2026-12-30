@@ -25,7 +25,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReturnNull Name | Leave | While Expr [Statement]
                | Delay Name Name Name Name
                | Protect [Statement] Name Name [Statement]
-               | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
+               | Let Name Expr | Assign Name Expr (Maybe Name) | Augment Name Name Expr | Assert Expr
                | SetInstalled Name Name Name Expr
                | Initialize Name Name (Written [Expr])
                | Behave Name Name (Written [Expr]) | InstallHere Name Name [Statement]
@@ -107,10 +107,13 @@ statement =
             <*> (punct ")" *> punct ":" *> ordinary <* semi <* punct "}")
   <|> do
     name <- punct "(" *> ordinary
-    dest <- Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
-        <|> pure (Local name)
-    (target, field) <- punct "." *> ordinary >>= assignment dest
-    SetField target field . Just <$> (punct ")" *> punct ":" *> ordinary)
+    let discard = Just <$> (punct ")" *> punct ":" *> ordinary)
+        fieldWrite = do
+          dest <- Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
+              <|> pure (Local name)
+          (target, field) <- punct "." *> ordinary >>= assignment dest
+          SetField target field <$> discard
+    Assign name <$> (punct "<-" *> expr) <*> discard <|> fieldWrite
   <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
   <|> Assert <$> (word "assert" *> expr)
   <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
@@ -183,7 +186,7 @@ statement =
       <|> SetInstalled name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary) <*> (punct "<-" *> expr)
       <|> Rebind name <$> (punct "=" *> expr)
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
-      <|> Assign name <$> (punct "<-" *> expr)
+      <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional (FullBody <$> fullBody <|> SuppliedGroup <$> block)
 
@@ -254,7 +257,7 @@ expr = chain ["||"] (chain ["&&"] infixes)
     -- available only after forming this body's interpretation.
     infixes = do
       lhs <- prefix
-      let operator = notFollowedBy (string "->" <|> string "<-") *> op ["==", "!=", "<=", "<", ">", "+", "-"]
+      let operator = notFollowedBy (string "->" <|> string "<-") *> op ["==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%"]
       Chain lhs <$> operator <*> prefix <*> many ((,) <$> operator <*> prefix) <|> pure lhs
     prefix = Negate <$> (punct "!" *> prefix) <|> typed
     typed = do

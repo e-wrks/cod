@@ -175,12 +175,23 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       formal "self" <$> (isJust <$> optional (word "const")) <*> ordinary <*> (word "in" *> ordinary)
     input = supplier <|> handle <|> referenceInput <|> do
       Written _ label <- ordinary
-      ro <- punct ":" *> optional (word "const")
-      ty <- ordinary
-      binder <- optional (word "in" *> ordinary)
-      pure $ case binder of
-        Just bound -> formal label (isJust ro) ty bound
-        Nothing -> ByValue label <$> scalarType scope ty
+      punct ":"
+      let predicate = do
+            arg <- word "func" *> between (punct "(") (punct ")") ordinary
+            ret <- punct "->" *> ordinary
+            pure $ do
+              domain <- scalarType scope arg
+              range <- scalarType scope ret
+              unless (domain == RuneValue && range == Boolean) (at arg "unsupported function input")
+              pure (ByValue label RunePredicate)
+          plain = do
+            ro <- optional (word "const")
+            ty <- ordinary
+            binder <- optional (word "in" *> ordinary)
+            pure $ case binder of
+              Just bound -> formal label (isJust ro) ty bound
+              Nothing -> ByValue label <$> scalarType scope ty
+      predicate <|> plain
     referenceInput = do
       Written _ label <- word "ref" *> ordinary <* punct ":"
       ro <- isJust <$> optional (word "const")
@@ -311,6 +322,7 @@ passing (Signature formals _) = map (mode . kindOf) formals
 mode :: Kind (Head w) -> C.Passing
 mode ByteValue = C.Code
 mode EnumValue{} = C.Code
+mode RunePredicate = C.Predicate
 mode RuneValue = C.Rune
 mode Boolean = C.Boolean
 mode IndexValue{} = C.Unsigned
@@ -918,6 +930,18 @@ data Argument w = Typed (Loan w) | Bare (Written Integer)
 
 argument :: Scope w -> Parameters w -> Expr -> Either String (Argument w)
 argument _ _ (Numeral n Nothing) = Right (Bare n)
+-- The only supported function input is func(Rune) -> bool. Match
+-- the family on the input first. The result cannot break a tie.
+argument scope locals (Local name@(Written _ label))
+  | Map.notMember label locals, Right h <- lookupName scope name, isFamily h = do
+      methods <- family scope locals name
+      let checked m = either (at name) (pure . (m,)) (methodHeader scope m)
+      rows <- traverse checked methods
+      case [(m,out) | (m,Signature [ByValue _ RuneValue] out) <- rows] of
+        [(m,Just (Copied Boolean))] -> do
+          link <- either (at name) pure (functionLink scope m)
+          pure (Typed (scalar RunePredicate (C.PredicateOf link)))
+        _ -> at name "expected a unique Rune predicate"
 argument scope locals expr = Typed <$> operand scope locals expr
 
 contextual :: Kind (Head w) -> Argument w -> Either String (Loan w)
@@ -985,6 +1009,11 @@ operand scope locals expr = case expr of
     Loan domain _ i <- contextual (axisKind axis) =<< argument scope locals idx
     unless (domain == axisKind axis) (at indices "wrong index type")
     pure (scalar (elementType array) (C.ElementAt value i))
+  Call (Written _ key) inputs@(Written _ [arg])
+    | Just (Loan RunePredicate _ predicate) <- Map.lookup key locals -> do
+        Loan kind _ x <- readValue arg
+        unless (kind == RuneValue) (at inputs "expected a Rune")
+        pure (scalar Boolean (C.TestRune predicate x))
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
     case (target, contributions scope target, args) of
@@ -1076,6 +1105,9 @@ binary scope locals op@(Written _ spelling) args@[left, right]
                       _ -> C.U64
                 in pure (scalar a (C.Binary (operation width) x y))
             | otherwise = at op "unsupported arithmetic inputs"
+          wordsOnly operation
+            | a == WordValue && b == WordValue = pure (scalar WordValue (C.Binary operation x y))
+            | otherwise = at op "expected UInt64 inputs"
           compatible = numeric a && numeric b && (a == b || unsignedPair a b || unsignedPair b a)
           unsignedPair WordValue ByteValue = True
           unsignedPair WordValue IndexValue{} = True
@@ -1085,6 +1117,10 @@ binary scope locals op@(Written _ spelling) args@[left, right]
         Builtin Greater | compatible -> compareWith C.Greater
         Builtin Less | compatible -> compareWith C.Less
         Builtin AtMost | compatible -> compareWith C.AtMost
+        Builtin AtLeast | compatible -> compareWith C.AtLeast
+        Builtin Times -> wordsOnly C.Multiply
+        Builtin Divide -> wordsOnly C.Quotient
+        Builtin Remainder -> wordsOnly C.Modulo
         Builtin Plus -> arithmetic C.Plus
         Builtin Minus -> arithmetic C.Minus
         _ -> at op "unsupported operation"

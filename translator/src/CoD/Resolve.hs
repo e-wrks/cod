@@ -110,6 +110,8 @@ calls = concatMap $ \stmt -> case stmt of
       C.Binary _ x y -> uses x ++ uses y
       C.ElementAt base i -> uses base ++ uses i
       C.ByteAt base i -> uses base ++ uses i
+      C.PredicateOf link -> [link]
+      C.TestRune predicate input -> uses predicate ++ uses input
       C.Decode _ start limit source -> uses start ++ uses limit ++ uses source
       C.Count base -> uses base
       C.Part base _ -> uses base
@@ -177,6 +179,10 @@ sequenceBody scope locals output (stmt:rest) = do
   following <- sequenceBody scope later output rest
   pure (C.prepend code following)
 
+checkDiscard :: Scope w -> Name -> Either String ()
+checkDiscard scope name@(Written _ ty) =
+  unless (ty == "void" && builtinType scope name) (at name "expected void")
+
 statement :: Scope w -> Parameters w -> Result (Head w) -> Statement -> Either String C.Statement
 statement scope locals output (Inspect name inputs arms) =
   inspect scope locals name inputs arms (\inner -> sequenceBody scope inner output)
@@ -210,12 +216,10 @@ statement scope locals output@ReadView{} (Return value) = returnLoan scope local
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
 statement scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs
 statement scope locals _ (SetField dest field discard) = do
-  case discard of
-    Just ty@(Written _ spelling) | spelling /= "void" || not (builtinType scope ty) -> at ty "expected void"
-    _ -> pure ()
+  mapM_ (checkDiscard scope) discard
   setField scope locals dest field
-statement scope locals _ (Delay dest member source discard@(Written _ ty)) = do
-  unless (ty == "void" && builtinType scope discard) (at discard "expected void")
+statement scope locals _ (Delay dest member source discard) = do
+  checkDiscard scope discard
   write <- setField scope locals (Local dest) (Initial member AssignValue (Local source))
   -- Product parameters cannot be rebound in the supported subset.
   -- Keep the fixed descriptor, never the payload address or scalar value.
@@ -236,7 +240,9 @@ statement scope locals output (For name start end body) = do
   (inside, loop) <- beginLoop scope locals name start end
   loop <$> sequenceBody scope inside output body
 statement scope locals output@Copied{} (Return value) = scalarReturn scope locals output value
-statement scope locals _ (Assign dest value) = assignValue scope locals dest value
+statement scope locals _ (Assign dest value discard) = do
+  mapM_ (checkDiscard scope) discard
+  assignValue scope locals dest value
 -- This grammar admits only a single local slot as destination. There
 -- is no user expression to replay when reading its previous value.
 statement scope locals _ (Augment dest (Written site "<-:+") rhs) =
