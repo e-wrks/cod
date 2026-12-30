@@ -449,14 +449,20 @@ rejected_at("func f()->T { return f(-> S, t) where [N -> A, -> S,] }", 47:ByteOf
 rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40:ByteOffset, 45:ByteOffset)
 saved_range("func f()->T { return f() where [N](x) where [T] }",
     "return f() where [N](x) where [T]|f() where [N](x) where [T]\n")
+saved_range("func f()->T { return f() where[Cell[T]]() }",
+    "return f() where[Cell[T]]()|f() where [Cell[T]]()\n")
+saved_range("func f()->T { return f() where[T, Cell[UInt32(Row)], g(i) -> U, here -> O,].next() }",
+    "return f() where[T, Cell[UInt32(Row)], g(i) -> U, here -> O,].next()|f() where [T,Cell[UInt32(Row)],g(i)->U,here->O].next()\n")
+saved_range("func f()->T { return f(); where[Cell[T]]() }",
+    "return f();|f()\nwhere[Cell[T]]()|where[Cell[T]]()\n")
 saved_range("func f()->T { return f() where [X] where [Y] }",
     "return f() where [X]|f() where [X]\nwhere [Y]|where[Y]\n")
 saved_range("func f()->T { val x <- f() forall[i] }",
     "val x <- f()|f()\nforall[i]|forall[i]\n")
 saved_range("proc f()->void { build() where[i].next(); build(); where[i].next() }",
     "build() where[i].next();|build() where [i].next()\nbuild();|build()\nwhere[i].next()|where[i].next()\n")
-saved_range("proc f()->void { build() where[N] where[i].next(); f() where[g(i)]() }",
-    "build() where[N]|build() where [N]\nwhere[i].next();|where[i].next()\nf()|f()\nwhere[g(i)]()|where[g(i)]()\n")
+saved_range("proc f()->void { build() where[N] where[i].next(); f() where[g((i))]() }",
+    "build() where[N]|build() where [N]\nwhere[i].next();|where[i].next()\nf()|f()\nwhere[g((i))]()|where[g([i])]()\n")
 
 # A case result participates in the enclosing chain at its closing brace.
 mixed("1900", "a ⊗ case b of { _ -> case(x) }(y)", "(a⊗case(b){_->case(x)})(y)")

@@ -2,7 +2,7 @@
 default {}
 
 using "./Summaries.cod" { ClauseSite, contract_set, owner_boundary, function_type }
-using "./Applications.cod" { TypeSite, unit_after_func, quantity, ArgumentSite, type_arguments, forward_name }
+using "./Applications.cod" { TypeSite, unit_after_func, quantity, ArgumentSite, type_argument, type_arguments, forward_name }
 export TypeSite
 export unit_after_func
 export quantity
@@ -11,5 +11,6 @@ export contract_set
 export owner_boundary
 export function_type
 export ArgumentSite
+export type_argument
 export type_arguments
 export forward_name

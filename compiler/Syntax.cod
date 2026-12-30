@@ -52,22 +52,11 @@ export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const 
 
 # The clause spans its introducer through ] or up to the insertion
 # site at a statement end or an enclosing right parenthesis.
-# The call retains its own parentheses.
+# The call retains its own parentheses. Each Argument keeps a name
+# or type input and any arrow and label. A clause cannot request a
+# default. A gap before an arrow is a MissingTypeArgument.
 export data CallClause {
-    first:ByteOffset, past:ByteOffset, ptr items:ClauseActual, ptr last:ClauseActual,
-}
-
-# After commitment a doubled comma leaves an empty actual at the
-# second comma without a binding. Before a written arrow, the missing
-# actual sits at the arrow and keeps its binding. Only an ordinary
-# argument list can request a default. A missing label is empty at
-# the comma, close or inserted closing site.
-export data ClauseActual {
-    actual:ByteSpan, ptr binding:const ClauseLabel, ptr next:ClauseActual,
-}
-
-export data ClauseLabel {
-    arrow:ByteSpan, label:ByteSpan,
+    first:ByteOffset, past:ByteOffset, ptr items:const Argument, ptr last:const Argument,
 }
 
 export data Alternatives {

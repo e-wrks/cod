@@ -21,7 +21,7 @@ using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delim
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head, requires_input_list }
 using "./grammar/heads/bindings" { statement_head, HeadSite, catch_input, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, PrefixSite, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, starts_statement, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
-using "./grammar/types" { unit_after_func, ClauseSite, contract_set, function_type, ArgumentSite, type_arguments, forward_name }
+using "./grammar/types" { unit_after_func, ClauseSite, contract_set, function_type, ArgumentSite, type_argument, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type, scalar_type, quantity }
 using "./grammar/signatures/actions" action_contract
 using "./grammar/signatures/names" { check_action_field, check_operation, check_routine }
@@ -29,7 +29,7 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { step_marker, swap_operator, forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, Arguments, leaf, prepend_write, append_operator, set_operand, last_operand, append_postfix, group_input, statement_suffix, grouped, operator_name, projection, array_value }
@@ -665,7 +665,8 @@ proc clause_list(edge:Edge, host:Edge, source:const SourceBytes in I, introducer
     -> bool ∀[const owner I, const owner L, const owner T] {
     const ref next = new_lexeme() where [here -> L]
     const ref word = new_lexeme() where [here -> L]
-    if (name_run(ClauseNames:NameRun, source, open.past, word, next)) {
+    if (single_value(edge) && token_pair(source, open, "[", "]")) return true
+    if (name_run(ClauseTypes:NameRun, source, open.past, word, next)) {
         if (spells(source, next, "->")) return true
         if (spells(source, next, "]")) return !spells(source, introducer, "forall") || suggest_where(edge, host, source, next)
     }
@@ -706,27 +707,26 @@ func clause_boundary(edge:Edge, host:Edge, source:const SourceBytes in I, token:
         operand_boundary(host, source, token)
 }
 
-proc clause_actual(clause:CallClause in N, edge:Edge, host:Edge, source:const SourceBytes in I, run:ParseSession in P,
-    issue:Diagnostic in P, token:Lexeme in L) -> void ∀[owner N, const owner I, owner P, const owner L] {
-    val actual <- if (spells(source, token, ",") || spells(source, token, "->")) {
-        missing_name("generic argument", source, run, issue, token)
-    } else { name(source, run, issue, token) }
-    ptr binding:const ClauseLabel in N = null
-    if (spells(source, token, "->")) {
-        val arrow <- take(source, run, token)
-        val label <- if (spells(source, token, ",") || spells(source, token, "]") ||
-            clause_boundary(edge, host, source, token)) {
-            missing_name("identifier", source, run, issue, token)
-        } else { name(source, run, issue, token) }
-        const ref written = make ClauseLabel in N { arrow <- arrow; label <- label }
-        binding = written
+proc clause_actual(items:Arguments in N, edge:Edge, host:Edge, view r:Reader[I,P,L])
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.at(",") || r.at("->") || r.at("]")) {
+        val gap <- r.missing("generic argument")
+        items.append_value(leaf(MissingTypeArgument:ExpressionKind, gap.first, gap.past) where [N -> N])
+    } else {
+        val site <- if (enclosing_round(edge)) { InParentheses:ArgumentSite } else { NestedArgument:ArgumentSite }
+        type_argument(r, site, items)
     }
-    const ref item = make ClauseActual in N { actual <- actual; binding = binding; next = null }
-    case clause.last of {
-        null -> { clause.items = item };
-        ref previous:ClauseActual in N -> { previous.next = item }
+    if (!r.at("->")) { return }
+    case items.last of {
+        null -> { assert false }
+        ref item:Argument in N -> {
+            item.marker = saved(r.take()) where [N -> N]
+            val label <- if (r.at(",") || r.at("]") || clause_boundary(edge, host, r.source, r.token)) {
+                r.missing("identifier")
+            } else { r.name() }
+            item.label = saved(label) where [N -> N]
+        }
     }
-    clause.last = item
 }
 
 # The clause position is occupied. A second where[i] can still
@@ -738,7 +738,7 @@ func repeated_clause(edge:Edge, source:const SourceBytes in I, token:const Lexem
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
     const ref word = new_lexeme() where [here -> L]
-    if (!name_run(ClauseNames:NameRun, source, next.past, word, next)) return false
+    if (!name_run(ClauseTypes:NameRun, source, next.past, word, next)) return false
     return spells(source, next, "->") || (single_value(edge) && spells(source, next, "]"))
 }
 
@@ -751,16 +751,15 @@ proc call_clause(edge:Edge, host:Edge, args:Arguments in N, source:const SourceB
     }
     val first <- token.first
     advance(source, run, token)
-    const ref clause = make CallClause in N { first <- first; past <- first; items = null; last = null }
+    const ref items = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
     view r := current_reader(source, run, issue, token)
     val brackets <- r.squares(() => {{ return clause_boundary(edge, host, source, token) }}) {{
-        clause_actual(clause, edge, host, source, run, issue, token)
+        clause_actual(items, edge, host, r)
     }}
     if (repeated_clause(edge, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")
     }
-    clause.past <- brackets.past
-    args.clause = clause
+    args.clause = make CallClause in N { first <- first; past <- brackets.past; items = items.first; last = items.last }
     return brackets.past
 }
 

@@ -82,7 +82,7 @@ func element_mode(source:const SourceBytes in I, token:const Lexeme in L) -> boo
     return spells(source, token, "val") || spells(source, token, "ref")
 }
 
-enum NameRun:UInt8 { BareNames, ClauseNames, FlatTypes, NestedTypes, CatchTypes }
+enum NameRun:UInt8 { BareNames, ClauseNames, FlatTypes, NestedTypes, ClauseTypes, CatchTypes }
 
 # In a type probe leave the token after the candidate unit name
 # in scratch. A formal may continue with a conversion permission.
@@ -118,16 +118,23 @@ func unit_before_transfer(source:const SourceBytes in I, opening:const Lexeme in
 func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, word:Lexeme in W, after:Lexeme in A)
     -> bool ∀[const owner I, const owner W, const owner A] {
     val handler <- form == (CatchTypes:NameRun)
-    val nested <- handler || form == (NestedTypes:NameRun)
+    val clause <- form == (ClauseTypes:NameRun)
+    val nested <- handler || clause || form == (NestedTypes:NameRun)
     val modes <- nested || form == (FlatTypes:NameRun)
     scan(source, start, source.size, word)
-    val closing <- nested
+    # A bare [] can be a real index. A generic clause needs an
+    # actual. An arrow after a gap still commits its label.
+    val closing <- nested && !clause
     while (!spells(source, word, "]") && !(handler && spells(source, word, ")"))) {
         # Leave holes for the committed reader. The following token
         # after the outer close still has to establish the role.
         if (nested && spells(source, word, ",")) {
             scan(source, word.past, source.size, word)
         } else {
+            if (clause && spells(source, word, "->")) {
+                scan(source, word.first, source.size, after)
+                return true
+            }
             if (!identifier(source, word)) return false
             scan(source, word.past, source.size, after)
             if (modes && identifier(source, after) &&
