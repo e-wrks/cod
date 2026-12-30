@@ -18,7 +18,7 @@ data RegionField {
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt64Type {} | Int32Type {} | StringType {} | CStringType {}
+    UInt64Type {} | Int32Type {} | BoolType {} | StringType {} | CStringType {}
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
   | UnsupportedType {}
@@ -75,6 +75,7 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
     case ty of {
         UInt64Type -> { return make UInt64Type in W {} }
         Int32Type -> { return make Int32Type in W {} }
+        BoolType -> { return make BoolType in W {} }
         StringType -> { return make StringType in W {} }
         CStringType -> { return make CStringType in W {} }
         RegionType { const ref field = member } -> {
@@ -232,7 +233,7 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
             case routine.result_mode of {
                 null -> {
                     if (result.type_name.first != routine.result.first) return null in W
-                    case ty of { UInt64Type -> {}; Int32Type -> {}; _ -> { return null in W } }
+                    case ty of { UInt64Type -> {}; Int32Type -> {}; BoolType -> {}; _ -> { return null in W } }
                 }
                 ref mode:const ByteSpan in N -> {
                     if (!starts_with(source, mode.first, mode.past, "own")) return null in W

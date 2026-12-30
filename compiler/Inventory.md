@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### The entry test and diagnostic builder
+
+On the continuing path of [compile](Command.cod), [c5c99e93](https://github.com/e-wrks/cod/tree/c5c99e9316207ad456ef939c7fa28fd643418df0)
+selects the call to `command_entry` using the actual loan for `entry`.
+Only a selected `bool` result can supply [negation](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#naming-unary-negation).
+The [ordered guards](checking/Regions.cod) keep both early reports.
+A failed path check returns its status through the same tree release as
+a missing source root. A successful check reaches `make StringBuilder()`
+at line 109, column 26.
+
+At [cfb0ffbd](https://github.com/e-wrks/cod/tree/cfb0ffbd60fc8cb23ac6f03a924bd7d0e11de0c1), [formation](Formation.cod) retains the product key and
+the key of its selected `Utf8BuilderStorage` field separately. The fixed
+binding `messages` has a writable target in this invocation of `compile`.
+It can outlive the protected read within that invocation. The caller's
+`Document` stays in the tree. See CoD v0.11.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#binding-access-and-placement)
+and [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/libraries/String.md#building-and-rendering).
+Another product with the same storage keeps a different key. The field
+alone cannot establish conformance or satisfy a formal requiring the
+original product.
+
+After read retirement, eight predicate checks across the two commands
+followed the actual launch positions through aliases, reordered inputs,
+`!`, `not` and a direct test. Sixteen builder checks covered both aliases,
+a changed field or provider, arguments, placement and a different product.
+The [command checks](../workloads/launch/commands.py) reject a selected
+`Int32` predicate result and stop at the initializer for a lookalike with
+a `UInt64` field. Each seed translation and corresponding production read
+selected the same 65 compiler and 34 bundled files, including 24 pcl files.
+Both [commands](../design/Building.md#run-the-seed-built-readers) now
+report the unchecked `try` at line 110, column 5. The protected call,
+the predicate's own `text_bytes` loan, rendering and execution remain open.
+
 ### The first guard in compile
 
 At [38a96a82](https://github.com/e-wrks/cod/tree/38a96a82f048c32e39a4b7b543f228a48f78d4fd),
