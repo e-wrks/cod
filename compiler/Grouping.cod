@@ -52,7 +52,7 @@ data Step {
 
 export enum Edge:UInt8 {
     Free, Parenthesized, DeliveredGroup, CallItem, SuppliedItem, BracketItem, BeforeArrow, BeforeBrace, BracedItem, CodeItem, ModuleItem,
-    Destination, Source, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
+    Destination, Source, TailSource, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
     GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound,
     ConstructorArgument, SingleExpression, CaseSubject, BeforeFields, BeforeLoop, DeferredCall, CaseItem,
 }
@@ -446,6 +446,20 @@ func rank_of(table:const InfixTable in G, step:const Step in N)
     return table.rows[step.row].rank:RankOrdinal
 }
 
+enum Binding:UInt8 { Inside, Outside, Conflict }
+
+# A pending range and an ordinary infix use the same row comparison.
+func binding(table:const InfixTable in G, top:UInt64, next:UInt64) -> Binding ∀[const owner G] {
+    val left <- table.rows[top].rank:RankOrdinal
+    val right <- table.rows[next].rank:RankOrdinal
+    if (left < right) return Inside:Binding
+    if (right < left) return Outside:Binding
+    val direction <- table.rows[next].associativity
+    if (direction == (Nonassociative:Associativity) ||
+        direction != table.rows[top].associativity) return Conflict:Binding
+    return if (direction == (Rightward:Associativity)) { Inside:Binding } else { Outside:Binding }
+}
+
 func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_rank:RankOrdinal)
     -> bool ∀[owner N, const owner G] {
     case step.stride of {
@@ -453,7 +467,6 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
         ref word:const PossibleStep in N -> { return push_stride(chain, step, word) }
     }
     val rank <- rank_of(table, step)
-    val direction <- table.rows[step.row].associativity
     val ready <- false
     while (!ready) {
         case chain.top of {
@@ -462,12 +475,10 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
                 if (top.kind != (Binary:ExpressionKind)) {
                     ready <- !(rank < prefix_rank)
                 } else {
-                    if (rank_of(table, top) == rank) {
-                        if (direction == (Nonassociative:Associativity) ||
-                            direction != table.rows[top.row].associativity) return false
-                        ready <- direction == (Rightward:Associativity)
-                    } else {
-                        ready <- rank_of(table, top) < rank
+                    case binding(table, top.row, step.row) of {
+                        Conflict -> { return false }
+                        Inside -> { ready <- true }
+                        Outside -> { ready <- false }
                     }
                 }
                 if (!ready) { pop(chain, top) }
@@ -481,36 +492,257 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
     return true
 }
 
-# The terminator stays on the last statement. If the first statement
-# guards a single return, the new call belongs outside that guard.
-func insert_call(chain:Chain in N, item:Statement in N, end:ByteOffset, call:const Expression in N)
-    -> void ∀[owner N] {
-    const ref following = make Statement in N {
-        kind <- ExpressionStatement:StatementKind; first <- call.first; past <- item.past
-        value = call; binding = null; target = null; receipt = null; raw = null; transfer = null
-        installation = null; alias = null; borrow = null; holder = null; placement = null
-        group = null; qualification = null; alternative = null; arms = null; handlers = null
-        cause = null; fresh = null; fields = null; slots = null; next = item.next
-    }
-    chain.result.past <- end
-    item.past <- end
-    item.next = following
-    case chain.guard of {
-        null -> {};
-        ref guard:Block in N -> {
-            guard.past <- end
-            case guard.body of {
-                null -> { assert false };
-                ref one:Statement in N -> { one.past <- end }
+func written_transfer(step:const Step in N, source:const SourceBytes in I) -> bool ∀[const owner N, const owner I] {
+    return named(source, step.first, step.past, "<-") || named(source, step.first, step.past, "=") ||
+        named(source, step.first, step.past, "<-:+")
+}
+
+func tail_sibling(edge:Edge) -> bool {
+    return edge == (TailItem:Edge) || edge == (TailSource:Edge)
+}
+
+# A final expression cannot leave a required call behind it. A later
+# by(...) may need the statement slot even with one groupable input:
+# an intervening weaker operator will already have closed its range.
+func tail_fits(step:const Step in N, table:const InfixTable in G, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner G, const owner I] {
+    ptr cursor:const Step in N = step.next
+    val range <- source.size
+    val active <- table.count
+    val row <- table.count
+    while (true) {
+        case cursor of {
+            null -> { return true };
+            ref next:const Step in N -> {
+                if (next.kind == (Binary:ExpressionKind)) {
+                    case next.stride of {
+                        null -> {
+                            if (named(source, next.first, next.past, "..") || named(source, next.first, next.past, "..=")) {
+                                range <- next.first
+                                active <- table.infix_at(source, next.first, next.past)
+                            } else {
+                                if (active != table.count) {
+                                    row <- table.infix_at(source, next.first, next.past)
+                                    if (row != table.count && binding(table, active, row) == (Outside:Binding)) {
+                                        active <- table.count
+                                    }
+                                }
+                            }
+                        };
+                        ref word:const PossibleStep in N -> {
+                            case next.suffix of {
+                                null -> {};
+                                _ -> {
+                                    case next.operand of { null -> { return false }; _ -> {} }
+                                    if (active == table.count || range != word.range) return false
+                                }
+                            }
+                            active <- table.count
+                        }
+                    }
+                }
+                cursor = next.next
             }
         }
     }
-    case chain.block of {
-        null -> {};
-        ref block:Block in N -> {
-            case following.next of { null -> { block.last = following }; _ -> {} }
+    return true
+}
+
+# In by by { k } the second word can finish the advance only when
+# the group and its suffixes can fill the next statement position.
+func following_group(chain:Chain in N, step:const Step in N, table:const InfixTable in G,
+    source:const SourceBytes in I) -> bool ∀[owner N, const owner G, const owner I] {
+    case chain.item of { null -> { return false }; _ -> {} }
+    ptr cursor:const Step in N = step.next
+    while (true) {
+        case cursor of {
+            null -> { return true };
+            ref suffix:const Step in N -> {
+                case suffix.suffix of {
+                    null -> {
+                        # A destination has its own source. Only a free
+                        # final expression needs all the remaining steps.
+                        if (written_transfer(suffix, source)) return true
+                        if (!tail_sibling(chain.edge)) return false
+                        if (tail_fits(step, table, source)) return true
+                        chain.edge <- if (chain.edge == (TailSource:Edge)) { Source:Edge } else { BracedItem:Edge }
+                        return false
+                    };
+                    _ -> {}
+                }
+                case suffix.next of {
+                    null -> {
+                        return tail_sibling(chain.edge) || suffix.kind == (Call:ExpressionKind) ||
+                            suffix.kind == (Discard:ExpressionKind)
+                    };
+                    _ -> { cursor = suffix.next }
+                }
+            }
         }
     }
+    return false
+}
+
+# push_stride has already placed the selected stop immediately
+# above its own range. Move the marker back to that name, leaving
+# the group's actual operand available for the next statement.
+func earlier_marker(chain:Chain in N, step:Step in N, table:const InfixTable in G, source:const SourceBytes in I)
+    -> bool ∀[owner N, const owner G, const owner I] {
+    case step.stride of { null -> { return false }; _ -> {} }
+    case step.left of {
+        null -> { return false };
+        ref stop:const Expression in N -> {
+            if (stop.kind != (Name:ExpressionKind) || !named(source, stop.first, stop.past, "by") ||
+                !following_group(chain, step, table, source)) return false
+            case step.below of {
+                null -> { assert false };
+                ref range:Step in N -> {
+                    step.left = leaf(OmittedBound:ExpressionKind, range.past, range.past) where [N -> N]
+                    step.stride = make PossibleStep in N { range <- range.first; first <- stop.first; past <- stop.past }
+                    chain.value = leaf(Name:ExpressionKind, step.first, step.past) where [N -> N]
+                }
+            }
+        }
+    }
+    return true
+}
+
+# A postfix destination has consumed the whole sibling so far. Give
+# its source the same unfinished span as an ordinary collected chain.
+# If a later operator fails, the written source remains observable.
+func sibling_transfer(chain:Chain in N, ptr sibling:Statement in N, step:Step in N,
+    source:const SourceBytes in I, past:ByteOffset) -> bool ∀[owner N, const owner I] {
+    case sibling of {
+        null -> { return false };
+        ref item:Statement in N -> {
+            if (chain.edge != (Free:Edge) && chain.edge != (BracedItem:Edge)) return false
+            case chain.top of { null -> {}; _ -> { return false } }
+            if (!written_transfer(step, source)) return false
+            case chain.value of {
+                null -> { assert false };
+                ref place:const Expression in N -> {
+                    item.transfer = make Transfer in N {
+                        destination = place; marker <- make ByteSpan { first <- step.first; past <- step.past }
+                    }
+                }
+            }
+            item.kind <- if (named(source, step.first, step.past, "=")) {
+                ReferenceAssignment:StatementKind
+            } else { ValueTransfer:StatementKind }
+            chain.item = item
+            chain.edge <- if (chain.edge == (Free:Edge)) { TailSource:Edge } else { Source:Edge }
+            chain.value = step.operand
+            case step.operand of {
+                null -> {
+                    case step.next of {
+                        null -> { assert false };
+                        ref prefix:const Step in N -> {
+                            item.value = leaf(Ungrouped:ExpressionKind, prefix.first, past) where [N -> N]
+                        }
+                    }
+                };
+                ref atom:const Expression in N -> {
+                    if (atom.kind == (MissingOperand:ExpressionKind)) {
+                        chain.value = leaf(MissingSource:ExpressionKind, atom.first, atom.first) where [N -> N]
+                    }
+                    case step.next of {
+                        null -> { item.value = chain.value };
+                        _ -> { item.value = leaf(Ungrouped:ExpressionKind, atom.first, past) where [N -> N] }
+                    }
+                }
+            }
+        }
+    }
+    return true
+}
+
+# The first expression already has a fixed result link. Each following
+# statement instead gets its own value, or just a block for a scope.
+func save_value(chain:Chain in N, ptr sibling:Statement in N) -> void ∀[owner N] {
+    case chain.value of {
+        null -> { assert false };
+        ref done:const Expression in N -> {
+            case sibling of {
+                null -> {};
+                ref item:Statement in N -> {
+                    if (chain.edge == (BracedItem:Edge) &&
+                        (done.kind == (BlockValue:ExpressionKind) || done.kind == (Immediate:ExpressionKind))) {
+                        case done.literal of {
+                            null -> { assert false };
+                            ref literal:const CallbackLiteral in N -> {
+                                item.value = null
+                                item.kind <- Scoped:StatementKind
+                                item.group = literal.body
+                            }
+                        }
+                    } else {
+                        item.value = done
+                    }
+                    return
+                }
+            }
+            chain.result.past <- done.past
+            chain.result.kind <- done.kind
+            chain.result.label = done.label
+            chain.result.child = done.child
+            chain.result.placement = done.placement
+            chain.result.manager = done.manager
+            chain.result.access = done.access
+            chain.result.arguments = done.arguments
+            chain.result.clause = done.clause
+            chain.result.operation = done.operation
+            chain.result.alternatives = done.alternatives
+            chain.result.arms = done.arms
+            chain.result.qualification = done.qualification
+            chain.result.made = done.made
+            chain.result.options = done.options
+            chain.result.type_arguments = done.type_arguments
+            chain.result.literal = done.literal
+        }
+    }
+}
+
+# The terminator stays on the last statement. A single-return guard
+# keeps only the return. The sibling belongs to the enclosing block.
+func insert_statement(chain:Chain in N, ptr previous:Statement in N, first:ByteOffset, past:ByteOffset)
+    -> ptr Statement in N ∀[owner N] {
+    save_value(chain, previous)
+    val end <- case chain.value of { null -> first; ref done:const Expression in N -> done.past }
+    case chain.item of {
+        null -> { assert false };
+        ref item:Statement in N -> {
+            chain.item = null
+            const ref following = make Statement in N {
+                kind <- ExpressionStatement:StatementKind; first <- first; past <- item.past
+                value = leaf(Ungrouped:ExpressionKind, first, past) where [N -> N]
+                binding = null; target = null; receipt = null; raw = null; transfer = null
+                installation = null; alias = null; borrow = null; holder = null; placement = null
+                group = null; qualification = null; alternative = null; arms = null; handlers = null
+                cause = null; fresh = null; fields = null; slots = null; next = item.next
+            }
+            item.past <- end
+            item.next = following
+            case chain.guard of {
+                null -> {};
+                ref guard:Block in N -> {
+                    chain.guard = null
+                    guard.past <- end
+                    case guard.body of {
+                        null -> { assert false };
+                        ref one:Statement in N -> { one.past <- end }
+                    }
+                }
+            }
+            case chain.block of {
+                null -> {};
+                ref block:Block in N -> {
+                    case following.next of { null -> { block.last = following }; _ -> {} }
+                }
+            }
+            return following
+        }
+    }
+    return null in N
 }
 
 # The same written list now belongs to a postfix on the name by.
@@ -603,10 +835,11 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
 # keeps the operator inside only on the source side of the marker.
 func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:const Ranks in R)
     -> bool ∀[const owner N, const owner G, const owner R] {
-    if ((edge != (Destination:Edge) && edge != (Source:Edge)) || step.kind != (Binary:ExpressionKind)) return true
+    val source <- edge == (Source:Edge) || edge == (TailSource:Edge)
+    if ((edge != (Destination:Edge) && !source) || step.kind != (Binary:ExpressionKind)) return true
     val rank <- rank_of(table, step)
     if (!(rank < ranks.tighter)) return true
-    return edge == (Source:Edge) && !(rank < ranks.transfer) &&
+    return source && !(rank < ranks.transfer) &&
         table.rows[step.row].associativity == (Rightward:Associativity)
 }
 
@@ -702,7 +935,7 @@ func step_list(chain:const Chain in N, step:Step in N, args:const Arguments in N
 }
 
 # Reduce and check one expression at its own boundary. A separate
-# call starts with an empty stack and owes the standalone check.
+# call or group starts with an empty stack and its own result role.
 func complete(here transfers(first:ByteOffset, past:ByteOffset) -> bool,
     chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
@@ -784,9 +1017,9 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
-    prefer_advance(chain, source)
     ptr cursor:Step in N = chain.first
-    ptr prior:const Expression in N = null
+    val past <- chain.result.past
+    ptr sibling:Statement in N = null
     # Every spelling has an independent lookup. Once the chain cannot
     # group, leave its result Ungrouped and only check later spellings.
     val grouping <- true
@@ -801,7 +1034,12 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
         case cursor of {
             null -> { more <- false };
             ref step:Step in N -> {
-                if (step.kind == (Binary:ExpressionKind)) {
+                case chain.stop of {
+                    null -> {};
+                    ref marker:Step in N -> { if (marker is step) { prefer_advance(chain, source) } }
+                }
+                if (step.kind == (Binary:ExpressionKind) &&
+                    !(grouping && sibling_transfer(chain, sibling, step, source, past))) {
                     case step.stride of {
                         null -> {
                             step.row <- operator_row(blocked, step.first, step.past, table, source, run, issue)
@@ -822,11 +1060,11 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                     }
                     if (step.kind == (Call:ExpressionKind)) {
                         if (!complete(transfers, chain, table, ranks, source, run, issue)) return;
-                        prior = chain.value
                         chain.edge <- Standalone:Edge
                         case step.stride of {
                             null -> { assert false };
                             ref word:const PossibleStep in N -> {
+                                sibling = insert_statement(chain, sibling, word.first, past)
                                 chain.value = leaf(Name:ExpressionKind, word.first, word.past) where [N -> N]
                             }
                         }
@@ -838,6 +1076,13 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                     null -> {};
                     ref atom:const Expression in N -> {
                         if (!visible_operand(selected, blocked, atom, table, source, run, issue)) { grouping <- false }
+                        if (grouping && (atom.kind == (BlockValue:ExpressionKind) || atom.kind == (Immediate:ExpressionKind)) &&
+                            earlier_marker(chain, step, table, source)) {
+                            if (!complete(transfers, chain, table, ranks, source, run, issue)) return;
+                            sibling = insert_statement(chain, sibling, atom.first, past)
+                            chain.value = atom
+                            chain.edge <- if (tail_sibling(chain.edge)) { Free:Edge } else { BracedItem:Edge }
+                        }
                     }
                 }
                 if (grouping && step.kind != (Binary:ExpressionKind)) {
@@ -865,40 +1110,5 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     }
     if (!grouping) return;
     if (!complete(transfers, chain, table, ranks, source, run, issue)) return;
-    case prior of {
-        null -> {};
-        ref earlier:const Expression in N -> {
-            case chain.item of {
-                null -> { assert false };
-                ref item:Statement in N -> {
-                    case chain.value of {
-                        null -> { assert false };
-                        ref call:const Expression in N -> { insert_call(chain, item, earlier.past, call) }
-                    }
-                }
-            }
-            chain.value = earlier
-        }
-    }
-    case chain.value of {
-        null -> { assert false };
-        ref done:const Expression in N -> {
-            chain.result.kind <- done.kind
-            chain.result.label = done.label
-            chain.result.child = done.child
-            chain.result.placement = done.placement
-            chain.result.manager = done.manager
-            chain.result.access = done.access
-            chain.result.arguments = done.arguments
-            chain.result.clause = done.clause
-            chain.result.operation = done.operation
-            chain.result.alternatives = done.alternatives
-            chain.result.arms = done.arms
-            chain.result.qualification = done.qualification
-            chain.result.made = done.made
-            chain.result.options = done.options
-            chain.result.type_arguments = done.type_arguments
-            chain.result.literal = done.literal
-        }
-    }
+    save_value(chain, sibling)
 }

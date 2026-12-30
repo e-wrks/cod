@@ -223,6 +223,28 @@ saved_range("val odd <- 1 ..= 5 by (2)", "val odd <- 1 ..= 5 by (2)|(1..=5 by [2
 saved_range("val s <- lo .. hi by(k,) next()", "val s <- lo .. hi|(lo..hi)\nby(k,)|by(k)\nnext()|next()\n")
 saved_range("proc f()->void { val r <- lo .. by(k) by(m,); next() }",
     "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m,);|by(m)\nnext()|next()\n")
+saved_range("proc f()->void { val r <- lo .. by { k }; done() }",
+    "val r <- lo .. by { k };|(lo..<open> by group { k })\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by by { k }; done() }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ k };|group { k }\ndone()|done()\n")
+saved_range("func f()->T { if (flag) return lo .. by by # 界\r\n {{ k }}; done() }",
+    "if (flag) return lo .. by by|return lo .. by by|(lo..<open> by by)\n{{ k }};|full {{ k }}\ndone()|done()\n")
+saved_range("func f()->T { val r <- lo .. by by { k }.x }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ k }.x|group { k }.x\n")
+saved_range("func f()->T { val r <- lo .. by by { k }.x; done() }",
+    "val r <- lo .. by by { k }.x;|(lo..by by group { k }.x)\ndone()|done()\n")
+saved_range("func f()->T { val r <- lo .. by by { k } and hi .. by by { j } }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ k } and hi .. by by { j }|(group { k }and(hi..by by group { j }))\n")
+saved_range("func f()->T { val r <- lo .. by by { k } and hi .. hi by(m,) }",
+    "val r <- lo .. by by { k } and hi .. hi|((lo..by by group { k })and(hi..hi))\nby(m,)|by(m)\n")
+saved_range("proc f()->void { val r <- lo .. by by { arr }[i] <- v <- w; done() }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ arr }[i] <- v <- w;|(v<-w)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by { arr }[i] = v; done() }",
+    "val r <- lo .. by { arr }[i] = v;|((lo..<open> by group { arr }[i])=v)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- x = y <- z; done() }",
+    "val r <- x = y <- z;|(x=(y<-z))\ndone()|done()\n")
+saved_range("func f()->T { val r <- lo .. by by { arr }[i] <- lo .. hi by(m,) }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ arr }[i] <- lo .. hi|(lo..hi)\nby(m,)|by(m)\n")
 saved_range("val r <- lo .. by(k) by(m)", "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)|by(m)\n")
 saved_range("val r <- lo .. by -1 by(m).run()", "val r <- lo .. by -1|(lo..<open> by -1)\nby(m).run()|by(m).run()\n")
 saved_range("val r <- lo .. by(k) by -1", "val r <- lo .. by(k) by -1|(lo..by(k) by -1)\n")
