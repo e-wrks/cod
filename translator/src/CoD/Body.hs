@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), CasePattern(..), PayloadBinding(..), SupplierBody(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
+module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), CasePattern(..), PayloadBinding(..), CallTail(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -14,10 +14,10 @@ data RefBinding = RefBinding Name (Maybe Name) Name Name deriving Show
 data Receipt = NoResult | FixedLoan Name | Cursor RefBinding deriving Show
 data Transfer = AssignValue | AssignLink deriving (Eq, Show)
 data Initial = Initial Name Transfer Expr deriving Show
-data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Show
+data CallTail = OrdinaryCall (Maybe Name) | SuppliedGroup [Statement] | FullBody [Statement] deriving Show
 data PayloadBinding = ValueField Name | LinkField Name Name deriving Show
 data CasePattern = Fallback | Tag Name [PayloadBinding] | Null | Bind RefBinding deriving Show
-data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
+data Statement = Invoke Name (Written [Expr]) CallTail
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Case (Written Expr) [(CasePattern, [Statement])]
                | ReceiveScopes Name Name [(Name, Name)] [Expr]
@@ -186,7 +186,8 @@ statement =
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
-      <|> Invoke name <$> arguments <*> optional (FullBody <$> fullBody <|> SuppliedGroup <$> block)
+      <|> Invoke name <$> arguments <*> (FullBody <$> fullBody <|> SuppliedGroup <$> block
+             <|> OrdinaryCall <$> optional (punct ":" *> ordinary))
 
 ownerClause :: Parser (Name, Name)
 ownerClause = (,) <$> (word "where" *> punct "[" *> ordinary <* punct "->")
