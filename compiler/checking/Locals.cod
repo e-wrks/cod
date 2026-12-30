@@ -5,19 +5,32 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
-using "./../Formation.cod" { RegionLocal, BuilderLocal, LocalUse, same_key }
+using "./../Formation.cod" { RegionLocal, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, Acquisition, Workspace, TextCopy, InputForm, CallInput, supply }
+using "./Calls.cod" { Application, Acquisition, Workspace, TextCopy, PresenceTest, InputForm, CallInput, supply }
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
+    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr presence:const PresenceTest,
 }
 
 func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
     case item.binding of {
         null -> { return false }
         ref name:const ByteSpan in N -> { return name.first == site.first && name.past == site.past }
+    }
+}
+
+export func bound_value(env:Environment in N, item:const Statement in N, value:const Expression in N)
+    -> bool ∀[owner N] {
+    if (value.kind != (Name:ExpressionKind)) return false
+    case env.current of {
+        null -> { return false }
+        ref use:const LocalUse in N -> {
+            if (value.first != use.site.first || value.past != use.site.past || !bound_by(item, use.binder)) return false
+            env.current = use.next
+            return true
+        }
     }
 }
 
@@ -60,6 +73,17 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
             if (bound_by(text.declaration, site)) {
                 const ref input = supply(call, value, LocalText:InputForm)
                 input.text = text
+                return true
+            }
+        }
+    }
+    case env.presence of {
+        null -> {}
+        ref present:const PresenceTest in N -> {
+            if (present.binding.name.first == site.first && present.binding.name.past == site.past) {
+                const ref input = supply(call, value, PresentLoan:InputForm)
+                input.presence = present
+                input.owner = present.receiver.owner
                 return true
             }
         }

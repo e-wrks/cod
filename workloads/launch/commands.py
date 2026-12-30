@@ -81,7 +81,7 @@ def check(seed, cmd, work):
     # Both early reports return through the caller's owner. Two false
     # guards, the protected read and its diagnostic branch reach
     # the matching field. Only presence supplies the entry reference.
-    next_check = unsupported(body, b"check_entry(entry_text)")
+    next_check = unsupported(body, b"check_calls(entry_text)")
     expect(next_check, ".", entry)
 
     # Both commands give a writable Document to the private compile
@@ -123,9 +123,23 @@ def check(seed, cmd, work):
     project_api.write_bytes(api.replace(b"texts = ", b"records = "))
     renamed_field = body.replace(b"project.texts", b"project.records")
     command.write_bytes(renamed_field)
-    expect(unsupported(renamed_field, b"check_entry(entry_text)"), edited, entry)
+    expect(unsupported(renamed_field, b"check_calls(entry_text)"), edited, entry)
     revision.write_bytes(declaration)
     project_api.write_bytes(api)
+    # The reference from the presence arm cannot satisfy a writable
+    # formal. Selection precedes the Int32 demand on the result.
+    for before, after, reason in (
+        ("entry:const ReachedText in N) -> Int32 ∀[const owner N]",
+         "entry:ReachedText in N) -> Int32 ∀[owner N]", "no applicable free method"),
+        ("entry:const ReachedText in N) -> Int32", "entry:const ReachedText in N) -> bool",
+         "expected an Int32 result"),
+    ):
+        wrong = body.replace(b"check_entry(" + before.encode(), b"check_entry(" + after.encode())
+        command.write_bytes(wrong)
+        expect(unsupported(wrong, b"check_entry(entry_text)", reason), edited, entry)
+    wrong = body.replace(b"!= 0) return status", b"!= 0) return entry_text", 1)
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"status != 0"), edited, entry)
     # A valid left test cannot hide an invalid right operand.
     wrong = body.replace(b"utf8_size(bundled)", b"utf8_size(project)")
     command.write_bytes(wrong)
@@ -237,6 +251,12 @@ def check(seed, cmd, work):
         expect(b"__main__.cod:3:6: error: free method ranking unavailable here\n")
     provider.write_text(separate.replace("Int32", "UInt64"))
     expect(b"__main__.cod:3:1: error: exit needs one Int32 status\n")
+    # Negating the same equality cannot give the true branch an exact size.
+    main.write_bytes(
+        b'using "os" { argv, exit }\nusing "cod/operators" (==)\n'
+        b'if (argv.size != 2) { exit(0) }\n'
+    )
+    expect(b"__main__.cod:3:5: error: entry operand checking unavailable here\n")
     # The same spelling on a local family supplies no builtin equality.
     main.write_bytes(
         b'using "os" { argv, exit }\n'

@@ -11,12 +11,12 @@ using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr forwarded:const CallInput, ptr owner:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
-    ptr formal:const FormalInput, ptr next:CallInput,
+    ptr presence:const PresenceTest, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
 # Termination belongs only to the outer application, after normal
@@ -98,7 +98,15 @@ export data PresenceTest {
     const ref field:const PointerField, const ref absent:const Application,
     const ref binding:const PresenceBinding,
 }
+# One successful delivery supplies the local, its comparison and the
+# early return. A departure does not produce a status to compare.
+export data StatusTest {
+    const ref declaration:const Statement, const ref call:const Application,
+    const ref comparison:const Operation, const ref equality:const FreeUse,
+    const ref returned:const Expression, ptr following:const Statement,
+}
 export data StatusBody {
+    ptr status_test:const StatusTest,
     ptr presence:const PresenceTest,
     ptr protected:const ProtectedTest,
     ptr workspace:const Workspace,
@@ -110,7 +118,7 @@ export func supply(call:Application in N, value:const Expression in N, form:Inpu
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
         expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null; workspace = null; text = null
-        formal = null; next = null
+        presence = null; formal = null; next = null
     }
     case call.last of {
         null -> { call.first = item }
@@ -207,7 +215,13 @@ func text_input(header:const MethodHeader in N, call:const Application in N,
     }
 }
 
-func writable(arg:const CallInput in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
+func product_input(arg:const CallInput in N, target:const DefinitionKey in N, readonly:bool) -> bool ∀[const owner N] {
+    if (arg.form == (PresentLoan:InputForm)) {
+        case arg.presence of {
+            null -> { return false }
+            ref present:const PresenceTest in N -> { return readonly && same_key(present.field.target, target) }
+        }
+    }
     if (arg.form == (BuilderLoan:InputForm)) {
         case arg.workspace of {
             null -> { return false }
@@ -238,7 +252,7 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
                             StringType -> { if (!text_input(header, call, slot, arg)) return false }
                             CStringType -> { if (!text_input(header, call, slot, arg) || !cstring(arg)) return false }
                             ProductType { const ref target = product } -> {
-                                if (!writable(arg, target)) return false
+                                if (!product_input(arg, target, slot.readonly)) return false
                                 case slot.binder of {
                                     null -> { return false }
                                     ref binder:const ByteSpan in N -> {

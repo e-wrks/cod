@@ -305,6 +305,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 case item.kind of {
                     Return -> { if (!body_scope) return stop(names, item.first, item.past) }
                     OwnedRegion -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    ValueBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     FixedReference -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Branch -> {}
                     ExpressionStatement -> {}
@@ -342,7 +343,8 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         }
                     }
                 }
-                if (item.kind == (OwnedRegion:StatementKind) || item.kind == (FixedReference:StatementKind)) {
+                if (item.kind == (OwnedRegion:StatementKind) || item.kind == (FixedReference:StatementKind) ||
+                    item.kind == (ValueBinding:StatementKind)) {
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }
                         ref site:const ByteSpan in N -> {

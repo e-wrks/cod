@@ -81,7 +81,8 @@ func size_test(check:Checking in N, value:const Expression in N) -> bool ∀[own
                     if (!named(check.source, label.first, label.past, "size")) return stop(check, op.left)
                 }
             }
-            if (!take(check, op.first, op.past, StandardEquality:Facility)) return stop(check, value)
+            if (!named(check.source, op.first, op.past, "==") ||
+                !take(check, op.first, op.past, StandardEquality:Facility)) return stop(check, value)
             val count <- 0:UInt64
             if (!magnitude(op.right, check.source, count)) return stop(check, op.right)
             const ref test = make CountTest in N { expression = value; count <- count:LaunchCount; next = null }
