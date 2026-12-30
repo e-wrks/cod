@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, VoidType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -152,7 +152,7 @@ data Reduction {
 export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize, BuilderStorage, IoException }
 
 data Binding {
-    facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr builder:BuilderMethods,
+    facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr builder:BuilderMethods, ptr byte_axis:const DefinitionKey,
     # Operation and member keys include the original declaring head or cap.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
@@ -797,13 +797,18 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         null -> {};
         ref declaring_name:const SourceBytes in O -> { declaring = copy(dest, declaring_name, 0:ByteOffset, declaring_name.size) }
     }
+    ptr axis:const DefinitionKey in W = null
+    case origin.byte_axis of {
+        null -> {}
+        ref key:const DefinitionKey in O -> { axis = copy_key(dest, key) }
+    }
     ptr field_copy:const RegionField in W = null
     case origin.region_field of {
         null -> {}
         ref field:const RegionField in O -> { field_copy = copy_field(field) where [W -> W] }
     }
     const ref item = make Binding in W {
-        region_field = field_copy; builder = null; facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
+        region_field = field_copy; byte_axis = axis; builder = null; facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
@@ -2414,7 +2419,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
-        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null
+        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null; byte_axis = null
         declaring = null; operator_name <- true; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -2442,7 +2447,7 @@ data SynonymHead {
 func named_head(file:const SourceBytes in N, package:Package, name:const SourceBytes in N,
     original:const SourceBytes in N, kind:Head, published:bool) -> ref Binding in N ∀[owner N] {
     const ref item = make Binding in N {
-        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null
+        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null; byte_axis = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -3390,7 +3395,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         package <- actual.package; filename = actual.filename; original = actual.original
     }
     const ref member = make Binding in N {
-        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null
+        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null; byte_axis = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = key
@@ -6808,6 +6813,12 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
             case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             if (item.facility == (IoException:Facility)) return make CheckedType in W { exception = identity(item) }
+            case item.byte_axis of {
+                null -> {}
+                ref index:const DefinitionKey in W -> {
+                    return make ByteArrayType in W { head = identity(item); axis = index }
+                }
+            }
             case item.region_field of {
                 null -> {}
                 ref field:const RegionField in W -> { return make RegionType in W { member = field } }
@@ -6841,6 +6852,40 @@ func region_field(scope:Bindings in W, aliases:Synonyms in W, source:const Sourc
                 ref site:const ByteSpan in N -> {
                     const ref ty = method_type(scope, aliases, source, site)
                     record_field(scope, source, decl.name, field, ty)
+                }
+            }
+        }
+    }
+}
+
+# A named byte array retains its own identity and the selected axis.
+# The axis still needs a numeric backing check before array operations.
+func byte_axis(scope:Bindings in W, aliases:Synonyms in W, source:const SourceBytes in I, decl:const TypeDeclaration in N)
+    -> void ∀[owner W, const owner I, const owner N] {
+    case decl.binders of { null -> {}; _ -> { return } }
+    case decl.quantity of { null -> {}; _ -> { return } }
+    case decl.base of {
+        null -> { return }
+        ref element:const ByteSpan in N -> {
+            if (!named(source, element.first, element.past, "UInt8")) return;
+            case lookup(scope, source, element.first, element.past) of { null -> {}; _ -> { return } }
+            case synonym_named(aliases, source, element.first, element.past) of { null -> {}; _ -> { return } }
+        }
+    }
+    case decl.axis of {
+        null -> {}
+        ref axis:const TypeUse in N -> {
+            if (axis.type_name.past != axis.past || axis.operator_name) return;
+            case lookup(scope, source, axis.type_name.first, axis.type_name.past) of {
+                null -> {}
+                ref index:const Binding in W -> {
+                    if (index.kind != (Nominal:Head)) return;
+                    case index.argument of { null -> {}; _ -> { return } }
+                    case index.declaring of { null -> {}; _ -> { return } }
+                    case local_entry(scope, source, decl.name.first, decl.name.past) of {
+                        null -> {}
+                        ref head:Binding in W -> { head.byte_axis = identity(index) }
+                    }
                 }
             }
         }
@@ -7189,6 +7234,7 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
                 if (decl.form == (RegionSchema:TypeForm)) { region_field(scope, aliases, source, decl) }
+                if (decl.form == (NamedArray:TypeForm)) { byte_axis(scope, aliases, source, decl) }
                 if (decl.form == (Product:TypeForm)) { builder_storage(scope, source, decl) }
                 if (decl.form == (Abstract:TypeForm) || decl.form == (Product:TypeForm)) {
                     abstract_parent(decl, aliases, scope, source, run, issue)

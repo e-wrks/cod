@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Bind the diagnostic byte array
+
+[Command.report](Command.cod) borrows the message from `usage` and calls
+[text_bytes](Spelling.cod) with `where [here -> W]`. The input supplies
+a readonly `String` in `T`. The result is a required reference to a
+readonly array in `W`. The ordinary owner parameter gives the callee
+allocation authority in the current full lexical scope of `report`.
+The two parameters are independent. Their names impose no inequality
+on actual owners. The header alone does not establish allocation.
+
+[Formation](Formation.cod) keeps the two nominal keys for the named
+array and its axis. The [parser input](../bundled/pcl/SourceStorage.cod)
+and [file payload](../bundled/os/file/Storage.cod) name the same
+[Bytes with axis ByteOffset](../bundled/bytes/Storage.cod). This cut
+covers plain `UInt8` elements and a named axis. Numeric backing, size,
+construction, indexing and the selected body still need checking.
+See CoD v0.12.1 [Indexed storage and traversal](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#indexed-storage-and-traversal),
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses).
+
+At [2d305d05](https://github.com/e-wrks/cod/tree/2d305d0581d113441870083d4beec0ed24af8fb3)
+a retained observer matched the result owner after reversing the binder
+order and renaming `W` together with the call label. Switching to `FileBytes`
+kept the keys. A separate array or `ByteLength` axis changed the
+corresponding key. A missing, wrong or extra owner argument stopped at
+the call. The [launch checks](../workloads/launch/commands.py) contrast
+`here -> T` with the actual `here -> W`. Both commands now reach the
+`try` around `with_stderr`. The protected delivery and cleanup remain open.
+
+A shared role requires one actual owner under **Matching** in the same
+call clause rules. At 2d305d05, `from_doc(project) where [here -> W]`
+wrongly completed in `compile` with `project:Document in W` and result
+`ref const SourceBytes in W`. The document belongs to the acquired
+tree. The explicit `here` designates the lexical scope of `compile`.
+At [58fdd60d](https://github.com/e-wrks/cod/tree/58fdd60dc0580e3b2e39b7c54d3511ad8b8ae5d6)
+both entries stop at the call, 110:23, before granting the loan.
+Declaring `project:Document in P` with independent `owner P` and `owner W`
+allows the call. A builder local to `compile` can also supply a shared
+`W`. Both controls reach the pending delivery at 22:5.
+
 ### Check the usage message
 
 [Command.usage](Command.cod) writes the prefix, the launch form and
@@ -32,8 +72,7 @@ contributing definition. Checking the selected body is still pending.
 Under CoD v0.12.1 [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/String.md#building-and-rendering),
 `make String(message)` takes an immutable copy. The [status walk](checking/Regions.cod)
 gives `report` a loan of that copy and follows its selected definition.
-Its first unchecked statement binds `bytes`. This path does not yet
-establish the array result or delivery through `with_stderr`.
+The [next check](#bind-the-diagnostic-byte-array) binds `bytes`.
 
 At [b468b035](https://github.com/e-wrks/cod/tree/b468b035cef4bbd57dc1d711d77bb78871eca57b),
 both commands selected the `String` overload three times. Replacing the
