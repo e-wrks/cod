@@ -165,6 +165,20 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## Which word takes the array?
+
+In `pass((lo ..) and [1,])` the group has closed and the
+argument cannot leave another statement. The [client](__main__.cod)
+checks an array on the right of `and`. In `lo .. by by and [1]`
+the first `by` marks the step, the second names its value and
+`and` takes the array. Compare `lo .. (by) by and[1]`, where
+the group forces a stop and `and[1]` supplies the step.
+
+The single marker in `lo .. by and[1]` also takes the indexed
+value. In `lo .. and by [1]` the name `and` supplies the stop
+and the array itself supplies the step. See the [retained roles
+and statement comparisons](../../compiler/Inventory.md#array-operands-after-connectives).
+
 ## Where does a connective force an open range?
 
 In `pass(lo .. and q -> slot,z)` a stop named `and` would
