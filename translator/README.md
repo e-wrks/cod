@@ -1476,3 +1476,48 @@ passed twice. Each complete entry still selects 101 sources including
 24 pcl and stops at Command.cod 117:17 before emission. This result
 covers fixed reference fields. Installing the private view symbol and
 invoking item through it remain separate steps.
+
+## Borrow the active input
+
+[During](../bundled/pcl/Parsing.cod#L43-L50) share a private
+`Parsing::@active` installation. Under CoD v0.12.1
+[Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record)
+the installation borrows the live slots and their owner associations.
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+allows allocation in P here. S remains nonallocating even if the caller
+supplies one owner for both roles.
+
+At [7d0a1605](https://github.com/e-wrks/cod/tree/7d0a1605537d561cbde8858ccb91369a8c50b7e1/translator)
+the full activation keeps the descriptors live through the drain.
+Installation checks the nominal view, corresponding roles and authority
+before borrowing its slots. [The delivery comparison](check-delivery.py)
+keeps [item](../bundled/pcl/Parsing.cod#L160-L163) and
+[succeed](../bundled/pcl/Checkpoint.cod#L63-L67). The writable session
+under a const owner lost its retry link, reset error.recovery from 42
+to zero and changed ConsumedFailure to EmptySuccess. The adjacent
+error.offset stayed 77. The comparison bounds child before rejection.
+
+A separate nested call used a 32-bit outer run and 64-bit inner run,
+renamed and reordered the symbol owner binders and grew the backing by
+262,144 bytes per edit. Each return restored the outer offset 31 before
+a further edit to 43. Both counts returned to zero. At both optimization
+levels normal completion returned 69 and ENOTDIR returned 57 after a
+checked departure. Weakening P or demanding allocation in S refused.
+
+**Retained owners.** At 54ff1e8c saving
+`view captured := snapshot(Env::@active.cell)` before a nested
+installation selected the shared-owner overload for the saved and
+current cells. It returned 29 instead of 11 for both callback forms.
+The symbol declaration alone cannot establish that equality. The
+[corrected subset](check-meaning.py) refuses this retention before
+emission, including via a returned product or a supplied group binder.
+Two current reads still select 29. Saving the original lexical cell
+directly selects 11 against the nested cell. See
+[Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities).
+
+Two clean archives of 7d0a1605 agreed on the translator (SHA-256
+`5a95ec48ce784e81d7e42044ab0af27328ff5bad460869a8cb8c15d6d97efc80`),
+RequireOperand C++ and inventories. Source, meaning, launch and delivery
+passed twice. Both original commands still select 101 sources including
+24 pcl and stop at Command.cod 117:17 before emission. The public
+`Parsing::@reject` and child remain the next operations.

@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Install [the active input](bundled/pcl/Parsing.cod#L43-L50) and reset the session through [succeed](bundled/pcl/Checkpoint.cod#L63-L67). Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Let [a parser rejection](bundled/pcl/Parsing.cod#L70-L76) return to the invocation that installed its handler. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [The active input view](translator/README.md#borrow-the-active-input) reached succeed in a bounded read. Nested calls restored the outer slots. Retaining a symbol owner across calls is explicitly unsupported.
 - **Delivered** `seed-translator` — [Receive the parser input view](translator/README.md#receive-the-parser-input-view) by label. In a bounded read, both arrays remained readable and edits reached the original session and diagnostic.
-- **Delivered** `seed-translator` — [Restore the cut count](translator/README.md#restore-the-cut-count) from its live slot when the parser scope ends. Delayed writes precede restoration and disposal on early return and checked failure.
 
 ### Proof
 
