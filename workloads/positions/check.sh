@@ -281,6 +281,50 @@ diff -u "$work/expected" "$work/actual"
 echo 'status/Capture.cod:7:13: assertion failed' >"$work/expected"
 diff -u "$work/expected" "$work/error"
 
+# LiteralReturn keeps a located expression beside a four-byte signed result.
+# A truncated 4294967360 would return 64 and wrongly pass the last assertion.
+cat >"$work/status/Stored.cod" <<'COD'
+using "cod/operators" (==)
+symbol from "std:io" @print
+
+data Site { first:UInt64 }
+data LiteralReturn { const ref expression:const Site, value:Int32 }
+region Checks { ref root:Site }
+
+func checks(width:UInt64) -> own region :Checks {
+    return make region(width -> ptr_bits) { root = make Site { first <- 17 } }
+}
+
+proc measured(n:UInt64) -> UInt64 {
+    behave @print(n)
+    return n
+}
+
+proc narrow(n:UInt64) -> Int32 {
+    defer { behave @print(9:UInt64) }
+    return measured(n):Int32
+}
+
+export proc verify() -> void {
+    own region a:Checks <- checks(32)
+    own region b:Checks <- checks(64)
+    const ref left = make LiteralReturn in a { expression = a.root; value <- -2147483648 }
+    const ref right = make LiteralReturn in b { expression = b.root; value <- narrow(2147483647) }
+    assert left.expression.first == 17
+    assert left.value == -2147483648:Int32
+    assert right.expression.first == 17
+    assert right.value == 2147483647:Int32
+    assert narrow(4294967360) == 64:Int32
+}
+COD
+printf '%s\n' 'using "./Stored.cod" verify' 'verify()' >"$work/status/__main__.cod"
+compile_case stored status/__main__.cod
+expect_status 1 "$work/stored" >"$work/actual" 2>"$work/error"
+printf '%s\n' 2147483647 9 4294967360 9 >"$work/expected"
+diff -u "$work/expected" "$work/actual"
+echo 'status/Stored.cod:19:24: InexactError: UInt64 outside Int32' >"$work/expected"
+diff -u "$work/expected" "$work/error"
+
 # The UUID loan in the location must belong to the installed catalog.
 # A client may forward its public definition, but a foreign record with
 # identical fields cannot take its place in the catalog itself.
