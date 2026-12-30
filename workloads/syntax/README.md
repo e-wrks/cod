@@ -165,6 +165,18 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## A collection in a statement value
+
+The [client](__main__.cod) now binds the result of
+`7:SheetRow in seen`, calls a routine named `in` and returns the
+result of `k not in tally()`. The first semicolon ends the
+initializer. The second ends the independent call. The last
+parentheses belong to the collection expression.
+
+See [the statement boundaries](../../compiler/Inventory.md#membership-in-statement-values)
+and the [delimited controls](#which-operand-supplies-the-key)
+for the separate case of parentheses just after the operator.
+
 ## Which operand supplies the key?
 
 The [client](__main__.cod) passes `7:SheetRow in seen` and
