@@ -18,6 +18,12 @@ export data EntryChecks {
     outcome:CallCheck, ptr gap:const Expression,
 }
 
+# An empty call list has no selection failure. The caller still needs
+# its own completion, even when the body returns a literal directly.
+export func new_checks() -> ref EntryChecks in N âˆ€[owner N] {
+    return make EntryChecks in N { tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
+}
+
 export data Checking {
     const ref source:const SourceBytes, const ref result:EntryChecks, ptr env:Environment,
     ptr handler:const CatchBinding, ptr current:const FreeUse, ptr last_test:CountTest, ptr last_read:LaunchRead, ptr last_call:Application,
@@ -312,7 +318,7 @@ export func select_calls(revision:const Revision in N) -> ptr EntryChecks in N â
         null -> { return null in N }
         ref names:const EntryNames in N -> {
             case names.gap of { null -> {}; _ -> { return null in N } }
-            const ref result = make EntryChecks in N { tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
+            const ref result = new_checks() where [N -> N]
             const ref check = make Checking in N {
                 source = revision.source; result = result; env = null; handler = null; current = names.first; last_test = null; last_read = null; last_call = null
             }

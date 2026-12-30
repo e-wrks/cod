@@ -11,7 +11,7 @@ using "./../formation" { FreeMethod, BodyOrdinal, MethodHeader, RegionField, Met
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Calls.cod" { Application, CallCheck, StatusBody, RegionReturn, returns_status }
-using "./Entries.cod" { EntryChecks, select_calls }
+using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # The family has already been selected. Ordinary local contributions
 # share its defining file. Extensions will need their own defining file.
@@ -99,9 +99,7 @@ func request(call:Application in N, body:const MethodBody in N) -> ref StatusBod
 
 func check_status(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
     names:const EntryNames in N, result:StatusBody in N) -> void ∀[owner N] {
-    const ref nested = make EntryChecks in N {
-        tests = null; reads = null; calls = null; gap = null; outcome <- OutsideSubset:CallCheck
-    }
+    const ref nested = new_checks() where [N -> N]
     case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
         null -> { assert false }
         ref file:const ReachedText in N -> {

@@ -658,7 +658,7 @@ func locals(check:Checking in N, env:Environment in N, result:StatusBody in N,
                             null -> { return true }
                             ref local:const BuilderLocal in N -> {
                                 if (local.declaration is not item) return true
-                                result.workspace = make Workspace in N { local = local; owner = env.caller }
+                                result.workspace = make Workspace in N { local = local; activation = env.caller }
                                 env.workspace = result.workspace
                             }
                         }
