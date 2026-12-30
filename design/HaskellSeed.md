@@ -1,0 +1,104 @@
+# Build the first compiler with Haskell
+
+[Bootstrap stages](Bootstrap.md#what-each-build-establishes) · [Decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8221797814) · [Roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-haskell)
+
+Start from [cfe](../compiler/cfe/__main__.cod) and [cod](../compiler/cod/__main__.cod).
+They share [Command.cod](../compiler/Command.cod). The immediate target is
+the compiler and its selected dependencies, including bundled pcl. The
+[earlier reader result](../compiler/Inventory.md#reserved-words-and-body-openings)
+belongs to the Lean route. The Haskell build still has to demonstrate it.
+
+## Toolchain
+
+Use Stack with [Stackage LTS 25.3](https://www.stackage.org/lts-25.3),
+GHC 9.12.5 and [Megaparsec 9.8.3](https://www.stackage.org/lts-25.3/package/megaparsec).
+Normally choose the latest LTS. Obtain human confirmation before changing
+the snapshot. Use the [shared LLVM distribution](Building.md) for Clang++
+23.1.7 and C compilation. LLVM upgrades require separate human confirmation.
+Packages can provide C++ implementations behind a C interface. The
+translator uses the same headers, linker and runtime as those providers.
+
+Check native dependencies with system development tools hidden. Trace
+the compiler, assembler and linker invoked by GHC as well as the tools
+building the generated program. Check startup objects, the C sysroot,
+C++ headers, standard library and unwinder. Run the resulting programs
+with a clean environment and check which shared libraries actually load.
+Record host loader and platform dependencies separately.
+
+## Trusted translation
+
+1. Parse CoD with Megaparsec into a source tree. Preserve written sites,
+   distinctions between names and grammar, nested scope forms and argument
+   order. Design for the [full grammar](Parsing.md#complete-the-production-parser)
+   and implement the real inputs first.
+2. Resolve the facts needed by each trusted use. Merge authorized
+   contributions by identity in each [receiving world](ModuleWorlds.md#one-world-two-aliases)
+   before choosing a C++ unit or namespace. Keep a definition's body in
+   its declaring interpretation. A spelling or file route cannot choose
+   an implementation.
+3. Generate a C++ tree and emit standalone source. Use C++ mechanisms
+   where they preserve the selected CoD operation. For example, consider
+   templates for the concrete uses of [HashIndex](../bundled/containers/HashIndex.cod),
+   tagged alternatives for sums, explicit receivers for stored functors
+   and aggregates for results. A C++ overload set must never decide
+   CoD selection. Evaluate each written input once into a local before
+   passing values in [formal order](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults).
+4. Build production with the packaged tools and required native providers.
+   Production retains its own pcl frontend, checks, diagnostics, CoD IR,
+   execution preparation and LLVM lowering. The translator has no
+   dependency on Lean, production IR or another CoD compiler.
+
+Assume correct trusted inputs. Fail explicitly on a required operation
+that cannot yet be translated. Record the first actual caller, expected
+result and remaining limitation. Preserve behavior needed by that caller
+without reproducing production diagnostics or the entire exception model.
+Keep the initial compiler practical and simple. Its compilation speed can
+be lower than the successor's.
+
+## Calls and cleanup
+
+Keep compilation single-threaded through self-hosting. A lambda can
+retain lexical slots and the applicable control destination of its
+supplying activation. Calls nest, and recursion creates fresh activations.
+The invocation supplies the current dynamic bindings. In
+[Relay.forwarded](../workloads/output/Relay.cod), only `during` installs a
+writer. The forwarded body must send byte 98 there. See CoD v0.12.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+In the same file, `write(false, left, right)` sends both `x` and the deferred
+`d` to the right. Independent C++ guards that first undo the later
+installation lose the second byte. Drain defers for the full scope in
+reverse registration order with slots, resources and installations live,
+then restore and release. A scope guard can enforce that order on exit.
+A targeted private C++ exception can carry a far return to its intended
+activation. Preserve the required checked outcomes, including a failed
+write skipping flush in [StandardError](../bundled/os/file/StandardError.cod).
+Translate provider failures at the C boundary. Document any difference in
+exception aggregation that affects a trusted input.
+
+For managed storage retain a stable controller and a selected offset.
+Respect alignment and use the actual owner's width for stored edges.
+Resolve the current base only at access. An intervening call or a growing
+right operand can move the payload. Preserve relocatability and keep
+lexical slots, images and handles distinct. See [ownership](Ownership.md)
+and CoD v0.12.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement).
+
+## Evidence for each stage
+
+- Build the translator from the pinned inputs twice in clean locations.
+  Compare its results on the same callers and record the actual build
+  commands, tool versions, selected dependencies and output checks.
+- Translate each production entry and build it with the packaged tools.
+  Check its real source closure, a changed dependency, error delivery and
+  protection of existing output. Record any explicit refusal. A reader
+  can pass these checks before it can emit a program.
+- Use the first production compiler's saved build to compile its own
+  sources and selected dependencies without the seed or a booter. Run the
+  successor on an independent program with a known result. Keep the
+  [immediate and saved results](Building.md#one-compiler-two-entries)
+  distinct. Record revisions and command lines at each stage.
+
+Use earlier workloads as independent controls where relevant. Replaying
+every old fixture and completing peripheral grammar work can wait until
+after the independent build. Revisit the pending byte array construction
+in [text_bytes](../compiler/Spelling.cod) when production checking resumes.

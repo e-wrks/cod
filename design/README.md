@@ -1,6 +1,6 @@
 # Production engineering decisions
 
-Start with the operation you are changing. Each chapter gives a caller, the governing decision and evidence that can expose a mistake. See the [first Lean seed workload](../workloads/positions/README.md) for current delivery.
+Start with the operation you are changing. Each chapter gives a caller, the governing decision and evidence that can expose a mistake. Start with [the Haskell seed](HaskellSeed.md) for the current build.
 
 Before introducing a representation, pass or proof, check [where the invariant must hold](CompilerState.md#enforce-invariants-at-the-use) and the [prohibitions](../AGENTS.md#prohibitions).
 
@@ -11,10 +11,10 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Bootstrap, seed coverage, self-hosting | [Bootstrap](Bootstrap.md) | A maintainer can start without a CoD compiler. |
 | Bootstrapping from prepared production operations | [CoD IR Core pilot](CorePilot.md) · [Lean seed bounds](BooterAssessment.md) | Can the finished compiler and its dependencies change without another seed extension? |
 | Language, library and tooling ergonomics | [Maintaining the compiler in CoD](Bootstrap.md#maintaining-the-compiler-in-cod) | Can a human or agent find, change and review a rule without reconstructing the original conversation? |
-| Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
-| Seed support for stored sums | [A formed requirement](LeanSeed.md#represent-a-formed-requirement) | Can a copy lose the function payload and turn a variable into an exit? |
-| Assessing an individual change or a stage of related grammar work | [Lean proof opportunities](LeanProofs.md#assess-a-proof-opportunity) | Does the changed feature expose a property worth proving about an executable seed definition? |
-| Proving a property of the seed | [Lean proofs](LeanProofs.md#review-the-claim) | Which real mistake does the property detect, and what will the proof still prevent after correction? |
+| Earlier Lean seed worlds, parser, typed operations, C output and source locations | [Lean seed](LeanSeed.md) | [Mutually recursive declarations](LeanSeed.md#interleave-work-on-isolated-module-worlds) keep distinct local references. |
+| Historical stored sums | [A formed requirement](LeanSeed.md#represent-a-formed-requirement) | Can a copy lose the function payload and turn a variable into an exit? |
+| Historical seed assessments | [Lean proof opportunities](LeanProofs.md#assess-a-proof-opportunity) | Does the changed feature expose a property worth proving about an executable seed definition? |
+| Historical seed proofs | [Lean proofs](LeanProofs.md#review-the-claim) | Which real mistake does the property detect, and what will the proof still prevent after correction? |
 | Commands, performance, first milestone | [Building](Building.md) | Immediate and saved executions agree. |
 | Resolving a replacement | [Packages](Packages.md#resolve-the-dictionary-before-reading-its-implementation) · [CoD IR](CoDIR.md#when-the-provider-or-route-changes) | Billing and Reports must agree on one dictionary. Withdrawing a route to Iterable still matters when its defining key is unchanged. |
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
