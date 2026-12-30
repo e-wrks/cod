@@ -221,3 +221,46 @@ the resulting scopes.
 These results cover declaration identity and visibility. Signature
 applicability, ranking and the demanded bodies still need their own
 checks. The ordinals are valid only during one translation.
+
+## Exercise the entry calls
+
+[Call preparation](src/CoD/Calls.hs) uses the declaring scope for each
+header. Repeated owner roles require the same actual owner. Independent
+roles allow sharing. Compare required equalities for otherwise aligned
+signatures and check the result only after choosing a method. A header
+outside the supported set or an unresolved ranking blocks translation.
+See CoD v0.12.1 [Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities).
+
+The [generated C++](src/CoD/Cpp.hs) evaluates the positional arguments
+once each in source order before calling. A readonly launch `CString`
+can supply a `String` with the same owner. Forwarding a parameter uses
+its declared type. A direct NUL-free literal can supply either type.
+This cut accepts unescaped ordinary literals and borrows only immutable
+image and launch bytes as `std::string_view`. It checks each index before
+access and aborts on failure. That is a trusted-build limit. Production
+still needs its own failure handling. See [Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/String.md#immutable-text).
+
+At [f8d4f304](https://github.com/e-wrks/cod/tree/f8d4f304938ac5648d65dc05701f4c4fe4b7b1c7),
+the [launch script](check-launch.py) kept the original cfe and cod
+entries, selections and method signatures. A temporary project changed
+only the bodies of `save`, `run` and `usage`. Both clean builds with the
+pinned dependencies ran the following cases at `-O0` and `-O2`.
+
+| Input to the edited provider | Process status |
+| --- | --- |
+| Usage text, 29 bytes for cfe and 22 for cod | 41 and 42 respectively |
+| Three operands of 1, 3 and 4 UTF-8 bytes, plus a nonempty cfe output path | 17 |
+| Reversed three operands | 18 |
+| Empty output path for cfe | 22 |
+
+Separate controls exercised repeated and independent owner roles in
+both orders. Two launch arguments selected the shared role. One launch
+argument and a literal required independent roles. Changing only the
+winning result to UInt64 failed at the call. Passing a plain String to
+a CString input also failed. A missing index and the maximum UInt64
+index aborted before access. A larger index failed translation.
+
+On the **original** sources both translators emitted zero C++ for both
+commands. Reading the selected procedures stopped at the region binding
+in [Command.cod](../compiler/Command.cod), line 133 for cfe and 139 for
+cod. No command executable or successor was built in this comparison.
