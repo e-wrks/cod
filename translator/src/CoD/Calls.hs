@@ -599,7 +599,7 @@ receiverFamily scope locals subject name@(Written _ key) = do
 hasInline :: Written [Expr] -> Bool
 hasInline (Written _ args) = any supplied args
   where
-    supplied InlineFull{} = True
+    supplied InlineBody{} = True
     supplied _ = False
 
 bindInput :: Parameters w -> (ByteString -> Either String (Owner (Head w))) -> Parameters w
@@ -637,7 +637,7 @@ callWithBodies scope locals subject name groups inputs@(Written _ args) check fu
     Just expr -> do
       (receiver,members) <- receiverFamily scope locals expr name
       pure ([Right (Typed receiver)],members)
-  let prepare (InlineFull names (Written _ body)) = pure (Left (names,FullBody body))
+  let prepare (InlineBody names (Written _ body)) = pure (Left (names,body))
       prepare arg = Right <$> argument scope locals arg
   written <- traverse prepare args
   let slots = prefix ++ map Left groups ++ written
@@ -772,8 +772,8 @@ receiveScopes scope locals output receipt name clause args check full = do
       receive dest@(Written _ key) local link values = do
         unless (Map.notMember key locals) (at dest "unsupported shadowing")
         pure (Map.insert key local locals, C.Let i (C.Called (C.Invoke link C.MayFail values)))
-      prepare result HereReader{} (InlineFull [] (Written _ body)) = check result body
-      prepare _ (HereInputs answer ps) (InlineFull names (Written _ body))
+      prepare result HereReader{} (InlineBody [] (Written _ (FullBody body))) = check result body
+      prepare _ (HereInputs answer ps) (InlineBody names (Written _ (FullBody body)))
         | length ps == length names = do
           inner <- foldM (bindInput locals (const (at name "unsupported nested loan"))) locals (zip ps names)
           full inner (zip (map (mode . kindOf) ps) [i..]) answer body
@@ -1170,7 +1170,7 @@ loan scope locals (PlacedInput receiver name args owner@(Written _ key) label) =
   let role = Role key
   storage <- allocationBacking locals owner
   nestedCall scope locals role storage receiver name args label
-loan _ _ (InlineFull _ body) = at body "unsupported inline body"
+loan _ _ (InlineBody _ body) = at body "unsupported inline body"
 loan _ _ (Absent name _) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"
 loan scope locals (Make ty (Just name@(Written _ key)) fields) = do

@@ -48,7 +48,7 @@ data Statement = Invoke Name (Written [Expr]) CallTail
                | Store Name Expr Expr
                | Send Expr Name (Written [Expr]) CallTail deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
-          | Literal Slice | PlacedInput (Maybe Name) Name (Written [Expr]) Name Name | InlineFull [Name] (Written [Statement])
+          | Literal Slice | PlacedInput (Maybe Name) Name (Written [Expr]) Name Name | InlineBody [Name] (Written CallTail)
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
           | Index Expr (Written [Expr])
           | Installed Name Name Name
@@ -153,12 +153,10 @@ statement =
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> scopedBody
   <|> do
     dest <- word "ptr" *> refBinding <* punct "="
-    supplied (Cursor dest)
-      <|> do
-        rhs <- expr
-        case rhs of
-          Call callee (Written _ args@(InlineFull{}:_)) -> ReceiveScopes (Cursor dest) callee <$> scopeClause <*> pure args
-          _ -> ReadPointer dest rhs <$> optional ownerClause
+    rhs <- expr
+    case rhs of
+      Call callee args@(Written _ (InlineBody{}:_)) -> suppliedReceipt (Cursor dest) callee args
+      _ -> ReadPointer dest rhs <$> optional ownerClause
   <|> cases Case scopedBody
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
@@ -167,13 +165,12 @@ statement =
     constructionAt dest (Just <$> (word "in" *> ordinary)) <|> Receive dest . Local <$> ordinary
   <|> do
     dest <- word "const" *> word "ref" *> ordinary <* punct "="
-    constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
+    constructionAt dest (optional (word "in" *> ordinary)) <|> do
       rhs <- expr
       case rhs of
-        Call callee (Written _ args@(InlineFull{}:_)) -> ReceiveScopes (FixedLoan dest) callee <$> scopeClause <*> pure args
+        Call callee args@(Written _ (InlineBody{}:_)) -> suppliedReceipt (FixedLoan dest) callee args
         Call callee args -> uncurry (PlacedCall dest callee args) <$> ownerClause <|> pure (Receive dest rhs)
         _ -> pure (Receive dest rhs)
-  <|> supplied NoResult
   <|> do
     name <- ordinary
     let group receiver callee inputs = do
@@ -248,7 +245,7 @@ withTrailingBody expr' = case expr' of
   _ -> pure expr'
   where
     attach args@(Written site written) = do
-      trailing <- optional (InlineFull [] <$> located fullBody)
+      trailing <- optional (InlineBody [] <$> located (FullBody <$> fullBody))
       pure (maybe args (\body -> Written site (body : written)) trailing)
 
 constructionAt :: Name -> Parser (Maybe Name) -> Parser Statement
@@ -266,18 +263,12 @@ refBinding :: Parser RefBinding
 refBinding = RefBinding <$> ordinary <*> (punct ":" *> optional (word "const")) <*> ordinary
                         <*> (word "in" *> ordinary)
 
--- Retain the leading inline groups in written order. Their parameter
--- types and owners come from the selected signature.
-supplied :: Receipt -> Parser Statement
-supplied dest = do
-  name <- try (ordinary <* lookAhead (punct "(" *> parameter))
-  Written site (groups, args) <- token $ located $ do
-    first <- punct "(" *> parameter
-    body <- suppliedBody
-    rest <- many ((,) <$> try (punct "," *> parameter) <*> suppliedBody)
-    args <- punct "," *> expr `sepEndBy` punct "," <* string ")"
-    pure ((first, body) : rest, args)
-  pure (SuppliedBinding dest Nothing name groups (Written site args))
+-- An explicit binder clause specializes the scoped supplier contract.
+-- Otherwise select from all the arguments in their written positions.
+suppliedReceipt :: Receipt -> Name -> Written [Expr] -> Parser Statement
+suppliedReceipt dest callee inputs@(Written _ args) =
+  ReceiveScopes dest callee <$> scopeClause <*> pure args
+    <|> pure (SuppliedBinding dest Nothing callee [] inputs)
 
 suppliedBody :: Parser CallTail
 suppliedBody = FullBody <$> fullBody <|> SuppliedGroup <$> block
@@ -327,7 +318,7 @@ construction = word "make" *> (region <|> productResult)
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (argument `sepEndBy` punct ",")))
   where
-    argument = InlineFull <$> try (lambdaParameters (ordinary `sepBy` punct ",")) <*> located fullBody
+    argument = InlineBody <$> try (lambdaParameters (ordinary `sepBy` punct ",")) <*> located suppliedBody
            <|> preparedInput
 
 -- A nested call can name its destination in either a call argument or

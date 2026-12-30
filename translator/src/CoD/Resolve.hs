@@ -369,8 +369,8 @@ statement scope _ _ (Behave cap member (Written _ [])) = C.Behave <$> exitSymbol
 statement _ _ _ (Behave _ member _) = at member "expected a niladic invocation"
 statement scope locals _ (BorrowView cap member src) = installView scope locals cap member src
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
-statement scope locals _ (Invoke name inputs (FullBody full)) =
-  invokeInline scope locals name inputs (Just full)
+statement scope locals output (Invoke name inputs body@FullBody{}) =
+  invokeInline scope locals output name inputs [([],body)]
 statement scope locals output (Invoke name inputs (SuppliedGroup group)) = do
   body <- C.Callback [] <$> checkGroup scope output name group locals
   (call, resultType) <- suppliedCall scope locals name inputs body
@@ -378,8 +378,8 @@ statement scope locals output (Invoke name inputs (SuppliedGroup group)) = do
   pure (C.Call call)
 statement scope locals _ (Invoke name inputs (OrdinaryCall Nothing))
   | Just invocationHere <- hereInvocation scope locals ReturnsVoid name inputs = C.Deliver <$> invocationHere
-statement scope locals _ (Invoke name inputs (OrdinaryCall Nothing)) | hasInline inputs =
-  invokeInline scope locals name inputs Nothing
+statement scope locals output (Invoke name inputs (OrdinaryCall Nothing)) | hasInline inputs =
+  invokeInline scope locals output name inputs []
 statement scope locals _ (Invoke name inputs@(Written _ args) (OrdinaryCall discard)) = do
   mapM_ (checkDiscard scope) discard
   target <- unshadowed scope locals name
@@ -394,15 +394,15 @@ statement scope locals _ (Invoke name inputs@(Written _ args) (OrdinaryCall disc
         (Just _,Copied{}) -> pure ()
         (Just _,WritableView{}) -> pure ()
         (Just _,ReadView{}) -> pure ()
+        (Just _,Existing{}) -> pure ()
         _ -> at inputs "unsupported discarded result"
       pure (C.Call call)
 
-invokeInline :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe [Statement]
-             -> Either String C.Statement
-invokeInline scope locals name inputs trailing = do
-  (call, result) <- inlineCall scope locals Nothing name inputs trailing (fullWith scope name)
-  unless (result == Scalar C.Void) (at name "expected a void call")
-  pure (C.Call call)
+invokeInline :: Scope w -> Parameters w -> Result (Head w) -> Name -> Written [Expr]
+             -> [([Name], CallTail)] -> Either String C.Statement
+invokeInline scope locals output name inputs groups =
+  snd <$> bindSupplied scope locals NoResult Nothing name groups inputs
+    (checkGroup scope output name) (fullWith scope name)
 
 checkGroup :: Scope w -> Result (Head w) -> Name -> [Statement] -> Parameters w -> Either String [C.Statement]
 checkGroup scope output name supplied locals = do
