@@ -29,6 +29,14 @@ to the standard family can survive a user extension.
 
 Keep the selected formal's [argument and default contract](Calls.md) through [invocation and cleanup](ControlFlow.md). A [readonly indexed argument](Construction.md#borrowing-a-row) uses ordinary operand checks and reference receipt. A named intermediate cannot be required just because the slot contains a reference.
 
+The [command entries](../compiler/Inventory.md#calls-in-the-command-entries)
+need the same distinction. The first three inputs to `save` widen
+from `CString` to `String`. Each loan retains the selected indexed read
+and the launch owner. A literal message for `usage` borrows the image.
+A formal demanding equal owners can distinguish these two sources.
+Keep the application of `exit` separate from preparation of its status.
+Only its normal input path terminates the process.
+
 ## What can be solved?
 
 At a call to `compare_pair(shipping.parcel, warehouse.limit)`, match the formal inputs to these two fixed targets. Solving for the comparison's two input types and owners does not supply the required comparison operation. Find that operation in the selected interpretation.
