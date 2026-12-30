@@ -42,12 +42,17 @@ through `d1727629` used 19.1.7. Keep that version with those measurements.
 ## Run the seed-built readers
 
 From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
-for that checkout. The following key applies to the [nullable result revision](../compiler/Inventory.md#a-nullable-result-in-the-tree).
-Check it against the key printed by verification.
+for that checkout. In Bash, use the seed key printed by the successful
+run. For the [v0.12.1 reader comparison](../compiler/Inventory.md#reserved-words-and-body-openings)
+it started with `b4d4df8e`. A different checkout or toolchain can change it.
 
-```sh
-workloads/verify.sh HEAD frontend
-seed=.lake/verified/642f05ad76b4d3ce2f57bc1b36b6aa5c7847f27f013d368fa91dace6f41701dc/cod-lean
+```bash
+log=$(mktemp) || exit 1
+(set -o pipefail; workloads/verify.sh HEAD frontend | tee "$log") || exit 1
+key=$(awk '$1 == "seed" && $2 == "key" {print $3}' "$log")
+rm "$log"
+seed=".lake/verified/$key/cod-lean"
+test -x "$seed" || exit 1
 python3 -EB workloads/launch/commands.py "$seed"
 ```
 
