@@ -288,15 +288,6 @@ with tempfile.TemporaryDirectory() as work:
     }
     return selected""" + bounded[end:]
     bounded = bounded.replace("text_bytes, copy_bytes }", "text_bytes, copy_bytes, copy_span }")
-    # Keep skip, both read_rune calls and the two malformed paths.
-    # Bound classification after the quoted branch.
-    lexer = root / "compiler/Lexer.cod"
-    code = lexer.read_text(encoding="utf-8")
-    start = code.index("            if (initial(value))", code.index("export func scan("))
-    end = code.index("\n}", start)
-    lexer.write_text(code[:start] + """            token.kind <- Word:TokenKind
-        }
-    }""" + code[end:], encoding="utf-8")
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
@@ -327,6 +318,15 @@ with tempfile.TemporaryDirectory() as work:
             assert r.token.first == 2:ByteOffset
             assert r.token.past == 3:ByteOffset
             assert r.token.kind == (Malformed:TokenKind)
+            scan(source, 3:ByteOffset, source.size, token)
+            assert token.kind == (SymbolName:TokenKind)
+            assert token.past == 7:ByteOffset
+            scan(source, 7:ByteOffset, source.size, token)
+            assert token.kind == (Unexpected:TokenKind)
+            assert token.past == 8:ByteOffset
+            scan(source, 8:ByteOffset, source.size, token)
+            assert token.kind == (Decimal:TokenKind)
+            assert token.past == 14:ByteOffset
             scan(source, source.size, source.size, token)
             assert r.token.first == source.size
             assert r.token.past == source.size
@@ -462,8 +462,11 @@ proc check_placement(request:Request in N) -> void ∀[owner N] {
     entry = "界/__main__.cod"
     directory = root / "source"
     library = root / "library"
-    for base, data in ((directory, b"p#\xff\0" + b"x" * 252 + b"\n\n"),
-                       (library, b"b#\xc0" + " 界\r\n\n".encode())):
+    # A combining Rune continues e but cannot start a name. A digit
+    # cannot start one either. The last token uses the digit predicate.
+    suffix = "@e\u0301@9.2E-4".encode()
+    for base, data in ((directory, b"p#\xff" + suffix + b"\0" + b"x" * 241 + b"\n\n"),
+                       (library, b"b#\xc0" + suffix + " 界\r\n\n".encode())):
         (base / entry).parent.mkdir(parents=True)
         (base / entry).write_bytes(data)
     role = "ProjectFile:SourceRole, dest, sources"

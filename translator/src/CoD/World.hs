@@ -6,7 +6,7 @@ module CoD.World
   , at, lookupName, alternativeOf, infixRank, builtinType, contributions, formClosure
   , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
-  , isFamily, symbolBinding, capBindings, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
+  , isFamily, symbolBinding, capBindings, methodHeader, functionLink, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
 
 import CoD.Body (Item(..), readBody, RefBinding(..), refBinding)
@@ -148,7 +148,12 @@ data FamilyKey h = Named h | OnType h ByteString | Acquisition h
   deriving (Eq, Ord, Functor, Generic, NFData)
 data Contributor h = DefinitionKey Source (FamilyKey h) [Pattern h] | Unsupported Source Site
   deriving (Eq, Ord, Functor, Generic, NFData)
-data Established h = Established Site (Maybe C.Link) (Either String (Signature h))
+data Established h = Established
+  { definitionSite :: Site
+  , codeLink :: Maybe C.Link
+  , checkedContract :: Either String (Signature h)
+  , plainFunction :: Bool
+  }
   deriving (Eq, Functor, Generic, NFData)
 data PublishedMethod = PublishedMethod (Contributor Key) (Established Key)
   deriving (Eq, Generic, NFData)
@@ -158,16 +163,21 @@ established (Scope _ _ table _) method =
   maybe (Left "missing method header") Right (Map.lookup method table)
 
 methodHeader :: Scope w -> Method w -> Either String (Signature (Head w))
-methodHeader scope method = do
-  Established _ _ contract <- established scope method
-  contract
+methodHeader scope method = established scope method >>= checkedContract
+
+-- The selected method's callable kind is independent of its C++ ABI.
+functionLink :: Scope w -> Method w -> Either String C.Link
+functionLink scope method = do
+  row <- established scope method
+  unless (plainFunction row) (Left "expected a nonthrowing CoD function")
+  selectedLink scope method
 
 selectedLink :: Scope w -> Method w -> Either String C.Link
 selectedLink scope method = do
-  Established _ link contract <- established scope method
-  Signature _ resultType <- contract
+  row <- established scope method
+  Signature _ resultType <- checkedContract row
   unless (isJust resultType) (Left "unsupported selected result")
-  maybe (Left "unsupported combination of method interpretations") pure link
+  maybe (Left "unsupported combination of method interpretations") pure (codeLink row)
 
 data Offer = Offer Key (Maybe Source) (Map Key [Key]) (Layouts Key) [Part Key PublishedMethod] deriving (Eq, Generic, NFData)
 type Offers = Map ByteString Offer
@@ -334,12 +344,13 @@ admit site key (Offer _ destination ancestry storage contents) state = do
     register table entry@(PublishedMethod _ checked) =
       let m = restore entry
           local = fmap (fmap Local) checked
-      in case (Map.lookup m table, local) of
-        (Just (Established s previous a), Established t next b)
-          | s /= t || a /= b -> Left "conflicting method contracts"
+          withoutLink row = row {codeLink = Nothing}
+      in case Map.lookup m table of
+        Just previous
+          | withoutLink previous /= withoutLink local -> Left "conflicting method contracts"
           -- Do not discard an overload or prefer a path. If the method
           -- wins, two incompatible body interpretations block emission.
-          | previous /= next -> Right (Map.insert m (Established s Nothing a) table)
+          | codeLink previous /= codeLink local -> Right (Map.insert m (withoutLink local) table)
         _ -> Right (Map.insert m local table)
 
 -- Selective member lists in the compiler inputs introduce sum modes.
@@ -511,7 +522,10 @@ routine headerOf state (n, Define (Declaration _ written def@Routine{})) = do
         Left _ -> Unsupported file site
         Right sig -> DefinitionKey file family (patterns sig)
       m = Method contributor
-      row = Established site (Just (C.ObjectCode file n)) checked
+      directFunction = case def of
+        Routine {flavor = Written _ "func", departure = Nothing, foreignAbi = Nothing, receiver = Nothing} -> True
+        _ -> False
+      row = Established site (Just (C.ObjectCode file n)) checked directFunction
   unless (Map.notMember m (headers start)) (at name "duplicate method definition")
   pure (add start key public (part m))
     { headers = Map.insert m row (headers start), bodies = (m,def) : bodies start }
@@ -824,16 +838,16 @@ adaptPlan (Scope _ current incoming _) links
     callable Constructor{} = True
     callable _ = False
     admitted = Set.fromList [k | parts <- Map.elems additional, p <- parts, k <- foldr (:) [] p]
-    redirect (Established site (Just old) contract)
-      | Set.member old dependencies = Established site (Map.lookup old links) contract
+    redirect row@Established{codeLink = Just old}
+      | Set.member old dependencies = row {codeLink = Map.lookup old links}
     redirect row = row
     -- A later admission cannot recover an unresolved earlier target.
-    retain _ unresolved@(Established _ Nothing _) = unresolved
+    retain _ unresolved@Established{codeLink = Nothing} = unresolved
     retain next _ = next
     signatures = Map.unionWith retain (Map.restrictKeys incoming admitted) (Map.map redirect previous)
     scope = Scope lexical (Map.unionWith union prior additional) signatures shapes
     active = Set.intersection (Set.fromList (Map.elems links))
-      (Set.fromList [link | Established _ (Just link) _ <- Map.elems signatures])
+      (Set.fromList [link | Established{codeLink = Just link} <- Map.elems signatures])
 
 -- Follow earlier adaptable links once, including those used by an
 -- imported helper but unnamed here. Allocate every link before resolving
@@ -848,13 +862,13 @@ prepareBodies completed rev start state = do
       blocked = Set.fromList [m | key <- Set.toList mixed
                               , Free m <- contributions (checking state) key]
       requested = [link | m <- Set.toList (Set.difference (imported state) blocked)
-                    , Just (Established _ (Just link) _) <- [Map.lookup m (headers state)]]
+                    , Just (Established{codeLink = Just link}) <- [Map.lookup m (headers state)]]
   prior <- collect Map.empty requested
   let source = origin state
       links = Map.fromList (zip (Map.keys prior) (map (C.ObjectCode source) [start..]))
-      replace m (Established site (Just old) contract)
-        | Set.member m blocked = Established site Nothing contract
-        | Set.member m (imported state) = Established site (Map.lookup old links) contract
+      replace m row@Established{codeLink = Just old}
+        | Set.member m blocked = row {codeLink = Nothing}
+        | Set.member m (imported state) = row {codeLink = Map.lookup old links}
       replace _ row = row
       final = state { headers = Map.mapWithKey replace (headers state)
                     , direct = Map.withoutKeys (direct state) changed }
@@ -862,7 +876,7 @@ prepareBodies completed rev start state = do
       fixed = Set.difference (preserved state) changed
       active = Set.fromList [new | old <- requested, Just new <- [Map.lookup old links]]
       here (m, def) = do
-        Established _ target _ <- established (checking state) m
+        Established{codeLink = target} <- established (checking state) m
         case target of
           Just link -> pure (link, Plan fixed active (Body source rev scope m def))
           Nothing -> Left "missing local implementation"

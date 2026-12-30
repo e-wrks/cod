@@ -20,9 +20,9 @@ data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
-data Operation = Equal | Greater | Less | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
+data Operation = Equal | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -32,6 +32,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
            | FullScope Output [Statement] | ReadHere Value
+           | PredicateOf Link | TestRune Value Value
            | Decode Int Value Value Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
@@ -128,7 +129,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ++ ["  BoolReturn " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ExitSlot i <- slots]
         ++ ["  const Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ViewSlot i <- slots]
         ++ ["  Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, BitsSlot i <- slots]
-        ++ ["};"]
+        ++ ["};", "using RunePredicate = bool (*)(Context&, std::uint32_t);"]
         ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
         ++ ["void " ++ initName src ++ "(Context&);" | src <- initialized]
     initialized = [src | Unit src _ _ _ (_:_) <- units]
@@ -203,6 +204,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     width U32 = "std::uint32_t"
     width U8 = "std::uint8_t"
     passing (FixedWords n) = "std::array<std::uint64_t, " ++ show n ++ ">"
+    passing Predicate = "RunePredicate"
     passing Rune = width U32
     passing Code = width U8
     passing Boolean = "bool"
@@ -447,6 +449,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
                        ++ "\", " ++ show (B.length bytes) ++ "}"
     value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
+    value (PredicateOf link) = "&" ++ method link
+    value (TestRune predicate input) = value predicate ++ "(ctx, " ++ value input ++ ")"
     value (Decode n first limit src) =
       "([&]() { const auto first = " ++ value first ++ "; const auto limit = " ++ value limit
       ++ "; return try_decode(" ++ local n ++ ", first, limit, " ++ value src ++ "); }())"
@@ -464,6 +468,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Greater -> compareWith ">"
       Less -> compareWith "<"
       AtMost -> compareWith "<="
+      AtLeast -> compareWith ">="
+      Multiply -> arithmetic U64 "mul"
+      Quotient -> divide "/"
+      Modulo -> divide "%"
       Plus ty -> arithmetic ty "add"
       Minus ty -> arithmetic ty "sub"
       where
@@ -471,6 +479,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ordered action = "([&]() { const auto left = " ++ value lhs ++ "; const auto right = "
                        ++ value rhs ++ "; " ++ action ++ " }())"
         compareWith symbol = ordered ("return left " ++ symbol ++ " right;")
+        divide op' = ordered ("if (right == 0) throw ArithmeticOverflow{}; return left " ++ op' ++ " right;")
         arithmetic ty action = ordered (width ty ++ " result; if (__builtin_" ++ action
           ++ "_overflow(left, right, &result)) throw ArithmeticOverflow{}; return result;")
     escape b = "\\x" ++ showHex b ""
