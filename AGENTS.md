@@ -4,9 +4,13 @@ Respond in English unless the user explicitly requests another language. Use the
 
 ## Start with the caller
 
-Find the affected operation in the [decision index](design/README.md). Identify the outcome its caller needs and an implementation that would get it wrong. Trace ownership, failure and cleanup through delivery. For each additional pass, proof or gate, explain which obligation the simplest faithful implementation would miss.
+Find the affected operation in the [decision index](design/README.md). Identify the outcome its caller needs and an implementation that would get it wrong. Trace ownership, failure and cleanup through delivery. Explain what a separate pass simplifies. Before adding a proof or gate, identify the obligation the simplest faithful implementation would miss.
 
-Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-compiler-in-cod) to improve the language, libraries and tools. For correct implementations within the same order of magnitude as hand-optimized code on equivalent work, prioritize how easily humans and agents can read, write, review and maintain the code. Show the trade-off through a real change.
+Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-compiler-in-cod) to improve the language, libraries and tools. For ordinary production implementations within the same order of magnitude as hand-optimized code on equivalent work, prioritize how easily humans and agents can read, write, review and maintain the code. Show the trade-off through a real change.
+
+[Minimize time to independent self-hosting](design/Bootstrap.md#keep-both-bootstrap-stages-practical). Accept large slowdowns in both the Haskell seed translator and the first compiler it builds when they save implementation effort and the build remains practical and correct. Neither has a speed threshold or benchmark gate. Optimize only for an observed obstacle to the build. Preserve the successor's performance goals.
+
+Use simple copies, direct representations and additional passes over established facts when useful. [Share the decisions real callers need](design/HaskellSeed.md#share-operations-across-callers). Avoid separate syntax, selection and emission paths for every combination of argument, result and placement. No general rewrite is a prerequisite.
 
 For the [CoD IR Core pilot](design/CorePilot.md#keep-construction-boring), keep the booter DCG construction program boring. Agents must write every node allocation, operand and edge explicitly in `.cod`, including repetitive wiring, forward references, sharing and cycles. Never generate this program or use helpers, a DSL, combinators or implicit wiring to construct it. Keep ergonomic helpers in the production compiler. Write reusable Core operations and emission in idiomatic CoD.
 
@@ -57,6 +61,7 @@ Keep production storage, algorithms, execution preparation, lowering and bootstr
 before emitting C++. Never delegate grouping, overload or constructor
 selection, argument order, type inference, widths, conversions, layout,
 return and exception destinations, or cleanup lifetime to C++ defaults.
+[Prepare explicit arguments](design/HaskellSeed.md#prepare-the-value-or-the-loan) once in written order. Save values before evaluating later inputs. Preserve the selected targets of loans and the live slots of callbacks.
 Check the owning CoD scope before choosing a lambda or RAII guard. If an operation
 cannot yet be represented faithfully, identify the unsupported use and fail
 before producing usable output. Keep implementing what the compiler needs.

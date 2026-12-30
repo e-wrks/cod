@@ -9,7 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Run the original [ordered choice](bundled/pcl/Choice.cod#L293-L309) and [label](bundled/pcl/Choice.cod#L53-L88) with delayed hint updates, including a successful transfer out of the second arm. Both complete commands still stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **In progress** `seed-translator` — [Prepare values in written order](design/HaskellSeed.md#prepare-the-value-or-the-loan). At `f77a56de` a later UTF-8 decode changed an earlier Rune argument from 65 to 66.
+- **Next** `seed-translator` — Run the original [ordered choice](bundled/pcl/Choice.cod#L293-L309) and [label](bundled/pcl/Choice.cod#L53-L88) with delayed hint updates, including a successful transfer out of the second arm. Both complete commands still stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
 - **Delivered** `seed-translator` — [Choosing members](translator/README.md#keep-the-target-of-the-successful-supplier) read both wildcard and explicit lists with a bounded retry routine. A write through the result of `choose` reached only the successful supplier’s target.
 - **Delivered** `seed-translator` — [Default groups and standalone exports](translator/README.md#keep-the-consumed-span-while-the-reader-advances) kept their written bounds. A later group left the initial module doclet intact.
 

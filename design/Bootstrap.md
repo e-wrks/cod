@@ -29,6 +29,22 @@ Keep both the seed translator and the first production build single-threaded.
 Preserve [current dynamic supplies and lexical captures](HaskellSeed.md#calls-and-cleanup)
 through cleanup. Revisit parallel compilation after independent self-hosting.
 
+## Keep both bootstrap stages practical
+
+The scarce resource is engineering time to [independent self-hosting](#what-each-build-establishes).
+Accept substantial slowdowns in both the Haskell seed translator and
+the first compiler built from its C++ when that simplifies delivery.
+Keep the real build correct and practical. Neither stage has a speed
+threshold or a benchmark prerequisite. If an actual build becomes
+impractical, identify the caller, cost and simplest remedy. Leave
+speculative optimization for later.
+
+Use a copy when the caller needs a value, a direct descriptor when
+it needs a loan, or a separate pass when that makes decisions easier
+to share. Follow the [translator guidance](HaskellSeed.md#share-operations-across-callers)
+and retain the [pass boundaries](CompilerState.md#never-restart-a-pass-from-entry).
+The successor retains the ordinary production targets.
+
 ## Maintaining the compiler in CoD
 
 **Optimize for the people and agents who read, write and maintain large CoD
@@ -51,8 +67,10 @@ the language itself. Improve the responsible layer and try the edit again
 in the compiler. Bring changes to the language contract to
 [design review](../AGENTS.md#start-with-the-caller). Track the support needed by the original caller through delivery.
 
-**Machine performance in the same order of magnitude as hand-optimized
-code is acceptable.** Compare equivalent work on representative inputs,
+**Ordinary production performance.** The following comparison excludes
+[both bootstrap stages](#keep-both-bootstrap-stages-practical). Machine
+performance in the same order of magnitude as hand-optimized code is
+acceptable. Compare equivalent work on representative inputs,
 including the same results, diagnostics and lifetime obligations. Within
 that range, prefer the design that makes the change easier to understand,
 implement and review. Investigate a larger gap or a cost that obstructs
