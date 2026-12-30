@@ -1911,3 +1911,50 @@ at [Command.cod 123:22](../compiler/Command.cod#L117-L125) before
 emission. It still sends a call-shaped subject to the copied sum arm
 reader. [check_calls](../compiler/checking/Bodies.cod#L225) returns a
 nullable link and the first arm tests for absence.
+
+## Save a doclet before reading the publication prefix
+
+At [77c587e0](https://github.com/e-wrks/cod/tree/77c587e07663073d29ebe01c6fe7348b2f59360f/translator)
+[leading_doclet](../compiler/grammar/reader/Reader.cod#L41-L62)
+recognizes a triple-quoted token. Before advancing, `retained`
+supplies a ByteSpan value to `saved`. Both byte offsets are copied
+in written order and mapped to the declared fields. The translator
+checks the nominal product and each brand. The selected call places
+its required readonly result in N. Forwarding checks the destination
+role and target access. A present result can supply the nullable
+doclet. The reverse conversion would lose the absence case.
+See CoD v0.12.1 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses),
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [Declaring the result](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#declaring-the-result).
+
+The [delivery comparison](check-delivery.py) keeps
+[declaration](../compiler/Parser.cod#L4275-L4295) through the publication
+and functor tests. Its remaining body is bounded. A separate scratch
+token started at byte 2 on a triple containing `界`. The saved [2,11)
+survived a further 262144 bytes in N while the token moved past a
+comment to `func` at byte 16. An ordinary quoted token and an unfinished
+triple returned absence without moving the token or cursor. Deciding
+whether to attach the doclet still belongs to the later declaration.
+
+Separate clients at -O0 and -O2 exchanged 32-bit and 64-bit parser
+and span owners. A renamed `saved` received `past` before `first`.
+A counter confirmed each initializer ran once in that order and the
+stored interval was [5,17). Sixteen edits stopped before emission,
+including a nullable producer for the required reference, a writable
+receipt of the readonly target, another product of equal shape, wrong
+placement and a repeated field.
+
+Seven private inputs reached the same prefix through collect. The
+default marker covered both words of `default export`, [0,14) alone
+or [11,25) after a doclet and spaces. A quoted route after
+`export from` marked a forwarding selection. A standalone export
+left the selected name current. The free functor cases kept the
+`functor` keyword current, including after `export`. In
+`export::functor F()` the cap name stayed current and the reader
+selected ProcedureRule.
+
+Two clean archives of 77c587e0 agreed on the translator (SHA-256
+`778e9009123db564c41dd337d2564bfe555272bf29a6b818d6be88b396429e82`),
+RequireOperand C++ and source inventories. Both passed source, meaning,
+launch and delivery checks. Both commands selected 101 files including
+24 pcl and still stopped at Command.cod 123:22 before emission.
