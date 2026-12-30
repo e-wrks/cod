@@ -1521,3 +1521,41 @@ RequireOperand C++ and inventories. Source, meaning, launch and delivery
 passed twice. Both original commands still select 101 sources including
 24 pcl and stop at Command.cod 117:17 before emission. The public
 `Parsing::@reject` and child remain the next operations.
+
+## Return to the installing parser call
+
+[The parser’s delivered procedure](../bundled/pcl/Parsing.cod#L70-L76)
+installs the public `Parsing::@reject` for this invocation. Under CoD
+v0.12.1 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#bottom-returning-here-symbols)
+a rejection returns false to that supplier. Normal completion returns
+true. An escaping I/O failure bypasses both answers.
+
+At [3f6462e8](https://github.com/e-wrks/cod/tree/3f6462e8c6dd7aba0fd8c80830863d6f8e253d81/translator)
+the translator follows the public symbol through the selected cap.
+The private active view remains confined to its declaring scope.
+The supported installation is niladic with a single-brace return
+of a Boolean literal. Invocation transfers to the live activation.
+Other bodies, including a second statement or a full scope, refuse
+before emission. [Two nested installations](check-meaning.py) at the
+same site returned through a separate unit, passed an ordinary catch,
+drained a write of 37 and restored the outer handler. Both levels
+exited 7. A separate caller reached the actual symbol via a renamed
+selection from pcl.
+
+[Child](../bundled/pcl/Parsing.cod#L78-L95) compares the new cursor
+with its saved entry. The generated assignment retains the selected
+session descriptor before evaluating the outcome. A separate probe
+started at offset 1. No advance kept an earlier failure, or set
+EmptyFailure on rejection without one. Advance yielded ConsumedSuccess
+only on accepted input. An observer of the generated calls saw no
+failed() read on advancing rejection and one on stationary rejection.
+Both levels returned 7 for regular, absent and unusable paths. The
+checked departure skipped the outcome checks.
+
+Two clean archives of 3f6462e8 agreed on the executable (SHA-256
+`8e9249ecd428f44e8c3ccd6e92dd831884d21bc42108395db8aeb6735f2bead5`),
+RequireOperand C++ and inventories. Source, meaning, launch and delivery
+passed twice. The [private delivery copy](check-delivery.py) keeps the
+actual child body and bounds the supplied parser before Reader reception.
+The complete commands still select 101 sources each including 24 pcl
+and stop at Command.cod 117:17 before emission.
