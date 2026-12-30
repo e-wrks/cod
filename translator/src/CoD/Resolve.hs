@@ -72,10 +72,10 @@ calls = concatMap $ \stmt -> case stmt of
   C.Deliver _ arg -> maybe [] uses arg
   C.Protect body handler -> calls body ++ calls handler
   C.Inspect inv arms other -> targets inv ++ concatMap (calls . snd) arms ++ maybe [] calls other
-  C.Match _ _ absent present -> calls absent ++ calls present
+  C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
-  C.Allocate _ _ size fill -> uses size ++ uses fill
+  C.Allocate _ _ storeAt size fill -> uses storeAt ++ uses size ++ uses fill
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreElement target i value -> uses target ++ uses i ++ uses value
   C.ReturnFields _ fields -> concatMap (uses . snd) fields
@@ -155,7 +155,7 @@ returns body = case reverse body of
   BuildRegion{}:_ -> True
   ReturnNull{}:_ -> True
   Inspect _ _ arms:_ -> all (returns . snd) arms
-  Match _ absent _ present:_ -> returns absent && returns present
+  Match _ _ absent _ present:_ -> returns absent && returns present
   _ -> False
 
 sequenceBody :: Scope w -> Parameters w -> Result (Head w) -> [Statement] -> Either String [C.Statement]
@@ -186,8 +186,8 @@ checkDiscard scope name@(Written _ ty) =
 statement :: Scope w -> Parameters w -> Result (Head w) -> Statement -> Either String C.Statement
 statement scope locals output (Inspect name inputs arms) =
   inspect scope locals name inputs arms (\inner -> sequenceBody scope inner output)
-statement scope locals output (Match subject absent binding present) = do
-  (inside, value, slot) <- matchPointer scope locals subject binding
+statement scope locals output (Match subject path absent binding present) = do
+  (inside, value, slot) <- matchPointer scope locals subject path binding
   C.Match value slot <$> sequenceBody scope locals output absent
                 <*> sequenceBody scope inside output present
 statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"

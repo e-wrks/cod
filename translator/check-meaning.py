@@ -377,3 +377,74 @@ proc exercise() -> void {
 exercise()
 exit(7)
 """, files=signals)
+
+# A matching continuation contributes its label once. Repeated material
+# in the same session and a stale hint must each be handled explicitly.
+check("""
+using "pcl/WorkingDiagnostics.cod" { Diagnostic, Expectation, ExpectedItem, UnexpectedKind }
+using "pcl/Run.cod" { fresh_run, ParseRun }
+using "pcl/Session.cod" { ParseSession, ParseOutcome }
+using "pcl/Choice.cod" end_of_input
+using "pcl/SourceStorage.cod" SourceBytes
+using "bytes" ByteOffset
+using "cod/operators" (==)
+proc inspect(bytes:const SourceBytes in B) -> void ∀[const owner B] {
+    assert bytes.size == 4:ByteOffset
+    assert bytes[0:ByteOffset] == 97
+    assert bytes[1:ByteOffset] == 231
+    assert bytes[2:ByteOffset] == 149
+    assert bytes[3:ByteOffset] == 140
+}
+proc eof(bytes:const SourceBytes in B) -> void ∀[const owner B] {
+    assert bytes.size == 0
+}
+proc last(item:const ExpectedItem in P) -> void ∀[const owner P] {
+    assert item.kind == (EndOfInput:Expectation)
+    eof(item.bytes)
+    case item.next of { null -> {}; _ -> { assert false } }
+}
+proc example(session:ParseSession in P, issue:Diagnostic in P, valid:bool) -> void ∀[owner P] {
+    issue.expect(EndOfInput:Expectation, "must disappear")
+    case issue.expected of {
+        null -> { assert false }
+        ref prior:const ExpectedItem in P -> { last(prior) }
+    }
+    issue.expected = null
+    issue.expect(Label:Expectation, "a界")
+    issue.expect(Label:Expectation, "a界")
+    session.continuation = issue.expected
+    const ref more = make SourceBytes(262144:ByteOffset, 21:UInt8) in P
+    assert more.size == 262144:ByteOffset
+    session.state.offset <- 1:ByteOffset
+    if (valid) session.hints.offset <- 1:ByteOffset
+    ref input = make SourceBytes(2:ByteOffset, 33:UInt8) in P
+    end_of_input(session, issue, input)
+    assert session.outcome == (EmptyFailure:ParseOutcome)
+    assert session.error.offset == 1:ByteOffset
+    assert issue.offset == 1:ByteOffset
+    assert issue.unexpected == (UnexpectedBytes:UnexpectedKind)
+    assert issue.unexpected_past == 2:ByteOffset
+    case session.continuation of { null -> {}; _ -> { assert false } }
+    case issue.expected of {
+        null -> { assert false }
+        ref first:const ExpectedItem in P -> {
+            if (valid) {
+                assert first.kind == (Label:Expectation)
+                inspect(first.bytes)
+                case first.next of {
+                    null -> { assert false }
+                    ref final_item:const ExpectedItem in P -> { last(final_item) }
+                }
+            } else { last(first) }
+        }
+    }
+}
+proc check() -> Int32 {
+    own region a:ParseRun <- fresh_run(32)
+    own region b:ParseRun <- fresh_run(64)
+    example(a.session, a.issue, true)
+    example(b.session, b.issue, false)
+    return 7
+}
+exit(check())
+""")

@@ -50,7 +50,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | PassOwner Int (Maybe Value) Invocation
                | Inspect Invocation [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
-               | Allocate Int Elements Value Value
+               | Allocate Int Elements Value Value Value
                | HeldWord Int Value | DeferredWord Int Measure Int
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
@@ -320,15 +320,18 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         in [indent ++ "{", indent ++ "  const auto choice = " ++ value (Called inv) ++ ";"]
           ++ foldr arm fallback arms ++ [indent ++ "}"]
       Match scrutinee n absent present ->
-        [indent ++ "if (!" ++ value scrutinee ++ ".offset) {"]
+        [indent ++ "if (const auto selected = " ++ value scrutinee ++ "; !selected.offset) {"]
         ++ statements (indent ++ "  ") absent ++ [indent ++ "} else {"]
-        ++ [indent ++ "  [[maybe_unused]] const auto " ++ local i ++ " = " ++ value scrutinee ++ ";"
+        ++ [indent ++ "  [[maybe_unused]] const auto " ++ local i ++ " = selected;"
            | Just i <- [n]]
         ++ statements (indent ++ "  ") present ++ [indent ++ "}"]
-      Allocate n shape size fill ->
-        [indent ++ "const std::uint64_t count" ++ show n ++ " = " ++ value size ++ ";"
-        ,indent ++ array shape ++ " " ++ local n ++ "{destination, destination.allocate<" ++ element shape ++ ">(count"
-                ++ show n ++ ", " ++ value fill ++ ")};"]
+      Allocate n shape store size fill ->
+        let arena = "storage" ++ show n
+            count = "count" ++ show n
+        in [indent ++ "Backing& " ++ arena ++ " = " ++ value store ++ ";"
+           ,indent ++ "const std::uint64_t " ++ count ++ " = " ++ value size ++ ";"
+           ,indent ++ array shape ++ " " ++ local n ++ "{" ++ arena ++ ", " ++ arena
+                   ++ ".allocate<" ++ element shape ++ ">(" ++ count ++ ", " ++ value fill ++ ")};"]
       HeldWord n rhs ->
         [indent ++ "auto& " ++ local n ++ " = activation.keep<std::uint64_t>(" ++ value rhs ++ ");"]
       DeferredWord param pos source ->

@@ -228,6 +228,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
         case arg of
           Formal _ ProductLoan{} _ -> pure arg
           Formal _ ArrayLoan{} _ -> pure arg
+          Formal _ ArrayTarget{} _ -> pure arg
           _ -> at ty "unsupported explicit reference"
     supplier = do
       Written _ label <- word "here" *> ordinary
@@ -899,16 +900,21 @@ place scope locals result' dest@(Written _ key) callee inputs owner label = do
 allocate :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [Expr] -> Name
          -> Either String (Parameters w, C.Statement)
 allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) owner@(Written _ role) =
-  case (output, args) of
-    (Reference array binder, [size, fill]) ->
-      build array binder size fill Fresh
-    (Nullable array binder, [size, fill]) ->
-      build array binder size fill ArrayTarget
-    _ -> at inputs "unsupported array allocation"
-  where
-    build array@(ArrayType _ axis _) binder size fill access = do
-      unless (arrayType scope ty == Just array) (at ty "wrong array type")
-      unless (role == binder) (at owner "wrong allocation owner")
+  case args of
+    [size, fill] -> do
+      array@(ArrayType _ axis _) <- maybe (at ty "wrong array type") pure (arrayType scope ty)
+      -- An array producer must still use its declared shape and result
+      -- placement. A local in a void routine needs an existing owner grant.
+      let result expected binder access = do
+            unless (expected == array) (at ty "wrong array type")
+            unless (role == binder) (at owner "wrong allocation owner")
+            pure access
+      access <- case output of
+        Reference expected binder -> result expected binder Fresh
+        Nullable expected binder -> result expected binder ArrayTarget
+        Scalar C.Void -> pure ArrayTarget
+        _ -> at inputs "unsupported array allocation"
+      storage <- backing locals output owner
       unless (Map.notMember key locals && not (any fresh locals)) (at dest "unsupported second storage")
       Loan kind _ source <- operand scope locals size
       unless (kind == axisKind axis) (at inputs "wrong array count")
@@ -916,7 +922,9 @@ allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) own
       unless (initial == elementType array) (at inputs "wrong array element")
       let slot = Map.size locals
           value = Loan (access array) (Role role) (C.Local slot)
-      pure (Map.insert key value locals, C.Allocate slot (elements array) source valueToRepeat)
+      pure (Map.insert key value locals, C.Allocate slot (elements array) storage source valueToRepeat)
+    _ -> at inputs "unsupported array allocation"
+  where
     fresh (Loan Fresh{} _ _) = True
     fresh _ = False
 
@@ -1635,23 +1643,24 @@ rebind scope locals name expr = do
       pure (C.Rebind dest value)
     _ -> wrong
 
-matchPointer :: Scope w -> Parameters w -> Name -> Maybe RefBinding -> Either String (Parameters w, C.Value, Maybe Int)
-matchPointer scope locals subject Nothing = do
-  Loan kind _ value <- loan scope locals (Local subject)
-  case kind of
-    ProductPointer{} -> pure (locals,value,Nothing)
-    Pointer{} -> pure (locals,value,Nothing)
-    _ -> at subject "expected a nullable subject"
-matchPointer scope locals subject (Just (RefBinding name@(Written _ key) ro ty (Written _ role))) = do
-  Loan kind owner value <- loan scope locals (Local subject)
-  unless (Map.notMember key locals && owner == pointerOwner role) (at name "invalid presence binding")
-  let slot = Map.size locals
-      bind target = pure (Map.insert key (Loan target owner (C.Local slot)) locals, value, Just slot)
-  case kind of
-    Pointer array | isJust ro, arrayType scope ty == Just array -> bind (ArrayLoan array)
-    ProductPointer h access | lookupName scope ty == Right h, access == targetAccess ro ->
-      bind (ProductLoan h access BorrowOnly)
-    _ -> at subject "wrong presence arm"
+matchPointer :: Scope w -> Parameters w -> Name -> [Name] -> Maybe RefBinding
+             -> Either String (Parameters w, C.Value, Maybe Int)
+matchPointer scope locals subject path binding = do
+  Loan kind owner value <- loan scope locals (foldl Field (Local subject) path)
+  case binding of
+    Nothing -> case kind of
+      ProductPointer{} -> pure (locals,value,Nothing)
+      Pointer{} -> pure (locals,value,Nothing)
+      _ -> at subject "expected a nullable subject"
+    Just (RefBinding name@(Written _ key) ro ty (Written _ role)) -> do
+      unless (Map.notMember key locals && owner == pointerOwner role) (at name "invalid presence binding")
+      let slot = Map.size locals
+          bind target = pure (Map.insert key (Loan target owner (C.Local slot)) locals, value, Just slot)
+      case kind of
+        Pointer array | isJust ro, arrayType scope ty == Just array -> bind (ArrayLoan array)
+        ProductPointer h access | lookupName scope ty == Right h, access == targetAccess ro ->
+          bind (ProductLoan h access (authorityIn locals owner))
+        _ -> at name "wrong presence arm"
 
 returnNull :: Parameters w -> Result (Head w) -> Name -> Either String C.Statement
 returnNull _ (Nullable _ key) (Written _ role) | key == role = pure C.ReturnNull

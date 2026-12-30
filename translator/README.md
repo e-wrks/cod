@@ -1871,3 +1871,43 @@ Two clean archives of aa6e6e65 agreed on the translator (SHA-256
 RequireOperand C++ and inventories. Both passed source, meaning, launch
 and delivery checks. Each complete command selected 101 files including
 24 pcl and stopped before emission at Command.cod 117:17.
+
+## Merge end-of-input expectations
+
+At [1233312e](https://github.com/e-wrks/cod/tree/1233312e65337db50a23f0a4d97154a6cbb9214e/translator)
+the [delivery check](check-delivery.py) uses
+[end_of_input](../bundled/pcl/Choice.cod#L117-L141) unchanged. The
+individual item readers remain bounded. On a short read, a continuation
+can contribute only if the diagnostic and the hint both refer to the
+current cursor. The translator evaluates the selected field once. The
+null test and the presence binding use that same owner and offset.
+See CoD v0.12.1 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control).
+
+[Recording an expectation](../bundled/pcl/WorkingDiagnostics.cod#L26-L49)
+places a local spelling array in the diagnostic's owner P.
+`copy_spelling` can fill it under `const owner P`. The
+[merge](../bundled/pcl/WorkingDiagnostics.cod#L111-L127) reads a
+readonly item and uses the caller's allocation grant to prepend a new
+one. See [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+The [diagnostic comparison](check-meaning.py) stopped at offset 1
+of two bytes. Both failures covered [1,2) and cleared the continuation.
+A current hint added one copy of `a界` (97, 231, 149, 140) ahead of
+EndOfInput after a further 262144 bytes were allocated in P.
+A stale hint left EndOfInput alone. Its spelling also stayed empty
+when explicitly supplied nonempty text. Separate clients exchanged
+the 32-bit and 64-bit owners at -O0 and -O2. A wrong count brand,
+a changed arm target access, writing through a readonly loan,
+rebinding the array and losing the allocation grant each stopped
+before emission.
+
+Two clean archives of 1233312e agreed on the translator (SHA-256
+`7fb39908a0400379c7d5a941c803ca98cce585bc3a92cfa61d869bddf6b39cdc`),
+RequireOperand C++ and source inventories. Both passed source, meaning,
+launch and delivery. Each command selected 101 files including 24 pcl.
+The seed body reader passed the field subject at line 117 and stopped
+at [Command.cod 123:22](../compiler/Command.cod#L117-L125) before
+emission. It still sends a call-shaped subject to the copied sum arm
+reader. [check_calls](../compiler/checking/Bodies.cod#L225) returns a
+nullable link and the first arm tests for absence.
