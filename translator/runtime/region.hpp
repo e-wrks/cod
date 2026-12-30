@@ -201,6 +201,31 @@ struct RegionalArray {
 using RegionalBytes = RegionalArray<std::uint8_t>;
 using RegionalWords = RegionalArray<std::uint64_t>;
 
+// Inspect one scalar in [first, limit). The destination is a lexical
+// Rune slot. Publish it only after checking the entire byte sequence.
+inline std::uint64_t try_decode(std::uint32_t& dest, std::uint64_t first,
+                                std::uint64_t limit, RegionalBytes source) {
+    if (first > limit || limit > source.size()) throw RegionFailure{};
+    if (first == limit) return 0;
+    const auto lead = source.at(first);
+    std::uint32_t point, width;
+    if (lead < 0x80) { width = 1; point = lead; }
+    else if (lead >= 0xc2 && lead <= 0xdf) { width = 2; point = lead & 31; }
+    else if (lead >= 0xe0 && lead <= 0xef) { width = 3; point = lead & 15; }
+    else if (lead >= 0xf0 && lead <= 0xf4) { width = 4; point = lead & 7; }
+    else return 0;
+    if (width > limit - first) return 0;
+    for (std::uint32_t i = 1; i < width; ++i) {
+        const auto next = source.at(first + i);
+        if ((next & 0xc0) != 0x80) return 0;
+        point = (point << 6) | (next & 63);
+    }
+    if ((width == 3 && point < 0x800) || (width == 4 && point < 0x10000) ||
+        (point >= 0xd800 && point <= 0xdfff) || point > 0x10ffff) return 0;
+    dest = point;
+    return width;
+}
+
 template<class Array>
 inline Array array_target(Location target) {
     if (!target.offset) throw RegionFailure{};

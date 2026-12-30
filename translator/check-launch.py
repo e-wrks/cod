@@ -203,10 +203,11 @@ export chosen
         translate(root, relay, unavailable("__main__.cod", relay, b"forwarded"))
     check(root, b'using "./Adapter.cod" independent\nusing "os" exit\nexit(independent())',
           [([], 13)])
-    for header, call, why in (
-            ("(x:Int32) -> Int32", b"f(1)", b"unsupported invocation"),
-            ("() -> Rune", b"f()", b"unsupported selected result")):
-        adapter.write_text('export func f' + header + ' { return 7 }\n')
+    for header, value, call, why in (
+            ("(x:Int32) -> Int32", "7", b"f(1)", b"unsupported invocation"),
+            ("() -> Float64", "7.0", b"f()", b"unsupported selected result"),
+            ("() -> Rune", '"z":Rune', b"f()", b"expected an Int32 status")):
+        adapter.write_text('export func f' + header + ' { return ' + value + ' }\n')
         translate(root, b'import "./Adapter.cod" f\nusing "os" exit\nexit(' + call + b')', why)
 print("imported helper, fixed dependencies and partial signatures passed")
 

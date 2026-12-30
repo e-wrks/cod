@@ -1634,3 +1634,68 @@ Two clean archives of 9a2159de agreed on the executable (SHA-256
 RequireOperand C++ and both inventories. Source, meaning, launch and
 delivery passed twice. The complete commands each selected 101 sources
 including 24 pcl and stopped at Command.cod 117:17 before emission.
+
+## Decode one Rune and match the result
+
+At [0d8a2942](https://github.com/e-wrks/cod/tree/0d8a2942d126482775a8464b5da113babe262d0c/translator),
+[read_rune](../bundled/pcl/RuneDecode.cod#L6-L17) distinguishes the
+three outcomes of CoD v0.12.1 [Bounded input](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#bounded-input).
+The selected try_decode_utf8 operation checks both positions against
+the byte array's axis and extent. It reads only within the exclusive
+limit and writes the Rune slot only on success. The caller converts
+the byte count to ByteLength and calls the selected [addition](../bundled/bytes/Storage.cod#L19-L22)
+to obtain past. An empty range takes AtEnd before any decode.
+
+The translator carries the complete copied sum shape separately from
+the alternative names in scope. It checks direct fields against
+the declaring heads and uses a tag and payload words for these temporary
+values. A bare fieldless [initializer](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#nominal-declarations-and-construction)
+requires no constructor overload. Each supported case reads the subject
+call once and binds the selected fields by label. This covers immediate
+Rune and UInt64 fields and word brands. Placing sums in movable graph
+storage remains separate.
+
+[The two private loads](check-delivery.py) keep skip, read_rune and
+quoted, bounding [scan](../compiler/Lexer.cod#L136-L158) at the first
+identifier test. On the bytes `23 61 ff 62 0a 78` in a separate client,
+the damaged comment returned Malformed with span [2,4), including
+when the limit was 4. Starting directly at 2 returned [2,3). Quoted
+text kept a hash and an escaped quote. A closing triple cut short by
+one byte gave Unclosed. A second bad byte after a backslash preserved
+the first damaged offset.
+
+At -O0 and -O2 a direct intrinsic client exited 71. A split scalar,
+a continuation byte and an empty range left a nonzero sentinel
+unchanged. U+0000 replaced it with zero. Complete 界 and 🙌 took three
+and four bytes respectively. A pcl client exited 73 with fields in
+reverse order, a consistently renamed alternative, or a wildcard for
+an unselected case. Missing names, an unrelated homonym, duplicate
+fields or cases and the wrong index brand stopped before output. An
+independent client checked 96 decode ranges and 12 scans and exited
+67 even after reordering alternatives and fields. Changing past to
+first plus one byte changed the exit to 81.
+
+### Keep a case payload live for deferred work
+
+At [8d25e618](https://github.com/e-wrks/cod/tree/8d25e618543aea47a121e57e66c8c9e0dd69b34b/translator),
+a UInt64 payload local could disappear at the end of its case arm.
+The [repeated group](check-meaning.py) registered a write from each
+of three payload slots and then increased each by 11. Only after the
+third invocation should the enclosing scope read 13, 12 and 11 in
+that order under [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+The old executable exited 9 instead of 7 at -O0. The correction
+applies the same retention rule to arm bindings and ordinary
+declarations. The test exited 7 at both levels, with the final count
+11. Independent consecutive cases and repeated supplied groups also
+left 11 with and without a separate local copy.
+
+The first archive runs also stopped at a stale launch expectation.
+A Rune result now has a checked header but cannot supply the Int32
+exit status. [The launch check](check-launch.py) keeps that distinction
+and uses Float64 for the still unsupported result.
+
+Two clean archives of 0d8a2942 agreed on the executable (SHA-256
+`9830188d14116ebe069e9eec10ec561f3a54e90335070bbeeed6a67031aa4236`),
+RequireOperand C++ and source inventories. Both passed source, meaning,
+launch and delivery. Each complete command still selected 101 files
+including 24 pcl and stopped at Command.cod 117:17 before C++ emission.

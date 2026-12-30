@@ -3,7 +3,7 @@
 -- reconnects keys in a fresh scope, including heads inside method headers.
 module CoD.World
   ( Scope, Head, Entity(Builtin), Intrinsic(..), Part(..), Method, SlotType(..)
-  , at, lookupName, infixRank, builtinType, contributions, formClosure
+  , at, lookupName, alternativeOf, infixRank, builtinType, contributions, formClosure
   , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
   , isFamily, symbolBinding, capBindings, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
@@ -41,7 +41,7 @@ data Intrinsic = ProcessExit | Arguments | Equal | Greater | AtMost
                | Less | AtLeast | Plus | Minus | Times | Divide | Remainder
                | IOException | Utf8Storage | AppendUtf8 | AppendSpan
                | DecodeUtf8 | Utf8Size | Utf8Byte | Utf8Slice
-               | BooleanType | UInt8 | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
+               | RuneType | BooleanType | UInt8 | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
 data Entity r = Builtin Intrinsic | Family r | NominalType r | Slot r
               | SymbolHead r | Variant (Entity r) ByteString
               deriving (Eq, Ord, Functor, Generic, NFData)
@@ -66,6 +66,7 @@ symbolBinding _ = Nothing
 data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
   deriving (Eq, Functor, Generic, NFData)
 data Part h m = Free m | Member ByteString m | Constructor m
+              | Choices [(ByteString, [(ByteString, h)])]
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
               | PrivateValue ByteString h h
               | BottomHere ByteString h
@@ -84,6 +85,7 @@ connect f g part = case part of
   Constructor m -> Constructor (g m)
   Parent h -> Parent (f h)
   ModeName n -> ModeName n
+  Choices modes -> Choices [(name,map (fmap f) slots) | (name, slots) <- modes]
   UnsupportedShape -> UnsupportedShape
   BuilderStorage -> BuilderStorage
   PrivateValue name symbolKey target -> PrivateValue name (f symbolKey) (f target)
@@ -216,6 +218,13 @@ formClosure headerOf files = do
 
 at :: Written a -> String -> Either String b
 at (Written site _) message = Left (show site ++ ": " ++ message)
+
+alternativeOf :: Scope w -> Name -> Either String (Head w, ByteString)
+alternativeOf scope name = do
+  key <- lookupName scope name
+  case key of
+    Variant parent label -> pure (parent, label)
+    _ -> at name "expected a selected alternative"
 
 lookupName :: Scope w -> Name -> Either String (Head w)
 lookupName (Scope names _ _ _) name@(Written _ key) =
@@ -429,10 +438,12 @@ declare state (_, item) = case item of
     Nominal _ name shape -> do
       let key = NominalType (declarationName state name)
       start <- introduceLocal state name key (isJust public)
-      let mode acc (Written _ label, _) = add acc key (isJust public) (ModeName label)
-      pure $ case shape of
-        Sum alternatives' -> foldl mode start alternatives'
-        _ -> start
+      let mode acc (tag@(Written _ label), _) = do
+            local <- bind (names acc) tag (Variant key label)
+            pure (add acc {names = local} key (isJust public) (ModeName label))
+      case shape of
+        Sum alternatives' -> foldM mode start alternatives'
+        _ -> pure start
     Symbol _ name _ -> introduceLocal state name (SymbolHead (declarationName state name)) (isJust public)
     _ -> Right state
   _ -> Right state
@@ -539,6 +550,12 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     , distinct roles, distinct [label | (label,_,_,_) <- slots] -> do
         key <- localHead state name
         pure (add state key True (ViewFields roles slots))
+  -- All alternatives determine the copied shape. Only an explicit
+  -- binding in this scope lets a consumer use a particular name.
+  Nominal (Written _ "data") name (Sum modes)
+    | Just tags <- traverse choice modes -> do
+        key <- localHead state name
+        pure (add state key True (Choices tags))
   -- Link targets by head. No target payload is stored inline here.
   Nominal (Written _ "data") name (Product Nothing (Written _ body))
     | Just (Written _ members) <- parseMaybe (braces fieldType) body
@@ -596,6 +613,12 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
       unless (role `elem` roles) (at owner "undeclared view owner")
       target <- localHead state ty
       pure (label, if isJust ro then ReadonlyTarget else WritableTarget, role, target)
+    choice (Written _ tag, Written _ fields) = do
+      Written _ members <- parseMaybe (braces fieldType) fields
+      let slot (label, mode, ty) = do
+            (field, Inline target) <- either (const Nothing) Just (resolveField (label, mode, ty))
+            pure (field, target)
+      (tag,) <$> traverse slot members
     arrayElements ty@(Written _ "UInt8") | builtinType local ty = Just Octets
     arrayElements ty = BrandedWords <$> brand ty
     arrayAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)
@@ -628,6 +651,8 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         Nothing -> pure Inline
         Just link -> link <$> (ReadonlyTarget <$ word "const" <|> pure WritableTarget)
       (label, slot,) <$> ordinary
+    resolveField (label, slot, ty@(Written _ "Rune"))
+      | builtinType local ty = pure (label, slot (Builtin RuneType))
     resolveField (label, slot, ty@(Written _ "bool"))
       | builtinType local ty = pure (label, slot (Builtin BooleanType))
     resolveField (label, slot, ty@(Written _ "UInt8"))
@@ -720,6 +745,7 @@ lineage state key = Map.fromList
 requiredStorage :: Scope w -> [Contribution w] -> Layouts Key
 requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
+    needed (Choices tags) = [h | (_,fields) <- tags, (_,h) <- fields]
     needed (RequiredRoots roots) = map snd roots
     needed (ProductFields fields) = [h | (_, Inline h) <- fields]
     needed part = foldMap parameters part

@@ -228,6 +228,38 @@ check(overloads + "choose(1)", refusal=b"unresolved overload")
 check(overloads + "choose(18446744073709551615)")
 check("proc test() -> void { val n <- 9223372036854775808 } test()", refusal=b"literal out of range")
 
+# Each invocation creates a fresh payload slot. A delayed assignment
+# reads its final value after all three arms and the supplier have run.
+check("""
+using "cod/operators" { (+), (==) }
+data Sample = Item { amount:UInt64 } | Empty {}
+data Meter { count:UInt64 }
+func sample(n:UInt64) -> val Sample { return make Item { amount <- n } }
+proc thrice(here inspect() -> void) -> void { inspect() inspect() inspect() }
+proc record(m:Meter in M) -> void ∀[owner M] {
+    val n <- 0:UInt64
+    thrice() {
+        case sample(n) of {
+            Item { val amount <-, } -> {
+                if (amount == n) { defer { (m.count <- amount):void } }
+                amount <- amount + 11:UInt64
+            };
+            _ -> {}
+        }
+        n <- n + 1:UInt64
+    }
+    assert n == 3
+    assert m.count == 0
+}
+proc test() -> void {
+    const ref m = make Meter { count <- 0 }
+    record(m)
+    if (m.count == 11) exit(7)
+}
+test()
+exit(9)
+""")
+
 # A checked departure crosses an installation. Drain the branch's writes
 # in reverse order using the latest slot values, then restore the caller.
 check("""

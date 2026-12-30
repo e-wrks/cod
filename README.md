@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow [read_rune](bundled/pcl/RuneDecode.cod#L6-L17) through a bounded decode and distinguish end of input, malformed bytes and a decoded scalar. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Follow [scan](compiler/Lexer.cod#L136-L197) through Unicode classification and the two selected [rune_end predicates](bundled/pcl/RuneInput.cod#L10-L23). Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [Bounded Rune decoding](translator/README.md#decode-one-rune-and-match-the-result) distinguished a damaged comment from one bad byte. Repeated matches now keep distinct payload slots through delayed writes.
 - **Delivered** `seed-translator` — [A copied ByteSpan](translator/README.md#copy-a-byte-span) kept both offsets in scan. A bounded skip supplied equal offsets to continue scanning and unequal offsets to return a malformed token.
-- **Delivered** `seed-translator` — [Forwarding a fresh Reader](translator/README.md#forward-a-fresh-reader) preserved the token across callbacks. With a bounded scanner, look cleared retry state only when the cursor moved.
 
 ### Proof
 
