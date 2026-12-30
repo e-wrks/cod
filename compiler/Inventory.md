@@ -1035,7 +1035,7 @@ already invokes its parameter directly.
 
 ### Keep a doclet through one list item
 
-At `d931faf5` [positions](Parser.cod) calls `payload_position` once for
+At `d931faf5` [positions](Parser.cod) called `payload_position` once for
 each [positional field](#positional-sum-payloads). In a disposable copy,
 put the procedure's three operations directly inside the full body
 supplied to `comma_list`, replacing the call with
@@ -1046,13 +1046,25 @@ const ref target = named_type(r, PayloadType:TypeSite) where [N -> N]
 const ref entry = make PositionalField in N { doclet = doc; target = target; next = null }
 ```
 
-The verified `7affb7fa` seed stops at `ptr` at 3919:9 with zero C,
+The verified `7affb7fa` seed stopped at `ptr` at 3919:9 with zero C,
 including with `null in N` as the initializer. The [reader](../Seed/Read.lean)
 filters the commands admitted in an explicit full scope. This refusal
 precedes selection of the initializer. Restoring the call produced
 3,222,607 bytes of C for the same project observer. The local pointer
 slot belongs to one invocation. Only its selected span in the syntax
 owner can survive in the field.
+
+At [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d)
+the [seed](../design/LeanSeed.md#keep-a-pointer-local-to-one-callback)
+accepts that body directly. The previous seed stopped at 4046:9 on
+this source. Each invocation of the supplier gets a new slot.
+The [outline client](../workloads/declarations/README.md#which-payload-has-a-name)
+reads the selected doclets after both the callback and parse run end.
+
+Two clean builds agreed at SHA-256 prefix `8cde75c0`. All seven
+frontend groups passed, including 220 direct project reads.
+All 288 outlines read cleanly and all 288 project reads reached EOF.
+284 project reads were clean. The same four bundled copies failed.
 
 ### Catch a checked delivery
 

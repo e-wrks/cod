@@ -511,6 +511,7 @@ private partial def restrictedStatement (scope : Scope) : Command → Bool
   | .presence _ _ absent present =>
     (scope matches .observer | .loop) &&
       absent.all (restrictedStatement scope) && present.all (restrictedStatement scope)
+  | .pointer .. => (scope matches .observer)
   | .rebind .. => (scope matches .observer | .loop)
   | .exit .. | .finish .. | .deliver .. | .receiveRef .. | .receiveView ..
   | .bindView _ (.invocation ..) => (scope matches .observer)

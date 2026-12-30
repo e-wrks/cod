@@ -667,6 +667,18 @@ added one pair to independent acceptance. All 55 C pairs matched,
 Successful opens across the 55 translations covered 62/62 compiler
 files and 38/68 bundled files, including 25/25 pcl.
 
+At [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d)
+the seed [admitted a pointer local to one full callback](LeanSeed.md#keep-a-pointer-local-to-one-callback).
+Both clean Lean 4.37.1 frontend builds had SHA-256
+`8cde75c0b4d02fc4e284c5e986177128feeb8a4ed53a1766bc6251f708d7ab4f`.
+The seven translation pairs matched and the groups passed, including
+220 direct project reads. Independent milestone acceptance matched all
+55 generated C pairs and ran 48 direct entries and seven separate
+LLVM 19.1.7 checks. Tracing successful opens across the 55 translations
+found 62/62 compiler sources and 38/68 bundled sources, including all
+25 pcl files. The [outline comparison](../workloads/declarations/README.md#which-payload-has-a-name)
+also checked the selected doclets after storage moved.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
