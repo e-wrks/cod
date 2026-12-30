@@ -3,7 +3,8 @@
 [Engineering decisions](../design/HaskellSeed.md) · [Shared native tools](../tools/README.md) · [Independent build](../design/Bootstrap.md#what-each-build-establishes)
 
 The current executable reads the selection headers of trusted CoD sources
-and discovers their providers. Run it from the repository root. The
+and discovers their providers. It can also translate a small launch
+program into C++. Run it from the repository root. The
 commands below use x86-64 Linux, Stack 3.11.1 and the [LTS 25.3 lock](stack.yaml.lock).
 Keep the Stack snapshot and LLVM version fixed until a human approves an upgrade.
 
@@ -89,3 +90,53 @@ client recovered the written doclet, request, alias, member, operator
 and symbol sites with Unicode comments and CRLF. The first body token
 started at byte 149. Use compiled clients for this setup. A separate
 `runghc` attempt failed loading libc through the sysroot linker script.
+
+## Translate and run a launch
+
+With the same setup and executable, run the [launch checks](check-launch.py)
+or inspect the standalone program for [RequireOperand.cod](../workloads/projects/types/RequireOperand.cod).
+
+```bash
+python3 -EB translator/check-launch.py "$exe"
+(
+  set -eu
+  project=$(mktemp -d)
+  trap 'rm -r "$project"' EXIT
+  ln -s "$PWD/bundled" "$project/bundled"
+  cp workloads/projects/types/RequireOperand.cod "$project/__main__.cod"
+  "$exe" cpp "$project" __main__.cod > "$project/check.cpp"
+  tools/llvm c++ -std=c++20 -O2 "$project/check.cpp" -o "$project/check"
+  status=0
+  env -i "$project/check" || status=$?
+  test "$status" = 64
+  env -i "$project/check" ""
+)
+```
+
+[Body parsing](src/CoD/Body.hs) resumes at the recorded byte offset.
+[Resolution](src/CoD/Resolve.hs) visits dependencies before users,
+collects the local heads before checking calls, and carries each
+selected operation through aliases. This subset has acyclic requests,
+plain selections and re-exports, niladic procedures, count comparisons
+against decimal numerals, and literal process statuses. It cannot read
+back the stored Boolean yet. The [C++ tree](src/CoD/Cpp.hs) gives each
+launch its own fields and methods. Only the resolved host exit prepares
+an Int32 once and calls `std::exit`. See CoD v0.12.1
+[Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#entry-and-lifetime)
+and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules).
+
+Two clean archives of [3643c9dd](https://github.com/e-wrks/cod/tree/3643c9ddc5c62d2571deec5f049e183d06d4c00f)
+used the same pinned toolchain and shared Stack dependency cache.
+They rebuilt the translator, matched its SHA-256
+`dab13f1e3365fbbe44df97452a1ea20dc562f156c4cca74709ef22820ffb48d0`
+and emitted identical C++ for the workload. Both discovery checks
+passed. The shared driver compiled both launch cases at `-O0` and
+`-O2`. Without an operand the workload exited with 64. An empty operand
+counted and the program finished with 0. In the second case the dependency
+could still exit with 64 before the entry ran. With operands, a local
+`exit()` returned normally and the renamed host operation `stop` gave
+42 for four operands and 19 for one. Unsupported calls, a status above
+Int32, and a missing comparison selection produced no C++.
+
+The complete command inputs still stop at `bundled/string/Builder.cod`
+line 3 on an exported type. Neither command has run through this route.
