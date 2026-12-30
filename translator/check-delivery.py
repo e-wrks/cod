@@ -44,6 +44,41 @@ proc outer() -> Int32 {
 exit(outer())
 '''
 
+# Only an exception escaping the originally supplied group bypasses
+# both intervening catches. The receiver still handles its own failures.
+GROUP = '''using "compiler/Files.cod" file_present
+using "compiler/Spelling.cod" text_bytes
+using "os/file/StandardError.cod" { with_stderr, send }
+using "std:exceptions" IOException
+using "cod/operators" (==)
+using "os" { argv, exit }
+proc around(here run() -> void) -> void {
+    try { run() } catch (inside:const IOException) {}
+}
+proc forward(here next() -> void) -> void {
+    try { around(next) } catch (forwarded:const IOException) {}
+}
+proc writer(here offer() -> void) -> void {
+    try { with_stderr() { offer() } } catch (receiver:const IOException) {}
+}
+proc inspect(path:const String in T) -> Int32 ∀[const owner T] {
+    try {
+        if (argv.size == 2) { forward() { val exists <- file_present(path) } }
+        if (argv.size == 3) {
+            around() {
+                try { val exists <- file_present(path) } catch (local:const IOException) {}
+            }
+        }
+        if (argv.size == 4) {
+            const ref bytes = text_bytes(path) where [here -> W]
+            writer() { send(bytes) }
+        }
+    } catch (outside:const IOException) { return 74 }
+    return 13
+}
+exit(inspect(argv[1]))
+'''
+
 
 def build(root, source, provider, level, entry="__main__.cod"):
     if source is not None:
@@ -75,6 +110,19 @@ with tempfile.TemporaryDirectory() as work:
     for name in ("compiler", "bundled"):
         (root / name).symlink_to(ROOT / name)
     for level in ("-O0", "-O2"):
+        group = build(root, GROUP, ("bundled/os/file/InputPosix.c",
+                                    "bundled/os/file/StandardErrorPosix.c"), level)
+        regular = root / "__main__.cod"
+        invalid = regular / "child"
+        for args, status in (([regular], 13), ([invalid], 74), ([invalid, ""], 13)):
+            expect(subprocess.run([group, *args], capture_output=True, env={}), status, b"")
+        writer = [group, "supplied", "", ""]
+        expect(subprocess.run(writer, capture_output=True, env={}), 13, b"supplied")
+        with open("/dev/full", "wb") as full:
+            expect(subprocess.run(writer, stdout=subprocess.PIPE, stderr=full, env={}), 74, None)
+        expect(subprocess.run(writer, stdout=subprocess.PIPE,
+                              preexec_fn=lambda: os.close(2), env={}), 13, None)
+        print(level, "supplied group, local and receiver handlers passed")
         command = build(root, USAGE, "bundled/os/file/StandardErrorPosix.c", level)
         for form in ("cfe ROOT ENTRY BUNDLED OUTPUT", "cod ROOT ENTRY BUNDLED", "", "a界🙌"):
             expect(subprocess.run([command, form], capture_output=True, env={}),
