@@ -383,4 +383,5 @@ mixed("1500", "case r of { (_) | bad() -> throw; () | -> throw # 界\r\n ; }", "
 mixed("1500", "case r of { _ -> throw(); (_) -> throw }", "case(r){_->throw();(_)->throw}")
 mixed("1500", "case e of { () -> { throw; } }", "case(e){()->{throw;}}")
 mixed("1500", "case @transfer.lookup(child) of { null -> false; _ -> true }", "case(@transfer.lookup(child)){null->false;_->true}")
+mixed("1500", "case a of { (_) | lo .. by by { k } -> x; _ -> y }", "case(a){(_)|(lo..by by group { k }) ->x;_->y}")
 mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")
