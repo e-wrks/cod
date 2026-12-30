@@ -20,7 +20,7 @@ data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generi
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | RunePredicate | RuneValue | WordValue | WordRef | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
-  | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereRecord h Access | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
+  | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereInputs [Formal h] | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
   | ArrayLoan (ArrayType h) Access Authority | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
   | WordProduct h [(ByteString,h)]
@@ -43,7 +43,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
 data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
               | Supplier ByteString HereResult | ByValue ByteString (Kind h)
-              deriving (Eq, Functor, Generic, NFData)
+              deriving (Eq, Ord, Functor, Generic, NFData)
 data Signature h = Signature [Formal h] (Maybe (Result h))
   deriving (Eq, Functor, Generic, NFData)
 
@@ -51,7 +51,7 @@ data Signature h = Signature [Formal h] (Maybe (Result h))
 -- owner roles from independent ones without depending on binder spelling.
 data Pattern h = LoanPattern (Kind h) Int | Receiver (Kind h)
                | ViewPattern Access h [(Int, Authority)]
-               | HerePattern HereResult | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
+               | GroupPattern [Pattern h] | HerePattern HereResult | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
 patterns :: Signature h -> [Pattern h]
 patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
@@ -65,4 +65,5 @@ patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
       in ViewPattern access h <$> mapAccumL role roles args
     describe roles (ImplicitSelf k) = (roles, Receiver k)
     describe roles (Supplier _ result) = (roles, HerePattern result)
+    describe roles (ByValue _ (HereInputs args)) = GroupPattern <$> mapAccumL describe roles args
     describe roles (ByValue _ k) = (roles, ValuePattern k)

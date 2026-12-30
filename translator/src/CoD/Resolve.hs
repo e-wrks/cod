@@ -70,7 +70,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.OwnHandle _ m -> [m]
   C.Install _ m -> [m]
   C.Initialize _ inv -> targets inv
-  C.Deliver _ arg -> maybe [] uses arg
+  C.Deliver _ args -> concatMap (uses . snd) args
   C.Protect body handler -> calls body ++ calls handler
   C.Inspect _ value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
@@ -369,7 +369,7 @@ statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
 statement scope locals _ (Invoke name inputs (FullBody full)) =
   invokeInline scope locals name inputs (Just full)
 statement scope locals output (Invoke name inputs (SuppliedGroup group)) = do
-  body <- C.Callback Nothing <$> checkGroup scope output name group locals
+  body <- C.Callback [] <$> checkGroup scope output name group locals
   (call, resultType) <- suppliedCall scope locals name inputs body
   unless (resultType == Scalar C.Void) (at inputs "expected a void call")
   pure (C.Call call)

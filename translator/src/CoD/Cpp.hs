@@ -21,7 +21,7 @@ data Cell = Link | Logical | Octet | SignedCell | WordCell deriving (Eq, Generic
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
+data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereInputs [Passing] | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write] | EmbedWords Measure [Measure] Value
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | ToInt32 Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
+           | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
            | FullScope Output [Statement] | ReadHere Value | BooleanMatch Value (Maybe Int) Value Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | AppendSpan Value Value Value Value
@@ -56,7 +56,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
                | InstallExit Binding Bool | Behave Binding
                | BorrowView Binding Value | HoldView Int Invocation
-               | ReturnFields Fields [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
+               | ReturnFields Fields [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value [(Passing,Value)]
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
@@ -229,7 +229,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing ViewRef = "const Location*"
     passing ProductRef = "Location"
     passing HereReader = "const std::function<Location()>&"
-    passing HereProduct = "const std::function<void(Location)>&"
+    passing (HereInputs inputs) = "const std::function<void(" ++ intercalate ", " (map passing inputs) ++ ")>&"
     passing HereTest = "const std::function<bool()>&"
     passing Here = "const std::function<void()>&"
     passing Handle = "void*"
@@ -308,7 +308,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
       Initialize n inv -> application indent inv (\rhs ->
         ["activation.publish(ctx." ++ slot n ++ ", " ++ rhs ++ ");"])
-      Deliver f input -> [indent ++ value f ++ "(" ++ maybe "" value input ++ ");"]
+      Deliver f inputs ->
+        let (bindings, names) = arguments "arg" inputs
+        in [indent ++ "{"] ++ map ((indent ++ "  ") ++) bindings ++
+           [indent ++ "  " ++ value f ++ "(" ++ intercalate ", " names ++ ");", indent ++ "}"]
       Protect body handler -> [indent ++ "try {"] ++ statements ("  " ++ indent) body
         ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler
         ++ [indent ++ "}"]
@@ -493,8 +496,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (ReadHere reader) = value reader ++ "()"
     value (FullScope output body) = "[&]() -> " ++ result output ++ " {\n" ++
       unlines (bodyOf (Procedure output [] body)) ++ "}"
-    value (Callback parameter body) = "[&](" ++
-      maybe "" (("[[maybe_unused]] Location " ++) . local) parameter ++ ") {\n          try {\n" ++
+    value (Callback slots body) = "[&](" ++
+      intercalate ", " ["[[maybe_unused]] " ++ passing kind ++ " " ++ local i | (kind,i) <- slots]
+      ++ ") {\n          try {\n" ++
       unlines (statements "            " body) ++
       "          } catch (const IOException& failure) { throw EscapedIO{&origin, failure}; }\n        }"
     value (Local n) = local n

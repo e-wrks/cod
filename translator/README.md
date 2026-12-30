@@ -2790,3 +2790,43 @@ Both passed source, meaning, launch and delivery checks. The generated
 24 pcl inputs per command. Both complete commands stop before emission at
 [Revision.cod line 209](../compiler/Revision.cod#L209), column 33 on the
 group supplied to `form`.
+
+### Deliver a selection answer
+
+[parse_source](../compiler/Revision.cod#L209-L218) supplies a group to
+[form](../compiler/Formation.cod#L7120-L7124) with writable bindings in W
+and a writable request in N. Within it, [deliver](../compiler/Discovery.cod#L410-L446)
+calls another group with readonly bindings in D, a Boolean value and a
+readonly file origin in D. The seed translator uses the selected formal
+list to bind each group's parameters and the ordinary argument preparation
+to pass them once in order. A parameter can use the supplier's existing
+allocation grant in its owner. Access to the target alone grants none.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+At [f1c54567](https://github.com/e-wrks/cod/tree/f1c545676ff90195b643df82770689c29371028b/translator)
+three private clients exposed [Resolution](../compiler/Discovery.cod#L95-L103)
+to prepare the answers. All returned 73 at `-O0` and `-O2`, each with
+N and D at 32 and 64 bits in both orders.
+
+- The first callback saw the second answer already current. Changing
+  the first answer's flag left the prepared argument true. Both borrowed
+  targets still identified the originals after another 131072 bytes in D.
+  The second callback saw false and an exhausted cursor.
+- A conflicting provider consumed its answer without calling the group.
+  The parser registered one diagnostic at [1,6) with the exact message
+  `conflicting providers of a.cod: project/a.cod and bundled/a.cod`.
+- A reduced `form` kept the [request walk](../compiler/Formation.cod#L7242-L7256)
+  with a trap on the unused resource branch. A temporary group used
+  [unresolved_selection](../compiler/Syntax.cod#L431-L436) and recorded
+  changes to the destination and request in place of `select_group`.
+  Both answers advanced the cursor. Only the resolved one caused writes,
+  visible after growth in W. Full formation and selection remain open.
+
+Two independent clean builds produced SHA-256
+`836f968c4d78c37132a3d66462316cbb4cdeb0ae1389252da1898421112ba0c7`.
+Both passed source, meaning, launch and delivery checks. The generated
+`RequireOperand` trees and source inventories matched, 101 files per
+command including 24 pcl files. Reading both full entries now stops at
+[Revision.cod line 230](../compiler/Revision.cod#L230), column 40 on
+the first double-brace predicate supplied to `group_chain`. Neither
+command produced a C++ tree.
