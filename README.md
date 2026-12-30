@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the selected bodies that supply `exit`, including `usage` and its first `StringBuilder.append` call.
-- **Delivered** `lean-seed` — [Stored status values](design/LeanSeed.md#store-the-checked-status-beside-its-expression) preserve the signed result beside its expression and check typed narrowing before conversion.
+- **In progress** `prod-compiler` — Resolve and check `StringBuilder.append` in `usage` with the receiver's effective methods.
+- **Delivered** `prod-compiler` — [Direct status calls](compiler/Inventory.md#check-a-direct-status-body) retain a checked `Int32` literal or locate the next unsupported statement.
 
 ### Proof
 
@@ -26,7 +26,7 @@ None.
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) report failed reads and preserve the output. A failed diagnostic write returns 74. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
-| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the explicit program preparation refusal. | Build the successor with production alone and run it on an independent input. |
+| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the first `message.append` in `usage`. | Build the successor with production alone and run it on an independent input. |
 
 ### CoD IR Core pilot
 
