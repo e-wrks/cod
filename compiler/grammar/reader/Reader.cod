@@ -7,7 +7,6 @@ using "pcl" { SourceBytes, ByteSpan, ParseSession, Diagnostic, Expectation, Pars
 using "./../../TokenReader.cod" { look, advance, take, require, name, symbol_name }
 using "pcl/Parsing.cod" { separated, FirstItem }
 using "./../../Lexer.cod" { Lexeme, TokenKind, spells }
-using "./../../Spelling.cod" check_type_name
 
 view Reader[owner I, owner P, owner L] {
     const ref source:const SourceBytes in I,
@@ -129,7 +128,6 @@ export proc Reader[I,P,L].name() -> val ByteSpan ∀[const owner I, owner P, con
 proc type_name(source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     val label <- name(source, run, issue, token)
-    check_type_name(source, label.first, label.past, run, issue)
     return label
 }
 

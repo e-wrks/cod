@@ -9,7 +9,7 @@ using "pcl" { ByteSpan, Expectation }
 using "./../../Grouping.cod" Arguments
 using "./../../TokenReader.cod" { require, reject }
 using "./../../Syntax.cod" { Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, TypeBound, OwnerSchema }
-using "./../../Spelling.cod" { check_type_name, same_word, named }
+using "./../../Spelling.cod" { same_word, named }
 using "./../reader" { Reader, saved, reject_span }
 using "./../heads" { followed_by_name, element_mode }
 using "./../types" { type_arguments, ArgumentSite }
@@ -25,7 +25,7 @@ proc alternatives_of(view r:Reader[I,P,L], opening:ByteOffset, site:ModeSite)
     if (site != (CallableFamily:ModeSite) && !r.at("ptr") && !element_mode(r.source, r.token)) {
         reject(r.source, r.run, r.issue, r.token, Label:Expectation, "element mode")
     }
-    val first <- r.name()
+    val first <- r.take()
     ptr rest:const ModeTail in N = mode_tail(r, site, first) where [N -> N]
     val closing <- r.expect(")").past
     return make ModeChoices in N {
@@ -54,7 +54,7 @@ proc mode_tail(view r:Reader[I,P,L], site:ModeSite, first:ByteSpan)
         }
         pointer <- pointer || another_pointer
     }
-    val second <- r.name()
+    val second <- r.take()
     ptr last:const FinalMode in N = null
     if (site == (ElementFamily:ModeSite) && (pointer || r.at("|"))) {
         val bar <- r.expect("|")
@@ -65,7 +65,7 @@ proc mode_tail(view r:Reader[I,P,L], site:ModeSite, first:ByteSpan)
                 reject(r.source, r.run, r.issue, r.token, Label:Expectation, "distinct element mode")
             }
         }
-        val label <- r.name()
+        val label <- r.take()
         const ref final = make FinalMode in N { bar <- bar; name <- label }
         last = final
     }
@@ -104,13 +104,13 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
     val prefix_past <- first
     val kind <- TypeParameter:BinderKind
     val symbol <- site == (SymbolOwners:BinderSite)
-    if (r.at("const") && followed_by_name(r.source, r.token)) {
+    if (r.at("const")) {
         kind <- ConstOwner:BinderKind
         r.advance()
         prefix_past <- r.expect("owner").past
     } else {
         if (site == (OwnerList:BinderSite) || (symbol && !r.at(",")) ||
-            (r.at("owner") && followed_by_name(r.source, r.token))) {
+            (r.at("owner"))) {
             kind <- Owner:BinderKind
             prefix_past <- r.expect("owner").past
         }
@@ -127,8 +127,7 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
     }
     val signature <- routine || site == (OperationClause:BinderSite)
     if (signature && kind == (TypeParameter:BinderKind) &&
-        (r.at("view") || r.at("bits") || r.at("cap")) &&
-        followed_by_name(r.source, r.token)) {
+        (r.at("view") || r.at("cap") || (r.at("bits") && followed_by_name(r.source, r.token)))) {
         if (r.at("cap")) { kind <- CapParameter:BinderKind }
         else { kind <- if (r.at("view")) { ViewParameter:BinderKind } else { BitsParameter:BinderKind } }
         const ref mark = make ByteSpan in N { first <- r.token.first; past <- r.token.past }
@@ -164,17 +163,18 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
             r.advance()
         }
     }
-    # In routines and views, owner alone can name a type parameter. A symbol's
-    # owner clause commits to the prefix even without a following name.
+    # A symbol's owner clause commits to the prefix even without a following name.
     val committed <- ((routine || site == (ViewHead:BinderSite)) && kind == (ConstOwner:BinderKind)) ||
         (routine && kind == (ModeParameter:BinderKind)) ||
         (symbol && (kind == (Owner:BinderKind) || kind == (ConstOwner:BinderKind)))
     val unnamed <- committed && (r.at(",") || r.at("]"))
+    val callable <- site == (SymbolicHead:BinderSite) && !has_written_binder(list) &&
+        kind == (TypeParameter:BinderKind) && (r.at("proc") || r.at("func"))
     val label <- if (kind == (MissingBinder:BinderKind)) {
         r.missing("declaration binder")
     } else {
         if (unnamed) { r.missing("identifier") }
-        else { r.name() }
+        else { if (callable) { r.take() } else { r.name() } }
     }
     val past <- if (unnamed) { prefix_past } else { label.past }
     const ref current = make Binder in N {
@@ -205,10 +205,6 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
     if (site == (ArrayHead:BinderSite) && current.kind != (ModeParameter:BinderKind) &&
         current.kind != (TypeParameter:BinderKind)) {
         reject_span(r.source, r.run, r.issue, first, current.past, "array family parameter")
-    }
-    if (!unnamed && (current.kind == (TypeParameter:BinderKind) || current.kind == (BitsParameter:BinderKind) ||
-        current.kind == (ModeParameter:BinderKind) || current.kind == (NarrowMode:BinderKind))) {
-        check_type_name(r.source, label.first, label.past, r.run, r.issue)
     }
     val parameter <- current.kind == (TypeParameter:BinderKind)
     val bounded <- parameter && signature && r.at("<:")

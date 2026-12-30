@@ -1,2 +1,2 @@
-func forward(h:func(UInt64)->val) -> func(UInt64)-> ∀[view val] { return h }
+func forward(h:func(UInt64)->Val) -> func(UInt64)-> ∀[view Val] { return h }
 func later() -> UInt64 { val broken <- ; return 42 }

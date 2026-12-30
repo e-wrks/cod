@@ -1,4 +1,4 @@
-using "./ReadResult.cod" Missing as func
+using "./ReadResult.cod" Missing as copy
 f():void
 using "./AbsentFile.cod" V as
 default { var @count }

@@ -1,15 +1,15 @@
 export data Cell { n:UInt64 }
 export data Flags {
-    """Mask for value fields.""" val:UInt64,
-    ptr:UInt64, ref:UInt64, const:UInt64, forall:UInt64,
+    """Mask for value fields.""" value:UInt64,
+    pointer:UInt64, link:UInt64, fixed:UInt64, all:UInt64,
 }
 """Keep both cells when a reply is present."""
 export data Reply =
     """No reply yet.""" Absent {} |
     """Keep the current and previous cells.""" Some {
-        val ref:UInt64,
+        val link:UInt64,
         ref current:Cell,
         """The cell before current."""
         const ref previous:const # target is readonly
             Cell,
-    } | Done { const:UInt64 }
+    } | Done { fixed:UInt64 }

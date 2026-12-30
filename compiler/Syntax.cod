@@ -5,13 +5,15 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, QuantityType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, BlockValue, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, FieldWrites, PositionalInit, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix, MissingExceptionInputs, MissingArmBody, OwnerProjection, OmittedBound }
+export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, QuantityType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, BlockValue, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, FieldWrites, PositionalInit, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix, MissingExceptionInputs, MissingArmBody, OwnerProjection, OmittedBound, BooleanLiteral, NullLiteral, Initialization }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {
     colon:ByteSpan, ptr raw:const ByteSpan, mode:ByteSpan, ptr readonly:const ByteSpan,
-    target:ByteSpan, keyword:ByteSpan, owner:ByteSpan,
+    target:ByteSpan, keyword:ByteSpan, owner_name:ByteSpan,
 }
+# Initialization keeps init in placement, the destination in child and
+# the parentheses in label. Arguments, clause and literal follow Call.
 export data Expression {
     kind:ExpressionKind, first:ByteOffset, past:ByteOffset,
     # Construction keeps empty braces or a lone name and write with
@@ -182,7 +184,7 @@ export data ExceptionMake {
     keyword:ByteSpan, target:ByteSpan, inputs:ByteSpan,
     ptr cause:const CauseClause, ptr fresh:const FreshRegion,
 }
-export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow, OwnedException, ReferenceGroup, InPlaceConstruction }
+export enum StatementKind:UInt8 { ValueBinding, FixedValue, Return, Reception, ViewBinding, Assertion, Installation, ProcedureInstallation, MethodInstallation, Behavior, PlaceAlias, Loop, Iteration, Branch, Match, Deferred, Scoped, ValueTransfer, ReferenceAssignment, ExpressionStatement, FixedReference, ReferenceBinding, FixedPointer, PointerBinding, OwnedHandle, OwnedRegion, Try, Throw, ActionBinding, FunctionBinding, UnlessOption, DirectInstallation, RegionBinding, Fallthrough, Rethrow, OwnedException, ReferenceGroup }
 # A reference group declares its slots together. Each comma belongs
 # to the preceding slot, including the one before Statement.group.
 export data ReferenceSlot {
@@ -212,9 +214,7 @@ export data ActionPlacement { keyword:ByteSpan, owner_name:ByteSpan }
 # A direct installation keeps init and either an executable group there
 # or a parenthesized list here, even for the empty constructor call.
 export data LocalMethod { inputs:ByteSpan, ptr parameters:const Parameter, arrow:ByteSpan, result:ByteSpan }
-# InPlaceConstruction and DirectInstallation share the written init
-# marker and constructor inputs. The former names a reserved destination
-# in Statement.binding. The latter selects a symbol, possibly qualified.
+# DirectInstallation keeps the symbol and the written init marker.
 export data InstallationInputs { parentheses:ByteSpan, ptr first:const Argument }
 export data InstallationSite { ptr marker:const ByteSpan, ptr signature:const LocalMethod, ptr inputs:const InstallationInputs }
 export data Statement {

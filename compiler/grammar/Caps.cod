@@ -9,7 +9,6 @@ using "pcl" { ByteSpan, Expectation, Diagnostic, ParseSession }
 using "pcl/Parsing.cod" FirstItem
 using "./../Lexer.cod" TokenKind
 using "./../TokenReader.cod" require
-using "./../Spelling.cod" check_type_name
 using "./../Syntax.cod" {
     Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember,
     ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput,
@@ -157,7 +156,6 @@ proc function_member(view r:Reader[I,P,L], member:CapMember in N, keyword:ByteSp
     member.function = value
     if (fn.output.first == fn.output.past) { member.past <- fn.arrow.past }
     else {
-        check_type_name(r.source, fn.output.first, fn.output.past, r.run, r.issue)
         member.past <- fn.output.past
     }
 }

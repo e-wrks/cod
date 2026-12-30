@@ -1,4 +1,5 @@
 import Std
+import Seed.CharacterData
 
 namespace Seed
 
@@ -20,16 +21,20 @@ structure Token where
   text : String
   deriving Inhabited
 
-def wordStart (c : Char) : Bool := c.isAlpha || c == '_'
+def wordStart (c : Char) : Bool := characterClass c == 2
 
 def Token.isName (t : Token) : Bool :=
   t.text.front?.any wordStart
 
 def Token.isIdentifier (t : Token) : Bool :=
-  t.isName && t.text != "while" && t.text != "knowhow"
-
-def Token.isTypeName (t : Token) : Bool :=
-  t.isIdentifier && !["val", "ref", "ptr", "const", "forall"].contains t.text
+  t.isName && ![
+    "while", "knowhow", "make", "init", "and", "or", "not",
+    "is", "in", "isa", "if", "else", "for", "case",
+    "of", "return", "assert", "try", "catch", "finally", "throw",
+    "rethrow", "defer", "where", "forall", "true", "false", "null",
+    "val", "ref", "ptr", "const", "owner", "view", "action",
+    "func", "proc", "cap", "by", "as", "from"
+  ].contains t.text
 
 def Token.error (t : Token) (msg : String) : String :=
   let found := if t.text.isEmpty then "end of file" else s!"'{t.text}'"

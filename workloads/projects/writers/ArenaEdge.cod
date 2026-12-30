@@ -1,1 +1,1 @@
-export ptr symbol @edge:const in in @arena;
+export ptr symbol @edge:const T in @arena;

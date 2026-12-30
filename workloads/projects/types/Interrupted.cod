@@ -1,3 +1,3 @@
-using "./Live.cod" { E as , func as(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }
+using "./Live.cod" { E as , func go(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }
 missing(,)
 val end <- ;

@@ -213,7 +213,7 @@ func call(frame:Frame in N, plan:const Plan in N, target:const Method in N,
     return continuation(frame, code, stmt, fields, pair)
 }
 
-func start(frame:Frame in N, init:const Sequence in N, loop:const Statement in N, fields:const Layout in N,
+func start(frame:Frame in N, setup:const Sequence in N, loop:const Statement in N, fields:const Layout in N,
     target:const Method in N, plan:const Plan in N) -> ptr const Block in N ∀[owner N] {
     case loop.next of {
         null -> { return null in N }
@@ -227,7 +227,7 @@ func start(frame:Frame in N, init:const Sequence in N, loop:const Statement in N
                             const ref enter = make Exit in N {
                                 transfer <- Jump:Edge; value = null; destination = test; other = null
                             }
-                            return make Block in N { first = init.first; exit = enter; next = test }
+                            return make Block in N { first = setup.first; exit = enter; next = test }
                         }
                     }
                 }
@@ -241,15 +241,15 @@ func begin(frame:Frame in N, check:const Statement in N, fields:const Layout in 
     target:const Method in N, plan:const Plan in N) -> ptr const Block in N ∀[owner N] {
     if (check.kind != (Assertion:StatementKind)) return null in N
     const ref gate = make Sequence in N { first = null; last = null }
-    const ref init = make Sequence in N { first = null; last = null }
+    const ref setup = make Sequence in N { first = null; last = null }
     case evaluate(gate, frame, check) of {
         null -> { return null in N }
         ref condition:const Value in N -> {
             if (condition.shape != (Truth:Shape)) return null in N
-            case initialize(frame, init, check) of {
+            case initialize(frame, setup, check) of {
                 null -> { return null in N }
                 ref loop:const Statement in N -> {
-                    case start(frame, init, loop, fields, target, plan) of {
+                    case start(frame, setup, loop, fields, target, plan) of {
                         null -> { return null in N }
                         ref entry:const Block in N -> { return guarded(gate, condition, entry) }
                     }

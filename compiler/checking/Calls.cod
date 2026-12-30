@@ -15,7 +15,7 @@ export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral,
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
-    ptr forwarded:const CallInput, ptr owner:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
+    ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -38,7 +38,7 @@ export data RegionStart {
     const ref field:const RegionField,
 }
 export data NullWrite {
-    const ref owner:const RegionStart, const ref field:const PointerField,
+    const ref region_start:const RegionStart, const ref field:const PointerField,
     const ref input:const Argument, ptr next:NullWrite,
 }
 export data RegionBuild {
@@ -73,14 +73,14 @@ export data RegionReturn { const ref release:const Acquisition, const ref status
 # The fixed binding borrows a writable target in this invocation's
 # lexical owner. No permission to allocate in the document is needed.
 export data Workspace {
-    const ref local:const BuilderLocal, const ref owner:const Application,
+    const ref local:const BuilderLocal, const ref activation:const Application,
 }
 # Resolve the builder in its actual owner when copying its current
 # contents, even for empty text. Only success publishes the immutable
 # result. No address into the builder survives allocation.
 export data TextCopy {
     const ref declaration:const Statement, const ref source:const Workspace,
-    const ref owner:const Application,
+    const ref activation:const Application,
 }
 export data TextReturn { const ref text:const TextCopy, const ref status:const Application }
 
@@ -127,7 +127,7 @@ export data StatusBody {
 export func supply(call:Application in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null; workspace = null; text = null
+        expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; acquisition = null; workspace = null; text = null
         presence = null; returned = null; formal = null; next = null
     }
     case call.last of {
@@ -143,11 +143,11 @@ export func supply(call:Application in N, value:const Expression in N, form:Inpu
 func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[const owner N] {
     case arg.workspace of {
         null -> {}
-        ref workspace:const Workspace in N -> { return workspace.owner }
+        ref workspace:const Workspace in N -> { return workspace.activation }
     }
     case arg.text of {
         null -> { return null in N }
-        ref text:const TextCopy in N -> { return text.owner }
+        ref text:const TextCopy in N -> { return text.activation }
     }
 }
 
@@ -161,10 +161,10 @@ func corresponds(left:const CallInput in N, right:const CallInput in N) -> bool 
             }
         }
     }
-    case left.owner of {
+    case left.acquisition of {
         null -> { return left.form == right.form }
         ref a:const Acquisition in N -> {
-            case right.owner of {
+            case right.acquisition of {
                 null -> { return false }
                 ref b:const Acquisition in N -> { return a is b }
             }
@@ -262,7 +262,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         }
     }
     if (arg.form != (RootLoan:InputForm)) return false
-    case arg.owner of {
+    case arg.acquisition of {
         null -> { return false }
         ref tree:const Acquisition in N -> {
             return !tree.field.readonly && same_key(tree.field.target, target)

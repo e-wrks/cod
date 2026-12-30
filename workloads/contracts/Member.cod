@@ -14,7 +14,7 @@ export data Contract =
     Plain { const ref spelling:const SourceBytes }
   | Borrowed { const ref target:const Borrow }
   | Function { const ref value:const FunctionValue }
-  | Lexical { const ref view:const ViewContract }
+  | Lexical { const ref contract:const ViewContract }
   | Calls { const ref signature:const Signature }
   | EmptyExit {}
 
@@ -38,7 +38,7 @@ func classify(contract:const Contract in W) -> UInt64 ∀[const owner W] {
             assert fn.output[0:ByteOffset] == 9
             return fn.output.size:UInt64
         };
-        Lexical { const ref record = view } -> { assert record.readonly; return 4 };
+        Lexical { const ref record = contract } -> { assert record.readonly; return 4 };
         Calls { const ref sig = signature } -> { assert sig.procedure; return 5 };
         EmptyExit -> { return 6 }
     }
@@ -82,12 +82,12 @@ func select(table:Table in W) -> ref Requirement in W ∀[owner W] {
     names(name, text)
     const ref loan = make Borrow in W { nullable <- true }
     const ref fn = make FunctionValue in W { output = text }
-    const ref view = make ViewContract in W { readonly <- true }
+    const ref contract = make ViewContract in W { readonly <- true }
     const ref sig = make Signature in W { procedure <- true }
     const ref plain = make Plain in W { spelling = name }
     const ref borrowed = make Borrowed in W { target = loan }
     const ref function = make Function in W { value = fn }
-    const ref lexical = make Lexical in W { view = view }
+    const ref lexical = make Lexical in W { contract = contract }
     const ref calls = make Calls in W { signature = sig }
     const ref exit = make EmptyExit in W {}
     assert classify(plain) == 1

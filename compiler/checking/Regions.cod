@@ -521,10 +521,10 @@ func present_status(check:Checking in N, env:Environment in N, result:StatusBody
 # producer's field writes. The intervening call can rebind the slot.
 func member(source:const SourceBytes in N, receiver:const CallInput in N, site:ByteSpan)
     -> ptr const PointerField in N ∀[const owner N] {
-    case receiver.owner of {
+    case receiver.acquisition of {
         null -> { return null in N }
-        ref owner:const Acquisition in N -> {
-            case owner.initializer.construction of {
+        ref acquisition:const Acquisition in N -> {
+            case acquisition.initializer.construction of {
                 null -> { return null in N }
                 ref build:const RegionBuild in N -> { return pointer_member(source, build.product, site) }
             }
@@ -653,7 +653,7 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
                     null -> { return true }
                     ref local:const BuilderLocal in N -> {
                         if (local.declaration.first != item.first) return true
-                        const ref workspace = make Workspace in N { local = local; owner = caller }
+                        const ref workspace = make Workspace in N { local = local; activation = caller }
                         result.workspace = workspace
                         env.workspace = workspace
                         case item.next of {

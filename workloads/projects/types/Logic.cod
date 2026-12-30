@@ -1,6 +1,6 @@
 default {}
 
-func and(b:bool) -> void {}
+func accept_flag(b:bool) -> void {}
 
 export func verdict() -> bool {
     val flag <- true and (false)

@@ -9,7 +9,6 @@ using "./../../../Lexer.cod" { scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, reject }
 using "./../../../Syntax.cod" { ActionInput, ActionContract, ContractSet }
 using "./../../reader" { Reader, saved }
-using "./../../heads" followed_by_name
 using "./../../types" { ClauseSite, contract_set, owner_boundary }
 using "./../../targets" { TypeSite, named_type, plain_type_use }
 
@@ -33,7 +32,7 @@ proc signature_input(view r:Reader[I,P,L])
             return item
         }
     }
-    val borrowed <- r.at("ref") && followed_by_name(r.source, r.token)
+    val borrowed <- r.at("ref")
     if (borrowed) { item.mode = saved(r.take()) where [N -> N] }
     item.target = named_type(r, PossibleContract:TypeSite) where [N -> N]
     if (!borrowed && r.at("...")) { item.ellipsis = saved(r.take()) where [N -> N] }
@@ -67,7 +66,7 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
     }}
     val arrow <- r.expect("->")
     val possible_action <- r.at("action")
-    val output <- if (r.at("]")) { r.missing("identifier") } else { r.name() }
+    val output <- if (r.at("]")) { r.missing("identifier") } else { if (possible_action) { r.take() } else { r.name() } }
     ptr nested:const ActionContract in N = null
     if (possible_action && r.at("[")) {
         nested = action_contract(r, NestedOutput:ClauseSite) where [N -> N]

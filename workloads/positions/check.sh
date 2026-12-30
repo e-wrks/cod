@@ -983,7 +983,7 @@ cp compiler/SourcePosition.cod "$work/compiler/位置.cod"
 printf '# renamed selection\r\nusing "compiler/位置.cod" { source_position as }\r\n' > "$work/$entry"
 expect_status 1 "$seed" "$work" "$entry" > "$work/rejected.c" 2> "$work/actual"
 test ! -s "$work/rejected.c"
-printf "%s\n" "$entry:2:50: expected an ASCII name, found '}'" > "$work/expected"
+printf "%s\n" "$entry:2:50: expected a name, found '}'" > "$work/expected"
 diff -u "$work/expected" "$work/actual"
 
 # /dev/full can fail at a write or at the final flush of buffered output.

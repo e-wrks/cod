@@ -1,4 +1,4 @@
-using "./BracketMark.cod" func as proc
+using "./BracketMark.cod" map_item as visit
 ([][i]).visit(x)
-proc([])
+visit([])
 val end <- ;

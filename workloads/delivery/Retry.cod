@@ -28,11 +28,11 @@ proc relay(here go() -> void) -> void { go() }
 
 export proc exercise() -> void {
     try {
-        middle() {{ with_stderr() { once() } }}
+        middle() {{{ with_stderr() { once() } } }}
         behave @print(1:UInt64)
     } catch (failure:const IOException) { assert false }
     try {
-        middle() { with_stderr() { once() } }
+        middle() { {{ with_stderr() { once() } }} }
         assert false
     } catch (failure:const IOException) { behave @print(74:UInt64) }
     try {

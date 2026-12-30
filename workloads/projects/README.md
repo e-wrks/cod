@@ -2,6 +2,10 @@
 
 [Project reader](../../compiler/__modu__.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#resolution-and-conflicts) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
 
+The current [v0.12.1 reader](../../compiler/Inventory.md#reserved-words-and-body-openings)
+checks 41 reserved words and byte-adjacent double openings. For older
+revision comparisons use the [fixtures at the measured baseline](https://github.com/e-wrks/cod/blob/9e7368136bca567dfa04097fd8f48c3afca79028/workloads/projects/README.md).
+
 Run the [observer](Read.cod) from the repository root on a POSIX host.
 
 ```sh
@@ -653,8 +657,8 @@ product and checks that the published alias still denotes `Bytes`.
 Exchanging the two publication names fails at each selector.
 
 [Interrupted.cod](types/Interrupted.cod) drops an alias before a comma
-and leaves the group open. The marked formal in `func as(ref x:T in P)`
-identifies a new routine named `as`. Keep the missing alias, the empty
+and leaves the group open. The marked formal in `func go(ref x:T in P)`
+identifies the next routine. Keep the missing alias, the empty
 initializer in that routine, the empty argument and the last initializer,
 in order. Opening `Live.cod` would also fail this check. The damaged
 request must stay out of the dependency list.
@@ -1269,8 +1273,7 @@ and the final return. A leading `const ref` fixes the binding separately.
 The optional target uses the existing flat type reader. Unannotated
 references retain an absent target. After a module path,
 `ref name` or `const ref name` followed by `:` or `=` begins the
-binding even when the module also publishes a callable named
-`ref` or `const`. The pointer heads `ptr name`, `raw ptr name`
+binding. The pointer heads `ptr name`, `raw ptr name`
 and `const ptr name` need a colon to establish this boundary. The
 fixed value head `const val name` needs the transfer marker immediately
 after the name to establish this boundary. A grouped
@@ -1589,7 +1592,7 @@ retains `return 42` and cannot supply a client with a usable module.
 The first keeps the written `=` and has a second gap at the comma for
 the missing code. The other keeps the alias operand `Ready`. Each
 description stays with its own entry. In `Flags`, the first field keeps
-its `UInt64` type and the second has the contextual name `val`. The
+its `UInt64` type and the second has the name `key`. The
 reader requires the complete marker and preserves longer operators
 such as `=-` and `:=` in the unexpected token.
 
@@ -2021,8 +2024,8 @@ parameter list uses the ordinary parameter reader, including reference
 mode, target access and owner. A parameter named `here` with a colon
 remains an ordinary input.
 
-In [BracketMark.cod](types/BracketMark.cod) the standalone `export func`
-marks the routine named `func`. The following `func ([])(` starts its own
+In [BracketMark.cod](types/BracketMark.cod) the standalone `export map_item`
+marks the preceding routine. The following `func ([])(` starts its own
 private declaration. The [publication probe](../../compiler/grammar/heads/publication/Publication.cod)
 requires the complete bracket spelling,
 closing parenthesis and parameter opening here. A first parameter can
@@ -2091,7 +2094,7 @@ receipts still start separate statements.
 
 The reader retains both [written callback headers](#locate-the-bindings-in-callback-headers)
 and trailing blocks without a header. It recognizes a deferred block
-separately from a call to a routine named `defer`. It also locates
+by its opening brace after `defer`. It also locates
 [prepared calls](#locate-the-final-deferred-call). Execution remains separate. See CoD
 v0.8.5 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#standard-operator-vocabulary)
 and
@@ -2282,7 +2285,7 @@ On success the supplied body receives the open progress snapshot in
 `saved` and sees the actual module closed by the time it resumes.
 Rejection runs the same cleanup without reaching the next assertion.
 It also installs an [independent copy](../../design/LeanSeed.md#transfer-a-snapshot-into-a-new-binding)
-of an earlier item under the cap literally named `init`.
+of an earlier item under the cap `Setup`.
 The item helper and cleanup also edit a [private free checkpoint](../../design/LeanSeed.md#reach-free-and-qualified-bits-through-the-same-operation).
 After either exit the caller sees both edits. Leaving that caller
 restores the enclosing checkpoint.
@@ -2544,9 +2547,8 @@ callback. Compare the `label:const String in T` argument to
 [token](../../bundled/pcl/Parsing.cod) under CoD v0.8.8
 [Rune predicates and lexemes](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#rune-predicates-and-lexemes).
 
-A function input written `next:func(T)->in in ,` has a real result
-named `in` and an empty owner after the second `in`. With only the
-first word, the result remains and there is no owner link.
+The input `next:func(T)->Id in ,` has a result named `Id` and an
+empty owner at the comma. Removing `in` leaves just that result.
 This recovery is limited to formal parameters with a written `in`.
 
 ## Keep an incomplete owner on a cap member
@@ -2598,9 +2600,9 @@ type ends after `in`. Neither partial repair lets `Rating` include
 `@adjust`. A real owner must agree with the one written binder.
 The independent initializer error and final return remain visible.
 
-A type-oriented `func` signature can have this receiver. A result
-named `in` in `func()->in;` still has no receiver. In `func()->in in ;`
-the second `in` introduces a missing owner. See CoD v0.8.8
+A type-oriented `func` signature can have this receiver. The result
+in `func()->Id;` has no receiver. In `func()->Id in ;` the written `in`
+introduces a missing owner. See CoD v0.8.8
 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type).
 The reader does not establish which actual owner can be installed.
 
@@ -3058,7 +3060,7 @@ inside both delimiters. The branch and frozen message follow the scope.
 The tree also distinguishes the fixed `const val` binding in
 `line_bytes_after` from a mutable `val`.
 
-Opening triples such as `return { {{ v }} -> x }` remain unsupported.
+`return { {{ v }} -> x }` uses a named result list enclosing a full invocation.
 See CoD v0.8.8 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
 
 ## Recognize a temporary reception
@@ -3102,7 +3104,7 @@ The reader retains the distinction for later capture and lifetime checks.
 * `{ func action = callback } := carry(test)` declares a lexical
   function holder. The mode covers `func` and the marker covers `=`.
 * `{ action <- callback } := carry(test)` writes an existing holder.
-  The destination has no mode. The routine then calls `action(42)`.
+  The destination has no mode. The routine then calls `predicate(42)`.
 
 A name such as `func` immediately before `=` or `<-` remains an existing
 destination. Both single and double braces admit a fresh function
@@ -3112,7 +3114,7 @@ See CoD v0.8.8 [Structural results and receiving lists](https://github.com/e-wrk
 `carry` returns `{ callback:func(UInt64)->bool }`. The field keeps
 `callback`, the type name `func` and a `FunctionType` with the input,
 arrow and output at their own sites. The named return supplies
-`test -> callback`. A bare type named `func` has no signature.
+`test -> callback`. The word `func` cannot serve as a bare type name.
 
 The input must be a type name. The output can name a view contract
 declared later in the signature. This reader supports no inputs or one
@@ -3249,8 +3251,7 @@ The reader admits this tail directly in a single-brace body of an
 ordinary named `func` with `->`. A following declaration or deferred
 block prevents the earlier field from being a tail. Assignments and
 transfers keep their own destinations. A call still keeps its clause
-in `visit() where [N]`. In `visit(); where[N]` the semicolon ends
-the call and the index expression is the tail.
+in `visit() where [N]`. In `visit(); table[N]` the index is the tail.
 
 [Available](types/Available.cod) selects `+` but leaves out its right
 operand. The binary expression ends at the empty operand just before
@@ -3768,7 +3769,6 @@ Parser also selects [grammar](../../compiler/grammar/__modu__.cod),
 [type readers](../../compiler/grammar/types/__modu__.cod),
 [named targets](../../compiler/grammar/targets/__modu__.cod),
 [action contracts](../../compiler/grammar/signatures/actions/__modu__.cod),
-[delayed spelling checks](../../compiler/grammar/signatures/names/__modu__.cod),
 [formal lists](../../compiler/grammar/signatures/__modu__.cod),
 [qualified names](../../compiler/grammar/qualifications/__modu__.cod),
 [binders](../../compiler/grammar/binders/__modu__.cod) and
@@ -3820,12 +3820,10 @@ reader entry supplies `saved` to both files and the grammar entry.
 Families, heads, reader and types. Its entry loses the selection and
 all four names.
 [Action](../../compiler/grammar/signatures/actions/Action.cod) loses
-TokenReader, reader, heads, types and targets. Its entry cannot select
-or publish `action_contract`. [Names](../../compiler/grammar/signatures/names/Names.cod)
-loses the targets entry, so the names entry cannot assemble its four checks.
-[Parameters](../../compiler/grammar/signatures/Parameters.cod)
-loses the five dependencies of Action and both the actions and names
-entries. The signatures entry loses its selection and all five names.
+TokenReader, reader, types and targets. Its entry cannot publish
+`action_contract`. [Parameters](../../compiler/grammar/signatures/Parameters.cod)
+loses the actions entry. There is no delayed name-checking namespace.
+The signatures entry loses its selection and all five names.
 [Qualifications](../../compiler/grammar/qualifications/Qualifications.cod)
 loses Families, reader and heads. Its entry loses the reader and its
 site type. The [knowhow names reader](../../compiler/grammar/binders/knowhow/Names.cod)
@@ -4057,54 +4055,17 @@ construction on one line, removing the two intervening semicolons.
 The same observer checks all four statements in order. Under v0.11.0
 [Source § Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
 a line break has no role in that decision. After `make Link in graph`
-a named manager such as `by self.reuser` extends the placement, while
-`by()` can start a separate call. A following `is` can continue an
-identity comparison.
+a manager such as `by self.reuser` extends the placement. `by` is
+reserved and cannot start a separate call.
 
-Use `Statement.kind` to interpret the `init` marker and argument sites.
-`InPlaceConstruction` names a reserved destination in `binding`.
-`DirectInstallation` selects a symbol as in `effect init @pair(3, 7)`
-and also allows a block. Only the former starts at the marker itself.
-`init(a, b)` is an ordinary call. Reading these sites establishes no
-authority to install a symbol, matching constructor or payload readiness.
-
-At a selection boundary `log as init a(x)` still selects the alias
-before a call of `a`. A terminator after the alias allows a subsequent
-`init a(x)` statement.
-
-[WordPeer.cod](prepare.sh) renames the first slot to `and`. The returned
-group contains `init and(1:UInt64, b)` and then `init b(2:UInt64, and)`.
-At a statement start, `and`, `or` and `is` could also continue the name
-`init`. Under CoD v0.11.0 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
-an empty pair or an outer comma rules out a grouped operand. Thus
-`init and()` and `init and(x,)` take constructor inputs. A following
-`=>` keeps the callback as the right operand, even after a comment.
-The [callable head reader](../../compiler/grammar/heads/callables/Callables.cod)
-looks through the matching pair on scratch. A comma in `f(x,y)`
-inside `init or(f(x,y))` belongs to the inner call.
-
-[RequestedKey.cod](types/RequestedKey.cod) declares a default for
-`k`. The first constructor `init and(-> k)` requests it. The request
-starts at the arrow and ends with the name. In `init is(2:UInt64 -> k,)`
-the comma identifies the list and the supplied value ends before the
-arrow. The observer checks the default and both deliveries. The reader
-does not evaluate a default. See CoD v0.11.0
-[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
-
-A single possible operand retains the infix reading in `init and(b)`
-and `init is(b) <- value`. A leading request cannot supply a grouped
-value. An arrow after a name can occur in an
-[owner projection](../../design/Parsing.md#an-owner-projection-or-a-labelled-argument).
-The reader still stops at the arrow in `init is(cb -> state)`.
-An unmatched pair also lacks the evidence used here.
-
-[NotPeer.cod](prepare.sh) renames the first slot to `not`. In
-`init b(2:UInt64, not)`, the second argument is the peer's name.
-The argument reader also keeps that name before a comma or a delivery
-arrow, as in `f(not -> k)`. In `f(not(x) -> k)` the value is a
-negation with a grouped operand. A [reference identity comparison](#recognize-a-saved-diagnosis)
-has a separate probe for the second word of `is not`. See CoD v0.11.0
-[Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
+[WordPeer.cod and NotPeer.cod](prepare.sh) use `one` and `two` as
+ordinary destinations. [RequestedKey.cod](types/RequestedKey.cod)
+requests the default with `init one(-> k)` and supplies a labelled
+value with `init to(2:UInt64 -> k)`. In an expression statement
+or an operand the [constructor](../../compiler/Inventory.md#returning-an-initialized-destination)
+keeps its keyword, destination, argument list and each arrow.
+`effect init @pair(3, 7)` remains a `DirectInstallation`.
+Reading a construction establishes no payload readiness or authority.
 
 In [UnclosedPeer.cod](prepare.sh) the first invocation ends in
 `init a(f(;`. Both lists end at the semicolon with missing `)` at
@@ -4124,12 +4085,7 @@ both its label and the list close at that boundary.
 [Preparation](prepare.sh) also removes the first target and the
 second owner. The [readback](Read.cod) of `MissingSlots.cod` keeps
 the two comma sites at 2:11 and 2:23, both reservations and the
-independent initializer at 6:18. In a local reference annotation
-`throws`, `throwing` and `from` can name the target after `const`
-even when the owner is missing. Compare `ref a:const in , {`,
-where `in` names the type. In `ref a:const in in , {` the reader
-still takes the last `in` as the owner and diagnoses the forbidden
-type name `const`. These are observations of the written forms.
+independent initializer at 6:18. The owner introducer `in` cannot name a target.
 
 ### Read a path component and its rejection
 
@@ -4475,20 +4431,21 @@ separate defaults.
 ```cod
 proc next(n:UInt64 {{ return @step; }}) -> UInt64 { return n + 1 }
 
-func local(n:UInt64 { # caller 界
-    { return { amount } } # close
+func local(n:UInt64 {{ # caller 界
+    return { amount } } # close
 }) -> UInt64 { return n }
 
 func use(amount:UInt64) -> UInt64 { return local() }
 ```
 
-[CoD v0.11.0 Calls § Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
+[CoD v0.12.1 Calls section Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults)
 gives a requested caller default its own niladic invocation.
 Its return is local to that invocation. An ordinary free name such as
 `amount` uses the caller’s live slots. The symbol `@step` keeps its
 defining identity and reads its active binding at use.
 
-A second opening brace after trivia marks this form. In
+The openings must be [adjacent](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#adjacent-opening-braces).
+The comment follows both. The two closes can be separated. In
 `{ ({{ return x; }}) }` the parenthesis starts an expression in a
 definition-context default. [Results.cod](Results.cod) uses the
 `FormalDefault.caller` edge to distinguish these cases. The outer span
@@ -5084,9 +5041,8 @@ It also checks the `in` and `here` sites on `action modern in here = …`
 and the absence of placement on `action rule = …`. The owner belongs
 to the binding of the whole initializer. The three retained trees
 are `initial >>= cap_value`, `((on $ commit) <|> off) >>= amount` and
-`(modern <|> legacy) >>= check`. A call named `action` still takes the
-ordinary call path. An empty cap written with a semicolon retains that
-form separately from a braced declaration.
+`(modern <|> legacy) >>= check`. An empty cap written with a
+semicolon retains that form separately from a braced declaration.
 
 The Fields source selects the [installed monad entry](../../bundled/monad/__modu__.cod).
 The entry re-exports the operator families from its relative sibling
@@ -5278,7 +5234,7 @@ list span on `label`, apart from its callee, arguments, optional
 `where` clause and supplier. With the last close deleted, both `b()`
 and the outer list end at byte 30. The [visitor](../syntax/Infix.cod)
 checks for a close beyond the last argument, so the inner close stays
-with `b()`. In `init(res_var) # 界` followed by CRLF, one space and
+with `b()`. In `open(res_var) # 界` followed by CRLF, one space and
 `()` in the same wrapper, the final empty list is [36,38). See the
 [CoD v0.11.0 call operands](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L775).
 
@@ -5364,15 +5320,11 @@ finding at 8:14. A mismatch with a parameter name cannot change the
 reading. The final routine also keeps the inner arrow separate from
 the [result field label](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#L331).
 
-[GroupedOwner.cod](prepare.sh) puts another pair around both projections
-with outer labels. The second call now supplies `((not -> state))` to
-`arena`. Both groups survive. The inner arrow identifies `not` as the
-holder name. In `(not x)` it still introduces negation. In `(not)` the
-reader still reports a missing operand at the close. This leaves the
-[statement-head ambiguity](../../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
-open.
+[GroupedOwner.cod](prepare.sh) encloses the projection in an extra
+pair. Preserve both groups. The [reader](../../design/Parsing.md#read-words-in-their-grammatical-role)
+also recognizes a grouped projection outside a delivery.
+A real call still gives `f(cb -> state)` a labelled input.
 
-This is syntax for a simple name in an explicitly grouped delivery.
 A [functor](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CallableViewsAndCaptures.md#owner-projection)
 can carry the owner of its bound receiver. The reader neither gives a
 function value a hidden owner nor permits arbitrary extraction from a
@@ -5606,7 +5558,7 @@ Checking the returned record and its loans remains separate.
 See CoD v0.8.8 [Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#publication-prefixes-and-module-defaults).
 
 [StandaloneDefault.cod](types/StandaloneDefault.cod) marks a
-function named `view` for publication with `export view`, followed by the separate
+function named `peek` for publication with `export peek`, followed by the separate
 group `default { X }`. Neither item is a definition. The reader reports
 the extra `default` before `export` and retains the export at its own
 keyword. The same distinction applies to `export enum default { X }`.
@@ -5692,10 +5644,10 @@ An arrow immediately after the name leaves the missing list for the
 routine reader to diagnose. A longer operator such as `->>` cannot
 supply this evidence.
 
-In [EmptyActual.cod](types/EmptyActual.cod), `func as proc` completes
+In [EmptyActual.cod](types/EmptyActual.cod), `map_item as visit` completes
 the request for [the marked routine](types/BracketMark.cod). The next
 statement calls `visit(x)` on the grouped expression `([][i])`. The
-following `proc([])` calls the selected name with one empty array.
+following `visit([])` calls the selected name with one empty array.
 The observer checks the request, both trees and the later initializer
 finding. It makes no claim about applicability or element types.
 
@@ -5764,9 +5716,8 @@ Removing `-> T` in the prepared `Implicit.cod` moves the first finding
 to 1:27. The same binder, body and later initializer survive. In an
 ordinary named `func` or `proc`, this recovery applies at the binder
 position after any arrow result and supported contracts. The next
-significant token must be `[`. In `-> where[T] forall [T]`, the result
-type already owns `where[T]`. The introducers `forall` and `∀` still
-take the ordinary declaration path. See CoD v0.11.0
+significant token must be `[`. The introducers `forall` and `∀` take
+the ordinary declaration path. See CoD v0.11.0
 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
 
 ## Keep routine binders after empty entries
@@ -5976,23 +5927,13 @@ under [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/s
 
 ## When can func name the representation?
 
-[FuncType.cod](prepare.sh) declares a type named `func` and
-a unit `m`. Its two plain record fields put `func(m)` beside
-`func(A)->B in O`. The [declaration check](../declarations/Check.cod)
-reads the unit from the first and the function and owner from
-the second. The existing [monad caller](../../bundled/monad/__modu__.cod)
-also has two function fields, with different throwing summaries.
-
-In `scale`, the formal `func(m* <- cm)` names the permission
-and route. The result `func(m)` has only the unit. In `choose`,
-[the arm visitor](../syntax/Infix.cod) checks the inner arrow,
-output and owner before the guard and separate arm arrow.
-The adjacent single-arrow case calls `apply(x)` in the body.
-The final mirrored pattern uses `by` as a unit after a comment.
-Its step marker `/+` precedes the binding `val d`.
-See CoD v0.11.0 [Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names)
-and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
-The fixture checks grammar and retained syntax only.
+Under [v0.12.1](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words)
+`func` always introduces a grammatical form. [FuncType.cod](prepare.sh)
+uses `Size(m)` for a quantity and `func(m)->T in O` for a function.
+The short receiver `val x:Size(m) -> apply(x)` leaves its arrow
+for the arm. The guarded callable receiver has an arrow of its own
+before the result and a second one after `ok(y)`. See the [saved
+outlines](Read.cod) and the two [monad fields](../../bundled/monad/__modu__.cod).
 
 ## Which type belongs to the result field?
 
@@ -6071,16 +6012,14 @@ uses `unit m;`. The [project setup](prepare.sh) gives the word
 
 ```cod
 # PublishUnit.cod
-unit unit; export unit unit func;
+unit unit; export unit unit length;
 # SelectUnit.cod
-using "./PublishUnit.cod" unit unit proc;
+using "./PublishUnit.cod" unit unit elapsed;
 export unit ;
 ```
 
 The provider publishes a unit named `unit`. The client selects and
-publishes it. The next declarations name units `func` and `proc`.
-Neither starts a routine. Treating either word alone as the start
-of a routine loses the preceding publication or selection.
+publishes it. The following unit declarations name `length` and `elapsed`.
 
 In `MeasureGaps.cod`, [measure_gaps](Read.cod) follows the four
 declarations after the run ends. The first two have empty names at
@@ -6270,11 +6209,9 @@ stays in the syntax. Selecting a symbolic product as a type in another
 world and resolving constructors remain open.
 
 [SymbolicReceivers.cod](types/SymbolicReceivers.cod) declares two
-local products. The standalone `export func` marks the preceding
-routine named `func`. The next line starts `proc ((·)[I]).(())`.
-The second opening parenthesis starts a symbolic type head followed
-by an application bracket. Treating `proc` as the name in a header
-`export func proc(` would lose both the mark and the method.
+local products. The standalone `export map_item` marks the preceding
+routine. The next line starts `proc ((·)[I]).(())`. The second opening
+parenthesis starts a symbolic type head followed by an application bracket.
 The observer checks the mark, all three bodies, the call operator
 on `((·)[I])` and the named method on `(const (<$>)[UInt64] in O)`. The opening
 bracket after the symbolic name distinguishes the type from a call
@@ -6297,11 +6234,10 @@ and [Selecting user-defined infix operators](https://github.com/e-wrks/cod-lang/
 
 The full `(·)` head gives `K` two alternatives, `func` and `proc`.
 The [declaration observer](../declarations/Check.cod) retains the
-choice, both narrower heads and their fields. In the first position
-of a symbolic product, a bare word uses the ordinary parameter syntax.
-Formation relates it to the full head after collecting callable-kind
-parameters. Without such a head, a binder named `proc` stays a binder.
-With one, a narrower head must name a declared alternative once and
+choice, both narrower heads and their fields. The first position
+admits the callable kinds `func` and `proc`. Formation relates each
+narrower head to the full head after collecting the parameters.
+A narrower head must name a declared alternative once and
 match the number of non-owner slots. The placement owner is inherited.
 
 The [reader](Read.cod) checks all four same-spelled callables and
@@ -6819,7 +6755,7 @@ See [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blo
 [DeferredCalls.cod](prepare.sh) uses the native cleanup form from
 [CoD v0.11.0 NativeInterop](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NativeInterop.md#L111)
 and the [nested factory](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L775).
-In `defer init(res_var)()`, the [visitor](Returns.cod) finds the
+In `defer open(res_var)()`, the [visitor](Returns.cod) finds the
 acquisition list at [31,40) and the empty final list at [55,57),
 after the comment. In `defer factory(a())(b())` the outer call
 has the factory call as its callee and the call to `b` as its argument.
@@ -6840,13 +6776,13 @@ selection before a separate call. A path terminator starts a new
 statement. Wider callee forms and execution remain open.
 
 In [EmptyCalls.cod](prepare.sh), deleting the final `)` of
-`defer init(res_var)()` leaves an empty list at [40,59), including
+`defer open(res_var)()` leaves an empty list at [40,59), including
 the intervening UTF-8 comment and CRLF. Its missing close is at 3:9.
 The semicolon ends the statement at byte 60. In `defer f(g(;` the
 outer list at [72,75) contains the call to `g`. Its empty inner list
 at [74,75) needs a close at the same 4:15. The [observer](Read.cod)
 checks both findings, the statement end at 76 and the independent
-initializer at 6:14. In `cache[init(res_var)(]` the enclosing index
+initializer at 6:14. In `cache[open(res_var)(]` the enclosing index
 alone consumes the bracket. An unmatched `]` outside an index or
 an opener at end of input can still stop the read.
 
@@ -6898,29 +6834,15 @@ substitution and checking remain open.
 
 ## Distinguish type names from contracts
 
-Under [CoD v0.8.6 Source, Type names](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#type-names),
-`val`, `ref`, `ptr`, `const` and `forall` cannot name a type.
-[FieldNames.cod](types/FieldNames.cod) uses all five as fields.
-[ResultNames.cod](types/ResultNames.cod) keeps an owner named `val`,
-a function named `forall` and a result supplied by an action.
-In the signature of `relay`, the [view binder](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#view-and-argument-contract-binders)
-identifies the two bare occurrences of `val` as a result contract.
-The same rule applies to the output of `func(UInt64)->val` in both the
-parameter and result of `forward`. Its input still names a type.
-An argument binder on one action parameter applies only to that parameter.
-
-[BadNames.cod](types/BadNames.cod) follows a valid signature with
-`-> val forall[T]`. The earlier binder cannot supply this result.
-The reader reports the result at 2:16, the synonym target at 3:14,
-an unrelated unresolved type at 4:14 and a missing initializer at 5:35.
-The project fails even though the later routine closes.
-
-Selection checks a local alias when the original declaration identifies
-a type. A written argument mode establishes a type operand. A bare
-argument can instead name an owner or a pack. Such arguments stay
-unclassified unless formation already knows the corresponding slot,
-as in a synonym of a single-parameter product. General application and
-contract checking remain open.
+[BadNames.cod](types/BadNames.cod) places the reserved word `by` in
+a function result. The reader rejects it at the token. The same
+ordinary name check applies to a nested signature, a view or argument
+binder and a field. [FieldNames.cod](types/FieldNames.cod) and
+[ResultNames.cod](types/ResultNames.cod) now supply ordinary names.
+`val` remains a mode before a result type. [ForwardResult.cod](types/ForwardResult.cod)
+keeps the missing function result before the binder list. [ArgumentScope.cod](types/ArgumentScope.cod)
+uses `Arg`. Determining the binding in another input remains a semantic
+operation. The spelling alone does not require a delayed signature walk.
 
 ## Read the diagnostic renderer
 
@@ -7013,8 +6935,7 @@ The transfers `return <- 6` and `assert <- 7` likewise start with
 names. The final `return` still ends the procedure. The same test
 keeps `else = reserved` after a completed branch separate from an
 `else` block. See CoD v0.11.0 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals).
-This test requires an identifier. The reserved words `while` and
-`knowhow` remain unavailable as names.
+This site requires an ordinary name under [v0.12.1](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words).
 
 The [visitor](Results.cod) reads the optional leading `const`,
 optional `val`, `ref` or `ptr`, `var` and arrow from the alias sites.
@@ -7111,17 +7032,13 @@ arrow is reported at 39:46, with an empty result at that same
 position. Both wildcard arms and the later 40:18 initializer
 remain visible. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 
-In `update`, `case active <- of of { ... }` copies the parameter
-named `of` and tests the new value. Delete just the first `of`.
-At 6:27 the remaining `of` and the next significant token `{` introduce
-the arms. The [visitor](Read.cod) finds the missing operand at that
-word and both Boolean alternatives.
+In `update`, `case active <- on of { ... }` copies the parameter `on`
+and tests the new value. On deleting `on` the [visitor](Read.cod) finds
+the missing operand at `of` at 6:27 and both Boolean alternatives.
 
-In `decide`, the author tests a parameter named `case`. The expression
-`case case case of { ... } and ... of { ... }` uses two lists. The
-innermost word names the parameter. Deleting it leaves one list
-more than a reading with an ordinary name can use. The reader reports
-the missing subject at 9:22. The stock check in parentheses has
+In `decide`, the author tests a parameter named `flag`. Each nested
+`case case flag of { ... }` needs two lists. Deleting `flag` leaves a
+missing subject at 9:22. The stock check in parentheses has
 its own deletion at 10:20, with `and not locked` before its outer list.
 The observer checks every arm and both grouped conditions in each
 read. The later initializer still gets its own finding at 13:30, and
@@ -7158,11 +7075,9 @@ innermost arm after the repair.
 
 ## Group Boolean words at the operator site
 
-[Logic.cod](types/Logic.cod) declares a function named `and`. The
-[client](__main__.cod) runs its verdict and separately reads the file.
-The initializer `true and (false)` yields false. A split at `and` would
-leave the flag true and call the function. A written semicolon makes
-that split explicit. A line break alone does not.
+The [client](__main__.cod) runs the verdict from [Logic.cod](types/Logic.cod)
+and separately reads the file. The initializer `true and (false)` yields
+false. The operator and its grouped operand belong to that initializer.
 
 The retained return groups `flag or (true && not(true))`. Each binary
 node carries the written operator's byte range. The grouping table
@@ -7296,201 +7211,35 @@ Checking a repeated binding needs the selected signature.
 
 ### A clause before the next call
 
-CoD v0.11.1 [Calls](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Calls.md#declaration-and-call-clauses)
-gives each invocation one clause before any supplier. The subsequent
-[working clarification](https://github.com/e-wrks/cod-lang/blob/48011b87a5f6477387987d75bd3f91efad4307d3/spec/Source.md#a-call-clause-or-an-indexed-read)
-chooses the first legal `where` clause when an indexed statement would also fit.
-In `return build() where [N](x) where [T]` the factory takes N, and
-the invocation of its result takes T. Both calls belong to the return.
+[Placements.cod](types/Placements.cod) and [Suppliers.cod](types/Suppliers.cod)
+use `table[i]` for an indexed destination or call. Only `where`
+introduces a call clause. It belongs to the preceding invocation,
+including in `build() where [N](x) where [T]`. In `f() where[Cell[T]]()`
+the result of the specialized call supplies the next callee. The earlier
+`190477ec` reader silently split off an indexed call. The nested type
+and the quantity `UInt32(Row)` both have to remain available to the clause.
+`where` cannot name a table or a routine. Use `f(); table[i]()` for
+an independent indexed call.
 
-At `17c5dd7f` the reader stopped at `where` before a second pair.
-A first correction at `190477ec` silently split `f() where[Cell[T]]()`
-into `f()` and an indexed call. A list of simple names missed both
-`Cell[T]` and `g(i)`, which can spell a quantity just like `UInt32(Row)`.
-At [the corrected pin](../../compiler/Inventory.md#a-clause-before-the-next-call)
-the first clause keeps those arguments. The extra parentheses in
-`f() where[g((i))]()` force an independent indexed call.
-A semicolon in `f(); where[Cell[T]]()` does the same.
-
-Compare the following sites in [Placements.cod](types/Placements.cod).
-
-* In `place`, `where(placed)` follows a labelled clause. The call
-  `where(next)` follows the positional `where [N]` on `outer(placed)`.
-  Both start a separate statement. The semicolon after `where(next)`
-  leaves `where[i] <- first` as an indexed transfer. Without it the
-  transfer would target the result of `where(next) where[i]`. Under CoD v0.11.0
-  [Source § Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
-  both readings survive a horizontal join. The word must not continue
-  the expression. In `outer() where [N] and(y) <- 1` the reader keeps
-  `where[N] and(y)` together as a provisional destination. The example
-  makes no claim that the result can be written.
-* The [prepared](prepare.sh) `ReservedLink.cod` changes the reservation
-  in [connect](types/LinkTarget.cod) to `fresh = reserve() where [D]`.
-  The clause ends at the bracket. The next symbol starts the independent
-  call `@transfer.register(child, fresh)`, even on the same line. The
-  transfer and final assignment follow in the same group. This checks
-  syntax only. It supplies no transfer session.
-* In `place`, `outer(next) where [N]` precedes the field write
-  `init::@module.changed <- true` from [change](writers/Restoration.cod).
-  Only an identifier, `::` and a complete symbol establish this
-  qualified start. The qualifier, separator and member remain on the
-  second statement. A direct call such as `Log::@record()` has the
-  same boundary. The next `outer(next) where [N]` precedes the
-  `behave init::@reject()` from [item](writers/Restoration.cod).
-  The ordinary operand rule recognizes `behave` or `perform` with
-  a free or qualified symbol and its opening parenthesis. The verb
-  alone cannot establish that boundary.
-* In `place`, `if[i] <- first` writes to an indexed destination.
-  The next `if (ok) {}` ends at its own closing brace. The following
-  `else[i] = placed` is a separate assignment. Neither branch word
-  can introduce an array operand here. See the separate
-  [return and assertion question](../../design/Parsing.md#an-indexed-destination-beside-a-return-or-assertion).
-* In the `if` test, `visit(items)` takes both `where [Item]` and
-  `(item) => { observe(item) }`. The call `outer(placed) where [N]`
-  ends before the [reserved word `while`](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L125)
-  and its test opener. In that test, `ready()` takes its own
-  `where [N]` immediately before the closing parenthesis. The source
-  of the `for` loop invokes `pick` with `where [g]`, then calls its
-  result with `(two) where [n2, s2]`. Each test requires one expression.
-  An independent indexed statement cannot begin there. These are
-  syntax checks on the [invocations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
-  The reader does not check the result types.
-* In `select`, both case subjects keep their own clauses up to the
-  written `]` before `of`. Each result of the conditional keeps a
-  clause before its own closing brace. The single unnamed input in
-  `make T { fallback() where [B], }` ends before the optional comma.
-  Each of these five sites requires a single expression. A
-  callback header requires names. In `(a,g() where [T]) => {}` the
-  binding error still covers `g()` alone.
-* In `guarded`, `test(x) where [T]` and `valid() where [B]` end
-  before their respective case arrows. The named return delivers
-  `pair(y) where [T]` to `first`. In `next() where [N -> O] -> second`
-  the first arrow labels a clause actual and the second delivers
-  the result. A missing label before `]` leaves the delivery arrow
-  available. Removing the delivery arrow itself still fails.
-* In `choose`, the first default contains a single expression.
-  The second retains a caller's `return` and its semicolon inside
-  the two brace pairs. Both calls keep their positional clauses.
-  The direct statement arm ends before `;` and the next arm has
-  the name `where`. The direct result in the second case ends at
-  the bracket in `next() where [T]`. The following `forall | ok`
-  starts a guarded arm without a separator.
-* In `build() where [N] { val total:UInt64 <- count } := inspect()`,
-  the brace cannot continue an indexed destination. The call ends at
-  `]` and a separate statement receives `count`. Without `:=` the
-  same braces enclose a trailing supplier with a local value binding.
-* `build() where [N] where[i,j].p <- first` retains the first clause
-  and a separate write through the two indices.
-* `build(); where[i].p <- second` explicitly ends the call.
-* `(build() where [N]).p <- third` takes the field of the invocation.
-* In the initializer for `branch`, `where [Request, B]` belongs to
-  `maybe`. The next statement begins with `case branch`. That pair
-  cannot continue an indexed destination, and the index cannot be
-  the final value with another statement following it. The same
-  distinction applies at module level, in a full scope and in a
-  CodeBlock. A call spelled `case(x)` supplies no such evidence.
-
-In [Suppliers.cod](types/Suppliers.cod), the module statement gives
-`visit(items)` both `where [Item]` and `(item) => { observe(item) }`.
-The trailing `:void` discards the result of the whole call. The return
-in the full scope of `fetch` gives `build()` a clause and a niladic
-supplier with a full body. The written `=>` rules out an independent
-indexed destination, even across line breaks. The same decision
-applies to a written `where` inside a CodeBlock. See CoD v0.8.8
-[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#standard-operator-vocabulary).
-
-A following brace also rules out an indexed destination. In
-`init(res_var)() where [Item] { log() }` the final call owns the clause
-and the supplier. In `prepare(items) where [Item] {{}}` it owns the
-empty full scope. With `{{}} := receive()` instead, the call ends at
-`]` and a separate statement receives the results. The [call suffix](../../compiler/Parser.cod)
-already distinguishes those braces. The same decision works at module
-level, in a CodeBlock, in the value of a full-scope statement and after
-standalone `behave`. See CoD v0.11.0
-[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
-
-In `init(res_var)() where [Item] where[i].p <- next` the first
-`where` belongs to the final invocation. The second starts an indexed
-destination. Replacing the write with `where [N -> W]` instead gives
-a second clause on that same invocation, so the reader stops at the
-second `where`. In `init(res_var) where [N -> W]() where [Item];` each
-invocation has one clause. Reversing these clauses works in the
-argument of `inspect(init(res_var) where [Item]() where [N -> W])`.
-A separate `where(x)` or `where[i]()` can follow a consumed clause.
-In a delimited argument such as `pass(f() where [X] where [Y])`,
-there is no second statement position. A second clause fails there.
-
-The same project keeps `where [Item]` on `prepare(items)` before
-the semicolon. The next statement writes through the independent
-destination `where[i]`. Inside `fetch`, the adjacent `'}` closes the
-CodeBlock after `behave @visit(items) where [Item]`. An ordinary
-group closes with `}`. At module level, the last clause belongs to
-`finish(items)` even with trivia before EOF. In each case the reader
-leaves the terminator for the enclosing rule.
-
-Line breaks have the same effect as spaces under CoD v0.8.8
-[delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#delimiters-and-literals).
-In `build() where[i].p <- second` the destination is the field of
-the call result. To write to the field of an indexed value instead,
-end the first call with a semicolon.
-
-In a full callback, [read_request](../../compiler/grammar/Selections.cod)
-returns `selection(r, published, level) where [N]` from its producer.
-The first slot of `selection` is `owner N`. The call keeps its positional
-clause before the close, a semicolon, a brace or another `where [`. The same
-applies to a final call and to a transfer source. A second clause
-on the same call is an error. After a consumed clause, a separate write through
-`where[i].p` still owns its index. Compare `build() where [i]` with `build(); where[i]`.
-Only the second ends in an independent indexed value. A variable named
-`forall` can still supply the indexed tail in `build() forall[i]`.
-Matching these actuals against a selected signature remains open.
-
-Likewise a positional construction and a bare `null` take a placement
-only when `in` is followed by an owner name. This leaves `in(1)` and
-`in[1] <- 42` available to the next statement.
+[The observer](Read.cod) keeps a group following the clause as a
+supplier, a following `{{}} := receive()` as a temporary receipt
+and a following `table[i].p <- next` as a separate transfer. A real
+semicolon can also separate these statements.
 
 ### Suggest where at a call
 
-In [QuantifiedCall.cod](types/QuantifiedCall.cod) the first call
-writes `forall [Item]` before a trailing callback. The second writes
-`∀[N, T -> ]`. The [reader](Read.cod) checks the original six-byte
-word and three-byte glyph in the findings. Each expects `where` under
-CoD v0.8.8 [generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
-The missing label at the second close and the later initializer
-still have independent findings. The structural rendering uses
-`where` for both clauses and retains the callback and empty label.
-
-This recovery applies only at the first clause position on an
-invocation. The glyph `∀` cannot name a table. A declined
-`forall` can start an independent indexed call. In
-[Placements.cod](types/Placements.cod), `build() forall[i](placed)`
-keeps two calls. The first call has no generic arguments.
-An ordinary `forall(42) where [UInt64]` also keeps its callee.
+A misplaced `forall` introduces a declaration clause. After an
+invocation the reader can diagnose it with a `where` suggestion.
+[QuantifiedCall.cod](types/QuantifiedCall.cod) includes the parallel
+symbolic spelling. Neither introducer can be an indexed name.
 
 ### Recover a name after the call clause is certain
 
-In [UnclosedClause.cod](types/UnclosedClause.cod), the reader sees
-`return g() where [T;` without a complete positional list or an arrow.
-It tries an indexed destination and finds no transfer. The first
-finding expects a “call clause or indexed transfer” at `where`. The
-second expects `]` at the semicolon. Adding just the bracket gives
-`return g() where [T];`, a positional clause under CoD v0.8.8
-[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaration-and-call-clauses).
-The failed read retains the call without a clause, then the provisional
-brackets as a separate expression. The missing `]` belongs to that first
-bracket after `where`. In `retry` the written `]` in
-`g() where [items[i]; audit()` belongs to `items[i]`. The outer gap
-is at 2:43 before the semicolon. In `end` the bracket and statement
-both end at the closing brace. The observer visits the recovered
-expressions, `audit()`, and the independent initializer gap at 4:30.
+In [UnclosedClause.cod](types/UnclosedClause.cod), `g() where [T;`
+keeps `T` on the call and reports the missing close at the semicolon.
+A nested index-like spelling inside the list does not change the role
+of the outer `where`. The later independent initializer still reports.
 
-The distinction comes from the closing span returned by
-`Reader.through_close`. A closed `where [items[i]];` without a transfer
-still stops. So does `where[i](cache[);`, where only an inner bracket
-is unclosed. Neither edit authorizes a choice of call clause or indexed
-operation. A labelled clause such as `where [N -> A;` already belongs
-to the call under [CoD v0.11.0 Calls § Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaration-and-call-clauses).
-The missing bracket leaves the clause on that call.
 
 In [ClauseGaps.cod](types/ClauseGaps.cod), the arrow in
 `g() where [X -> , , Y]` settles the role of the brackets. The first
@@ -7536,7 +7285,7 @@ CoD v0.8.8 [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.
 require a finding for an empty item. Recovery here needs a committed
 clause. Both `where [N,,M]` and `where [-> S]` retain a missing
 actual. In `pass(f() where [])` the empty clause also needs an actual.
-At a statement boundary `where[]` can instead be an indexed value.
+An empty clause after `where` cannot supply a type argument.
 
 ## Separate nested construction from an indexed destination
 
@@ -7717,25 +7466,22 @@ reference symbol. Supply and invocation checking, other procedure
 symbol forms, initialization scheduling, execution and command
 delivery remain open.
 
-[Chained.cod](types/Chained.cod) calls functions named `proc` and
-`func`. The observer checks `mark()` on each result, the annotated
-argument in `proc(n).mark(n:UInt64)` and the literal in
-`func(n).mark(4)`. It also checks both following `(Box).mark`
+[Chained.cod](types/Chained.cod) calls `left` and `next`. The observer
+checks `mark()` on each result, the annotated argument in
+`left(n).mark(n:UInt64)` and the literal in `next(n).mark(4)`.
+It also checks both following `(Box).mark`
 declarations with and without an input.
 
-The [member dot](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#dot-tokens)
-alone cannot decide between these readings. The reader matches the
-whole list before checking for an exact `->`. With that arrow the
-[receiver declaration](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#short-and-explicit-instance-receivers)
-owns the parameters, result and body, including any damage there.
-An unmatched list also stays on that diagnostic path.
+The [receiver declaration](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#short-and-explicit-instance-receivers)
+owns the parameters, result and body. An unmatched list stays on that
+diagnostic path.
 
 The field `value` has no argument list. The observer checks its
 [explicit discard](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
-on `proc(n)`. The other overload of `func` returns a reference to the
+on `left(n)`. The other overload of `next` returns a reference to the
 Box passed to it. The observer checks the transfer to
-`func(box).value` and the following read of `box.value`. A bare
-`proc(n).value` still fails as a statement at the expression. An
+`next(box).value` and the following read of `box.value`. A bare
+`left(n).value` still fails as a statement at the expression. An
 arrow in `proc (Box).mark -> void` preserves the missing-list error.
 The observer checks syntax, without deciding whether the transfer
 has a writable destination.
@@ -7903,8 +7649,7 @@ comma and the closing parenthesis to the exact arrow. Without it,
 an annotated argument.
 
 The ordinary parameter reader retains the names and type sites in
-order. A parameter named `ref` in `ref:UInt64` has no mode. The
-type in `x:ref` receives the usual type-name finding. Patterns, marked
+order. Reserved words cannot supply parameter names. Patterns, marked
 parameters, owner clauses and matching remain open for these methods.
 See CoD v0.8.8 [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#installing-a-declared-symbol)
 and [Lexical selection, installation and invocation](https://github.com/e-wrks/cod-lang/blob/v0.8.8/design/SymbolicDynamicScope.md#lexical-selection-installation-and-invocation).

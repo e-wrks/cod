@@ -14,7 +14,6 @@ using "./../heads" { named_head, place_mode, parameter_mark, followed_by_name, f
 using "./../types" ClauseSite
 using "./../targets" { TypeSite, named_type, plain_type_use }
 using "./actions" action_contract
-using "./names" check_method_inputs
 
 data Parameters { ptr first:Parameter, ptr last:Parameter }
 
@@ -51,7 +50,6 @@ proc parameter_list(view r:Reader[I,P,L], inputs:Parameters in N)
 proc method_inputs(view r:Reader[I,P,L], inputs:Parameters in N)
     -> val ByteSpan ∀[owner N, const owner I, owner P, const owner L] {
     val extent <- parameter_list(r, inputs)
-    check_method_inputs(inputs.first, r.source, r.run, r.issue)
     return extent
 }
 
@@ -93,21 +91,19 @@ proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
     ptr reference:const HereReference in N = null
     val ref_word <- r.at("ref")
     val result <- if (formal_delimiter(r.source, r.token)) { r.missing("callback result") }
-        else { r.name() }
-    if (ref_word && identifier(r.source, r.token)) {
+        else { if (ref_word) { r.take() } else { r.name() } }
+    if (ref_word) {
         val mode <- result
         ptr readonly:const ByteSpan in N = null
         if (r.at("const")) { readonly = saved(r.take()) where [N -> N] }
-        # In "ref in in O" the first in names the target. Keep the
-        # introducer for its owner when only "in O" was written.
-        result <- if (r.at("in") && !named_head(r.source, r.token, "in", "in")) {
+        result <- if (r.at("in")) {
             r.missing("type name")
         } else { r.type_name() }
         val intro <- r.expect("in")
-        val owner <- if (formal_delimiter(r.source, r.token)) { r.missing("identifier") }
+        val owner_name <- if (formal_delimiter(r.source, r.token)) { r.missing("identifier") }
             else { r.name() }
         reference = make HereReference in N {
-            mode <- mode; readonly = readonly; keyword <- intro; owner_name <- owner
+            mode <- mode; readonly = readonly; keyword <- intro; owner_name <- owner_name
         }
     }
     ptr failure:const ThrowsClause in N = null
@@ -132,14 +128,14 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
             reject(r.source, r.run, r.issue, r.token, Label:Expectation, "action input")
         }
     }
-    val peer <- named_head(r.source, r.token, "not", "init")
-    val initial <- peer || (r.at("init") && followed_by_name(r.source, r.token))
+    val peer <- r.at("not")
+    val initial <- peer || r.at("init")
     ptr place:const InitialPlace in N = null
     ptr reference:const ByteSpan in N = null
     if (initial) {
         ptr negation:const ByteSpan in N = null
         if (peer) { negation = saved(r.take()) where [N -> N] }
-        val keyword <- r.take()
+        val keyword <- r.expect("init")
         ptr variable:const ByteSpan in N = null
         if (peer) {
             reference = saved(r.expect("ref")) where [N -> N]
@@ -160,17 +156,14 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
     ptr ellipsis:const ByteSpan in N = null
     val maybe_here <- !initial && r.at("here")
     val action_input <- !initial && r.at("action") && followed_by_name(r.source, r.token)
-    val marked <- !initial && parameter_mark(r.source, r.token)
+    val marked <- !initial && parameter_mark(r.source, r.token) && followed_by_name(r.source, r.token)
     val label <- if (missing) {
         r.missing("parameter")
     } else {
         if (unnamed) { r.missing("identifier") }
-        else { r.name() }
+        else { if (marked) { r.take() } else { r.name() } }
     }
-    if (marked && identifier(r.source, r.token)) {
-        reference = saved(label) where [N -> N]
-        label <- r.name()
-    }
+    if (marked) { reference = saved(label) where [N -> N]; label <- r.name() }
     ptr ty:const TypeUse in N = null
     ptr callback:const HereInput in N = null
     ptr contract:const ActionContract in N = null

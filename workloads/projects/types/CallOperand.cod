@@ -1,5 +1,5 @@
 func scale(x:T, t:T) -> T {
     return f(-> n, x and -> # 界
-        , and -> flag, t)
+        , bit -> flag, t)
 }
 func later() -> UInt64 { val broken <- ; return 42 }

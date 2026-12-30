@@ -66,9 +66,7 @@ func binding_follows(kind:StatementKind, source:const SourceBytes in I, next:Lex
     return spells(source, next, "=")
 }
 
-# After :const only a slot owner or the arrow can replace the
-# target. In particular throws and from cannot introduce clauses.
-# Keep a type named in unless a complete owner follows it.
+# After :const a slot owner or arrow can follow without a target.
 func alias_target(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) return !spells(source, token, "->")
@@ -171,13 +169,11 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
 
 func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    # A selector named action can still precede x = value.
     return action_head(source, token) == (PlacedAction:ActionHead) ||
         binding_or_transfer(BesideSelector:HeadSite, source, token) != (ValueTransfer:StatementKind)
 }
 
-# After null or a positional initializer, in(x) and in[i] can begin
-# another statement. A placement requires the owner name.
+# A named placement needs the owner after in.
 func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "in") && followed_by_name(source, token)
@@ -192,7 +188,6 @@ func exception_pair(source:const SourceBytes in I, word:const Lexeme in L, targe
         !named_placement(source, target)
 }
 
-# A call to in() after the constructor remains a separate item.
 func fresh_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) return false
@@ -203,40 +198,6 @@ func fresh_head(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "(")
 }
 
-# After a path or as, throw can finish the selector before a call T().
-# It can also finish before rethrow from e or a definition of from.
-# A selector can itself end in ;.
-func throw_head(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    val wrap <- spells(source, token, "rethrow")
-    if (!wrap && !spells(source, token, "throw")) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    if (spells(source, next, ";")) return site == (InStatement:HeadSite)
-    if (wrap && spells(source, next, "from")) {
-        if (site == (InStatement:HeadSite)) return true
-        # An alias named rethrow may finish before from(e) or from <- e.
-        # A separate name or symbol after from cannot continue that call.
-        # At a terminator the written clause still needs its operand.
-        scan(source, next.past, source.size, next)
-        return identifier(source, next) || next.kind == (SymbolName:TokenKind) ||
-            spells(source, next, ";") || next.kind == (End:TokenKind)
-    }
-    if (!identifier(source, next)) return false
-    val make_word <- !wrap && spells(source, next, "make")
-    scan(source, next.past, source.size, next)
-    if (make_word && spells(source, next, "exception")) {
-        const ref target = new_lexeme() where [here -> L]
-        scan(source, next.past, source.size, target)
-        return exception_pair(source, next, target) && !begins_binding(source, next)
-    }
-    if (wrap) return site == (InStatement:HeadSite) && spells(source, next, "(")
-    if (spells(source, next, "{")) return true
-    return site == (InStatement:HeadSite) &&
-        (next.kind == (End:TokenKind) || spells(source, next, "(") || spells(source, next, "from") ||
-            fresh_head(source, next) || spells(source, next, ";") || spells(source, next, "}"))
-}
-
 func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     if (!spells(source, token, "effect")) return ValueTransfer:StatementKind
@@ -244,27 +205,15 @@ func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme 
     scan(source, token.past, source.size, next)
     val direct <- spells(source, next, "init")
     val procedure <- spells(source, next, "proc")
-    val qualified <- false
-    if (identifier(source, next)) {
+    if (direct || procedure) { scan(source, next.past, source.size, next) }
+    val qualified <- !procedure && identifier(source, next)
+    if (qualified) {
         scan(source, next.past, source.size, next)
-        qualified <- spells(source, next, "::")
-        if (qualified) {
-            procedure <- false
-            scan(source, next.past, source.size, next)
-        } else {
-            # In effect init::@s the first name is still the cap.
-            if (direct) {
-                if (identifier(source, next)) {
-                    scan(source, next.past, source.size, next)
-                    if (!spells(source, next, "::")) return ValueTransfer:StatementKind
-                    scan(source, next.past, source.size, next)
-                }
-                if (next.kind == (SymbolName:TokenKind)) return DirectInstallation:StatementKind
-            }
-            if (!procedure) return ValueTransfer:StatementKind
-        }
+        if (!spells(source, next, "::")) return ValueTransfer:StatementKind
+        scan(source, next.past, source.size, next)
     }
     if (next.kind != (SymbolName:TokenKind)) return ValueTransfer:StatementKind
+    if (direct) return DirectInstallation:StatementKind
     scan(source, next.past, source.size, next)
     if (!procedure && (spells(source, next, "=") || spells(source, next, "<-"))) return Installation:StatementKind
     if (qualified) return ValueTransfer:StatementKind
@@ -280,7 +229,7 @@ func installation_or_transfer(source:const SourceBytes in I, token:const Lexeme 
 # Leave the scratch token at the first possible closing brace.
 func destination_end(source:const SourceBytes in I, next:Lexeme in L)
     -> void ∀[const owner I, const owner L] {
-    while (identifier(source, next) || spells(source, next, ",") ||
+    while (next.kind == (Word:TokenKind) || spells(source, next, ",") ||
         spells(source, next, ":") || spells(source, next, "<-") || spells(source, next, "=")) {
         scan(source, next.past, source.size, next)
     }
@@ -327,9 +276,7 @@ func name_suffix(source:const SourceBytes in I, next:const Lexeme in L)
         spells(source, next, "::") || spells(source, next, ":") || transfer_marker(source, next)
 }
 
-enum PrefixSite:UInt8 { Operand, SuppliedName, GroupStart }
-
-func prefix(source:const SourceBytes in I, token:const Lexeme in L, site:PrefixSite)
+func prefix(source:const SourceBytes in I, token:const Lexeme in L)
     -> ExpressionKind ∀[const owner I, const owner L] {
     if (token.kind == (Symbolic:TokenKind)) {
         if (spells(source, token, "-")) return Negative:ExpressionKind
@@ -338,17 +285,7 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L, site:PrefixS
         return Ungrouped:ExpressionKind
     }
     if (token.kind != (Word:TokenKind)) return Ungrouped:ExpressionKind
-    if (spells(source, token, "not")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        # A lone name can fill a group or an argument. Only an
-        # argument can leave a comma to the surrounding list.
-        if (site != (Operand:PrefixSite) && (spells(source, next, "->") || spells(source, next, ")"))) {
-            return Ungrouped:ExpressionKind
-        }
-        if (site == (SuppliedName:PrefixSite) && spells(source, next, ",")) return Ungrouped:ExpressionKind
-        if (!name_suffix(source, next)) return Not:ExpressionKind
-    }
+    if (spells(source, token, "not")) return Not:ExpressionKind
     # The word alone is a contextual name. A complete symbol and
     # opening parenthesis give the first call its invocation mode.
     val replay <- spells(source, token, "perform")
@@ -364,35 +301,6 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L, site:PrefixS
     return Ungrouped:ExpressionKind
 }
 
-# Start after catch and leave scratch on the input close. Beside a
-# selector, catch(e) and catch(e:E) can still be ordinary calls.
-func catch_input(site:HeadSite, source:const SourceBytes in I, token:const Lexeme in L, next:Lexeme in S)
-    -> bool ∀[const owner I, const owner L, const owner S] {
-    if (!spells(source, token, "catch")) return false
-    scan(source, token.past, source.size, next)
-    if (!spells(source, next, "(")) return false
-    scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    if (!spells(source, next, ":")) return site == (InStatement:HeadSite) && spells(source, next, ")")
-    scan(source, next.past, source.size, next)
-    if (spells(source, next, ")")) return site == (InStatement:HeadSite)
-    if (!identifier(source, next)) return false
-    val qualifier <- spells(source, next, "const")
-    scan(source, next.past, source.size, next)
-    val readonly <- qualifier && identifier(source, next)
-    if (site == (BesideSelector:HeadSite) && !readonly) return false
-    if (readonly) { scan(source, next.past, source.size, next) }
-    if (spells(source, next, "[")) {
-        const ref word = new_lexeme() where [here -> L]
-        if (!name_run(CatchTypes:NameRun, source, next.past, word, next)) return false
-        if (spells(source, next, "]")) { scan(source, next.past, source.size, next) }
-    }
-    return spells(source, next, ")")
-}
-
-# The case subject probe stays with the expression reader. It can
-# read a suffix after a symbol using that reader's active input.
 func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementKind ∀[const owner I, const owner L] {
     # A dotted or qualified operand can begin with a contextual word.
@@ -406,10 +314,8 @@ func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (named_head(source, token, "own", "exception")) return OwnedException:StatementKind
     if (named_head(source, token, "own", "handle")) return OwnedHandle:StatementKind
     if (named_head(source, token, "own", "region")) return OwnedRegion:StatementKind
-    if (throw_head(InStatement:HeadSite, source, token)) {
-        if (spells(source, token, "rethrow")) return Rethrow:StatementKind
-        return Throw:StatementKind
-    }
+    if (spells(source, token, "throw")) return Throw:StatementKind
+    if (spells(source, token, "rethrow")) return Rethrow:StatementKind
     if (spells(source, token, "return")) return Return:StatementKind
     if (view_head(source, token, false)) return ViewBinding:StatementKind
     if (spells(source, token, "{")) {
@@ -429,17 +335,9 @@ func statement_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (behavior_head(source, token)) return Behavior:StatementKind
     if (spells(source, token, "var") && followed_by_name(source, token)) return PlaceAlias:StatementKind
     if (spells(source, token, "assert")) return Assertion:StatementKind
-    if (spells(source, token, "defer") || spells(source, token, "try")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(source, token.past, source.size, next)
-        if (spells(source, next, "{")) {
-            if (spells(source, token, "try")) return Try:StatementKind
-            return Deferred:StatementKind
-        }
-    }
-    # Unlike a return or assertion, a branch cannot take an array
-    # literal immediately after its opening word.
-    if (spells(source, token, "if") && form != (Bracketed:NameForm)) return Branch:StatementKind
+    if (spells(source, token, "defer")) return Deferred:StatementKind
+    if (spells(source, token, "try")) return Try:StatementKind
+    if (spells(source, token, "if")) return Branch:StatementKind
     if (spells(source, token, "while")) return Loop:StatementKind
     if (spells(source, token, "for")) {
         const ref next = new_lexeme() where [here -> L]

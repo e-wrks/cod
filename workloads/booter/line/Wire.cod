@@ -31,11 +31,11 @@ export func build() -> ref const Program in G ∀[owner G] {
     }
     const ref inverted = make Block in G { first = null; exit = raise_distance; next = null }
     const ref length = make Value in G { shape <- Length:Shape }
-    const ref from = make Operand in G { position <- 0:InputIndex; source = first; formal = null; next = null }
+    const ref start_operand = make Operand in G { position <- 0:InputIndex; source = first; formal = null; next = null }
     const ref until = make Operand in G { position <- 1:InputIndex; source = past; formal = null; next = null }
-    from.next = until
+    start_operand.next = until
     const ref difference = make Instruction in G {
-        opcode <- Distance:Opcode; output = length; inputs = from; field = null; target = null; next = null
+        opcode <- Distance:Opcode; output = length; inputs = start_operand; field = null; target = null; next = null
     }
     const ref send_length = make Exit in G { transfer <- Return:Transfer; value = length; destination = null; other = null }
     const ref subtract = make Block in G { first = difference; exit = send_length; next = null }

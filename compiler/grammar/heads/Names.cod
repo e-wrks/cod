@@ -44,7 +44,7 @@ func owned_rule(form:NameForm) -> bool {
 # because the cap itself can be named functor.
 func name_form(source:const SourceBytes in I, token:const Lexeme in L)
     -> NameForm ∀[const owner I, const owner L] {
-    if (!identifier(source, token)) return Neither:NameForm
+    if (!identifier(source, token) && !spells(source, token, "func")) return Neither:NameForm
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (spells(source, next, ".")) return Dotted:NameForm

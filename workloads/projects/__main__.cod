@@ -147,7 +147,7 @@ reports("types", "MissingAlias.cod", false,
     "MissingAlias.cod:1:21: error\n  using \\\"./Alias.cod\\\" default\n  unexpected \"default\"\n  expected label \"published name\"\n")
 
 reports("types", "Interrupted.cod", false,
-    "Interrupted.cod:1:27: error\n  using \\\"./Live.cod\\\" { E as , func as(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \",\"\n  expected label \"identifier\"\nInterrupted.cod:1:93: error\n  using \\\"./Live.cod\\\" { E as , func as(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \";\"\n  expected label \"initializer\"\nInterrupted.cod:2:9: error\n  missing(,)\n  unexpected \",\"\n  expected label \"expression\"\nInterrupted.cod:3:12: error\n  val end <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    "Interrupted.cod:1:27: error\n  using \\\"./Live.cod\\\" { E as , func go(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \",\"\n  expected label \"identifier\"\nInterrupted.cod:1:93: error\n  using \\\"./Live.cod\\\" { E as , func go(ref x:T in P) -> void ∀[const owner P] { val wrong <- ; }\n  unexpected \";\"\n  expected label \"initializer\"\nInterrupted.cod:2:9: error\n  missing(,)\n  unexpected \",\"\n  expected label \"expression\"\nInterrupted.cod:3:12: error\n  val end <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 
 # The same span routines that built and indexed this syntax revision.
 const ref compiler = make StringBuilder()
@@ -179,10 +179,10 @@ reports("types", "compiler/TwoRanges.cod", false,
     "compiler/TwoRanges.cod:21:33: error\n      for (i in 0:ByteOffset .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\ncompiler/TwoRanges.cod:33:33: error\n      for (i in 0:ByteOffset .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\ncompiler/TwoRanges.cod:47:33: error\n      for (i in 0:ByteOffset .. 1 .. source.size) {\n  unexpected \"..\"\n  expected label \"explicit parentheses\"\n")
 
 # The same words can still name owners, routines and fields.
-routines("ResultNames.cod", "status x:T in A -> ReadyCode const owner A\n{\nreturn Ready:ReadyCode\n}\nfinish x:T in A -> DoneCode const owner A\n{\nreturn Done:DoneCode\n}\nresult x:T in A -> val SomeCode const owner A\n{\nreturn Some:SomeCode\n}\nowner x:T in in -> ref T in in const owner in\n{\nreturn x\n}\nother x:T in val -> ref const T in val const owner val\n{\nreturn x\n}\nforall x:T -> T T\n{\nreturn x\n}\nrelay action x:[->val] in G -> val view val const owner G\n{\nreturn x()\n}\nforward h:func(UInt64)->val -> func(UInt64)->val view val\n{\nreturn h\n}\n")
+routines("ResultNames.cod", "status x:T in A -> ReadyCode const owner A\n{\nreturn Ready:ReadyCode\n}\nfinish x:T in A -> DoneCode const owner A\n{\nreturn Done:DoneCode\n}\nresult x:T in A -> val SomeCode const owner A\n{\nreturn Some:SomeCode\n}\nowned x:T in I -> ref T in I const owner I\n{\nreturn x\n}\nother x:T in V -> ref const T in V const owner V\n{\nreturn x\n}\nrepeat_value x:T -> T T\n{\nreturn x\n}\nrelay action x:[->R] in G -> R view R const owner G\n{\nreturn x()\n}\nforward h:func(UInt64)->R -> func(UInt64)->R view R\n{\nreturn h\n}\n")
 
 reports("types", "BadNames.cod", false,
-    "BadNames.cod:2:16: error\n  func f(x:T) -> val forall[T] { return x }\n  unexpected \"val\"\n  expected label \"type name\"\nBadNames.cod:3:14: error\n  type Alias = val\n  unexpected \"val\"\n  expected label \"type name\"\nBadNames.cod:4:14: error\n  type Other = Missing\n  unexpected \"Missing\"\n  expected label \"declared or selected nominal type\"\nBadNames.cod:5:35: error\n  func later() -> UInt64 { val a <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
+    "BadNames.cod:2:16: error\n  func f(x:T) -> by forall[T] { return x }\n  unexpected \"by\"\n  expected label \"identifier\"\n")
 
 # The table lookup is a member. It cannot be selected as a free routine.
 const ref fixities = make StringBuilder()
@@ -219,12 +219,12 @@ reports("types", "compiler/BadSyntax.cod", false,
     "compiler/BadSyntax.cod:6:25: error\n  using \\\"pcl\\\" { ByteSpan, Associativit }\n  unexpected \"Associativit\"\n  expected label \"published name\"\n")
 
 routines("LastByte.cod", "ends_line text:const String in S -> bool const owner S\n{\nval past utf8_size(text)\nreturn ((0:UInt64<past)&&(utf8_byte(text,(past-1))==10))\n}\n")
-routines("IfCall.cod", "choose p:T -> T\n{\nval saved if(p)\nval next<- := read()\nreturn saved\n}\n")
+routines("IfCall.cod", "choose p:T -> T\n{\nval saved test(p)\nval next<- := read()\nreturn saved\n}\n")
 routines("ReferenceReceivers.cod", "follow -> void\n{\nref selected=node := inspect()\nref next= val total<-count := step(selected)\ncall visit() group { total <- count }\ncall visit()\ntotal<-count := read()\ntotal<-count selected= := refresh()\nselected=next\n}\n")
 routines("TemporaryReceipt.cod", "adjust -> void\n{\nref total:UInt64 0\n{{val count<- total<-count }} := inspect()\ncall visit() full {{ total <- count }}\ncall visit()\n{{total<-count }} := inspect()\ncall visit() group {{ val count <-, total <- count } := inspect() }\ncall use(total)\n}\nprepare -> void\n{{\ncall prep() where [N]\n{{}} := take()\ncall prep() where [N] group {{ val count <- } := inspect() }\ncall prep() where [N] full {{ visit() }}\n}}\n")
-routines("BracketMark.cod", "export [func]\nfunc i:T -> T\n{\nreturn i\n}\nfunc [] m:M i:T -> T\n{\nreturn i\n}\n")
-routines("FirstCallback.cod", "default export proc func here step()->void -> void\n{\ncall step()\n}\nproc here measure()->UInt64 -> UInt64\n{\nreturn measure()\n}\n")
-routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc action=callback := carry(test)\naction<-callback := carry(test)\nreturn action(42)\n}\nfunctor isEmpty n:UInt64 -> bool\n{\nreturn (n==0)\n}\nempty -> bool\n{\nfunc test isEmpty\nreturn test(0)\n}\ncarry test:func(UInt64)->bool -> { callback:func(UInt64)->bool }\n{\ntest -> callback\n}\ninvoke test:func()->UInt64 -> UInt64\n{\nreturn test()\n}\n")
+routines("BracketMark.cod", "export [map_item]\nmap_item i:T -> T\n{\nreturn i\n}\nfunc [] m:M i:T -> T\n{\nreturn i\n}\n")
+routines("FirstCallback.cod", "default export proc visit here step()->void -> void\n{\ncall step()\n}\nmeasure_all here measure()->UInt64 -> UInt64\n{\nreturn measure()\n}\n")
+routines("Holder.cod", "use test:func(UInt64)->bool -> bool\n{\nfunc predicate=callback := carry(test)\npredicate<-callback := carry(test)\nreturn predicate(42)\n}\nfunctor isEmpty n:UInt64 -> bool\n{\nreturn (n==0)\n}\nempty -> bool\n{\nfunc test isEmpty\nreturn test(0)\n}\ncarry test:func(UInt64)->bool -> { callback:func(UInt64)->bool }\n{\ntest -> callback\n}\ninvoke test:func()->UInt64 -> UInt64\n{\nreturn test()\n}\n")
 declarations_and_routines("NestedRegions.cod",
     "private region Module number:UInt64\nprivate data Entry region tree:const Module ptr next:Entry\nprivate region Package ptr first:Entry ptr last:Entry\nprivate data Edition region package:const Package\nprivate region Archive ptr current:Edition\nprivate region Preview const region tree:const Module region:UInt64\nprivate sum Snapshot | Ready region tree:const Module | Pending\nprivate data Stored owner O region tree:const Module in O\ntransfer Entry{tree,next}\ntransfer Edition{package}\n",
     "assemble region archive:Archive region pkg:Package region source:const Module -> void\n{\nregion x = (pkg<-source)\nregion y = (pkg<-source)\nref last make Entry in pkg{tree=x;next=null}\nref first make Entry in pkg{tree=x;next=last}\npkg.first=first\npkg.last=last\nregion saved = (archive<-pkg)\narchive.current=make Edition in archive{package=saved}\nassert (y.number==x.number)\n}\nstore region pkg:Package region source:const Module -> void\n{\nregion child:const Module in pkg = (pkg<-source)\nref entry make Entry in pkg{tree=child;next=null}\nentry.tree=(pkg<-source)\nregion alias = entry.tree\npkg.last=make Entry in pkg{tree=(pkg<-source);next=null}\nassert (alias.number==child.number)\n}\n")
@@ -271,7 +271,7 @@ storage("Cursors.cod",
 storage("ModeDefault.cod",
     "data pure (val|ref) A\ndefault export data pure val A value:A\nprivate data pure ref A const ref target:A\n")
 reports("types", "SelectMode.cod", true, "")
-storage("FieldNames.cod", "data Cell n:UInt64\ndata Flags \"\"\"Mask for value fields.\"\"\" val:UInt64 ptr:UInt64 ref:UInt64 const:UInt64 forall:UInt64\n\"\"\"Keep both cells when a reply is present.\"\"\"\nsum Reply | \"\"\"No reply yet.\"\"\" Absent | \"\"\"Keep the current and previous cells.\"\"\" Some val ref:UInt64 ref current:Cell \"\"\"The cell before current.\"\"\" const ref previous:const Cell | Done const:UInt64\n")
+storage("FieldNames.cod", "data Cell n:UInt64\ndata Flags \"\"\"Mask for value fields.\"\"\" value:UInt64 pointer:UInt64 link:UInt64 fixed:UInt64 all:UInt64\n\"\"\"Keep both cells when a reply is present.\"\"\"\nsum Reply | \"\"\"No reply yet.\"\"\" Absent | \"\"\"Keep the current and previous cells.\"\"\" Some val link:UInt64 ref current:Cell \"\"\"The cell before current.\"\"\" const ref previous:const Cell | Done fixed:UInt64\n")
 
 routines("FirstRune.cod", "first source:const SourceBytes in S -> val Result const owner S\n{\nreturn read_rune(source,0:UInt64,source.size)\n}\n")
 reports("types", "ReadConflict.cod", false,
@@ -339,11 +339,11 @@ in_roots("types", "LinkGraph.cod", "bundled", true, "")
 in_roots("types", "MissingLink.cod", "bundled", false,
     "MissingLink.cod:12:42: error\n                  @transfer.register(child,, fresh)\n  unexpected \",\"\n  expected label \"expression\"\nMissingLink.cod:19:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
 routines("LinkTarget.cod",
-    "proc <- init dst:Link in D src:const Link in S -> void owner D const owner S\n{\ndst.key<-src.key\n}\nexport proc proc init ref var dst:Link in D init:UInt64 owner D\n{\ndst=make Link in D{key<-init}\n}\nproc clear init ptr var output:Link in O owner O\n{\noutput=null\n}\nproc connect dst:Link in D child:const Link in S owner D const owner S\n{\nref fresh:Link,\n{\nfresh=make Link in D\ncall @transfer.register(child,fresh)\nfresh<-child\ndst.next=fresh\n}\n}\nproc reserve\n{\nref a:Node in graph, b:Node in graph,\n{\na=make Link in graph\nb=make Link in graph\n}\n}\n")
+    "proc <- init dst:Link in D src:const Link in S -> void owner D const owner S\n{\ndst.key<-src.key\n}\nexport proc connect_link init ref var dst:Link in D seed:UInt64 owner D\n{\ndst=make Link in D{key<-seed}\n}\nproc clear init ptr var output:Link in O owner O\n{\noutput=null\n}\nproc connect dst:Link in D child:const Link in S owner D const owner S\n{\nref fresh:Link,\n{\nfresh=make Link in D\ncall @transfer.register(child,fresh)\nfresh<-child\ndst.next=fresh\n}\n}\nproc reserve\n{\nref a:Node in graph, b:Node in graph,\n{\na=make Link in graph\nb=make Link in graph\n}\n}\n")
 routines("ReservedLink.cod",
     "proc connect dst:Link in D child:const Link in S owner D const owner S\n{\nref fresh:Link,\n{\nfresh=reserve() where [D]\ncall @transfer.register(child,fresh)\nfresh<-child\ndst.next=fresh\n}\n}\n")
 routines("Initialize.cod",
-    "func init val var out:String in D input:const String in S -> void owner D const owner S\n{\nout=make String(input) in D\nreturn\n}\n")
+    "copy init val var out:String in D input:const String in S -> void owner D const owner S\n{\nout=make String(input) in D\nreturn\n}\n")
 root_policy()
 in_roots("writers", "Traversal.cod", "bundled", true, "")
 in_roots("clients", "JoinPaths.cod", "bundled", true, "")
@@ -492,7 +492,7 @@ installed_client("writers", "Cell.cod", 0, 0, 0,
 installed_client("writers", "ArenaLimit.cod", 0, 0, 0,
     "\nexport ptr symbol @limit:const UInt64 in @arena;\n")
 installed_client("writers", "ArenaEdge.cod", 0, 0, 0,
-    "\nexport ptr symbol @edge:const in in @arena;\n")
+    "\nexport ptr symbol @edge:const T in @arena;\n")
 in_roots("writers", "ArenaKind.cod", "bundled", false,
     "ArenaKind.cod:3:13: error\n  export proc @regional\n  unexpected \"@regional\"\n  expected label \"variable symbol publication for @regional from ArenaLimit.cod @limit\"\n")
 in_roots("writers", "LimitConflict.cod", "bundled", false,
@@ -724,7 +724,7 @@ source_routines("Diagnostic.cod", 1, 0, 1,
 source_routines("Translate.cod", 3, 0, 3,
     "translate exception original:WriteException -> exception : SaveException\n{\nreturn make exception SaveException from original{job_id<-original.job_id}\n}\nreport audit:Audit -> Status\n{\nreturn record(make exception SaveException(f()) from g(),audit)\n}\ntranslate_for_job exception original:WriteException -> exception : SaveException\n{\nref detail:const WriteException in original original\nexception wrapped:SaveException <- make exception SaveException from original{job_id<-original.job_id}\ncall report(detail.job_id)\nreturn wrapped\n}\n")
 source_routines("Failure.cod", 5, 0, 5,
-    "diagnostic id:u64 -> exception : SaveError\n{\nreturn make exception SaveError{job_id<-id}\n}\nproc inspect ref x:const SaveError in O const owner O\n{\ncall report(x.job_id)\n}\nproc submit id:u64\n{\nexception d:SaveError <- diagnostic(id)\ncall inspect(d)\nthrow d\n}\nproc retry make:UInt64\n{\nval id make\nexception d:SaveError <- diagnostic(id)\ncall inspect(d)\nthrow d\n}\nfailed_batch id:UInt64 -> exception : BatchError[Batch[UInt64]]\n{\nown exception saved:BatchError[Batch[UInt64]] <- make exception BatchError[Batch[UInt64]]{job_id<-id}\nreturn saved\n}\n")
+    "diagnostic id:u64 -> exception : SaveError\n{\nreturn make exception SaveError{job_id<-id}\n}\nproc inspect ref x:const SaveError in O const owner O\n{\ncall report(x.job_id)\n}\nproc submit id:u64\n{\nexception d:SaveError <- diagnostic(id)\ncall inspect(d)\nthrow d\n}\nproc retry seed:UInt64\n{\nval id seed\nexception d:SaveError <- diagnostic(id)\ncall inspect(d)\nthrow d\n}\nfailed_batch id:UInt64 -> exception : BatchError[Batch[UInt64]]\n{\nown exception saved:BatchError[Batch[UInt64]] <- make exception BatchError[Batch[UInt64]]{job_id<-id}\nreturn saved\n}\n")
 source_routines("RelayBatch.cod", 1, 0, 1,
     "relay -> void\n{\ncall inspect(failure:BatchError<Batch[UInt64]>->problem,audit)\ncall consume(failure:BatchError<Batch[UInt64]>[slot])\ncall log(failure:BatchError<ptr Batch>.tip)\n}\n")
 control_source("Catch.cod", 133:ByteOffset,
@@ -887,11 +887,10 @@ reports("types", "ReadOnlyName.cod", false,
     "ReadOnlyName.cod:3:14: error\n  export func (A in P).extra() -> void ∀[const owner P] { return }\n  unexpected \"A\"\n  expected label \"nominal receiver declared here or imported for A from pcl/DiagnosticStorage.cod Diagnostic\"\n")
 routines("Apply.cod",
     "apply action x:[->A] with M in G ∃[arg P,A->P] action k:[P->B] with M in G -> B cap M view A view B const owner G\n{\nview a:A := x()\nreturn k(a)\n}\n")
-reports("types", "ArgumentScope.cod", false,
-    "ArgumentScope.cod:2:25: error\n            action other:[val -> B] in G)\n  unexpected \"val\"\n  expected label \"type name\"\n")
-routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall in(1)\np=null in N\np=null\nin[0]<-42\n}\n")
+reports("types", "ArgumentScope.cod", true, "")
+routines("EmptyLink.cod", "clear x:X in N -> void const owner N\n{\nptr p:X in N null\ncall go(1)\np=null in N\np=null\ngo[0]<-42\n}\n")
 routines("Placements.cod",
-    "place -> void\n{\nconst ref first make Y(1)\ncall in(1)\nconst ref second make Y()\nin[1]<-42\nconst ref third make Y(3) in here\ncall in(3)\nref buckets make VectorCells[ptr Entry[K,V],UInt64](capacity,null in O) in O\nval mark make\ntable[slots[i]].n<-mark\nconst ref placed outer(inner() where [here->W,S->T]) where [N->D]\ncall where(placed)\nconst ref next outer(placed) where [N]\ncall where(next)\nwhere[i]<-first\nif[i]<-first\nif ok\n{\n}\nelse[i]=placed\ncall outer(next) where [N]\ninit::@module.changed<-true\ncall outer(next) where [N]\nbehave init::@reject()\ncall build()\ncall where[i](placed)\nval forall table\ncall build()\ncall forall[i](placed)\ncall build() where [N]\nval total:UInt64<-count := inspect()\ncall build() where [N]\nwhere[i,j].p<-first\ncall build()\nwhere[i].p<-second\n[build() where [N]].p<-third\nptr branch:Request in B maybe(()=> full {{\n        return make Request in B {\n            path <- path; published <- false; extend <- false\n            first = null; last = null; next = null; shadow = null\n        }\n    }},true) where [Request,B]\ncase branch\nnull ->\n{\n}\n_ ->\n{\n}\nif visit(items) where [Item] (item)=> group { observe(item) }\n{\n}\ncall outer(placed) where [N]\nwhile ready() where [N]\n{\n}\nfor row pick(useA,left,right) where [g](two) where [n2,s2]\n{\n}\nreturn f() where [X->A,Z->C](second) where [Y->B,K->D]\n}\nselect -> T\n{\ncase inspect() where [N]\n_ ->\n{\n}\nval boxed make T{fallback() where [B]}\nreturn case(choose() where [T]){_->if(ok){read() where [A]}else{other() where [C]}}\n}\nguarded x:T -> { first:T second:T }\n{\ncase x\nA |test(x) where [T] ->\n{\ncall visit(x)\n}\n_ ->\n{\n}\nval y case(x){B|valid() where [B] ->x;_->other}\npair(y) where [T] -> first\nnext() where [N->O] -> second\n}\nchoose x:T{first() where [T]} y:T{{return second() where [U];}} -> T\n{\ncase x\nA ->\nvisit(x) where [T]\nwhere ->\n{\n}\nreturn case(x){A->next() where [T];forall|ok ->y;_->x}\n}\n")
+    "place -> void\n{\nconst ref first make Y(1)\ncall go(1)\nconst ref second make Y()\ngo[1]<-42\nconst ref third make Y(3) in here\ncall go(3)\nref buckets make VectorCells[ptr Entry[K,V],UInt64](capacity,null in O) in O\nval mark factory\ntable[slots[i]].n<-mark\nconst ref placed outer(inner() where [here->W,S->T]) where [N->D]\ncall visit(placed)\nconst ref next outer(placed) where [N]\ncall visit(next)\ntable[i]<-first\nok[i]<-first\nif ok\n{\n}\ndata[i]=placed\ncall outer(next) where [N]\nSetup::@module.changed<-true\ncall outer(next) where [N]\nbehave Setup::@reject()\ncall build()\ncall table[i](placed)\nval limits table\ncall build()\ncall limits[i](placed)\ncall build() where [N]\nval total:UInt64<-count := inspect()\ncall build() where [N]\ntable[i,j].p<-first\ncall build()\ntable[i].p<-second\n[build() where [N]].p<-third\nptr branch:Request in B maybe(()=> full {{\n        return make Request in B {\n            path <- path; published <- false; extend <- false\n            first = null; last = null; next = null; shadow = null\n        }\n    }},true) where [Request,B]\ncase branch\nnull ->\n{\n}\n_ ->\n{\n}\nif visit(items) where [Item] (item)=> group { observe(item) }\n{\n}\ncall outer(placed) where [N]\nwhile ready() where [N]\n{\n}\nfor row pick(useA,left,right) where [g](two) where [n2,s2]\n{\n}\nreturn f() where [X->A,Z->C](second) where [Y->B,K->D]\n}\nselect -> T\n{\ncase inspect() where [N]\n_ ->\n{\n}\nval boxed make T{fallback() where [B]}\nreturn case(choose() where [T]){_->if(ok){read() where [A]}else{other() where [C]}}\n}\nguarded x:T -> { first:T second:T }\n{\ncase x\nA |test(x) where [T] ->\n{\ncall visit(x)\n}\n_ ->\n{\n}\nval y case(x){B|valid() where [B] ->x;_->other}\npair(y) where [T] -> first\nnext() where [N->O] -> second\n}\nchoose x:T{first() where [T]} y:T{{return second() where [U];}} -> T\n{\ncase x\nA ->\nvisit(x) where [T]\nOther ->\n{\n}\nreturn case(x){A->next() where [T];limits|ok ->y;_->x}\n}\n")
 
 reader_source()
 installed_client("streams", "pcl/DiagnosticBundles.cod", 7, 0, 0,
@@ -907,13 +906,13 @@ missing_installations()
 missing_operators()
 missing_operands()
 reports("types", "Condition.cod", false,
-    "Condition.cod:1:34: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \",\"\n  expected label \"expression\"\nCondition.cod:1:41: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \"{\"\n  expected label \"one condition\"\n")
+    "Condition.cod:1:34: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \",\"\n  expected label \"expression\"\nCondition.cod:1:37: error\n  proc test() -> T { return if(g(a,,x),,b){x}else{y} }\n  unexpected \",\"\n  expected \")\"\n")
 missing_local_types()
 missing_parent()
 missing_signature_parts()
 monad_source()
 routines("SymbolicReceivers.cod",
-    "export [func]\nfunc x:UInt64 -> UInt64\n{\nreturn x\n}\nproc ((·)[I]).(()) x:I -> I I\n{\nreturn x\n}\nfunc (const (<$>)[UInt64] in O).get -> UInt64 const owner O\n{\nreturn self.slot\n}\n")
+    "export [map_item]\nmap_item x:UInt64 -> UInt64\n{\nreturn x\n}\nproc ((·)[I]).(()) x:I -> I I\n{\nreturn x\n}\nfunc (const (<$>)[UInt64] in O).get -> UInt64 const owner O\n{\nreturn self.slot\n}\n")
 installed_client(".", "workloads/projects/types/Mapping.cod", 4, 0, 4,
     "forward -> T\n{\nreturn ((mapper<$>source)<&>finish)\n}\nreverse -> T\n{\nreturn (source<&>(mapper<$>next))\n}\nchain -> T\n{\nreturn ((f·(g·h))<$>input)\n}\nbind -> T\n{\nreturn (f$((g·((h\\i)\\j))$k))\n}\n")
 installed_client("composition", "Chain.cod", 1, 0, 1,
@@ -951,7 +950,7 @@ assert !verdict()
 installed_client(".", "workloads/bundles/Snapshots.cod", 1, 0, 1,
     "original saved:const Diagnostic in P current:const Diagnostic in P copy:const Diagnostic in P -> bool const owner P\n{\nreturn ((savediscurrent)and(savedis [not]copy))\n}\n")
 installed_client("types", "Logic.cod", 2, 0, 2,
-    "and b:bool -> void\n{\n}\nverdict -> bool\n{\nval flag (trueand[false])\nreturn (flagor(true&&not{[true]}))\n}\n")
+    "accept_flag b:bool -> void\n{\n}\nverdict -> bool\n{\nval flag (trueand[false])\nreturn (flagor(true&&not{[true]}))\n}\n")
 constructor_source()
 equality_source()
 in_roots("relations", "Imported.cod", "bundled", false,

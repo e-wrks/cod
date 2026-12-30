@@ -4,6 +4,24 @@
 
 A maintainer has the [pinned Lean toolchain](../lean-toolchain) and the production compiler's CoD sources. The seed must translate those trusted sources faithfully. Their actual uses drive coverage. The examples below show how to preserve meaning when a form is needed.
 
+## Read a production name and body
+
+[Source](../Seed/Source.lean) uses the same pinned Unicode 18.0.0
+[generated data](../Seed/CharacterData.lean) as [pcl](../bundled/pcl/README.md#unicode-data).
+Lake needs only the committed Lean module. Read a complete scalar sequence
+before testing the 41 [reserved words](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words)
+in CoD v0.12.1. Do not normalize names. `if界` is one identifier.
+[Read](../Seed/Read.lean) keeps symbols and grammatical modes separate.
+The first slot of the monad library's symbolic composition family
+needs `(func | proc) K` and the corresponding alternatives.
+
+At [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#adjacent-opening-braces)
+compare the second token's start with the byte after the first brace.
+Preserve a group as a group even if its only statement is a full scope.
+[Selection](../Seed/Select.lean) checks the group in its supplying
+activation. The [retry caller](../workloads/delivery/Retry.cod)
+observes which invocation catches the departure.
+
 ## Study the earlier compilers
 
 When extending the Lean seed for generics or another substantial gap, start with the operation a production caller needs. Study the corresponding algorithms in **both** the C++ seed and the CoD booter in `cod-seed`. Reimplement the compatible parts from scratch in idiomatic Lean over the current typed operations. Use the [released contract](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md), the caller and a counterexample to check the result independently. Keep both earlier compilers, their library snapshots and their generated products outside the build.
@@ -1329,6 +1347,37 @@ as other real callers need further forms.
 Emit C for a host C compiler. Prepare effectful arguments in CoD order before the C call. Leaving both expressions in its argument list would let C choose their order. Preserve CoD arithmetic, layout, storage and calling conventions explicitly. Resolve a managed address only for the [immediate access](Ownership.md#no-early-managed-address).
 
 The translator itself may use Lean's runtime. Generated CoD programs must have no permanent Lean runtime dependency. The [production commands](Building.md#one-compiler-two-entries) keep their initial LLVM bitcode and Clang path.
+
+### Pass the owner and the selected offset
+
+Keep the direct bootstrap. Lean specializes concrete callers, selects
+operations and emits standalone C. Prefer a direct expression or statement
+for an operation whose evaluation order is already explicit. Put repeated
+mechanics in [C runtime helpers](../Seed/Runtime.lean). At a difficult
+caller compare direct emission with a shared C routine consuming the
+same checked facts as C data. Keep the simpler faithful implementation
+while the build remains practical. Slower translation and a slower first
+compiler are acceptable here. The successor keeps its production
+performance goals. No Lean execution dependency, separate instruction
+language or interpreter is needed.
+
+For example, a field write can select its destination before a call
+on the right grows the owner's storage. [Emit](../Seed/Emit.lean)
+can pass a `Frame *destination` when backing is required. A managed
+`Ref` carries the stable controller and selected offset. After the
+call, form `base.frame->data + base.offset + delta` at the actual store.
+Never retain the earlier payload address or subtract addresses to recover
+the offset. Reentry and a rebind can change the live slot independently
+of the selected target. Use the actual owner's 32- or 64-bit width for a
+stored edge. Keep lexical slots, immutable images and native handles in
+their own representations. Equal physical bases establish neither CoD
+identity nor access.
+
+A helper must preserve the selected operation, identity, access, evaluation
+order, effects, diagnostics, recovery and cleanup on every exit. It must
+not dispatch on a source name. Keep [production lowering](Execution.md)
+in CoD. Bring an actual [engineering obstacle](Bootstrap.md#what-the-seed-needs)
+to the owner early, with the caller and alternatives.
 
 ### Share dynamic context
 

@@ -7,8 +7,7 @@ using "./../../Lexer.cod" { Lexeme, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
 using "./../../Syntax.cod" { Expression, ExpressionKind, Argument, TypeUse, FunctionOutput, Quantity, UnitConversion, UnitStep }
 using "./../../Grouping.cod" { Arguments, leaf }
-using "./../../Spelling.cod" check_type_name
-using "./../heads" { element_mode, followed_by_name, unit_before_transfer, unit_follower }
+using "./../heads" { element_mode, followed_by_name }
 using "./../reader" { Reader, saved }
 
 enum TypeSite:UInt8 {
@@ -16,35 +15,6 @@ enum TypeSite:UInt8 {
     FormalType, PossibleContract, ViewAnnotation, ValueAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, FieldResult, HolderAnnotation, CatchTarget, AliasTarget, PayloadType,
 }
 
-# In a short arm the first arrow can already introduce the body.
-# A callable result must leave a guard or a second arrow after its
-# name and optional owner. Probe only this grammar before committing.
-func result_before_arm(source:const SourceBytes in I, next:Lexeme in A)
-    -> bool ∀[const owner I, const owner A] {
-    scan(source, next.past, source.size, next)
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    if (spells(source, next, "in")) {
-        scan(source, next.past, source.size, next)
-        if (!identifier(source, next)) return false
-        scan(source, next.past, source.size, next)
-    }
-    return spells(source, next, "->") || spells(source, next, "|")
-}
-
-# The representation is spelled func and the current token opens
-# the list. Empty and comma lists cannot be exact unit suffixes.
-func unit_after_func(view r:Reader[I,P,L], site:TypeSite)
-    -> bool ∀[const owner I, const owner P, const owner L] {
-    if (site == (ValueAnnotation:TypeSite)) return unit_before_transfer(r.source, r.token)
-    const ref next = new_lexeme() where [here -> L]
-    if (!unit_follower(r.source, r.token.past, next)) return false
-    if (site == (FormalType:TypeSite) && spells(r.source, next, "*")) return true
-    if (!spells(r.source, next, ")")) return false
-    scan(r.source, next.past, r.source.size, next)
-    if (!spells(r.source, next, "->")) return true
-    return site == (ShortArmType:TypeSite) && !result_before_arm(r.source, next)
-}
 
 proc unit_name(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     if (r.at(")") || r.at("*") || r.at("<-")) return r.missing("unit name")
@@ -81,7 +51,7 @@ proc quantity(view r:Reader[I,P,L], site:TypeSite)
 
 # In a parenthesized input or expression, each nested application
 # leaves the enclosing ) to its caller.
-enum ArgumentSite:UInt8 { FlatArgument, NestedArgument, InParentheses }
+enum ArgumentSite:UInt8 { FlatArgument, OperatorArgument, NestedArgument, InParentheses }
 
 func type_operand(kind:ExpressionKind, head:ByteSpan, extent:ByteSpan, ptr inner:const Argument in N)
     -> ref const Expression in N ∀[owner N] {
@@ -105,13 +75,22 @@ proc type_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
         args.append_value(leaf(MissingTypeArgument:ExpressionKind, at.first, at.past) where [N -> N])
         return
     }
+    if (site == (OperatorArgument:ArgumentSite) && (r.at("func") || r.at("proc"))) {
+        case args.first of {
+            null -> {
+                val mode <- r.take()
+                args.append_value(leaf(Name:ExpressionKind, mode.first, mode.past) where [N -> N])
+                return
+            };
+            _ -> {}
+        }
+    }
     val pointer <- site != (FlatArgument:ArgumentSite) && r.at("ptr")
     val marked <- (pointer || element_mode(r.source, r.token)) && followed_by_name(r.source, r.token)
     ptr mode:const ByteSpan in N = null
     if (marked) { mode = saved(r.take()) where [N -> N] }
     val head <- r.name()
     val applied <- site != (FlatArgument:ArgumentSite) && r.at("[")
-    if (marked || applied || r.at("(")) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
     if (r.at("(")) {
         # Only a formal itself can grant conversion permission.
         const ref suffix = quantity(r, PlainType:TypeSite) where [N -> N]
@@ -121,7 +100,9 @@ proc type_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
     }
     if (applied) {
         const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val extent <- type_arguments(r, site, inner)
+        # The nested head was read by name. Only its own syntax can admit a callable kind.
+        val nested <- if (site == (InParentheses:ArgumentSite)) { site } else { NestedArgument:ArgumentSite }
+        val extent <- type_arguments(r, nested, inner)
         const ref item = type_operand(AppliedType:ExpressionKind, head, extent, inner.first)
         args.append(make Argument in N { mode = mode; value = item; quantity = null; ellipsis = null; label = null; marker = null; next = null })
         return
