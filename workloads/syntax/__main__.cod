@@ -409,6 +409,14 @@ mixed("1500", "case s of { A -> lo .. by by ref count -> y }",
     "case(s){A->(lo..<open> by by);ref count->y}")
 mixed("1500", "case s of { A -> lo .. by -1:Int32 -> y }",
     "case(s){A->(lo..by);-1:Int32->y}")
+mixed("1500", "case s of { A -> g(1)(2) (val lo .. by _) -> y }",
+    "case(s){A->g(1)(2);(val lo .. by _)->y}")
+mixed("1500", "case s of { A -> lo .. by (k) -> y }",
+    "case(s){A->(lo..by);(k)->y}")
+mixed("1500", "case s of { A -> lo .. by by (k) -> y }",
+    "case(s){A->(lo..<open> by by);(k)->y}")
+mixed("1500", "case s of { A -> lo .. by(k) (val n) | ready(n -> candidate) -> y }",
+    "case(s){A->(lo..<open> by [k]);(val n)|ready(n->candidate) ->y}")
 mixed("1500", "case @flag .. by { k } of { _ -> x }", "case((@flag..<open> by group { k })){_->x}")
 mixed("1500", "case case case of { true -> a; _ -> b } and { k } of { _ -> x }",
     "case((case(case){true->a;_->b}andgroup { k })){_->x}")

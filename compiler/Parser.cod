@@ -441,18 +441,18 @@ func token_pair(source:const SourceBytes in I, token:const Lexeme in L, first:co
 
 # Each open subject still needs one arm list at this expression level.
 type PendingCases =: UInt64
-type BraceDepth =: UInt64
+type DelimiterDepth =: UInt64
 
-# Start on the opening brace. The lexer owns quoted tokens and
+# Start on the opening token. The lexer owns quoted tokens and
 # comments. Leave the first token after the matching close.
-func past_braces(source:const SourceBytes in I, next:Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    val depth <- 1:BraceDepth
-    while (depth != 0:BraceDepth) {
+func past_pair(source:const SourceBytes in I, next:Lexeme in L, opening:const String in T, closing:const String in T)
+    -> bool ∀[const owner I, const owner L, const owner T] {
+    val depth <- 1:DelimiterDepth
+    while (depth != 0:DelimiterDepth) {
         scan(source, next.past, source.size, next)
         if (next.kind == (End:TokenKind)) return false
-        if (spells(source, next, "{")) { depth <- depth + 1:BraceDepth }
-        if (spells(source, next, "}")) { depth <- depth - 1:BraceDepth }
+        if (spells(source, next, opening)) { depth <- depth + 1:DelimiterDepth }
+        if (spells(source, next, closing)) { depth <- depth - 1:DelimiterDepth }
     }
     scan(source, next.past, source.size, next)
     return true
@@ -534,7 +534,7 @@ proc case_as_name(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     val needed <- pending
     while (needed != 0:PendingCases) {
         scan(source, next.past, source.size, next)  # From of to its opening brace.
-        if (!past_braces(source, next)) return true
+        if (!past_pair(source, next, "{", "}")) return true
         if (continues(source, next, CaseSubject:Edge) &&
             !past_suffix(Subjects::@input.endings, source, next)) return true
         if (!arm_opener(source, next)) return true
@@ -1707,11 +1707,38 @@ func arm_marker(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, token, "->") || spells(source, token, "|")
 }
 
+# Only a direct case result can leave a following pattern here.
+# Check its boundary without reading the pattern as a call argument.
+func enclosed_arm(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "(")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    # Rule out grouped arguments, calls and nested case subjects before
+    # walking a list. Leave annotations, receipts and slices to read_arm.
+    if (spells(source, next, "-")) { scan(source, next.past, source.size, next) }
+    if (identifier(source, next) || next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind)) {
+        val mode <- spells(source, next, "val") || spells(source, next, "ref")
+        val raw <- spells(source, next, "raw")
+        scan(source, next.past, source.size, next)
+        if (raw && spells(source, next, "ptr")) { scan(source, next.past, source.size, next) }
+        if ((mode || raw) && identifier(source, next)) { scan(source, next.past, source.size, next) }
+    }
+    if (spells(source, next, ")")) {
+        scan(source, next.past, source.size, next)
+        return arm_marker(source, next)
+    }
+    if (!spells(source, next, "{") && !spells(source, next, ":") &&
+        !spells(source, next, "..") && !spells(source, next, "..=")) return false
+    scan(source, token.first, source.size, next)
+    return past_pair(source, next, "(", ")") && arm_marker(source, next)
+}
+
 # A short constructor pattern can begin the next arm without a
 # separator. Leave its name and any field receipt together.
 func arm_after_name(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    if (spells(source, next, "{") && !past_braces(source, next)) return false
+    if (spells(source, next, "{") && !past_pair(source, next, "{", "}")) return false
     return arm_marker(source, next)
 }
 
@@ -1748,6 +1775,7 @@ func integer_arm(source:const SourceBytes in I, token:const Lexeme in L)
 # With no marker choice left keep the unannotated receiver together.
 func range_arm(source:const SourceBytes in I, word:const Lexeme in L, after_by:bool)
     -> bool ∀[const owner I, const owner L] {
+    if (enclosed_arm(source, word)) return true
     if (word.kind == (Digits:TokenKind) || spells(source, word, "-")) return integer_arm(source, word)
     if (!identifier(source, word)) return false
     const ref next = new_lexeme() where [here -> L]
@@ -1928,6 +1956,7 @@ proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in 
     val range <- false
     while (continues(source, token, chain.edge) ||
         (last_range != source.size && step_word(chain, source, token))) {
+        if (chain.edge == (BracedItem:Edge) && enclosed_arm(source, token)) { return }
         range <- spells(source, token, "..") || spells(source, token, "..=")
         if (spells(source, token, "by")) {
             append_stride(chain, last_range, token.first, token.past)
