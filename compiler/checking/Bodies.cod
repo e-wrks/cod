@@ -1,4 +1,4 @@
-"""Bind selected free methods to the grouped definitions of one project read."""
+"""Bind selected methods to the grouped definitions of one project read."""
 default {}
 
 using "cod/operators" (==)
@@ -7,18 +7,28 @@ using "./../Syntax.cod" { Expression, Statement, Routine }
 using "./Regions.cod" status_body
 using "./Construction.cod" check_construction
 using "./../Formation.cod" { MethodBody, FreeUse, EntryNames, DefinitionKey, Package }
-using "./../formation" { FreeMethod, BodyOrdinal, MethodHeader, RegionField, MethodType { RegionType } }
+using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, MethodHeader, RegionField, MethodType { RegionType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Calls.cod" { Application, CallCheck, StatusBody, RegionReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
-# The family has already been selected. Ordinary local contributions
-# share its defining file. Extensions will need their own defining file.
+# The supported free definitions share their family's declaring file.
+# A receiver extension instead keeps its own contributor.
 export func declared_body(entry:const ReachedText in N, use:const FreeUse in N, method:const FreeMethod in N)
     -> ptr const MethodBody in N ∀[const owner N] {
+    return definition_body(entry, use.key.package, use.key.filename, method.ordinal)
+}
+
+export func member_body(entry:const ReachedText in N, method:const MemberMethod in N)
+    -> ptr const MethodBody in N ∀[const owner N] {
+    return definition_body(entry, method.package, method.filename, method.ordinal)
+}
+
+func definition_body(entry:const ReachedText in N, package:Package, filename:const SourceBytes in N, ordinal:BodyOrdinal)
+    -> ptr const MethodBody in N ∀[const owner N] {
     ptr cursor:const MethodBody in N = null
-    case reached_file(entry, use.key.package, use.key.filename) of {
+    case reached_file(entry, package, filename) of {
         null -> { return null in N }
         ref file:const ReachedText in N -> { cursor = file.revision.bodies }
     }
@@ -26,7 +36,7 @@ export func declared_body(entry:const ReachedText in N, use:const FreeUse in N, 
         case cursor of {
             null -> { return null in N }
             ref body:const MethodBody in N -> {
-                if (body.ordinal == method.ordinal) return body
+                if (body.ordinal == ordinal) return body
                 cursor = body.next
             }
         }

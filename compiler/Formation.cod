@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -152,7 +152,7 @@ data Reduction {
 export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize, BuilderStorage, IoException }
 
 data Binding {
-    facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr builder_storage:const DefinitionKey,
+    facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr builder:BuilderMethods,
     # Operation and member keys include the original declaring head or cap.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
@@ -274,7 +274,7 @@ export data LocalUse { site:ByteSpan, binder:ByteSpan, ptr next:LocalUse }
 # The product is the type of the local. Its selected storage allows
 # empty workspace construction but supplies no conformance evidence.
 export data BuilderLocal {
-    const ref declaration:const Statement, const ref product:const DefinitionKey, const ref storage:const DefinitionKey,
+    const ref declaration:const Statement, const ref product:const DefinitionKey, const ref members:const BuilderMethods,
 }
 export data RegionLocal {
     const ref declaration:const Statement, const ref schema:const DefinitionKey, ptr next:const RegionLocal,
@@ -451,12 +451,12 @@ export func resolve_builder(names:EntryNames in N, scope:const Bindings in W, so
     case lookup(scope, source, site.first, site.past) of {
         null -> { return false }
         ref head:const Binding in W -> {
-            case head.builder_storage of {
+            case head.builder of {
                 null -> { return false }
-                ref storage:const DefinitionKey in W -> {
+                ref builder:const BuilderMethods in W -> {
                     names.builder = make BuilderLocal in N {
                         declaration = item; product = retained_key(head) where [N -> D]
-                        storage = copy_identity(storage) where [N -> W]
+                        members = copy_builder(builder, false) where [N -> W]
                     }
                     return true
                 }
@@ -797,18 +797,13 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         null -> {};
         ref declaring_name:const SourceBytes in O -> { declaring = copy(dest, declaring_name, 0:ByteOffset, declaring_name.size) }
     }
-    ptr storage:const DefinitionKey in W = null
-    case origin.builder_storage of {
-        null -> {}
-        ref key:const DefinitionKey in O -> { storage = copy_key(dest, key) }
-    }
     ptr field_copy:const RegionField in W = null
     case origin.region_field of {
         null -> {}
         ref field:const RegionField in O -> { field_copy = copy_field(field) where [W -> W] }
     }
     const ref item = make Binding in W {
-        region_field = field_copy; builder_storage = storage; facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
+        region_field = field_copy; builder = null; facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
@@ -892,6 +887,15 @@ func share_operations(dest:Bindings in W, head:Binding in W) -> void ∀[const o
 
 func merge_view(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
+    case target.builder of {
+        null -> {}
+        ref builder:BuilderMethods in W -> {
+            case origin.builder of {
+                null -> {}
+                ref incoming:const BuilderMethods in O -> { merge_members(builder, incoming, true) }
+            }
+        }
+    }
     copy_parents(dest, target, origin)
     merge_operations(target, origin)
     share_operations(dest, target)
@@ -900,6 +904,10 @@ func merge_view(dest:Bindings in W, target:Binding in W, origin:const Binding in
 func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool, publication:bool) -> ref Binding in W ∀[owner W, const owner O] {
     const ref item = copy_binding(true, dest, name, origin, published, extend)
+    case origin.builder of {
+        null -> {}
+        ref builder:const BuilderMethods in O -> { item.builder = copy_builder(builder, publication) where [W -> W] }
+    }
     item.defaulted <- publication && origin.defaulted
     ptr names:const NestedName in O = origin.nested_names
     val more <- true
@@ -1571,7 +1579,9 @@ data Exposure { const ref name:NestedName, ptr next:Exposure }
 data Grant { const ref item:Binding, extend:bool, published:bool, ptr next:Grant }
 data Visibility { const ref head:Binding, const ref slot:Binding, ptr next:Visibility }
 data Contribution { const ref item:Binding, const ref parent:Parent, ptr next:Contribution }
+data BuilderUpdate { const ref item:Binding, const ref combined:BuilderMethods, ptr next:BuilderUpdate }
 data Admission {
+    ptr builders:BuilderUpdate,
     ptr first_measure:const ByteSpan,
     const ref admitted:Bindings, const ref rows:Bindings, ptr grants:Grant, ptr visible:Visibility,
     ptr exposures:Exposure, ptr first:Contribution, ptr last:Contribution, ptr conflicts:const Contested,
@@ -1612,8 +1622,39 @@ func prepare_parent(group:Admission in W, item:Binding in W, base:const Parent i
     group.last = change
 }
 
+# A later request may select another view under the same spelling.
+# Prepare its methods without changing the already admitted binding.
+func pending_builder(group:Admission in W, item:Binding in W, original:const BuilderMethods in W)
+    -> ref BuilderMethods in W ∀[owner W] {
+    ptr cursor:BuilderUpdate in W = group.builders
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref change:BuilderUpdate in W -> {
+                if (change.item is item) return change.combined
+                cursor = change.next
+            }
+        }
+    }
+    const ref combined = copy_builder(original, false) where [W -> W]
+    group.builders = make BuilderUpdate in W { item = item; combined = combined; next = group.builders }
+    return combined
+}
+
 func prepare_view(group:Admission in W, item:Binding in W, other:const Binding in D)
     -> void ∀[owner W, const owner D] {
+    case item.builder of {
+        null -> {}
+        ref builder:const BuilderMethods in W -> {
+            case other.builder of {
+                null -> {}
+                ref incoming:const BuilderMethods in D -> {
+                    merge_members(pending_builder(group, item, builder), incoming, true)
+                }
+            }
+        }
+    }
     ptr cursor:const Parent in D = other.parents
     val more <- true
     while (more) {
@@ -1632,6 +1673,16 @@ func prepare_view(group:Admission in W, item:Binding in W, other:const Binding i
 
 func apply_changes(group:Admission in W, table:Bindings in W) -> void ∀[owner W] {
     val more <- true
+    while (more) {
+        case group.builders of {
+            null -> { more <- false }
+            ref change:BuilderUpdate in W -> {
+                change.item.builder = change.combined
+                group.builders = change.next
+            }
+        }
+    }
+    more <- true
     while (more) {
         case group.first of {
             null -> { more <- false };
@@ -2176,7 +2227,7 @@ func receive_names(here bundle(site:ByteSpan) -> void, entries:const Bindings in
     const ref rows = bindings() where [W -> B]
     rows.operators.first = scope.operators.first
     const ref group = make Admission in W {
-        admitted = scope; rows = rows; first_measure = null; grants = null; visible = null
+        admitted = scope; rows = rows; builders = null; first_measure = null; grants = null; visible = null
         exposures = null; first = null; last = null; conflicts = null
     }
     receive_group(entries, group, source, request, from_parent, run, issue)
@@ -2363,7 +2414,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
-        facility <- Ordinary:Facility; methods = null; region_field = null; builder_storage = null
+        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null
         declaring = null; operator_name <- true; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -2391,7 +2442,7 @@ data SynonymHead {
 func named_head(file:const SourceBytes in N, package:Package, name:const SourceBytes in N,
     original:const SourceBytes in N, kind:Head, published:bool) -> ref Binding in N ∀[owner N] {
     const ref item = make Binding in N {
-        facility <- Ordinary:Facility; methods = null; region_field = null; builder_storage = null
+        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -3339,7 +3390,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         package <- actual.package; filename = actual.filename; original = actual.original
     }
     const ref member = make Binding in N {
-        facility <- Ordinary:Facility; methods = null; region_field = null; builder_storage = null
+        facility <- Ordinary:Facility; methods = null; region_field = null; builder = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = key
@@ -6747,6 +6798,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
         null -> {
             if (named(source, site.first, site.past, "UInt64")) return make UInt64Type in W {}
             if (named(source, site.first, site.past, "Int32")) return make Int32Type in W {}
+            if (named(source, site.first, site.past, "void")) return make VoidType in W {}
             if (named(source, site.first, site.past, "bool")) return make BoolType in W {}
             if (named(source, site.first, site.past, "String")) return make StringType in W {}
             if (named(source, site.first, site.past, "CString")) return make CStringType in W {}
@@ -6818,7 +6870,11 @@ func builder_storage(scope:Bindings in W, source:const SourceBytes in I, decl:co
                             if (target.facility != (BuilderStorage:Facility)) { return }
                             case local_entry(scope, source, decl.name.first, decl.name.past) of {
                                 null -> {}
-                                ref product:Binding in W -> { product.builder_storage = identity(target) }
+                                ref product:Binding in W -> {
+                                    product.builder = make BuilderMethods in W {
+                                        storage = identity(target); first = null; last = null
+                                    }
+                                }
                             }
                         }
                     }
@@ -6844,6 +6900,74 @@ func record_field(scope:Bindings in W, source:const SourceBytes in I, name:ByteS
             }
         }
         _ -> {}
+    }
+}
+
+# Check the spelling's authority before joining methods by nominal head.
+func builder_member(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBytes in W, package:Package,
+    routine:const Routine in N, receiver:const TypeUse in N, bodies:Bodies in N, source:const SourceBytes in I)
+    -> void ∀[owner W, owner N, const owner I] {
+    if (routine.operator_name || routine.symbol_method) return;
+    case routine.accessor of { null -> {}; _ -> { return } }
+    case routine.qualifier of { null -> {}; _ -> { return } }
+    val name <- receiver.type_name
+    case local_entry(scope, source, name.first, name.past) of {
+        null -> {}
+        ref head:Binding in W -> {
+            if (!head.extend) return;
+            case head.builder of {
+                null -> {}
+                ref builder:BuilderMethods in W -> {
+                    const ref body = keep_body(bodies, routine)
+                    val supported <- record_member((site) => {{
+                        return method_type(scope, aliases, source, site)
+                    }}, builder, file, package, body.ordinal, routine, source)
+                    if (supported) { body.names = empty_names() where [N -> N] }
+                }
+            }
+        }
+    }
+}
+
+# Each earlier alias already shares one list. Admissions have finished,
+# so this join includes the extensions made through any authorized name.
+func join_builder(scope:Bindings in W, head:Binding in W, builder:BuilderMethods in W)
+    -> void ∀[owner W] {
+    ptr cursor:Binding in W = scope.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref prior:Binding in W -> {
+                if (prior is head) return;
+                if (same_head(prior, head)) {
+                    case prior.builder of {
+                        null -> {}
+                        ref shared:BuilderMethods in W -> {
+                            merge_members(shared, builder, false)
+                            head.builder = shared
+                            return
+                        }
+                    }
+                }
+                cursor = prior.next
+            }
+        }
+    }
+}
+
+func finish_builders(scope:Bindings in W) -> void ∀[owner W] {
+    ptr cursor:Binding in W = scope.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref head:Binding in W -> {
+                case head.builder of {
+                    null -> {}
+                    ref builder:BuilderMethods in W -> { join_builder(scope, head, builder) }
+                }
+                cursor = head.next
+            }
+        }
     }
 }
 
@@ -7127,13 +7251,17 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
                     };
                     ref receiver:const TypeUse in N -> {
                         if (receiver.operator_name) { check_receiver(aliases, products, receiver, source, run, issue) }
-                        else { check_receiver(aliases, scope, receiver, source, run, issue) }
+                        else {
+                            check_receiver(aliases, scope, receiver, source, run, issue)
+                            builder_member(scope, aliases, file, package, routine, receiver, bodies, source)
+                        }
                     }
                 }
                 members = routine.next
             }
         }
     }
+    finish_builders(scope)
     mark_exports(failed, unit, scope, file, package, source, run, issue)
     # The declaring spelling now has its original visibility, including
     # a standalone mark. Finish inclusions before publication or uses.

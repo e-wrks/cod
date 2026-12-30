@@ -1,12 +1,12 @@
-"""Detach ordinary free method headers from their declaring syntax.
+"""Detach free and receiver method headers from their declaring syntax.
 Every definition keeps its site, including one outside the checked subset.
 """
 default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./Paths.cod" DefinitionKey
-using "./../Spelling.cod" { named, starts_with, same_word, copy_bytes, copy_span }
+using "./Paths.cod" { Package, DefinitionKey }
+using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
 using "./../Syntax.cod" { Routine, Parameter, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # One required reference in a plain region. Its name selects the
@@ -18,7 +18,7 @@ data RegionField {
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt64Type {} | Int32Type {} | BoolType {} | StringType {} | CStringType {}
+    UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | StringType {} | CStringType {}
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan }
@@ -86,6 +86,7 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
         UInt64Type -> { return make UInt64Type in W {} }
         Int32Type -> { return make Int32Type in W {} }
         BoolType -> { return make BoolType in W {} }
+        VoidType -> { return make VoidType in W {} }
         StringType -> { return make StringType in W {} }
         CStringType -> { return make CStringType in W {} }
         RegionType { const ref field = member } -> {
@@ -187,13 +188,19 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
     case param.mode of { null -> {}; _ -> { return false } }
     case param.ellipsis of { null -> {}; _ -> { return false } }
     case param.default_value of { null -> {}; _ -> { return false } }
+    val name <- param.name
+    const ref label = copy_span(source, name.first, name.past) where [W -> S]
+    return typed_input(resolve, header, routine, source, ty, label)
+}
+
+func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W, routine:const Routine in N,
+    source:const SourceBytes in I, ty:const TypeUse in N, label:const SourceBytes in W)
+    -> bool ∀[owner W, const owner N, const owner I] {
     case ty.brackets of { null -> {}; _ -> { return false } }
     case ty.quantity of { null -> {}; _ -> { return false } }
     case ty.function of { null -> {}; _ -> { return false } }
     if (ty.operator_name || ty.symbolic_owner) return false
     const ref target = resolve(ty.type_name)
-    val name <- param.name
-    const ref label = copy_span(source, name.first, name.past) where [W -> S]
     case ty.owner_name of {
         null -> {
             case ty.readonly of { null -> {}; _ -> { return false } }
@@ -300,7 +307,11 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
             case routine.result_mode of {
                 null -> {
                     if (result.type_name.first != routine.result.first) return null in W
-                    case ty of { UInt64Type -> {}; Int32Type -> {}; BoolType -> {}; _ -> { return null in W } }
+                    case ty of {
+                        UInt64Type -> {}; Int32Type -> {}; BoolType -> {}
+                        VoidType -> { case routine.receiver of { null -> { return null in W }; _ -> {} } }
+                        _ -> { return null in W }
+                    }
                 }
                 ref mode:const ByteSpan in N -> {
                     if (!starts_with(source, mode.first, mode.past, "own")) return null in W
@@ -330,6 +341,14 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
     -> ptr const MethodHeader in W ∀[const owner N, const owner I, owner W] {
     const ref header = make MethodHeader in W {
         procedure <- routine.procedure; result = output; departure = null; first = null; last = null
+    }
+    case routine.receiver of {
+        null -> {}
+        ref receiver:const TypeUse in N -> {
+            case receiver.owner_name of { null -> { return null in W }; _ -> {} }
+            const ref label = text_bytes("self") where [W -> W]
+            if (!typed_input(resolve, header, routine, source, receiver, label)) return null in W
+        }
     }
     case routine.failure of {
         null -> {}
@@ -377,6 +396,95 @@ func record_method(here resolve(name:ByteSpan) -> ref const MethodType in W, met
     ptr header:const MethodHeader in W = method_header(resolve, routine, source) where [W -> W]
     add(methods, ordinal, routine.name, header)
     return case header of { null -> false; _ -> true }
+}
+
+# The receiving nominal and member spelling identify the family.
+# Within this read the contributor and ordinal identify its routine,
+# even when the same declaration arrives through different aliases.
+data MemberMethod {
+    package:Package, const ref filename:const SourceBytes, ordinal:BodyOrdinal,
+    const ref spelling:const SourceBytes, name:ByteSpan, published:bool,
+    ptr header:const MethodHeader, ptr next:MemberMethod,
+}
+data BuilderMethods {
+    const ref storage:const DefinitionKey, ptr first:MemberMethod, ptr last:MemberMethod,
+}
+
+func include_member(dest:BuilderMethods in W, method:MemberMethod in W) -> void ∀[const owner W] {
+    case dest.last of {
+        null -> { dest.first = method }
+        ref prior:MemberMethod in W -> { prior.next = method }
+    }
+    dest.last = method
+}
+
+func record_member(here resolve(name:ByteSpan) -> ref const MethodType in W, dest:BuilderMethods in W,
+    file:const SourceBytes in F, package:Package, ordinal:BodyOrdinal, routine:const Routine in N, source:const SourceBytes in I)
+    -> bool ∀[owner W, const owner F, const owner N, const owner I] {
+    val name <- routine.name
+    const ref item = make MemberMethod in W {
+        package <- package; filename = copy_bytes(file) where [W -> S]; ordinal <- ordinal
+        spelling = copy_span(source, name.first, name.past) where [W -> S]
+        name <- name; published <- routine.published
+        header = method_header(resolve, routine, source) where [W -> W]; next = null
+    }
+    include_member(dest, item)
+    return case item.header of { null -> false; _ -> true }
+}
+
+func contains_member(dest:const BuilderMethods in W, method:const MemberMethod in N)
+    -> bool ∀[const owner W, const owner N] {
+    ptr cursor:const MemberMethod in W = dest.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref prior:const MemberMethod in W -> {
+                if (prior.ordinal == method.ordinal && prior.package == method.package &&
+                    same(prior.filename, method.filename)) return true
+                cursor = prior.next
+            }
+        }
+    }
+    return false
+}
+
+func copy_member(item:const MemberMethod in N) -> ref MemberMethod in W ∀[owner W, const owner N] {
+    ptr header:const MethodHeader in W = null
+    case item.header of {
+        null -> {}
+        ref supported:const MethodHeader in N -> { header = copy_header(supported) where [W -> W] }
+    }
+    const ref method = make MemberMethod in W {
+        package <- item.package; filename = copy_bytes(item.filename) where [W -> S]; ordinal <- item.ordinal
+        spelling = copy_bytes(item.spelling) where [W -> S]; name <- item.name; published <- item.published
+        header = header; next = null
+    }
+    return method
+}
+
+func merge_members(dest:BuilderMethods in W, origin:const BuilderMethods in N, public_only:bool)
+    -> void ∀[owner W, const owner N] {
+    ptr cursor:const MemberMethod in N = origin.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const MemberMethod in N -> {
+                if ((!public_only || item.published) && !contains_member(dest, item)) {
+                    include_member(dest, copy_member(item) where [W -> W])
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func copy_builder(origin:const BuilderMethods in N, public_only:bool)
+    -> ref BuilderMethods in W ∀[owner W, const owner N] {
+    const ref dest = make BuilderMethods in W {
+        storage = copy_identity(origin.storage) where [W -> W]; first = null; last = null
+    }
+    merge_members(dest, origin, public_only)
+    return dest
 }
 
 func unsupported_method(ptr methods:const FreeMethods in N) -> ptr const FreeMethod in N ∀[const owner N] {
