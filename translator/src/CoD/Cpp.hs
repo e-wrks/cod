@@ -11,10 +11,10 @@ import Numeric (showHex)
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
 data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | Here | Handle | Unsigned | ProductRef | Boolean deriving Eq
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Boolean deriving Eq
 data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
            | Number Word64 | Root Value
-           | Payload Int | Current Int | Callback [Statement]
+           | Destination | BackingOf Value | Payload Int | Current Int | Callback [Statement]
            | Argc | ByteCount Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
 data Invocation = Invoke Method [Value]
@@ -22,14 +22,16 @@ data Status = Constant Int32 | Result Invocation
 data Statement = Set Field Value | If Value [Statement]
                | Call Invocation | Exit Status | Return Status
                | Builder Int | Snapshot Int Value | Append Value Value Passing
+               | PassOwner Int Value Invocation | AllocateIn Int Value Word64
+               | ReturnNull | Match Value [Statement] [Statement]
                | Place Int Invocation | Allocate Int Value Word64
                | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreByte Value Value Value
                | ReturnLoan Value | OwnHandle Int Method | Install Int Method | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
-data Output = Void | BoolResult | WordResult | Int32Result | ByteResult | HandleResult | RegionResult deriving Eq
-data Native = Open Bool | Unary | WithBytes | TestBytes | Measure
+data Output = Void | BoolResult | WordResult | Int32Result | ByteResult | PointerResult | HandleResult | RegionResult deriving Eq
+data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | Measure
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
 data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
 
@@ -63,7 +65,7 @@ render (Program fields slots methods start) = unlines $
   , "}"
   ]
   where
-    regional (_, Procedure out inputs _) = out == RegionResult || ProductRef `elem` inputs
+    regional (_, Procedure out inputs _) = out `elem` [RegionResult, PointerResult] || ProductRef `elem` inputs
     regional _ = False
     support = case [decl link shape | (_, External link shape) <- methods] of
       [] -> ["using Bytes = std::vector<std::uint8_t>;", "struct IOException { int error; };"]
@@ -72,6 +74,7 @@ render (Program fields slots methods start) = unlines $
       ["extern \"C\" NativeStatus cod_new_" ++ link ++ "(void**);"
       ,"extern \"C\" void cod_dispose_" ++ link ++ "(void*);"]
     decl link Unary = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*);"]
+    decl link FillBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeOutput);"]
     decl link TestBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput, std::uint8_t*);"]
     decl link Measure = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, std::uint64_t*);"]
     decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
@@ -83,6 +86,7 @@ render (Program fields slots methods start) = unlines $
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result ByteResult = "const Bytes&"
+    result PointerResult = "RegionalBytes"
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
     passing Boolean = "bool"
@@ -93,12 +97,15 @@ render (Program fields slots methods start) = unlines $
     passing TextLoan = "std::string_view"
     passing BuilderRef = "Builder&"
     passing ConstBuilderRef = "const Builder&"
-    passing BytesLoan = "const Bytes&"
+    passing BytesLoan = "const auto&"
+    passing ByteTarget = "RegionalBytes"
     procedure name (External link shape) = case shape of
       Open checked -> ["  Resource " ++ name ++ "() {"
               ,"    return acquire(cod_new_" ++ link ++ ", cod_dispose_" ++ link
                  ++ (if checked then ", true);" else ", false);"), "  }"]
-      TestBytes -> ["  bool " ++ name ++ "(void* handle, const Bytes& bytes) {"
+      FillBytes -> ["  void " ++ name ++ "(void* handle, RegionalBytes bytes) {"
+                   ,"    check_status(cod_native_" ++ link ++ "(handle, writable(bytes)));", "  }"]
+      TestBytes -> ["  bool " ++ name ++ "(void* handle, const auto& bytes) {"
                    ,"    std::uint8_t result = 2;"
                    ,"    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes), &result));"
                    ,"    if (result > 1) throw BoundaryFailure{};"
@@ -109,11 +116,12 @@ render (Program fields slots methods start) = unlines $
                  ,"    return result;", "  }"]
       Unary -> ["  void " ++ name ++ "(void* handle) {"
                ,"    check_status(cod_native_" ++ link ++ "(handle));", "  }"]
-      WithBytes -> ["  void " ++ name ++ "(void* handle, const Bytes& bytes) {"
+      WithBytes -> ["  void " ++ name ++ "(void* handle, const auto& bytes) {"
                    ,"    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes)));", "  }"]
     procedure name (Procedure output formals body) =
       let args = ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals]
           dest = ["Bytes& destination" | output == ByteResult]
+              ++ ["Backing& destination" | output == PointerResult]
       in ["  " ++ result output ++ " " ++ name ++ "(" ++ intercalate ", " (dest ++ args) ++ ") {"]
          ++ statements "    " body ++ ["  }"]
     statements indent body = concat (zipWith (emit indent) [0::Int ..] body)
@@ -141,13 +149,18 @@ render (Program fields slots methods start) = unlines $
               TextLoan -> ""
               _ -> ".bytes"
         in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
-      Place n (Invoke m args) ->
+      PassOwner n owner inv -> place indent n inv "RegionalBytes" [] (value owner)
+      Place n inv ->
         let dest = "b" ++ show n
-            inputs = zipWith (\i arg -> ("a" ++ show n ++ "_" ++ show i, value arg)) [0::Int ..] args
-            bindings = ["auto&& " ++ key ++ " = " ++ rhs ++ ";" | (key,rhs) <- inputs]
-            code = "[[maybe_unused]] const Bytes& " ++ local n ++ " = " ++ method m ++ "("
-                    ++ intercalate ", " (dest : map fst inputs) ++ ");"
-        in map (indent ++) (bindings ++ ["Bytes " ++ dest ++ ";", code])
+        in place indent n inv "const Bytes&" ["Bytes " ++ dest ++ ";"] dest
+      ReturnNull -> [indent ++ "return {destination, 0};"]
+      Match scrutinee absent present ->
+        [indent ++ "if (!" ++ value scrutinee ++ ".offset) {"]
+        ++ statements (indent ++ "  ") absent ++ [indent ++ "} else {"]
+        ++ statements (indent ++ "  ") present ++ [indent ++ "}"]
+      AllocateIn n size fill ->
+        [indent ++ "RegionalBytes " ++ local n ++ "{destination, destination.allocate_bytes("
+                ++ value size ++ ", " ++ show fill ++ ")};"]
       Allocate n src fill -> map (indent ++)
         ["auto& " ++ local n ++ " = destination;"
         ,local n ++ ".assign(" ++ value src ++ ", " ++ show fill ++ ");"]
@@ -173,6 +186,12 @@ render (Program fields slots methods start) = unlines $
       -- C exit skips automatic objects, including full-scope cleanup.
       Exit status -> prepare indent status (\rhs ->
         ["const std::int32_t status = " ++ rhs ++ ";", "std::exit(status);"])
+    place indent n (Invoke m args) ty setup dest =
+      let inputs = zipWith (\i arg -> ("a" ++ show n ++ "_" ++ show i, value arg)) [0::Int ..] args
+          bindings = ["auto&& " ++ key ++ " = " ++ rhs ++ ";" | (key,rhs) <- inputs]
+          code = "[[maybe_unused]] " ++ ty ++ " " ++ local n ++ " = " ++ method m ++ "("
+                  ++ intercalate ", " (dest : map fst inputs) ++ ");"
+      in map (indent ++) (bindings ++ setup ++ [code])
     prepare indent (Constant n) finish = [indent ++ "{"] ++
       map ((indent ++ "  ") ++) (finish (show n)) ++ [indent ++ "}"]
     prepare indent (Result invocation) finish = application indent invocation finish
@@ -188,6 +207,8 @@ render (Program fields slots methods start) = unlines $
     local n = "l" ++ show n
     value (Number n) = show n ++ "ULL"
     value (Root owner) = value owner ++ "->root()"
+    value Destination = "destination"
+    value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
     value (Current i) = "current(" ++ slot i ++ ")"
     value (Callback body) = "[&]() {\n" ++ unlines (statements "          " body) ++ "        }"
