@@ -96,7 +96,16 @@ def check(seed, cmd, work):
     main.write_bytes(original.replace(b" rate\n", b" rate as amount\n").replace(b"rate()", b"amount()"))
     expect(PENDING)
     provider.write_bytes(provider.read_bytes() + b"export func rate(n:UInt64) -> UInt64 { return n }\n")
-    unsupported = b"billing/__modu__.cod:2:13: error: unsupported free method header\n"
+    expect(PENDING)
+    renamed = main.read_bytes()
+    for number in (b"64", b"18446744073709551615"):
+        main.write_bytes(renamed.replace(b"amount()", b"amount(" + number + b")"))
+        expect(PENDING)
+    main.write_bytes(renamed.replace(b"amount()", b'amount("64")'))
+    expect(b"__main__.cod:3:15: error: no applicable free method\n")
+    main.write_bytes(renamed)
+    provider.write_bytes(provider.read_bytes() + b"export func rate(n:UInt32) -> UInt32 { return n }\n")
+    unsupported = b"billing/__modu__.cod:3:13: error: unsupported free method header\n"
     expect(unsupported)
     expect(unsupported, fail_delivery=True)
     # The result demanded by exit cannot select between overloads.

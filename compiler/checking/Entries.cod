@@ -144,8 +144,13 @@ func argument(check:Checking in N, call:Application in N, value:const Expression
         }
         Integer -> {
             val n <- 0:UInt64
-            if (!magnitude(value, check.source, n) || n > 2147483647) return stop(check, value)
-            supply(call, value, StatusLiteral:InputForm, null in N, null in N)
+            if (!magnitude(value, check.source, n)) return stop(check, value)
+            if (n > 2147483647) {
+                if (call.callee.facility == (ProcessExit:Facility)) return stop(check, value)
+                supply(call, value, WideLiteral:InputForm, null in N, null in N)
+            } else {
+                supply(call, value, StatusLiteral:InputForm, null in N, null in N)
+            }
         }
         Group -> {
             case value.child of {

@@ -9,7 +9,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler" { parsed_cleanly, SyntaxTree, new_tree, Document, Revision, Unit, read_project, render_findings, ProjectFinding, DeclarationNote, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
 
 # The file and syntax observers below also inspect individual compiler stages.
-using "compiler/formation" { BodyOrdinal, FreeMethods, FreeMethod, MethodHeader, ScalarOutput, LoanInput, TextLoan }
+using "compiler/formation" { BodyOrdinal, FreeMethods, FreeMethod, MethodHeader, MethodType { UInt64Type, StringType }, FormalInput }
 using "compiler/Formation.cod" { MethodBody, Package, FreeRole, FreeUse, DefinitionKey }
 using "compiler/Entry.cod" EntryNames
 using "compiler/checking" { check_calls, EntryChecks, Application, CallForm, CallInput, InputForm, LaunchCount, LaunchRead, CountTest, LaunchPosition }
@@ -3902,7 +3902,7 @@ func launch_reads(inputs:const EntryChecks in N) -> void ∀[const owner N] {
                     }
                     case item.formal of {
                         null -> { assert false }
-                        ref slot:const LoanInput in N -> { assert slot.target == (StringInput:TextLoan) }
+                        ref slot:const FormalInput in N -> { case slot.target of { StringType -> {}; _ -> { assert false } } }
                     }
                 }
             }
@@ -3922,7 +3922,8 @@ func rate_header(ptr family:const FreeMethods in N) -> void ∀[const owner N] {
                     case method.header of {
                         null -> { assert false }
                         ref header:const MethodHeader in N -> {
-                            assert !header.procedure && header.result == (UInt64Output:ScalarOutput)
+                            assert !header.procedure
+                            case header.result of { UInt64Type -> {}; _ -> { assert false } }
                             assert case header.first of { null -> true; _ -> false }
                         }
                     }
@@ -4043,7 +4044,7 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
     billing_body(changed.root, 1:BodyOrdinal, 58:ByteOffset)
     billing_body(command.root, 0:BodyOrdinal, 12:ByteOffset)
     billing_body(renamed_entry.root, 0:BodyOrdinal, 12:ByteOffset)
-    results(revised.root, "earlier n:UInt64 -> UInt64\n{\nreturn n\n}\nrate -> UInt64\n{\nreturn 43\n}\n")
+    results(revised.root, "earlier n:UInt32 -> UInt32\n{\nreturn n\n}\nrate -> UInt64\n{\nreturn 43\n}\n")
     results(old.root, "rate -> UInt64\n{\nreturn 42\n}\n")
     executable_prefix(legacy.root,
         "effect @rate <- 10<retired u64>\neffect @quote() -> UInt64\n{\nreturn @rate\n}\n;\neffect @rate <- 20\nval replayed perform @quote()\nval current behave @quote()\nval later ?\n", 2, true)
