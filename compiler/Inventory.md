@@ -13,6 +13,35 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check a direct status body
+
+In [the two entries](../design/Building.md#run-the-seed-built-readers),
+one `exit` consumes the result of `save` or `run` and another uses
+`usage`. Requiring a region declaration before checking the selected
+body missed the second call. [Body demand](checking/Bodies.cod) now
+starts at each selected direct status call. The region path follows
+the returned call with the tree still live. A repeated definition on
+that path stays pending. Separate calls retain their own actual inputs.
+
+The [local walk](checking/Regions.cod) checks the lexical builder in
+`usage` and reaches `message.append("usage: ")`. Its receiver is a
+separate demand from calling a free family. The earlier `compile`
+return still keeps its release. Calls within these bodies, including
+`report`, still need their own checking. [Procedure symbol calls](checking/Entries.cod)
+also have a separate preparation path.
+
+The [launch client](../workloads/launch/commands.py) selects `price`
+as `quote`. For `return 0` the list of nested calls is empty and
+successful. Only a checked return completes that body. Starting the
+list in a failed state lost the [stored result](../design/LeanSeed.md#store-the-checked-status-beside-its-expression)
+even after the operand passed. In a separate post-read observer at
+[6bd6bab6](https://github.com/e-wrks/cod/tree/6bd6bab632d8337f3cf45f8ff770b5404e1af936),
+both 32- and 64-bit syntax owners kept `0` and `2147483647` with
+their written operand, including after an earlier declaration moved
+the method. `2147483648` left a located failure at the operand.
+The two `usage` calls each kept their own builder activation and
+stopped at `[1180,1205)` in `compiler/Command.cod`.
+
 ### Reserved words and body openings
 
 Use [CoD v0.12.1 Source](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words).
