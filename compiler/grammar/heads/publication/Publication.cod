@@ -4,7 +4,7 @@ default {}
 using "./../../../Spelling.cod" value_transfer
 using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
-using "./../../../TokenReader.cod" { new_lexeme, identifier }
+using "./../../../TokenReader.cod" { new_lexeme, identifier, past_pair }
 using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, ExpressionKind, SelectionKind, Request, publication_only }
 using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbolic_suffix, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
@@ -567,6 +567,28 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     return !spells(source, token, "data") || !symbolic_head(source, next, false)
 }
 
+# A contextual selector can precede a transfer to a named place.
+# Start on the name. A transfer inside its arguments or indices does
+# not decide the boundary, nor does an assignment in a following body.
+func followed_by_transfer(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    while (spells(source, next, ".") || spells(source, next, "(") || spells(source, next, "[")) {
+        if (spells(source, next, ".")) {
+            scan(source, next.past, source.size, next)
+            if (!identifier(source, next)) return false
+            scan(source, next.past, source.size, next)
+        } else {
+            if (spells(source, next, "(")) {
+                if (!past_pair(source, next, "(", ")")) return false
+            } else {
+                if (!past_pair(source, next, "[", "]")) return false
+            }
+        }
+    }
+    return value_transfer(source, next.first, next.past)
+}
+
 # Leave the following item for its own reader. A contextual name
 # such as data may instead be the last explicit selector.
 func omitted(request:const Request in N, source:const SourceBytes in I, token:const Lexeme in L)
@@ -601,10 +623,7 @@ func omitted(request:const Request in N, source:const SourceBytes in I, token:co
     if (spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, AfterPath:SelectionBoundary)) return false
     }
-    if (identifier(source, next)) {
-        scan(source, next.past, source.size, next)
-        if (value_transfer(source, next.first, next.past)) return false
-    }
+    if (identifier(source, next) && followed_by_transfer(source, next)) return false
     if (type_start(source, token) || spells(source, token, "func") || spells(source, token, "proc")) {
         return !standalone(source, token)
     }
