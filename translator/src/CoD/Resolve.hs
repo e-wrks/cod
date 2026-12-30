@@ -110,7 +110,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
       C.ToInt32 value' -> uses value'
-      C.BooleanMatch subject _ no yes -> uses subject ++ uses no ++ uses yes
+      C.CaseResult _ match -> calls [match]
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
       C.ElementAt base i -> uses base ++ uses i
@@ -180,8 +180,10 @@ sequenceBody scope locals output (stmt:rest) = do
       receiveScopes scope locals output dest name clause args (fullLoanAt scope locals name)
     Receive dest rhs -> receiveLoan scope locals output dest rhs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
-    LetMember dest receiver name args trailing ->
-      bindMember scope locals dest receiver name args trailing (fullBodyAt scope locals name)
+    Let dest (Call name args) | hasInline args ->
+      bindInline scope locals dest Nothing name args (fullBodyAt scope locals name)
+    Let dest (Dotted receiver name args) | hasInline args ->
+      bindInline scope locals dest (Just (Local receiver)) name args (fullBodyAt scope locals name)
     ScalarRef key ty value -> bindScalarRef scope locals key ty value
     Let label expr -> bindValue scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
@@ -337,7 +339,6 @@ statement scope locals output (BuildRegion width option roots) =
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
 statement _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
 statement _ _ _ (SuppliedBinding _ _ label _ _) = at label "unsupported top-level supply"
-statement _ _ _ (LetMember name _ _ _ _) = at name "unsupported top-level supplied member"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
 statement scope locals _ (Send subject name inputs suffix) = do

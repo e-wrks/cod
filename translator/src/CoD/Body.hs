@@ -28,7 +28,6 @@ data Statement = Invoke Name (Written [Expr]) CallTail
                | ScalarRef Name Name Expr
                | Delay (Written [Statement]) | LocalBlock (Written [Statement])
                | Protect [Statement] Name Name [Statement]
-               | LetMember Name Name Name (Written [Expr]) [Statement]
                | Let Name Expr | Assign Name Expr (Maybe Name) | Augment Name Name Expr | Assert Expr
                | SetInstalled Name Name Name Expr
                | Initialize Name Name (Written [Expr])
@@ -124,9 +123,7 @@ statement =
   <|> do
     key <- word "val" *> ordinary <* punct "<-"
     rhs <- recordMake <|> expr
-    case rhs of
-      Dotted receiver name inputs -> LetMember key receiver name inputs <$> fullBody <|> pure (Let key rhs)
-      _ -> pure (Let key rhs)
+    Let key <$> withTrailingBody rhs
   <|> Assert <$> (word "assert" *> expr)
   <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
   <|> word "effect" *> choice
@@ -221,8 +218,20 @@ returning = do
   rhs <- expr
   case rhs of
     Branch subject arms -> pure (Case subject [(pat,[Return answer]) | (pat,answer) <- arms])
-    Call name args -> uncurry (ReturnPlaced name args) <$> ownerClause <|> pure (Return rhs)
-    _ -> pure (Return rhs)
+    Call name args -> uncurry (ReturnPlaced name args) <$> ownerClause <|> Return <$> withTrailingBody rhs
+    _ -> Return <$> withTrailingBody rhs
+
+-- In a value context place the trailing full body in the first
+-- explicit slot, leaving the receiver and all ordinary inputs intact.
+withTrailingBody :: Expr -> Parser Expr
+withTrailingBody expr' = case expr' of
+  Call name args -> Call name <$> attach args
+  Dotted receiver name args -> Dotted receiver name <$> attach args
+  _ -> pure expr'
+  where
+    attach args@(Written site written) = do
+      trailing <- optional (InlineFull <$> located fullBody)
+      pure (maybe args (\body -> Written site (body : written)) trailing)
 
 constructionAt :: Name -> Parser (Maybe Name) -> Parser Statement
 constructionAt dest placement = do
