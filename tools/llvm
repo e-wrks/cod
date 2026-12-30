@@ -15,9 +15,9 @@ bin=$prefix/bin
 sysroot=$prefix/$target/sysroot
 support=lib/gcc/$target/$gcc
 case ${1-} in
-    cc) compiler=$bin/clang ;;
+    cc|host-cc) compiler=$bin/clang ;;
     c++) compiler=$bin/clang++-23 ;;
-    *) fail 'usage: tools/llvm cc|c++ arguments...' ;;
+    *) fail 'usage: tools/llvm cc|c++ arguments... or tools/llvm host-cc' ;;
 esac
 mode=$1
 shift
@@ -40,6 +40,12 @@ if [ "$mode" = c++ ]; then
 fi
 # The same command handles preprocessing, compilation and linking.
 # Suppress unused link options only for our own defaults.
-exec "$compiler" --sysroot="$sysroot" --gcc-install-dir="$prefix/$support" \
+set -- "$compiler" --sysroot="$sysroot" --gcc-install-dir="$prefix/$support" \
     --start-no-unused-arguments --ld-path="$bin/ld" -L"$prefix/lib" \
     -Wl,-rpath,"$prefix/lib" --end-no-unused-arguments "$@"
+# Embed the same validated driver invocation in a hosted compiler.
+if [ "$mode" = host-cc ]; then
+    printf '%s\0' "$@"
+    exit 0
+fi
+exec "$@"

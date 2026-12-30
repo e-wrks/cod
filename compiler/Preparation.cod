@@ -1,0 +1,68 @@
+"""Close the selected entry over its checked operations before emission."""
+default {}
+
+using "cod/operators" (==)
+using "./Revision.cod" { ReachedText, Revision }
+using "./Syntax.cod" { Unit, Statement, StatementKind, Expression }
+using "./checking" { EntryChecks, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck }
+using "pcl" ByteSpan
+
+# The status literal has already fit the nonnegative Int32 range.
+export type StatusMagnitude =: UInt64
+export data ExitProgram { site:ByteSpan, status:StatusMagnitude }
+
+# An absent entry resolution on a dependency does not imply an empty prefix.
+func empty_startup(entry:const ReachedText in N) -> bool ∀[const owner N] {
+    ptr cursor:const ReachedText in N = entry.next
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref file:const ReachedText in N -> {
+                case file.revision.syntax.statements of { null -> {}; _ -> { return false } }
+                cursor = file.next
+            }
+        }
+    }
+    return false
+}
+
+# The selected calls alone lose control flow. In particular, a branch
+# with one exit has the same call count as an unconditional exit.
+func sole_statement(unit:const Unit in N, expression:const Expression in N) -> bool ∀[const owner N] {
+    case unit.statements of {
+        null -> { return false }
+        ref stmt:const Statement in N -> {
+            if (stmt.kind != (ExpressionStatement:StatementKind)) return false
+            case stmt.next of { null -> {}; _ -> { return false } }
+            case stmt.value of {
+                null -> { return false }
+                ref value:const Expression in N -> { return value is expression }
+            }
+        }
+    }
+}
+
+export func prepare_exit(entry:const ReachedText in N, checks:const EntryChecks in N)
+    -> ptr const ExitProgram in G ∀[const owner N, owner G] {
+    if (checks.outcome != (Accepted:CallCheck)) return null in G
+    case checks.gap of { null -> {}; _ -> { return null in G } }
+    case checks.calls of {
+        null -> { return null in G }
+        ref call:const Application in N -> {
+            if (call.form != (HostExit:CallForm)) return null in G
+            case call.next of { null -> {}; _ -> { return null in G } }
+            if (!sole_statement(entry.revision.syntax, call.expression)) return null in G
+            if (!empty_startup(entry)) return null in G
+            case call.inputs.first of {
+                null -> { return null in G }
+                ref input:const CallInput in N -> {
+                    if (input.form != (StatusLiteral:InputForm)) return null in G
+                    return make ExitProgram in G {
+                        site <- make ByteSpan { first <- call.expression.first; past <- call.expression.past }
+                        status <- input.magnitude:StatusMagnitude
+                    }
+                }
+            }
+        }
+    }
+}

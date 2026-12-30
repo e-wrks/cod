@@ -216,7 +216,8 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
         wrong = body.replace(b"check_entry(" + before.encode(), b"check_entry(" + after.encode())
         command.write_bytes(wrong)
         expect(unsupported(wrong, b"check_entry(entry_text)", reason), edited, entry)
-    wrong = body.replace(b"!= 0) return status", b"!= 0) return entry_text", 1)
+    wrong = body.replace(b"check_entry(entry_text)\n            if (status != 0) return status",
+                         b"check_entry(entry_text)\n            if (status != 0) return entry_text")
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"status != 0"), edited, entry)
     # Narrowing both the caller and read_project leaves a valid read
@@ -232,9 +233,9 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     wrong = body.replace(b"inputs:const EntryChecks in N ->", b"inputs:const EntryChecks in B ->")
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"check_calls(entry_text)"), edited, entry)
-    wrong = body.replace(b"prepare_calls(inputs, entry_text)", b"prepare_calls(entry_text, inputs)")
+    wrong = body.replace(b"prepare_calls(inputs, entry_text, output)", b"prepare_calls(entry_text, inputs, output)")
     command.write_bytes(wrong)
-    expect(unsupported(wrong, b"prepare_calls(entry_text, inputs)", "no applicable free method"), edited, entry)
+    expect(unsupported(wrong, b"prepare_calls(entry_text, inputs, output)", "no applicable free method"), edited, entry)
     # A valid left test cannot hide an invalid right operand.
     wrong = body.replace(b"utf8_size(bundled)", b"utf8_size(project)")
     command.write_bytes(wrong)
@@ -368,7 +369,51 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
         b'if (argv.size == 2) { exit(0) }\n'
     )
     expect(b"__main__.cod:3:5: error: entry operand checking unavailable here\n")
-    print(cmd, "read its sources, delivered failures and stopped before execution")
+    # A flattened list with a single exit does not prove it is unconditional.
+    main.write_bytes(b'using "os" { argv, exit }\nusing "cod/operators" (==)\n'
+                     b'if (argv.size == 2) { exit(23) }\n')
+    expect(PENDING)
+    main.write_bytes(b'proc exit(n:UInt64) -> void {}\nexit(23)\n')
+    expect(PENDING)
+    bridge = project / "Bridge.cod"
+    forward = b'export from "os" { exit as stop }\n'
+    main.write_bytes(b'using "./Bridge.cod" stop\nstop(23)\n')
+    bridge.write_bytes(forward + b'using "os" exit\nexit(17)\n')
+    expect(PENDING)
+
+    def silent(argv, status):
+        result = subprocess.run(argv, env={}, capture_output=True)
+        if (result.returncode, result.stdout, result.stderr) != (status, b"", b""):
+            raise SystemExit(f"{result!r}, expected silent status {status}")
+
+    # Keep compilation success distinct from the program returning 1.
+    bridge.write_bytes(forward)
+    for status in (23, 1, 42):
+        if status != 23:
+            main.write_text(f'using "os" exit as finish\nfinish({status})\n')
+        silent([binary, project, main.name, "bundled", *args], 0 if args else status)
+        if args:
+            silent([output], status)
+        elif output.read_bytes() != b"#!/bin/sh\necho stale\n":
+            raise SystemExit("immediate execution changed a saved image")
+    if args:
+        # Fail the final rename. A directory cannot be replaced by a file.
+        directory = work / "directory"
+        directory.mkdir()
+        command = [binary, project, main.name, "bundled", directory]
+        result = subprocess.run(command, env={}, capture_output=True)
+        if (result.returncode, result.stdout, result.stderr) != (
+                1, b"", b"error: cannot build or launch program\n") or not directory.is_dir():
+            raise SystemExit(result)
+        # The temporary bitcode can acquire descriptor 2. It must be
+        # closed before reporting the failed publication.
+        closed = subprocess.run(command, env={}, stdout=subprocess.PIPE,
+                                preexec_fn=lambda: os.close(2))
+        if closed.returncode != 74 or closed.stdout:
+            raise SystemExit(closed)
+        if list(work.glob(".cod-*")):
+            raise SystemExit("left an unpublished image")
+    print(cmd, "read its sources, preserved failures and ran selected process exits")
 
 
 if __name__ == "__main__":

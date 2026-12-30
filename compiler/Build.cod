@@ -1,0 +1,52 @@
+"""Lower a prepared process exit and deliver a verified host executable."""
+default {}
+
+using "std:exceptions" IOException
+using "std:text-storage" { utf8_slice, utf8_size }
+using "cod/operators" { (==), (>=), (+), (/), (%) }
+using "string/Builder.cod" StringBuilder
+using "pcl" SourceBytes
+using "./Spelling.cod" text_bytes
+using "./Preparation.cod" { ExitProgram, StatusMagnitude }
+
+handle type HostModule
+func "C" HostModule() throws IOException;
+proc "C" verify_module(handle image:HostModule in H, ir:const SourceBytes in I)
+    -> void throws IOException ∀[const owner H, const owner I];
+proc "C" publish_module(handle image:HostModule in H, output:const SourceBytes in O)
+    -> void throws IOException ∀[const owner H, const owner O];
+proc "C" run_module(handle image:HostModule in H)
+    -> UInt64 throws IOException ∀[const owner H];
+
+func decimal(out:StringBuilder in O, value:UInt64) -> void ∀[owner O] {
+    if (value >= 10:UInt64) { decimal(out, value / 10:UInt64) }
+    val digit <- value % 10:UInt64
+    out.append(utf8_slice("0123456789", digit, digit + 1:UInt64))
+}
+
+# Process exit does not return through the entry's cleanup.
+func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[owner O, const owner G] {
+    out.append("target triple = \"x86_64-conda-linux-gnu\"\n")
+    out.append("declare void @exit(i32) noreturn\n")
+    out.append("define i32 @main() {\n  call void @exit(i32 ")
+    decimal(out, program.status:UInt64)
+    out.append(")\n  unreachable\n}\n")
+}
+
+# save rejects empty destinations. Only run supplies the empty path.
+export proc build(program:const ExitProgram in G, output:const String in O)
+    -> Int32 throws IOException ∀[const owner G, const owner O] {
+    const ref module_text = make StringBuilder()
+    emit(module_text, program)
+    const ref text = make String(module_text)
+    const ref ir = text_bytes(text) where [here -> W]
+    own handle image:HostModule <- make own handle HostModule()
+    verify_module(image, ir)
+    if (utf8_size(output) == 0) {
+        val code <- run_module(image)
+        return code:Int32
+    }
+    const ref destination = text_bytes(output) where [here -> W]
+    publish_module(image, destination)
+    return 0
+}
