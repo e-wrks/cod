@@ -74,7 +74,6 @@ calls = concatMap $ \stmt -> case stmt of
   C.Inspect _ value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
   C.ReturnNull -> []
-  C.PassOwner _ _ inv -> targets inv
   C.Allocate _ _ storeAt size fill -> uses storeAt ++ uses size ++ uses fill
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreElement target i value -> uses target ++ uses i ++ uses value

@@ -50,7 +50,6 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Leave | While Value [Statement]
                | Call Invocation | Exit Value
                | Builder Int | Snapshot Int Value | Append Value Value Passing
-               | PassOwner Int (Maybe Value) Invocation
                | Inspect Discriminator Value [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
                | Allocate Int Elements Value Value Value
@@ -173,8 +172,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Let _ (New Nothing _ _ _) -> True
       Let _ (Empty Nothing) -> True
       Rebind _ (Just (New Nothing _ _ _)) -> True
-      PassOwner _ Nothing _ -> True
+      Let _ (Called (Invoke _ _ args)) -> any lexicalArgument args
       _ -> False
+    lexicalArgument (_,LexicalBacking) = True
+    lexicalArgument (_,Empty (Just LexicalBacking)) = True
+    lexicalArgument _ = False
     owns = within $ \stmt -> case stmt of
       InstallExit{} -> True
       BorrowView{} -> True
@@ -328,7 +330,6 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
               TextLoan -> ""
               _ -> ".bytes"
         in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
-      PassOwner n owner inv -> place indent n inv (maybe "lexical" value owner)
       ReturnNull -> [indent ++ "return {destination, 0};"]
       Inspect test subject arms other ->
         let tag = case test of
@@ -408,11 +409,6 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         bind i (mode, arg) =
           let name = prefix ++ show i
           in (passing mode ++ " " ++ name ++ " = " ++ value arg ++ ";", name)
-    place indent n (Invoke m _ args) dest =
-      let (bindings, names) = arguments ("a" ++ show n ++ "_") args
-          code = "[[maybe_unused]] auto " ++ local n ++ " = " ++ method m ++ "("
-                  ++ intercalate ", " ("ctx" : dest : names) ++ ");"
-      in map (indent ++) (bindings ++ [code])
     application indent (Invoke m _ args) finish =
       let (bindings, names) = arguments "a" args
           rhs = method m ++ "(" ++ intercalate ", " ("ctx" : names) ++ ")"

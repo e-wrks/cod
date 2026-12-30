@@ -536,7 +536,11 @@ invocation :: Scope w -> Parameters w -> Name -> Written [Expr]
            -> Either String (C.Invocation, Result (Head w))
 invocation scope locals name inputs = freeCall scope locals name inputs Nothing
 
-freeCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
+-- A labelled owner can already be carried by an input. Only a
+-- result-only role needs a separate backing argument in generated code.
+data Placement w = Placement (Owner (Head w)) Name C.Value
+
+freeCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe (Placement w)
          -> Either String (C.Invocation, Result (Head w))
 freeCall scope locals name inputs placement = do
   methods <- family scope locals name
@@ -558,7 +562,7 @@ family scope locals name = do
     free (Free m) = Right m
     free _ = at name "unsupported family contribution"
 
-memberCall :: Scope w -> Parameters w -> Name -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
+memberCall :: Scope w -> Parameters w -> Name -> Name -> Written [Expr] -> Maybe (Placement w)
            -> Either String (C.Invocation, Result (Head w))
 memberCall scope locals subject name inputs placement = do
   (receiver, methods) <- receiverFamily scope locals (Local subject) name
@@ -649,11 +653,12 @@ callWithBodies scope locals subject name groups inputs@(Written _ args) check fu
   actual <- traverse supply pairs
   resolveCall scope name inputs Nothing actual (m,sig)
 
-apply :: Scope w -> Parameters w -> Name -> Written [Expr] -> [Loan w] -> [Method w] -> Maybe (Owner (Head w), Name)
+apply :: Scope w -> Parameters w -> Name -> Written [Expr] -> [Loan w] -> [Method w] -> Maybe (Placement w)
       -> Either String (C.Invocation, Result (Head w))
 apply scope locals name inputs@(Written _ args) initial methods placement = do
   actual <- (map Typed initial ++) <$> traverse (argument scope locals) args
-  (m, sig, values) <- selectedInputs scope inputs methods actual
+  best <- select placement (methodHeader scope) inputs methods actual
+  (m,sig,values) <- maybe (at inputs "unsupported invocation") pure best
   resolveCall scope name inputs placement values (m, sig)
 
 deferredCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> Either String C.Statement
@@ -661,12 +666,6 @@ deferredCall scope locals name inputs = do
   (call, result) <- invocation scope locals name inputs
   unless (result == Scalar C.Void) (at name "unsupported delayed call")
   pure (C.Call call)
-
-selectedInputs :: Scope w -> Written a -> [Method w] -> [Argument w]
-               -> Either String (Method w, Signature (Head w), [Loan w])
-selectedInputs scope inputs methods actual = do
-  best <- select (methodHeader scope) inputs methods actual
-  maybe (at inputs "unsupported invocation") pure best
 
 -- Only the leading groups and ordinary inputs participate in the match.
 -- An untyped group cannot break a tie by what its body happens to do.
@@ -863,23 +862,29 @@ productOwner inputs formals actual role =
     source:_ -> retainedOwner inputs source
     [] -> at inputs "missing product owner"
 
-resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
+resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Placement w)
             -> [Loan w] -> (Method w, Signature (Head w)) -> Either String (C.Invocation, Result (Head w))
 resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just output))) = do
   let placedIn role owner label@(Written _ written) = do
         unless (role == written) (at label "unsupported owner label")
         let matches (r, source) = r /= role || source == owner
         unless (all matches (correspondences formals actual)) (at label "conflicting input owner")
+      borrowed role = do
+        origin <- productOwner inputs formals actual role
+        case placement of
+          Just (Placement owner label _) -> placedIn role owner label
+          Nothing -> pure ()
+        pure origin
   resolved <- case (output, placement) of
-    (PlacedPointer _ _ role, Just (owner, label)) -> output <$ placedIn role owner label
-    (PlacedRecord _ _ role, Just (owner, label)) -> output <$ placedIn role owner label
+    (PlacedPointer _ _ role, Just (Placement owner label _)) -> output <$ placedIn role owner label
+    (PlacedRecord _ _ role, Just (Placement owner label _)) -> output <$ placedIn role owner label
     -- A writable result may simply return an input under const owner.
     -- Allocation is checked at construction in the producer's scope.
-    (WritableView key (Role role), Nothing) -> WritableView key <$> productOwner inputs formals actual role
+    (WritableView key (Role role), _) -> WritableView key <$> borrowed role
     (Existing key access (Role role), Nothing) -> Existing key access <$> productOwner inputs formals actual role
-    (ReadView key (Role role), Nothing) -> ReadView key <$> productOwner inputs formals actual role
-    (Reference _ role, Just (owner, label)) -> output <$ placedIn role owner label
-    (Nullable _ role, Just (owner, label)) -> output <$ placedIn role owner label
+    (ReadView key (Role role), _) -> ReadView key <$> borrowed role
+    (Reference _ role, Just (Placement owner label _)) -> output <$ placedIn role owner label
+    (Nullable _ role, Just (Placement owner label _)) -> output <$ placedIn role owner label
     (Delivered (View h slots), Nothing) -> do
       let actualSlot (Component label access target (Role role))
             | Just owner <- lookup role (correspondences formals actual) =
@@ -893,15 +898,18 @@ resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just 
   link <- linkAt name scope m
   prepared <- operands scope name sig actual
   throws <- methodThrows scope m
-  pure (C.Invoke link (if throws then C.MayFail else C.NoCheckedFailure) prepared, resolved)
+  let supplied = case (destinationRole output,placement) of
+        (Just _,Just (Placement _ _ backing')) -> (C.BackingRef,backing') : prepared
+        _ -> prepared
+  pure (C.Invoke link (if throws then C.MayFail else C.NoCheckedFailure) supplied, resolved)
 resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
 -- Selection can request only candidate contracts. Body links and result
 -- consumption are downstream of the input comparison.
-select :: (Method w -> Either String (Signature (Head w))) -> Written a
+select :: Maybe (Placement w) -> (Method w -> Either String (Signature (Head w))) -> Written a
        -> [Method w] -> [Argument w]
        -> Either String (Maybe (Method w, Signature (Head w), [Loan w]))
-select headerOf inputs methods actual
+select placement headerOf inputs methods actual
   | any bare actual, length methods /= 1 = at inputs "unsupported overloaded null input"
   | otherwise = selectWith headerOf inputs methods match
   where
@@ -914,8 +922,10 @@ select headerOf inputs methods actual
     -- A bare null takes its target and access from the formal. Reuse
     -- only a stable descriptor for the same role, so no later argument
     -- expression runs early or twice. Absence grants no authority.
-    supply formals (Formal _ (ProductPointer h access _) role) arg@BareNull{} =
-      case [(owner,v) | (Formal _ _ other, Typed (Loan kind owner v@C.Parameter{})) <- zip formals actual
+    supply formals (Formal _ (ProductPointer h access _) role) arg@BareNull{}
+      | Just (Placement owner (Written _ label) storage) <- placement, label == role =
+          Typed (Loan (ProductPointer h access BorrowOnly) owner (C.Empty (Just storage)))
+      | otherwise = case [(owner,v) | (Formal _ _ other, Typed (Loan kind owner v@C.Parameter{})) <- zip formals actual
                       , role == other, ownerDescriptor kind] of
         (owner,v):_ -> Typed (Loan (ProductPointer h access BorrowOnly) owner
                                    (C.Empty (Just (C.BackingOf v))))
@@ -1122,18 +1132,20 @@ forwardPlaced scope locals output name args owner@(Written _ role) label = do
 nestedCall :: Scope w -> Parameters w -> Owner (Head w) -> C.Value -> Maybe Name
            -> Name -> Written [Expr] -> Name -> Either String (Loan w)
 nestedCall scope locals role storage receiver name args label = do
-  let placement = Just (role,label)
-  (C.Invoke link failure inputs,result) <- case receiver of
+  let placement = Just (Placement role label storage)
+  (inv,result) <- case receiver of
     Nothing -> freeCall scope locals name args placement
     Just subject -> memberCall scope locals subject name args placement
   kind <- case result of
     PlacedPointer h access _ -> pure (ProductPointer h access CanAllocate)
     _ -> placedKind name result
-  pure (Loan kind role (C.Called (C.Invoke link failure ((C.BackingRef, storage):inputs))))
+  pure (Loan kind role (C.Called inv))
 
 placedKind :: Name -> Result h -> Either String (Kind h)
 placedKind _ (Reference array _) = pure (ArrayLoan array ReadonlyTarget CanAllocate)
 placedKind _ (PlacedRecord h access _) = pure (ProductLoan h access CanAllocate)
+placedKind _ (WritableView h _) = pure (ProductLoan h WritableTarget CanAllocate)
+placedKind _ (ReadView h _) = pure (ProductLoan h ReadonlyTarget CanAllocate)
 placedKind name _ = at name "unsupported placed result"
 
 place :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [Expr] -> Name -> Name
@@ -1141,11 +1153,12 @@ place :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [
 place scope locals result' dest@(Written _ key) callee inputs owner label = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
   (target, storage) <- destination locals result' owner
-  (call, output) <- freeCall scope locals callee inputs (Just (target, label))
+  (call, output) <- freeCall scope locals callee inputs
+    (Just (Placement target label (maybe C.LexicalBacking id storage)))
   kind <- placedKind callee output
   let slot = Map.size locals
       value = Loan kind target (C.Local slot)
-  pure (Map.insert key value locals, C.PassOwner slot storage call)
+  pure (Map.insert key value locals, C.Let slot (C.Called call))
 
 allocate :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [Expr] -> Name
          -> Either String (Parameters w, C.Statement)
@@ -1488,7 +1501,7 @@ binary scope locals op@(Written _ spelling) args@[left, right]
   | otherwise = do
       key <- operatorHead scope locals op
       methods <- traverse free (contributions scope key)
-      selected <- select (methodHeader scope) op methods args
+      selected <- select Nothing (methodHeader scope) op methods args
       Loan kind owner value <- case selected of
         Just (m, sig@(Signature _ (Just (Copied ty))), values) -> do
           link <- linkAt op scope m
@@ -1897,7 +1910,7 @@ initialize :: Scope w -> Parameters w -> Name -> Name -> Written [Expr] -> Eithe
 initialize scope locals cap member inputs@(Written _ args) = do
   (slot, target) <- privateValue scope cap member
   actual <- traverse (argument scope locals) args
-  selected <- select (methodHeader scope) inputs (familyMethods scope target Nothing) actual
+  selected <- select Nothing (methodHeader scope) inputs (familyMethods scope target Nothing) actual
   case selected of
     Just (m, sig@(Signature _ (Just (Initialized h))), values) | h == target -> do
       link <- linkAt member scope m
@@ -2082,12 +2095,12 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
     (Call callee inputs, Just (target@(Written _ role), label)) -> do
       unless (expected == role) (at target "wrong result owner")
       dest <- backing locals output target
-      (inv, result') <- freeCall scope locals callee inputs (Just (Role role, label))
+      (inv, result') <- freeCall scope locals callee inputs (Just (Placement (Role role) label dest))
       case result' of
         PlacedPointer h access _ | isJust ro || access == WritableTarget, lookupName scope ty == Right h ->
-          bind (ProductPointer h (targetAccess ro) grant) (C.PassOwner slot (Just dest) inv)
+          bind (ProductPointer h (targetAccess ro) grant) (C.Let slot (C.Called inv))
         Nullable array _ | isJust ro, arrayType scope ty == Just array ->
-          bind (Pointer array) (C.PassOwner slot (Just dest) inv)
+          bind (Pointer array) (C.Let slot (C.Called inv))
         _ -> at callee "wrong nullable result"
     (_, Nothing) -> do
       h <- lookupName scope ty
