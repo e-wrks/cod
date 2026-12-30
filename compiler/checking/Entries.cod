@@ -6,12 +6,12 @@ using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation }
-using "./../Formation.cod" { FreeUse, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { FreeUse, BuilderLocal, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, CallForm, CallCheck, InputForm, select_call, departure, supply }
+using "./Calls.cod" { Application, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
 
 export data EntryChecks {
     ptr tests:CountTest, ptr reads:LaunchRead, ptr calls:Application,
@@ -149,45 +149,45 @@ func command_text(source:const SourceBytes in N, value:const Expression in N) ->
     return !escaped
 }
 
-func argument(check:Checking in N, call:Application in N, value:const Expression in N,
+func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, value:const Expression in N,
     ptr guard:const CountTest in N) -> bool ∀[owner N] {
     if (value.kind == (Name:ExpressionKind) || value.kind == (Field:ExpressionKind)) {
         case check.env of {
             null -> { return stop(check, value) }
-            ref env:Environment in N -> { return local_input(env, check.source, call, value) || stop(check, value) }
+            ref env:Environment in N -> { return local_input(env, check.source, inputs, value) || stop(check, value) }
         }
     }
     case value.kind of {
         Brackets -> {
             if (!indexed(check, value, guard)) return false
-            const ref input = supply(call, value, LaunchText:InputForm)
+            const ref input = supply(inputs, value, LaunchText:InputForm)
             input.read = check.last_read
         }
         Text -> {
             if (!command_text(check.source, value)) return stop(check, value)
-            supply(call, value, ImageText:InputForm):void
+            supply(inputs, value, ImageText:InputForm):void
         }
         Integer -> {
             val n <- 0:UInt64
             if (!magnitude(value, check.source, n)) return stop(check, value)
             if (!fits_status(n)) {
-                if (call.callee.facility == (ProcessExit:Facility)) return stop(check, value)
-                const ref wide = supply(call, value, WideLiteral:InputForm)
+                if (facility == (ProcessExit:Facility)) return stop(check, value)
+                const ref wide = supply(inputs, value, WideLiteral:InputForm)
                 wide.magnitude <- n
             } else {
-                const ref small = supply(call, value, StatusLiteral:InputForm)
+                const ref small = supply(inputs, value, StatusLiteral:InputForm)
                 small.magnitude <- n
             }
         }
         Group -> {
             case value.child of {
                 null -> { return stop(check, value) }
-                ref child:const Expression in N -> { return argument(check, call, child, guard) }
+                ref child:const Expression in N -> { return argument(check, inputs, facility, child, guard) }
             }
         }
         Call -> {
             if (!invocation(check, value, guard)) return false
-            const ref input = supply(call, value, NestedCall:InputForm)
+            const ref input = supply(inputs, value, NestedCall:InputForm)
             input.nested = check.last_call
         }
         _ -> { return stop(check, value) }
@@ -215,7 +215,7 @@ export func invocation(check:Checking in N, value:const Expression in N, ptr gua
             }
             const ref call = make Application in N {
                 expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; body = null; handler = null; status_body = null; construction = null; first = null; last = null; next = null
+                method = null; body = null; handler = null; status_body = null; construction = null; inputs = make CallInputs in N { first = null; last = null }; next = null
             }
             return arguments(check, call, guard)
         }
@@ -229,9 +229,9 @@ func covers(handler:const CatchBinding in N, thrown:const DefinitionKey in N) ->
     }
 }
 
-func arguments(check:Checking in N, call:Application in N, ptr guard:const CountTest in N)
-    -> bool ∀[owner N] {
-    ptr cursor:const Argument in N = call.expression.arguments
+func positional_inputs(check:Checking in N, inputs:CallInputs in N, facility:Facility,
+    expression:const Expression in N, ptr guard:const CountTest in N) -> bool ∀[owner N] {
+    ptr cursor:const Argument in N = expression.arguments
     val more <- true
     while (more) {
         case cursor of {
@@ -239,11 +239,76 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
             ref arg:const Argument in N -> {
                 case arg.marker of { null -> {}; _ -> { return stop(check, arg.value) } }
                 case arg.ellipsis of { null -> {}; _ -> { return stop(check, arg.value) } }
-                if (!argument(check, call, arg.value, guard)) return false
+                if (!argument(check, inputs, facility, arg.value, guard)) return false
                 cursor = arg.next
             }
         }
     }
+    return true
+}
+
+# The resolved local supplies the receiver. Only the selected nominal
+# view can supply a member, including when two locals share a spelling.
+export func member_statement(check:Checking in N, result:StatusBody in N, env:Environment in N,
+    expression:const Expression in N) -> bool ∀[owner N] {
+    if (expression.kind != (Call:ExpressionKind)) return stop(check, expression)
+    case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
+    case expression.literal of { null -> {}; _ -> { return stop(check, expression) } }
+    case expression.child of {
+        null -> { return stop(check, expression) }
+        ref field:const Expression in N -> {
+            if (field.kind != (Field:ExpressionKind)) return stop(check, expression)
+            case field.label of {
+                null -> { return stop(check, field) }
+                ref name:const ByteSpan in N -> {
+                    return receiver_call(check, result, env, expression, field, name)
+                }
+            }
+        }
+    }
+}
+
+func receiver_call(check:Checking in N, result:StatusBody in N, env:Environment in N,
+    expression:const Expression in N, field:const Expression in N, name:ByteSpan) -> bool ∀[owner N] {
+    const ref inputs = make CallInputs in N { first = null; last = null }
+    case field.child of {
+        null -> { return stop(check, field) }
+        ref receiver:const Expression in N -> {
+            if (receiver.kind != (Name:ExpressionKind) || !local_input(env, check.source, inputs, receiver)) {
+                return stop(check, receiver)
+            }
+        }
+    }
+    case inputs.first of {
+        null -> { return stop(check, field) }
+        ref loan:const CallInput in N -> {
+            case loan.workspace of {
+                null -> { return stop(check, field) }
+                ref builder:const Workspace in N -> {
+                    if (!positional_inputs(check, inputs, Ordinary:Facility, expression, null in N)) return false
+                    const ref call = make MemberCall in N {
+                        expression = expression; inputs = inputs; method = null; body = null; next = null
+                    }
+                    check.result.outcome <- select_member(call, builder.local.members, check.source, name)
+                    if (check.result.outcome != (Accepted:CallCheck)) {
+                        check.result.gap = expression
+                        return false
+                    }
+                    case result.last_member of {
+                        null -> { result.first_member = call }
+                        ref previous:MemberCall in N -> { previous.next = call }
+                    }
+                    result.last_member = call
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func arguments(check:Checking in N, call:Application in N, ptr guard:const CountTest in N)
+    -> bool ∀[owner N] {
+    if (!positional_inputs(check, call.inputs, call.callee.facility, call.expression, guard)) return false
     check.result.outcome <- select_call(call)
     if (check.result.outcome != (Accepted:CallCheck)) {
         check.result.gap = call.expression
