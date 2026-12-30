@@ -12,6 +12,10 @@ the compiler and its selected dependencies, including bundled pcl. The
 [earlier reader result](../compiler/Inventory.md#reserved-words-and-body-openings)
 belongs to the Lean route. The Haskell build still has to demonstrate it.
 
+[Build the translator and inspect both source lists](../translator/README.md#build-and-read-the-compiler-inputs).
+At `933e305f` the two commands select 100 common sources and one entry
+apiece. Megaparsec reads their headers before body translation.
+
 ## Toolchain
 
 Use Stack with [Stackage LTS 25.3](https://www.stackage.org/lts-25.3),
