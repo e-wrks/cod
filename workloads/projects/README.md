@@ -1687,6 +1687,21 @@ keyword and trivia admits a bare return here. A malformed expression
 still produces a finding. The reader leaves result checking to the
 [callable result rules](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/ResultsAndCleanup.md#establishing-a-callable-result).
 
+## Which braces enclose the first delivery?
+
+In [Returns.cod](types/Returns.cod), `pair` starts its list with
+`{ k } -> x`. The [result observer](Results.cod) checks the arrow
+and label after the group and then follows the second item. In
+`nested` the same label follows `{{ k }}`, an immediate invocation.
+Both follow the CoD v0.11.0
+[lexical record result syntax](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#lexical-record-results).
+
+In `invoke` the arrow in `return {{ f(g -> n) }}.field` labels the
+argument to `f`. The [shared block](../../compiler/Inventory.md#the-first-braced-return-item)
+uses both opening and closing pairs and the field selection belongs
+to the returned expression. These syntax examples leave the result
+types and labels for checking.
+
 ## Follow the session's saved diagnostic
 
 [DiagnosticStorage.cod](../../bundled/pcl/DiagnosticStorage.cod) and

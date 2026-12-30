@@ -1221,6 +1221,49 @@ frontend groups including 220 direct project reads. All 288 outlines
 were clean. All 288 project reads reached EOF, with findings on the
 four known bundled copies.
 
+### The first braced return item
+
+At [73ba8ccb](https://github.com/e-wrks/cod/tree/73ba8ccbb3927292c293b1a3ccd8a01c5617c6fe),
+[Parser](Parser.cod) collects the inner block of `return { { k } -> x }`
+and `return {{ k }}` once. Both interiors use `TailStatement`. A second
+closing token completes a full invocation. The block keeps its original
+identity for pending statement links and gains the outer extent before
+the literal is made. Otherwise the group keeps its own close. Its
+postfixes end before the first delivery arrow. The same pcl list
+reader then reads the label and any later items. See the
+[returned trees](../workloads/projects/README.md#which-braces-enclose-the-first-delivery).
+
+A third opening can start an immediate invocation within the first
+item. The probe for this case checks the outer arrow while skipping
+nested calls, indices and braces. It leaves callback attachment and
+receipt recognition to their own rules.
+
+A disposable client inspected 96 saved first items and 72 immediate
+invocations with nested labels, receivers and postfixes after the run
+ended. In 96 damaged bodies and 24 missing first labels it saw both
+the local error and a later damaged initializer. The missing labels
+kept their empty spans, second item and following statement.
+
+In a separate instrumented translation, an initial lookahead through
+every second opener took 10,272 iterations of `past_pair` at depth 64
+for repeated `return {{ E }}` around `return k`. Repeated
+`return { { E } -> x }` took 14,304. The shared read needed zero
+such iterations in both cases. There is still repeated work at three
+openings. Nesting `return { {{ E }} -> x }` at depths 8, 16, 32 and
+64 took 292, 1,160, 4,624 and 18,464 iterations. These counts cover
+only that token walk.
+
+A missing arrow still differs from a missing label. With
+`return { { k } x, other -> y }` or `return { k x, other -> y }`
+the reader stops at `x`, losing the later initializer. With
+`{{ k }}` as that first operand the deeper probe finds no delivery
+arrow before the comma and the reader stops at the third opener.
+
+All seven frontend groups passed on `73ba8ccb` with the verified
+`f670317b` seed pair, including 220 direct project reads. All 288
+outlines were clean. The project survey reached EOF on all inputs,
+with only the four known bundled copies reporting findings.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
@@ -1234,9 +1277,8 @@ containing a group, that catch handles the first failure and calls
 
 On `4094562f`, the [delayed block and try examples](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L833-L855)
 and [loop body](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ExceptionControl.md#L1229)
-reach a third opening brace and the reader stops. In
-`return { {{ v }} -> x }` the outer pair belongs to the result list.
-Parenthesizing the first value lets this read complete. The reader must
+reach a third opening brace and the reader stops. The [first named item](#the-first-braced-return-item)
+in `return { {{ v }} -> x }` has since been covered. The reader must
 also preserve [receiving lists](../workloads/projects/README.md#keep-each-clause-on-its-call)
 followed by `:=`.
 
