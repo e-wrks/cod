@@ -1859,7 +1859,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         # A statement destination still ends before its marker.
         if (spells(source, token, "<-")) return statement_payload(edge) || single_value(edge)
         return !spells(source, token, "->") &&
-            (statement_payload(edge) || parenthesized(edge) || initializer_input(edge) || !transfer_marker(source, token))
+            (statement_payload(edge) || expression_list(edge) || initializer_input(edge) || !transfer_marker(source, token))
     }
     if (token.kind == (Word:TokenKind)) {
         if (!spells(source, token, "and") && !spells(source, token, "or") && !spells(source, token, "is")) return false

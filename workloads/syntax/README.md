@@ -81,6 +81,19 @@ a callback with `=>` requires bare names.
 
 See CoD v0.8.8 [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#generator-and-loop-body).
 
+## What does the argument label receive?
+
+In `f(x = y -> slot, z <-:+ w)` the [observer](Infix.cod) reads
+`slot` on the whole first assignment. The second argument is an
+augmented transfer. Removing the first label leaves the same two
+operand trees. In `f(x = y <- z -> slot, w)` the first expression
+groups as `x = (y <- z)`. The arrow and label follow both operations.
+
+The same [list rule](../../compiler/Inventory.md#transfer-operands-in-argument-lists)
+keeps `x = y` inside the brackets in `a[x = y]`. The examples test
+syntax. Whether these expressions have usable results and whether
+the destinations admit the operations are questions for checking.
+
 ## Which group supplies the test?
 
 In `if ({ k }) { work() }; done()`, the first pair of braces belongs

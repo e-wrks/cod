@@ -977,8 +977,41 @@ source cannot group the same way as the right operand of a transfer,
 the reader reports a local limitation and keeps the following error.
 This can reject a viable field write before selection. A comma after
 a semicolon or after successive writes still stops the read early.
-Ordinary call arguments in `f(x = y)` and `f(x <-:+ y)` still stop
-at the transfer marker.
+On `92039988` ordinary arguments in `f(x = y)` and `f(x <-:+ y)`
+still stopped at the transfer marker.
+
+### Transfer operands in argument lists
+
+At [651e0008](https://github.com/e-wrks/cod/tree/651e0008dd5acfd1e97fa7b6f6350f7f620ab360)
+the [reader](Parser.cod) lets an expression list continue over `=`
+and `<-:+`. Previously `f((x = y))` reached the next item while
+`f(x = y)` stopped at `=`. The [argument](../workloads/syntax/README.md#what-does-the-argument-label-receive)
+can end at its label arrow, comma or closing delimiter. A destination
+at statement level still ends before its own marker. See CoD v0.11.0
+[Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#symbolic-tokens-and-operations)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
+A disposable observer checked 216 saved lists with `=`, `<-` and
+`<-:+`, including mixed right-associated operands, a final comma,
+labels and CRLF comments. An absent right operand retained its empty
+site at the comma or arrow and both errors survived with a later
+damaged initializer. Another 72 statements kept the outer destination,
+its marker, the source call and its labeled input. Across 297 placements
+in calls, construction, groups and brackets, every read reached the
+later initializer with just that finding. Other augmented spellings and
+swaps remain separate work.
+
+The expression test in `return if (x = y) { ok } else { err }`
+also uses a round list. Statement `if` and `while` tests, a `for` input,
+a branch value, a case subject, guard or direct result, a named return
+input and both forms of parameter default still stop at `=` or `<-:+`
+on this pin. The same ten positions accept `<-`. These are syntax
+observations only.
+
+The verified `f670317b` seed pair ran all seven frontend groups,
+including 220 direct project reads. The survey again reached EOF
+on all 288 files, with clean outlines and the same four bundled
+copy findings in project reads.
 
 ### A group starting with a full scope
 
