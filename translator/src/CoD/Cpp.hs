@@ -22,13 +22,13 @@ data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
-data Write = Write Cell Measure Value
+data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | AsBytes Value | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int
            | EnumCode Word8 | Choose Value Value Value
-           | Number Width Word64 | Widen Width Value | Root Value
+           | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | BackingOf Value | Payload Int | Current Binding | Callback [Statement]
            | Argc | ByteCount Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
@@ -48,7 +48,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreByte Value Value Value
                | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value
-               | Acquire Int Invocation | BuildRegion Value [Int]
+               | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
 data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
@@ -215,9 +215,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
       While test body -> [indent ++ "while (" ++ value test ++ ") {"]
                          ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
-      BuildRegion bits order ->
-        [indent ++ "return make_region(" ++ value bits ++ ", {"
-         ++ intercalate ", " (map show order) ++ "});"]
+      BuildRegion bits roots ->
+        [indent ++ "auto acquired = make_region(" ++ value bits ++ ", " ++ show (length roots) ++ ");"]
+        ++ [indent ++ "acquired->install(" ++ show slotNo ++ ", " ++ value target ++ ");"
+           | (slotNo, target) <- roots]
+        ++ [indent ++ "return acquired;"]
       OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
       Deliver f -> [indent ++ value f ++ "();"]
@@ -293,6 +295,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     access Link = ".link"
     access Octet = ".get<std::uint8_t>"
     access WordCell = ".get<std::uint64_t>"
+    writeAt base (Embed pos writes) =
+      unwords (map (writeAt (base ++ ".part(" ++ measure pos ++ ")")) writes)
     writeAt base (Write cell pos rhs) =
       let operation = case cell of
             Link -> ".set_link"
@@ -310,7 +314,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
     value (Number ty n) = width ty ++ "{" ++ show n ++ "ULL}"
     value (Widen ty x) = "static_cast<" ++ width ty ++ ">(" ++ value x ++ ")"
-    value (Root owner) = value owner ++ "->root()"
+    value RegionStorage = "acquired->backing()"
+    value (Part base pos) = value base ++ ".part(" ++ measure pos ++ ")"
+    value (Root owner i) = value owner ++ "->root(" ++ show i ++ ")"
     value Destination = "destination"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"

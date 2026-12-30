@@ -195,20 +195,18 @@ with tempfile.TemporaryDirectory() as work:
                                   capture_output=True, env={}), 1, b"error: cannot read project\n")
         print(width, "exact reads after growth in the document owner passed")
 
-    # Keep the actual root selection and read. Observe the bytes in place
-    # of analyzing the source, and return load's result without linking.
-    path.write_text(client, encoding="utf-8")
-    match = original.index("    case bytes of", original.index("proc load("))
-    after = original.index("\n}", match)
+    # Keep the actual root selection, load and first parser operation.
+    # Observe the input after acquisition instead of reading the module.
+    path.write_text(client.replace("new_tree(64)", "new_tree(32)"), encoding="utf-8")
+    lines = original.index("    const ref lines", original.index("proc analyze("))
+    after = original.index("\n}", lines)
     link = original.index("    case dest.revision of", probe)
-    reader = original[:match] + '''    case bytes of {
-        null -> { note_source(sources, path, demand, false); messages.append("missing"); return false };
-        ref source:const SourceBytes in N -> {
-            note_source(sources, path, demand, true)
-            with_stderr() { send(source) }
-            return true
-        }
-    }''' + original[after:link] + "    return clean" + original[stop:]
+    reader = original[:lines] + '''    assert run.session.state.offset == 0
+    assert run.session.hints.expected == 0
+    assert run.issue.unexpected == (NoUnexpected:UnexpectedKind)
+    with_stderr() { send(source) }
+    return true''' + original[after:link] + '''    if (!clean) messages.append("missing")
+    return clean''' + original[stop:]
     reader = reader.replace(provider, provider + '\nusing "os/file/StandardError.cod" { with_stderr, send }')
     # Keep the full note_source call. Force another allocation in
     # D before the observer borrows the original name for delivery.

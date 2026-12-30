@@ -20,7 +20,7 @@ data Kind h
   | ArrayTarget (ArrayType h) | ByteLoan (ArrayType h) | Fresh (ArrayType h)
   | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 
-data Owner h = Acquired Int | Installation h | Launch | Image | Lexical
+data Owner h = Constructing | Acquired Int | Installation h | Launch | Image | Lexical
              | SelfOwner | Role ByteString deriving (Eq, Functor, Generic, NFData)
 data Result h = Scalar C.Output | Copied (Kind h) | Owned h
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString

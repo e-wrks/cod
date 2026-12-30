@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **Next** `seed-translator` — Resume [pcl initialization](bundled/pcl/Run.cod) after review. Both full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Build [the source line index](compiler/SourcePosition.cod#L31-L53) in the document's owner. Both full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — The [load client](translator/README.md#initialize-the-two-parser-roots) reached both pcl roots with a 32-bit document and a 64-bit parser.
 - **Delivered** `seed-translator` — [Separate C++ units](translator/README.md#isolate-each-receiving-world) ran the original and [imported helper](translator/README.md#check-imported-helpers) with distinct results. Unsupported mixed selections stop at the call.
-- **Delivered** `seed-translator` — [Six silent translation failures](translator/README.md#preserve-cod-decisions) now give the expected results. Explicit builder constructors stop before output. Privileged storage eligibility remains unverified.
 
 ### Proof
 

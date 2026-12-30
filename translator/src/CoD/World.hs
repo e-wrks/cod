@@ -40,7 +40,7 @@ data Intrinsic = ProcessExit | Arguments | Equal | Greater | AtMost
                | Less | AtLeast | Plus | Minus | Times | Divide | Remainder
                | IOException | Utf8Storage | AppendUtf8 | AppendSpan
                | DecodeUtf8 | Utf8Size | Utf8Byte | Utf8Slice
-               | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
+               | UInt8 | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
 data Entity r = Builtin Intrinsic | Family r | NominalType r | Slot r
               | SymbolHead r | Variant (Entity r) ByteString
               deriving (Eq, Ord, Functor, Generic, NFData)
@@ -66,7 +66,7 @@ data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
   deriving (Eq, Functor, Generic, NFData)
 data Part h m = Free m | Member ByteString m | Constructor m
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
-              | RequiredRoot ByteString h | ProductFields [(ByteString, SlotType h)]
+              | RequiredRoots [(ByteString, h)] | ProductFields [(ByteString, SlotType h)]
               | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ByteArray h
               deriving (Eq, Functor, Foldable, Traversable, Generic, NFData)
 
@@ -81,7 +81,7 @@ connect f g part = case part of
   ModeName n -> ModeName n
   UnsupportedShape -> UnsupportedShape
   BuilderStorage -> BuilderStorage
-  RequiredRoot n h -> RequiredRoot n (f h)
+  RequiredRoots roots -> RequiredRoots (map (fmap f) roots)
   ProductFields fields -> ProductFields [(name, fmap f slot) | (name,slot) <- fields]
   ByteEnum names' -> ByteEnum names'
   NativeHandle -> NativeHandle
@@ -501,10 +501,10 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         key <- localHead state name
         pure (add state key True (ProductFields targets))
   Nominal (Written _ "region") name (Product Nothing (Written _ body))
-    | Just (Written _ [(Written _ label, ty)]) <- parseMaybe (braces root) body -> do
+    | Just (Written _ roots@(_:_)) <- parseMaybe (braces root) body -> do
         key <- localHead state name
-        target <- localHead state ty
-        pure (add state key True (RequiredRoot label target))
+        targets <- traverse (\(Written _ field, ty) -> (field,) <$> localHead state ty) roots
+        pure (add state key True (RequiredRoots targets))
   Nominal _ name Handle -> do
     key <- localHead state name
     pure (add state key True NativeHandle)
@@ -554,6 +554,8 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         Nothing -> pure Inline
         Just link -> link <$> (ReadonlyTarget <$ word "const" <|> pure WritableTarget)
       (label, slot,) <$> ordinary
+    resolveField (label, slot, ty@(Written _ "UInt8"))
+      | builtinType local ty = pure (label, slot (Builtin UInt8))
     resolveField (label, slot, ty@(Written _ "UInt64"))
       | builtinType local ty = pure (label, slot (Builtin UInt64))
     resolveField (label, slot, ty) = (label,) . slot <$> localHead state ty
@@ -639,7 +641,7 @@ lineage state key = Map.fromList
 requiredStorage :: Scope w -> [Contribution w] -> Layouts Key
 requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
-    needed (RequiredRoot _ h) = [h]
+    needed (RequiredRoots roots) = map snd roots
     needed (ProductFields fields) = [h | (_, Inline h) <- fields]
     needed _ = []
     visit seen [] = seen

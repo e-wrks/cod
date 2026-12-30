@@ -393,3 +393,29 @@ exit(test())
     discovery.write_bytes(source.replace(prefix, b"const ref added = make Sources in D { first = null }\n    " + prefix))
     translate(root, entry, b"expected an allocation owner")
 print("publication lookup, update and borrowed owner passed")
+
+# This client selects neither embedded type names nor the session type.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    (root / "Reader.cod").write_text(
+        'export from "pcl" { ParseRun as Run, fresh_run, ParseOutcome, UnexpectedKind }\n',
+        encoding="utf-8")
+    fresh = b'''using "Reader.cod" { Run, fresh_run, ParseOutcome, UnexpectedKind }
+using "cod/operators" (==)
+using "os" exit
+data Hints { count:UInt64 }
+proc test() -> Int32 {
+    own region run:Run <- fresh_run(WIDTH)
+    assert run.session.state.visible == 0
+    assert run.session.hints.offset == 0
+    assert run.session.error.expected == 0
+    assert run.issue.unexpected == (NoUnexpected:UnexpectedKind)
+    if (run.session.outcome == (EmptySuccess:ParseOutcome)) return 41
+    return 42
+}
+exit(test())
+'''
+    for width in (b"32", b"64"):
+        check(root, fresh.replace(b"WIDTH", width), [([], 41)])
+print("bundled parser roots and inline fields through a narrow selection passed")

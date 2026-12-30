@@ -944,3 +944,64 @@ stopped translation. The [load comparison](check-delivery.py) now keeps
 the entire lookup and insertion after the filename observation. The
 temporary client still replaces analysis and later continuations.
 Both complete commands still stop before emission at `project.texts`.
+
+## Initialize the two parser roots
+
+[Project.analyze](../compiler/Project.cod#L74-L82) calls
+[pcl's fresh_run](../bundled/pcl/Run.cod#L9-L26) before indexing the
+source lines. It requests a 64-bit parser even when the document has
+32-bit links. The caller can reach both declared roots without selecting
+the names of the session's embedded types.
+
+At [870f089d](https://github.com/e-wrks/cod/tree/870f089dac3f12434034e31e539b19a83a24ded3/translator)
+[formation](src/CoD/World.hs) carries the ordered root declarations and
+their required storage through publication. An inline field needs the
+target's full extent and alignment. A graph link needs one slot of the
+actual owner's width. [Layout](src/CoD/Layout.hs) follows only inline
+dependencies and stops on a cycle. The figures below describe this
+private representation in bytes. Both products have alignment eight.
+
+| Link bits | ParseSession extent | state | hints | error | outcome | Diagnostic extent |
+| --- | --- | --- | --- | --- | --- | --- |
+| 32 | 104 | 8 | 48 | 72 | 96 | 32 |
+| 64 | 112 | 8 | 48 | 80 | 104 | 40 |
+
+[The checker](src/CoD/Calls.hs) assigns each root its declared slot and
+checks the field names, transfers and target types before output. This
+subset requires one explicit initializer per member. The generated code
+checks the requested width before acquisition, constructs the targets in
+written order and installs each completed target by offset. The producer
+owns the graph until delivery. A later reservation can move the backing.
+An embedded location retains its controller and offset, with access and
+allocation authority inherited from the containing loan.
+See CoD v0.12.1 [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#region-construction-options),
+[Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#root-access-and-owner-roles)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+The [narrow client](check-launch.py) selected the region through a
+renaming and declared its own unrelated Hints. It saw EmptySuccess
+(ordinal 2) and NoUnexpected at both widths. A disposable copy reversed
+the root initializers, changed both enum values and wrote nonzero fields
+including 255 and 4294967360. Both clients passed at -O0 and -O2.
+Duplicate roots, a different brand on a word field and 256 for a byte
+were refused. A C++ observer of the generated producer forced movement
+on every reservation, retained both roots and embedded locations through
+another 65,536 bytes and checked their offsets, contents and null links.
+Widths 0, 4294967360 and maximum UInt64 failed construction.
+
+The [load comparison](check-delivery.py) now keeps the original call
+from load into analyze and the acquisition there. It observes the input
+in place of source_lines and the remaining analysis. The command and
+publication observers still replace later work. The actual entry selects
+ProjectFile. A separate edit selects BundledFile. Both use a 32-bit
+document and 64-bit parser.
+
+Two clean archives of 870f089d with shared pinned dependencies produced
+identical translators (SHA-256
+`5d099dfdc186139a9de1bcccb1ad785bb8e39c01a54bc1ea2ccfbe189aa12beb`),
+RequireOperand trees and per-entry source lists. Both passed the source,
+meaning, launch and delivery scripts. The two unmodified command entries
+each selected 101 sources including 24 pcl files. Both still refused
+at [Command.cod 117:17](../compiler/Command.cod#L117) before producing
+C++. These checks establish acquisition in the edited load client.
+Running the production parser on this route remains ahead.
