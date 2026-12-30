@@ -3480,3 +3480,25 @@ on 103 paths each, 102 shared including 24 pcl files. Totals were
 still reach the preparation diagnostic. See [first production
 publication](../design/Building.md#first-production-publication) for
 the separate input that now runs.
+
+## Carry a checked status into preparation
+
+The [selected helper](../compiler/Preparation.cod) returns an `Int32`.
+CoD v0.12.1 [Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-conversions)
+requires that its value fit before conversion to `UInt64`. The seed
+checks for a negative value before the unsigned cast. This caller
+already establishes a nonnegative literal in production checking.
+General handling of `InexactError` remains outside the seed.
+
+Two clean builds of [5685b4ef](https://github.com/e-wrks/cod/tree/5685b4efbbb3a460e848737ff5bb356a0dc4c69a)
+produced SHA-256
+`9f0ffbeaedcf14033b9f0380cc61ee5afc88717b0d661654cc08d208800f347d`.
+The four translator suites passed in both archives. Both generated trees,
+source inventories and RequireOperand output matched between builds.
+The [per-file comparison](#independent-reads-and-their-limit) on the
+packaged `-O2` commands found 103 sources each, including 24 pcl.
+The reads consumed 1,341,498 bytes for `cfe` and 1,341,480 for `cod`.
+Neither command produced a successor. The [updated comparison](https://github.com/e-wrks/cod/blob/cc5540aa8a2b723dff215581b9da32d460624641/workloads/launch/commands.py)
+builds the two readers at `-O2` for the repeated project reads. Programs
+they emit still link at `-O1`. See [the guarded program](../design/Building.md#keep-the-launch-count-at-execution)
+for the saved and immediate results.

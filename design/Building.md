@@ -161,8 +161,7 @@ and a missing external symbol without replacing an earlier file.
 ### Keep the launch count at execution
 
 The compiler at [5685b4ef](https://github.com/e-wrks/cod/tree/5685b4efbbb3a460e848737ff5bb356a0dc4c69a)
-built this
-entry with a separate `Helper.cod` exporting
+built this entry with a separate `Helper.cod` exporting
 `func answer() -> Int32 { return 83 }`. The current
 [launch comparison](../workloads/launch/commands.py) repeats it.
 
