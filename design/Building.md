@@ -42,7 +42,7 @@ through `d1727629` used 19.1.7. Keep that version with those measurements.
 ## Run the seed-built readers
 
 From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
-for that checkout. The following key applies to the [stored status revision](../compiler/Inventory.md#the-status-of-the-present-entry).
+for that checkout. The following key applies to the [nullable result revision](../compiler/Inventory.md#a-nullable-result-in-the-tree).
 Check it against the key printed by verification.
 
 ```sh
@@ -76,10 +76,10 @@ These internal arguments give the project root, logical entry, bundled root
 and, for `cfe` alone, a required destination. See CoD v0.11.1
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#entry-and-lifetime)
 and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
-Both launches currently report `status body checking unavailable here`
-at `check_calls(entry_text)` in `compiler/Command.cod` (line 122, column 18) and return 1 after a
-clean read. An independent call whose checked inputs expose no such gap
-still reports `program preparation is not implemented`. No successor exists yet.
+Both launches reach the final caller returns in `compile` and report
+`error: program preparation is not implemented` after a clean read.
+They return 1. Checking the caller leaves the selected definitions to
+check, including the separate `usage` path. No successor exists yet.
 A failed project read delivers the original findings instead. An input
 exception reports `error: cannot read project`. A failed diagnostic
 delivery returns 74. Each [entry](../compiler/cfe/__main__.cod) calls

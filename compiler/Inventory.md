@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### A nullable result in the tree
+
+At [ac4545c9](https://github.com/e-wrks/cod/tree/ac4545c972f5522fc0c464d58a5a50a9ac4c1b87)
+the [two entries](../design/Building.md#run-the-seed-built-readers)
+reach both final returns in `compile`. The actual `check_calls` header
+takes `entry:const ReachedText in N` and returns `ptr const EntryChecks in N`.
+The readonly loan supplies no write access. Its declared owner role
+requires authority to allocate the result. See CoD v0.11.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#owner-qualified-construction).
+
+The [header](formation/Methods.cod) keeps target access and the owner
+grant separately. Compare the input and result binder sites within that
+method. The [application](checking/Regions.cod) then identifies the
+actual owner through the corresponding input and the role of the
+enclosing `Document` formal. If `compile` and `read_project` both
+take the tree through `const owner`, the protected call still fits but
+`check_calls` cannot allocate. Following the original acquisition alone
+would incorrectly restore that permission.
+
+The null arm returns a report. Only the typed arm can supply the
+checked result to `prepare_calls` alongside the entry revision. Both
+arguments retain their distinct product keys and share the original
+tree release. Eight observations after the read checked the body links,
+both binder sites, the two loans and their owner, including aliases and
+reordered launch arguments. The [command check](../workloads/launch/commands.py)
+also reversed the final arguments and changed the annotation's owner.
+Both entries and their translations selected the same 99 sources per
+entry.
+
+The caller records how to obtain a status. The selected bodies still
+need checking. The shared driver reaches the explicit preparation
+refusal without executing the project or publishing a successor.
+
 ### The status of the present entry
 
 At [93ff236f](https://github.com/e-wrks/cod/tree/93ff236f7d83dab50838f3f41be921317741d24d)
