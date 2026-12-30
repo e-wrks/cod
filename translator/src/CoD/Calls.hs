@@ -1,6 +1,6 @@
 module CoD.Calls
   ( signature, selectedMethod, Parameters, parametersOf, passing
-  , captures, receiveView, returnView, receiveLoan, receiveScopes, forwardScopes, scopeReader, outputMode, forwardPlaced, place, allocate, beginLoop, store, returnLoan
+  , captures, receiveWords, receiveView, returnView, receiveLoan, receiveScopes, forwardScopes, scopeReader, outputMode, forwardPlaced, place, allocate, beginLoop, store, returnLoan
   , inspect, condition, suppliedCondition, scalarReturn, bindValue, bindAlias, bindScalarRef, assignValue
   , bindPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
@@ -38,6 +38,7 @@ outputMode (Delivered (View _ slots)) = C.ViewResult (length slots)
 outputMode (Scalar output) = output
 outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied Int32Value) = C.Int32Result
+outputMode (NamedWords labels) = C.WordsResult (length labels)
 outputMode (Copied SignedValue) = C.SignedResult
 outputMode (Copied RuneValue) = C.RuneResult
 outputMode (Copied Boolean) = C.BoolResult
@@ -263,6 +264,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
           Formal _ ArrayLoan{} _ -> pure arg
           Formal _ BooleanRef _ -> pure arg
           Formal _ WordRef _ -> pure arg
+          Formal _ IndexRef{} _ -> pure arg
           Formal _ EnumRef{} _ -> pure arg
           Formal _ Plain _ -> pure arg
           _ -> at ty "unsupported explicit reference"
@@ -307,6 +309,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
     formal label ro ty@(Written _ key) (Written _ role)
       | ro && builtinType scope ty, key == "String" = Right (Formal label Plain role)
       | not ro, Right (EnumValue h) <- scalarType scope ty = Right (Formal label (EnumRef h) role)
+      | not ro, Right (IndexValue h) <- scalarType scope ty = Right (Formal label (IndexRef h) role)
       | not ro && builtinType scope ty, key == "UInt64" = Right (Formal label WordRef role)
       | not ro && builtinType scope ty, key == "bool" = Right (Formal label BooleanRef role)
       | ro && builtinType scope ty, key == "CString" = Right (Formal label NulFree role)
@@ -331,6 +334,10 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
       | key == encodeUtf8 "⊥" = Just (Scalar C.Bottom)
       | builtinType scope ty, key == "void" = Just (Scalar C.Void)
       | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
+      | Just (Written _ fields) <- parseMaybe (setOffset start *> braces ((,) <$> ordinary <*> (punct ":" *> ordinary))) key = do
+          let label (Written _ field, ty'@(Written _ "UInt64")) | builtinType scope ty' = Just field
+              label _ = Nothing
+          NamedWords <$> traverse label fields
       | Just name' <- parseMaybe (setOffset start *> word "val" *> ordinary) key = do
           h <- either (const Nothing) Just (lookupName scope name')
           let supported (Builtin RuneType) = True
@@ -394,6 +401,7 @@ parametersOf (Signature _ formals result) =
     -- A word slot reads and writes like a local in the body. The
     -- formal retains the passing mode used to deliver that slot.
     parameter i (Formal key (EnumRef h) owner) = (key, Loan (EnumValue h) (Role owner) (C.Parameter i))
+    parameter i (Formal key (IndexRef h) owner) = (key, Loan (IndexValue h) (Role owner) (C.Parameter i))
     parameter i (Formal key WordRef owner) = (key, Loan WordValue (Role owner) (C.Parameter i))
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
     parameter i arg@(ViewInput key _ _ _) = (key, Loan (kindOf arg) Lexical (C.Parameter i))
@@ -455,6 +463,7 @@ mode Int32Value = C.Signed32
 mode SignedValue = C.Signed
 mode (WordProduct _ fields) = C.FixedWords (length fields)
 mode WordValue = C.Unsigned
+mode IndexRef{} = C.WordRef
 mode WordRef = C.WordRef
 mode LexicalView{} = C.ViewRef
 mode ProductLoan{} = C.ProductRef
@@ -533,6 +542,10 @@ applicable args formals =
         _ | demand == supplied -> True
         (EnumRef h, EnumValue k) | h == k -> case value of
           C.Local{} -> True
+          C.Parameter{} -> True
+          _ -> False
+        (IndexRef h, IndexValue k) | h == k -> case value of
+          C.Slot{} -> True
           C.Parameter{} -> True
           _ -> False
         (WordRef, WordValue) | C.Slot{} <- value -> True
@@ -893,6 +906,14 @@ projected kind owner value =
 
 returnView :: Scope w -> Parameters w -> Result (Head w) -> Written [(Expr,Name)]
            -> Either String C.Statement
+returnView scope locals (NamedWords labels) result@(Written _ entries) = do
+  let prepare (expr, name@(Written _ label)) = do
+        i <- maybe (at name "unknown result field") pure (lookup label (zip labels [0..]))
+        (i,) <$> scalarInput scope locals WordValue expr
+  writes <- traverse prepare entries
+  unless (Map.keys (Map.fromList writes) == [0..length labels-1] && length entries == length labels)
+    (at result "expected each named word once")
+  pure (C.ReturnFields C.Numbers writes)
 returnView scope locals (Delivered (View _ slots)) result@(Written _ entries) = do
   let prepare (expr, name@(Written _ label)) = case componentAt label slots of
         Nothing -> at name "unknown view field"
@@ -907,6 +928,24 @@ returnView scope locals (Delivered (View _ slots)) result@(Written _ entries) = 
     (at result "expected each view field once")
   pure (C.ReturnFields C.Loans writes)
 returnView _ _ _ result = at result "expected a lexical record result"
+
+-- One completed pack supplies independent word slots. Even a reordered
+-- receipt reads the same call result, with no second invocation.
+receiveWords :: Scope w -> Parameters w -> Written [Name] -> Name -> Written [Expr]
+             -> Either String (Parameters w, C.Statement)
+receiveWords scope locals receipt@(Written _ names) callee inputs = do
+  (inv,result) <- invocation scope locals callee inputs
+  labels <- case result of
+    NamedWords fields -> pure fields
+    _ -> at receipt "expected a named word result"
+  let n = Map.size locals
+      receive env name@(Written _ key) = do
+        i <- maybe (at name "unknown result field") pure (lookup key (zip labels [0..]))
+        unless (Map.notMember key env) (at name "unsupported shadowing")
+        pure (Map.insert key (scalar WordValue (C.SlotAt (C.Local n) i)) env)
+  unless (length names == length labels && not (null names)) (at receipt "expected all result fields")
+  env <- foldM receive locals names
+  pure (env,C.ScalarLocal n (C.FixedWords (length labels)) (C.Called inv))
 
 receiveView :: Scope w -> Parameters w -> Name -> Name -> Written [Expr]
             -> Either String (Parameters w, C.Statement)
@@ -995,6 +1034,7 @@ resolveCall scope name inputs placement actual (m, sig@(Signature _ formals (Jus
                 Component label access target <$> retainedOwner inputs owner
           actualSlot _ = at inputs "missing view owner"
       Delivered . View h <$> traverse actualSlot slots
+    (NamedWords{}, Nothing) -> pure output
     (Copied _, Nothing) -> pure output
     (Scalar _, Nothing) -> pure output
     (Owned _, Nothing) -> pure output
@@ -1556,6 +1596,11 @@ operand scope locals expr = case expr of
           _ -> at dest "expected a writable Rune local"
         (bytes,start,end) <- byteSpan inputs source first limit
         pure (scalar WordValue (C.Decode n start end bytes))
+      (Builtin Utf8Slice, [], [arg, first, past]) -> do
+        text <- textInput scope locals arg
+        start <- scalarInput scope locals WordValue first
+        end <- scalarInput scope locals WordValue past
+        pure (Loan Plain Lexical (C.TextSlice text start end))
       (Builtin Utf8Size, [], [arg]) -> scalar WordValue . C.Count <$> textInput scope locals arg
       (Builtin Utf8Byte, [], [arg, index]) -> do
         text <- textInput scope locals arg
@@ -1833,10 +1878,13 @@ choose :: Scope w -> Parameters w -> (Expr -> Either String (Loan w))
        -> Expr -> Expr -> Expr -> Either String (Loan w)
 choose scope locals branch test yes no = do
   guardValue <- condition scope locals test
-  Loan a _ lhs <- branch yes
-  Loan b _ rhs <- branch no
-  unless (a == b && localValue a) (Left "unsupported conditional result")
-  pure (scalar a (C.Choose guardValue lhs rhs))
+  Loan a origin lhs <- branch yes
+  Loan b other rhs <- branch no
+  let choice = C.Choose guardValue lhs rhs
+  if a == b && localValue a then pure (scalar a choice)
+  else if a == b && origin == other && (a == Plain || a == NulFree)
+    then pure (Loan a origin choice)
+    else Left "unsupported conditional result"
 
 bindValue :: Scope w -> Parameters w -> Name -> Expr
           -> (Name -> Full w)

@@ -45,45 +45,39 @@ through `d1727629` used 19.1.7. Keep that version with those measurements.
 
 ## Run the seed-built readers
 
-For the current plan see the [CoD seed translator](HaskellSeed.md). The following commands reproduce the earlier Lean reader result at [360ba09d](https://github.com/e-wrks/cod/tree/360ba09dcacc3d4c5a25a15f8ed6fb5a17af0ccb).
-
-From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
-for that checkout. In Bash, use the seed key printed by the successful
-run. For the [v0.12.1 reader comparison](../compiler/Inventory.md#reserved-words-and-body-openings)
-it started with `b4d4df8e`. A different checkout or toolchain can change it.
+From a clean checkout on x86-64 Linux, prepare the [shared native tools](../tools/README.md)
+and [GHC and Stack](../translator/README.md#prepare-ghc). Run from the
+repository root. Keep the commands outside the input tree. A file
+`./cod` in the project root blocks discovery of `cod/operators/__modu__.cod`
+with `ENOTDIR`. Treating that failure as absence would silently select
+another provider.
 
 ```bash
-log=$(mktemp) || exit 1
-(set -o pipefail; workloads/verify.sh HEAD frontend | tee "$log") || exit 1
-key=$(awk '$1 == "seed" && $2 == "key" {print $3}' "$log")
-rm "$log"
-seed=".lake/verified/$key/cod-lean"
-test -x "$seed" || exit 1
-python3 -EB workloads/launch/commands.py "$seed"
-```
-
-The [command check](../workloads/launch/commands.py) builds both entries
-in temporary directories. Keep executables outside the input tree.
-A file `./cod` in the project root blocks discovery of
-`cod/operators/__modu__.cod` with `ENOTDIR`. Treating that failure
-as absence would silently select another provider.
-
-To inspect a single read, build and run from the same checkout.
-
-```sh
+translator/toolchain build
+exe="$(translator/toolchain path --local-install-root)/bin/cod-seed-translator"
 out=$(mktemp -d)
-for cmd in cfe cod
-do
-    "$seed" . "compiler/$cmd/__main__.cod" > "$out/$cmd.c" || exit 1
-    cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O0 \
-        -include "$out/$cmd.c" -include bundled/os/file/InputPosix.c \
-        bundled/os/file/StandardErrorPosix.c -o "$out/$cmd" || exit 1
-done
-"$out/cfe" . compiler/cfe/__main__.cod bundled "$out/successor"
-"$out/cod" . compiler/cod/__main__.cod bundled
+python3 -EB translator/build-commands.py "$exe" "$out/bin" -O2
+env -i "$out/bin/cfe" . compiler/cfe/__main__.cod bundled "$out/successor"
+env -i "$out/bin/cod" . compiler/cod/__main__.cod bundled
 ```
 
-These internal arguments give the project root, logical entry, bundled root
+The [build script](../translator/build-commands.py) takes a fresh output
+path. For each entry it runs `"$exe" cpp "$PWD" "compiler/$cmd/__main__.cod" "$out/bin/$cmd.tree"`.
+The [link step](../translator/units.py) compiles the separate C++20 units
+and the C11 providers [InputPosix](../bundled/os/file/InputPosix.c) and
+[StandardErrorPosix](../bundled/os/file/StandardErrorPosix.c) with
+`tools/llvm`. Omit `-O2` for the default `-O0`. These levels apply to
+building the readers. The target for a program built by production
+remains verified bitcode and Clang at `-O1`.
+
+Run `python3 -EB workloads/launch/commands.py "$exe"` for the
+[production comparisons](../workloads/launch/commands.py). This builds
+both commands in temporary directories, changes project and dependency
+inputs, and compares diagnostics, process status and preservation of a
+previous executable. See the [two full reads](../translator/README.md#build-both-production-readers)
+and the [historical Lean invocation at 360ba09d](https://github.com/e-wrks/cod/blob/360ba09dcacc3d4c5a25a15f8ed6fb5a17af0ccb/design/Building.md#run-the-seed-built-readers).
+
+The command arguments give the project root, logical entry, bundled root
 and, for `cfe` alone, a required destination. See CoD v0.12.1
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#entry-and-lifetime)
 and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules).

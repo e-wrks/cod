@@ -35,7 +35,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | PredicateOf Link | TestRune Value Value
            | AppendSpan Value Value Value Value
            | Decode Int Value Value Value
-           | Argc | Count Value | RowAt Value Value Measure | ElementAt Value Value | ByteAt Value Value
+           | Argc | Count Value | RowAt Value Value Measure | ElementAt Value Value | ByteAt Value Value | TextSlice Value Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation | WordFields [(Int,Value)]
   deriving (Generic, NFData)
 -- Cleanup can admit an ordinary invocation only with positive evidence
@@ -528,6 +528,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Parameter i) = "x" ++ show i
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
                        ++ "\", " ++ show (B.length bytes) ++ "}"
+    value (TextSlice text first past) =
+      "([&] { const std::string_view text = " ++ value text ++
+      "; const std::uint64_t first = " ++ value first ++
+      "; const std::uint64_t past = " ++ value past ++
+      "; return text_slice(text, first, past); }())"
     value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
     value (PredicateOf link) = "&" ++ method link
     value (TestRune predicate input) = value predicate ++ "(ctx, " ++ value input ++ ")"

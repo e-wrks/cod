@@ -26,3 +26,25 @@ def link(tree, program, flags, native=()):
     with ThreadPoolExecutor(max_workers=6) as workers:
         objects = list(workers.map(compile_unit, active))
     subprocess.run([*command, *objects, *empty, *native, "-o", program], check=True)
+
+
+def link_posix(tree, program, level, providers):
+    flags = ["-pthread", level, "-Wall", "-Wextra", "-Werror"]
+    objects = []
+    for unit in providers:
+        obj = tree / (Path(unit).stem + ".o")
+        subprocess.run([DRIVER, "cc", "-std=c11", *flags, "-D_POSIX_C_SOURCE=200809L",
+                        "-include", RUNTIME / "cod_native.h", "-include", "string.h",
+                        "-c", ROOT / unit, "-o", obj], check=True)
+        objects.append(obj)
+    link(tree, program, flags, objects)
+
+
+def build_command(translator, name, work, level="-O0"):
+    entry = f"compiler/{name}/__main__.cod"
+    tree = work / f"{name}.tree"
+    program = work / name
+    subprocess.run([translator, "cpp", ROOT, entry, tree], env={}, check=True)
+    link_posix(tree, program, level, ("bundled/os/file/InputPosix.c",
+                                      "bundled/os/file/StandardErrorPosix.c"))
+    return program, entry

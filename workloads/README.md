@@ -1,11 +1,12 @@
 # Build and verify the Lean seed and its clients
 
-> Historical Lean seed material. Use the [CoD seed translator](../design/HaskellSeed.md) for new compiler builds. Keep these results with their original revisions.
+> For current [production builds and launch comparisons](../design/Building.md#run-the-seed-built-readers)
+> use the [CoD seed translator](../design/HaskellSeed.md). The Lean material below is historical.
 
 The [Lean seed](../design/LeanSeed.md) translates trusted CoD to C.
 [Run the workloads](#run-the-first-caller) to try it locally or
 [verify a committed change](#verify-a-committed-frontend-change) in a clean archive.
-[Exercise the production entries](../design/Building.md#run-the-seed-built-readers) with the same seed. See the [project board](../README.md#milestones) for production coverage.
+[Exercise the earlier production entries](https://github.com/e-wrks/cod/blob/360ba09dcacc3d4c5a25a15f8ed6fb5a17af0ccb/design/Building.md#run-the-seed-built-readers) at that revision. See the [project board](../README.md#milestones) for production coverage.
 
 The [CoD source-position code](../compiler/SourcePosition.cod) indexes a UTF-8 revision
 and locates both endpoints of a selected span. It uses the [public pcl operations](../bundled/pcl/README.md).

@@ -2,9 +2,8 @@
 
 [Engineering decisions](../design/HaskellSeed.md) · [Shared native tools](../tools/README.md) · [Independent build](../design/Bootstrap.md#what-each-build-establishes)
 
-The current executable discovers sources and reads declarations and
-command prefixes. It can also translate a small launch
-program into C++. Run it from the repository root. The
+The translator [builds both production readers](#build-both-production-readers)
+from the unedited compiler and bundled sources. Run it from the repository root. The
 commands below use x86-64 Linux, Stack 3.11.1 and the [LTS 25.3 lock](stack.yaml.lock).
 Keep the Stack snapshot and LLVM version fixed until a human approves an upgrade.
 
@@ -168,7 +167,7 @@ source, launch and delivery scripts, including nested restoration
 and exact reads at both owner widths. Each full compiler entry selected
 101 sources including 24 pcl files. Both still stop at
 [the field selection](../compiler/Command.cod#L117) before creating the
-output directory. The production compiler has yet to build by this route.
+output directory. The [full builds](#build-both-production-readers) came later.
 
 ## Preserve CoD decisions
 
@@ -3369,3 +3368,83 @@ Source, meaning, launch and delivery passed twice. The `RequireOperand`
 trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands stopped before output on the
 [inline close predicate](../bundled/pcl/Parsing.cod#L375).
+
+## Build both production readers
+
+At [c958a226](https://github.com/e-wrks/cod/tree/c958a226801851c6043c35ef70598879e1806816)
+the seed translator generated both complete entry trees. No production,
+pcl or other bundled source was edited. The [replay script](build-commands.py)
+at [c4b1520d](https://github.com/e-wrks/cod/tree/c4b1520d43f169f87c29d1f42cdf8ba8d0062b46)
+uses the same translator and native inputs. Follow the
+[command build](../design/Building.md#run-the-seed-built-readers) after
+[preparing GHC](#prepare-ghc).
+
+### From a separated list to a diagnostic
+
+[Parsing.separated](../bundled/pcl/Parsing.cod#L375) passes a full
+Boolean callback between the forwarded element and separator hook.
+The [statement translation](src/CoD/Resolve.hs) invokes the selected
+overload and discards its final answer. The callback still reads the
+live offset after the hook refreshes lookahead. With only a publication
+mark added for the comparison, `comma_list` visited 0, 1, 2 and 1
+elements on `)`, `a)`, `a,  界,   )` and a trailing comma followed by
+a comment and a newline. It left the close at bytes 0, 1, 11 and 12.
+See v0.12.1 [normal tails](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+[Line lookup](../bundled/pcl/IndexedSource.cod#L20) borrows the caller's
+writable ByteOffset slot. [Location](../bundled/pcl/SourceStorage.cod)
+receives two independent UInt64 values by label from one invocation.
+On `界z` followed by LF the lookup gave line 1 columns 4 and 5 at
+offsets 3 and 4, past 4. EOF gave line 2 column 1, past 5. A miss at
+6 kept the sentinel 51. Reversing the receiving labels on a separate
+`source_position` call gave line 9, column 25. Both focused clients
+exited 73 at `-O0` and `-O2`. See [structural results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
+
+[Diagnostic rendering](../bundled/pcl/Diagnostics.cod) appends decimal
+digits and hex escapes from [immutable text](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/String.md#immutable-text).
+The translator preserves the lexical role of a plain String slice.
+The synchronous append can use its live immutable bytes directly.
+[The runtime](runtime/region.hpp) bounds both endpoints and checks
+scalar boundaries. Bad endpoints abort in this limited implementation.
+A damaged input byte `FF` after 36 line feeds and 96 spaces produced
+`__main__.cod:37:97: error`, the indented `\xFF` and `malformed UTF-8`
+in both processes.
+
+### Independent reads and their limit
+
+Two clean Stack builds from separate archives used the locked LTS 25.3
+dependencies, GHC 9.12.5, Megaparsec 9.8.3 and packaged LLVM 23.1.7.
+Both yielded SHA-256
+`2db08a5ea6007783e783d6f256ebae79a140a7da376dd0b7fb48d3950c7f2bf4`.
+The source, meaning, launch and delivery comparisons passed twice.
+The per-entry inventories and generated file hashes matched across
+builds. [Separate C++ units and both C providers](units.py) linked at
+`-O0` and `-O2`.
+
+| Own entry | Selected sources | Production files read to EOF | Bytes read |
+| --- | ---: | ---: | ---: |
+| [cfe](../compiler/cfe/__main__.cod) | 101 | 101 | 1,327,851 |
+| [cod](../compiler/cod/__main__.cod) | 101 | 101 | 1,327,833 |
+
+Each read matched its own `sources` output, with 100 shared paths
+including 24 bundled pcl files. For a Linux replay prefix each
+`env -i` invocation with `strace -yy -s 4 -e openat,read,close -o LOG`
+using a separate log per command. Sum positive reads by the resolved
+`.cod` path on the descriptor, compare with each file length and check
+the zero-byte result on the final one-byte read. A presence probe can
+open a file without consuming its bytes.
+
+Both own inputs and a separate project with `using "os" exit` and
+`exit(42)` returned 1, empty stdout and exactly
+`error: program preparation is not implemented` plus LF on stderr.
+Changing the argument to `"x"` gave `exit needs one Int32 status` at
+2:1. A missing closing parenthesis gave the expected-token diagnostic
+at 3:1. [Production comparisons](../workloads/launch/commands.py) also
+exercise dependency edits, failed delivery and preservation of an
+existing destination.
+
+[The driver](../compiler/Command.cod#L131-L160) checks for a nonempty
+output path in `save`. Both modes call the same compiler. A clean read
+reaches the explicit stop in `prepare_bodies`. There are still
+unchecked bodies. Neither process ran the input, wrote an executable
+or produced a successor.

@@ -11,8 +11,6 @@ import units
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DRIVER = ROOT / "tools/llvm"
-RUNTIME = ROOT / "translator/runtime"
 EXE = Path(sys.argv[1]).resolve(strict=True)
 
 USAGE = '''using "compiler/Command.cod" usage
@@ -122,16 +120,8 @@ def build(root, source, provider, level, entry="__main__.cod"):
     if tree.exists():
         shutil.rmtree(tree)
     subprocess.run([EXE, "cpp", root, entry, tree], env={}, check=True)
-    flags = ["-pthread", level, "-Wall", "-Wextra", "-Werror"]
     program = root / "program"
-    objects = []
-    for unit in (provider if isinstance(provider, tuple) else (provider,)):
-        obj = root / (Path(unit).stem + ".o")
-        subprocess.run([DRIVER, "cc", "-std=c11", *flags, "-D_POSIX_C_SOURCE=200809L",
-                        "-include", RUNTIME / "cod_native.h", "-include", "string.h",
-                        "-c", ROOT / unit, "-o", obj], check=True)
-        objects.append(obj)
-    units.link(tree, program, flags, objects)
+    units.link_posix(tree, program, level, provider if isinstance(provider, tuple) else (provider,))
     return program
 
 
