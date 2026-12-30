@@ -8,7 +8,7 @@ default {}
 using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
-using "./Spelling.cod" { indexed_family, named, value_transfer, swap_operator }
+using "./Spelling.cod" { indexed_family, named, value_transfer, swap_operator, logical_negation }
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, SliceStep, Statement, Block, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
@@ -1089,6 +1089,7 @@ func visible_operand(here selected(ref spelling:const ByteSpan in N) -> bool,
     case value.label of {
         null -> { assert false };
         ref word:const ByteSpan in N -> {
+            if (logical_negation(source, word.first, word.past)) return true
             if (indexed_family(source, word.first, word.past)) {
                 if (selected(word)) return true
                 if (blocked(word.first, word.past)) return false

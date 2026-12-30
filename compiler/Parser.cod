@@ -1554,8 +1554,8 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
             return node
         }
         advance(source, run, token)
-        if (operator_call(FreeFamily:NameSite, source, token)) {
-            val spelling <- call_spelling(FreeFamily:NameSite, source, run, issue, token)
+        if (operator_call(ExplicitCall:NameSite, source, token)) {
+            val spelling <- call_spelling(ExplicitCall:NameSite, source, run, issue, token)
             const ref label = make ByteSpan in N { first <- spelling.first; past <- spelling.past }
             past <- token.past
             expect(")", source, run, issue, token)
@@ -1810,7 +1810,7 @@ func round_operand(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, token, "(")) return false
     const ref first = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, first)
-    return operator_call(FreeFamily:NameSite, source, first) || literal_head(source, token, false)
+    return operator_call(ExplicitCall:NameSite, source, first) || literal_head(source, token, false)
 }
 
 # A range can finish where the enclosing rule takes back its delimiter.

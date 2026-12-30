@@ -38,6 +38,11 @@ export func swap_operator(source:const SourceBytes in I, first:ByteOffset, past:
     return named(source, first, past, "<=>") || named(source, first, past, "<->")
 }
 
+export func logical_negation(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
+    -> bool ∀[const owner I] {
+    return named(source, first, past, "!") || named(source, first, past, "not")
+}
+
 export func indexed_family(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> bool ∀[const owner I] {
     return named(source, first, past, "[]") || named(source, first, past, "[]<-") ||

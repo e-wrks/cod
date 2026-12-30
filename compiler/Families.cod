@@ -4,7 +4,7 @@ Use operator_span for the operator alone. Leave binding and rank to the caller.
 """
 default {}
 
-using "./Spelling.cod" { value_transfer, swap_operator }
+using "./Spelling.cod" { value_transfer, swap_operator, logical_negation }
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "pcl" { ByteSpan, ParseSession, Diagnostic, Expectation, SourceBytes }
@@ -41,16 +41,23 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     return false
 }
 
-export enum NameSite:UInt8 { OrdinaryName, FreeFamily, MemberFamily }
+export enum NameSite:UInt8 { OrdinaryName, FreeFamily, MemberFamily, ExplicitCall }
 
-# The opening parenthesis is already consumed. Only the free family
-# admits transfer here. It still has no user-defined fixity.
-# Leave a prefix such as ! to ordinary grouping and its operand check.
+# An explicit call can name a fixed operation without declaring
+# an infix family. Transfer also has a free declaration form.
+func fixed_callee(site:NameSite, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site == (ExplicitCall:NameSite) && logical_negation(source, token.first, token.past)) return true
+    return (site == (FreeFamily:NameSite) || site == (ExplicitCall:NameSite)) && spells(source, token, "<-")
+}
+
+# The opening parenthesis is already consumed. Require the whole
+# spelling and the second opening before taking a prefix as a callee.
 export func operator_call(site:NameSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     val bracket <- spells(source, token, "[")
-    val transfer <- site == (FreeFamily:NameSite) && spells(source, token, "<-")
-    if (!bracket && !transfer && (token.kind != (Symbolic:TokenKind) || fixed_symbol(source, token))) return false
+    if (!bracket && !fixed_callee(site, source, token) &&
+        (token.kind != (Symbolic:TokenKind) || fixed_symbol(source, token))) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (bracket) {
@@ -80,7 +87,7 @@ export proc operator_span(source:const SourceBytes in I, run:ParseSession in P, 
 # to indexed methods as well as free families and explicit calls.
 export proc call_spelling(site:NameSite, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P,
     token:Lexeme in L) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
-    if (site == (FreeFamily:NameSite) && spells(source, token, "<-")) return take(source, run, token)
+    if (fixed_callee(site, source, token)) return take(source, run, token)
     # The inner span is also the family key. Permit trivia around
     # it, but diagnose a gap within the spelling until keys can differ.
     if (spells(source, token, "[")) {
