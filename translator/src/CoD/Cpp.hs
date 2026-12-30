@@ -25,7 +25,8 @@ data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLo
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
-           | Read Cell Measure Value | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
+           | Read Cell Measure Value | CopyWords [Measure] Value
+           | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
@@ -38,6 +39,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
   deriving (Generic, NFData)
 data Invocation = Invoke Link [(Passing, Value)]
   deriving (Generic, NFData)
+data Discriminator = EnumCodeValue | SumTag deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value Value | Select Value Value
@@ -45,7 +47,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Call Invocation | Exit Value
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | PassOwner Int (Maybe Value) Invocation
-               | Inspect Value [(Int,[Statement])] (Maybe [Statement])
+               | Inspect Discriminator Value [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
                | Allocate Int Elements Value Value Value
                | Held Int Passing Value | Deferred [Int] [Statement] | Block [Statement]
@@ -82,7 +84,7 @@ within test = any visit
       Let _ (Called inv) -> supplied inv
       If _ yes no -> descend yes || descend no
       Protect body handler -> descend body || descend handler
-      Inspect _ arms other -> any (descend . snd) arms || maybe False descend other
+      Inspect _ _ arms other -> any (descend . snd) arms || maybe False descend other
       Match _ _ absent present -> descend absent || descend present
       Loop _ _ _ body -> descend body
       _ -> False
@@ -317,9 +319,12 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
       PassOwner n owner inv -> place indent n inv (maybe "lexical" value owner)
       ReturnNull -> [indent ++ "return {destination, 0};"]
-      Inspect subject arms other ->
-        let arm (i,body) rest =
-              [indent ++ "  if (choice.tag == " ++ show i ++ ") {"]
+      Inspect test subject arms other ->
+        let tag = case test of
+              EnumCodeValue -> "choice"
+              SumTag -> "choice.tag"
+            arm (i,body) rest =
+              [indent ++ "  if (" ++ tag ++ " == " ++ show i ++ ") {"]
               ++ statements (indent ++ "    ") body ++ [indent ++ "  } else"] ++ rest
             fallback = [indent ++ "  {"]
               ++ maybe [indent ++ "    std::abort();"] (statements (indent ++ "    ")) other
@@ -434,6 +439,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       ++ ")}; " ++ unwords (map (writeAt "target") writes) ++ " return target; }())"
     value (Read Logical pos base) = "(" ++ value base ++ access Logical ++ "(" ++ measure pos ++ ") != 0)"
     value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
+    value (CopyWords positions src) =
+      "([&]() -> " ++ passing (FixedWords (length positions)) ++ " { const Location source = "
+      ++ value src ++ "; return {" ++ intercalate ", "
+           ["source" ++ access WordCell ++ "(" ++ measure pos ++ ")" | pos <- positions]
+      ++ "}; }())"
     value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
     value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"

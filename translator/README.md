@@ -2309,3 +2309,60 @@ Both passed source, meaning, launch and delivery checks. The generated
 emission at [Command.cod line 99](../compiler/Command.cod#L99), bytes
 [4594,4659). The value argument needs a copy of the borrowed gap.
 The command guard above ran in the counted client only.
+
+### Follow the entry diagnostic
+
+[Command.check_entry](../compiler/Command.cod#L92-L103) borrows a
+`ByteSpan` and passes its **value** to `unavailable`. At `d5629ca4`
+the selected formal determines whether to read the word fields in the
+declared layout or save the loan. Evaluate the source once at that
+argument’s turn. In the [meaning check](check-meaning.py) the first
+argument retained [3,11) and the nullable second argument saw [23,41)
+after the third wrote to their common source. See [CoD v0.12.1, Argument
+binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults).
+
+The [header walk](../compiler/Command.cod#L38-L59) can narrow a writable
+link to a readonly cursor and pass either a required target or a nullable
+descriptor to a pointer input. At offset zero the controller still
+supplies the result owner. Allocation depends on the caller’s grant.
+For example, [check_calls](../compiler/checking/Bodies.cod#L225-L233)
+has authority in N when passing `entry.revision` to
+[select_calls](../compiler/checking/Entries.cod#L494-L506) even though
+the revision is readonly. See [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+At `628c932a` the [same case reader](src/CoD/Body.hs) admits a bare
+label. [Selection](src/CoD/Calls.hs) resolves it against the subject's
+enum declaration. The existing plain UInt8 subset assigns consecutive
+codes in declaration order. Explicit codes and aliases remain outside
+that subset. See [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#typed-enum-domains)
+and [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control).
+
+Separate private clients returned 73 at -O0 and -O2.
+
+* [unsupported_method](../compiler/formation/Methods.cod#L571-L586)
+  returned absence for a null family, an empty family and one present
+  header. With a second method lacking a header it selected [13,17),
+  retained even after unlinking. This client substituted a ByteSpan for
+  the unread `MethodHeader.result` target. Constructing a stored
+  `MethodType` remained open at this pin.
+* [reached_file](../compiler/Project.cod#L167-L181) distinguished Project
+  and Bundled at the same path `界.cod` with query bytes in another
+  owner. A changed final byte, Builtin and an absent first text missed.
+* A readonly input's required reference carried its caller's allocation
+  grant. A counted enum subject updated the fresh result from 48 to 49
+  once. The original record stayed at 41.
+* The unchanged [prepare_calls](../compiler/Command.cod#L63-L79) body
+  reached a temporary `prepare_bodies` returning 47 for a null gap.
+  With a gap the temporary `unavailable` checked [3,11) and sent the
+  reason to the real `report`. All six named outcomes and the
+  `OutsideSubset` fallback produced exactly 311 stderr bytes together.
+  This did not exercise location formatting or full body preparation.
+
+Two independent clean builds of `628c932a` produced SHA-256
+`12caefd730103eaf11a11295cbef8478d9a3c0c5a9541eb11b21126a84bea406`
+and each passed source, meaning, launch and delivery checks. Generated
+`RequireOperand` trees matched. Each command selected 101 sources
+including 24 pcl. Both stop before emission at
+[Bodies.cod line 24](../compiler/checking/Bodies.cod#L19-L35), column
+30, on a stored alternative with a required reference.

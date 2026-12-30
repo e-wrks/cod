@@ -195,14 +195,14 @@ ownerClause = (,) <$> (word "where" *> punct "[" *> ordinary <* punct "->")
                   <*> (ordinary <* punct "]")
 
 -- Parse the subject independently of the form of the arms. Only the
--- resolved operand says whether a call produces a link or a copied sum.
+-- resolved operand says whether to test presence, an enum code or a sum tag.
 cases :: (Written Expr -> [(CasePattern,a)] -> b) -> Parser a -> Parser b
 cases build body = do
   subject <- word "case" *> located expr <* word "of"
   let field = word "val" *> ordinary <* punct "<-"
       pattern' = Null <$ word "null" <|> Fallback <$ word "_"
              <|> Bind <$> (word "ref" *> refBinding)
-             <|> Tag <$> ordinary <*> ((\(Written _ names) -> names) <$> braces field)
+             <|> Tag <$> ordinary <*> (maybe [] (\(Written _ names) -> names) <$> optional (braces field))
       arm = (,) <$> pattern' <*> (punct "->" *> body <* semi)
   build subject <$> between (punct "{") (punct "}") (some arm)
 

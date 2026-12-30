@@ -202,7 +202,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
         let represented = [o | Component _ _ _ o <- fields]
         unless (all ((`elem` represented) . Role) args) (at ty "unrepresented view owner")
         pure (ViewInput label (targetAccess ro) view [(r,BorrowOnly) | r <- args])
-    input = viewInput <|> supplier <|> handle <|> referenceInput <|> do
+    input = viewInput <|> supplier <|> handle <|> pointerInput <|> referenceInput <|> do
       Written _ label <- ordinary
       punct ":"
       let predicate = do
@@ -227,6 +227,15 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
                   fields <- maybe (Left err) pure (wordFields scope ty h)
                   pure (ByValue label (WordProduct h fields))
       predicate <|> plain
+    pointerInput = do
+      Written _ label <- word "ptr" *> ordinary <* punct ":"
+      ro <- optional (word "const")
+      ty <- ordinary
+      Written _ role <- word "in" *> ordinary
+      pure $ do
+        h <- lookupName scope ty
+        _ <- layoutOf scope h ty
+        pure (Formal label (ProductPointer h (targetAccess ro)) role)
     referenceInput = do
       Written _ label <- word "ref" *> ordinary <* punct ":"
       ro <- isJust <$> optional (word "const")
@@ -356,8 +365,17 @@ kindOf (Supplier _ r) = HereBody r
 passing :: Signature (Head w) -> [C.Passing]
 passing (Signature formals _) = map (mode . kindOf) formals
 
-operands :: Signature (Head w) -> [Loan w] -> [(C.Passing, C.Value)]
-operands sig actual = zip (passing sig) [v | Loan _ _ v <- actual]
+-- A location can supply either a loan or a copied bits product. Read the
+-- selected fields at this argument's turn, before a later argument can write.
+operands :: Scope w -> Name -> Signature (Head w) -> [Loan w] -> Either String [(C.Passing, C.Value)]
+operands scope site (Signature formals _) actual =
+  sequence (zipWith (prepare . kindOf) formals actual)
+  where
+    prepare kind@(WordProduct h fields) (Loan ProductLoan{} _ v) = do
+      L.Layout _ _ slots <- layoutOf scope h site
+      unless (wordMembers slots == Just fields) (at site "unsupported copied input layout")
+      pure (mode kind, C.CopyWords [pos | L.Field _ _ _ pos <- slots] v)
+    prepare kind (Loan _ _ v) = pure (mode kind, v)
 
 mode :: Kind (Head w) -> C.Passing
 mode ByteValue = C.Code
@@ -373,6 +391,7 @@ mode (WordProduct _ fields) = C.FixedWords (length fields)
 mode WordValue = C.Unsigned
 mode LexicalView{} = C.ViewRef
 mode ProductLoan{} = C.ProductRef
+mode ProductPointer{} = C.ProductRef
 mode HereRecord{} = C.HereProduct
 mode HereReader{} = C.HereReader
 mode (HereBody ReturnsVoid) = C.Here
@@ -438,6 +457,8 @@ applicable args formals =
         _ | demand == supplied -> True
         (Plain, NulFree) -> True
         (Readonly a, Writable b) -> a == b
+        (ProductPointer h access, _) -> suppliesPointer h access supplied
+        (WordProduct a _, ProductLoan b _ _) -> a == b
         (ProductLoan a access need, ProductLoan b offered have) ->
           a == b && (access == ReadonlyTarget || offered == WritableTarget)
                  && (need == BorrowOnly || have == CanAllocate)
@@ -778,7 +799,7 @@ retainedOwner _ owner = pure owner
 
 productOwner :: Written a -> [Formal (Head w)] -> [Loan w] -> ByteString -> Either String (Owner (Head w))
 productOwner inputs formals actual role =
-  case [source | (Formal _ ProductLoan{} key, Loan _ source _) <- zip formals actual, key == role] of
+  case [source | (Formal _ ty key, Loan _ source _) <- zip formals actual, productDescriptor ty, key == role] of
     source:_ -> retainedOwner inputs source
     [] -> at inputs "missing product owner"
 
@@ -812,7 +833,8 @@ resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just 
     (Owned _, Nothing) -> pure output
     _ -> at inputs "unsupported result placement"
   link <- linkAt name scope m
-  pure (C.Invoke link (operands sig actual), resolved)
+  prepared <- operands scope name sig actual
+  pure (C.Invoke link prepared, resolved)
 resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
 -- Selection can request only candidate contracts. Body links and result
@@ -969,7 +991,7 @@ loan scope locals (Field source name@(Written site label)) = do
             PointerSlot targetMode h -> pure (Loan (ProductPointer h targetMode) owner readValue)
             FixedRef ReadonlyTarget h | Just array@(ArrayType _ _ Octets) <- arrayKey scope h ->
               pure (Loan (ArrayLoan array) owner (C.AsArray C.Octets readValue))
-            FixedRef targetMode h -> pure (Loan (ProductLoan h targetMode BorrowOnly) owner readValue)
+            FixedRef targetMode h -> pure (Loan (ProductLoan h targetMode (authorityIn locals owner)) owner readValue)
     _ -> at name "unsupported field access"
 -- A nested placement in a call uses the live caller's grant. Prepare
 -- it in argument order and pass the resulting descriptor once.
@@ -1319,7 +1341,8 @@ binary scope locals op@(Written _ spelling) args@[left, right]
       Loan kind owner value <- case selected of
         Just (m, sig@(Signature _ (Just (Copied ty))), values) -> do
           link <- linkAt op scope m
-          pure (scalar ty (C.Called (C.Invoke link (operands sig values))))
+          prepared <- operands scope op sig values
+          pure (scalar ty (C.Called (C.Invoke link prepared)))
         Just _ -> at op "unsupported operator result"
         Nothing -> intrinsic key
       if spelling == "!="
@@ -1375,7 +1398,16 @@ inspect :: Scope w -> Parameters w -> Written Expr -> [(CasePattern,[Statement])
 inspect scope locals site@(Written _ subject) arms check = do
   result@(Loan kind _ value) <- operand scope locals subject
   case kind of
-    ChoiceValue parent modes -> tagged parent modes value
+    ChoiceValue parent modes -> do
+      let resolve tag = do
+            (h,label) <- alternativeOf scope tag
+            unless (h == parent) (at tag "unrelated alternative")
+            pure label
+      tagged C.SumTag resolve modes value
+    EnumValue h -> do
+      -- ByteEnum admits only plain, consecutive UInt8 declarations.
+      labels <- maybe (at site "unsupported enum domain") pure (enumLabels scope h)
+      tagged C.EnumCodeValue (\(Written _ label) -> pure label) [(label,[]) | label <- labels] value
     _ -> case arms of
       [(Null,absent),(other,found)] -> do
         binding <- case other of
@@ -1386,10 +1418,9 @@ inspect scope locals site@(Written _ subject) arms check = do
         C.Match target slot <$> check locals absent <*> check inner found
       _ -> at site "unsupported nullable match"
   where
-    tagged parent modes value = do
+    tagged test resolve modes value = do
       let branch (Tag tag binders,body) = do
-            (h,label) <- alternativeOf scope tag
-            unless (h == parent) (at tag "unrelated alternative")
+            label <- resolve tag
             (i,fields) <- maybe (at tag "unknown alternative") pure (Map.lookup label (numbered modes))
             unless (length fields == length binders) (at tag "expected all payload fields")
             (inner,values) <- foldM (bindField (numbered fields)) (locals,[]) binders
@@ -1403,7 +1434,7 @@ inspect scope locals site@(Written _ subject) arms check = do
       let count = length branches
       unless (count /= 0 && Set.size (Set.fromList (map fst branches)) == count
               && (count == length modes || isJust fallback)) (at site "unsupported alternative coverage")
-      C.Inspect value branches <$> traverse (check locals) fallback
+      C.Inspect test value branches <$> traverse (check locals) fallback
     bindField fields (env,code) binder@(Written _ label) = do
       (i,target) <- maybe (at binder "unknown payload field") pure (Map.lookup label fields)
       unless (Map.notMember label env) (at binder "duplicate or shadowed payload field")
@@ -1648,7 +1679,8 @@ initialize scope locals cap member inputs@(Written _ args) = do
   case selected of
     Just (m, sig@(Signature _ (Just (Initialized h))), values) | h == target -> do
       link <- linkAt member scope m
-      pure (C.Initialize slot (C.Invoke link ((C.BackingRef, C.LexicalBacking) : operands sig values)))
+      prepared <- operands scope member sig values
+      pure (C.Initialize slot (C.Invoke link ((C.BackingRef, C.LexicalBacking) : prepared)))
     _ -> at inputs "unsupported bits initializer"
 
 -- The arm receives by position. Only a body consisting entirely of
@@ -1824,10 +1856,24 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
     (_, Nothing) -> do
       h <- lookupName scope ty
       Loan kind source value <- operand scope locals rhs
-      unless (source == owner && kind == ProductPointer h (targetAccess ro))
+      unless (source == owner && suppliesPointer h (targetAccess ro) kind)
         (at name "wrong product pointer")
-      bind kind (C.Let slot value)
+      bind (ProductPointer h (targetAccess ro)) (C.Let slot value)
     _ -> at name "expected a placed call"
+
+-- A nullable slot can weaken access and accept a required target. Its
+-- controller survives an absent value, independently of any placement grant.
+suppliesPointer :: Eq h => h -> Access -> Kind h -> Bool
+suppliesPointer h access kind = case kind of
+  ProductLoan k offered _ -> accepts k offered
+  ProductPointer k offered -> accepts k offered
+  _ -> False
+  where accepts k offered = h == k && (access == ReadonlyTarget || offered == WritableTarget)
+
+productDescriptor :: Kind h -> Bool
+productDescriptor ProductLoan{} = True
+productDescriptor ProductPointer{} = True
+productDescriptor _ = False
 
 pointerOwner :: ByteString -> Owner h
 pointerOwner "here" = Lexical
@@ -1852,10 +1898,7 @@ rebind scope locals output name expr = do
           C.Rebind dest <$> newRecord scope locals target storage h ty fields
     (ProductPointer h access, _) -> do
       Loan source origin value <- loan scope locals expr
-      let compatible = case source of
-            ProductLoan k offered _ -> k == h && (access == ReadonlyTarget || offered == WritableTarget)
-            _ -> source == kind
-      unless (owner == origin && compatible) wrong
+      unless (owner == origin && suppliesPointer h access source) wrong
       pure (C.Rebind dest value)
     _ -> wrong
 
@@ -1875,8 +1918,8 @@ matchPointer scope locals subject (Loan kind owner value) binding =
         AbstractPointer label | Written _ t <- ty, t == label, Nothing <- ro ->
           pure (Map.insert key (Loan AbstractLoan owner (C.Local slot)) locals, C.OptionalTarget value, Just slot)
         Pointer array | isJust ro, arrayType scope ty == Just array -> bind (ArrayLoan array)
-        ProductPointer h access | lookupName scope ty == Right h, access == targetAccess ro ->
-          bind (ProductLoan h access (authorityIn locals owner))
+        ProductPointer h _ | lookupName scope ty == Right h, suppliesPointer h (targetAccess ro) kind ->
+          bind (ProductLoan h (targetAccess ro) (authorityIn locals owner))
         _ -> at name "wrong presence arm"
 
 returnNull :: Parameters w -> Result (Head w) -> Name -> Either String C.Statement
@@ -1890,7 +1933,7 @@ returnNull _ _ name = at name "wrong absent result owner"
 absentProduct :: Parameters w -> Name -> Either String C.Value
 absentProduct _ (Written _ "here") = pure (C.Empty Nothing)
 absentProduct locals name@(Written _ role) =
-  case [v | Loan ProductLoan{} source v <- Map.elems locals, Role role == source] of
+  case [v | Loan kind source v <- Map.elems locals, productDescriptor kind, Role role == source] of
     value:_ -> pure (C.Empty (Just (C.BackingOf value)))
     [] -> at name "expected a borrowed owner"
 

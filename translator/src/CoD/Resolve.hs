@@ -72,7 +72,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Initialize _ inv -> targets inv
   C.Deliver _ arg -> maybe [] uses arg
   C.Protect body handler -> calls body ++ calls handler
-  C.Inspect value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
+  C.Inspect _ value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
@@ -100,6 +100,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.SlotAt target _ -> uses target
       C.AsArray _ target -> uses target
       C.Read _ _ target -> uses target
+      C.CopyWords _ target -> uses target
       C.FullScope _ body -> calls body
       C.Callback _ body -> calls body
       C.WordFields writes -> concatMap (uses . snd) writes
