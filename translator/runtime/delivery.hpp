@@ -55,9 +55,10 @@ public:
     ~Installation() { slot = previous; }
 };
 
-// One instance per called routine. CoD groups, including branches and
-// supplied groups, register in the surrounding full scope. A C++ block
-// only limits the spelling of a local. No deferred bodies are admitted yet.
+// A routine or double-brace callback with cleanup has its own activation
+// on each invocation. Branches and supplied single-brace groups register
+// in their enclosing full scope. A C++ block only limits the spelling
+// of a local. No deferred bodies are admitted yet.
 class Activation {
     using Tree = std::unique_ptr<Region>;
     using Entry = std::variant<Installation, Resource, Tree>;

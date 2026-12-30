@@ -22,7 +22,7 @@ data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -31,6 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | BackingOf Value | Payload Int | Current Binding | Callback (Maybe Int) [Statement]
+           | FullScope [Statement] | ReadHere Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
   deriving (Generic, NFData)
@@ -170,6 +171,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing Signed = width I64
     passing Unsigned = "std::uint64_t"
     passing ProductRef = "Location"
+    passing HereReader = "const std::function<Location()>&"
     passing HereProduct = "const std::function<void(Location)>&"
     passing Here = "const std::function<void()>&"
     passing Handle = "void*"
@@ -341,6 +343,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
     value (Current i) = "current(ctx." ++ slot i ++ ")"
+    value (ReadHere reader) = value reader ++ "()"
+    value (FullScope body) = "[&]() -> Location {\n" ++
+      unlines (bodyOf (Procedure LinkResult [] body)) ++ "}"
     value (Callback parameter body) = "[&](" ++
       maybe "" (("[[maybe_unused]] Location " ++) . local) parameter ++ ") {\n          try {\n" ++
       unlines (statements "            " body) ++

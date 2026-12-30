@@ -245,18 +245,39 @@ with tempfile.TemporaryDirectory() as work:
 
     # Keep analyze through the actual read_module call. Exercise the
     # request in N and observe a result in P after the private world
-    # goes away. Neither replacement below runs the parser.
+    # goes away. The edited providers below do not run the parser.
     revision = root / "compiler/Revision.cod"
     module = revision.read_text(encoding="utf-8")
-    start = module.index("    return with_progress()", module.index("proc read_module("))
-    end = module.index("\n}", start)
-    bounded = module[:start] + """    const ref query = make FileRequest in N {
-        path = source
-        demand <- ReadProject:Demand
-    }
-    try { request_file(query) } catch (receiver:const IOException) {}
-    const ref result = make DiagnosticBundle in P { size <- 43; first = null }
-    return result""" + module[end:]
+    start = module.index("        const ref unit", module.index("proc read_module("))
+    end = module.index("\n    }}", start)
+    bounded = module[:start] + """        const ref inside = make String(builder)
+        const ref other = make String(builder)
+        assert price(inside, other) == 29:UInt64
+        assert price(outside, inside) == 11:UInt64
+        assert price(outside, outside) == 29:UInt64
+        const ref query = make FileRequest in N {
+            path = source
+            demand <- ReadProject:Demand
+        }
+        try { request_file(query) } catch (receiver:const IOException) {}
+        const ref result = make DiagnosticBundle in P { size <- 43; first = null }
+        return result""" + module[end:]
+    # Snapshots of the same builder can have distinct lexical owners.
+    before = bounded.index("    return with_progress()", bounded.index("proc read_module("))
+    bounded = bounded[:before] + """    const ref builder = make StringBuilder()
+    const ref outside = make String(builder)
+""" + bounded[before:] + """
+func price(x:const String in X, y:const String in Y) -> UInt64 ∀[const owner X, const owner Y] { return 11 }
+func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X] { return 29 }
+"""
+    bounded = bounded.replace('using "bytes"', 'using "string/Builder.cod" StringBuilder\nusing "bytes"')
+    # Replace the progress installation. Reaching the second invocation
+    # requires the first return to end only the supplied full scope.
+    progress = root / "compiler/grammar/Progress.cod"
+    provider_body = progress.read_text(encoding="utf-8")
+    install = "effect init Grammar::@diag_progress_state(false, false)"
+    assert provider_body.count(install) == 1
+    progress.write_text(provider_body.replace(install, "const ref first = read()"), encoding="utf-8")
     bounded = bounded.replace("SourceRole, FileRequest,", "SourceRole, Demand, FileRequest,")
     revision.write_text(bounded.replace('using "bytes"', 'using "std:exceptions" IOException\nusing "bytes"'),
                         encoding="utf-8")
@@ -323,7 +344,7 @@ with tempfile.TemporaryDirectory() as work:
                 if chosen == missing:
                     expect(result, 1, 2 * entry.encode() + b"missing")
                 else:
-                    expect(result, 23, 2 * entry.encode() + (base / entry).read_bytes())
+                    expect(result, 23, 2 * entry.encode() + 2 * (base / entry).read_bytes())
             if selected == "ProjectFile":
                 # "." is occupied by a directory. The checked failure
                 # belongs to analyze even across read_module's catch.

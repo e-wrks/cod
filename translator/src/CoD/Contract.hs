@@ -19,15 +19,16 @@ data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generi
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
-  | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h | Pointer (ArrayType h)
+  | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h | HereReader | AbstractLoan | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 
-data Owner h = Constructing | Acquired Int | Installation h | Launch | Image | Lexical
+data Owner h = Constructing | Acquired Int | Installation h | Launch | Image | Lexical | Enclosing Int
              | SelfOwner | Role ByteString deriving (Eq, Functor, Generic, NFData)
 data Result h = Scalar C.Output | Copied (Kind h) | Owned h
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
-              | Existing h (Owner h) | ReadView h (Owner h) deriving (Eq, Functor, Generic, NFData)
+              | Existing h (Owner h) | ReadView h (Owner h)
+              | AbstractResult ByteString ByteString deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ArraySelf (ArrayType h)
               | Supplier ByteString | ByValue ByteString (Kind h)
               deriving (Eq, Functor, Generic, NFData)

@@ -67,7 +67,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Allocate _ _ size fill -> uses size ++ uses fill
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreElement target i value -> uses target ++ uses i ++ uses value
-  C.ReturnLoan{} -> []
+  C.ReturnLoan value -> uses value
   C.Append{} -> []
   C.Snapshot{} -> []
   C.Exit value -> producer value
@@ -88,6 +88,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.New _ _ _ writes -> concatMap written writes
       C.AsBytes target -> uses target
       C.Read _ _ target -> uses target
+      C.FullScope body -> calls body
       C.Callback _ body -> calls body
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
@@ -124,18 +125,22 @@ demand source pending = visit Set.empty
               pure (C.Procedure (outputMode output) (passing sig) code, calls code)
           visit other (Map.insert link method done) (more ++ rest)
       | otherwise = Left "missing selected declaration"
-    returns body = case reverse body of
-      If _ yes no:_ -> returns yes && returns no
-      Return{}:_ -> True
-      BuildRegion{}:_ -> True
-      ReturnNull{}:_ -> True
-      Match _ absent _ present:_ -> returns absent && returns present
-      _ -> False
+
+returns :: [Statement] -> Bool
+returns body = case reverse body of
+  If _ yes no:_ -> returns yes && returns no
+  ReturnScope{}:_ -> True
+  Return{}:_ -> True
+  BuildRegion{}:_ -> True
+  ReturnNull{}:_ -> True
+  Match _ absent _ present:_ -> returns absent && returns present
+  _ -> False
 
 sequenceBody :: Scope w -> Parameters w -> Result (Head w) -> [Statement] -> Either String [C.Statement]
 sequenceBody _ _ _ [] = Right []
 sequenceBody scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
+    Receive dest name -> receiveLoan locals output dest name
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     Let label expr -> bindValue scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
@@ -157,6 +162,14 @@ statement scope locals output (Match subject absent binding present) = do
                 <*> sequenceBody scope inside output present
 statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
+statement _ _ _ (Receive dest _) = at dest "unsupported top-level receipt"
+statement scope locals output (ReturnScope name clause body) = do
+  (link, resultType) <- scopeReader scope locals name clause
+  unless (resultType == output) (at name "wrong scoped result type or owner")
+  unless (returns body) (at name "expected a full-scope result")
+  code <- sequenceBody scope (captures locals) resultType body
+  pure (C.ReturnLoan (C.Called (C.Invoke link [C.FullScope code])))
+statement scope locals output@AbstractResult{} (Return value) = returnLoan scope locals output value
 statement scope locals output@ReadView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
 statement scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs
