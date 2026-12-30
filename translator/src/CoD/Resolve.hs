@@ -171,16 +171,10 @@ sequenceBody _ _ _ [] = Right []
 sequenceBody scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
     ReceiveView dest name inputs -> receiveView scope locals dest name inputs
-    Receive dest name inputs -> receiveLoan scope locals output dest name inputs
+    Receive dest receiver name inputs -> receiveLoan scope locals output dest receiver name inputs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
-    LetMember dest receiver name args trailing -> do
-      let full result body = do
-            let expected = case result of
-                  ReturnsVoid -> Scalar C.Void
-                  ReturnsBool -> Copied Boolean
-            unless (result == ReturnsVoid || returns body) (at name "expected a Boolean return")
-            C.FullScope (outputMode expected) <$> sequenceBody scope (captures locals) expected body
-      bindMember scope locals dest receiver name args trailing full
+    LetMember dest receiver name args trailing ->
+      bindMember scope locals dest receiver name args trailing (fullBodyAt scope locals name)
     Let label expr -> bindValue scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire scope locals dest ty callee inputs
@@ -194,6 +188,20 @@ sequenceBody scope locals output (stmt:rest) = do
     _ -> (locals,) <$> statement scope locals output stmt
   following <- sequenceBody scope later output rest
   pure (C.prepend code following)
+
+fullBodyAt :: Scope w -> Parameters w -> Name -> HereResult -> [Statement] -> Either String C.Value
+fullBodyAt scope locals name result body = do
+  let expected = case result of
+        ReturnsVoid -> Scalar C.Void
+        ReturnsBool -> Copied Boolean
+  unless (result == ReturnsVoid || returns body) (at name "expected a Boolean return")
+  C.FullScope (outputMode expected) <$> sequenceBody scope (captures locals) expected body
+
+hasInline :: Written [Expr] -> Bool
+hasInline (Written _ args) = any supplied args
+  where
+    supplied InlineFull{} = True
+    supplied _ = False
 
 checkDiscard :: Scope w -> Name -> Either String ()
 checkDiscard scope name@(Written _ ty) =
@@ -210,7 +218,7 @@ statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
-statement _ _ _ (Receive dest _ _) = at dest "unsupported top-level receipt"
+statement _ _ _ (Receive dest _ _ _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnPlaced name inputs owner label) =
   forwardPlaced scope locals output name inputs owner label
 statement scope locals output (ReturnScope name clause body) = do
@@ -258,6 +266,10 @@ statement scope locals output (If test yes no) =
 statement scope locals output (For name start end body) = do
   (inside, loop) <- beginLoop scope locals name start end
   loop <$> sequenceBody scope inside output body
+statement scope locals output@Copied{} (Return (Call name inputs)) | hasInline inputs =
+  forwardInline scope locals output Nothing name inputs
+statement scope locals output@Copied{} (Return (Dotted receiver name inputs)) | hasInline inputs =
+  forwardInline scope locals output (Just (Local receiver)) name inputs
 statement scope locals output@Copied{} (Return value) = scalarReturn scope locals output value
 statement scope locals _ (Assign dest value discard) = do
   mapM_ (checkDiscard scope) discard
@@ -283,8 +295,8 @@ statement _ _ _ (LetMember name _ _ _ _) = at name "unsupported top-level suppli
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
 statement scope locals _ (Send subject name inputs) = do
-  (call, resultType) <- memberCall scope locals subject name inputs
-  unless (resultType == Scalar C.Void) (at inputs "expected a void method")
+  (call, resultType) <- inlineCall scope locals (Just subject) name inputs Nothing (fullBodyAt scope locals name)
+  unless (resultType == Scalar C.Void || resultType == Copied Boolean) (at inputs "unsupported discarded result")
   pure (C.Call call)
 statement scope locals output (Protect body failure@(Written _ key) ty handler) = do
   checkIOException scope ty
@@ -335,6 +347,13 @@ checkGroup scope output name supplied locals = do
   when (installs body) (at name "installation in a single-brace callback")
   unless (output == Scalar C.Void || not (C.leaves body)) (at name "unsupported supplier return")
   pure body
+
+forwardInline :: Scope w -> Parameters w -> Result (Head w) -> Maybe Expr -> Name -> Written [Expr]
+              -> Either String C.Statement
+forwardInline scope locals output receiver name inputs = do
+  (call,result) <- inlineCall scope locals receiver name inputs Nothing (fullBodyAt scope locals name)
+  unless (result == output) (at name "wrong inline call result")
+  pure (C.ReturnValue (C.Called call))
 
 installs :: [C.Statement] -> Bool
 installs = C.within isInstall
