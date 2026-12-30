@@ -612,22 +612,30 @@ selectedInputs scope inputs methods actual = do
 
 -- Only the leading groups and ordinary inputs participate in the match.
 -- An untyped group cannot break a tie by what its body happens to do.
-bindSupplied :: Scope w -> Parameters w -> Receipt -> Name -> [(Name, [Statement])] -> Written [Expr]
+bindSupplied :: Scope w -> Parameters w -> Receipt -> Maybe Expr -> Name -> [(Name, [Statement])] -> Written [Expr]
              -> ([Statement] -> Parameters w -> Either String [C.Statement])
              -> Either String (Parameters w, C.Statement)
-bindSupplied scope locals receipt name groups inputs@(Written _ args) check = do
+bindSupplied scope locals receipt receiver name groups inputs@(Written _ args) check = do
   let receive dest@(Written _ key) kind owner inv = do
         unless (Map.notMember key locals) (at dest "unsupported shadowing")
         let n = Map.size locals
         pure (Map.insert key (Loan kind owner (C.Local n)) locals, C.Let n (C.Called inv))
-  methods <- family scope locals name
+  (leading,methods) <- case receiver of
+    Nothing -> ([],) <$> family scope locals name
+    Just subject -> do
+      (target,members) <- receiverFamily scope locals subject name
+      pure ([Typed target],members)
   headers <- traverse (either (at inputs) pure . methodHeader scope) methods
   actual <- traverse (argument scope locals) args
-  let fits = [(method, sig, prefix, others, values)
+  -- The receiver contributes its owner before the explicit inputs.
+  -- Insert the supplied groups at the first explicit position.
+  let fits = [(method, sig, prefix, ordinaryInputs, values)
              | (method, sig@(Signature formals _)) <- zip methods headers
-             , let (prefix, others) = splitAt (length groups) formals
+             , let (self,explicit) = splitAt (length leading) formals
+                   (prefix,rest) = splitAt (length groups) explicit
+                   ordinaryInputs = self ++ rest
              , length prefix == length groups
-             , Just values <- [matchInputs others actual]]
+             , Just values <- [matchInputs ordinaryInputs (leading ++ actual)]]
   (m, sig, prefix, others, values) <- case fits of
     [choice] -> pure choice
     [] -> at inputs "unsupported supplied call"
@@ -644,7 +652,8 @@ bindSupplied scope locals receipt name groups inputs@(Written _ args) check = do
         pure (Loan kind source (C.Callback (Just slot) group))
       supply _ = at name "unsupported here input"
   callbacks <- traverse supply (zip prefix groups)
-  (inv, out) <- resolveCall scope name inputs Nothing (callbacks ++ values) (m, sig)
+  let (self,rest) = splitAt (length leading) values
+  (inv, out) <- resolveCall scope name inputs Nothing (self ++ callbacks ++ rest) (m, sig)
   case (receipt, out) of
     (NoResult, Scalar C.Void) -> pure (locals,C.Call inv)
     (FixedLoan dest, ReadView target owner) -> receive dest (ProductLoan target ReadonlyTarget BorrowOnly) owner inv
@@ -836,14 +845,12 @@ resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just 
         unless (role == written) (at label "unsupported owner label")
         let matches (r, source) = r /= role || source == owner
         unless (all matches (correspondences formals actual)) (at label "conflicting input owner")
-      grants role (Formal _ (ProductLoan _ _ CanAllocate) key) = key == role
-      grants _ _ = False
   resolved <- case (output, placement) of
     (PlacedPointer _ role, Just (owner, label)) -> output <$ placedIn role owner label
     (PlacedRecord _ _ role, Just (owner, label)) -> output <$ placedIn role owner label
-    (WritableView key (Role role), Nothing) -> do
-      unless (any (grants role) formals) (at inputs "expected allocation authority")
-      WritableView key <$> productOwner inputs formals actual role
+    -- A writable result may simply return an input under const owner.
+    -- Allocation is checked at construction in the producer's scope.
+    (WritableView key (Role role), Nothing) -> WritableView key <$> productOwner inputs formals actual role
     (Existing key access (Role role), Nothing) -> Existing key access <$> productOwner inputs formals actual role
     (ReadView key (Role role), Nothing) -> ReadView key <$> productOwner inputs formals actual role
     (Reference _ role, Just (owner, label)) -> output <$ placedIn role owner label
@@ -1255,11 +1262,12 @@ operand scope locals expr = case expr of
     fields <- maybe (at ty "unsupported copied product") pure (wordFields scope ty h)
     writes <- copiedFields scope locals ty fields entries
     pure (scalar (WordProduct h fields) (C.WordFields writes))
-  Branch site@(Written _ subject) [(Null,Flag absent),(Fallback,Flag found)] -> do
-    Loan kind _ value <- operand scope locals subject
-    case kind of
-      ProductPointer{} -> pure (scalar Boolean (C.Choose (C.Present value) (C.Truth found) (C.Truth absent)))
-      _ -> at site "unsupported presence test"
+  Branch site@(Written _ subject) [(Null,absent),(other,found)] -> do
+    result <- operand scope locals subject
+    (inner,target,slot) <- presence scope locals site result other
+    no <- condition scope locals absent
+    yes <- condition scope inner found
+    pure (scalar Boolean (C.BooleanMatch target slot no yes))
   Branch site _ -> at site "unsupported case expression"
   Flag yes -> pure (scalar Boolean (C.Truth yes))
   Negate value -> scalar Boolean . C.Not <$> condition scope locals value
@@ -1468,11 +1476,7 @@ inspect scope locals site@(Written _ subject) arms check = do
       tagged C.EnumCodeValue (\(Written _ label) -> pure label) [(label,[]) | label <- labels] copied value
     _ -> case arms of
       [(Null,absent),(other,found)] -> do
-        binding <- case other of
-          Fallback -> pure Nothing
-          Bind ref -> pure (Just ref)
-          _ -> at site "unsupported presence arm"
-        (inner,target,slot) <- matchPointer scope locals site result binding
+        (inner,target,slot) <- presence scope locals site result other
         C.Match target slot <$> check locals absent <*> check inner found
       _ -> at site "unsupported nullable match"
   where
@@ -1639,7 +1643,7 @@ store scope locals dest index rhs = do
 
 productInput :: Scope w -> Parameters w -> Head w -> Access -> Owner (Head w) -> Expr -> Either String C.Value
 productInput scope locals target access owner expr = do
-  Loan ty source value <- loan scope locals expr
+  Loan ty source value <- operand scope locals expr
   case ty of
     ProductLoan h offered _ | target == h && owner == source
                              , access == ReadonlyTarget || offered == WritableTarget -> pure value
@@ -1993,20 +1997,20 @@ rebind scope locals output name expr = do
           -- Retain the old binding until the initializer has finished.
           C.Rebind dest <$> newRecord scope locals target storage h ty fields
     (ProductPointer h access, _) -> do
-      Loan source origin value <- loan scope locals expr
+      Loan source origin value <- operand scope locals expr
       unless (owner == origin && suppliesPointer h access source) wrong
       pure (C.Rebind dest value)
     _ -> wrong
 
-matchPointer :: Scope w -> Parameters w -> Written Expr -> Loan w -> Maybe RefBinding
+presence :: Scope w -> Parameters w -> Written Expr -> Loan w -> CasePattern
              -> Either String (Parameters w, C.Value, Maybe Int)
-matchPointer scope locals subject (Loan kind owner value) binding =
+presence scope locals subject (Loan kind owner value) binding =
   case binding of
-    Nothing -> case kind of
+    Fallback -> case kind of
       ProductPointer{} -> pure (locals,value,Nothing)
       Pointer{} -> pure (locals,value,Nothing)
       _ -> at subject "expected a nullable subject"
-    Just (RefBinding name@(Written _ key) ro ty (Written _ role)) -> do
+    Bind (RefBinding name@(Written _ key) ro ty (Written _ role)) -> do
       unless (Map.notMember key locals && owner == pointerOwner role) (at name "invalid presence binding")
       let slot = Map.size locals
           bind target = pure (Map.insert key (Loan target owner (C.Local slot)) locals, value, Just slot)
@@ -2017,6 +2021,7 @@ matchPointer scope locals subject (Loan kind owner value) binding =
         ProductPointer h _ | lookupName scope ty == Right h, suppliesPointer h (targetAccess ro) kind ->
           bind (ProductLoan h (targetAccess ro) (authorityIn locals owner))
         _ -> at name "wrong presence arm"
+    _ -> at subject "unsupported presence arm"
 
 returnNull :: Parameters w -> Result (Head w) -> Name -> Either String C.Statement
 returnNull _ (PlacedPointer _ key) (Written _ role) | key == role = pure C.ReturnNull
