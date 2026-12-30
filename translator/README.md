@@ -2270,8 +2270,11 @@ nullable operation raised the count to two and the selected arm returned
 the caller to supply allocation authority for its producer.
 
 At `e7482641` the [second supplier](../bundled/pcl/Choice.cod#L288-L309)
-can return past the ordinary continuation. The delayed block reads
-delivery and outcome when the supplying scope drains. The activation
+calls `finish()` in the outward comparison. The single-brace return
+targets `supply`. It crosses the second callback and the invocation of
+`choose` that registered the delayed block. As `choose` drains, the
+block reads delivery and outcome before control reaches `supply`.
+The activation
 keeps the earlier slot and saved failure live, runs reached blocks in
 reverse order, then restores installations and releases resources.
 These cleanup calls have no escaping failure. The translator does not
