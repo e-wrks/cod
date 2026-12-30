@@ -1,0 +1,5 @@
+snapshot: lts-25.3
+packages: [.]
+compiler-check: match-exact
+system-ghc: true
+install-ghc: false

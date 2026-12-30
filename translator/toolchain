@@ -1,0 +1,46 @@
+#!/bin/sh
+# Run Stack with a private GHC bindist and the shared native tools.
+set -eu
+: "${GHC_HOME:?absolute path to the extracted GHC 9.12.5 bindist}"
+: "${GHC_SUPPORT:?absolute path to packaged GMP and terminal libraries}"
+: "${LLVM_CONFIG:?absolute path to the shared llvm-config}"
+: "${STACK_ROOT:?use a private Stack root}"
+root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+bin=$("$LLVM_CONFIG" --bindir)
+host=$GHC_HOME/build-tools
+if [ "${1-}" = configure ]; then
+    mkdir -p "$host"
+    # Basic shell utilities are allowed. The host compiler, assembler,
+    # archiver and linker must never enter the build search path.
+    for utility in sh bash sed grep egrep fgrep awk tr uname cat date echo mkdir rm \
+        dirname basename readlink head tail cut ln cp mv ls file find sort uniq \
+        cmp diff touch expr chmod printf install env wc mktemp pwd make xargs \
+        rmdir sleep id realpath tar gzip xz timeout perl which getconf getent patch seq; do
+        if [ -x "/usr/bin/$utility" ]; then ln -sf "/usr/bin/$utility" "$host/$utility"; fi
+    done
+    ln -sf "$(command -v stack)" "$host/stack"
+    cat > "$host/cc" <<'CC'
+#!/bin/sh
+exec "$COD_ROOT/tools/llvm" "${0##*/}" --start-no-unused-arguments \
+    -isystem "$GHC_SUPPORT/include" -L"$GHC_SUPPORT/lib" \
+    -Wl,-rpath,"$GHC_SUPPORT/lib" --end-no-unused-arguments "$@"
+CC
+    chmod +x "$host/cc"
+    ln -sf cc "$host/c++"
+    echo '{}' > "$host/stack-global.yaml"
+fi
+
+export COD_ROOT="$root" STACK_GLOBAL_CONFIG="$host/stack-global.yaml"
+export PATH="$host:$GHC_HOME/bin:$bin" LD_LIBRARY_PATH="$("$LLVM_CONFIG" --libdir):$GHC_SUPPORT/lib"
+export CC="$host/cc" CXX="$host/c++" AR="$bin/ar" LD="$bin/ld"
+export NM="$bin/nm" RANLIB="$bin/ranlib" OBJDUMP="$bin/objdump"
+unset GHC_PACKAGE_PATH GHC_ENVIRONMENT STACK_YAML
+if [ "${1-}" = configure ]; then
+    cd "$GHC_HOME"
+    ./configure --prefix="$GHC_HOME/installed" --disable-ld-override
+    make lib/settings
+    exit
+fi
+[ "$(ghc --numeric-version)" = 9.12.5 ] || exit 1
+cd "$root/translator"
+exec stack "$@"

@@ -1,0 +1,15 @@
+cabal-version: 3.0
+name: cod-seed-translator
+version: 0.1.0.0
+synopsis: Translate the trusted CoD compiler sources
+build-type: Simple
+
+executable cod-seed-translator
+  hs-source-dirs: app, src
+  main-is: Main.hs
+  other-modules: CoD.Header, CoD.Sources
+  default-language: GHC2021
+  default-extensions: OverloadedStrings
+  ghc-options: -Wall
+  build-depends: base >= 4.21 && < 4.22, bytestring, containers, filepath,
+                 megaparsec, text, unix
