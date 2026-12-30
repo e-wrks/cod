@@ -1744,7 +1744,7 @@ proc not_call(edge:Edge, host:Edge, site:Edge, source:const SourceBytes in I, wo
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, word.past, source.size, next)
-    if (!spells(source, next, "(") || round_operand(source, next, SuppliedName:PrefixSite) ||
+    if (!spells(source, next, "(") || round_operand(source, next) ||
         projection_group(edge, host, source, next)) return false
     if (!past_group(source, next)) return true
     if (!delimited_value(edge)) return needs_call(site, host, source, next)
@@ -1801,14 +1801,12 @@ proc operand(start:ExpressionKind, site:Edge, chain:Chain in N, host:Edge, pendi
 # A callback header or symbolic operator call starts an operand.
 # In not(not)(x) or by(not)(x) the first pair can also deliver
 # the name not. Leave that list available to the preceding word.
-func round_operand(source:const SourceBytes in I, token:const Lexeme in L, site:PrefixSite)
+func round_operand(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "(")) return false
     const ref first = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, first)
-    if (site == (Operand:PrefixSite) || first.kind != (Word:TokenKind)) {
-        if (operator_call(ExplicitCall:NameSite, source, first)) return true
-    }
+    if (first.kind != (Word:TokenKind) && operator_call(ExplicitCall:NameSite, source, first)) return true
     return literal_head(source, token, false)
 }
 
@@ -1839,9 +1837,9 @@ func bare_advance(edge:Edge, source:const SourceBytes in I, next:const Lexeme in
         const ref after = new_lexeme() where [here -> L]
         scan(source, next.past, source.size, after)
         if (range_end(edge, source, after)) return true
-        return continues(source, after, edge) && !spells(source, after, "!") && !round_operand(source, after, SuppliedName:PrefixSite)
+        return continues(source, after, edge) && !spells(source, after, "!") && !round_operand(source, after)
     }
-    return brace_operand(edge, source, next) || spells(source, next, "!") || round_operand(source, next, SuppliedName:PrefixSite) ||
+    return brace_operand(edge, source, next) || spells(source, next, "!") || round_operand(source, next) ||
         atomic_operand(next.kind)
 }
 
@@ -1991,7 +1989,7 @@ func open_stop(edge:Edge, host:Edge, source:const SourceBytes in I, token:const 
             # supply an ungrouped advance to the first range.
             if (step && (spells(source, right, "..") || spells(source, right, "..="))) return true
             if (name_suffix(source, right)) return !step || !spells(source, right, "[")
-            return spells(source, right, "(") && !round_operand(source, right, SuppliedName:PrefixSite) &&
+            return spells(source, right, "(") && !round_operand(source, right) &&
                 !projection_group(edge, host, source, right) && !past_group(source, right)
         }
         return atomic_operand(right.kind) || brace_operand(edge, source, right) || spells(source, right, "!")
@@ -2173,7 +2171,7 @@ proc step_operand(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft
     }
     # A comma can require a call even where no separate statement
     # fits. Read through the close here and keep the enclosing list.
-    if (spells(source, token, "(") && !round_operand(source, token, Operand:PrefixSite) &&
+    if (spells(source, token, "(") && !round_operand(source, token) &&
         !projection_group(chain.edge, host, source, token)) {
         postfix(chain, host, draft, source, run, issue, token)
         return

@@ -309,22 +309,29 @@ export func append_call(chain:Chain in N, first:ByteOffset, past:ByteOffset, arg
     }
 }
 
-# Only a selected advance or connective starts an operand here.
-# In by(not)(x) the next actual call can use (not) as its callee.
-# In by(not)(x) by 2 both suffixes stay on the name by.
-func paired_operand(pair:const Step in N, inner:const Expression in N, source:const SourceBytes in I)
-    -> ref const Expression in N ∀[owner N, const owner I] {
-    if (inner.kind == (Name:ExpressionKind) && named(source, inner.first, inner.past, "not")) {
-        case pair.next of {
-            null -> {}
-            ref following:const Step in N -> {
-                if (following.kind == (Call:ExpressionKind)) {
-                    return operator_name(pair.first, pair.past, make ByteSpan { first <- inner.first; past <- inner.past }) where [N -> N]
+# In by(not)(x) a selected advance can use (not) as its callee.
+# Wait for an actual second call. A supplied body on the first
+# list or a later marker can require the original call on by.
+func paired_operand(step:Step in N, source:const SourceBytes in I)
+    -> void ∀[owner N, const owner I] {
+    case step.next of {
+        null -> { return }
+        ref following:const Step in N -> { if (following.kind != (Call:ExpressionKind)) return }
+    }
+    case step.operand of {
+        null -> {}
+        ref pair:const Expression in N -> {
+            if (pair.kind != (Group:ExpressionKind)) { return }
+            case pair.child of {
+                null -> { assert false }
+                ref inner:const Expression in N -> {
+                    if (inner.kind != (Name:ExpressionKind) || !named(source, inner.first, inner.past, "not")) { return }
+                    val spelling <- make ByteSpan { first <- inner.first; past <- inner.past }
+                    step.operand = operator_name(pair.first, pair.past, spelling) where [N -> N]
                 }
             }
         }
     }
-    return grouped(pair.first, pair.past, inner)
 }
 
 # Reuse a word's suffix as a right operand. A step keyword retains
@@ -343,9 +350,7 @@ func right_operand(left:Step in N, word:const Expression in N, next:Step in N,
                         null -> {
                             case group_input(args) of {
                                 null -> { return false };
-                                ref inner:const Expression in N -> {
-                                    next.operand = paired_operand(next, inner, source)
-                                }
+                                ref inner:const Expression in N -> { next.operand = grouped(next.first, next.past, inner) }
                             }
                         }
                         _ -> {}
@@ -1332,6 +1337,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                             }
                         }
                     }
+                    paired_operand(step, source)
                     if (grouping && !push(chain, step, table, ranks.prefix, source)) {
                         issue.expected_failure(source, operator_start(step), byte_distance(operator_start(step), operator_end(step)),
                             Label:Expectation, "explicit parentheses")
