@@ -409,6 +409,11 @@ func expression_list(edge:Edge) -> bool {
     return round_item(edge) || bracket_item(edge)
 }
 
+func atomic_operand(kind:TokenKind) -> bool {
+    return kind == (Digits:TokenKind) || kind == (Decimal:TokenKind) ||
+        kind == (SymbolName:TokenKind) || kind == (Quoted:TokenKind) || kind == (TripleQuoted:TokenKind)
+}
+
 # A following statement owes no arm lists to a surrounding subject.
 proc case_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -421,15 +426,23 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (identifier(source, next)) return !case_as_name(source, next, edge, pending)
-    # A symbol may start another statement. A round pair may instead
-    # call case. Both need an arm opener after the subject's suffix.
+    # A separate item can follow the name case. A round pair may
+    # call it. Look for the arm opener after the subject's suffix.
     val grouped <- spells(source, next, "(")
     if (grouped) {
         if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
         if (!past_pair(source, next, "(", ")")) return false
     } else {
-        if (next.kind != (SymbolName:TokenKind)) return false
-        scan(source, next.past, source.size, next)
+        if (!atomic_operand(next.kind)) return false
+        val number <- next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind)
+        val past <- next.past
+        scan(source, past, source.size, next)
+        # Allow room for an adjacent retired suffix. Only primary
+        # recognizes its spelling and reports the replacement.
+        if (number && next.first == past && next.kind == (Word:TokenKind) &&
+            !spells(source, next, "of") && !continues(source, next, CaseSubject:Edge)) {
+            scan(source, next.past, source.size, next)
+        }
     }
     if (continues(source, next, CaseSubject:Edge) &&
         !past_suffix(Subjects::@input.endings, source, next)) return false
@@ -467,8 +480,8 @@ func boundaries(ends:Endings in B) -> Boundaries[B] ∀[owner B] {
     return { ends -> endings }
 }
 
-# Start strictly after the symbol or the ambiguous arm list. In both
-# positions the same suffix grammar leaves the first spare opener.
+# Start after an operand or an ambiguous arm list. The same suffix
+# grammar leaves the first spare opener.
 # This private chain will never be grouped or published.
 proc after_result(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -1695,9 +1708,7 @@ func bare_advance(edge:Edge, source:const SourceBytes in I, next:const Lexeme in
         return continues(source, after, edge) && !spells(source, after, "!") && !round_operand(source, after)
     }
     return brace_operand(edge, source, next) || spells(source, next, "!") || round_operand(source, next) ||
-        next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind) ||
-        next.kind == (SymbolName:TokenKind) || next.kind == (Quoted:TokenKind) ||
-        next.kind == (TripleQuoted:TokenKind)
+        atomic_operand(next.kind)
 }
 
 func arm_marker(source:const SourceBytes in I, token:const Lexeme in L)

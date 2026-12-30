@@ -427,6 +427,9 @@ mixed("1500", "case s of { A -> lo .. by by (k) -> y }",
     "case(s){A->(lo..<open> by by);(k)->y}")
 mixed("1500", "case s of { A -> lo .. by(k) (val n) | ready(n -> candidate) -> y }",
     "case(s){A->(lo..<open> by [k]);(val n)|ready(n->candidate) ->y}")
+mixed("1500", "case 1:UInt8 ..= 2:UInt8 of { _ -> z }", "case((1:UInt8..=2:UInt8)){_->z}")
+mixed("1500", "case 1.5e+3 of { _ -> z }", "case(1.5e+3){_->z}")
+mixed("1500", "case \"of { }\".size of { _ -> z }", "case(\"of { }\".size){_->z}")
 mixed("1500", "case (f(x -> arg)) of { _ -> z }", "case([f(x->arg)]){_->z}")
 mixed("1500", "case case(s).field of { _ -> u }", "case(case(s).field){_->u}")
 mixed("1500", "case case(s).field of { _ -> u } of { _ -> v }",

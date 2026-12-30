@@ -1441,6 +1441,47 @@ frontend groups including 220 direct reads. All 288 outlines were
 clean. All project reads reached EOF with findings on the same four
 bundled copies.
 
+### Literal case subjects
+
+At [e38f10bb](https://github.com/e-wrks/cod/tree/e38f10bb126c20839f6a0b37bfbd627ea1692a02)
+the [reader](Parser.cod) follows a numeric or quoted token through
+the same continuation as a symbol when looking for `of {`. On
+`50afb4e5` even `case 1 of { _ -> x }` and `case "t" of { _ -> x }`
+stopped early. The [client](../workloads/syntax/README.md#where-does-a-literal-subject-end)
+checks the token boundary and the complete subject under CoD v0.11.0
+[Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+
+The opener probe can pass an adjacent word after a numeral. Only
+`primary` recognizes a [retired suffix](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/NumericLiterals.md#L28)
+and supplies the replacement. A disposable observer checked 156
+saved subjects across six positions with spaces or a comment and
+CRLF. Another 84 reads covered all six retired suffixes and an
+invalid escape. Each kept the damaged span and reached the later
+bad initializer. The earlier 288 grouped and call readings,
+18 nested labels and 21 uses of `case` as a callee still matched.
+
+Reaching EOF alone missed a change in `func f()->T { return case 0 and case(s) of { _ -> y } }`.
+On `50afb4e5` the return ended at byte 25 after the name `case`.
+It now ends at byte 53 with one case expression whose subject
+includes the call `case(s)`. A written semicolon after the first
+`case` preserves the separate tail on both readers.
+
+With the verified `f670317b` pair, `e38f10bb` passed all seven
+frontend groups including 220 direct project reads. All 288
+outlines were clean. All projects reached EOF with findings on the
+same four bundled copies.
+
+Leading signs, brackets and braces remain separate. In
+`func f()->T { return case 1: of { _ -> y } }` the missing
+annotation still stops the read at 1:37. Substituting `1unknown`
+for `1:` stops at 1:28. Neither reaches a later initializer.
+
+A call-only list in `case case(s,) and case(t) of { _ -> u } of { _ -> v }`
+still loses the later error. The comma excludes a grouped `s`,
+leaving the inner case with grouped `t`. Empty, multiple and
+labelled arguments have the same problem.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
