@@ -324,6 +324,20 @@ The exponent sign stays inside the decimal token. A sign before
 the number is a separate operator. See the [saved subjects and
 failure checks](../../compiler/Inventory.md#literal-case-subjects).
 
+### Which pair has to be a call?
+
+In `case case(s,) and case(t) of { _ -> u } of { _ -> v }`
+the comma belongs to the first pair. Only the second pair can
+group a subject. The outer case tests the result of `case(s,)`
+combined with the case on `(t)`. Remove the second arm list and
+both pairs supply calls.
+
+The [client](__main__.cod) substitutes `case(args...)` and
+`case(-> site)` for the first call. Both keep their argument sites.
+Inside `case (f(s,t)) of { _ -> u }` the comma is local to `f`,
+so the outer pair still groups its result. See the [competing
+list checks](../../compiler/Inventory.md#competing-case-lists).
+
 ## Which arrow follows the group?
 
 In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,
