@@ -70,7 +70,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.OwnHandle _ m -> [m]
   C.Install _ m -> [m]
   C.Initialize _ inv -> targets inv
-  C.Deliver _ args -> concatMap (uses . snd) args
+  C.Deliver call -> uses call
   C.Protect body handler -> calls body ++ calls handler
   C.Inspect _ value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
@@ -102,7 +102,8 @@ calls = concatMap $ \stmt -> case stmt of
       C.AsArray _ target -> uses target
       C.Read _ _ target -> uses target
       C.CopyWords _ target -> uses target
-      C.FullScope _ body -> calls body
+      C.FullScope _ _ body -> calls body
+      C.ReadHere _ args -> concatMap (uses . snd) args
       C.Callback _ body -> calls body
       C.WordFields writes -> concatMap (uses . snd) writes
       C.Called inv -> targets inv
@@ -190,7 +191,7 @@ sequenceBody scope locals output (stmt:rest) = do
     ReadPointer binding rhs placement ->
       bindPointer scope locals output binding rhs placement
     SuppliedBinding dest receiver name groups inputs ->
-      bindSupplied scope locals dest receiver name groups inputs (checkGroup scope output name)
+      bindSupplied scope locals dest receiver name groups inputs (checkGroup scope output name) (fullWith scope name)
     PlacedCall label name inputs owner role -> place scope locals output label name inputs owner role
     _ -> (locals,) <$> statement scope locals output stmt
   following <- sequenceBody scope later output rest
@@ -199,15 +200,18 @@ sequenceBody scope locals output (stmt:rest) = do
 fullLoanAt :: Scope w -> Parameters w -> Name -> Result (Head w) -> [Statement] -> Either String C.Value
 fullLoanAt scope locals name result body = do
   unless (returns body) (at name "expected a full-scope result")
-  C.FullScope C.LinkResult <$> sequenceBody scope (captures locals) result body
+  C.FullScope C.LinkResult [] <$> sequenceBody scope (captures locals) result body
 
 fullBodyAt :: Scope w -> Parameters w -> Name -> HereResult -> [Statement] -> Either String C.Value
-fullBodyAt scope locals name result body = do
+fullBodyAt scope locals name = fullWith scope name locals []
+
+fullWith :: Scope w -> Name -> Parameters w -> [(C.Passing,Int)] -> HereResult -> [Statement] -> Either String C.Value
+fullWith scope name locals slots result body = do
   let expected = case result of
         ReturnsVoid -> Scalar C.Void
         ReturnsBool -> Copied Boolean
   unless (result == ReturnsVoid || returns body) (at name "expected a Boolean return")
-  C.FullScope (outputMode expected) <$> sequenceBody scope (captures locals) expected body
+  C.FullScope (outputMode expected) slots <$> sequenceBody scope (captures locals) expected body
 
 hasInline :: Written [Expr] -> Bool
 hasInline (Written _ args) = any supplied args
@@ -264,7 +268,7 @@ statement scope locals output (LocalBlock site@(Written _ block)) = do
       simple Rebind{} = True
       simple (Case _ arms) = all (all simple . snd) arms
       simple SetField{} = True
-      simple (Send _ _ _ Nothing) = True
+      simple (Send _ _ _ (OrdinaryCall _)) = True
       simple _ = False
   unless (all simple block) (at site "unsupported full block")
   C.Block <$> sequenceBody scope (captures locals) output block
@@ -336,7 +340,11 @@ statement _ _ _ (SuppliedBinding _ _ label _ _) = at label "unsupported top-leve
 statement _ _ _ (LetMember name _ _ _ _) = at name "unsupported top-level supplied member"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
-statement scope locals _ (Send subject name inputs trailing) = do
+statement scope locals _ (Send subject name inputs suffix) = do
+  trailing <- case suffix of
+    OrdinaryCall discard -> Nothing <$ mapM_ (checkDiscard scope) discard
+    FullBody body -> pure (Just body)
+    SuppliedGroup{} -> at name "unsupported member group"
   (call, resultType) <- inlineCall scope locals (Just subject) name inputs trailing (fullBodyAt scope locals name)
   case resultType of
     Scalar C.Void -> pure ()
@@ -374,7 +382,7 @@ statement scope locals output (Invoke name inputs (SuppliedGroup group)) = do
   unless (resultType == Scalar C.Void) (at inputs "expected a void call")
   pure (C.Call call)
 statement scope locals _ (Invoke name inputs (OrdinaryCall Nothing))
-  | Just invocationHere <- hereInvocation scope locals name inputs = invocationHere
+  | Just invocationHere <- hereInvocation scope locals ReturnsVoid name inputs = C.Deliver <$> invocationHere
 statement scope locals _ (Invoke name inputs (OrdinaryCall Nothing)) | hasInline inputs =
   invokeInline scope locals name inputs Nothing
 statement scope locals _ (Invoke name inputs@(Written _ args) (OrdinaryCall discard)) = do

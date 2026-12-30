@@ -20,7 +20,7 @@ data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generi
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | RunePredicate | RuneValue | WordValue | WordRef | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
-  | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereInputs [Formal h] | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
+  | ProductPointer h Access Authority | HandleLoan h | HereBody HereResult | HereInputs HereResult [Formal h] | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
   | ArrayLoan (ArrayType h) Access Authority | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
   | WordProduct h [(ByteString,h)]
@@ -51,7 +51,7 @@ data Signature h = Signature [Formal h] (Maybe (Result h))
 -- owner roles from independent ones without depending on binder spelling.
 data Pattern h = LoanPattern (Kind h) Int | Receiver (Kind h)
                | ViewPattern Access h [(Int, Authority)]
-               | GroupPattern [Pattern h] | HerePattern HereResult | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
+               | GroupPattern HereResult [Pattern h] | HerePattern HereResult | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
 patterns :: Signature h -> [Pattern h]
 patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
@@ -65,5 +65,5 @@ patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
       in ViewPattern access h <$> mapAccumL role roles args
     describe roles (ImplicitSelf k) = (roles, Receiver k)
     describe roles (Supplier _ result) = (roles, HerePattern result)
-    describe roles (ByValue _ (HereInputs args)) = GroupPattern <$> mapAccumL describe roles args
+    describe roles (ByValue _ (HereInputs result args)) = GroupPattern result <$> mapAccumL describe roles args
     describe roles (ByValue _ k) = (roles, ValuePattern k)
