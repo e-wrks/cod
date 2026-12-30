@@ -34,6 +34,16 @@ In `Scaled` the first and third positions carry different doclets.
 The middle position has none. The client also distinguishes the arrow
 and output in `func(UInt8) -> bool` from the unit in `func(m)`.
 
+In a disposable `Scaled` run at [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d)
+I moved the syntax owner's backing after the [callback](../../design/LeanSeed.md#keep-a-pointer-local-to-one-callback)
+had read each type and before it reserved the field. The three selected
+offsets were 496, 0, 856 with a 32-bit tree and 688, 0, 1216 with a
+64-bit tree. These numbers describe this run only. The outline matched
+the same expected text at both widths and at `-O0` and `-O2`. Clearing
+the selected offset before storage broke the comparison in all four
+runs. Clearing the local pointer after field construction left the
+ordinary workload output unchanged.
+
 These are [declaration checks](../../compiler/Inventory.md#positional-sum-payloads).
 For the construction rules see CoD v0.11.0
 [Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).

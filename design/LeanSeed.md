@@ -449,6 +449,43 @@ assertion bypasses it. This covers the seed's existing I/O category,
 supported try blocks and callback result modes. General exception
 objects, checked functions and nested handlers remain outside this cut.
 
+### Keep a pointer local to one callback
+
+[Positional payloads](../compiler/Inventory.md#keep-a-doclet-through-one-list-item)
+need a nullable doclet while reading the following type. Previously
+`payload_position` took the reader through another call solely to
+declare that pointer. At [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d)
+the full body supplied to `comma_list` declares it where the field is made.
+A single slot carried across the whole list could accidentally reuse the
+preceding doclet when the next field has none.
+
+CoD v0.11.0 [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#incoming-bindings-and-checked-departures),
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#stored-fields)
+separate the local slot from the target it selects. The historical
+[C++ binding check](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/seed/lang_seed_bodies.hh#L8870-L8923)
+and [booter operand check](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/OperandChecking.cod#L5190-L5222)
+both check the initializer's owner before making the name available.
+The present seed already does this for ordinary local pointers.
+
+[Read](../Seed/Read.lean) reads a full supplied block as a group, then
+checks its commands with `restrictedStatement`. Admit the existing
+`.pointer` command there for `.observer`, including branches and presence
+arms. The restrictions on grouped suppliers, loops and deferred bodies
+are unchanged. [Select](../Seed/Select.lean) uses `localType`,
+`placementOwner` and `linkSource` to check the target, owner and access
+before binding a fresh slot in that block. [Emit](../Seed/Emit.lean)
+gives the slot an automatic `Ref` in each invocation. Constructing
+`PositionalField` saves the selected offset in the same syntax owner.
+The field never needs the callback's slot or a saved managed address.
+
+In disposable variants the branch and presence arms could clear and
+restore the selection. Using a branch name after its arm or `doc` after
+the supplier failed before C. Both initializing and rebinding with
+`null in I` failed the owner check. Moving the declaration into a
+single-brace supplier, an explicit full loop or a deferred body also
+produced zero C. These last three are seed coverage limits.
+
 ### Pass a span to a callback by value
 
 [Formation](../compiler/Formation.cod) calls `bundle(site)` after a
