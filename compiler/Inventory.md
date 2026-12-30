@@ -13,6 +13,32 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Diagnostic text after a failed read
+
+At [53d323d5](https://github.com/e-wrks/cod/tree/53d323d56461d22adc0cd0e3a2373f6fe0245525),
+the [protected test](checking/Regions.cod) keeps the text construction
+and its returned report on the taken branch of `!read_project(...)`.
+A successful read skips both operations. An I/O departure has a separate
+handler. Both reports return through the caller's one tree release.
+
+The [copy](checking/Calls.cod) takes the current contents of the resolved
+workspace, including empty text. Allocation in the same lexical owner
+may move backing storage. Execution must resolve the source across that
+movement, leave the workspace usable and publish an independent immutable
+result only on success. See CoD v0.11.1
+[Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/libraries/String.md#building-and-rendering).
+The report borrows this `String`. Its owner is the invocation of `compile`.
+A parameter requiring a `CString` cannot accept it.
+
+After eight reads a disposable observer followed the actual declaration,
+source, destination owner and report input through aliases and reordered
+launch arguments. Twenty edited reads covered a repeated owner versus
+a launch or image loan, a checked report, a clause after the call and
+unsupported construction shapes. Both [command builds](../workloads/launch/commands.py)
+kept the same 99 sources per entry through translation and project read.
+The next gap is the field read at line 117, column 10. The copy and
+report still require execution preparation and lowering.
+
 ### The protected project read
 
 At [ddd8f6a8](https://github.com/e-wrks/cod/tree/ddd8f6a8cae149e67de5e378b0c5c5f7f527959a), both commands check the [call in compile](Command.cod)
