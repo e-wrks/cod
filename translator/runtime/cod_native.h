@@ -15,9 +15,18 @@ typedef struct {
     uint64_t offset, size;
 } NativeInput;
 
+typedef struct {
+    void *owner;
+    uint64_t offset, size;
+} NativeOutput;
+
 #ifdef __cplusplus
-extern "C"
+extern "C" {
 #endif
 const unsigned char *input_bytes(NativeInput);
+unsigned char *output_bytes(NativeOutput);
+#ifdef __cplusplus
+}
+#endif
 
 #endif

@@ -14,7 +14,7 @@ data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq
 data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | Here | Handle | Unsigned | ProductRef | Boolean deriving Eq
 data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
            | Number Word64 | Root Value
-           | Current Int | Callback [Statement]
+           | Payload Int | Current Int | Callback [Statement]
            | Argc | ByteCount Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
 data Invocation = Invoke Method [Value]
@@ -24,12 +24,12 @@ data Statement = Set Field Value | If Value [Statement]
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | Place Int Invocation | Allocate Int Value Word64
                | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
-               | Loop Int Value Value [Statement] | StoreByte Value Value Value Value
-               | ReturnLoan Value | Install Int Method | Deliver Value
+               | Loop Int Value Value [Statement] | StoreByte Value Value Value
+               | ReturnLoan Value | OwnHandle Int Method | Install Int Method | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
 data Output = Void | BoolResult | WordResult | Int32Result | ByteResult | HandleResult | RegionResult deriving Eq
-data Native = Open | Unary | WithBytes
+data Native = Open Bool | Unary | WithBytes | TestBytes | Measure
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
 data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
 
@@ -68,10 +68,12 @@ render (Program fields slots methods start) = unlines $
     support = case [decl link shape | (_, External link shape) <- methods] of
       [] -> ["using Bytes = std::vector<std::uint8_t>;", "struct IOException { int error; };"]
       native -> "#include \"delivery.hpp\"" : concat native
-    decl link Open =
+    decl link (Open _) =
       ["extern \"C\" NativeStatus cod_new_" ++ link ++ "(void**);"
       ,"extern \"C\" void cod_dispose_" ++ link ++ "(void*);"]
     decl link Unary = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*);"]
+    decl link TestBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput, std::uint8_t*);"]
+    decl link Measure = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, std::uint64_t*);"]
     decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
     slot i = "slot" ++ show i
     field (Field n) = "v" ++ show n
@@ -93,8 +95,18 @@ render (Program fields slots methods start) = unlines $
     passing ConstBuilderRef = "const Builder&"
     passing BytesLoan = "const Bytes&"
     procedure name (External link shape) = case shape of
-      Open -> ["  Resource " ++ name ++ "() {"
-              ,"    return acquire(cod_new_" ++ link ++ ", cod_dispose_" ++ link ++ ");", "  }"]
+      Open checked -> ["  Resource " ++ name ++ "() {"
+              ,"    return acquire(cod_new_" ++ link ++ ", cod_dispose_" ++ link
+                 ++ (if checked then ", true);" else ", false);"), "  }"]
+      TestBytes -> ["  bool " ++ name ++ "(void* handle, const Bytes& bytes) {"
+                   ,"    std::uint8_t result = 2;"
+                   ,"    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes), &result));"
+                   ,"    if (result > 1) throw BoundaryFailure{};"
+                   ,"    return result != 0;", "  }"]
+      Measure -> ["  std::uint64_t " ++ name ++ "(void* handle) {"
+                 ,"    std::uint64_t result;"
+                 ,"    check_status(cod_native_" ++ link ++ "(handle, &result));"
+                 ,"    return result;", "  }"]
       Unary -> ["  void " ++ name ++ "(void* handle) {"
                ,"    check_status(cod_native_" ++ link ++ "(handle));", "  }"]
       WithBytes -> ["  void " ++ name ++ "(void* handle, const Bytes& bytes) {"
@@ -112,6 +124,7 @@ render (Program fields slots methods start) = unlines $
       BuildRegion width order ->
         [indent ++ "return make_region(" ++ value width ++ ", {"
          ++ intercalate ", " (map show order) ++ "});"]
+      OwnHandle n m -> [indent ++ "Resource " ++ local n ++ " = " ++ method m ++ "();"]
       Install n m -> [indent ++ "Installation installed" ++ show position ++ "{" ++ slot n
                       ++ ", " ++ method m ++ "()};"]
       Deliver f -> [indent ++ value f ++ "();"]
@@ -137,7 +150,7 @@ render (Program fields slots methods start) = unlines $
         in map (indent ++) (bindings ++ ["Bytes " ++ dest ++ ";", code])
       Allocate n src fill -> map (indent ++)
         ["auto& " ++ local n ++ " = destination;"
-        ,local n ++ ".assign(" ++ value src ++ ".size(), " ++ show fill ++ ");"]
+        ,local n ++ ".assign(" ++ value src ++ ", " ++ show fill ++ ");"]
       Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
       Change dest rhs -> [indent ++ value dest ++ " = " ++ value rhs ++ ";"]
       Assert test -> [indent ++ "if (!(" ++ value test ++ ")) std::abort();"]
@@ -149,10 +162,10 @@ render (Program fields slots methods start) = unlines $
            ,indent ++ "  const auto " ++ limit ++ " = " ++ value end ++ ";"
            ,indent ++ "  for (; " ++ i ++ " < " ++ limit ++ "; ++" ++ i ++ ") {"]
            ++ statements ("    " ++ indent) body ++ [indent ++ "  }", indent ++ "}"]
-      StoreByte dest index src pos -> map (indent ++)
+      StoreByte dest index src -> map (indent ++)
         ["{", "  const auto index = " ++ value index ++ ";"
         ,"  if (index >= " ++ value dest ++ ".size()) std::abort();"
-        ,"  const auto byte = static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value pos ++ "));"
+        ,"  const auto byte = " ++ value src ++ ";"
         ,"  " ++ value dest ++ "[index] = byte;", "}"]
       ReturnLoan src -> [indent ++ "return " ++ value src ++ ";"]
       Call invocation -> application indent invocation (\rhs -> [rhs ++ ";"])
@@ -175,6 +188,7 @@ render (Program fields slots methods start) = unlines $
     local n = "l" ++ show n
     value (Number n) = show n ++ "ULL"
     value (Root owner) = value owner ++ "->root()"
+    value (Payload i) = local i ++ ".get()"
     value (Current i) = "current(" ++ slot i ++ ")"
     value (Callback body) = "[&]() {\n" ++ unlines (statements "          " body) ++ "        }"
     value (Local n) = local n

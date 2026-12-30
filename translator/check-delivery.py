@@ -46,13 +46,16 @@ def build(root, source, provider, level, entry="__main__.cod"):
     with cpp.open("wb") as out:
         subprocess.run([EXE, "cpp", root, entry], env={}, stdout=out, check=True)
     flags = ["-pthread", level, "-Wall", "-Wextra", "-Werror"]
-    obj = root / "provider.o"
     program = root / "program"
-    subprocess.run([DRIVER, "cc", "-std=c11", *flags, "-D_POSIX_C_SOURCE=200809L",
-                    "-include", RUNTIME / "cod_native.h", "-include", "string.h",
-                    "-c", ROOT / provider, "-o", obj], check=True)
+    objects = []
+    for unit in (provider if isinstance(provider, tuple) else (provider,)):
+        obj = root / (Path(unit).stem + ".o")
+        subprocess.run([DRIVER, "cc", "-std=c11", *flags, "-D_POSIX_C_SOURCE=200809L",
+                        "-include", RUNTIME / "cod_native.h", "-include", "string.h",
+                        "-c", ROOT / unit, "-o", obj], check=True)
+        objects.append(obj)
     subprocess.run([DRIVER, "c++", "-std=c++20", *flags, "-I", RUNTIME,
-                    cpp, obj, "-o", program], check=True)
+                    cpp, *objects, "-o", program], check=True)
     return program
 
 
@@ -86,31 +89,55 @@ with tempfile.TemporaryDirectory() as work:
             expect(subprocess.run([nested], capture_output=True, env=env), 1, sent + b"host\n")
         print(level, "usage bytes, checked I/O and nested restoration passed")
 
-# Replace the unsupported project read and subsequent work with two
-# observable continuations. Keep both real guards and the complete predicate.
+# Retain both guards, the actual protected call and its handler. The test
+# read treats root as a file candidate and uses the real bundled probe.
+# Replace the subsequent project match with two observable continuations.
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
     (root / "bundled").symlink_to(ROOT / "bundled")
     shutil.copytree(ROOT / "compiler", root / "compiler")
     path = root / "compiler/Command.cod"
     command = path.read_text(encoding="utf-8")
-    start = command.index("    const ref messages", command.index("proc compile("))
+    start = command.index("    case project.texts", command.index("proc compile("))
     end = command.index("\n}", start)
     client = command[:start] + "    if (utf8_size(entry) == 12) return 17\n    return 23" + command[end:]
     if client.count("new_tree(64)") != 2:
         raise SystemExit("missing tree acquisitions")
+    project = root / "compiler/Project.cod"
+    original = project.read_text(encoding="utf-8")
+    probe = original.index("    const ref sources", original.index("proc read_project("))
+    stop = original.index("\n}", probe)
+    project.write_text(original[:probe] + r'''    if (file_present(root)) return true
+    messages.append("missing ")
+    messages.append(entry)
+    return false''' + original[stop:], encoding="utf-8")
+    empty = root / "界"
+    empty.touch()
+    missing = root / "absent"
+    dangling = root / "dangling"
+    dangling.symlink_to(missing)
     for width in (32, 64):
         path.write_text(client.replace("new_tree(64)", f"new_tree({width})"), encoding="utf-8")
         for name, tail in (("cod", []), ("cfe", ["output"])):
-            program = build(root, None, "bundled/os/file/StandardErrorPosix.c", "-O2",
+            program = build(root, None, ("bundled/os/file/StandardErrorPosix.c",
+                                         "bundled/os/file/InputPosix.c"), "-O2",
                             f"compiler/{name}/__main__.cod")
+
             def launch(directory, entry, bundled, status, message=b""):
                 expect(subprocess.run([program, directory, entry, bundled, *tail],
                                       capture_output=True, env={}), status, message)
 
             for entry, status in (("__main__.cod", 17), ("界/__main__.cod", 23),
                                   (".../__main__.cod", 23), ("a/.b/__main__.cod", 23)):
-                launch("root", entry, "bundle", status)
+                launch(empty, entry, "bundle", status)
+            launch(project, "__main__.cod", "bundle", 17)
+            launch(missing, "界/__main__.cod", "bundle", 1, "missing 界/__main__.cod".encode())
+            for bad in (root, dangling, empty / "child"):
+                launch(bad, "__main__.cod", "bundle", 1, b"error: cannot read project\n")
+            for bad in (missing, root):
+                expect(subprocess.run([program, bad, "__main__.cod", "bundle", *tail],
+                                      stdout=subprocess.PIPE, env={}, preexec_fn=lambda: os.close(2)),
+                       74, None)
             for entry in ("", "/", "__main__.cod/", "a//__main__.cod", "/__main__.cod",
                           "./__main__.cod", "a/../__main__.cod", "a\\b/__main__.cod",
                           "a/.", "a/..", "__MAIN__.cod", "b/__main__.coD"):
@@ -123,4 +150,4 @@ with tempfile.TemporaryDirectory() as work:
             suffix = b" OUTPUT" if tail else b""
             expect(subprocess.run([program], capture_output=True, env={}),
                    1, b"usage: " + name.encode() + b" ROOT ENTRY BUNDLED" + suffix + b"\n")
-        print(width, "command guards with temporary continuation passed")
+        print(width, "command guards, file presence and protected outcomes passed")

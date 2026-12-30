@@ -48,12 +48,13 @@ calls = concatMap $ \stmt -> case stmt of
   C.BuildRegion{} -> []
   C.Acquire _ inv -> targets inv
   C.Place _ inv -> targets inv
+  C.OwnHandle _ m -> [m]
   C.Install _ m -> [m]
   C.Deliver{} -> []
   C.Protect body handler -> calls body ++ calls handler
-  C.Allocate{} -> []
+  C.Allocate _ size _ -> uses size
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
-  C.StoreByte{} -> []
+  C.StoreByte target i value -> uses target ++ uses i ++ uses value
   C.ReturnLoan{} -> []
   C.Append{} -> []
   C.Snapshot{} -> []
@@ -105,9 +106,10 @@ sequenceBody _ _ _ _ [] = Right []
 sequenceBody table scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
     Let label expr -> bindValue table scope locals label expr
+    OwnHandle dest ty ctor inputs -> ownHandle table scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire table scope locals dest ty callee inputs
     Construct label ty inputs Nothing -> construct scope locals label ty inputs
-    Construct label ty inputs (Just owner) -> allocate scope locals output label ty inputs owner
+    Construct label ty inputs (Just owner) -> allocate table scope locals output label ty inputs owner
     PlacedCall label name inputs owner role -> place table scope locals label name inputs owner role
     _ -> (locals,) <$> statement table scope locals output stmt
   (code:) <$> sequenceBody table scope later output rest
@@ -122,13 +124,14 @@ statement table scope locals output@Copied{} (Return value) = scalarReturn table
 statement table scope locals _ (Assign dest value) = assignValue table scope locals dest value
 statement table scope locals _ (Assert test) = C.Assert <$> condition table scope locals test
 statement _ _ _ _ (Let name _) = at name "unsupported top-level value"
-statement _ scope locals _ (Store dest index rhs) = store scope locals dest index rhs
+statement table scope locals _ (Store dest index rhs) = store table scope locals dest index rhs
 statement _ scope locals output@Reference{} (Return value) = returnLoan scope locals output value
 statement table scope locals output (Return value) = do
   unless (output == Scalar C.Int32Result) (Left "unexpected status return")
   C.Return <$> status table scope locals value
 statement _ scope locals output (BuildRegion width option root ty fields) =
   buildRegion scope locals output width option root ty fields
+statement _ _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
 statement _ _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
 statement _ _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
@@ -136,12 +139,14 @@ statement table scope locals _ (Send subject name inputs) = do
   (call, resultType) <- memberCall table scope locals subject name inputs
   unless (resultType == Scalar C.Void) (at inputs "expected a void method")
   pure (C.Call call)
-statement table scope locals output (Protect body failure ty handler) = do
+statement table scope locals output (Protect body failure@(Written _ key) ty handler) = do
   checkIOException scope ty
   -- The current catch consumes a status without inspecting the exception.
   case handler of
     [] -> C.Protect <$> run body <*> pure []
     [Return Numeral{}] -> C.Protect <$> run body <*> run handler
+    [Return (Call (Written _ label) (Written _ [Literal _]))]
+      | key /= label -> C.Protect <$> run body <*> run handler
     _ -> at failure "unsupported catch body"
   where
     run = sequenceBody table scope locals output

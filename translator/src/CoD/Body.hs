@@ -15,6 +15,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | Let Name Expr | Assign Name Expr | Assert Expr
                | Install Name Name (Written [Expr])
                | If Expr [Statement] | Return Expr
+               | OwnHandle Name Name Name (Written [Expr])
                | Acquire Name Name Name (Written [Expr])
                | BuildRegion Name Name Name Name [Name]
                | Construct Name Name (Written [Expr]) (Maybe Name)
@@ -71,8 +72,13 @@ statement =
   <|> Assert <$> (word "assert" *> expr)
   <|> Install <$> (word "effect" *> symbol <* punct "<-")
               <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
-  <|> Acquire <$> (word "own" *> word "region" *> ordinary)
-              <*> (punct ":" *> ordinary) <*> (punct "<-" *> ordinary) <*> arguments
+  <|> word "own" *> choice
+    [ Acquire <$> (word "region" *> ordinary) <*> (punct ":" *> ordinary)
+              <*> (punct "<-" *> ordinary) <*> arguments
+    , OwnHandle <$> (word "handle" *> ordinary) <*> (punct ":" *> ordinary)
+                <*> (punct "<-" *> word "make" *> word "own" *> word "handle" *> ordinary)
+                <*> arguments
+    ]
   <|> word "return" *> (regionResult <|> Return <$> expr)
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
