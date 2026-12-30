@@ -27,6 +27,52 @@ Plan for the [production distribution](https://github.com/e-wrks/cod-lang/blob/m
 
 Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#two-commands-from-the-first-milestone). Distinguish the [charter's targets](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则). Measure host edit-to-entry time for `cod`. For `cfe` weigh build cost, executable size and repeated execution time. Compare cold and cached production runs on the actual application before tuning either path.
 
+## Run the seed-built readers
+
+From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
+for that checkout. The following key applies to the [command reader revision](../compiler/Inventory.md#the-command-entries-read-themselves).
+Check it against the key printed by verification.
+
+```sh
+workloads/verify.sh HEAD frontend
+seed=.lake/verified/0a0a03df887b29bfe6c73cdcd2000d7f39d4445bfffc3a32c6702af55d6a169d/cod-lean
+python3 -EB workloads/launch/commands.py "$seed"
+```
+
+The [command check](../workloads/launch/commands.py) builds both entries
+in temporary directories. Keep executables outside the input tree.
+A file `./cod` in the project root blocks discovery of
+`cod/operators/__modu__.cod` with `ENOTDIR`. Treating that failure
+as absence would silently select another provider.
+
+To inspect a single read, build and run from the same checkout.
+
+```sh
+out=$(mktemp -d)
+for cmd in cfe cod
+do
+    "$seed" . "compiler/$cmd/__main__.cod" > "$out/$cmd.c" || exit 1
+    cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O0 \
+        -include "$out/$cmd.c" -include bundled/os/file/InputPosix.c \
+        bundled/os/file/StandardErrorPosix.c -o "$out/$cmd" || exit 1
+done
+"$out/cfe" . compiler/cfe/__main__.cod bundled "$out/successor"
+"$out/cod" . compiler/cod/__main__.cod bundled
+```
+
+These internal arguments give the project root, logical entry, bundled root
+and, for `cfe` alone, a required destination. See CoD v0.11.1
+[Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#entry-and-lifetime)
+and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
+Both launches currently print `error: program preparation is not implemented`
+on standard error and return 1 after a clean read. No successor exists yet.
+A failed project read delivers the original findings instead. An input
+exception reports `error: cannot read project`. A failed diagnostic
+delivery returns 74. Each [entry](../compiler/cfe/__main__.cod) calls
+`exit` only after the [shared driver](../compiler/Command.cod) releases
+the read and its diagnostic borrow. Remove the temporary directory after
+the last run.
+
 ## What establishes readiness
 
 - Build both entries with the [Lean seed](Bootstrap.md). Record missing language or library support at the actual production caller. Successful translation alone cannot establish that production checks its clients correctly.

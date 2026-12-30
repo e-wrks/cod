@@ -1,0 +1,95 @@
+"""Run both production readers with a verified seed from the same checkout."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+PENDING = b"error: program preparation is not implemented\n"
+DAMAGED = rb"""billing/__modu__.cod:2:18: error
+      val first <- ;
+  unexpected ";"
+  expected label "initializer"
+billing/__modu__.cod:3:19: error
+      val second <- ;
+  unexpected ";"
+  expected label "initializer"
+__main__.cod:1:1: error
+  using \"billing\" rate
+  Dependency failed through billing/__modu__.cod
+"""
+
+
+def build(seed, cmd, work):
+    entry = f"compiler/{cmd}/__main__.cod"
+    source = work / f"{cmd}.c"
+    binary = work / cmd
+    with source.open("wb") as output:
+        subprocess.run([seed, ".", entry], stdout=output, check=True)
+    subprocess.run([
+        os.environ.get("CC", "cc"), "-std=c11", "-D_POSIX_C_SOURCE=200809L",
+        "-Wall", "-Wextra", "-Werror", "-O0", "-include", source,
+        "-include", "bundled/os/file/InputPosix.c", "bundled/os/file/StandardErrorPosix.c",
+        "-o", binary,
+    ], check=True)
+    return binary, entry
+
+
+def check(seed, cmd, work):
+    binary, entry = build(seed, cmd, work)
+    output = work / "successor"
+    args = [output] if cmd == "cfe" else []
+    project = work / "project"
+    provider = project / "billing/__modu__.cod"
+    provider.parent.mkdir(parents=True)
+    (project / "__main__.cod").write_bytes(
+        b'using "billing" rate\nsymbol from "std:io" @print\nbehave @print(rate())\n'
+    )
+
+    def expect(expected, root=project, path="__main__.cod", *, fail_delivery=False):
+        prior = output.stat() if output.exists() else None
+        # A read-only descriptor refuses the write even with a valid path.
+        with open(os.devnull, "rb") as reader:
+            result = subprocess.run(
+                [binary, root, path, "bundled", *args], stdout=subprocess.PIPE,
+                stderr=reader if fail_delivery else subprocess.PIPE,
+            )
+        wanted = (74, b"", None) if fail_delivery else (1, b"", expected)
+        if (result.returncode, result.stdout, result.stderr) != wanted:
+            raise SystemExit(f"{result!r}, expected {wanted!r}")
+        if prior is None:
+            if os.path.lexists(output):
+                raise SystemExit("a failed command created an output")
+        else:
+            current = output.stat()
+            if (not os.path.samestat(prior, current) or prior.st_ctime_ns != current.st_ctime_ns
+                    or output.read_bytes() != b"#!/bin/sh\necho stale\n"):
+                raise SystemExit("a failed command touched the previous executable")
+
+    expect(PENDING, ".", entry)
+    expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
+    expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
+    provider.write_text("export func rate() -> UInt64 { return 42 }\n")
+    expect(PENDING)
+    output.write_bytes(b"#!/bin/sh\necho stale\n")
+    output.chmod(0o755)
+    expect(PENDING)
+    expect(PENDING, fail_delivery=True)
+    provider.write_bytes(b"export func rate() -> UInt64 {\n    val first <- ;\n    val second <- ;\n    return 42\n}\n")
+    expect(DAMAGED)
+    expect(DAMAGED, fail_delivery=True)
+    provider.unlink()
+    provider.mkdir()
+    expect(b"error: cannot read project\n")
+    provider.rmdir()
+    provider.write_text("export func rate() -> UInt64 { return 43 }\n")
+    expect(PENDING)
+    print(cmd, "read its sources, delivered failures and stopped before execution")
+
+
+if __name__ == "__main__":
+    for command in ("cfe", "cod"):
+        with TemporaryDirectory() as directory:
+            check(sys.argv[1], command, Path(directory))

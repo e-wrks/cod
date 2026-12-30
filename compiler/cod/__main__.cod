@@ -1,0 +1,6 @@
+using "os" { argv, exit }
+using "cod/operators" (==)
+using "compiler/Command.cod" { run, usage }
+
+if (argv.size == 4) { exit(run(argv[1], argv[2], argv[3])) }
+exit(usage("cod ROOT ENTRY BUNDLED"))
