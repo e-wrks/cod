@@ -1,11 +1,13 @@
 # Bind a three-input call with MCJIT
 
+Use the [LLVM 23.1.7 provider environment](../../README.md#run-all-seven-llvm-providers)
+for `LLVM_CONFIG` and `LD_LIBRARY_PATH`.
+
 Use the [same edited project](../labels/README.md#try-an-edit) on
 x86-64 Linux with Lean 4.37.1, LLVM development tools and matching
-Clang (tested on 19.1.7). From the root, run
+Clang. From the root, run
 
 ```sh
-export LLVM_CONFIG=llvm-config-19
 python3 workloads/booter/jit/run.py .lake/build/bin/cod-lean "$project"
 python3 workloads/booter/jit/run.py .lake/build/bin/cod-lean --check
 ```
@@ -278,8 +280,8 @@ This trial establishes no public calling convention or saved graph.
 
 The session owns the builder, module and context through LLVM verification.
 It drops the builder and hands the module to
-[LLVMCreateJITCompilerForModule](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/llvm/lib/ExecutionEngine/ExecutionEngineBindings.cpp#L134-L149)
-at optimization level 1. In LLVM 19.1.7 the engine builder takes the
+[LLVMCreateJITCompilerForModule](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.7/llvm/lib/ExecutionEngine/ExecutionEngineBindings.cpp#L133-L148)
+at optimization level 1. In LLVM 23.1.7 the engine builder takes the
 module even on failure. A successful engine lives until the same session
 ends, including on an entry lookup failure. Disposal releases the engine
 before the context and frees the copied bytes. The managed loan expires

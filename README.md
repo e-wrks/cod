@@ -12,7 +12,7 @@ How should a [word after an omitted stop](https://github.com/e-wrks/cod-lang/iss
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — First milestone · [Production lexer and parser](design/Parsing.md#complete-the-production-parser) with bundled pcl. Check `check_entry` and the stored status on a present revision.
-- **Delivered** `prod-compiler` — [Both commands](compiler/Inventory.md#the-document-field-after-a-read) check the nullable document field and the missing-entry report.
+- **Delivered** `prod-compiler` — [All seven providers](workloads/README.md#run-all-seven-llvm-providers) ran with LLVM and Clang 23.1.7.
 
 ### Proof
 
