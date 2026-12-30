@@ -4461,13 +4461,13 @@ separate defaults.
 proc next(n:UInt64 {{ return @step; }}) -> UInt64 { return n + 1 }
 
 func local(n:UInt64 { # caller 界
-    { return amount } # close
+    { return { amount } } # close
 }) -> UInt64 { return n }
 
 func use(amount:UInt64) -> UInt64 { return local() }
 ```
 
-[CoD v0.8.8 Calls § Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#argument-binding-and-defaults)
+[CoD v0.11.0 Calls § Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
 gives a requested caller default its own niladic invocation.
 Its return is local to that invocation. An ordinary free name such as
 `amount` uses the caller’s live slots. The symbol `@step` keeps its
@@ -4480,6 +4480,10 @@ definition-context default. [Results.cod](Results.cod) uses the
 covers the whole default. On a caller default the edge retains the
 inner brace pair, the `return` keyword and the optional semicolon.
 In either case `value` points directly to the expression.
+In `local` that expression is the [group](../syntax/Infix.cod) `{ amount }`.
+The braces around `return` belong to the invocation. The
+[project comparisons](../../compiler/Inventory.md#groups-in-caller-defaults) also
+exercise the optional terminator and an omitted operand.
 
 The current caller form requires a single explicit return with one
 expression on the same two forms of parameter. Missing return keywords,

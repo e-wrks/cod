@@ -783,6 +783,31 @@ case arm the same word and brace can instead start the next
 [constructor pattern](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control),
 as in `A -> a and { val x <- field } | active -> y`.
 
+At [737503c0](https://github.com/e-wrks/cod/tree/737503c0a1e02d2b86aea4b88aa81cea8f8e846a)
+the [reader](Parser.cod) uses `CallerReturn` for this single
+expression. It can take a group while leaving the optional semicolon
+and both closes to the [caller default](../workloads/projects/README.md#locate-a-return-in-a-caller-default).
+See CoD v0.11.0 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+
+The saved keyword, expression, optional terminator, inner and outer
+spans and next formal matched in 66 disposable reads. All 66 reached
+the later initializer, up from 30 at `f76571fa`. In 18 damaged reads
+the client distinguished a missing default, an operand missing after
+`and` and a missing transfer source inside the group. All kept the
+later error. Six attempts to add `extra()` after the return stopped
+at that second statement. These checks cover syntax. They do not
+exercise default evaluation. The survey retained 288 clean outlines
+and 288 project reads through EOF, with the same four bundled copies
+reporting findings.
+
+### Groups before a short pattern
+
+On `737503c0`, `A -> a and { val x <- field } | active -> y` retains
+a second arm named `and`. Replacing `a and` with `lo .. hi by` loses
+the second arm and a later error unless a semicolon precedes `by`.
+In `A -> a and { k }; Q -> y` the braces instead supply an operand
+and the reader stops at `k`.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
