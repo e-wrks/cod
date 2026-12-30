@@ -248,9 +248,12 @@ with tempfile.TemporaryDirectory() as work:
     # goes away. The edited providers below do not run the parser.
     revision = root / "compiler/Revision.cod"
     module = revision.read_text(encoding="utf-8")
-    start = module.index("        const ref unit", module.index("proc read_module("))
+    start = module.index("        const ref scope = parse_source(", module.index("proc read_module("))
     end = module.index("\n    }}", start)
-    bounded = module[:start] + """        const ref inside = make String(builder)
+    bounded = module[:start] + """        scratch.offset <- 37:ByteOffset
+        assert issue.offset == 0
+        assert scratch.unexpected == (NoUnexpected:UnexpectedKind)
+        const ref inside = make String(builder)
         const ref other = make String(builder)
         assert price(inside, other) == 29:UInt64
         assert price(outside, inside) == 11:UInt64
@@ -264,6 +267,8 @@ with tempfile.TemporaryDirectory() as work:
         }
         try { request_file(query) } catch (receiver:const IOException) {}
         const ref result = make DiagnosticBundle in P { size <- 43; first = null }
+        assert scratch.offset == 37:ByteOffset
+        assert issue.offset == 0
         return result""" + module[end:]
     # Snapshots of the same builder can have distinct lexical owners.
     before = bounded.index("    return with_progress()", bounded.index("proc read_module("))
@@ -273,7 +278,7 @@ with tempfile.TemporaryDirectory() as work:
 func price(x:const String in X, y:const String in Y) -> UInt64 ∀[const owner X, const owner Y] { return 11 }
 func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X] { return 29 }
 """
-    bounded = bounded.replace('using "bytes"', 'using "string/Builder.cod" StringBuilder\nusing "bytes"')
+    bounded = bounded.replace('using "bytes"', 'using "pcl" UnexpectedKind\nusing "string/Builder.cod" StringBuilder\nusing "bytes"')
     # Keep with_progress intact for the real entry. In the bundled probe
     # the first callback must return locally so the second one can run.
     progress = root / "compiler/grammar/Progress.cod"
