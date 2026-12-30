@@ -98,13 +98,13 @@ item = choice
 block :: Parser [Statement]
 block = between (punct "{") (punct "}") (many (statement <* semi))
 
-armBody :: Parser [Statement]
-armBody = (pure . LocalBlock <$> located fullBody) <|> block
+scopedBody :: Parser [Statement]
+scopedBody = (pure . LocalBlock <$> located fullBody) <|> block
 
 statement :: Parser Statement
 statement =
-  If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (armBody <|> (pure <$> statement))
-     <*> (word "else" *> (armBody <|> (pure <$> statement)) <|> pure [])
+  If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (scopedBody <|> (pure <$> statement))
+     <*> (word "else" *> (scopedBody <|> (pure <$> statement)) <|> pure [])
   <|> Protect <$> (word "try" *> block)
               <*> (word "catch" *> punct "(" *> ordinary)
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
@@ -147,13 +147,13 @@ statement =
   <|> word "return" *> (ReturnView <$> braces ((,) <$> expr <*> (punct "->" *> ordinary))
                         <|> scopeCall <|> construction <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
                         <|> Leave <$ lookAhead (string "}" <|> string ";") <|> returning)
-  <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
+  <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> scopedBody
   <|> do
     dest <- word "ptr" *> refBinding <* punct "="
     supplied (Cursor dest)
       <|> ReadPointer dest <$> expr
           <*> optional ownerClause
-  <|> cases Case armBody
+  <|> cases Case scopedBody
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
@@ -343,8 +343,8 @@ expr = chain ["||"] (chain ["&&"] infixes)
       value <- atom
       Annotate value <$> (punct ":" *> ordinary) <|> pure value
     conditional = Choose <$> (word "if" *> between (punct "(") (punct ")") expr)
-                         <*> between (punct "{") (punct "}") expr
-                         <*> (word "else" *> between (punct "{") (punct "}") expr)
+                         <*> valueBranch <*> (word "else" *> valueBranch)
+    valueBranch = between (punct "{") (punct "}") (expr >>= withTrailingBody)
     atom = cases Branch expr <|> conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
        <|> Absent <$> word "null" <*> optional (word "in" *> ordinary)
        <|> Supply <$> symbol <|> Literal <$> slice quoted

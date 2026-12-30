@@ -56,7 +56,6 @@ calls = concatMap $ \stmt -> case stmt of
   C.ScalarLocal _ _ value -> uses value
   C.Held _ _ value -> uses value
   C.Deferred _ block -> calls block
-  C.Block block -> calls block
   C.HoldView _ inv -> targets inv
   C.BorrowView _ _ -> []
   C.InstallExit{} -> []
@@ -103,7 +102,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Read _ _ target -> uses target
       C.CopyWords _ target -> uses target
       C.FullScope _ _ body -> calls body
-      C.ReadHere _ args -> concatMap (uses . snd) args
+      C.ReadHere reader args -> uses reader ++ concatMap (uses . snd) args
       C.Callback _ body -> calls body
       C.WordFields writes -> concatMap (uses . snd) writes
       C.Called inv -> targets inv
@@ -180,12 +179,8 @@ sequenceBody scope locals output (stmt:rest) = do
       receiveScopes scope locals output dest name clause args (fullLoanAt scope locals name)
     Receive dest rhs -> receiveLoan scope locals output dest rhs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
-    Let dest (Call name args) | hasInline args ->
-      bindInline scope locals dest Nothing name args (fullBodyAt scope locals name)
-    Let dest (Dotted receiver name args) | hasInline args ->
-      bindInline scope locals dest (Just (Local receiver)) name args (fullBodyAt scope locals name)
     ScalarRef key ty value -> bindScalarRef scope locals key ty value
-    Let label expr -> bindValue scope locals label expr
+    Let label expr -> bindValue scope locals label expr (fullBodyAt scope locals)
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire scope locals dest ty callee inputs
     Construct label ty inputs Nothing -> construct scope locals label ty inputs
@@ -214,12 +209,6 @@ fullWith scope name locals slots result body = do
         ReturnsBool -> Copied Boolean
   unless (result == ReturnsVoid || returns body) (at name "expected a Boolean return")
   C.FullScope (outputMode expected) slots <$> sequenceBody scope (captures locals) expected body
-
-hasInline :: Written [Expr] -> Bool
-hasInline (Written _ args) = any supplied args
-  where
-    supplied InlineFull{} = True
-    supplied _ = False
 
 checkDiscard :: Scope w -> Name -> Either String ()
 checkDiscard scope name@(Written _ ty) =
@@ -262,18 +251,10 @@ statement scope locals output (Rebind dest rhs discard) = do
 statement scope locals _ (SetField dest field discard) = do
   mapM_ (checkDiscard scope) discard
   setField scope locals dest field
-statement scope locals output (LocalBlock site@(Written _ block)) = do
-  -- These branches borrow from outer owners and receive results in
-  -- those owners. No fresh lexical storage or cleanup in this subset.
-  let simple Receive{} = True
-      simple (Record _ _ (Just (Written _ owner)) _) = owner /= "here"
-      simple Rebind{} = True
-      simple (Case _ arms) = all (all simple . snd) arms
-      simple SetField{} = True
-      simple (Send _ _ _ (OrdinaryCall _)) = True
-      simple _ = False
-  unless (all simple block) (at site "unsupported full block")
-  C.Block <$> sequenceBody scope (captures locals) output block
+-- A double-brace arm or iteration invokes a fresh full scope immediately.
+statement scope locals _ (LocalBlock (Written _ block)) = do
+  body <- sequenceBody scope (captures locals) (Scalar C.Void) block
+  pure (C.Deliver (C.ReadHere (C.FullScope C.Void [] body) []))
 statement scope locals _ (Delay site@(Written _ block)) = do
   code <- traverse delayed block
   slots <- maybe (at site "unsupported deferred operand") pure (concat <$> traverse capture code)

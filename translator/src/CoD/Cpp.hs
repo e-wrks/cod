@@ -54,7 +54,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Inspect Discriminator Value [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
                | Allocate Int Elements Value Value Value
-               | Held Int Passing Value | Deferred [Int] [Statement] | Block [Statement]
+               | Held Int Passing Value | Deferred [Int] [Statement]
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
                | InstallExit Binding Bool | Behave Binding
@@ -363,7 +363,6 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
                    ++ ".allocate<" ++ element shape ++ ">(" ++ count ++ ", " ++ value fill ++ ")};"]
       Held n kind rhs ->
         [indent ++ "auto& " ++ local n ++ " = activation.keep<" ++ passing kind ++ ">(" ++ value rhs ++ ");"]
-      Block body -> [indent ++ "{"] ++ statements (indent ++ "  ") body ++ [indent ++ "}"]
       Deferred _ body ->
         [indent ++ "activation.defer([&]() {"] ++ statements (indent ++ "  ") body ++ [indent ++ "});"]
       ScalarLocal n kind rhs ->
