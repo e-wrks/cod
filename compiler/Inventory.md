@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### The command entries read themselves
+
+At [f76fcf41](https://github.com/e-wrks/cod/tree/f76fcf413cc69d78f9a2535502cf3393b41f3676)
+the [two commands](../design/Building.md#run-the-seed-built-readers)
+built with the verified Lean 4.37.1 seed from `f670317b` read their
+own entries. The seed and the production reader reached the same distinct
+file paths per entry. Count successful opens separately from revisions.
+Production also probed `compiler/Command.cod` and `compiler/__modu__.cod`
+for presence before reading them.
+
+| Entry | Project files | Bundled files | Of which pcl | Source bytes | File links |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [cfe](cfe/__main__.cod) | 55 | 34 | 24 | 1,146,047 | 439 |
+| [cod](cod/__main__.cod) | 55 | 34 | 24 | 1,146,029 | 439 |
+
+A separate CoD observer traversed `Document.texts` after `read_project`
+returned. For each reached text it checked a clean revision at EOF and
+reported the role, path, bytes and file requests with their provider
+paths and sites. Compared to the source tree, every byte and every
+resolved file spelling matched. Walking the links from the entry reached
+all 89 texts. The two sets share 88. Changing the billing provider from
+42 to 43 changed just that byte in the retained sources. The [command
+check](../workloads/launch/commands.py) also breaks the dependency,
+checks both findings and the requesting path, then repairs it.
+
+[Frontend verification](../workloads/README.md#verify-a-committed-frontend-change)
+passed all seven groups, including 223 direct reads. The survey below
+on this revision gave clean outlines and EOF for 65 compiler, 158 workload
+and 68 bundled files. The same four bundled files failed in the project role.
+
+The next consumer needs the actual family at `save(argv[1], …)`.
+[Revision](Revision.cod) currently retires each private world after
+grouping and publication. A request path alone cannot identify a
+method. Neither command checks or emits its successor yet. Keep
+[other syntax gaps](#returning-an-initialized-destination) for after
+self-hosting unless they affect these inputs.
+
 ### Baseline before the checked callback
 
 At [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3)
