@@ -361,28 +361,45 @@ with tempfile.TemporaryDirectory() as work:
     } else { assert spells(source, token, "b") }
     advance(source, run, token)
 """ + code[code.index("\n}", body):]
-    # Keep transfer_policy and its forwarding overload. Bound the list
-    # walk to two elements, asking the same predicate at both boundaries.
-    methods = root / "compiler/grammar/reader/Reader.cod"
-    close = methods.read_text(encoding="utf-8")
-    body = close.index("    self.commas(element,", close.index("].through_close("))
-    methods.write_text(close[:body] + """    assert first == (RequireFirst:FirstItem)
-    assert !outside()
-    element()
-    assert self.at(",")
-    self.advance()
-    element()
-    assert outside()
-    return make ByteSpan { first <- self.token.first; past <- self.token.first }
-""" + close[close.index("\n}", body):], encoding="utf-8")
-    body = code.index("    val field", code.index("proc transfer_field("))
-    code = code[:body] + """    val field <- r.name()
-    return make TransferField in N { kind <- FieldName:TransferFieldKind; spelling <- field; next = null }
-""" + code[code.index("\n}", body):]
+    # Observe the original policy reader and the frozen diagnostic in P.
+    code = code.replace('using "pcl" {', 'using "pcl/Session.cod" RegisteredDiagnostic\nusing "pcl" {')
+    code = code.replace("Diagnostic, Expectation,", "Diagnostic, Expectation, ExpectedItem, UnexpectedKind,")
     # Probe positive and negative tokens with their own session and scratch.
     code = code.replace('using "./Spelling.cod" {', 'using "./Spelling.cod" { text_bytes,')
     code = code.replace('using "./Lexer.cod" {', 'using "./SourcePosition.cod" source_lines\nusing "./Lexer.cod" {')
     code += """
+proc check_close(bytes:const SourceBytes in S) -> void ∀[const owner S] {
+    assert bytes.size == 1:ByteOffset
+    assert bytes[0:ByteOffset] == 125:UInt8
+}
+proc inspect_history(run:ParseSession in P, issue:Diagnostic in P) -> void ∀[owner P] {
+    assert run.state.registered == 1:UInt64
+    issue.offset <- 17:ByteOffset
+    issue.expected = null
+    const ref growth = make SourceBytes(131072:ByteOffset, 0:UInt8) in P
+    assert growth.size == 131072:ByteOffset
+    case run.history of {
+        null -> { assert false }
+        ref entry:const RegisteredDiagnostic in P -> {
+            case entry.previous of { null -> {}; _ -> { assert false } }
+            case entry.issue of {
+                null -> { assert false }
+                ref saved:const Diagnostic in P -> {
+                    assert saved.offset == 25:ByteOffset
+                    assert saved.unexpected == (UnexpectedBytes:UnexpectedKind)
+                    assert saved.unexpected_past == 30:ByteOffset
+                    case saved.expected of {
+                        null -> { assert false }
+                        ref expected:const ExpectedItem in P -> {
+                            assert expected.kind == (Token:Expectation)
+                            check_close(expected.bytes)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 proc probe_transfer(unit:Unit in N, pending:Pending in N, text:const String in T)
     -> void ∀[owner N, const owner T] {
     own region scratch:ParseRun <- fresh_run(32)
@@ -390,7 +407,11 @@ proc probe_transfer(unit:Unit in N, pending:Pending in N, text:const String in T
     const ref token = new_lexeme() where [here -> L]
     view row := reader(source, scratch.session, scratch.issue, token)
     assert row.source.size == 34:ByteOffset
-    transfer_policy(row, unit, pending)
+    const ref lines = source_lines(source) where [here -> B]
+    during(source, lines, scratch.session, scratch.issue) {{
+        item() {{ transfer_policy(row, unit, pending) }}
+    }}
+    inspect_history(scratch.session, scratch.issue)
     assert row.at("using")
     assert token.first == 25:ByteOffset
     case pending.last_policy of {

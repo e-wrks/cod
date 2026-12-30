@@ -5,7 +5,7 @@ module CoD.Calls
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
   , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
-  , invocation, memberCall, bindMember, construct, appendPiece, textInput, unshadowed, bounded
+  , invocation, inlineCall, bindMember, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
 import CoD.Body
@@ -218,6 +218,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
             binder <- optional (word "in" *> ordinary)
             pure $ case binder of
               Just bound -> formal label (isJust ro) ty bound
+              Nothing | Written _ "UInt8" <- ty, builtinType scope ty -> pure (ByValue label ByteValue)
               Nothing -> case scalarType scope ty of
                 Right k -> pure (ByValue label k)
                 Left err -> do
@@ -483,12 +484,12 @@ family scope locals name = do
 memberCall :: Scope w -> Parameters w -> Name -> Name -> Written [Expr]
            -> Either String (C.Invocation, Result (Head w))
 memberCall scope locals subject name inputs = do
-  (receiver, methods) <- receiverFamily scope locals subject name
+  (receiver, methods) <- receiverFamily scope locals (Local subject) name
   apply scope locals name inputs [receiver] methods Nothing
 
-receiverFamily :: Scope w -> Parameters w -> Name -> Name -> Either String (Loan w, [Method w])
-receiverFamily scope locals subject (Written _ key) = do
-  receiverLoan@(Loan ty _ _) <- loan scope locals (Local subject)
+receiverFamily :: Scope w -> Parameters w -> Expr -> Name -> Either String (Loan w, [Method w])
+receiverFamily scope locals subject name@(Written _ key) = do
+  receiverLoan@(Loan ty _ _) <- loan scope locals subject
   target <- case ty of
     Writable h -> Right h
     Readonly h -> Right h
@@ -496,7 +497,7 @@ receiverFamily scope locals subject (Written _ key) = do
     LexicalView _ (View h _) _ -> Right h
     ArrayLoan (ArrayType h _ _) -> Right h
     Fresh (ArrayType h _ _) -> Right h
-    _ -> at subject "unsupported receiver"
+    _ -> at name "unsupported receiver"
   pure (receiverLoan, familyMethods scope target (Just key))
 
 -- The trailing callable occupies the first explicit position. Match its
@@ -504,12 +505,25 @@ receiverFamily scope locals subject (Written _ key) = do
 bindMember :: Scope w -> Parameters w -> Name -> Name -> Name -> Written [Expr] -> [Statement]
            -> (HereResult -> [Statement] -> Either String C.Value)
            -> Either String (Parameters w, C.Statement)
-bindMember scope locals dest subject name inputs@(Written _ args) trailing check = do
-  (receiver, methods) <- receiverFamily scope locals subject name
+bindMember scope locals dest subject name inputs trailing check = do
+  (inv,result) <- inlineCall scope locals (Just (Local subject)) name inputs (Just trailing) check
+  case result of
+    Copied ty -> bindScalar locals dest (scalar ty (C.Called inv))
+    _ -> at dest "expected a copied member result"
+
+inlineCall :: Scope w -> Parameters w -> Maybe Expr -> Name -> Written [Expr] -> Maybe [Statement]
+           -> (HereResult -> [Statement] -> Either String C.Value)
+           -> Either String (C.Invocation, Result (Head w))
+inlineCall scope locals subject name inputs@(Written _ args) trailing check = do
+  (prefix, methods) <- case subject of
+    Nothing -> ([],) <$> family scope locals name
+    Just expr -> do
+      (receiver, members) <- receiverFamily scope locals expr name
+      pure ([Right (Typed receiver)], members)
   let prepare (InlineFull (Written _ body)) = pure (Left body)
       prepare arg = Right <$> argument scope locals arg
   written <- traverse prepare args
-  let slots = Right (Typed receiver) : Left trailing : written
+  let slots = prefix ++ maybe written (\body -> Left body : written) trailing
       fit formals = do
         guard (length formals == length slots)
         matched <- sequence (zipWith pair formals slots)
@@ -522,12 +536,9 @@ bindMember scope locals dest subject name inputs@(Written _ args) trailing check
       supply (Left (r,body)) = Loan (HereBody r) Lexical <$> check r body
       supply (Right value) = pure value
   selected <- selectWith (methodHeader scope) inputs methods fit
-  (m,sig,pairs) <- maybe (at inputs "unsupported supplied member call") pure selected
+  (m,sig,pairs) <- maybe (at inputs "unsupported inline call") pure selected
   actual <- traverse supply pairs
-  (inv,result) <- resolveCall scope name inputs Nothing actual (m,sig)
-  case result of
-    Copied ty -> bindScalar locals dest (scalar ty (C.Called inv))
-    _ -> at dest "expected a copied member result"
+  resolveCall scope name inputs Nothing actual (m,sig)
 
 apply :: Scope w -> Parameters w -> Name -> Written [Expr] -> [Loan w] -> [Method w] -> Maybe (Owner (Head w), Name)
       -> Either String (C.Invocation, Result (Head w))
@@ -688,19 +699,21 @@ receiveView scope locals dest@(Written _ key) name inputs = do
 
 -- No knowledge of the concrete loan layout or permission to allocate
 -- in its owner is available inside this polymorphic procedure.
-receiveLoan :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [Expr]
+receiveLoan :: Scope w -> Parameters w -> Result (Head w) -> Name -> Maybe Name -> Name -> Written [Expr]
             -> Either String (Parameters w, C.Statement)
-receiveLoan scope locals output dest@(Written _ key) name@(Written _ spelling) inputs@(Written _ args) = do
+receiveLoan scope locals output dest@(Written _ key) receiver name@(Written _ spelling) inputs@(Written _ args) = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
   let slot = Map.size locals
       bind kind owner value =
         pure (Map.insert key (Loan kind owner (C.Local slot)) locals, C.Let slot value)
   case Map.lookup spelling locals of
-    Just (Loan HereReader _ _) | null args -> do
+    Just (Loan HereReader _ _) | Nothing <- receiver, null args -> do
       (owner, value) <- readHere locals output name
       bind AbstractLoan owner value
     _ -> do
-      (inv, resultType) <- invocation scope locals name inputs
+      (inv, resultType) <- case receiver of
+        Just subject -> memberCall scope locals subject name inputs
+        Nothing -> invocation scope locals name inputs
       case resultType of
         WritableView h owner -> bind (ProductLoan h WritableTarget CanAllocate) owner (C.Called inv)
         ReadView h owner -> bind (ProductLoan h ReadonlyTarget BorrowOnly) owner (C.Called inv)
@@ -1036,6 +1049,12 @@ enumLabels scope key = case [labels | ByteEnum labels <- contributions scope key
   [labels] -> Just labels
   _ -> Nothing
 
+-- A span can flow through a branch or replace a copied local. That
+-- does not select an equality operation for the product.
+localValue :: Kind (Head w) -> Bool
+localValue WordProduct{} = True
+localValue kind = copyable kind
+
 copyable :: Kind (Head w) -> Bool
 copyable RuneValue = True
 copyable Boolean = True
@@ -1140,7 +1159,7 @@ operand scope locals expr = case expr of
     guardValue <- condition scope locals test
     Loan a _ lhs <- readValue yes
     Loan b _ rhs <- readValue no
-    unless (a == b && copyable a) (Left "unsupported conditional result")
+    unless (a == b && localValue a) (Left "unsupported conditional result")
     pure (scalar a (C.Choose guardValue lhs rhs))
   Field (Local name@(Written _ key)) (Written _ "size") -> case Map.lookup key locals of
     Nothing -> do
@@ -1371,9 +1390,7 @@ bindValue scope locals name expr = bindScalar locals name =<< operand scope loca
 
 bindScalar :: Parameters w -> Name -> Loan w -> Either String (Parameters w, C.Statement)
 bindScalar locals name@(Written _ key) (Loan kind _ value) = do
-  let admissible WordProduct{} = True
-      admissible other = copyable other
-  unless (Map.notMember key locals && admissible kind) (at name "unsupported local value")
+  unless (Map.notMember key locals && localValue kind) (at name "unsupported local value")
   let n = Map.size locals
       slot = if kind == WordValue then C.WordSlot n else C.Local n
   pure (Map.insert key (scalar kind slot) locals, C.ScalarLocal n (mode kind) value)
@@ -1382,7 +1399,7 @@ assignValue :: Scope w -> Parameters w -> Name -> Expr -> Either String C.Statem
 assignValue scope locals name rhs = do
   Loan kind _ dest <- loan scope locals (Local name)
   Loan source _ value <- contextual kind =<< argument scope locals rhs
-  unless (kind == source && copyable kind) (at name "unsupported local assignment")
+  unless (kind == source && localValue kind) (at name "unsupported local assignment")
   pure (C.Change dest value)
 
 beginLoop :: Scope w -> Parameters w -> Name -> Expr -> Expr

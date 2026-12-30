@@ -21,7 +21,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | Match Name [Name] [Statement] (Maybe RefBinding) [Statement]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
-               | Receive Name Name (Written [Expr])
+               | Receive Name (Maybe Name) Name (Written [Expr])
                | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name Name | Leave | While Expr [Statement]
                | Delay Name Name Name Name
                | Protect [Statement] Name Name [Statement]
@@ -42,7 +42,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
                | Store Name Expr Expr
-               | Send Name Name (Written [Expr]) deriving Show
+               | Send Expr Name (Written [Expr]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice | InlineFull (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
@@ -173,19 +173,25 @@ statement =
     dest <- word "const" *> word "ref" *> ordinary <* punct "="
     constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
       callee <- ordinary
-      args <- arguments
-      uncurry (PlacedCall dest callee args) <$> ownerClause
-        <|> pure (Receive dest callee args)
+      let direct = do
+            args <- arguments
+            uncurry (PlacedCall dest callee args) <$> ownerClause
+              <|> pure (Receive dest Nothing callee args)
+      Receive dest (Just callee) <$> (punct "." *> ordinary) <*> arguments <|> direct
   <|> supplied NoResult
   <|> do
     name <- ordinary
-    let member = do
+    let member subject field =
+          Send subject field <$> arguments
+          <|> (punct "." *> ordinary >>= member (Field subject field))
+          <|> SetField subject <$> initial field <*> pure Nothing
+        installed = do
+          sym <- punct "::" *> symbol
           field <- punct "." *> ordinary
-          Send name field <$> arguments <|> do
-            (dest, write) <- assignment (Local name) field
-            pure (SetField dest write Nothing)
-    member
-      <|> SetInstalled name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary) <*> (punct "<-" *> expr)
+          SetInstalled name sym field <$> (punct "<-" *> expr)
+            <|> (punct "." *> ordinary >>= member (Installed name sym field))
+    (punct "." *> ordinary >>= member (Local name))
+      <|> installed
       <|> Rebind name <$> (punct "=" *> (recordMake <|> expr))
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
