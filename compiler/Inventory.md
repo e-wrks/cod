@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Resolve the standard error provider
+
+The [file provider](../bundled/os/file/StandardError.cod) declares
+`StandardError`, a private constructor and an owning `@destination`.
+[Formation](Formation.cod) keeps the nominal handle distinct from
+the local right to construct it. A use of the resource has two keys,
+one for the declared symbol and one for the handle it holds. A type
+alias carries no constructor into the receiving scope.
+
+The [method header](formation/Methods.cod) retains the constructor's
+handle result and each native procedure's written result. A `handle`
+formal borrows a live selection with an owner witness. In these
+signatures `const owner S` grants no allocation. `error_write` also
+borrows a readonly array under `const owner T`, with distinct array
+and axis keys. The private constructor, write and flush each declare
+`IOException`. Each retains its actual native declaration through the
+ordinary read-local method link. See CoD v0.12.1
+[Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles)
+and [Declarations and scalar results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#declarations-and-scalar-results).
+
+At [1f25a8a8](https://github.com/e-wrks/cod/tree/1f25a8a8671090d301c915777ab5ba6ee5a4f3ae),
+after each command read returned, the saved `with_stderr` uses identified
+the installation at byte 1038, acquisition at 1070, flush at 1104 and
+resource at 1116. The supplied `deliver` is a local formal. In `send`
+the write and resource start at 695 and 707. Renaming the type or
+reordering the owner binders kept the corresponding references.
+Moving the handle and constructor into a separate file and selecting
+`Channel as StandardError` preserved the borrowed type. Acquisition
+stopped at byte 1045 of the edited file. Removing the handle mode or
+requesting writable bytes withheld the affected header. In both reads
+`make own handle StandardError(missing)` stopped at 25:58 in the edited
+provider. The [parser](Parser.cod) requires empty parentheses here.
+
+These facts precede checking the installation against the constructor,
+calling the supplied body under the current writer, and establishing
+success-only flush and release. The [native implementation](../bundled/os/file/StandardErrorPosix.c)
+runs in the seed-built command. Production still needs its own preparation.
+
 ### Check the protected diagnostic delivery
 
 In [report](Command.cod), `with_stderr() { send(bytes) }` supplies
@@ -51,8 +89,15 @@ argument to text and overflow the handler's status.
 
 This checks the caller with one supplied statement and two constant
 returns. Both commands reach the [global preparation refusal](../design/Building.md).
-The provider bodies still need checked acquisition, installation,
+The [provider declarations](#resolve-the-standard-error-provider) are available.
+The bodies still need checked acquisition, installation,
 invocation, write, success-only flush and cleanup.
+
+A separate seed limit on the verified `9bc960d9` pair concerns
+`counted(7 -> count) { ... }`. It rejects the label, while positional
+`counted(7) { ... }` and inline `counted(() => { ... }, 7)` inside a
+procedure work. The seed still needs an enclosing routine for a
+supplier. Revisit when a bootstrap caller needs either form.
 
 ### Bind the diagnostic byte array
 
