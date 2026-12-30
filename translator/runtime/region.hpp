@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <initializer_list>
 #include <memory>
 #include <algorithm>
 
@@ -39,15 +38,6 @@ public:
     std::uint64_t allocate_edges(std::uint64_t count) {
         if (!count || count > (limit - used) / stride) throw RegionFailure{};
         return reserve(count * stride, stride);
-    }
-
-    std::uint64_t allocate_record(std::initializer_list<std::size_t> writes) {
-        const auto record = allocate_edges(writes.size());
-        for (auto index : writes) {
-            if (index >= writes.size()) throw RegionFailure{};
-            write(record + index * width(), 0);
-        }
-        return record;
     }
 
     std::uint64_t allocate_bytes(std::uint64_t size, std::uint8_t fill) {
@@ -152,6 +142,9 @@ struct Location {
         if (!offset || delta > UINT64_MAX - offset) throw RegionFailure{};
         return offset + delta;
     }
+    Location part(Measure position) const {
+        return {owner, slot(position)};
+    }
     Location link(Measure position) const {
         return {owner, owner.read(slot(position))};
     }
@@ -197,26 +190,39 @@ inline RegionalBytes byte_target(Location target) {
 
 class Region {
     Backing storage;
-    const std::uint64_t root_slot;
+    const std::uint64_t roots;
+    const std::uint64_t count;
 
-public:
-    Region(Edges edges, std::initializer_list<std::size_t> writes)
-        : storage(edges), root_slot(storage.allocate_edges(1)) {
-        const auto record = storage.allocate_record(writes);
-        storage.write(root_slot, record);
+    std::uint64_t slot(std::uint64_t i) const {
+        if (i >= count) throw RegionFailure{};
+        return roots + i * storage.width();
     }
 
-    Location root() {
-        auto target = storage.read(root_slot);
+public:
+    Region(Edges edges, std::uint64_t n)
+        : storage(edges), roots(storage.allocate_edges(n)), count(n) {
+        for (std::uint64_t i = 0; i < n; ++i) storage.write(slot(i), 0);
+    }
+
+    Backing& backing() { return storage; }
+
+    void install(std::uint64_t i, Location target) {
+        if (&target.owner != &storage || !target.offset || storage.read(slot(i)))
+            throw RegionFailure{};
+        storage.write(slot(i), target.offset);
+    }
+
+    Location root(std::uint64_t i) {
+        auto target = storage.read(slot(i));
         if (!target) throw RegionFailure{};
         return {storage, target};
     }
 };
 
-inline std::unique_ptr<Region> make_region(std::uint64_t bits, std::initializer_list<std::size_t> writes) {
+inline std::unique_ptr<Region> make_region(std::uint64_t bits, std::uint64_t count) {
     switch (bits) {
-        case 32: return std::make_unique<Region>(Edges::Narrow, writes);
-        case 64: return std::make_unique<Region>(Edges::Wide, writes);
+        case 32: return std::make_unique<Region>(Edges::Narrow, count);
+        case 64: return std::make_unique<Region>(Edges::Wide, count);
         default: throw RegionFailure{};
     }
 }

@@ -23,7 +23,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | If Expr [Statement] [Statement] | Return Expr
                | OwnHandle Name Name Name (Written [Expr])
                | Acquire Name Name Name (Written [Expr])
-               | BuildRegion Name Name Name Name [Name]
+               | BuildRegion Name Name [Initial]
                | Record Name Name (Maybe Name) [Initial]
                | SetField Name Initial | Rebind Name Expr
                | Construct Name Name (Written [Expr]) (Maybe Name)
@@ -37,7 +37,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Index Name (Written [Expr])
           | Supply Name
           | Local Name
-          | Field Expr Name | Absent Name | Make Name Name [Initial]
+          | Field Expr Name | Absent Name | Make Name (Maybe Name) [Initial]
           | Annotate Expr Name
           | Choose Expr Expr Expr
           | Flag Bool | Negate Expr | Binary Expr Name Expr
@@ -131,20 +131,13 @@ initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* 
 initial :: Name -> Parser Initial
 initial field = Initial field <$> (AssignLink <$ punct "=" <|> AssignValue <$ punct "<-")
   <*> (Absent <$> word "null" <|> Make <$> (word "make" *> ordinary)
-       <*> (word "in" *> ordinary) <*> initializers <|> expr)
+       <*> optional (word "in" *> ordinary) <*> initializers <|> expr)
 
 regionResult :: Parser Statement
 regionResult = do
   width <- word "make" *> word "region" *> punct "(" *> ordinary
   option <- punct "->" *> ordinary <* punct ")"
-  root <- punct "{" *> ordinary
-  ty <- punct "=" *> word "make" *> ordinary
-  fields <- nullFields
-  semi *> punct "}"
-  pure (BuildRegion width option root ty fields)
-
-nullFields :: Parser [Name]
-nullFields = between (punct "{") (punct "}") (many (ordinary <* punct "=" <* word "null" <* semi))
+  BuildRegion width option <$> initializers
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))

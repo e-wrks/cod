@@ -144,7 +144,7 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
       | Just schema <- parseMaybe (word "own" *> word "region" *> punct ":" *> ordinary) key = do
           target <- either (const Nothing) Just (lookupName scope schema)
-          _ <- rootField scope target
+          _ <- rootFields scope target
           pure (Owned target)
       | Just (productName, Written _ role) <- parseMaybe existing key = do
           h <- either (const Nothing) Just (lookupName scope productName)
@@ -415,19 +415,24 @@ loan _ _ (Numeral n _) = at n "unsupported invocation input"
 loan scope locals (Field source name@(Written _ label)) = do
   Loan kind owner value <- loan scope locals source
   case kind of
-    Region schema | Just (field, target) <- rootField scope schema, field == label ->
-      pure (Loan (ProductLoan target WritableTarget CanAllocate) owner (C.Root value))
-    ProductLoan target _ _ -> do
+    Region schema | Just roots <- rootFields scope schema
+                  , Just (i,target) <- Map.lookup label (numbered roots) ->
+      pure (Loan (ProductLoan target WritableTarget CanAllocate) owner (C.Root value i))
+    ProductLoan target access authority -> do
       L.Layout _ _ members <- layoutOf scope target name
-      L.Field _ slot cell pos <- fieldAt members name
-      let readValue = C.Read cell pos value
-      case slot of
-        Inline h | cell == C.Octet -> pure (scalar (EnumValue h) readValue)
-                 | otherwise -> pure (scalar (axisKind h) readValue)
-        PointerSlot access h -> pure (Loan (ProductPointer h access) owner readValue)
-        FixedRef ReadonlyTarget h | Just array <- arrayKey scope h ->
-          pure (Loan (ByteLoan array) owner (C.AsBytes readValue))
-        FixedRef access h -> pure (Loan (ProductLoan h access BorrowOnly) owner readValue)
+      L.Field _ slot storage pos <- fieldAt members name
+      case storage of
+        L.Embedded{} | Inline h <- slot ->
+          pure (Loan (ProductLoan h access authority) owner (C.Part value pos))
+        L.Embedded{} -> at name "expected an inline product"
+        L.Direct cell -> do
+          let readValue = C.Read cell pos value
+          case slot of
+            Inline h -> pure (scalar (storedScalar h cell) readValue)
+            PointerSlot targetMode h -> pure (Loan (ProductPointer h targetMode) owner readValue)
+            FixedRef ReadonlyTarget h | Just array <- arrayKey scope h ->
+              pure (Loan (ByteLoan array) owner (C.AsBytes readValue))
+            FixedRef targetMode h -> pure (Loan (ProductLoan h targetMode BorrowOnly) owner readValue)
     _ -> at name "unsupported field access"
 loan _ _ (Absent name) = at name "expected a nullable field"
 loan _ _ (Make ty _ _) = at ty "expected a nested record"
@@ -573,6 +578,7 @@ operand scope locals expr = case expr of
   Negate value -> scalar Boolean . C.Not <$> condition scope locals value
   Chain x op y rest -> readValue =<< groupOperators scope locals x ((op, y):rest)
   Binary x op y -> binary scope locals op =<< traverse (argument scope locals) [x, y]
+  Numeral n (Just ty@(Written _ "UInt8")) | builtinType scope ty -> literalValue ByteValue n
   Numeral n (Just ty) -> scalarType scope ty >>= (\kind -> literalValue kind n)
   Annotate (Local name@(Written _ label)) ty
     | Map.notMember label locals, Left _ <- lookupName scope name
@@ -817,10 +823,19 @@ external Routine{routineName = name@(Written _ key), flavor = Written _ kind,
       _ -> at name "unsupported native signature"
 external def _ _ = at (routineName def) "unsupported native declaration"
 
-rootField :: Scope w -> Head w -> Maybe (ByteString, Head w)
-rootField scope schema = case [(field, target) | RequiredRoot field target <- contributions scope schema] of
-  [root] -> Just root
+storedScalar :: Head w -> C.Cell -> Kind (Head w)
+storedScalar (Builtin UInt64) _ = WordValue
+storedScalar (Builtin UInt8) _ = ByteValue
+storedScalar h C.Octet = EnumValue h
+storedScalar h _ = IndexValue h
+
+rootFields :: Scope w -> Head w -> Maybe [(ByteString, Head w)]
+rootFields scope schema = case [roots | RequiredRoots roots <- contributions scope schema] of
+  [roots] -> Just roots
   _ -> Nothing
+
+numbered :: [(ByteString, Head w)] -> Map ByteString (Int, Head w)
+numbered entries = Map.fromList [(key, (i,h)) | (i,(key,h)) <- zip [0..] entries]
 
 acquire :: Scope w -> Parameters w -> Name -> Name -> Name -> Written [Expr]
         -> Either String (Parameters w, C.Statement)
@@ -833,17 +848,24 @@ acquire scope locals dest@(Written _ key) ty callee inputs = do
       owner = Loan (Region schema) (Acquired slot) (C.Local slot)
   pure (Map.insert key owner locals, C.Acquire slot call)
 
-buildRegion :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Name -> Name -> [Name]
+-- Root slot order follows the declaration. Acquisition and writes follow
+-- the source initializer list, even when the two orders differ.
+buildRegion :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> [Initial]
             -> Either String C.Statement
-buildRegion scope locals (Owned schema) width option@(Written _ label) root@(Written _ field) ty writes = do
+buildRegion scope locals (Owned schema) width option@(Written _ label) initial = do
   unless (label == "ptr_bits") (at option "unsupported construction option")
   Loan kind _ bits <- loan scope locals (Local width)
   unless (kind == WordValue) (at width "expected an unsigned width")
-  target <- lookupName scope ty
-  unless (rootField scope schema == Just (field, target)) (at root "wrong root initializer")
-  order <- nullWrites scope ty target writes
-  pure (C.BuildRegion bits order)
-buildRegion _ _ _ _ _ root _ _ = at root "expected an owning result"
+  roots <- maybe (at option "missing region layout") Right (rootFields scope schema)
+  let slots = numbered roots
+      prepare (Initial root@(Written _ key) transfer expr) = case (Map.lookup key slots, transfer, expr) of
+        (Just (i,target), AssignLink, Make ty Nothing fields)
+          | lookupName scope ty == Right target ->
+              (i,) <$> newRecord scope locals Constructing (Just C.RegionStorage) target ty fields
+        _ -> at root "wrong root initializer"
+  onceEach option (length roots) initial
+  C.BuildRegion bits <$> traverse prepare initial
+buildRegion _ _ _ _ option _ = at option "expected an owning result"
 
 -- A result-only owner arrives as the caller's explicit destination.
 -- Otherwise obtain that same backing from a writable formal in the role.
@@ -915,15 +937,11 @@ returnNull locals (Existing _ owner) name@(Written _ role)
       [] -> at name "expected a borrowed owner"
 returnNull _ _ name = at name "wrong absent result owner"
 
-nullWrites :: Scope w -> Name -> Head w -> [Name] -> Either String [Int]
-nullWrites scope ty target writes = do
-  L.Layout _ _ fields <- maybe (at ty "unsupported root layout") Right (L.layout scope target)
-  let indices = Map.fromList [(label, i) | (i, L.Field label PointerSlot{} _ _) <- zip [0..] fields]
-      index name@(Written _ member) = maybe (at name "unknown pointer field") Right (Map.lookup member indices)
-  order <- traverse index writes
-  unless (length order == length fields && Set.size (Set.fromList order) == length fields)
-    (at ty "expected one null initializer per member")
-  pure order
+onceEach :: Name -> Int -> [Initial] -> Either String ()
+onceEach ty count fields = do
+  let labels = [label | Initial (Written _ label) _ _ <- fields]
+  unless (length labels == count && Set.size (Set.fromList labels) == count)
+    (at ty "expected one initializer per member")
 
 layoutOf :: Scope w -> Head w -> Name -> Either String (L.Layout w)
 layoutOf scope target name = maybe (at name "unsupported record layout") Right (L.layout scope target)
@@ -948,9 +966,7 @@ newRecord :: Scope w -> Parameters w -> Owner (Head w) -> Maybe C.Value -> Head 
           -> Either String C.Value
 newRecord scope locals owner storage target ty fields = do
   L.Layout size alignment members <- layoutOf scope target ty
-  let labels = [label | Initial (Written _ label) _ _ <- fields]
-  unless (length labels == length members && Set.size (Set.fromList labels) == length members)
-    (at ty "expected one initializer per member")
+  onceEach ty (length members) fields
   writes <- traverse (writeField scope locals owner storage members True) fields
   pure (C.New storage size alignment writes)
 
@@ -966,26 +982,38 @@ setField scope locals dest field = do
 writeField :: Scope w -> Parameters w -> Owner (Head w) -> Maybe C.Value -> [L.Field w] -> Bool -> Initial
            -> Either String C.Write
 writeField scope locals owner storage members initializing (Initial name transfer expr) = do
-  L.Field _ slot cell pos <- fieldAt members name
-  let wrong = at name "unsupported field assignment"
-      check accepted = do
-        Loan ty source value <- operand scope locals expr
-        unless (accepted ty source) wrong
-        pure value
-      links h access kind = case kind of
-        ProductLoan k provided _ -> h == k && (access == ReadonlyTarget || access == provided)
-        ByteLoan (Bytes k _) -> h == k && access == ReadonlyTarget
-        _ -> False
-  rhs <- case (slot, transfer, expr) of
-    (Inline h, AssignValue, _) -> check $ \ty _ ->
-      ty == if cell == C.Octet then EnumValue h else axisKind h
-    (PointerSlot{}, AssignLink, Absent _) -> pure (C.Empty storage)
-    (PointerSlot access h, AssignLink, _) -> check $ \ty source ->
-      source == owner && (ty == ProductPointer h access || links h access ty)
-    (FixedRef _ h, AssignLink, Make ty (Written _ role) fields)
-      | initializing, Role role == owner, lookupName scope ty == Right h ->
-          newRecord scope locals owner storage h ty fields
-    (FixedRef access h, AssignLink, _) | initializing ->
-      check $ \ty source -> source == owner && links h access ty
-    _ -> wrong
-  pure (C.Write cell pos rhs)
+  L.Field _ slot shape pos <- fieldAt members name
+  case shape of
+    L.Embedded (L.Layout _ _ child)
+      | initializing, Inline h <- slot, AssignValue <- transfer, Make ty Nothing fields <- expr
+      , lookupName scope ty == Right h -> do
+          onceEach ty (length child) fields
+          C.Embed pos <$> traverse (writeField scope locals owner storage child True) fields
+      | otherwise -> at name "expected embedded initialization"
+    L.Direct cell -> C.Write cell pos <$> direct slot cell
+  where
+    direct slot cell = do
+      let wrong = at name "unsupported field assignment"
+          check accepted = do
+            Loan ty source value <- operand scope locals expr
+            unless (accepted ty source) wrong
+            pure value
+          links h access kind = case kind of
+            ProductLoan k provided _ -> h == k && (access == ReadonlyTarget || access == provided)
+            ByteLoan (Bytes k _) -> h == k && access == ReadonlyTarget
+            _ -> False
+      case (slot, transfer, expr) of
+        (Inline h, AssignValue, _) -> do
+          let expected = storedScalar h cell
+          Loan kind _ value <- contextual expected =<< argument scope locals expr
+          unless (kind == expected) wrong
+          pure value
+        (PointerSlot{}, AssignLink, Absent _) -> pure (C.Empty storage)
+        (PointerSlot access h, AssignLink, _) -> check $ \ty source ->
+          source == owner && (ty == ProductPointer h access || links h access ty)
+        (FixedRef _ h, AssignLink, Make ty (Just (Written _ role)) fields)
+          | initializing, Role role == owner, lookupName scope ty == Right h ->
+              newRecord scope locals owner storage h ty fields
+        (FixedRef access h, AssignLink, _) | initializing ->
+          check $ \ty source -> source == owner && links h access ty
+        _ -> wrong

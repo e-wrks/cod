@@ -55,7 +55,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Assert value -> uses value
   C.Change dest value -> uses dest ++ uses value
   C.Builder{} -> []
-  C.BuildRegion{} -> []
+  C.BuildRegion bits roots -> uses bits ++ concatMap (uses . snd) roots
   C.Acquire _ inv -> targets inv
   C.OwnHandle _ m -> [m]
   C.Install _ m -> [m]
@@ -76,14 +76,16 @@ calls = concatMap $ \stmt -> case stmt of
   C.If test yes no -> uses test ++ calls yes ++ calls no
   C.Leave -> []
   C.Rebind dest rhs -> uses dest ++ uses rhs
-  C.Update dest (C.Write _ _ rhs) -> uses dest ++ uses rhs
+  C.Update dest write -> uses dest ++ written write
   C.While test body -> uses test ++ calls body
   where
     producer (C.Constant _) = []
     producer (C.Result inv) = targets inv
     targets (C.Invoke m args) = m : concatMap uses args
+    written (C.Write _ _ rhs) = uses rhs
+    written (C.Embed _ writes) = concatMap written writes
     uses value = case value of
-      C.New _ _ _ writes -> concat [uses rhs | C.Write _ _ rhs <- writes]
+      C.New _ _ _ writes -> concatMap written writes
       C.AsBytes target -> uses target
       C.Read _ _ target -> uses target
       C.Callback body -> calls body
@@ -94,7 +96,8 @@ calls = concatMap $ \stmt -> case stmt of
       C.Binary _ x y -> uses x ++ uses y
       C.ByteAt base i -> uses base ++ uses i
       C.ByteCount base -> uses base
-      C.Root base -> uses base
+      C.Part base _ -> uses base
+      C.Root base _ -> uses base
       _ -> []
 
 type Methods = Map C.Link C.Procedure
@@ -176,8 +179,8 @@ statement scope locals output@Reference{} (Return value) = returnLoan scope loca
 statement scope locals output (Return value) = do
   unless (output == Scalar C.Int32Result) (Left "unexpected status return")
   C.Return <$> status scope locals value
-statement scope locals output (BuildRegion width option root ty fields) =
-  buildRegion scope locals output width option root ty fields
+statement scope locals output (BuildRegion width option roots) =
+  buildRegion scope locals output width option roots
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
 statement _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
