@@ -21,7 +21,7 @@ data Cell = Link | Logical | Octet | SignedCell | WordCell deriving (Eq, Generic
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereInputs Output [Passing] | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
+data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereInputs Output [Passing] | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | CodeRef | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write] | EmbedWords Measure [Measure] Value
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -224,6 +224,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing Predicate = "RunePredicate"
     passing Rune = width U32
     passing Code = width U8
+    passing CodeRef = width U8 ++ "&"
     passing Boolean = "bool"
     passing BooleanRef = "bool&"
     passing Signed32 = width I32

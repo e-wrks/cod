@@ -18,7 +18,7 @@ data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
 data Elements h = Octets | BrandedWords h deriving (Eq, Ord, Functor, Generic, NFData)
 data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
-  = Plain | NulFree | Writable h | Readonly h | EnumValue h
+  = Plain | NulFree | Writable h | Readonly h | EnumValue h | EnumRef h
   | RunePredicate | RuneValue | WordValue | WordRef | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access Authority | HandleLoan h | HereBody HereResult | HereInputs HereResult [Formal h] | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
   | ArrayLoan (ArrayType h) Access Authority | Fresh (ArrayType h)
@@ -44,7 +44,10 @@ data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
               | Supplier ByteString HereResult | ByValue ByteString (Kind h)
               deriving (Eq, Ord, Functor, Generic, NFData)
-data Signature h = Signature [Formal h] (Maybe (Result h))
+-- Binder order belongs to the original declaration, independently of
+-- which roles occur in its inputs or can be inferred at a call.
+data Binder = TypeSlot ByteString | OwnerSlot ByteString deriving (Eq, Generic, NFData)
+data Signature h = Signature [Binder] [Formal h] (Maybe (Result h))
   deriving (Eq, Functor, Generic, NFData)
 
 -- The first formal includes the receiver on a member. Distinguish shared
@@ -54,7 +57,7 @@ data Pattern h = LoanPattern (Kind h) Int | Receiver (Kind h)
                | GroupPattern HereResult [Pattern h] | HerePattern HereResult | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
 patterns :: Signature h -> [Pattern h]
-patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
+patterns (Signature _ formals _) = snd (mapAccumL describe Map.empty formals)
   where
     number roles r =
       let n = Map.findWithDefault (Map.size roles) r roles

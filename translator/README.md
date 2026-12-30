@@ -3180,3 +3180,43 @@ trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands still stopped before output at
 [Selections.cod 351:83](../compiler/grammar/Selections.cod#L351).
 The private producer exercised recovery independently of that selection reader.
+
+### Read a nested selection
+
+At [92103ed2](https://github.com/e-wrks/cod/tree/92103ed263c704fd03a267b336584e395777f600/translator)
+the selected header retains the declared binder order, including type
+slots. In [read_request](../compiler/grammar/Selections.cod#L346-L368)
+the positional `where [N]` on the producer supplies the first owner of
+[selection](../compiler/grammar/Selections.cod#L177-L226). That owner
+comes from the caller's unit. The independent `const owner R` on
+`ref level` allows the selector to update the enum slot without granting
+allocation. See CoD v0.12.1 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement).
+
+An 81-unit private client called the public reader under `during` and
+`item`. It supplied a false factory predicate and observed the commit
+callback. Both 32- and 64-bit document owners ran with a 64-bit parser.
+The unchanged compiler and pcl sources gave exit 73 at `-O0` and `-O2`.
+
+- `using "界" { A { x }, B } using "Z" Z` copied the unquoted path [7,10)
+  into the request. The callback saw the published count at one and
+  the same request at the tail. After another 262144 bytes the first
+  selector and member still started at 14 and 18. The next `using` was current.
+- Replacing `x` with `x as @bad` registered one issue. The selection list
+  stayed empty, the published count stayed zero and the callback did not
+  run. [selector](../compiler/grammar/Selections.cod#L164-L174) restores
+  its earlier level only on normal completion. After rejection
+  [recover_selection](../compiler/grammar/Selections.cod#L302-L344) copied
+  the live nested level and passed both closing braces to reach `using`.
+
+Renaming just the producer's destination binder and its uses in a private
+source copy preserved both outcomes. Replacing the live reference with
+a value copy at the grouped selector call in disposable generated C++
+made the next-token check exit 82 at both levels.
+
+Two clean builds produced SHA-256
+`56716b7797d372ba1b8bb361b95f605b8729703f6f77b3c197e0b42328e1d1fa`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including
+24 pcl files. Both complete commands stopped before output at
+[Vocabulary.cod 76:26](../compiler/Vocabulary.cod#L76) on `rows[row].first`.

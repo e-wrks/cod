@@ -91,7 +91,7 @@ signature scope (Routine Nothing (Written _ "func") Nothing Nothing name (Writte
   types <- traverse (scalarType scope . snd) args
   unless (all (== Boolean) types) (at name "unsupported constructor inputs")
   let formals = zipWith ByValue [label | (Written _ label, _) <- args] types
-  pure (Signature formals (Just (Initialized target)))
+  pure (Signature [] formals (Just (Initialized target)))
 -- A short readonly accessor borrows its receiver. Its implicit owner
 -- cannot be used as an explicit allocation argument in the body.
 signature scope (Routine (Just _) (Written _ "func") Nothing (Just receiverType)
@@ -105,7 +105,7 @@ signature scope (Routine (Just _) (Written _ "func") Nothing (Just receiverType)
           _ <- layoutOf scope target receiverType
           pure (ProductLoan target ReadonlyTarget BorrowOnly)
       let result' = output >>= either (const Nothing) (Just . Copied) . scalarType scope
-      pure (Signature [ImplicitSelf receiver] result')
+      pure (Signature [] [ImplicitSelf receiver] result')
 signature scope (Routine qualifier (Written _ flavorName) abi subject name params
                           output throws roles Nothing _)
   | flavorName == "proc" || flavorName == "func"
@@ -165,7 +165,8 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
           Nothing -> borrowed
     unless (declared == demands && Map.size declared == length owners)
       (at name "unsupported owner roles")
-    pure (Signature formals result')
+    let slot = either (OwnerSlot . fst) TypeSlot
+    pure (Signature (map slot binders) formals result')
   where
     inside (Written (Site (ByteOffset start) _) bytes) p =
       maybe (at name "unsupported procedure header") Right (parseMaybe (setOffset start *> p) bytes)
@@ -254,6 +255,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
           Formal _ ArrayLoan{} _ -> pure arg
           Formal _ BooleanRef _ -> pure arg
           Formal _ WordRef _ -> pure arg
+          Formal _ EnumRef{} _ -> pure arg
           Formal _ Plain _ -> pure arg
           _ -> at ty "unsupported explicit reference"
     supplier = do
@@ -285,6 +287,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
         pure (Formal label (HandleLoan key) role)
     formal label ro ty@(Written _ key) (Written _ role)
       | ro && builtinType scope ty, key == "String" = Right (Formal label Plain role)
+      | not ro, Right (EnumValue h) <- scalarType scope ty = Right (Formal label (EnumRef h) role)
       | not ro && builtinType scope ty, key == "UInt64" = Right (Formal label WordRef role)
       | not ro && builtinType scope ty, key == "bool" = Right (Formal label BooleanRef role)
       | ro && builtinType scope ty, key == "CString" = Right (Formal label NulFree role)
@@ -358,10 +361,11 @@ checkIOException scope ty = do
   unless (target == Builtin IOException) (at ty "unsupported exception")
 
 parametersOf :: Signature (Head w) -> Parameters w
-parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
+parametersOf (Signature _ formals _) = Map.fromList (zipWith parameter [0..] formals)
   where
     -- A word slot reads and writes like a local in the body. The
     -- formal retains the passing mode used to deliver that slot.
+    parameter i (Formal key (EnumRef h) owner) = (key, Loan (EnumValue h) (Role owner) (C.Parameter i))
     parameter i (Formal key WordRef owner) = (key, Loan WordValue (Role owner) (C.Parameter i))
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
     parameter i arg@(ViewInput key _ _ _) = (key, Loan (kindOf arg) Lexical (C.Parameter i))
@@ -378,7 +382,7 @@ hereInvocation scope locals result name@(Written _ key) inputs@(Written _ args) 
     -- Invocation uses the roles already fixed by the enclosing call.
     unless (all (\(role,owner) -> Role role == owner) (correspondences formals values))
       (at inputs "wrong invocation owner")
-    C.ReadHere value <$> operands scope name (Signature formals Nothing) values
+    C.ReadHere value <$> operands scope name (Signature [] formals Nothing) values
   _ -> Nothing
 
 kindOf :: Formal (Head w) -> Kind (Head w)
@@ -389,12 +393,12 @@ kindOf (ByValue _ ty) = ty
 kindOf (Supplier _ r) = HereBody r
 
 passing :: Signature (Head w) -> [C.Passing]
-passing (Signature formals _) = map (mode . kindOf) formals
+passing (Signature _ formals _) = map (mode . kindOf) formals
 
 -- A location can supply either a loan or a copied bits product. Read the
 -- selected fields at this argument's turn, before a later argument can write.
 operands :: Scope w -> Name -> Signature (Head w) -> [Loan w] -> Either String [(C.Passing, C.Value)]
-operands scope site (Signature formals _) actual =
+operands scope site (Signature _ formals _) actual =
   sequence (zipWith (prepare . kindOf) formals actual)
   where
     prepare kind@(WordProduct h fields) source =
@@ -413,6 +417,7 @@ wordSnapshot scope site h fields (Loan kind _ value) = case kind of
 mode :: Kind (Head w) -> C.Passing
 mode ByteValue = C.Code
 mode EnumValue{} = C.Code
+mode EnumRef{} = C.CodeRef
 mode RunePredicate = C.Predicate
 mode RuneValue = C.Rune
 mode Boolean = C.Boolean
@@ -446,7 +451,7 @@ isBuilder scope key = BuilderStorage `elem` (contributions scope key)
 
 selectedMethod :: Scope w -> Method w -> Either String (Signature (Head w), Result (Head w))
 selectedMethod scope method = do
-  sig@(Signature _ output) <- methodHeader scope method
+  sig@(Signature _ _ output) <- methodHeader scope method
   maybe (Left "unsupported selected result") (Right . (sig,)) output
 
 -- A declaration site can belong to an entirely different revision.
@@ -496,6 +501,10 @@ applicable args formals =
           && and [a == b && t == u && x == y && (r `notElem` grants || o `elem` have)
                  | (Component a x t r, Component b y u o) <- zip slots fields]
         _ | demand == supplied -> True
+        (EnumRef h, EnumValue k) | h == k -> case value of
+          C.Local{} -> True
+          C.Parameter{} -> True
+          _ -> False
         (WordRef, WordValue) | C.Slot{} <- value -> True
         (Plain, NulFree) -> True
         (Readonly a, Writable b) -> a == b
@@ -709,23 +718,26 @@ abstractProduct (AbstractResult ty role access) = Just (ty,role,access)
 abstractProduct (AbstractNullable ty role access) = Just (ty,role,access)
 abstractProduct _ = Nothing
 
-scopedContract :: Scope w -> Parameters w -> Int -> Name -> [(Name,Name)]
+scopedContract :: Scope w -> Parameters w -> Int -> Name -> Clause
                -> Either String (C.Link, Signature (Head w), Result (Head w), Name, Name)
 scopedContract scope locals arity name clause = do
   methods <- family scope locals name
   m <- case methods of
     [single] -> pure single
     _ -> at name "unsupported scoped family"
-  sig@(Signature formals result) <- either (const (at name "unsupported scoped header")) Right (methodHeader scope m)
-  let actual label = [a | (a, Written _ key) <- clause, key == label]
+  sig@(Signature slots formals result) <- either (const (at name "unsupported scoped header")) Right (methodHeader scope m)
+  let actual kind label = [a | (slot,(a,key)) <- zip slots clause, selects slot key]
+        where
+          selects slot Nothing = slot == kind label
+          selects _ (Just (Written _ key)) = key == label
   case result of
     Just out | Just (t,o,_) <- abstractProduct out, length formals == arity
-             , [ty] <- actual t, [owner] <- actual o, length clause == 2 -> do
+             , [ty] <- actual TypeSlot t, [owner] <- actual OwnerSlot o, length clause == 2 -> do
       link <- linkAt name scope m
       pure (link,sig,out,ty,owner)
-    _ -> at name "expected labelled type and owner arguments"
+    _ -> at name "expected type and owner arguments"
 
-scopeReader :: Scope w -> Parameters w -> Result (Head w) -> Int -> Name -> [(Name, Name)]
+scopeReader :: Scope w -> Parameters w -> Result (Head w) -> Int -> Name -> Clause
             -> Either String (C.Link, Result (Head w))
 scopeReader scope locals enclosing arity name clause = do
   (link,sig,out,ty,owner@(Written _ role)) <- scopedContract scope locals arity name clause
@@ -745,7 +757,7 @@ scopeReader scope locals enclosing arity name clause = do
 -- The abstract callee can relay a target or return absence in O. It
 -- borrows O's backing only to represent absence. Construction in the
 -- producer still uses the supplier's own inputs or result destination.
-receiveScopes :: Scope w -> Parameters w -> Result (Head w) -> Receipt -> Name -> [(Name,Name)] -> [Expr]
+receiveScopes :: Scope w -> Parameters w -> Result (Head w) -> Receipt -> Name -> Clause -> [Expr]
               -> (Result (Head w) -> [Statement] -> Either String C.Value) -> Full w
               -> Either String (Parameters w, C.Statement)
 receiveScopes scope locals output receipt name clause args check full = do
@@ -769,7 +781,7 @@ receiveScopes scope locals output receipt name clause args check full = do
             [(C.HereReader,v) | v <- values]
         _ -> at name "unsupported scoped receipt"
     Cursor (RefBinding dest Nothing ty (Written _ role)) -> do
-      (link,sig@(Signature ps _),out,actual,owner@(Written _ given)) <- scopedContract scope locals (length args) name clause
+      (link,sig@(Signature _ ps _),out,actual,owner@(Written _ given)) <- scopedContract scope locals (length args) name clause
       h <- lookupName scope actual
       case out of
         AbstractNullable _ _ WritableTarget | lookupName scope ty == Right h, role == given -> do
@@ -783,10 +795,10 @@ receiveScopes scope locals output receipt name clause args check full = do
         _ -> at name "unsupported scoped pointer"
     _ -> at name "unsupported scoped receipt"
 
-forwardScopes :: Scope w -> Parameters w -> Result (Head w) -> Name -> Written [Expr] -> [(Name,Name)]
+forwardScopes :: Scope w -> Parameters w -> Result (Head w) -> Name -> Written [Expr] -> Clause
               -> Either String C.Statement
 forwardScopes scope locals output name inputs@(Written _ args) clause = do
-  (link,sig@(Signature ps _),out,Written _ ty,Written _ role) <- scopedContract scope locals (length args) name clause
+  (link,sig@(Signature _ ps _),out,Written _ ty,Written _ role) <- scopedContract scope locals (length args) name clause
   case out of
     AbstractNullable _ _ access | output == AbstractNullable ty role access -> do
       actual <- traverse (argument scope locals) args
@@ -911,7 +923,7 @@ productOwner inputs formals actual role =
 
 resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Placement w)
             -> [Loan w] -> (Method w, Signature (Head w)) -> Either String (C.Invocation, Result (Head w))
-resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just output))) = do
+resolveCall scope name inputs placement actual (m, sig@(Signature _ formals (Just output))) = do
   let placedIn role owner label@(Written _ written) = do
         unless (role == written) (at label "unsupported owner label")
         let matches (r, source) = r /= role || source == owner
@@ -949,7 +961,7 @@ resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just 
         (Just _,Just (Placement _ _ backing')) -> (C.BackingRef,backing') : prepared
         _ -> prepared
   pure (C.Invoke link (if throws then C.MayFail else C.NoCheckedFailure) supplied, resolved)
-resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selected result"
+resolveCall _ name _ _ _ (_, Signature _ _ Nothing) = at name "unsupported selected result"
 
 -- Selection can request only candidate contracts. Body links and result
 -- consumption are downstream of the input comparison.
@@ -984,7 +996,7 @@ selectWith :: (Method w -> Either String (Signature (Head w))) -> Written a
            -> Either String (Maybe (Method w, Signature (Head w), b))
 selectWith headerOf inputs methods match = do
   candidates <- traverse prepare methods
-  let fit (method, sig@(Signature formals _)) = (method, sig,) <$> match formals
+  let fit (method, sig@(Signature _ formals _)) = (method, sig,) <$> match formals
       fits = mapMaybe fit candidates
       best (_, sig, _) = not (any (\(_, other, _) -> stronger other sig) fits)
   case filter best fits of
@@ -1157,8 +1169,15 @@ bounded literal@(Written _ n)
 -- Only a result in the declared destination can leave this invocation.
 -- A required loan can supply a nullable result, never the reverse.
 forwardPlaced :: Scope w -> Parameters w -> Result (Head w) -> Name -> Written [Expr]
-              -> Name -> Name -> Either String C.Statement
-forwardPlaced scope locals output name args owner@(Written _ role) label = do
+              -> Name -> Maybe Name -> Either String C.Statement
+forwardPlaced scope locals output name args owner@(Written site role) written = do
+  label <- case written of
+    Just key -> pure key
+    Nothing -> do
+      methods <- family scope locals name
+      case methods of
+        [m] | Right (Signature (OwnerSlot key:_) _ _) <- methodHeader scope m -> pure (Written site key)
+        _ -> at owner "unsupported positional owner argument"
   storage <- backing locals output owner
   Loan kind _ call <- nestedCall scope locals (Role role) storage Nothing name args label
   let accepts h access r = role == r && suppliesPointer h access kind
@@ -1359,7 +1378,7 @@ argument scope locals (Local name@(Written _ label))
       methods <- family scope locals name
       let checked m = either (at name) (pure . (m,)) (methodHeader scope m)
       rows <- traverse checked methods
-      case [(m,out) | (m,Signature [ByValue _ RuneValue] out) <- rows] of
+      case [(m,out) | (m,Signature _ [ByValue _ RuneValue] out) <- rows] of
         [(m,Just (Copied Boolean))] -> do
           link <- either (at name) pure (functionLink scope m)
           pure (Typed (scalar RunePredicate (C.PredicateOf link)))
@@ -1550,7 +1569,7 @@ binary scope locals op@(Written _ spelling) args@[left, right]
       methods <- traverse free (contributions scope key)
       selected <- select Nothing (methodHeader scope) op methods args
       Loan kind owner value <- case selected of
-        Just (m, sig@(Signature _ (Just (Copied ty))), values) -> do
+        Just (m, sig@(Signature _ _ (Just (Copied ty))), values) -> do
           link <- linkAt op scope m
           prepared <- operands scope op sig values
           pure (scalar ty (C.Called (C.Invoke link C.MayFail prepared)))
@@ -1986,7 +2005,7 @@ initialize scope locals cap member inputs@(Written _ args) = do
   actual <- traverse (argument scope locals) args
   selected <- select Nothing (methodHeader scope) inputs (familyMethods scope target Nothing) actual
   case selected of
-    Just (m, sig@(Signature _ (Just (Initialized h))), values) | h == target -> do
+    Just (m, sig@(Signature _ _ (Just (Initialized h))), values) | h == target -> do
       link <- linkAt member scope m
       prepared <- operands scope member sig values
       pure (C.Initialize slot (C.Invoke link C.MayFail ((C.BackingRef, C.LexicalBacking) : prepared)))
@@ -1996,12 +2015,12 @@ initialize scope locals cap member inputs@(Written _ args) = do
 -- explicit field initializers can use the ordinary product writer.
 initializerBody :: Scope w -> Name -> Signature (Head w) -> [(Name,Name)] -> [Initial]
                 -> Either String C.Statement
-initializerBody scope name (Signature inputs (Just (Initialized target))) params fields = do
+initializerBody scope name (Signature _ inputs (Just (Initialized target))) params fields = do
   let labels = [label | (Written _ label, _) <- params]
   types <- traverse (scalarType scope . snd) params
   unless (Set.size (Set.fromList labels) == length inputs && types == map kindOf inputs)
     (at name "unsupported constructor arm")
-  let arm = Signature (zipWith ByValue labels types) Nothing
+  let arm = Signature [] (zipWith ByValue labels types) Nothing
   C.ReturnLoan <$> newRecord scope (parametersOf arm) Constructing (Just C.Destination) target name fields
 initializerBody _ name _ _ _ = at name "unsupported constructor header"
 
@@ -2020,7 +2039,7 @@ handleConstructor scope target ty inputs@(Written _ args) = do
   unless (null args) (at inputs "expected an empty handle argument list")
   case methods of
     [m] -> do
-      (Signature fields _, output) <- selectedMethod scope m
+      (Signature _ fields _, output) <- selectedMethod scope m
       unless (null fields && output == Scalar C.HandleResult) (at ty "unsupported acquisition")
       pure m
     _ -> at ty "unresolved acquisition"

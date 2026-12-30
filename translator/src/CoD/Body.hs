@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), CasePattern(..), PayloadBinding(..), CallTail(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
+module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), CasePattern(..), PayloadBinding(..), CallTail(..), Expr(..), Receipt(..), Clause, RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -11,6 +11,7 @@ import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
 data RefBinding = RefBinding Name (Maybe Name) Name Name deriving Show
+type Clause = [(Name, Maybe Name)]
 data Receipt = NoResult | FixedLoan Name | Cursor RefBinding deriving Show
 data Transfer = AssignValue | AssignLink deriving (Eq, Show)
 data Initial = Initial Name Transfer Expr deriving Show
@@ -20,12 +21,12 @@ data CasePattern = Fallback | Tag Name [PayloadBinding] | Null | Bind RefBinding
 data Statement = Invoke Name (Written [Expr]) CallTail
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Case (Written Expr) [(CasePattern, [Statement])]
-               | ReceiveScopes Receipt Name [(Name, Name)] [Expr]
-               | ForwardScopes Name (Written [Expr]) [(Name, Name)]
-               | ReturnScope Name [(Name, Name)] [Statement]
+               | ReceiveScopes Receipt Name Clause [Expr]
+               | ForwardScopes Name (Written [Expr]) Clause
+               | ReturnScope Name Clause [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name Expr
-               | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name Name | Leave | While Expr [Statement]
+               | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name (Maybe Name) | Leave | While Expr [Statement]
                | Alias Name Expr | ScalarRef Name Name Expr
                | Delay (Written [Statement]) | LocalBlock (Written [Statement])
                | Protect [Statement] Name Name [Statement]
@@ -122,7 +123,7 @@ statement =
       <|> Rebind name <$> (punct "=" *> preparedInput) <*> discard
       <|> fieldWrite
   <|> do
-    key <- word "val" *> ordinary <* punct "<-"
+    key <- try (optional (word "const") *> word "val") *> ordinary <* punct "<-"
     rhs <- expr
     Let key <$> withTrailingBody rhs
   <|> Assert <$> (word "assert" *> expr)
@@ -298,9 +299,9 @@ scopeCall = do
   name <- try (ordinary <* punct "(" <* punct ")" <* lookAhead (word "where"))
   ReturnScope name <$> scopeClause <*> fullBody
 
-scopeClause :: Parser [(Name,Name)]
+scopeClause :: Parser Clause
 scopeClause = do
-  let actual = (,) <$> ordinary <*> (punct "->" *> ordinary)
+  let actual = (,) <$> ordinary <*> optional (punct "->" *> ordinary)
   word "where" *> between (punct "[") (punct "]") (actual `sepEndBy` punct ",")
 
 fullBody :: Parser [Statement]
