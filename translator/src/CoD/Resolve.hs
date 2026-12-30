@@ -125,7 +125,7 @@ demand source pending = visit Set.empty
             Just block | Initialized{} <- output -> do
               (params, fields) <- readArm defining rev block
               code <- locatedHere (initializerBody scope name sig params fields)
-              pure (C.Procedure C.BitsResult (passing sig) [code], calls [code])
+              pure (C.Procedure C.PlacedLink (passing sig) [code], calls [code])
             Just block -> do
               body <- readBlock defining rev block
               unless (output == Scalar C.Void || returns body) (locatedHere (at name "expected a final return"))
@@ -148,7 +148,7 @@ sequenceBody :: Scope w -> Parameters w -> Result (Head w) -> [Statement] -> Eit
 sequenceBody _ _ _ [] = Right []
 sequenceBody scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
-    Receive dest name -> receiveLoan locals output dest name
+    Receive dest name inputs -> receiveLoan scope locals output dest name inputs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     Let label expr -> bindValue scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
@@ -170,7 +170,7 @@ statement scope locals output (Match subject absent binding present) = do
                 <*> sequenceBody scope inside output present
 statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
-statement _ _ _ (Receive dest _) = at dest "unsupported top-level receipt"
+statement _ _ _ (Receive dest _ _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnScope name clause body) = do
   (link, resultType) <- scopeReader scope locals name clause
   unless (resultType == output) (at name "wrong scoped result type or owner")
@@ -178,6 +178,8 @@ statement scope locals output (ReturnScope name clause body) = do
   code <- sequenceBody scope (captures locals) resultType body
   pure (C.ReturnLoan (C.Called (C.Invoke link [C.FullScope code])))
 statement scope locals output@AbstractResult{} (Return value) = returnLoan scope locals output value
+statement scope locals output@PlacedRecord{} (Return value) = returnLoan scope locals output value
+statement scope locals output@WritableView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@ReadView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
 statement scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs

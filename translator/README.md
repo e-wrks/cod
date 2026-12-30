@@ -1271,5 +1271,51 @@ Two independent clean archives of 48476f64 agreed on the executable
 the RequireOperand C++ tree and the two source inventories. Both passed
 source, meaning, launch and delivery checks. Both complete command
 entries still select 101 sources including 24 pcl and stop before
-emission at Command.cod 117:17. The actual read_module still needs
-its unit and diagnostic allocations before reaching parse_source.
+emission at Command.cod 117:17. At that revision the next operations in
+read_module were its unit and diagnostic allocations.
+
+## Place the records before collection
+
+[read_module](../compiler/Revision.cod#L130-L141) allocates four records
+inside the full callback. [new_unit](../compiler/Parser.cod#L4913) has
+no input from which to infer its destination. The label in
+`where [N -> N]` selects the callee's owner parameter and the actual
+supplies the document owner. [diagnostic_scratch](../bundled/pcl/WorkingDiagnostics.cod#L18)
+borrows the original issue readonly. The declared `owner P` lets the
+callee allocate another diagnostic in the same parse run. The returned
+loan allows writes to that new record. The resolutions belong to D and
+the bodies to N. See CoD v0.12.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses).
+
+At [cbe3c63d](https://github.com/e-wrks/cod/tree/cbe3c63deaf9c0d75fd93a557914160b2c2ff3b7/translator)
+[the delivery comparison](check-delivery.py) keeps the call of
+[parse_source](../compiler/Revision.cod#L180-L187), its filename in W
+and the null failed-request link in N. At the first `collect` a temporary
+body copies the input bytes from I into N for the probe request. A direct
+link to the input would assume that I equals N. Storing either the input
+or the filename there failed translation, as did moving the resolutions
+or bodies to the other's owner, omitting the unit placement, changing P
+to a const owner or writing through the original loan.
+
+The forwarded request delivered the selected project's or bundled
+library's bytes. A checked failure crossed the temporary receiver's catch
+to the original supplier in analyze. The temporary Bindings returned
+readonly in W with the actual operators from that private world. The
+outer callback returned a probe bundle in P, still usable after W retired.
+
+In a separate comparison every allocation moved the backing. With
+document, run and private world widths of 32/64/32 and 64/32/64,
+the generated caller observed the 17 unit links, four resolution links
+and two body links still null. The operator link led to the original root.
+The scratch offset stayed 37 and the original stayed zero. Both -O0 and
+-O2 returned 23 with the expected bytes on the edited bundled path.
+
+Both clean archives of cbe3c63d produced identical executables
+(SHA-256 `172ad2c8b0dd5db9cad06db4f3359af77c2bd51aabb880e75def74fa2c0f183f`),
+RequireOperand C++ trees and command inventories. Both passed the
+source, meaning, launch and delivery checks. The unedited commands
+selected 101 sources each including 24 pcl and refused at
+[Command.cod 117:17](../compiler/Command.cod#L117) before emission.
+The [two groups supplied to collect](../compiler/Revision.cod#L187-L208)
+remain the next operation on the bounded path.

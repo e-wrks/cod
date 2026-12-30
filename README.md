@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Place [the unit, scratch diagnostic and pending records](compiler/Revision.cod#L136-L141) in their declared owners. The full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Check [collect’s two supplied groups](compiler/Revision.cod#L187-L208) against the selected overload. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [The read through parse_source](translator/README.md#place-the-records-before-collection) keeps the diagnostic scratch separate from the original. A temporary request before collection reached its supplier through both calls.
 - **Delivered** `seed-translator` — [The parser's progress flags](translator/README.md#install-the-parser-progress-state) are visible to the supplied body. Nested installations restore the prior state on normal and checked exits.
-- **Delivered** `seed-translator` — [The full callback](translator/README.md#return-to-the-progress-provider) returned to a temporary progress provider with the selected result type and owner.
 
 ### Proof
 

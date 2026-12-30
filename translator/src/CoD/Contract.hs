@@ -28,6 +28,7 @@ data Owner h = Constructing | Acquired Int | Installation h | Launch | Image | L
 data Result h = Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
               | Existing h (Owner h) | ReadView h (Owner h)
+              | PlacedRecord h ByteString | WritableView h (Owner h)
               | AbstractResult ByteString ByteString deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ArraySelf (ArrayType h)
               | Supplier ByteString | ByValue ByteString (Kind h)

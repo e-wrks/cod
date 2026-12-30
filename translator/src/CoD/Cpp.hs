@@ -53,7 +53,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | LinkResult | BitsResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -163,7 +163,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result SignedResult = width I64
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
-    result BitsResult = "Location"
+    result PlacedLink = "Location"
     result LinkResult = "Location"
     result (ArrayResult shape) = array shape
     result RegionResult = "std::unique_ptr<Region>"
@@ -197,7 +197,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
           External _ WithBytes -> ("void", ["void* handle", "const RegionalBytes bytes"])
           Procedure output formals _ -> (result output,
             ["Backing& destination" | ArrayResult{} <- [output]] ++
-            ["Backing& destination" | output == BitsResult] ++
+            ["Backing& destination" | output == PlacedLink] ++
             ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals])
     procedure name proc = [prototype name proc ++ " {"] ++ bodyOf proc ++ ["}"]
     bodyOf (External link shape) = case shape of

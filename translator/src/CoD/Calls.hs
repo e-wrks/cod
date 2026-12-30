@@ -36,7 +36,9 @@ outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied SignedValue) = C.SignedResult
 outputMode (Copied Boolean) = C.BoolResult
 outputMode Copied{} = C.WordResult
-outputMode Initialized{} = C.BitsResult
+outputMode PlacedRecord{} = C.PlacedLink
+outputMode WritableView{} = C.LinkResult
+outputMode Initialized{} = C.PlacedLink
 outputMode AbstractResult{} = C.LinkResult
 outputMode ReadView{} = C.LinkResult
 outputMode Existing{} = C.LinkResult
@@ -139,8 +141,16 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
         borrowed = Map.fromListWith (||) [(key, allocating ty) | Formal _ ty key <- formals]
         result' = case (abi,output) of
           (Just _, Nothing) -> Just (Scalar C.HandleResult)
-          _ -> resultType =<< output
+          _ -> do
+            resultKind <- resultType =<< output
+            -- A result-only role needs a supplied destination. A product
+            -- input can instead carry the same role and its authority.
+            case resultKind of
+              WritableView h (Role role) | Map.notMember role borrowed ->
+                Just (PlacedRecord h role)
+              _ -> Just resultKind
         demands = case result' of
+          Just (PlacedRecord _ role) -> Map.insert role True borrowed
           Just (Nullable _ role) -> Map.insert role True borrowed
           Just (Reference _ role) -> Map.insert role True borrowed
           _ -> borrowed
@@ -156,7 +166,7 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       pure (key, not (isJust ro))
     receiverInput = between (punct "(") (punct ")") $
       formal "self" <$> (isJust <$> optional (word "const")) <*> ordinary <*> (word "in" *> ordinary)
-    input = supplier <|> handle <|> do
+    input = supplier <|> handle <|> referenceInput <|> do
       Written _ label <- ordinary
       ro <- punct ":" *> optional (word "const")
       ty <- ordinary
@@ -164,6 +174,16 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       pure $ case binder of
         Just bound -> formal label (isJust ro) ty bound
         Nothing -> ByValue label <$> scalarType scope ty
+    referenceInput = do
+      Written _ label <- word "ref" *> ordinary <* punct ":"
+      ro <- isJust <$> optional (word "const")
+      ty <- ordinary
+      bound <- word "in" *> ordinary
+      pure $ do
+        arg <- formal label ro ty bound
+        case arg of
+          Formal _ ProductLoan{} _ -> pure arg
+          _ -> at ty "unsupported explicit reference"
     supplier = do
       Written _ label <- word "here" *> ordinary
       query <- punct "(" *> optional ((,) <$> (word "ref" *> ordinary *> punct ":" *> word "const" *> ordinary)
@@ -208,6 +228,10 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
           target <- either (const Nothing) Just (lookupName scope schema)
           _ <- rootFields scope target
           pure (Owned target)
+      | Just (productName, Written _ role) <- parseMaybe writable key = do
+          h <- either (const Nothing) Just (lookupName scope productName)
+          _ <- L.layout scope h
+          pure (WritableView h (Role role))
       | Just (productName, Written _ role) <- parseMaybe existing key = do
           h <- either (const Nothing) Just (lookupName scope productName)
           _ <- L.layout scope h
@@ -221,6 +245,7 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
               _ <- L.layout scope h
               pure (ReadView h (Role role))
             _ -> Nothing
+    writable = (,) <$> (word "ref" *> ordinary) <*> (word "in" *> ordinary)
     existing = (,) <$> (word "ptr" *> ordinary) <*> (word "in" *> ordinary)
     reference = (,,) <$> (True <$ word "ref" <|> False <$ word "ptr")
                      <*> (word "const" *> ordinary) <*> (word "in" *> ordinary)
@@ -447,13 +472,23 @@ scopeReader scope locals name clause = do
 
 -- No knowledge of the concrete loan layout or permission to allocate
 -- in its owner is available inside this polymorphic procedure.
-receiveLoan :: Parameters w -> Result (Head w) -> Name -> Name -> Either String (Parameters w, C.Statement)
-receiveLoan locals output dest@(Written _ key) name = do
+receiveLoan :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [Expr]
+            -> Either String (Parameters w, C.Statement)
+receiveLoan scope locals output dest@(Written _ key) name@(Written _ spelling) inputs@(Written _ args) = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
-  (owner, value) <- readHere locals output name
   let slot = Map.size locals
-      view = Loan AbstractLoan owner (C.Local slot)
-  pure (Map.insert key view locals, C.Let slot value)
+      bind kind owner value =
+        pure (Map.insert key (Loan kind owner (C.Local slot)) locals, C.Let slot value)
+  case Map.lookup spelling locals of
+    Just (Loan HereReader _ _) | null args -> do
+      (owner, value) <- readHere locals output name
+      bind AbstractLoan owner value
+    _ -> do
+      (inv, resultType) <- invocation scope locals name inputs
+      case resultType of
+        WritableView h owner -> bind (ProductLoan h WritableTarget CanAllocate) owner (C.Called inv)
+        ReadView h owner -> bind (ProductLoan h ReadonlyTarget BorrowOnly) owner (C.Called inv)
+        _ -> at name "unsupported reference result"
 
 readHere :: Parameters w -> Result (Head w) -> Name -> Either String (Owner (Head w), C.Value)
 readHere locals output name@(Written _ key) = case (output, Map.lookup key locals) of
@@ -475,7 +510,13 @@ resolveCall scope name inputs placement actual (m, Signature formals (Just outpu
         let matches (Formal _ _ r, Loan _ source _) = r /= role || source == owner
             matches _ = True
         unless (all matches (zip formals actual)) (at label "conflicting input owner")
+      grants role (Formal _ (ProductLoan _ _ CanAllocate) key) = key == role
+      grants _ _ = False
   resolved <- case (output, placement) of
+    (PlacedRecord _ role, Just (owner, label)) -> output <$ placedIn role owner label
+    (WritableView key (Role role), Nothing) -> do
+      unless (any (grants role) formals) (at inputs "expected allocation authority")
+      WritableView key <$> productOwner inputs formals actual role
     (Existing key (Role role), Nothing) -> Existing key <$> productOwner inputs formals actual role
     (ReadView key (Role role), Nothing) -> ReadView key <$> productOwner inputs formals actual role
     (Reference _ role, Just (owner, label)) -> output <$ placedIn role owner label
@@ -623,12 +664,13 @@ place scope locals result' dest@(Written _ key) callee inputs owner label = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
   (target, storage) <- destination locals result' owner
   (call, output) <- freeCall scope locals callee inputs (Just (target, label))
-  case output of
-    Reference array _ ->
-      let slot = Map.size locals
-          value = Loan (ArrayLoan array) target (C.Local slot)
-      in Right (Map.insert key value locals, C.PassOwner slot storage call)
-    _ -> at callee "expected an array result"
+  kind <- case output of
+    Reference array _ -> pure (ArrayLoan array)
+    PlacedRecord h _ -> pure (ProductLoan h WritableTarget CanAllocate)
+    _ -> at callee "unsupported placed result"
+  let slot = Map.size locals
+      value = Loan kind target (C.Local slot)
+  pure (Map.insert key value locals, C.PassOwner slot storage call)
 
 allocate :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [Expr] -> Name
          -> Either String (Parameters w, C.Statement)
@@ -951,6 +993,10 @@ returnLoan _ locals (AbstractResult _ role) (Local name@(Written _ key)) =
     _ -> at name "expected the supplied loan"
 returnLoan scope locals (ReadView target owner) expr =
   C.ReturnLoan <$> readProduct scope locals target owner expr
+returnLoan scope locals (PlacedRecord h role) expr =
+  returnLoan scope locals (WritableView h (Role role)) expr
+returnLoan scope locals (WritableView h owner) expr =
+  returnLoan scope locals (Existing h owner) expr
 returnLoan scope locals (Existing target owner) expr = do
   Loan ty source value <- loan scope locals expr
   case ty of
@@ -1111,9 +1157,10 @@ buildRegion scope locals (Owned schema) width option@(Written _ label) initial =
 buildRegion _ _ _ _ option _ = at option "expected an owning result"
 
 -- A result-only owner arrives as the caller's explicit destination.
--- Otherwise obtain that same backing from a writable formal in the role.
+-- Otherwise use the product carrying that role, even through a readonly loan.
 backing :: Parameters w -> Result (Head w) -> Name -> Either String C.Value
 backing locals result' name@(Written _ role) = case result' of
+  PlacedRecord _ output | output == role -> Right C.Destination
   Nullable _ output | output == role -> Right C.Destination
   Reference _ output | output == role -> Right C.Destination
   _ -> case [value | Loan (ProductLoan _ _ CanAllocate) (Role key) value <- Map.elems locals, key == role] of
@@ -1128,11 +1175,16 @@ destination locals result' name@(Written _ role)
 
 bindPointer :: Scope w -> Parameters w -> Result (Head w) -> RefBinding -> Expr -> Maybe (Name, Name)
             -> Either String (Parameters w, C.Statement)
-bindPointer scope locals output (RefBinding name@(Written _ key) ro ty (Written _ expected)) rhs placement = do
+bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@(Written _ expected)) rhs placement = do
   unless (Map.notMember key locals) (at name "unsupported shadowing")
   let slot = Map.size locals
       bind kind code = pure (Map.insert key (Loan kind (Role expected) (C.Local slot)) locals, code)
   case (rhs, placement) of
+    (Absent _, Nothing) -> do
+      h <- lookupName scope ty
+      _ <- layoutOf scope h ty
+      empty <- absentProduct locals roleName
+      bind (ProductPointer h (targetAccess ro)) (C.Let slot empty)
     (Call callee inputs, Just (target@(Written _ role), label)) -> do
       unless (expected == role) (at target "wrong result owner")
       dest <- backing locals output target
@@ -1175,10 +1227,15 @@ matchPointer scope locals subject (RefBinding name@(Written _ key) ro ty (Writte
 returnNull :: Parameters w -> Result (Head w) -> Name -> Either String C.Statement
 returnNull _ (Nullable _ key) (Written _ role) | key == role = pure C.ReturnNull
 returnNull locals (Existing _ owner) name@(Written _ role)
-  | owner == Role role = case [v | Loan ProductLoan{} source v <- Map.elems locals, owner == source] of
-      value:_ -> pure (C.ReturnLoan (C.Empty (Just (C.BackingOf value))))
-      [] -> at name "expected a borrowed owner"
+  | owner == Role role = C.ReturnLoan <$> absentProduct locals name
 returnNull _ _ name = at name "wrong absent result owner"
+
+-- A null link retains its controller but needs no allocation permission.
+absentProduct :: Parameters w -> Name -> Either String C.Value
+absentProduct locals name@(Written _ role) =
+  case [v | Loan ProductLoan{} source v <- Map.elems locals, Role role == source] of
+    value:_ -> pure (C.Empty (Just (C.BackingOf value)))
+    [] -> at name "expected a borrowed owner"
 
 onceEach :: Name -> Int -> [Initial] -> Either String ()
 onceEach ty count fields = do

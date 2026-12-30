@@ -4,7 +4,7 @@ import CoD.Declaration
 import CoD.Header
 import CoD.Sources
 import qualified Data.ByteString as B
-import Control.Applicative (empty, many, optional, (<|>))
+import Control.Applicative (many, optional, (<|>))
 import Text.Megaparsec (between, choice, eof, errorBundlePretty, lookAhead, notFollowedBy, try, parse, sepEndBy, takeP)
 import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
@@ -17,7 +17,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Match Name [Statement] RefBinding [Statement]
                | ReturnScope Name [(Name, Name)] [Statement]
-               | Receive Name Name
+               | Receive Name Name (Written [Expr])
                | ReturnNull Name | Leave | While Expr [Statement]
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
@@ -113,7 +113,7 @@ statement =
   <|> word "return" *> (scopeCall <|> regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
                         <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
-  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> expr
+  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> (Absent <$> word "null" <|> expr)
           <*> optional ((,) <$> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]"))
   <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
             <*> (word "null" *> punct "->" *> block <* semi)
@@ -121,6 +121,9 @@ statement =
             <*> (block <* semi <* punct "}")
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
+  <|> do
+    dest <- word "ref" *> ordinary <* punct "=" <* word "make"
+    Record dest <$> ordinary <*> (Just <$> (word "in" *> ordinary)) <*> initializers
   <|> do
     dest <- word "const" *> word "ref" *> ordinary <* punct "="
     let construct = do
@@ -141,9 +144,7 @@ statement =
         args <- arguments
         PlacedCall dest callee args <$> (word "where" *> punct "[" *> ordinary <* punct "->")
           <*> (ordinary <* punct "]")
-          <|> case args of
-            Written _ [] -> pure (Receive dest callee)
-            _ -> empty
+          <|> pure (Receive dest callee args)
   <|> do
     name <- ordinary
     let member = do
