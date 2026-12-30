@@ -1339,10 +1339,10 @@ export proc source_routines(path:const String in T, count:UInt64, first:UInt64, 
 export proc grouping_source(expected:const String in E) -> void ∀[const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
     try { read("types", "compiler/Grouping.cod", tree.root) } catch (failure:const IOException) { assert false }
-    const ref fits = make BodyRange { first <- 48; past <- 49; next = null }
-    const ref rank = make BodyRange { first <- 31; past <- 32; next = fits }
+    const ref fits = make BodyRange { first <- 50; past <- 51; next = null }
+    const ref rank = make BodyRange { first <- 33; past <- 34; next = fits }
     const ref arguments = make BodyRange { first <- 0; past <- 1; next = rank }
-    selected_routines(tree.root, 60, arguments, expected)
+    selected_routines(tree.root, 62, arguments, expected)
 }
 
 export proc installed_sites(path:const String in T, size:ByteOffset, expected:const String in E)

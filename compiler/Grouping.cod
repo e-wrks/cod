@@ -8,7 +8,7 @@ default {}
 using "bytes" { ByteOffset, byte_distance }
 using "cod/operators" { (<), (==) }
 using "pcl" { ByteSpan, SourceBytes, InfixTable, Associativity, Diagnostic, Expectation, ParseSession }
-using "./Spelling.cod" { indexed_family, named, value_transfer, swap_operator }
+using "./Spelling.cod" { indexed_family, named, value_transfer, swap_operator, logical_negation }
 using "./Syntax.cod" { Expression, ExpressionKind, Operation, SliceStep, Statement, Block, StatementKind, Transfer, Argument, CallClause, CallbackLiteral, AccessSite }
 
 # Count visible operators with strictly lower precedence. Tied operators
@@ -155,6 +155,16 @@ export func grouped(first:ByteOffset, past:ByteOffset, inner:const Expression in
     }
 }
 
+export func operator_name(first:ByteOffset, past:ByteOffset, spelling:ByteSpan)
+    -> ref const Expression in N ∀[owner N] {
+    const ref label = make ByteSpan in N { first <- spelling.first; past <- spelling.past }
+    return make Expression in N {
+        kind <- OperatorName:ExpressionKind; first <- first; past <- past; label = label
+        placement = null; manager = null; access = null; child = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
+    }
+}
+
 export func projection(inner:const Expression in N, arrow:const ByteSpan in N, member:const ByteSpan in N)
     -> ref const Expression in N ∀[owner N] {
     return make Expression in N {
@@ -295,6 +305,31 @@ export func append_call(chain:Chain in N, first:ByteOffset, past:ByteOffset, arg
         case projected_input(args) of {
             null -> {}
             ref inner:const Expression in N -> { call.operand = grouped(first, past, inner) }
+        }
+    }
+}
+
+# In by(not)(x) a selected advance can use (not) as its callee.
+# Wait for an actual second call. A supplied body on the first
+# list or a later marker can require the original call on by.
+func paired_operand(step:Step in N, source:const SourceBytes in I)
+    -> void ∀[owner N, const owner I] {
+    case step.next of {
+        null -> { return }
+        ref following:const Step in N -> { if (following.kind != (Call:ExpressionKind)) return }
+    }
+    case step.operand of {
+        null -> {}
+        ref pair:const Expression in N -> {
+            if (pair.kind != (Group:ExpressionKind)) { return }
+            case pair.child of {
+                null -> { assert false }
+                ref inner:const Expression in N -> {
+                    if (inner.kind != (Name:ExpressionKind) || !named(source, inner.first, inner.past, "not")) { return }
+                    val spelling <- make ByteSpan { first <- inner.first; past <- inner.past }
+                    step.operand = operator_name(pair.first, pair.past, spelling) where [N -> N]
+                }
+            }
         }
     }
 }
@@ -1089,6 +1124,7 @@ func visible_operand(here selected(ref spelling:const ByteSpan in N) -> bool,
     case value.label of {
         null -> { assert false };
         ref word:const ByteSpan in N -> {
+            if (logical_negation(source, word.first, word.past)) return true
             if (indexed_family(source, word.first, word.past)) {
                 if (selected(word)) return true
                 if (blocked(word.first, word.past)) return false
@@ -1301,6 +1337,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                             }
                         }
                     }
+                    paired_operand(step, source)
                     if (grouping && !push(chain, step, table, ranks.prefix, source)) {
                         issue.expected_failure(source, operator_start(step), byte_distance(operator_start(step), operator_end(step)),
                             Label:Expectation, "explicit parentheses")

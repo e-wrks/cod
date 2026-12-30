@@ -192,6 +192,23 @@ groups left at rank 1200 under CoD v0.11.0
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 These checks inspect syntax after the parse session ends.
 
+## Explicit negation calls
+
+CoD v0.11.0 [Unary logical negation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2381)
+names `(not)` and `(!)` for explicit calls. The
+[working clarification](https://github.com/e-wrks/cod-lang/blob/9469edcf88e456035807cddcbb9b1a5b3661c5a6/spec/Source.md#naming-unary-negation)
+preserves the [postfix rank](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+At rank 1899 the [client](__main__.cod) sees `(!)(q)` on the
+right of `⊗`. At 1900 and 1901 the call takes the binary result
+as its callee. Each operator name keeps its written spelling.
+
+In `in(not)(x)` the first pair delivers the name `not`.
+In `f(!)(x)` the prefix still lacks an operand. The
+[saved reader](../../compiler/Inventory.md#explicit-negation-calls)
+also contrasts `lo .. by(not)(x)` with `lo .. by(not)(x) by 2`.
+The first step calls `(not)`. The second range needs both
+calls in its stop before the final step `2`.
+
 ## When a statement needs a call
 
 In `defer not(k)()` the [client](__main__.cod) checks both
@@ -645,8 +662,9 @@ only the first ⊗ contributes an infix rank. At 1899 the right operand
 is the call. At 1900 and 1901 the call applies to `a ⊗ (⊗)`.
 Both readings keep the clause on the call. Visibility is checked
 on each written operand before reduction, even if a previous lookup
-failed. In `(!)(q)` the fixed prefix still needs an operand. In
-`f(+)(x)` the first parentheses enclose an ordinary argument list.
+failed. [Explicit negation calls](#explicit-negation-calls) have the same
+postfix rank. In `f(+)(x)` the first parentheses enclose an ordinary
+argument list.
 See CoD v0.8.8 [user-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#user-defined-infix-fixity).
 The longer `<-:++` remains an ordinary spelling.
 
