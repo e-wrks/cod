@@ -146,7 +146,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         (returnType, args) = case proc of
           External _ (Open _) -> ("Resource", [])
           External _ FillBytes -> ("void", ["void* handle", "RegionalBytes bytes"])
-          External _ TestBytes -> ("bool", ["const RegionalBytes bytes"])
+          External _ TestBytes -> ("bool", ["void* handle", "const RegionalBytes bytes"])
           External _ MeasureBytes -> ("std::uint64_t", ["void* handle"])
           External _ Unary -> ("void", ["void* handle"])
           External _ WithBytes -> ("void", ["void* handle", "const RegionalBytes bytes"])
