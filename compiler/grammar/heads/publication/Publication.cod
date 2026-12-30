@@ -567,16 +567,45 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     return !spells(source, token, "data") || !symbolic_head(source, next, false)
 }
 
+# A binder can start with a name or parenthesized mode choices.
+# Keep a name alone, a default, a pack and a following binder
+# available to the declaration. The index reader checks the operand.
+func index_prefix(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (spells(source, next, "(")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return true
+        scan(source, next.past, source.size, next)
+        return !spells(source, next, "|")
+    }
+    if (!identifier(source, next)) return !spells(source, next, "]") && !spells(source, next, ",")
+    if (named_head(source, next, "const", "owner")) return false
+    val owner_slot <- spells(source, next, "owner")
+    val prefix <- owner_slot || place_mode(source, next)
+    scan(source, next.past, source.size, next)
+    if (prefix && identifier(source, next)) {
+        scan(source, next.past, source.size, next)
+        if (owner_slot && spells(source, next, ":")) return false
+    }
+    return !spells(source, next, "]") && !spells(source, next, ",") &&
+        !spells(source, next, "...") && !spells(source, next, "=") && !spells(source, next, "<:")
+}
+
 # Inspect the operator after the complete named place. A bare
 # name or a declaration binder can still introduce an alias or
 # a sum with =. A projection or a call rules out that head.
 func following_place(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
-    if (spells(source, next, "[")) {
-        if (!past_pair(source, next, "[", "]")) return false
-    }
     if (spells(source, next, "=")) return false
+    if (spells(source, next, "[")) {
+        val first <- next.past
+        if (!past_pair(source, next, "[", "]")) return false
+        if (spells(source, next, "=")) {
+            scan(source, first, source.size, next)
+            return index_prefix(source, next)
+        }
+    }
     while (spells(source, next, ".") || spells(source, next, "(") || spells(source, next, "[")) {
         if (spells(source, next, ".")) {
             scan(source, next.past, source.size, next)

@@ -1353,6 +1353,50 @@ All seven frontend groups passed on `a003194f` with the verified
 were clean. All 288 project reads reached EOF, with findings on the
 four known bundled copies.
 
+### One bracket before reference assignment
+
+At [03460131](https://github.com/e-wrks/cod/tree/0346013138a8cfc22a784cf4317c7fdeef2c5e39)
+[Publication](grammar/heads/publication/Publication.cod) checks
+the first item when exactly one bracket comes before the outer `=`.
+An index like `slot[g(y -> arg)]` can follow an explicit selector.
+The call and its label belong to the [index](../workloads/declarations/README.md#when-does-one-bracket-contain-an-index).
+
+The first trial at `696f9632` missed `not flag`, `make Row()` and
+other expression starts. The corrected test asks how a
+[binder](grammar/binders/Binders.cod) can continue. For example,
+`owner and` could name an owner, but `owner and c` cannot finish
+that binder. A pair starting with a word and a bar leaves room for
+the [mode choices](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#type-family-specializations-and-callable-kind)
+in [Maybe](../bundled/containers/maybe/__modu__.cod). The prefix test
+examines at most three tokens inside the bracket. The existing
+delimiter walk still covers the complete bracket. The ordinary reader
+keeps responsibility for the declaration or expression.
+
+A disposable observer compared 1,224 pairs after session release.
+A space or a semicolon after the selector gave the same selected
+name, reference assignment, index, outer marker and source. The 51
+forms included `(+)(a,b)` and `i + 1` with `(+)` selected, labelled
+calls, ranges, `case s of`, `perform` and `behave`. Both verbs,
+six contextual names and a comment with CRLF were covered. All
+unseparated inputs also reached a later broken initializer.
+
+The 3,120 [previous comparisons](#a-selector-before-an-assignment-or-swap)
+and 336 call controls still matched. Across 64 declaration controls
+the 48 previously supported inputs retained their outcomes, including
+an owner named `and`, a default and a pack. The other 16 still
+stopped at `=` after binders on a generic sum.
+
+This prefix leaves `[i]`, `[i,j]` and `[T = Default]` with their
+earlier declaration choices. A later axis in `[i,g(t)]` cannot yet
+settle the boundary. On this pin `[case (s) of { _ -> x }]` also
+stops with an explicit separator before the indexed statement.
+That is a separate question at the [case subject](#groups-within-a-case-subject).
+
+With the verified `f670317b` seed pair, `03460131` passed all
+seven frontend groups including 220 direct project reads. All 288
+outlines were clean. The 288 project reads reached EOF with findings
+on the four known bundled copies.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

@@ -103,6 +103,19 @@ The [project checks](../../compiler/Inventory.md#a-selector-before-an-assignment
 compare the actual destination and swap operands with the same inputs
 separated by a semicolon.
 
+### When does one bracket contain an index?
+
+In `using "./Defs.cod" type slot[1] = v` the digit rules out a
+declaration binder. The same is true of the call in
+`slot[g(y -> arg)]` and the operand after `not` in `slot[not flag]`.
+The [outline client](__main__.cod) checks the selected name in all
+three cases. [Project comparisons](../../compiler/Inventory.md#one-bracket-before-reference-assignment)
+also check the actual reference assignment and a later error.
+
+Contrast `data Maybe[(val | ref | ptr) T] = Nothing {} | Just { value:T };`.
+The parenthesized modes introduce a binder. Here the request uses
+the default selection and `data` starts the declaration.
+
 ## Discover requests before dependency lookup
 
 The [outline client](Check.cod) can inspect the request for `ByteSpan` as
