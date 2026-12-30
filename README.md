@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Read the text argument](compiler/checking/Entries.cod#L182-L205) and append it once even when the caller discards the result. Both commands stop at `:void` before emission.
+- **In progress** `seed-translator` — [Visit each diagnostic](compiler/Project.cod#L83-L95) in its bundle and retain the finding before the parser owner ends. Both commands stop at the supplied group on `visit`.
+- **Delivered** `seed-translator` — [Argument and access-request lists](translator/README.md#append-an-input-and-update-a-request-tail) preserved order after growth. Discarding an input result still appended it once. A second client at the same site extended the conflict list while a repeated request from the first left it unchanged.
 - **Delivered** `seed-translator` — [The guard and literal readers](translator/README.md#read-a-guard-length-and-a-literal-status) used the caller’s UInt64 slot. A guard retained a length above 2³² in both owner widths. The status reader accepted the Int32 maximum and kept the expression site for the next integer.
-- **Delivered** `seed-translator` — [The provider check](translator/README.md#clear-a-provider-gap-in-its-owner) kept the pending site on a failed invocation. Success recorded the selected flush and release and cleared the gap. The comparison used bounded call selection and native recognition.
 
 ### Proof
 

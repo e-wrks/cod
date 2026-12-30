@@ -2559,3 +2559,47 @@ Both passed source, meaning, launch and delivery checks. Their
 24 pcl inputs per command. Neither command emitted C++. Both stopped at
 [Entries.cod line 191](../compiler/checking/Entries.cod#L191), column 55,
 on an explicit discard after `supply`.
+
+### Append an input and update a request tail
+
+At [fc7fbaf9](https://github.com/e-wrks/cod/tree/fc7fbaf9207c595d43d4e8050d3b77cff388a227/translator),
+[argument](../compiler/checking/Entries.cod#L173-L219) calls
+[supply](../compiler/checking/Calls.cod#L188-L199) for text. The
+`:void` discards the normal result of that selected call. Preparing the
+arguments and appending the node still happen once. See CoD v0.12.1
+[Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+A private client exposed [positional_inputs](../compiler/checking/Entries.cod#L275-L291).
+After the quoted text `"界"` it supplied an integer. Walking the links
+after 262144 more bytes in N found one `ImageText`, then either
+`StatusLiteral` with 2147483647 or `WideLiteral` with 4294967297.
+For `ProcessExit` the high value left the first item as the tail.
+The result was `OutsideSubset` with the integer expression as its gap.
+
+[DeclarationConflict](../compiler/Revision.cod#L49-L53) has two required
+links. Both permit writing through to the request. Only `last` permits
+rebinding. [add_request](../compiler/Project.cod#L327-L336) links the new
+request through the old tail before replacing that slot.
+[record_conflict](../compiler/Project.cod#L340-L373) copies the declaration
+from the access record into the new row. The word snapshot used for a
+bits argument also prepares this initializer before either field is stored.
+See [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#bits-payloads).
+
+A second private client exposed `record_conflict`, `Reached` and
+`DenialPosition`. Repeating a request left the tail unchanged. After
+growth, a distinct client at the same site became the last request.
+The first still led to it. Changing the source declaration to [2,3)
+left the saved [5,8) intact and inserted the earlier row before it.
+This comparison stops before rendering.
+
+Both clients changed publication only and returned 73 at -O0 and -O2
+with 32-bit and 64-bit document owners.
+
+Two clean builds of `fc7fbaf9` produced SHA-256
+`cbf147086654042b87e72884b2824ab6c716202b697e6258994564c5dcd704c3`.
+Both passed the source, meaning, launch and delivery checks. The generated
+`RequireOperand` trees and both 101-source inventories matched, including
+24 pcl inputs per command. Both complete commands stop before emission at
+[Project.cod line 87](../compiler/Project.cod#L87), column 35 on the group
+supplied to `visit`.
