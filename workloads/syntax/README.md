@@ -163,6 +163,31 @@ field list. The guard bar is a single token. In `a and { k } || r`
 the group supplies the right operand of `and` and the disjunction
 continues that result. See the [coverage and remaining ties](../../compiler/Inventory.md#groups-before-a-short-pattern).
 
+## Which word belongs to the receiver?
+
+In `0 -> lo .. val n | ready(n) -> n ..` the second head binds
+`n` for its guard and body. A semicolon after the dots keeps this
+boundary. In `lo .. val; n` the stop is `val` and the bare head is
+`n`. See the [coverage](../../compiler/Inventory.md#short-receivers-after-a-range)
+and the [case rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Source.md#case-heads-and-control).
+
+Apply the [step marker rule](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+first. Just before the next arrow the following fragments give
+different results.
+
+| Fragment | Stop | Step | Next head |
+| --- | --- | --- | --- |
+| `lo .. by val n` | Omitted | `val` | `n` |
+| `lo .. by val n:UInt8` | `by` | Omitted | `val n:UInt8` |
+| `lo .. by by ref count` | Omitted | `by` | `ref count` |
+| `lo .. by by val Some { val x <- field }` | `by` | `val` | `Some { val x <- field }` |
+| `lo .. by -1:Int32` | `by` | Omitted | `-1:Int32` |
+| `lo .. by -1:Int32 val n` | Omitted | `-1:Int32` | `val n` |
+
+In `lo .. by by -1 val n` the step is `by - 1`. Its infix operator
+must be visible in the receiving world. In `lo .. by by -1` before
+the arrow, the step is the name `by` and the next pattern is `-1`.
+
 ## Which case owns the arms?
 
 In `case @flag .. by { k } of { _ -> x }` the step is a group.

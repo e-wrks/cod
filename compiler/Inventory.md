@@ -825,7 +825,7 @@ and commented braces and an inner transfer with a missing source.
 All 288 project reads reached EOF with clean outlines. The same
 four bundled copies reported findings.
 
-The [step rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+At `92039988` the [step rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
 still matters before bindings. In `A -> lo .. by by val n -> y`
 the reader takes the second marker, consuming `val` as the step.
 The first marker lets the second word supply the step and keeps
@@ -834,7 +834,29 @@ The first marker lets the second word supply the step and keeps
 `1:UInt8` also expose missing boundaries after a range.
 The [short receiver decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8205605250)
 keeps the receiver in `lo .. val n -> y` after settling any step
-marker choice. This part is still pending in the reader.
+marker choice.
+
+### Short receivers after a range
+
+At [01ffc486](https://github.com/e-wrks/cod/tree/01ffc48633231967086ae959783bb8da0b7fdf62)
+the [saved cases](../workloads/syntax/README.md#which-word-belongs-to-the-receiver)
+exercise the approved [short receiver](https://github.com/e-wrks/cod-lang/blob/main/spec/Source.md#case-heads-and-control)
+and [step marker](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+clarifications on main alongside the released v0.11.0 grammar.
+The reader looks for the head and its guard or arrow. A colon on
+a receiver commits the annotation to the receiver rule. An adjacent
+minus and digits can start an integer head. A separated sign cannot.
+
+A separate observer checked 432 saved arm pairs across both range
+operators, zero to two `by` words, nine heads, guards, separators
+and CRLF trivia. With the later initializer damaged, all 432 reads
+failed there and reached EOF. At `92039988` only 48 of the 216
+unseparated inputs reached that error. That count includes clean
+splits that lost the receiver. Both revisions reached the later
+error with all 216 explicit separators. Parenthesized heads following
+an open range remain a separate boundary. The 288-source survey
+retained clean outlines and full project reads with the same four
+bundled copy findings.
 
 ### Positional initializers
 
