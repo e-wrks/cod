@@ -1527,8 +1527,9 @@ passed twice. Both original commands still select 101 sources including
 [The parser’s delivered procedure](../bundled/pcl/Parsing.cod#L70-L76)
 installs the public `Parsing::@reject` for this invocation. Under CoD
 v0.12.1 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#bottom-returning-here-symbols)
-a rejection returns false to that supplier. Normal completion returns
-true. An escaping I/O failure bypasses both answers.
+a rejection makes that invocation of `delivered` return false to
+`child`. Normal completion returns true. An escaping I/O failure
+bypasses both answers.
 
 At [3f6462e8](https://github.com/e-wrks/cod/tree/3f6462e8c6dd7aba0fd8c80830863d6f8e253d81/translator)
 the translator follows the public symbol through the selected cap.
