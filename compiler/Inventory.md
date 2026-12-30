@@ -1855,7 +1855,7 @@ had a following opening parenthesis. Revisit sharing delimiter
 information if real or generated inputs incur this cost, or
 another rule needs the same information.
 
-In a plain procedure `not(k)`, `not(k).n()` and `not(k):void`
+At `1dbdd26f` in a plain procedure `not(k)`, `not(k).n()` and `not(k):void`
 still get a standalone finding. `defer not(k)` gets a deferred
 call finding. Each reaches the later error. A following
 `(x) => { work(x) }` instead stops early. An initializer can
@@ -1865,6 +1865,48 @@ All seven frontend groups passed at `1dbdd26f` with the verified
 `f670317b` pair, including 220 direct reads. All 288 outlines
 were clean, every project reached EOF and the same four bundled
 copies reported findings.
+
+### Calls required at statement roots
+
+At [9ebde132](https://github.com/e-wrks/cod/tree/9ebde132f5dd8d63ee2468ac086c497e92971469)
+the [statement checks](../workloads/syntax/README.md#when-a-statement-needs-a-call)
+distinguish `defer not(k)()` and `not(k).n(); done()` from
+the final value `not(k).n();`. A transfer or swap can still
+have a negated left operand. Checking places is separate.
+
+Selecting the root after reading a provisional argument was too
+late. At `f8c08514` the inner `not(k -> site)` of a final
+`not(x is not(k -> site))` became a negated identity with an
+owner projection. The group grants no such delivery. [Parser](Parser.cod)
+now looks past the possible group and its postfixes before
+choosing the input grammar. The existing clause test distinguishes
+later calls from indexed destinations. The pair walk still has
+the [nested cost](#calls-named-not) above. In a disposable build,
+nesting `not(k).n(E)` at depths 8, 16, 32 and 64 in a function tail
+added a single `past_pair` walk of 58, 122, 250 and 506 loop visits.
+
+In 560 saved comparisons, 410 negations retained ordinary operands
+and 150 required calls delivered their inputs. Another 295 checks
+covered exact statement ends, sibling links, both transfers and
+swaps, call and discard roots, and five refused deferred expressions.
+In a separate 672-input comparison all 358 previously clean results
+agreed and 158 more reached only the later initializer error.
+
+At a free tail `not(not)` still reports a gap and
+`not((k -> site))` stops at the arrow. Both work as actual deferred
+calls. After `f()` or `not(k)` the reader still stops at
+`where[i].run()` without a separator. An indexed transfer or a
+following `forall[i].run()` stays separate.
+
+At this pin `pass(7:SheetRow in seen)` and `pass(7:SheetRow not in tally)`
+stop at the first operator word. The [released collection operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#collection-operations)
+need both. `pass(lo .. not in xs)` stops at `xs` and
+`pass(lo .. not in(k))` already has a prefix reading.
+
+All seven frontend groups passed with the verified `f670317b`
+seed, including 220 direct project reads. All 288 outlines
+were clean. All 288 projects reached EOF, with findings for the
+same four bundled copies.
 
 ### A group starting with a full scope
 
