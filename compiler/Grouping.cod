@@ -507,9 +507,11 @@ func tail_sibling(edge:Edge) -> bool {
 func tail_fits(edge:Edge, step:const Step in N, table:const InfixTable in G,
     ranks:const Ranks in R, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner G, const owner R, const owner I] {
-    # A statement source can end at a mandatory call. Only a weaker
-    # operator inside that source can force the unsplit reading.
+    # A new transfer gets its own source, which can in turn end
+    # before a call. Check only operators inside that source.
     val transfer <- written_transfer(step, source)
+    # Only a weaker root can admit an unsplit alternative. A tie
+    # which conflicts with this transfer would conflict either way.
     if (transfer && ranks.transfer == 0:RankOrdinal) return true
     val swap <- false
     ptr cursor:const Step in N = step.next
@@ -552,6 +554,7 @@ func tail_fits(edge:Edge, step:const Step in N, table:const InfixTable in G,
                                 _ -> {
                                     case next.operand of { null -> { return transfer }; _ -> {} }
                                     if (active == table.count || range != word.range) return transfer
+                                    if (transfer && ends_source(edge, next, table, ranks, source)) return true
                                 }
                             }
                             active <- table.count
@@ -855,14 +858,44 @@ func apply_postfix(chain:Chain in N, step:Step in N, suffix:const Arguments in N
 
 # A statement transfer must be outermost. A right-associative tie
 # keeps the operator inside only on the source side of the marker.
-func fits(edge:Edge, step:const Step in N, table:const InfixTable in G, ranks:const Ranks in R)
-    -> bool ∀[const owner N, const owner G, const owner R] {
+func fits(edge:Edge, row:UInt64, table:const InfixTable in G, ranks:const Ranks in R)
+    -> bool ∀[const owner G, const owner R] {
     val source <- edge == (Source:Edge) || edge == (TailSource:Edge)
-    if ((edge != (Destination:Edge) && !source) || step.kind != (Binary:ExpressionKind)) return true
-    val rank <- rank_of(table, step)
+    if (edge != (Destination:Edge) && !source) return true
+    val rank <- table.rows[row].rank:RankOrdinal
     if (!(rank < ranks.tighter)) return true
     return source && !(rank < ranks.transfer) &&
-        table.rows[step.row].associativity == (Rightward:Associativity)
+        table.rows[row].associativity == (Rightward:Associativity)
+}
+
+# Prefer a step as long as the source can contain it. A later call
+# gets the same choice, so look only as far as that list or the
+# first operator that would have to bind outside the transfer.
+func ends_source(edge:Edge, step:const Step in N, table:const InfixTable in G,
+    ranks:const Ranks in R, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner G, const owner R, const owner I] {
+    val row <- table.count
+    ptr cursor:const Step in N = step.next
+    while (true) {
+        case cursor of {
+            null -> { return false };
+            ref next:const Step in N -> {
+                if (next.kind == (Binary:ExpressionKind)) {
+                    case next.stride of {
+                        null -> {
+                            row <- table.infix_at(source, next.first, next.past)
+                            if (row != table.count && !fits(Source:Edge, row, table, ranks)) {
+                                return tail_fits(edge, step, table, ranks, source)
+                            }
+                        };
+                        _ -> { case next.suffix of { null -> {}; _ -> { return false } } }
+                    }
+                }
+                cursor = next.next
+            }
+        }
+    }
+    return false
 }
 
 # Rank lookup takes just the first word. The operation and any
@@ -936,10 +969,18 @@ func join_transfer(chain:Chain in N, item:const Statement in N) -> void ∀[owne
 # A complete argument list can require a call. If no statement
 # can receive one, keep the list as the damaged operand of this step.
 func step_list(chain:const Chain in N, step:Step in N, args:const Arguments in N,
+    table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
-    -> void ∀[owner N, const owner I, owner P] {
-    case step.operand of { null -> {}; _ -> { return } }
-    case chain.item of { null -> {}; _ -> { return } }
+    -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
+    case chain.item of {
+        null -> { case step.operand of { null -> {}; _ -> { return } } };
+        _ -> {
+            if (chain.edge == (Source:Edge) || chain.edge == (TailSource:Edge)) {
+                if (ends_source(chain.edge, step, table, ranks, source)) { step.operand = null }
+            }
+            return
+        }
+    }
     case args.label of {
         null -> { assert false };
         ref list:const ByteSpan in N -> {
@@ -983,7 +1024,8 @@ func complete(here transfers(first:ByteOffset, past:ByteOffset) -> bool,
                 }
                 case top.below of {
                     null -> {
-                        if (!fits(chain.edge, top, table, ranks) && !(joined && transfers(top.first, top.past))) {
+                        if (top.kind == (Binary:ExpressionKind) && !fits(chain.edge, top.row, table, ranks) &&
+                            !(joined && transfers(top.first, top.past))) {
                             issue.expected_failure(source, top.first, byte_distance(top.first, top.past), Label:Expectation,
                                 "parenthesized transfer operand")
                             run.register_diagnostic(issue)
@@ -1081,7 +1123,9 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                         _ -> {
                             case step.suffix of {
                                 null -> {};
-                                ref args:const Arguments in N -> { step_list(chain, step, args, source, run, issue) }
+                                ref args:const Arguments in N -> {
+                                    step_list(chain, step, args, table, ranks, source, run, issue)
+                                }
                             }
                         }
                     }
