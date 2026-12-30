@@ -18,7 +18,7 @@ data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Sh
 data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Inspect Name (Written [Expr]) [(Maybe (Name, [Name]), [Statement])]
-               | Match Name [Statement] (Maybe RefBinding) [Statement]
+               | Match Name [Name] [Statement] (Maybe RefBinding) [Statement]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name Name (Written [Expr])
@@ -153,23 +153,19 @@ statement =
         arm = (,) <$> (Nothing <$ word "_" <|> Just <$> tag)
                   <*> (punct "->" *> block <* semi)
     Inspect name inputs <$> between (punct "{") (punct "}") (some arm)
-  <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
+  <|> Match <$> (word "case" *> ordinary)
+            <*> (many (punct "." *> ordinary) <* word "of" <* punct "{")
             <*> (word "null" *> punct "->" *> block <* semi)
             <*> ((Nothing <$ word "_" <|> Just <$> (word "ref" *> refBinding)) <* punct "->")
             <*> (block <* semi <* punct "}")
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
-    dest <- word "ref" *> ordinary <* punct "=" <* word "make"
-    Record dest <$> ordinary <*> (Just <$> (word "in" *> ordinary)) <*> initializers
+    dest <- word "ref" *> ordinary <* punct "="
+    constructionAt dest (Just <$> (word "in" *> ordinary))
   <|> do
     dest <- word "const" *> word "ref" *> ordinary <* punct "="
-    let construct = do
-          ty <- word "make" *> ordinary
-          let placement = optional (word "in" *> ordinary)
-          Construct dest ty <$> arguments <*> placement
-            <|> Record dest ty <$> placement <*> initializers
-    construct <|> supplied (FixedLoan dest) <|> do
+    constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
       callee <- ordinary
       args <- arguments
       PlacedCall dest callee args <$> (word "where" *> punct "[" *> ordinary <* punct "->")
@@ -190,6 +186,11 @@ statement =
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional (FullBody <$> fullBody <|> SuppliedGroup <$> block)
+
+constructionAt :: Name -> Parser (Maybe Name) -> Parser Statement
+constructionAt dest placement = do
+  ty <- word "make" *> ordinary
+  Construct dest ty <$> arguments <*> placement <|> Record dest ty <$> placement <*> initializers
 
 assignment :: Expr -> Name -> Parser (Expr,Initial)
 assignment dest field =

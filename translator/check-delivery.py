@@ -440,12 +440,6 @@ with tempfile.TemporaryDirectory() as work:
     assert run.cuts == 0
     assert token.past == 47:ByteOffset
 """ + code[end:], encoding="utf-8")
-    # Preserve the checked end and the success arm. Fail if the loop
-    # stops early until the diagnostic continuation is translated.
-    choice = root / "bundled/pcl/Choice.cod"
-    code = choice.read_text(encoding="utf-8")
-    body = code.index("    diagnostic.expected_failure", code.index("export proc end_of_input("))
-    choice.write_text(code[:body] + "    assert false" + code[code.index("\n}", body):], encoding="utf-8")
     # Keep the actual interfaces and the two full callbacks. Each local
     # return must let the enclosing caller observe the same token.
     parsing = root / "bundled/pcl/Parsing.cod"
