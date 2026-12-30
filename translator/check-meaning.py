@@ -101,6 +101,44 @@ export proc observe_inputs() -> void {
 """)])
 
 
+# The copied gap is prepared before a later input writes to the same
+# target. A nullable loan in that call still observes the new bounds.
+check("""
+using "bytes" ByteOffset
+using "pcl/IndexedSource.cod" ByteSpan
+using "cod/operators" (==)
+func change(row:ByteSpan in P) -> bool ∀[const owner P] {
+    row.first <- 23:ByteOffset
+    row.past <- 41:ByteOffset
+    return true
+}
+func current(ptr row:const ByteSpan in P) -> ptr const ByteSpan in P ∀[const owner P] {
+    case row of {
+        null -> { return null in P }
+        ref found:const ByteSpan in P -> { return found }
+    }
+}
+proc observe(saved:ByteSpan, ptr row:const ByteSpan in P, changed:bool) -> void ∀[const owner P] {
+    assert changed
+    assert saved.first == 3:ByteOffset && saved.past == 11:ByteOffset
+    case current(row) of {
+        null -> { assert false }
+        ref live:const ByteSpan in P -> {
+            assert live.first == 23:ByteOffset && live.past == 41:ByteOffset
+        }
+    }
+}
+proc run() -> void {
+    ptr absent:const ByteSpan in here = null
+    case current(absent) of { null -> {}; _ -> { assert false } }
+    const ref row = make ByteSpan { first <- 3:ByteOffset; past <- 11:ByteOffset }
+    observe(row, row, change(row))
+}
+run()
+exit(7)
+""")
+
+
 # The entry guard runs once. A nonzero status skips the second call.
 # Testing and binding the nullable result must not repeat that call.
 check("""

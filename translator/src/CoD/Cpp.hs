@@ -25,7 +25,8 @@ data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLo
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
-           | Read Cell Measure Value | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
+           | Read Cell Measure Value | CopyWords [Measure] Value
+           | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
@@ -434,6 +435,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       ++ ")}; " ++ unwords (map (writeAt "target") writes) ++ " return target; }())"
     value (Read Logical pos base) = "(" ++ value base ++ access Logical ++ "(" ++ measure pos ++ ") != 0)"
     value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
+    value (CopyWords positions src) =
+      "([&]() -> " ++ passing (FixedWords (length positions)) ++ " { const Location source = "
+      ++ value src ++ "; return {" ++ intercalate ", "
+           ["source" ++ access WordCell ++ "(" ++ measure pos ++ ")" | pos <- positions]
+      ++ "}; }())"
     value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
     value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"

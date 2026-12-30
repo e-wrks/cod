@@ -100,6 +100,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.SlotAt target _ -> uses target
       C.AsArray _ target -> uses target
       C.Read _ _ target -> uses target
+      C.CopyWords _ target -> uses target
       C.FullScope _ body -> calls body
       C.Callback _ body -> calls body
       C.WordFields writes -> concatMap (uses . snd) writes
