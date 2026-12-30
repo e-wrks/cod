@@ -9,8 +9,8 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, 
 using "./../Formation.cod" { MethodBody, FreeUse, CatchBinding, BuilderLocal, RegionLocal, Facility }
 using "./../Entry.cod" EntryNames
 using "./../formation" MethodType { BoolType }
-using "./Locals.cod" { Environment, acquire }
-using "./Calls.cod" { Application, CallForm, Acquisition, Workspace, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
+using "./Locals.cod" { Environment, acquire, materialize }
+using "./Calls.cod" { Application, CallForm, Acquisition, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
 using "./Entries.cod" { Checking, EntryChecks, invocation, take, magnitude }
 
 func condition(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
@@ -197,10 +197,47 @@ func leading(check:Checking in N, result:StatusBody in N, first:const Statement 
     return null in N
 }
 
+# Only the taken branch constructs text. The lexical target survives
+# delivery to report, but the binding is confined to this branch.
+func text_return(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    names:const EntryNames in N, block:const Block in N) -> ptr const TextReturn in N ∀[owner N] {
+    case block.body of {
+        null -> { return null in N }
+        ref first:const Statement in N -> {
+            pending(result, first)
+            case names.text of {
+                null -> { return null in N }
+                ref declaration:const Statement in N -> {
+                    if (declaration is not first) return null in N
+                }
+            }
+            case materialize(env, first) of {
+                null -> { return null in N }
+                ref text:const TextCopy in N -> {
+                    case first.next of {
+                        null -> { return null in N }
+                        ref last:const Statement in N -> { pending(result, last) }
+                    }
+                    env.text = text
+                    val complete <- status_return(check, first.next)
+                    env.text = null
+                    if (!complete) return null in N
+                    case check.last_call of {
+                        null -> { return null in N }
+                        ref status:const Application in N -> {
+                            return make TextReturn in N { text = text; status = status }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # The condition runs with the handler installed. Its handler body
 # uses its own bindings and cannot catch its own checked departure.
 func protected_test(check:Checking in N, env:Environment in N, result:StatusBody in N,
-    handler:const CatchBinding in N, item:const Statement in N, branch:const Statement in N)
+    names:const EntryNames in N, handler:const CatchBinding in N, item:const Statement in N, branch:const Statement in N)
     -> bool ∀[owner N] {
     if (branch.kind != (Branch:StatementKind)) return false
     case branch.next of { null -> {}; _ -> { return false } }
@@ -212,37 +249,49 @@ func protected_test(check:Checking in N, env:Environment in N, result:StatusBody
         ref value:const Expression in N -> {
             check.handler = handler
             test = condition(check, value)
-            check.handler = null
         }
     }
     case test of {
         null -> { return false }
         ref selected:const Condition in N -> {
-            val clause <- handler.clause.keyword
-            result.gap = make ByteSpan in N { first <- clause.first; past <- clause.past }
-            case handler.target of { null -> { return false }; _ -> {} }
-            case handler.names.gap of { null -> {}; _ -> { result.gap = handler.names.gap; return false } }
-            check.current = handler.names.first
-            env.current = handler.names.locals
-            if (!status_return(check, handler.clause.body.body)) return false
-            case check.last_call of {
+            ptr taken:const TextReturn in N = null
+            case branch.group of {
                 null -> { return false }
-                ref status:const Application in N -> {
-                    result.protected = make ProtectedTest in N {
-                        condition = selected; branch = branch; handler = handler; status = status; following = item.next
-                    }
+                ref block:const Block in N -> { taken = text_return(check, env, result, names, block) }
+            }
+            check.handler = null
+            case taken of {
+                null -> { return false }
+                ref normal:const TextReturn in N -> {
+                    return handle_read(check, env, result, handler, item, branch, selected, normal)
                 }
             }
         }
     }
-    # The branch body is still pending. Keep the continuation past
-    # the try distinct from the status returned by the handler.
-    pending(result, branch)
-    case branch.group of {
-        null -> {}
-        ref body:const Block in N -> {
-            case body.body of { null -> {}; ref next:const Statement in N -> { pending(result, next) } }
+}
+
+func handle_read(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    handler:const CatchBinding in N, item:const Statement in N, branch:const Statement in N,
+    selected:const Condition in N, normal:const TextReturn in N) -> bool ∀[owner N] {
+    val clause <- handler.clause.keyword
+    result.gap = make ByteSpan in N { first <- clause.first; past <- clause.past }
+    case handler.target of { null -> { return false }; _ -> {} }
+    case handler.names.gap of { null -> {}; _ -> { result.gap = handler.names.gap; return false } }
+    check.current = handler.names.first
+    env.current = handler.names.locals
+    if (!status_return(check, handler.clause.body.body)) return false
+    case check.last_call of {
+        null -> { return false }
+        ref status:const Application in N -> {
+            result.protected = make ProtectedTest in N {
+                condition = selected; branch = branch; taken = normal
+                handler = handler; status = status; following = item.next
+            }
         }
+    }
+    case item.next of {
+        null -> { pending(result, item) }
+        ref next:const Statement in N -> { pending(result, next) }
     }
     return true
 }
@@ -260,7 +309,7 @@ func after_builder(check:Checking in N, env:Environment in N, result:StatusBody 
                     case block.body of {
                         null -> { return true }
                         ref branch:const Statement in N -> {
-                            return protected_test(check, env, result, handler, item, branch)
+                            return protected_test(check, env, result, names, handler, item, branch)
                         }
                     }
                 }
@@ -276,7 +325,7 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
     result:StatusBody in N, calls:EntryChecks in N) -> bool ∀[owner N] {
     if (!returns_status(caller)) return false
     const ref env = make Environment in N {
-        caller = caller; routine = body.routine; current = names.locals; acquired = null; workspace = null
+        caller = caller; routine = body.routine; current = names.locals; acquired = null; workspace = null; text = null
     }
     const ref check = make Checking in N {
         source = source; result = calls; env = env; handler = null; current = names.first

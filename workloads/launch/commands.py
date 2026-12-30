@@ -79,9 +79,9 @@ def check(seed, cmd, work):
         return f"compiler/Command.cod:{row}:{column}: error: {reason}\n".encode()
 
     # Both early reports return through the caller's owner. Two false
-    # guards and the builder reach the protected read. A false result
-    # needs the diagnostic text before control can return.
-    next_check = unsupported(body, b"make String(messages)")
+    # guards, the protected read and its diagnostic branch now leave
+    # the successful read's match as the next operation.
+    next_check = unsupported(body, b"project.texts")
     expect(next_check, ".", entry)
 
     # Both commands give a writable Document to the private compile
@@ -142,6 +142,18 @@ def check(seed, cmd, work):
     project_api.write_bytes(api.replace(distinct.encode(), common.encode()))
     expect(unsupported(body, read, "no applicable free method"), edited, entry)
     project_api.write_bytes(api)
+    # The tree loan cannot supply the builder. A materialized String
+    # cannot be passed as a CString even when report accepts literals.
+    prefix, compile_body = body.split(b"proc compile(", 1)
+    compile_body = b"proc compile(" + compile_body
+    wrong = prefix + compile_body.replace(b"make String(messages)", b"make String(project)")
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"make String(project)"), edited, entry)
+    wrong = prefix + compile_body.replace(b"return report(text)", b"return narrow(text)")
+    wrong += "\nproc narrow(value:const CString in A) -> Int32 ∀[const owner A] { return 1 }\n".encode()
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"narrow(text)", "no applicable free method"), edited, entry)
+    command.write_bytes(body)
     expect(next_check, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
