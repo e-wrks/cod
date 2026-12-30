@@ -32,14 +32,18 @@ translate files = do
   where
     begin table (Unit source _ scope items) =
       first ((physical "" source ++ ": ") ++) (catMaybes <$> traverse (execute table scope) items)
-    execute _ scope (n, Binding _ value) = Just . C.Set (C.Field n) <$> condition scope Map.empty value
+    execute table scope (n, Binding _ value) = Just . C.Set (C.Field n) <$> condition table scope Map.empty value
     execute table scope (_, Execute stmt) = Just <$> statement table scope Map.empty (Scalar C.Void) stmt
     execute _ _ (_, Define _) = Right Nothing
 
 -- Only selected calls create work. Include both guards and status producers.
 calls :: [C.Statement] -> [C.Method]
 calls = concatMap $ \stmt -> case stmt of
-  C.Set{} -> []
+  C.Set _ value -> uses value
+  C.ReturnValue value -> uses value
+  C.Let _ value -> uses value
+  C.Assert value -> uses value
+  C.Change dest value -> uses dest ++ uses value
   C.Builder{} -> []
   C.BuildRegion{} -> []
   C.Acquire _ inv -> targets inv
@@ -48,7 +52,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Deliver{} -> []
   C.Protect body handler -> calls body ++ calls handler
   C.Allocate{} -> []
-  C.Loop _ _ _ body -> calls body
+  C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreByte{} -> []
   C.ReturnLoan{} -> []
   C.Append{} -> []
@@ -56,11 +60,20 @@ calls = concatMap $ \stmt -> case stmt of
   C.Exit value -> producer value
   C.Return value -> producer value
   C.Call inv -> targets inv
-  C.If _ body -> calls body
+  C.If test body -> uses test ++ calls body
   where
     producer (C.Constant _) = []
     producer (C.Result inv) = targets inv
-    targets (C.Invoke m args) = m : concat [calls body | C.Callback body <- args]
+    targets (C.Invoke m args) = m : concatMap uses args
+    uses value = case value of
+      C.Callback body -> calls body
+      C.Called inv -> targets inv
+      C.Not test -> uses test
+      C.Binary _ x y -> uses x ++ uses y
+      C.ByteAt base i -> uses base ++ uses i
+      C.ByteCount base -> uses base
+      C.Root base -> uses base
+      _ -> []
 
 type Methods = Map C.Method C.Procedure
 
@@ -91,6 +104,7 @@ sequenceBody :: Signatures -> Scope -> Parameters -> Result -> [Statement] -> Ei
 sequenceBody _ _ _ _ [] = Right []
 sequenceBody table scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
+    Let label expr -> bindValue table scope locals label expr
     Acquire dest ty callee inputs -> acquire table scope locals dest ty callee inputs
     Construct label ty inputs Nothing -> construct scope locals label ty inputs
     Construct label ty inputs (Just owner) -> allocate scope locals output label ty inputs owner
@@ -100,10 +114,14 @@ sequenceBody table scope locals output (stmt:rest) = do
 
 statement :: Signatures -> Scope -> Parameters -> Result -> Statement -> Either String C.Statement
 statement table scope locals output (If test body) =
-  C.If <$> condition scope locals test <*> sequenceBody table scope locals output body
+  C.If <$> condition table scope locals test <*> sequenceBody table scope locals output body
 statement table scope locals output (For name start end body) = do
-  (inside, loop) <- beginLoop scope locals name start end
+  (inside, loop) <- beginLoop table scope locals name start end
   loop <$> sequenceBody table scope inside output body
+statement table scope locals output@Copied{} (Return value) = scalarReturn table scope locals output value
+statement table scope locals _ (Assign dest value) = assignValue table scope locals dest value
+statement table scope locals _ (Assert test) = C.Assert <$> condition table scope locals test
+statement _ _ _ _ (Let name _) = at name "unsupported top-level value"
 statement _ scope locals _ (Store dest index rhs) = store scope locals dest index rhs
 statement _ scope locals output@Reference{} (Return value) = returnLoan scope locals output value
 statement table scope locals output (Return value) = do
@@ -152,15 +170,3 @@ status table scope locals (Call name inputs) = do
   pure (C.Result call)
 status _ _ _ (Numeral n Nothing) = C.Constant <$> bounded n
 status _ _ _ _ = Left "expected an Int32 status"
-
-condition :: Scope -> Parameters -> Expr -> Either String C.Condition
-condition scope locals (Compare lhs op@(Written site spelling) rhs) = do
-  count <- measure scope locals lhs
-  operation <- unshadowed scope locals (Written site ("(" <> spelling <> ")"))
-  unless (Set.null (contributions scope operation)) (at op "unsupported comparison overload")
-  case (operation, rhs) of
-    (Builtin Equal, Numeral n Nothing) -> C.CompareCount count C.Equal <$> bounded n
-    (Builtin Greater, Numeral n Nothing) -> C.CompareCount count C.Greater <$> bounded n
-    (Builtin AtMost, Numeral n Nothing) -> C.CompareCount count C.AtMost <$> bounded n
-    _ -> at op "unsupported comparison"
-condition _ _ _ = Left "expected a count comparison"

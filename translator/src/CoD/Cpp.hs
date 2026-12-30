@@ -10,24 +10,25 @@ import Numeric (showHex)
 
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
-data Relation = Equal | Greater | AtMost deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | Here | Handle | Unsigned | ProductRef deriving Eq
+data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Show)
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | Here | Handle | Unsigned | ProductRef | Boolean deriving Eq
 data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
            | Number Word64 | Root Value
            | Current Int | Callback [Statement]
-data Count = Argc | ByteCount Value | ByteAt Value Word64
-data Condition = CompareCount Count Relation Word64
+           | Argc | ByteCount Value | ByteAt Value Value
+           | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
 data Invocation = Invoke Method [Value]
 data Status = Constant Int32 | Result Invocation
-data Statement = Set Field Condition | If Condition [Statement]
+data Statement = Set Field Value | If Value [Statement]
                | Call Invocation | Exit Status | Return Status
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | Place Int Invocation | Allocate Int Value Word64
-               | Loop Int Word64 Value [Statement] | StoreByte Value Value Value Value
+               | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
+               | Loop Int Value Value [Statement] | StoreByte Value Value Value Value
                | ReturnLoan Value | Install Int Method | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
-data Output = Void | Int32Result | ByteResult | HandleResult | RegionResult deriving Eq
+data Output = Void | BoolResult | WordResult | Int32Result | ByteResult | HandleResult | RegionResult deriving Eq
 data Native = Open | Unary | WithBytes
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
 data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
@@ -76,10 +77,13 @@ render (Program fields slots methods start) = unlines $
     field (Field n) = "v" ++ show n
     method (Method n) = "p" ++ show n
     result Void = "void"
+    result BoolResult = "bool"
+    result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result ByteResult = "const Bytes&"
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
+    passing Boolean = "bool"
     passing Unsigned = "std::uint64_t"
     passing ProductRef = "Location"
     passing Here = "const std::function<void()>&"
@@ -114,8 +118,8 @@ render (Program fields slots methods start) = unlines $
       Protect body handler -> [indent ++ "try {"] ++ statements ("  " ++ indent) body
         ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler
         ++ [indent ++ "}"]
-      Set f val -> [indent ++ field f ++ " = " ++ condition val ++ ";"]
-      If test body -> [indent ++ "if (" ++ condition test ++ ") {"]
+      Set f val -> [indent ++ field f ++ " = " ++ value val ++ ";"]
+      If test body -> [indent ++ "if (" ++ value test ++ ") {"]
                     ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
       Builder n -> [indent ++ "[[maybe_unused]] Builder " ++ local n ++ "{};"]
       Snapshot n src -> [indent ++ "const std::string " ++ local n ++ " = " ++ value src ++ ".bytes;"]
@@ -134,11 +138,17 @@ render (Program fields slots methods start) = unlines $
       Allocate n src fill -> map (indent ++)
         ["auto& " ++ local n ++ " = destination;"
         ,local n ++ ".assign(" ++ value src ++ ".size(), " ++ show fill ++ ");"]
+      Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
+      Change dest rhs -> [indent ++ value dest ++ " = " ++ value rhs ++ ";"]
+      Assert test -> [indent ++ "if (!(" ++ value test ++ ")) std::abort();"]
+      ReturnValue rhs -> [indent ++ "return " ++ value rhs ++ ";"]
       Loop n lower end body ->
         let i = local n; limit = "limit" ++ show n
-        in [indent ++ "const auto " ++ limit ++ " = " ++ value end ++ ".size();"
-           ,indent ++ "for (std::uint64_t " ++ i ++ " = " ++ show lower ++ "ULL; " ++ i ++ " < " ++ limit ++ "; ++" ++ i ++ ") {"]
-           ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
+        in [indent ++ "{"
+           ,indent ++ "  std::uint64_t " ++ i ++ " = " ++ value lower ++ ";"
+           ,indent ++ "  const auto " ++ limit ++ " = " ++ value end ++ ";"
+           ,indent ++ "  for (; " ++ i ++ " < " ++ limit ++ "; ++" ++ i ++ ") {"]
+           ++ statements ("    " ++ indent) body ++ [indent ++ "  }", indent ++ "}"]
       StoreByte dest index src pos -> map (indent ++)
         ["{", "  const auto index = " ++ value index ++ ";"
         ,"  if (index >= " ++ value dest ++ ".size()) std::abort();"
@@ -172,11 +182,22 @@ render (Program fields slots methods start) = unlines $
     value (Parameter i) = "x" ++ show i
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
                        ++ "\", " ++ show (B.length bytes) ++ "}"
-    escape b = "\\x" ++ showHex b ""
-    count (ByteAt src i) = value src ++ ".at(" ++ show i ++ "ULL)"
-    count Argc = "argc"
-    count (ByteCount arg) = value arg ++ ".size()"
-    condition (CompareCount lhs relation n) = count lhs ++ " " ++ operator relation ++ " " ++ show n ++ "ULL"
+    value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
+    value Argc = "argc"
+    value (ByteCount arg) = value arg ++ ".size()"
+    value (Truth yes) = if yes then "true" else "false"
+    value (Not operand) = "(!" ++ value operand ++ ")"
+    value (Called inv) = "([&]() " ++ unwords (application "" inv (\rhs -> ["return " ++ rhs ++ ";"])) ++ "())"
+    -- Only the short-circuit forms can rely on C++ operand order.
+    value (Binary op lhs rhs)
+      | op == And || op == Or = "(" ++ value lhs ++ operator op ++ value rhs ++ ")"
+      | otherwise = "([&]() { const auto left = " ++ value lhs ++ "; const auto right = "
+                 ++ value rhs ++ "; return left " ++ operator op ++ " right; }())"
     operator Equal = "=="
     operator Greater = ">"
     operator AtMost = "<="
+    operator Plus = "+"
+    operator Minus = "-"
+    operator And = " && "
+    operator Or = " || "
+    escape b = "\\x" ++ showHex b ""

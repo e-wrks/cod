@@ -423,3 +423,41 @@ fields, another target and a wrong root stopped translation.
 The unmodified commands stop on the first `||` in `compile` at
 Command.cod line 108. General record layout, mixed storage and
 persistent images remain outside this comparison.
+
+## Check the entry path
+
+[Command.compile](../compiler/Command.cod) rejects a missing source
+root before calling [command_entry](../compiler/Discovery.cod).
+That predicate copies the text to bytes and checks each segment.
+An empty segment must short-circuit before indexing its first byte.
+A dot test reads the second byte only for a two-byte segment.
+[The final comparison](../compiler/Spelling.cod) checks the length
+and then each encoded byte against `__main__.cod`.
+
+Keep `ByteLength` and `ByteOffset` distinct through application.
+Adding a length to an offset calls the selected
+[declared addition](../bundled/bytes/Storage.cod). Subtracting two
+offsets inside `byte_distance` uses intrinsic same-brand arithmetic.
+The declared subtraction expects a length on the right. Translation
+retains both sides of each short circuit for demand, and evaluation
+uses C++ `&&` and `||`. Ordinary operations evaluate inputs once in
+written order. `!=` negates the corresponding equality. See CoD v0.12.1
+[Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-brands)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#standard-operator-vocabulary).
+
+At [ed20ddc3](https://github.com/e-wrks/cod/tree/ed20ddc30439c55af602c6cdd019a8d90546f367),
+two clean builds matched `5a0d9c8a`. The [command comparison](check-delivery.py) replaced the remainder of
+`compile` after both guards. Both region widths preserved missing
+output, missing root and invalid entry reports in order. A separate
+client of `command_entry` matched 342 paths at each of -O0 and -O2.
+Changing only the selected addition body to return the offset unchanged
+made the valid final name fail. Changing its length input to an offset
+left no applicable addition. An unsupported sibling on subtraction
+also stopped translation.
+
+The complete commands stop while reading the match on `project.texts`
+at Command.cod line 117, with zero C++. The statement reader needs the
+whole block first. This stop gives no evidence of translating the
+preceding `read_project` call. The supported scalar subset covers the
+operations on this path. It has no general numeric promotion or
+user-defined fixity implementation.

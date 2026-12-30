@@ -86,17 +86,17 @@ with tempfile.TemporaryDirectory() as work:
             expect(subprocess.run([nested], capture_output=True, env=env), 1, sent + b"host\n")
         print(level, "usage bytes, checked I/O and nested restoration passed")
 
-# Keep the launch, acquisition and report bodies. Replace only the
-# still unsupported consumer of the root loan.
+# Replace the unsupported project read and subsequent work with two
+# observable continuations. Keep both real guards and the complete predicate.
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
     (root / "bundled").symlink_to(ROOT / "bundled")
     shutil.copytree(ROOT / "compiler", root / "compiler")
     path = root / "compiler/Command.cod"
     command = path.read_text(encoding="utf-8")
-    start = command.index("{", command.index("proc compile(")) + 1
+    start = command.index("    const ref messages", command.index("proc compile("))
     end = command.index("\n}", start)
-    client = command[:start] + "\n    if (utf8_size(entry) == 3) return 17\n    return 23" + command[end:]
+    client = command[:start] + "    if (utf8_size(entry) == 12) return 17\n    return 23" + command[end:]
     if client.count("new_tree(64)") != 2:
         raise SystemExit("missing tree acquisitions")
     for width in (32, 64):
@@ -104,13 +104,23 @@ with tempfile.TemporaryDirectory() as work:
         for name, tail in (("cod", []), ("cfe", ["output"])):
             program = build(root, None, "bundled/os/file/StandardErrorPosix.c", "-O2",
                             f"compiler/{name}/__main__.cod")
-            for arg, status in (("界", 17), ("entry", 23)):
-                expect(subprocess.run([program, "root", arg, "bundle", *tail],
-                                      capture_output=True, env={}), status, b"")
+            def launch(directory, entry, bundled, status, message=b""):
+                expect(subprocess.run([program, directory, entry, bundled, *tail],
+                                      capture_output=True, env={}), status, message)
+
+            for entry, status in (("__main__.cod", 17), ("界/__main__.cod", 23),
+                                  (".../__main__.cod", 23), ("a/.b/__main__.cod", 23)):
+                launch("root", entry, "bundle", status)
+            for entry in ("", "/", "__main__.cod/", "a//__main__.cod", "/__main__.cod",
+                          "./__main__.cod", "a/../__main__.cod", "a\\b/__main__.cod",
+                          "a/.", "a/..", "__MAIN__.cod", "b/__main__.coD"):
+                launch("root", entry, "bundle", 1, b"error: expected a project-relative __main__.cod entry\n")
+            for directory, bundle in (("", "bundle"), ("root", ""), ("", "")):
+                launch(directory, "", bundle, 1, b"error: missing source root\n")
             if name == "cfe":
-                expect(subprocess.run([program, "root", "entry", "bundle", ""],
+                expect(subprocess.run([program, "", "", "", ""],
                                       capture_output=True, env={}), 1, b"error: missing executable path\n")
             suffix = b" OUTPUT" if tail else b""
             expect(subprocess.run([program], capture_output=True, env={}),
                    1, b"usage: " + name.encode() + b" ROOT ENTRY BUNDLED" + suffix + b"\n")
-        print(width, "entry calls through both acquisitions with temporary compile passed")
+        print(width, "command guards with temporary continuation passed")

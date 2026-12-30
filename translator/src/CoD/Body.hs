@@ -5,13 +5,14 @@ import CoD.Header
 import CoD.Sources
 import qualified Data.ByteString as B
 import Control.Applicative (many, optional, (<|>))
-import Text.Megaparsec (between, choice, eof, errorBundlePretty, parse, sepEndBy, takeP)
+import Text.Megaparsec (between, choice, eof, errorBundlePretty, notFollowedBy, try, parse, sepEndBy, takeP)
 import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | Protect [Statement] Name Name [Statement]
+               | Let Name Expr | Assign Name Expr | Assert Expr
                | Install Name Name (Written [Expr])
                | If Expr [Statement] | Return Expr
                | Acquire Name Name Name (Written [Expr])
@@ -29,7 +30,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Local Name
           | Field Name Name
           | Annotate Expr Name
-          | Compare Expr Name Expr deriving Show
+          | Flag Bool | Negate Expr | Binary Expr Name Expr deriving Show
 
 -- Continue in the same byte coordinates as the header.
 readBody :: Source -> Revision -> Either String [Item]
@@ -66,6 +67,8 @@ statement =
   <|> Protect <$> (word "try" *> block)
               <*> (word "catch" *> punct "(" *> ordinary)
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
+  <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
+  <|> Assert <$> (word "assert" *> expr)
   <|> Install <$> (word "effect" *> symbol <* punct "<-")
               <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
   <|> Acquire <$> (word "own" *> word "region" *> ordinary)
@@ -81,6 +84,7 @@ statement =
   <|> do
     name <- ordinary
     Send name <$> (punct "." *> ordinary) <*> arguments
+      <|> Assign name <$> (punct "<-" *> expr)
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional block
 
@@ -98,20 +102,29 @@ arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
 
 expr :: Parser Expr
-expr = do
-  left <- typed
-  (Compare left <$> op <*> typed) <|> pure left
+expr = chain ["||"] (chain ["&&"] comparison)
   where
-    op = token (located (choice (map string ["==", "<=", ">"])))
+    op tokens = token (located (choice (map string tokens)))
+    chain tokens operand = operand >>= more
+      where
+        more lhs = (Binary lhs <$> op tokens <*> operand >>= more) <|> pure lhs
+    comparison = do
+      lhs <- sumExpr
+      Binary lhs <$> op ["==", "!=", "<=", ">"] <*> sumExpr <|> pure lhs
+    sumExpr = chain ["+", "-"] prefix
+    prefix = Negate <$> (punct "!" *> prefix) <|> typed
     typed = do
       value <- atom
       Annotate value <$> (punct ":" *> ordinary) <|> pure value
-    atom = numeral <|> Supply <$> symbol <|> Literal <$> slice quoted <|> do
+    atom = numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
+       <|> Supply <$> symbol <|> Literal <$> slice quoted
+       <|> between (punct "(") (punct ")") expr <|> named
+    named = do
       name <- ordinary
       choice
         [ Call name <$> arguments
         , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
-        , Field name <$> (punct "." *> ordinary)
+        , Field name <$> (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
         , pure (Local name)
         ]
     numeral = Numeral <$> token (located L.decimal) <*> optional (punct ":" *> ordinary)
