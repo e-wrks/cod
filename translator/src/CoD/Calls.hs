@@ -186,17 +186,16 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
           _ -> at ty "unsupported explicit reference"
     supplier = do
       Written _ label <- word "here" *> ordinary
-      query <- punct "(" *> optional ((,) <$> (word "ref" *> ordinary *> punct ":" *> word "const" *> ordinary)
-                                         <*> (word "in" *> ordinary))
+      query <- punct "(" *> optional (word "ref" *> refBinding)
       ty <- punct ")" *> punct "->" *> ordinary
       pure $ do
         unless (resultType ty == Just (Scalar C.Void)) (at ty "unsupported here result")
         case query of
           Nothing -> pure (Supplier label)
-          Just (productName, Written _ role) -> do
+          Just (RefBinding _ ro productName (Written _ role)) -> do
             h <- lookupName scope productName
             unless (isJust (L.layout scope h)) (at productName "expected a product")
-            pure (Formal label (HereRecord h) role)
+            pure (Formal label (HereRecord h (targetAccess ro)) role)
     handle = do
       Written _ label <- word "handle" *> ordinary
       ty <- punct ":" *> ordinary
@@ -267,8 +266,8 @@ parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] forma
 hereInvocation :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe (Either String C.Statement)
 hereInvocation scope locals (Written _ key) inputs@(Written _ args) = case Map.lookup key locals of
   Just (Loan HereBody _ value) | null args -> Just (pure (C.Deliver value Nothing))
-  Just (Loan (HereRecord target) owner value) -> Just $ case args of
-    [expr] -> C.Deliver value . Just <$> readProduct scope locals target owner expr
+  Just (Loan (HereRecord target access) owner value) -> Just $ case args of
+    [expr] -> C.Deliver value . Just <$> productInput scope locals target access owner expr
     _ -> at inputs "expected one here argument"
   _ -> Nothing
 
@@ -403,36 +402,48 @@ apply scope locals name inputs@(Written _ args) initial methods placement = do
     Just (m, sig, values) -> resolveCall scope name inputs placement values (m, sig)
     Nothing -> at inputs "unsupported invocation"
 
--- With one supported inline input the ordinary operands establish
--- the parameter's owner before the group can use it. The group and
--- result cannot choose an overload.
-bindSupplied :: Scope w -> Parameters w -> Name -> Name -> Name -> Written [Expr]
-             -> (Parameters w -> Either String [C.Statement])
+-- Only the leading groups and ordinary inputs participate in the match.
+-- An untyped group cannot break a tie by what its body happens to do.
+bindSupplied :: Scope w -> Parameters w -> Receipt -> Name -> [(Name, [Statement])] -> Written [Expr]
+             -> ([Statement] -> Parameters w -> Either String [C.Statement])
              -> Either String (Parameters w, C.Statement)
-bindSupplied scope locals dest@(Written _ key) name binder@(Written _ param) inputs@(Written _ args) check = do
+bindSupplied scope locals receipt name groups inputs@(Written _ args) check = do
+  let dest@(Written _ key) = case receipt of
+        FixedLoan n -> n
+        Cursor (RefBinding n _ _ _) -> n
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
-  unless (Map.notMember param locals) (at binder "unsupported shadowing")
   methods <- family scope locals name
-  method <- case methods of
-    [m] -> pure m
-    _ -> at name "unsupported inline supplier family"
-  sig <- either (const (at name "unsupported supplied call header")) Right (methodHeader scope method)
-  (record, role, others) <- case sig of
-    Signature (Formal _ (HereRecord target) owner : rest) _ -> pure (target, owner, rest)
-    _ -> at name "unsupported here input"
+  headers <- traverse (either (at inputs) pure . methodHeader scope) methods
   actual <- traverse (argument scope locals) args
-  values <- maybe (at inputs "unsupported supplied call") Right (matchInputs others actual)
-  source <- productOwner inputs others values role
+  let fits = [(method, sig, prefix, others, values)
+             | (method, sig@(Signature formals _)) <- zip methods headers
+             , let (prefix, others) = splitAt (length groups) formals
+             , length prefix == length groups
+             , Just values <- [matchInputs others actual]]
+  (m, sig, prefix, others, values) <- case fits of
+    [choice] -> pure choice
+    [] -> at inputs "unsupported supplied call"
+    _ -> at inputs "unresolved inline supplier family"
   let slot = Map.size locals
-      query = Loan (ProductLoan record ReadonlyTarget BorrowOnly) source (C.Local slot)
-  group <- check (Map.insert param query locals)
-  let supplied = Loan (HereRecord record) source (C.Callback (Just slot) group)
-  (inv, out) <- resolveCall scope name inputs Nothing (supplied:values) (method, sig)
-  case out of
-    ReadView target owner -> do
-      let view = Loan (ProductLoan target ReadonlyTarget BorrowOnly) owner (C.Local slot)
-      pure (Map.insert key view locals, C.Let slot (C.Called inv))
-    _ -> at name "expected a readonly product result"
+      supply (Formal _ kind@(HereRecord record access) role, (binder@(Written _ param), body)) = do
+        unless (Map.notMember param locals) (at binder "unsupported shadowing")
+        source <- productOwner inputs others values role
+        -- A writable input permits mutation. Only an existing grant in
+        -- the supplying activation can authorize allocation in its owner.
+        let grant = if null (allocationSources locals source) then BorrowOnly else CanAllocate
+            arg = Loan (ProductLoan record access grant) source (C.Local slot)
+        group <- check body (Map.insert param arg locals)
+        pure (Loan kind source (C.Callback (Just slot) group))
+      supply _ = at name "unsupported here input"
+  callbacks <- traverse supply (zip prefix groups)
+  (inv, out) <- resolveCall scope name inputs Nothing (callbacks ++ values) (m, sig)
+  (kind, owner) <- case (receipt, out) of
+    (FixedLoan _, ReadView target owner) -> pure (ProductLoan target ReadonlyTarget BorrowOnly, owner)
+    (Cursor (RefBinding _ Nothing ty (Written _ role)), Existing h owner)
+      | owner == Role role, lookupName scope ty == Right h -> pure (ProductPointer h WritableTarget, owner)
+    _ -> at dest "wrong supplied call result"
+  let view = Loan kind owner (C.Local slot)
+  pure (Map.insert key view locals, C.Let slot (C.Called inv))
 
 -- Each nested full scope has its own here. Keep captured loans together
 -- by lexical depth, retaining their actual slots and all other owners.
@@ -967,14 +978,15 @@ store scope locals dest index rhs = do
   unless (kind == elementType array) (at dest "wrong stored element type")
   pure (C.StoreElement target subscript value)
 
-readProduct :: Scope w -> Parameters w -> Head w -> Owner (Head w) -> Expr -> Either String C.Value
-readProduct scope locals target owner expr = do
+productInput :: Scope w -> Parameters w -> Head w -> Access -> Owner (Head w) -> Expr -> Either String C.Value
+productInput scope locals target access owner expr = do
   Loan ty source value <- loan scope locals expr
   case ty of
-    ProductLoan h _ _ | target == h && owner == source -> pure value
+    ProductLoan h offered _ | target == h && owner == source
+                             , access == ReadonlyTarget || offered == WritableTarget -> pure value
     _ -> case expr of
-      Local name -> at name "wrong readonly product or owner"
-      _ -> Left "wrong readonly product or owner"
+      Local name -> at name "wrong product, access or owner"
+      _ -> Left "wrong product, access or owner"
 
 returnLoan :: Scope w -> Parameters w -> Result (Head w) -> Expr -> Either String C.Statement
 returnLoan scope locals (Reference array role) expr = do
@@ -992,7 +1004,7 @@ returnLoan _ locals (AbstractResult _ role) (Local name@(Written _ key)) =
     Just (Loan AbstractLoan (Role owner) value) | owner == role -> pure (C.ReturnLoan value)
     _ -> at name "expected the supplied loan"
 returnLoan scope locals (ReadView target owner) expr =
-  C.ReturnLoan <$> readProduct scope locals target owner expr
+  C.ReturnLoan <$> productInput scope locals target ReadonlyTarget owner expr
 returnLoan scope locals (PlacedRecord h role) expr =
   returnLoan scope locals (WritableView h (Role role)) expr
 returnLoan scope locals (WritableView h owner) expr =
@@ -1158,12 +1170,16 @@ buildRegion _ _ _ _ option _ = at option "expected an owning result"
 
 -- A result-only owner arrives as the caller's explicit destination.
 -- Otherwise use the product carrying that role, even through a readonly loan.
+allocationSources :: Parameters w -> Owner (Head w) -> [C.Value]
+allocationSources locals owner =
+  [v | Loan (ProductLoan _ _ CanAllocate) source v <- Map.elems locals, owner == source]
+
 backing :: Parameters w -> Result (Head w) -> Name -> Either String C.Value
 backing locals result' name@(Written _ role) = case result' of
   PlacedRecord _ output | output == role -> Right C.Destination
   Nullable _ output | output == role -> Right C.Destination
   Reference _ output | output == role -> Right C.Destination
-  _ -> case [value | Loan (ProductLoan _ _ CanAllocate) (Role key) value <- Map.elems locals, key == role] of
+  _ -> case allocationSources locals (Role role) of
     value:_ -> Right (C.BackingOf value)
     [] -> at name "expected an allocation owner"
 

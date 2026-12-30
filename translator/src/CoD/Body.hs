@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, readArm, Item(..), Statement(..), Expr(..), RefBinding(..), Initial(..), Transfer(..)) where
+module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -11,6 +11,7 @@ import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
 data RefBinding = RefBinding Name (Maybe Name) Name Name deriving Show
+data Receipt = FixedLoan Name | Cursor RefBinding deriving Show
 data Transfer = AssignValue | AssignLink deriving (Eq, Show)
 data Initial = Initial Name Transfer Expr deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
@@ -31,7 +32,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | Record Name Name (Maybe Name) [Initial]
                | SetField Name Initial | Rebind Name Expr
                | Construct Name Name (Written [Expr]) (Maybe Name)
-               | SuppliedBinding Name Name Name [Statement] (Written [Expr])
+               | SuppliedBinding Receipt Name [(Name, [Statement])] (Written [Expr])
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
                | Store Name Expr Expr
@@ -113,7 +114,10 @@ statement =
   <|> word "return" *> (scopeCall <|> regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
                         <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
-  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> (Absent <$> word "null" <|> expr)
+  <|> do
+    dest <- word "ptr" *> refBinding <* punct "="
+    supplied (Cursor dest)
+      <|> ReadPointer dest <$> (Absent <$> word "null" <|> expr)
           <*> optional ((,) <$> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]"))
   <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
             <*> (word "null" *> punct "->" *> block <* semi)
@@ -131,20 +135,12 @@ statement =
           let placement = optional (word "in" *> ordinary)
           Construct dest ty <$> arguments <*> placement
             <|> Record dest ty <$> placement <*> initializers
-    construct <|> do
+    construct <|> supplied (FixedLoan dest) <|> do
       callee <- ordinary
-      let supplied = do
-            Written site (binder, body, rest) <- token $ located $ do
-              param <- try (punct "(" *> punct "(" *> ordinary <* punct ")" <* punct "=>")
-              group <- block
-              args <- punct "," *> expr `sepEndBy` punct "," <* string ")"
-              pure (param, group, args)
-            pure (SuppliedBinding dest callee binder body (Written site rest))
-      supplied <|> do
-        args <- arguments
-        PlacedCall dest callee args <$> (word "where" *> punct "[" *> ordinary <* punct "->")
-          <*> (ordinary <* punct "]")
-          <|> pure (Receive dest callee args)
+      args <- arguments
+      PlacedCall dest callee args <$> (word "where" *> punct "[" *> ordinary <* punct "->")
+        <*> (ordinary <* punct "]")
+        <|> pure (Receive dest callee args)
   <|> do
     name <- ordinary
     let member = do
@@ -161,6 +157,20 @@ statement =
 refBinding :: Parser RefBinding
 refBinding = RefBinding <$> ordinary <*> (punct ":" *> optional (word "const")) <*> ordinary
                         <*> (word "in" *> ordinary)
+
+-- Retain the leading inline groups in written order. Their parameter
+-- types and owners come from the selected signature.
+supplied :: Receipt -> Parser Statement
+supplied dest = do
+  name <- try (ordinary <* lookAhead (punct "(" *> parameter))
+  Written site (groups, args) <- token $ located $ do
+    first <- punct "(" *> parameter
+    body <- block
+    rest <- many ((,) <$> try (punct "," *> parameter) <*> block)
+    args <- punct "," *> expr `sepEndBy` punct "," <* string ")"
+    pure ((first, body) : rest, args)
+  pure (SuppliedBinding dest name groups (Written site args))
+  where parameter = punct "(" *> ordinary <* punct ")" <* punct "=>"
 
 initializers :: Parser [Initial]
 initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* semi))

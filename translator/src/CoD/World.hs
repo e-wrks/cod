@@ -658,14 +658,18 @@ lineage state key = Map.fromList
   , Just parents <- [Map.lookup head' graph]]
   where graph = ordered state
 
--- Follow only the required root and embedded storage edges. A pointer
--- needs the target key and access, not its payload or its member set.
+-- A supplied group can use its parameter without naming the product.
+-- Include that layout with the required roots and inline storage. A
+-- pointer needs the target key and access, not its payload or member set.
 requiredStorage :: Scope w -> [Contribution w] -> Layouts Key
 requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
     needed (RequiredRoots roots) = map snd roots
     needed (ProductFields fields) = [h | (_, Inline h) <- fields]
-    needed _ = []
+    needed part = foldMap parameters part
+    parameters method = case methodHeader scope method of
+      Right (Signature inputs _) -> [h | Formal _ (HereRecord h _) _ <- inputs]
+      Left _ -> []
     visit seen [] = seen
     visit seen (h:rest)
       | Map.notMember (portable h) seen, Just shape <- storageOf scope h =
