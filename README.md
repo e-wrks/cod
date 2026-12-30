@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Translate the [byte copy](compiler/Spelling.cod) needed to deliver the usage report.
+- **In progress** `seed-translator` — Deliver the usage report through the [standard error provider](bundled/os/file/StandardError.cod).
+- **Delivered** `seed-translator` — [Byte copy](translator/README.md#copy-the-report-bytes) ran with the real text loop and an indexed reader.
 - **Delivered** `seed-translator` — [Usage construction](translator/README.md#build-the-usage-text) ran with the real builder and a temporary report.
-- **Delivered** `seed-translator` — [Command entry calls](translator/README.md#exercise-the-entry-calls) ran with three temporary provider bodies. The real commands still stop at region acquisition.
 
 ### Proof
 
