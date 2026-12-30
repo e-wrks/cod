@@ -79,9 +79,9 @@ def check(seed, cmd, work):
         return f"compiler/Command.cod:{row}:{column}: error: {reason}\n".encode()
 
     # Both early reports return through the caller's owner. Two false
-    # guards, the protected read and its diagnostic branch now leave
-    # the successful read's match as the next operation.
-    next_check = unsupported(body, b"project.texts")
+    # guards, the protected read and its diagnostic branch reach
+    # the matching field. Only presence supplies the entry reference.
+    next_check = unsupported(body, b"check_entry(entry_text)")
     expect(next_check, ".", entry)
 
     # Both commands give a writable Document to the private compile
@@ -106,6 +106,22 @@ def check(seed, cmd, work):
     command.write_bytes(body.replace(b", Document, ReachedText", b", ReachedText") +
                         b"\ndata Document { dummy:UInt64 }\n")
     expect(mismatch, edited, entry)
+    # Field selection depends on the current slot, its declared
+    # target and the owner of the actual Document loan.
+    for wrong in (
+        body.replace(b"project.texts", b"project.findings"),
+        body.replace(b"entry_text:const ReachedText in N", b"entry_text:const ReachedText in R"),
+        body.replace(b"Document, ReachedText, Revision", b"Document, Revision")
+        + b"\ndata ReachedText { dummy:UInt64 }\n",
+    ):
+        command.write_bytes(wrong)
+        expect(unsupported(wrong, b"project."), edited, entry)
+    revision.write_bytes(declaration.replace(b"ptr texts:const ReachedText", b"ptr records:const ReachedText")
+                         .replace(b"texts = null", b"records = null"))
+    renamed_field = body.replace(b"project.texts", b"project.records")
+    command.write_bytes(renamed_field)
+    expect(unsupported(renamed_field, b"check_entry(entry_text)"), edited, entry)
+    revision.write_bytes(declaration)
     # A valid left test cannot hide an invalid right operand.
     wrong = body.replace(b"utf8_size(bundled)", b"utf8_size(project)")
     command.write_bytes(wrong)

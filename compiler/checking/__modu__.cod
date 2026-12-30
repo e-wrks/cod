@@ -2,7 +2,7 @@
 default {}
 
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
+using "./Calls.cod" { Application, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
 using "./Entries.cod" EntryChecks
 using "./Bodies.cod" { check_calls, declared_body }
 export declared_body
@@ -19,6 +19,7 @@ export Workspace
 export TextCopy
 export TextReturn
 export ProtectedTest
+export PresenceTest
 export StatusBody
 export CallInput
 export InputForm

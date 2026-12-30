@@ -5,7 +5,7 @@ using "pcl" ByteSpan
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PointerField, same_key }
+using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, BoolType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -42,7 +42,7 @@ export data NullWrite {
     const ref input:const Argument, ptr next:NullWrite,
 }
 export data RegionBuild {
-    const ref start:const RegionStart, const ref root:const Argument,
+    const ref start:const RegionStart, const ref root:const Argument, const ref product:const RootProduct,
     ptr first:NullWrite, ptr last:NullWrite,
 }
 
@@ -91,7 +91,15 @@ export data ProtectedTest {
     const ref handler:const CatchBinding, const ref status:const Application,
     ptr following:const Statement,
 }
+# Test the current slot after the read. Its earlier initialization
+# cannot determine which arm will receive control.
+export data PresenceTest {
+    const ref subject:const Expression, const ref receiver:const CallInput,
+    const ref field:const PointerField, const ref absent:const Application,
+    const ref binding:const PresenceBinding,
+}
 export data StatusBody {
+    ptr presence:const PresenceTest,
     ptr protected:const ProtectedTest,
     ptr workspace:const Workspace,
     ptr early:const EarlyReturn, ptr completion:RegionReturn,
