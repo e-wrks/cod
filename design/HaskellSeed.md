@@ -57,7 +57,10 @@ Record host loader and platform dependencies separately.
    execution preparation and LLVM lowering. The translator has no
    dependency on Lean, production IR or another CoD compiler.
 
-Assume correct trusted inputs. Fail explicitly on a required operation
+Assume correct CoD inputs. Analyze types only as far as faithful
+translation of the actual callers requires. Production checks source
+validity and delivers diagnostics. Incidental refusals may remain.
+Fail explicitly on a required operation
 that cannot yet be translated. Record the first actual caller, expected
 result and remaining limitation. Preserve behavior needed by that caller
 without reproducing production diagnostics or the entire exception model.
@@ -82,10 +85,18 @@ retain an eight-bit result when the CoD local needs 64 bits.
 Before merging a change, Design follows the affected expression from
 the selected vocabulary and local declarations through the generated
 operations. Derive an expected result from the released rule. Run the
-caller and a contrast that would expose the relevant mistake. Check
+caller and a valid contrast that would expose the relevant mistake. Check
 the owner, active bindings, cleanup and failure path where they matter.
 A successful build or agreement between two optimization levels alone
 cannot establish the answer.
+
+For example, observe which overload receives the size of a byte array
+through a view. The [launch comparison](../translator/README.md#acceptance-for-trusted-inputs)
+distinguishes the array axis from two other types with the same storage.
+Rejecting an ill-typed comparison would give no evidence about that call.
+Never require rejection of invalid source for delivery, merge or progress
+toward self-hosting. Development should challenge a proposed requirement
+before adopting it if it exceeds this scope or diverts effort from the build.
 
 If the translator lacks the required behavior, fail at the unsupported
 use before emitting a usable program. Report the source location and
@@ -151,7 +162,9 @@ translation units. Preserve both boundaries as more callers enter the build.
 
 Verify the boundary with the [Session counterexample](../translator/README.md#correct-the-shared-tables-before-extending-translation)
 and the [two Parcel orders](ModuleWorlds.md#one-world-two-aliases).
-Check the private helper and a withdrawn forwarding path separately.
+Check the private helper separately. When the relay exports only the
+policy, its own call must still return 29 while a client selecting
+the base family independently gets 11.
 At [e9028776](https://github.com/e-wrks/cod/tree/e90287761296265d975bab134196d6f1401637b3/translator),
 the linked direct overload comparison gave 11 and 29. Routing the
 second call through the imported helper gave 11 twice. Switching that

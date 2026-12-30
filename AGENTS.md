@@ -18,10 +18,11 @@ Split large CoD implementations [by responsibility](design/CompilerModules.md). 
 
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.
 - Follow the [bootstrap decision](design/Bootstrap.md). Write the [CoD seed translator](design/HaskellSeed.md) in Haskell with Megaparsec under `translator/`. Use **seed translator** for short and `cod-seed-translator` for the executable, build targets and invocation examples. Resolve trusted CoD source trees and generate C++ for [the shared Clang++ toolchain](tools/README.md). Use pinned Stackage LTS dependencies. Normally follow the latest LTS. Upgrading the snapshot or LLVM requires explicit human confirmation. Verify the packaged linker, headers, libraries and GHC tools without falling back to a system compiler.
-- Prioritize the real `cfe` build shared with `cod` and its selected dependencies. Keep production checking, diagnostics, preparation, CoD IR and LLVM lowering in idiomatic CoD. Limit the seed translator to what trusted callers need. Preserve observable results, control flow and cleanup. Record gaps in exception support. Full language coverage and legacy fixture parity can follow self-hosting.
+- Prioritize the real `cfe` build shared with `cod` and its selected dependencies. Keep production checking, diagnostics, preparation, CoD IR and LLVM lowering in idiomatic CoD. Assume correct CoD input to the seed translator. Limit its type analysis to facts required for faithful translation of the actual callers. Preserve observable results, control flow and cleanup. Record gaps in exception support. Full language coverage and legacy fixture parity can follow self-hosting.
 - Choose the simplest translation that preserves the actual caller. Use C++ features where they reduce work. For [region storage and access](design/HaskellSeed.md#region-storage-and-access), start with the former Lean seed's generated C algorithms. Carry the actual owner and selected offset through growth, resolve the current base only at access and keep nontrivial C++ objects outside movable payloads.
 - Check earlier algorithms independently against the released contract and the current caller. Keep `cod-seed/design/` for coverage questions. Keep the booter, prior seeds, Lean and production IR out of the bootstrap dependency graph.
 - Development owns routine fixes and verification. Bring material choices of algorithm or representation to design before dependent implementation. Reserve new design decisions and conflicts for the human user. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Get human confirmation before creating an issue.
+- Development must independently assess Design’s acceptance criteria and requested review changes. If a request exceeds the trusted seed translator’s role or conflicts with reaching independent production self-hosting as soon as possible, raise the objection with Design before adopting it. Explain the effect on the real caller and the cost. Propose a simpler faithful alternative or defer peripheral work. Preserve the behavior of valid CoD programs. Escalate unresolved material disagreements to the owner early and continue independent work.
 
 ## Improve pcl through the production compiler
 
@@ -33,7 +34,7 @@ Write the [intended CoD rule](design/GrammarRules.md) with its caller, result, s
 
 ## Enforce invariants at the operation that needs them
 
-For the seed translator and production compiler, [make the invalid operation impossible](design/CompilerState.md#enforce-invariants-at-the-use) where its prerequisites must hold. Preserve legal intermediate states and the full product semantics when limiting seed translator coverage.
+Within the seed translator and production compiler, [make the invalid internal operation impossible](design/CompilerState.md#enforce-invariants-at-the-use) where its prerequisites must hold. Preserve legal intermediate states and the full product semantics when limiting seed translator coverage.
 
 1. Remove an unnecessary representation and reuse the ordinary operation.
 2. Limit each consumer to the facts and operations it needs. Keep producer state private.
@@ -52,8 +53,7 @@ Keep production storage, algorithms, execution preparation, lowering and bootstr
 
 ## Prohibitions
 
-**Never silently mistranslate a CoD operation.** Trusting a source permits
-omitting redundant checks. Determine its [meaning in CoD](design/HaskellSeed.md#decide-in-cod-before-generating-c)
+**Never silently mistranslate a CoD operation.** Determine its [meaning in CoD](design/HaskellSeed.md#decide-in-cod-before-generating-c)
 before emitting C++. Never delegate grouping, overload or constructor
 selection, argument order, type inference, widths, conversions, layout,
 return and exception destinations, or cleanup lifetime to C++ defaults.
@@ -62,8 +62,8 @@ cannot yet be represented faithfully, identify the unsupported use and fail
 before producing usable output. Keep implementing what the compiler needs.
 
 Before merge, Design traces the changed operation from the real caller to
-the generated behavior. Compare a relevant counterexample with an
-independent expected result, including failure or cleanup when affected.
+the generated behavior. Compare valid callers with independently expected
+results, including failure or cleanup when affected.
 Block a wrong result even when the compiler sources build. Raise a concrete
 obstacle early with its cost and alternatives.
 
@@ -93,6 +93,8 @@ Keep generated products out of Git. Each owner removes temporary outputs after t
 ## Choose verification for the change
 
 Verify the actual candidate. Identify the revision and what ran. Combine the following checks when several risks apply.
+
+For [seed translator acceptance](translator/README.md#acceptance-for-trusted-inputs), never make rejection of invalid CoD or completeness of diagnostics a prerequisite for delivery, merge or continued self-hosting work. Production owns both. Incidental refusals may remain. A valid parser processing damaged text must still exhibit the required behavior.
 
 | Change | Evidence |
 | --- | --- |
