@@ -26,7 +26,7 @@ data Passing = TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | Ar
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
-           | Read Cell Measure Value | AsBytes Value | Empty (Maybe Value)
+           | Read Cell Measure Value | AsArray Elements Value | ViewField Value Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | WordSlot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
@@ -50,11 +50,11 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | HeldWord Int Value | DeferredWord Int Measure Int
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
-               | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
+               | ReturnView [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -91,6 +91,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
   where
     header =
       [ "#pragma once"
+      , "#include <array>"
       , "#include <functional>"
       , "#include <string>"
       , "#include <string_view>"
@@ -166,6 +167,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result PlacedLink = "Location"
+    result (ViewResult n) = "std::array<Location, " ++ show n ++ ">"
     result LinkResult = "Location"
     result (ArrayResult shape) = array shape
     result RegionResult = "std::unique_ptr<Region>"
@@ -295,6 +297,12 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ,"  if (index >= " ++ value dest ++ ".size()) std::abort();"
         ,"  const auto element = " ++ value src ++ ";"
         ,"  " ++ value dest ++ ".store(index, element);", "}"]
+      ReturnView fields ->
+        let fieldName i = "field" ++ show i
+            saveField (i,rhs) = indent ++ "  const auto " ++ fieldName i ++ " = " ++ value rhs ++ ";"
+            deliver i = "Location{" ++ fieldName i ++ ".owner, " ++ fieldName i ++ ".offset}"
+        in [indent ++ "{"] ++ map saveField fields ++
+           [indent ++ "  return {" ++ intercalate ", " (map deliver [0..length fields - 1]) ++ "};", indent ++ "}"]
       ReturnLoan src -> [indent ++ "return " ++ value src ++ ";"]
       Call invocation -> application indent invocation (\rhs -> [rhs ++ ";"])
       Return status -> prepare indent status (\rhs -> ["return " ++ rhs ++ ";"])
@@ -352,7 +360,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       ++ ")}; " ++ unwords (map (writeAt "target") writes) ++ " return target; }())"
     value (Read Logical pos base) = "(" ++ value base ++ access Logical ++ "(" ++ measure pos ++ ") != 0)"
     value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
-    value (AsBytes target) = "byte_target(" ++ value target ++ ")"
+    value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
+    value (ViewField src i) = value src ++ "[" ++ show i ++ "]"
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"

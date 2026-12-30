@@ -73,6 +73,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Allocate _ _ size fill -> uses size ++ uses fill
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreElement target i value -> uses target ++ uses i ++ uses value
+  C.ReturnView fields -> concatMap (uses . snd) fields
   C.ReturnLoan value -> uses value
   C.Append{} -> []
   C.Snapshot{} -> []
@@ -92,7 +93,8 @@ calls = concatMap $ \stmt -> case stmt of
     written (C.Embed _ writes) = concatMap written writes
     uses value = case value of
       C.New _ _ _ writes -> concatMap written writes
-      C.AsBytes target -> uses target
+      C.ViewField target _ -> uses target
+      C.AsArray _ target -> uses target
       C.Read _ _ target -> uses target
       C.FullScope _ body -> calls body
       C.Callback _ body -> calls body
@@ -139,6 +141,7 @@ demand source pending = visit Set.empty
 returns :: [Statement] -> Bool
 returns body = case reverse body of
   If _ yes no:_ -> returns yes && returns no
+  ReturnView{}:_ -> True
   ReturnScope{}:_ -> True
   Return{}:_ -> True
   BuildRegion{}:_ -> True
@@ -150,6 +153,7 @@ sequenceBody :: Scope w -> Parameters w -> Result (Head w) -> [Statement] -> Eit
 sequenceBody _ _ _ [] = Right []
 sequenceBody scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
+    ReceiveView dest name inputs -> receiveView scope locals dest name inputs
     Receive dest name inputs -> receiveLoan scope locals output dest name inputs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     Let label expr -> bindValue scope locals label expr
@@ -181,6 +185,8 @@ statement scope locals output (Match subject absent binding present) = do
                 <*> sequenceBody scope inside output present
 statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
+statement scope locals output (ReturnView fields) = returnView scope locals output fields
+statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
 statement _ _ _ (Receive dest _ _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnScope name clause body) = do
   (link, resultType) <- scopeReader scope locals name clause

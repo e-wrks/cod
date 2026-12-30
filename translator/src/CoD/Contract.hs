@@ -21,11 +21,16 @@ data Kind h
   | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h Access | HereReader | AbstractLoan | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
-  | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
+  | LexicalView (View h) | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 
 data Owner h = Constructing | Acquired Int | Installation h | Launch | Image | Lexical | Enclosing Int
-             | SelfOwner | Role ByteString deriving (Eq, Functor, Generic, NFData)
-data Result h = Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
+             | SelfOwner | Role ByteString deriving (Eq, Ord, Functor, Generic, NFData)
+-- Fixed slots in declaration order. The slot and its target can have
+-- different access. Owner correspondence is independent of both.
+data Component h = Component ByteString Access h (Owner h)
+  deriving (Eq, Ord, Functor, Generic, NFData)
+data View h = View h [Component h] deriving (Eq, Ord, Functor, Generic, NFData)
+data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
               | Existing h (Owner h) | ReadView h (Owner h)
               | PlacedRecord h ByteString | WritableView h (Owner h)

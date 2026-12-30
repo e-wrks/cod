@@ -1,6 +1,6 @@
 module CoD.Calls
   ( signature, selectedMethod, Parameters, parametersOf, passing
-  , captures, receiveLoan, scopeReader, outputMode, place, allocate, beginLoop, store, returnLoan
+  , captures, receiveView, returnView, receiveLoan, scopeReader, outputMode, place, allocate, beginLoop, store, returnLoan
   , condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
@@ -31,6 +31,7 @@ import qualified Data.Set as Set
 import Text.Megaparsec (between, parseMaybe, sepEndBy, setOffset)
 
 outputMode :: Result (Head w) -> C.Output
+outputMode (Delivered (View _ slots)) = C.ViewResult (length slots)
 outputMode (Scalar output) = output
 outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied SignedValue) = C.SignedResult
@@ -223,6 +224,13 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       | builtinType scope ty, key == "Int32" = Just (Scalar C.Int32Result)
       | builtinType scope ty, key == "void" = Just (Scalar C.Void)
       | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
+      | Just (tyName, ownerArgs) <- parseMaybe (setOffset start *> viewType) key = do
+          h <- either (const Nothing) Just (lookupName scope tyName)
+          [ViewFields binders fields] <- pure [part | part@ViewFields{} <- contributions scope h]
+          unless (length binders == length ownerArgs) Nothing
+          let component (label, access, role, target) =
+                Component label access target . Role <$> lookup role (zip binders ownerArgs)
+          Delivered . View h <$> traverse component fields
       | Just schema <- parseMaybe (word "own" *> word "region" *> punct ":" *> ordinary) key = do
           target <- either (const Nothing) Just (lookupName scope schema)
           _ <- rootFields scope target
@@ -244,6 +252,10 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
               _ <- L.layout scope h
               pure (ReadView h (Role role))
             _ -> Nothing
+    viewType = do
+      name' <- ordinary
+      args <- between (punct "[") (punct "]") (ordinary `sepEndBy` punct ",")
+      pure (name', [role | Written _ role <- args])
     writable = (,) <$> (word "ref" *> ordinary) <*> (word "in" *> ordinary)
     existing = (,) <$> (word "ptr" *> ordinary) <*> (word "in" *> ordinary)
     reference = (,,) <$> (True <$ word "ref" <|> False <$ word "ptr")
@@ -450,9 +462,13 @@ bindSupplied scope locals receipt name groups inputs@(Written _ args) check = do
 captures :: Parameters w -> Parameters w
 captures = Map.map capture
   where
-    capture (Loan kind Lexical slot) = Loan kind (Enclosing 1) slot
-    capture (Loan kind (Enclosing depth) slot) = Loan kind (Enclosing (depth + 1)) slot
-    capture other = other
+    capture (Loan kind owner slot) = Loan (carried kind) (outer owner) slot
+    carried (LexicalView (View h fields)) = LexicalView (View h (map shift fields))
+    carried kind = kind
+    shift (Component label access h owner) = Component label access h (outer owner)
+    outer Lexical = Enclosing 1
+    outer (Enclosing depth) = Enclosing (depth + 1)
+    outer owner = owner
 
 -- Only the selected header supplies the two labels. Resolve the actual
 -- type and role in the enclosing caller. The result is consumed after
@@ -480,6 +496,58 @@ scopeReader scope locals name clause = do
   where
     inRole key (Loan ProductLoan{} (Role role) _) = key == role
     inRole _ _ = False
+
+componentAt :: ByteString -> [Component h] -> Maybe (Int, Component h)
+componentAt label fields =
+  lookup label [(key,(i,f)) | (i,f@(Component key _ _ _)) <- zip [0..] fields]
+
+-- A view describes target access. Permission to allocate comes from
+-- the caller, independently of the slots in the view.
+componentKind :: Scope w -> Authority -> Name -> Component (Head w)
+              -> Either String (Kind (Head w))
+componentKind scope grant name (Component _ access target _)
+  | Just array <- arrayKey scope target, access == ReadonlyTarget =
+      pure (ArrayLoan array)
+  | Just _ <- L.layout scope target = pure (ProductLoan target access grant)
+  | otherwise = at name "unsupported view target"
+
+project :: Scope w -> Parameters w -> Name -> Component (Head w) -> C.Value -> Either String (Loan w)
+project scope locals name slot@(Component _ _ _ owner) value = do
+  let grant = if null (allocationSources locals owner) then BorrowOnly else CanAllocate
+  kind <- componentKind scope grant name slot
+  let target = case kind of
+        ArrayLoan array -> C.AsArray (elements array) value
+        _ -> value
+  pure (Loan kind owner target)
+
+returnView :: Scope w -> Parameters w -> Result (Head w) -> Written [(Expr,Name)]
+           -> Either String C.Statement
+returnView scope locals (Delivered (View _ slots)) result@(Written _ entries) = do
+  let prepare (expr, name@(Written _ label)) = case componentAt label slots of
+        Nothing -> at name "unknown view field"
+        Just (i,slot@(Component _ _ _ owner)) -> do
+          actual@(Loan _ source value) <- loan scope locals expr
+          expected <- componentKind scope BorrowOnly name slot
+          unless (owner == source && applicable [actual] [Formal label expected label])
+            (at name "incompatible view loan")
+          pure (i,value)
+  writes <- traverse prepare entries
+  unless (length entries == length slots && Set.size (Set.fromList (map fst writes)) == length slots)
+    (at result "expected each view field once")
+  pure (C.ReturnView writes)
+returnView _ _ _ result = at result "expected a lexical record result"
+
+receiveView :: Scope w -> Parameters w -> Name -> Name -> Written [Expr]
+            -> Either String (Parameters w, C.Statement)
+receiveView scope locals dest@(Written _ key) name inputs = do
+  unless (Map.notMember key locals) (at dest "unsupported shadowing")
+  (inv, result) <- invocation scope locals name inputs
+  case result of
+    Delivered view ->
+      let n = Map.size locals
+          local = Loan (LexicalView view) Lexical (C.Local n)
+      in pure (Map.insert key local locals, C.Let n (C.Called inv))
+    _ -> at name "expected a lexical record"
 
 -- No knowledge of the concrete loan layout or permission to allocate
 -- in its owner is available inside this polymorphic procedure.
@@ -532,6 +600,12 @@ resolveCall scope name inputs placement actual (m, Signature formals (Just outpu
     (ReadView key (Role role), Nothing) -> ReadView key <$> productOwner inputs formals actual role
     (Reference _ role, Just (owner, label)) -> output <$ placedIn role owner label
     (Nullable _ role, Just (owner, label)) -> output <$ placedIn role owner label
+    (Delivered (View h slots), Nothing) -> do
+      let actualSlot (Component label access target (Role role))
+            | owner:_ <- [o | (Formal _ _ r, Loan _ o _) <- zip formals actual, r == role] =
+                pure (Component label access target owner)
+          actualSlot _ = at inputs "missing view owner"
+      Delivered . View h <$> traverse actualSlot slots
     (Copied _, Nothing) -> pure output
     (Scalar _, Nothing) -> pure output
     (Owned _, Nothing) -> pure output
@@ -635,6 +709,9 @@ loan _ _ (Numeral n _) = at n "unsupported invocation input"
 loan scope locals (Field source name@(Written _ label)) = do
   Loan kind owner value <- loan scope locals source
   case kind of
+    LexicalView (View _ fields)
+      | Just (i,slot) <- componentAt label fields ->
+          project scope locals name slot (C.ViewField value i)
     Region schema | Just roots <- rootFields scope schema
                   , Just (i,target) <- Map.lookup label (numbered roots) ->
       pure (Loan (ProductLoan target WritableTarget CanAllocate) owner (C.Root value i))
@@ -651,7 +728,7 @@ loan scope locals (Field source name@(Written _ label)) = do
             Inline h -> pure (scalar (storedScalar h cell) readValue)
             PointerSlot targetMode h -> pure (Loan (ProductPointer h targetMode) owner readValue)
             FixedRef ReadonlyTarget h | Just array@(ArrayType _ _ Octets) <- arrayKey scope h ->
-              pure (Loan (ArrayLoan array) owner (C.AsBytes readValue))
+              pure (Loan (ArrayLoan array) owner (C.AsArray C.Octets readValue))
             FixedRef targetMode h -> pure (Loan (ProductLoan h targetMode BorrowOnly) owner readValue)
     _ -> at name "unsupported field access"
 loan _ _ (Absent name) = at name "expected a nullable field"

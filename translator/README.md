@@ -1443,3 +1443,36 @@ Both clean builds of f6ccd083 agreed on the translator (SHA-256
 RequireOperand C++ and both inventories. Source, meaning, launch and
 delivery passed twice. Each original command selects 101 sources
 including 24 pcl and stops at Command.cod 117:17 before emission.
+
+## Receive the parser input view
+
+[The parser](../bundled/pcl/Parsing.cod#L25-L50) needs the source
+bytes and line index in S and the writable session and diagnostic in P.
+CoD v0.12.1 [Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#lexical-record-results)
+and [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#lexical-records)
+distinguish the fixed slots from access to their targets.
+
+At [4e4908ae](https://github.com/e-wrks/cod/tree/4e4908aee853ab4a3621e241df6a2db023d42aca/translator),
+the translator resolves the view head and pairs its owner parameters
+by position. It checks each target and prepares the loans once in
+written order. Each label selects its declared slot. Reception binds
+`current` only after the whole result arrives. The descriptors retain
+owners and offsets. Naming the slots grants no allocation authority.
+
+The [private delivery comparison](check-delivery.py) keeps the actual
+borrow_input and reception. A temporary observer reads the source
+and final line start, sets cuts to 2 and writes diagnostic offset 33.
+The callback sees both writes. In a separate copy, reversing the
+return entries, renaming both view binders and growing each backing
+by 524,288 bytes after receipt preserved the exact bytes and status 23
+at both optimization levels. Missing or duplicate labels, exchanged
+roles, wrong target types, weakening the session to readonly and
+ordinary reference reception all stopped before output.
+
+Both clean archives agreed on the executable (SHA-256
+`1833080c15e50a281dcb788c30071e07b98f31fd2ae250c88615ccbf232ae56f`),
+RequireOperand C++ and inventories. Source, meaning, launch and delivery
+passed twice. Each complete entry still selects 101 sources including
+24 pcl and stops at Command.cod 117:17 before emission. This result
+covers fixed reference fields. Installing the private view symbol and
+invoking item through it remain separate steps.

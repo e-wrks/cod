@@ -201,7 +201,8 @@ struct RegionalArray {
 using RegionalBytes = RegionalArray<std::uint8_t>;
 using RegionalWords = RegionalArray<std::uint64_t>;
 
-inline RegionalBytes byte_target(Location target) {
+template<class Array>
+inline Array array_target(Location target) {
     if (!target.offset) throw RegionFailure{};
     return {target.owner, target.offset};
 }

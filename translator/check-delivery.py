@@ -293,7 +293,9 @@ with tempfile.TemporaryDirectory() as work:
     code = parser.read_text(encoding="utf-8")
     start = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
     end = code.index("\n}", start)
-    parser.write_text(code[:start] + """            assert run.cuts == 0
+    parser.write_text(code[:start] + """            assert issue.offset == 33:ByteOffset
+            issue.offset <- 0:ByteOffset
+            assert run.cuts == 2:UInt64
             run.cuts <- 5:UInt64
             assert token.first == 0
             assert token.past == 0
@@ -328,11 +330,21 @@ with tempfile.TemporaryDirectory() as work:
     # return must let the enclosing caller observe the same token.
     parsing = root / "bundled/pcl/Parsing.cod"
     code = parsing.read_text(encoding="utf-8")
-    # Preserve the save, delayed write and invocation. Installation of
-    # the full input view and item processing remain separate operations.
-    start = code.index("    view current", code.index("export proc during("))
+    # Keep borrow_input and reception. Observe all four loans directly
+    # until the private symbol and item processing can run.
+    start = code.index("    effect Parsing::@active", code.index("export proc during("))
     end = code.index("    parse()", start)
-    code = code[:start] + code[end:]
+    code = code[:start] + """    observe(current.source, current.lines, current.run, current.issue)
+""" + code[end:] + """
+proc observe(source:const SourceBytes in I, lines:const SourceLines in I,
+             run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner I, owner P] {
+    assert lines.size == 3
+    assert lines[2] == source.size
+    assert run.cuts == 0
+    run.cuts <- 2:UInt64
+    issue.offset <- 33:ByteOffset
+}
+"""
     start = code.index("{", code.index("export proc item("))
     end = code.index("\n}", start)
     code = code[:start] + "{ parse()" + code[end:]
