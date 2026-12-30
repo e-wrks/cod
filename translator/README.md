@@ -1958,3 +1958,60 @@ Two clean archives of 77c587e0 agreed on the translator (SHA-256
 RequireOperand C++ and source inventories. Both passed source, meaning,
 launch and delivery checks. Both commands selected 101 files including
 24 pcl and still stopped at Command.cod 123:22 before emission.
+
+## Read the functor head and check doclet eligibility
+
+At [da39c679](https://github.com/e-wrks/cod/tree/da39c679b929bfd1ac332604b8cbb81025bad301/translator),
+[owned_head](../compiler/Parser.cod#L4199-L4215) starts with an absent
+prefix in the caller's destination N. For a procedure,
+[take](../compiler/TokenReader.cod#L42-L48) copies the current byte
+bounds before advancing. The named value supplies the inline cap
+name. The separator comes from the next token. Only a successful
+`expect` lets the new prefix become current. The keyword has its
+own slot in the head. See CoD v0.12.1 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields)
+and [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
+The seed translator accepts [bottom-returning procedures](../compiler/TokenReader.cod#L15-L22)
+whose final statement invokes a resolved niladic bottom symbol.
+The [current installation](../bundled/pcl/Parsing.cod#L65-L97)
+determines the departure. See [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#bottom-returning-here-symbols).
+Removing the terminal invocation, using a missing member or passing
+an argument withheld output. A writable local byte array may supply
+the matching readonly link for a [custom message](../bundled/pcl/WorkingDiagnostics.cod#L291-L301)
+in the same owner.
+
+The [delivery comparison](check-delivery.py) keeps
+[declaration through doclet eligibility](../compiler/Parser.cod#L4275-L4328)
+and bounds the rest. A separate call under item kept the cap [0,6),
+separator [6,8) and keyword [8,15) of `export::functor F()` through
+growth. With `  界:functor F()` the failure at [5,6) skipped the
+post-call assertion. Separate -O0 and -O2 clients checked the
+identifier failure on `if` at [2,4), the expected `::` after the
+multibyte name and the custom message for an unclosed quote.
+A doclet could precede an initial `default {}` or `default export func`.
+It was rejected on a standalone export and on a later defaults group.
+Attachment to the unit still needs a completed initial group.
+
+### Read the operator file
+
+In a separate private copy the sibling transfer branch trapped if
+entered and the declaration body stopped after [fixity](../compiler/Parser.cod#L3403-L3439).
+The original loop read the ten rows of [cod/operators](../bundled/cod/operators/__modu__.cod)
+as source. Both graph widths at -O0 and -O2 retained the declaration,
+digits and operator byte intervals, associativity, next links and
+last row after another 262144 bytes in N. The published count was
+ten and the cursor reached the end. Further inputs exercised right
+and nonassociative rows, `⊕` and a 27-digit rank. This checks the
+digits' span. Rank validation belongs to a later operation.
+`abc` in the rank position expected an infix rank. The fixed symbol
+`->` reached [operator_span](../compiler/Families.cod#L76-L85)
+and expected an infix family spelling. Neither published a row.
+
+Two clean archives of da39c679 agreed on the translator (SHA-256
+`403db13ac31b0f7c1660d44b36d4e3319ea1da60721f6511a0efc69013cc0947`),
+RequireOperand C++ and source inventories. Both passed source, meaning,
+launch and delivery. Each full command selected 101 files including
+24 pcl and stopped at Command.cod 123:22 before emission.
+The fixity comparison used the source array directly. The
+[transfer path](../compiler/Parser.cod#L3446-L3456) still needs
+`r.source.size` through a view.
