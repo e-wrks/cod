@@ -100,6 +100,19 @@ test, body span and links after the parse run ends. The
 [coverage inventory](../../compiler/Inventory.md#groups-in-statement-conditions)
 records the damaged reads.
 
+## Which braces enclose the branch?
+
+In the [conditional](__main__.cod) `if (a) { { k }.x } else { lo .. by by { j } }`,
+the first branch contains a field access on a group. The second
+contains a range whose step is another group. The [visitor](Infix.cod)
+checks the branch spans and shows the two operands inside them.
+See CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
+The [definition-context default](../projects/README.md#group-a-default-in-the-declaring-world)
+also reads an expression before a closing brace. The
+[project comparisons](../../compiler/Inventory.md#groups-before-a-closing-brace)
+include the distinct caller form.
+
 ## Which case owns the arms?
 
 In `case @flag .. by { k } of { _ -> x }` the step is a group.
