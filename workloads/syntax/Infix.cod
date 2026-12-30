@@ -1233,11 +1233,17 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             case op.negation of {
                 null -> { append_written(out, text, at, op.past) };
                 ref word:const ByteSpan in N -> {
-                    assert at + 2:ByteLength < word.first && word.past == op.past
-                    append_written(out, text, at, word.first)
+                    assert word.past == word.first + 3:ByteLength
+                    if (at == word.first) {
+                        assert word.past < op.past - 2:ByteLength
+                    } else {
+                        assert at + 2:ByteLength < word.first && word.past == op.past
+                        append_written(out, text, at, word.first)
+                    }
                     out.append("[")
                     append_written(out, text, word.first, word.past)
                     out.append("]")
+                    if (at == word.first) { append_written(out, text, word.past, op.past) }
                 }
             }
             show(out, text, op.right)

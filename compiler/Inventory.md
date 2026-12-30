@@ -1908,6 +1908,45 @@ seed, including 220 direct project reads. All 288 outlines
 were clean. All 288 projects reached EOF, with findings for the
 same four bundled copies.
 
+### Membership in delimited expressions
+
+At [7a68af30](https://github.com/e-wrks/cod/tree/7a68af30af8ea1955be4f75c9bb73d691843ef90)
+[Parser](Parser.cod) accepts both [SheetRow arguments](../workloads/syntax/README.md#which-operand-supplies-the-key).
+[Formation](Formation.cod) installs `in` as a fixed left-associative
+operator at 1200 in the receiving world. [Grouping](Grouping.cod)
+looks up `in` alone. The operation starts at a preceding `not`
+if present and ends after `in`. For `is not` the negation comes
+last. Both keep its span and the intervening trivia.
+The key stays on the left and the collection on the right.
+Member selection and evaluation remain separate.
+
+After session release 1,120 checks covered ten positions,
+including `for (i in k in xs)` and `case (null in R) in seen of …`.
+An initial probe omitted the latter continuation from the case head.
+Forty-eight more comparisons located the owner and membership
+independently. `p:ptr T in O` retains both the annotation keyword
+and `O`. `null in R` keeps `R` and the full extent. Its `in` still
+lacks a separate site. All 56 name, placement, arm and step
+controls matched `9ebde132`.
+
+Of 144 rank comparisons with `⊗` at 1199, 1200 and 1201, 112
+kept both operators and the outer label. The other 32 reported
+the exposed conflict at the second operator. In 52 damaged
+expressions `MissingOperand` stayed at the enclosing delimiter
+or arrow. Each failed read reached the later initializer.
+
+In `return k in seen; done()` and `return k not in seen; done()`
+the collection still falls outside the returned value.
+`return k in(seen)` permits a following call. The comma in
+`in(seen,)` forces that call. Keep this statement question
+separate from the [open range](#connectives-after-an-open-range).
+`pass(p is not in xs)`, `pass(not in tally)` and
+`pass(lo .. not in xs)` still stop at the last name.
+
+The verified `f670317b` seed passed all seven frontend groups
+including 220 direct reads. All 288 outlines were clean and
+each project reached EOF. The same four bundled copies failed.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

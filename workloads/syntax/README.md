@@ -165,6 +165,21 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## Which operand supplies the key?
+
+The [client](__main__.cod) passes `7:SheetRow in seen` and
+`7:SheetRow not in tally -> found`. The annotated numeral stays
+on the left. The label receives the complete membership expression.
+See the [released SheetRow example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CollectionsAndBuiltinContainers.md#L269)
+and [Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#collection-operations).
+
+In `k not in not(k,) is not y`, [Infix](Infix.cod) displays the
+first and last `not` in square brackets at opposite ends of their
+operators. The middle `not` names a call. The [reader](../../compiler/Inventory.md#membership-in-delimited-expressions)
+groups left at rank 1200 under CoD v0.11.0
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+These checks inspect syntax after the parse session ends.
+
 ## When a statement needs a call
 
 In `defer not(k)()` the [client](__main__.cod) checks both
