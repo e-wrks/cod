@@ -481,8 +481,7 @@ proc clause_actual(items:Arguments in N, edge:Edge, host:Edge, view r:Reader[I,P
     }
 }
 
-# The clause position is occupied. A second where[i] can still
-# start an independent statement or tail. A label cannot index.
+# Keep the opening and closing sites of each argument clause.
 proc call_clause(edge:Edge, host:Edge, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
@@ -1990,8 +1989,7 @@ proc make_exception(first:ByteOffset, edge:Edge, view r:Reader[I,P,L], draft:Dra
     }
 }
 
-# A call on a factory result can follow a selector named throw.
-# Only a completed factory decides where to look for that continuation.
+# Look past the complete factory before testing for a continuation.
 # In particular, a dot may belong to a nested cause instead.
 proc factory_continues(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -2007,8 +2005,7 @@ proc factory_continues(source:const SourceBytes in I, token:const Lexeme in L)
     during_input(probe.session, probe.issue) {{
         item() {{
             view r := current_reader(source, probe.session, probe.issue, next)
-            # Test the possible statement after a complete selector.
-            # Its destination stops before a transfer marker.
+            # Stop the destination before a transfer marker.
             make_exception(first, Destination:Edge, r, draft):void
         }}
     }}
@@ -2302,8 +2299,7 @@ func starts_receipt(source:const SourceBytes in I, token:const Lexeme in L)
     val value <- !existing && spells(source, next, "val")
     if (existing || reference || result_only || value) {
         if (!existing) { scan(source, next.past, source.size, next) }
-        # Allow a missing val name only at the colon. A supplier can
-        # still write to an annotated destination named val.
+        # A colon anchors a missing val name.
         if (identifier(source, next)) { scan(source, next.past, source.size, next) }
         else {
             if (!value || !spells(source, next, ":")) return false
@@ -3218,8 +3214,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
                 ptr slot:const SlotOwner in N = null
                 if (r.at(":")) {
                     colon = saved(r.take()) where [N -> N]
-                    # In :const in -> the type is named in. With
-                    # :const in O -> there is only a slot owner.
+                    # In :const in O -> the owner belongs to the slot.
                     val typed <- true
                     if (r.at("const")) {
                         readonly = saved(r.take()) where [N -> N]

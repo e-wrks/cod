@@ -22,14 +22,12 @@ func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, wo
     if (!identifier(source, next)) return false
     val alias <- spells(source, next, "as")
     if (spells(source, token, "unit")) {
-        # Beside a selector, preserve unit as length and a following
-        # export func. In unit as; the declaration names the unit as.
+        # A selector can end with unit as length before export func.
         const ref after = new_lexeme() where [here -> L]
         scan(source, next.past, source.size, after)
         if (spells(source, after, ";")) return true
         if (alias) return false
         if (after.kind == (End:TokenKind)) return true
-        # export unit unit func; publishes unit and declares func.
         if (!spells(source, after, "func") && !spells(source, after, "proc")) return false
         return !spells(source, next, "export") && !const_method(source, next) && followed_by_name(source, after)
     }
@@ -39,8 +37,6 @@ func declaration_head(source:const SourceBytes in I, token:const Lexeme in L, wo
     if (spells(source, next, ";")) return true
     if (!spells(source, next, "extends")) return false
     if (!alias) return true
-    # A selector can end at cap as extends, even before another item.
-    # A cap named as must still introduce its parent list.
     scan(source, next.past, source.size, next)
     if (!identifier(source, next)) return false
     scan(source, next.past, source.size, next)
@@ -79,7 +75,7 @@ func declaration_start(source:const SourceBytes in I, token:const Lexeme in L)
         spells(source, token, "func") || spells(source, token, "proc")
 }
 
-# Only a complete var or proc selector claims the contextual word.
+# Check the symbol selector as a unit.
 func selector_kind(source:const SourceBytes in I, token:const Lexeme in L)
     -> SelectionKind ∀[const owner I, const owner L] {
     if (symbol_after(source, token, "var")) return Variable:SelectionKind
@@ -196,7 +192,7 @@ func public_selection(source:const SourceBytes in I, token:const Lexeme in L) ->
 }
 
 # Inside an opening parenthesis, inspect the first name on disposable
-# lookahead. A marker followed by a colon is itself the parameter name.
+# Check the colon before advancing beyond a possible parameter.
 func formal_head(source:const SourceBytes in I, next:Lexeme in L) -> bool ∀[const owner I, const owner L] {
     if (named_head(source, next, "raw", "ptr") || named_head(source, next, "not", "init")) return true
     # init in O can still be the receiver of a following method.
@@ -228,8 +224,7 @@ func type_continuation(source:const SourceBytes in I, head:const Lexeme in L, ne
         spells(source, next, "=") || spells(source, next, "=:") || spells(source, next, ";")
 }
 
-# Only while recovering an outer group, distinguish a declaration named
-# as from a selector alias. A parenthesized operator supplies no formal.
+# Recover the boundary of an unfinished selector group.
 func declares_as(source:const SourceBytes in I, head:const Lexeme in L, next:Lexeme in K)
     -> bool ∀[const owner I, const owner L, const owner K] {
     scan(source, next.past, source.size, next)
@@ -249,7 +244,6 @@ func declares_as(source:const SourceBytes in I, head:const Lexeme in L, next:Lex
     }
     # declaration_start already required the opening of a view or region.
     if (spells(source, head, "view") || spells(source, head, "region")) return true
-    # In type as ; } the separator can still finish a damaged selector.
     if (spells(source, next, ";")) return false
     return type_start(source, head) && type_continuation(source, head, next)
 }
@@ -280,8 +274,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, site
     if (site != (ItemStart:SelectionBoundary) && spells(source, next, "as")) {
         if (site == (AfterGroupComma:SelectionBoundary)) return declares_as(source, token, next)
         if (site != (MemberName:SelectionBoundary)) return false
-        # func as x can select an operation. Preserve a following
-        # func as() or data as {} when the inner list was interrupted.
+        # Preserve a following declaration after an interrupted list.
         scan(source, next.past, source.size, next)
         return !identifier(source, next) && !spells(source, next, ",") && !spells(source, next, "}")
     }
@@ -331,9 +324,7 @@ func standalone(source:const SourceBytes in I, token:const Lexeme in L)
         if (spells(source, next, ".") || spells(source, next, "[")) return false
         if (!spells(source, next, "(")) return true
         if (!another_routine) return false
-        # Distinguish a declaration named func or proc from a following
-        # symbolic family or receiver. A callback starts with here name(,
-        # while here: still names an ordinary parameter.
+        # Check for a symbolic family or a receiver before reading the formals.
         scan(source, next.past, source.size, next)
         # A first formal can begin with [arg ...]. A bracket family
         # needs its complete spelling, close and parameter opening.
@@ -357,8 +348,7 @@ func handler_block(source:const SourceBytes in I, next:Lexeme in L)
     return !single_receipt(source, next)
 }
 
-# After try { return }, both catch(x) and catch(x:T) can be calls
-# without a block. A readonly target needs a handler of its own.
+# Check for a handler following the protected block.
 func clause_after_try(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
@@ -380,7 +370,6 @@ func clause_after_try(source:const SourceBytes in I, next:Lexeme in L)
     scan(source, next.past, source.size, next)
     if (function && spells(source, next, "(")) {
         # Summaries.function_type currently reads zero or one input here.
-        # func(x,y) -> label can still name a call argument.
         scan(source, next.past, source.size, next)
         if (identifier(source, next)) {
             scan(source, next.past, source.size, next)

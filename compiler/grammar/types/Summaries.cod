@@ -26,7 +26,7 @@ func owner_boundary(site:ClauseSite, source:const SourceBytes in I, token:const 
     return site == (ActionOperation:ClauseSite) && owner_clause_start(source, token)
 }
 
-# "in in O" still has a term named in before the owner clause.
+# Check whether an owner can end at this site.
 func owner_tail(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) return false
@@ -57,12 +57,10 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
         if (spells(source, token, "forall") && !term_name(source, token)) return true
     }
     if (!ceiling || !spells(source, token, "from")) return false
-    # Prefer a real term in "X | from {", "X | from in O" and
-    # "X | from from F". Otherwise leave "from F" for the next clause.
+    # Leave a new incoming clause to its own reader.
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    # A bar can follow a first term named from. After the second
-    # slot it belongs to a new incoming clause with a missing term.
+    # The position of the bar determines which list can continue.
     if (spells(source, next, "|")) return !first
     if (!term_name(source, next) || (is_action && owner_tail(site, source, next))) return false
     if (!spells(source, next, "from")) return true
@@ -95,8 +93,7 @@ proc contract_set(view r:Reader[I,P,L], site:ClauseSite)
     return exits
 }
 
-# The same word can be the output in "->in in O" or "->in throwing X".
-# Leave both written continuations to their own readers, even on damage.
+# Keep a trailing owner or throwing clause available on damage.
 func function_suffix(site:ClauseSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) {

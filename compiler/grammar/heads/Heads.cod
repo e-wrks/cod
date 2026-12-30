@@ -7,8 +7,7 @@ using "./../../TokenReader.cod" { new_lexeme, identifier }
 using "cod/operators" (==)
 using "bytes" ByteOffset
 
-# A field qualifier needs another word. A colon ends the label and a
-# comma or closing brace ends the type, including names like ref and const.
+# Check for the next word before reading a field qualifier.
 func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
@@ -16,8 +15,7 @@ func followed_by_name(source:const SourceBytes in I, token:const Lexeme in L)
     return identifier(source, next)
 }
 
-# A pair of contextual words such as raw ptr or own exception needs a
-# following identifier. The same probe preserves the target in ref in in O.
+# Look for the target after a two-word qualifier such as raw ptr.
 func named_head(source:const SourceBytes in I, token:const Lexeme in L, first:const String in A, second:const String in B)
     -> bool ∀[const owner I, const owner L, const owner A, const owner B] {
     if (!spells(source, token, first)) return false
@@ -53,7 +51,7 @@ func owner_clause_start(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "[")
 }
 
-# A bare forall can name a role or term. Before [ it starts the binders.
+# A binder list opens with forall followed by [.
 func term_name(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return identifier(source, token) && !owner_clause_start(source, token)
@@ -101,8 +99,7 @@ func past_unit(source:const SourceBytes in I, start:ByteOffset, next:Lexeme in L
     return true
 }
 
-# In a val annotation func(m) can be an exact quantity. A function
-# type still needs its result arrow before the initializer.
+# A function type needs its result arrow before the initializer.
 func unit_before_transfer(source:const SourceBytes in I, opening:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
@@ -162,8 +159,7 @@ func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, wor
     return true
 }
 
-# Recognize only a complete symbolic head. make(x) and make(-x)
-# remain ordinary calls when x is a value.
+# Require the complete symbolic head before accepting its spelling.
 func symbolic_head(source:const SourceBytes in I, token:const Lexeme in L, constructor:bool)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
@@ -190,16 +186,14 @@ func target_word(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!term_name(source, token)) return false
     if (!clause_word(source, token)) return true
-    # A result contract named ref can precede "throws E". In "ref throws in S"
-    # or "ref throws throws E" the first throws names the target.
+    # In ref throws throws E the first throws names the target.
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!term_name(source, next)) return true
     if (!spells(source, next, "in") && !clause_word(source, next)) return false
     scan(source, next.past, source.size, next)
     if (!term_name(source, next)) return false
-    # "val throwing in from F" has two clauses. A further clause
-    # in "ref throws in from throws E" makes from the owner instead.
+    # Leave a following source clause to the signature reader.
     if (spells(source, token, "from") || !spells(source, next, "from")) return true
     scan(source, next.past, source.size, next)
     if (!term_name(source, next)) return true
@@ -209,7 +203,6 @@ func target_word(source:const SourceBytes in I, token:const Lexeme in L)
 }
 
 # A bare result can refer to a view binder declared after the signature.
-# In particular forall[ introduces that list, never a type named forall.
 func target_follows(form:NameRun, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
@@ -226,9 +219,7 @@ func reference_target_follows(source:const SourceBytes in I, token:const Lexeme 
     return clause_word(source, next) || target_start(FlatTypes:NameRun, source, next)
 }
 
-# A ref or ptr can have a region symbol as owner. In "const in in @r"
-# the first in names the target. With just "const in @r" keep the
-# owner and let the type check report const at its own position.
+# Keep the symbol owner in const in @r when the target is missing.
 func borrow_target_follows(member:bool, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
@@ -241,8 +232,7 @@ func borrow_target_follows(member:bool, source:const SourceBytes in I, token:con
         if (spells(source, after, "in")) {
             scan(source, after.past, source.size, after)
             if (after.kind == (SymbolName:TokenKind)) return true
-            # A clause word here can name the target before an empty
-            # owner. In "const in in" the last word can itself be the owner.
+            # Preserve a clause word before an incomplete owner.
             if (!named_in && borrow_owner_boundary(member, source, after)) return true
         }
     }
@@ -262,8 +252,7 @@ func target_start(form:NameRun, source:const SourceBytes in I, next:Lexeme in L)
         return spells(source, next, "in")
     }
     if (spells(source, next, "in")) {
-        # Keep the owner in a damaged "const in O". A target named in
-        # still works alone, with arguments, or before its own in O.
+        # Keep the owner in a damaged const in O.
         scan(source, next.past, source.size, next)
         if (!spells(source, next, "in")) return !target_word(source, next)
         scan(source, next.past, source.size, next)
@@ -282,8 +271,7 @@ func symbol_after(source:const SourceBytes in I, token:const Lexeme in L, word:c
 
 enum SymbolStart:UInt8 { NoSymbol, VariableStart, ProcedureType, HereType, LeadingHere }
 
-# After an alias named func, proc or here, symbol @name:... can start a
-# separate declaration. Only the opening ( binds the leading kind.
+# Check for the opening parenthesis after the symbol.
 func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "proc") && !spells(source, token, "here") && !spells(source, token, "func")) return false
@@ -296,10 +284,7 @@ func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     return spells(source, next, "(")
 }
 
-# After export, ptr or view can be a standalone mark before a new
-# declaration symbol @q:T. A region symbol after in or an owner
-# clause distinguishes the borrowed form. Leave the clause itself
-# to the declaration reader.
+# Leave the owner clause to the declaration reader.
 func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:bool)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
@@ -324,8 +309,7 @@ func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:boo
 }
 
 # A selector named symbol can precede @x() or @x <- value.
-# The colon establishes a declaration. A callable type needs
-# the opening ( to distinguish it from a type named proc or here.
+# The colon establishes a declaration. Check for a callable opening.
 func symbol_start(source:const SourceBytes in I, token:const Lexeme in L, published:bool)
     -> SymbolStart ∀[const owner I, const owner L] {
     if (spells(source, token, "func") && callable_symbol(source, token)) return VariableStart:SymbolStart

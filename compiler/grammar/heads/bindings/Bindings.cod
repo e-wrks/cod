@@ -66,9 +66,7 @@ func binding_follows(kind:StatementKind, source:const SourceBytes in I, next:Lex
     return spells(source, next, "=")
 }
 
-# After :const only a slot owner or the arrow can replace the
-# target. In particular throws and from cannot introduce clauses.
-# Keep a type named in unless a complete owner follows it.
+# After :const a slot owner or arrow can follow without a target.
 func alias_target(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) return !spells(source, token, "->")
@@ -171,13 +169,11 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
 
 func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    # A selector named action can still precede x = value.
     return action_head(source, token) == (PlacedAction:ActionHead) ||
         binding_or_transfer(BesideSelector:HeadSite, source, token) != (ValueTransfer:StatementKind)
 }
 
-# After null or a positional initializer, in(x) and in[i] can begin
-# another statement. A placement requires the owner name.
+# A named placement needs the owner after in.
 func named_placement(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     return spells(source, token, "in") && followed_by_name(source, token)
@@ -192,7 +188,6 @@ func exception_pair(source:const SourceBytes in I, word:const Lexeme in L, targe
         !named_placement(source, target)
 }
 
-# A call to in() after the constructor remains a separate item.
 func fresh_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "in")) return false
