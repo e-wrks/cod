@@ -94,6 +94,19 @@ keeps `x = y` inside the brackets in `a[x = y]`. The examples test
 syntax. Whether these expressions have usable results and whether
 the destinations admit the operations are questions for checking.
 
+## How do augmented transfers group?
+
+The [client](__main__.cod) reads `f(x <-:- y -> slot, z <-:* w)`.
+Both four-byte markers survive, and `slot` belongs to the first
+transfer. In `a[i] <-:/ b <-:% c <-:+ d` the outer transfer divides.
+Its source is `b <-:% (c <-:+ d)`. This follows the right associativity
+at rank 100 in the [standard vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
+After `lo .. by by`, a separate `{ a }[i] <-:* y` can follow the
+initializer. The earlier step marker wins. The next statement owns the
+indexed destination, four-byte marker and source `y`. See the
+[reader comparisons](../../compiler/Inventory.md#augmented-transfer-spellings).
+
 ## Which group supplies the test?
 
 In `if ({ k }) { work() }; done()`, the first pair of braces belongs
