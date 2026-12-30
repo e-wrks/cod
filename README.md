@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow [starts_statement](compiler/grammar/heads/publication/Publication.cod#L472-L505) through the [nested delimiters](compiler/grammar/heads/callables/Callables.cod#L84-L136) in its lookahead. Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Keep the [declarations loop](compiler/Parser.cod#L4849-L4864) intact and return [the latest chain](compiler/Parser.cod#L4899-L4910) from collect. Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [Statement lookahead](translator/README.md#look-ahead-without-moving-the-reader) kept the original token, distinguished outer commas from nested ones and used the computed token length for operator calls.
 - **Delivered** `seed-translator` — [Borrowing Reader](translator/README.md#borrow-the-live-reader) let declarations advance collect’s token and session together. The request callback observed a syntax report before forwarding the request.
-- **Delivered** `seed-translator` — [The production scanner](translator/README.md#run-the-production-scanner) used its selected Rune predicates and Unicode tables in both load paths. A malformed byte after a word remained for the next scan.
 
 ### Proof
 
