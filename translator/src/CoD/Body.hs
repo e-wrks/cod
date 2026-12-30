@@ -11,7 +11,7 @@ import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
 data RefBinding = RefBinding Name (Maybe Name) Name Name deriving Show
-data Receipt = FixedLoan Name | Cursor RefBinding deriving Show
+data Receipt = NoResult | FixedLoan Name | Cursor RefBinding deriving Show
 data Transfer = AssignValue | AssignLink deriving (Eq, Show)
 data Initial = Initial Name Transfer Expr deriving Show
 data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Show
@@ -44,7 +44,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | Send Name Name (Written [Expr]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice
-          | Call Name (Written [Expr])
+          | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
           | Index Name (Written [Expr])
           | Installed Name Name Name
           | Supply Name
@@ -175,6 +175,7 @@ statement =
       PlacedCall dest callee args <$> (word "where" *> punct "[" *> ordinary <* punct "->")
         <*> (ordinary <* punct "]")
         <|> pure (Receive dest callee args)
+  <|> supplied NoResult
   <|> do
     name <- ordinary
     let member = do
@@ -276,6 +277,7 @@ expr = chain ["||"] (chain ["&&"] infixes)
             member <- punct "::" *> symbol
             field <- punct "." *> ordinary
             foldl Field (Installed name member field) <$> many (punct "." *> ordinary)
+        , Dotted name <$> try (punct "." *> ordinary <* lookAhead (punct "(")) <*> arguments
         , Call name <$> arguments
         , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
         , foldl Field (Local name) <$> many (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)

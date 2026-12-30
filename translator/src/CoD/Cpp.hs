@@ -22,7 +22,7 @@ data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -210,6 +210,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing Boolean = "bool"
     passing Signed = width I64
     passing Unsigned = "std::uint64_t"
+    passing ViewRef = "const Location*"
     passing ProductRef = "Location"
     passing HereReader = "const std::function<Location()>&"
     passing HereProduct = "const std::function<void(Location)>&"

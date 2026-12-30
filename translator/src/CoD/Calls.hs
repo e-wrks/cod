@@ -16,7 +16,7 @@ import CoD.Header
 import CoD.World
 import qualified CoD.Layout as L
 import Control.Applicative (optional, (<|>))
-import Control.Monad (foldM, unless)
+import Control.Monad (foldM, guard, unless)
 import Data.Maybe (isJust, mapMaybe)
 import Data.Int (Int64)
 import Data.Word (Word8)
@@ -128,9 +128,10 @@ signature scope (Routine (Just _) (Written _ "func") Nothing (Just receiverType)
   , Just array <- arrayType scope receiverType =
       let result' = output >>= either (const Nothing) (Just . Copied) . scalarType scope
       in Right (Signature [ArraySelf array] result')
-signature scope (Routine Nothing (Written _ flavorName) abi subject name params
+signature scope (Routine qualifier (Written _ flavorName) abi subject name params
                           output throws roles Nothing _)
-  | flavorName == "proc" || flavorName == "func" = do
+  | flavorName == "proc" || flavorName == "func"
+  , not (isJust qualifier) || isJust subject = do
     mapM_ (checkIOException scope) throws
     inputs <- inside params (between (punct "(") (punct ")") (input `sepEndBy` punct ","))
     owners <- maybe (Right []) (\group -> inside group
@@ -143,9 +144,14 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
         authorize (Formal label (ProductLoan headType access _) role)
           | Map.lookup role declared == Just True =
               Formal label (ProductLoan headType access CanAllocate) role
+        authorize (ViewInput label access view args) =
+          let grant r = if Map.lookup r declared == Just True then CanAllocate else BorrowOnly
+          in ViewInput label access view [(r,grant r) | (r,_) <- args]
         authorize other = other
         formals = map authorize raw
-        borrowed = Map.fromListWith (||) [(key, allocating ty) | Formal _ ty key <- formals]
+        borrowed = Map.fromListWith (||) $
+          [(key, allocating ty) | Formal _ ty key <- formals] ++
+          [(r,grant == CanAllocate) | ViewInput _ _ _ args <- formals, (r,grant) <- args]
         result' = case (abi,output) of
           (Just _, Nothing) -> Just (Scalar C.HandleResult)
           _ -> do
@@ -171,9 +177,24 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       ro <- optional (word "const")
       Written _ key <- word "owner" *> ordinary
       pure (key, not (isJust ro))
-    receiverInput = between (punct "(") (punct ")") $
-      formal "self" <$> (isJust <$> optional (word "const")) <*> ordinary <*> (word "in" *> ordinary)
-    input = supplier <|> handle <|> referenceInput <|> do
+    receiverInput = productReceiver <|> viewParameter "self" qualifier
+    productReceiver = do
+      guard (not (isJust qualifier))
+      between (punct "(") (punct ")") $
+        formal "self" <$> (isJust <$> optional (word "const")) <*> ordinary <*> (word "in" *> ordinary)
+    viewInput = do
+      Written _ label <- word "view" *> ordinary <* punct ":"
+      viewParameter label =<< optional (word "const")
+    viewParameter label ro = do
+      (ty, args) <- viewType
+      pure $ do
+        h <- lookupName scope ty
+        view@(View _ fields) <- maybe (at ty "unsupported view parameter") pure (viewOf scope h (map Role args))
+        -- Each role needs a component to establish its actual owner.
+        let represented = [o | Component _ _ _ o <- fields]
+        unless (all ((`elem` represented) . Role) args) (at ty "unrepresented view owner")
+        pure (ViewInput label (targetAccess ro) view [(r,BorrowOnly) | r <- args])
+    input = viewInput <|> supplier <|> handle <|> referenceInput <|> do
       Written _ label <- ordinary
       punct ":"
       let predicate = do
@@ -298,6 +319,7 @@ parametersOf :: Signature (Head w) -> Parameters w
 parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
   where
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
+    parameter i arg@(ViewInput key _ _ _) = (key, Loan (kindOf arg) Lexical (C.Parameter i))
     parameter i (ArraySelf array) = ("self", Loan (ArrayLoan array) SelfOwner (C.Parameter i))
     parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
     parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
@@ -312,6 +334,7 @@ hereInvocation scope locals (Written _ key) inputs@(Written _ args) = case Map.l
 
 kindOf :: Formal (Head w) -> Kind (Head w)
 kindOf (Formal _ ty _) = ty
+kindOf (ViewInput _ access view roles) = LexicalView access view [Role r | (r,CanAllocate) <- roles]
 kindOf (ArraySelf array) = ArrayLoan array
 kindOf (ByValue _ ty) = ty
 kindOf Supplier{} = HereBody
@@ -329,6 +352,7 @@ mode IndexValue{} = C.Unsigned
 mode SignedValue = C.Signed
 mode (WordProduct _ fields) = C.FixedWords (length fields)
 mode WordValue = C.Unsigned
+mode LexicalView{} = C.ViewRef
 mode ProductLoan{} = C.ProductRef
 mode HereRecord{} = C.HereProduct
 mode HereReader = C.HereReader
@@ -367,16 +391,31 @@ matchInputs formals actual
   , applicable values formals = Just values
   | otherwise = Nothing
 
+-- A borrowed record supplies its declared components together. Compare
+-- repeated owner roles across the whole call, including ordinary loans.
+correspondences :: [Formal (Head w)] -> [Loan w] -> [(ByteString,Owner (Head w))]
+correspondences formals actuals = concat (zipWith pair formals actuals)
+  where
+    pair (Formal _ _ role) (Loan _ source _) = [(role,source)]
+    pair (ViewInput _ _ (View _ slots) _) (Loan (LexicalView _ (View _ actual) _) _ _) =
+      [(r,o) | (Component _ _ _ (Role r),Component _ _ _ o) <- zip slots actual]
+    pair _ _ = []
+
 applicable :: [Loan w] -> [Formal (Head w)] -> Bool
 applicable args formals =
   all accepts pairs &&
-  and [a /= b || x == y | (Formal _ _ a, Loan _ x _):rest <- tails pairs
-                            , (Formal _ _ b, Loan _ y _) <- rest]
+  and [a /= b || x == y | (a,x):rest <- tails (correspondences formals args), (b,y) <- rest]
   where
     pairs = zip formals args
     accepts (formal, Loan supplied _ _) =
       let demand = kindOf formal in
-      demand == supplied || case (demand, supplied) of
+      case (demand, supplied) of
+        (LexicalView access (View h slots) grants, LexicalView given (View k fields) have) ->
+          h == k && (access == ReadonlyTarget || given == WritableTarget)
+          && length slots == length fields
+          && and [a == b && t == u && x == y && (r `notElem` grants || o `elem` have)
+                 | (Component a x t r, Component b y u o) <- zip slots fields]
+        _ | demand == supplied -> True
         (Plain, NulFree) -> True
         (Readonly a, Writable b) -> a == b
         (ProductLoan a access need, ProductLoan b offered have) ->
@@ -389,12 +428,20 @@ applicable args formals =
 
 -- Only compare equalities of otherwise aligned signatures.
 stronger :: Signature (Head w) -> Signature (Head w) -> Bool
-stronger (Signature a _) (Signature b _) =
-  map kindOf a == map kindOf b && required b `Set.isProperSubsetOf` required a
+stronger left right =
+  map shape a == map shape b && required b `Set.isProperSubsetOf` required a
   where
+    a = patterns left
+    b = patterns right
+    shape (LoanPattern k _) = LoanPattern k 0
+    shape (ViewPattern access h args) = ViewPattern access h [(0,g) | (_,g) <- args]
+    shape other = other
+    roles (LoanPattern _ r) = [r]
+    roles (ViewPattern _ _ args) = map fst args
+    roles _ = []
     required fields = Set.fromList
-      [(i,j) | (i, Formal _ _ x):rest <- tails (zip [0::Int ..] fields)
-             , (j, Formal _ _ y) <- rest, x == y]
+      [(i,j) | (i,x):rest <- tails (zip [0::Int ..] (concatMap roles fields))
+             , (j,y) <- rest, x == y]
 
 invocation :: Scope w -> Parameters w -> Name -> Written [Expr]
            -> Either String (C.Invocation, Result (Head w))
@@ -430,6 +477,7 @@ memberCall scope locals subject name@(Written _ key) inputs = do
     Writable h -> Right h
     Readonly h -> Right h
     ProductLoan h _ _ -> Right h
+    LexicalView _ (View h _) _ -> Right h
     ArrayLoan (ArrayType h _ _) -> Right h
     Fresh (ArrayType h _ _) -> Right h
     _ -> at subject "unsupported receiver"
@@ -451,10 +499,10 @@ bindSupplied :: Scope w -> Parameters w -> Receipt -> Name -> [(Name, [Statement
              -> ([Statement] -> Parameters w -> Either String [C.Statement])
              -> Either String (Parameters w, C.Statement)
 bindSupplied scope locals receipt name groups inputs@(Written _ args) check = do
-  let dest@(Written _ key) = case receipt of
-        FixedLoan n -> n
-        Cursor (RefBinding n _ _ _) -> n
-  unless (Map.notMember key locals) (at dest "unsupported shadowing")
+  let receive dest@(Written _ key) kind owner inv = do
+        unless (Map.notMember key locals) (at dest "unsupported shadowing")
+        let n = Map.size locals
+        pure (Map.insert key (Loan kind owner (C.Local n)) locals, C.Let n (C.Called inv))
   methods <- family scope locals name
   headers <- traverse (either (at inputs) pure . methodHeader scope) methods
   actual <- traverse (argument scope locals) args
@@ -473,20 +521,19 @@ bindSupplied scope locals receipt name groups inputs@(Written _ args) check = do
         source <- productOwner inputs others values role
         -- A writable input permits mutation. Only an existing grant in
         -- the supplying activation can authorize allocation in its owner.
-        let grant = if null (allocationSources locals source) then BorrowOnly else CanAllocate
+        let grant = authorityIn locals source
             arg = Loan (ProductLoan record access grant) source (C.Local slot)
         group <- check body (Map.insert param arg locals)
         pure (Loan kind source (C.Callback (Just slot) group))
       supply _ = at name "unsupported here input"
   callbacks <- traverse supply (zip prefix groups)
   (inv, out) <- resolveCall scope name inputs Nothing (callbacks ++ values) (m, sig)
-  (kind, owner) <- case (receipt, out) of
-    (FixedLoan _, ReadView target owner) -> pure (ProductLoan target ReadonlyTarget BorrowOnly, owner)
-    (Cursor (RefBinding _ Nothing ty (Written _ role)), Existing h owner)
-      | owner == Role role, lookupName scope ty == Right h -> pure (ProductPointer h WritableTarget, owner)
-    _ -> at dest "wrong supplied call result"
-  let view = Loan kind owner (C.Local slot)
-  pure (Map.insert key view locals, C.Let slot (C.Called inv))
+  case (receipt, out) of
+    (NoResult, Scalar C.Void) -> pure (locals,C.Call inv)
+    (FixedLoan dest, ReadView target owner) -> receive dest (ProductLoan target ReadonlyTarget BorrowOnly) owner inv
+    (Cursor (RefBinding dest Nothing ty (Written _ role)), Existing h owner)
+      | owner == Role role, lookupName scope ty == Right h -> receive dest (ProductPointer h WritableTarget) owner inv
+    _ -> at name "wrong supplied call result"
 
 -- Each nested full scope has its own here. Keep captured loans together
 -- by lexical depth, retaining their actual slots and all other owners.
@@ -494,7 +541,8 @@ captures :: Parameters w -> Parameters w
 captures = Map.map capture
   where
     capture (Loan kind owner slot) = Loan (carried kind) (outer owner) slot
-    carried (LexicalView (View h fields)) = LexicalView (View h (map shift fields))
+    carried (LexicalView access (View h fields) grants) =
+      LexicalView access (View h (map shift fields)) (map outer grants)
     carried kind = kind
     shift (Component label access h owner) = Component label access h (outer owner)
     outer Lexical = Enclosing 1
@@ -552,7 +600,7 @@ componentKind scope grant name (Component _ access target _)
 
 project :: Scope w -> Parameters w -> Name -> Component (Head w) -> C.Value -> Either String (Loan w)
 project scope locals name slot@(Component _ _ _ owner) value = do
-  let grant = if null (allocationSources locals owner) then BorrowOnly else CanAllocate
+  let grant = authorityIn locals owner
   kind <- componentKind scope grant name slot
   pure (projected kind owner value)
 
@@ -586,9 +634,10 @@ receiveView scope locals dest@(Written _ key) name inputs = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
   (inv, result) <- invocation scope locals name inputs
   case result of
-    Delivered view ->
+    Delivered view@(View _ fields) ->
       let n = Map.size locals
-          local = Loan (LexicalView view) Lexical (C.Local n)
+          grants = [o | Component _ _ _ o <- fields, authorityIn locals o == CanAllocate]
+          local = Loan (LexicalView WritableTarget view grants) Lexical (C.Local n)
       in pure (Map.insert key local locals, C.HoldView n inv)
     _ -> at name "expected a lexical record"
 
@@ -636,9 +685,8 @@ resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
 resolveCall scope name inputs placement actual (m, Signature formals (Just output)) = do
   let placedIn role owner label@(Written _ written) = do
         unless (role == written) (at label "unsupported owner label")
-        let matches (Formal _ _ r, Loan _ source _) = r /= role || source == owner
-            matches _ = True
-        unless (all matches (zip formals actual)) (at label "conflicting input owner")
+        let matches (r, source) = r /= role || source == owner
+        unless (all matches (correspondences formals actual)) (at label "conflicting input owner")
       grants role (Formal _ (ProductLoan _ _ CanAllocate) key) = key == role
       grants _ _ = False
   resolved <- case (output, placement) of
@@ -652,7 +700,7 @@ resolveCall scope name inputs placement actual (m, Signature formals (Just outpu
     (Nullable _ role, Just (owner, label)) -> output <$ placedIn role owner label
     (Delivered (View h slots), Nothing) -> do
       let actualSlot (Component label access target (Role role))
-            | owner:_ <- [o | (Formal _ _ r, Loan _ o _) <- zip formals actual, r == role] =
+            | Just owner <- lookup role (correspondences formals actual) =
                 Component label access target <$> retainedOwner inputs owner
           actualSlot _ = at inputs "missing view owner"
       Delivered . View h <$> traverse actualSlot slots
@@ -781,9 +829,10 @@ loan scope locals (Field source name@(Written _ label)) = do
     WordProduct _ fields
       | Just (i,target) <- Map.lookup label (numbered fields) ->
           pure (scalar (storedScalar target C.WordCell) (C.SlotAt value i))
-    LexicalView (View _ fields)
-      | Just (i,slot) <- componentAt label fields ->
-          project scope locals name slot (C.SlotAt value i)
+    LexicalView path (View _ fields) _
+      | Just (i,Component key access h fieldOwner) <- componentAt label fields ->
+          let derived = if path == ReadonlyTarget then ReadonlyTarget else access
+          in project scope locals name (Component key derived h fieldOwner) (C.SlotAt value i)
     Region schema | Just roots <- rootFields scope schema
                   , Just (i,target) <- Map.lookup label (numbered roots) ->
       pure (Loan (ProductLoan target WritableTarget CanAllocate) owner (C.Root value i))
@@ -812,6 +861,7 @@ loan _ _ (Binary _ op _) = at op "unsupported binary input"
 loan _ _ Choose{} = Left "unsupported conditional loan"
 loan _ _ Flag{} = Left "unsupported Boolean loan"
 loan _ _ Negate{} = Left "unsupported prefix loan"
+loan _ _ (Dotted _ name _) = at name "unsupported method loan"
 loan _ _ (Call name _) = at name "unsupported text producer"
 
 bounded :: forall a. (Bounded a, Integral a) => Written Integer -> Either String a
@@ -1014,6 +1064,11 @@ operand scope locals expr = case expr of
         Loan kind _ x <- readValue arg
         unless (kind == RuneValue) (at inputs "expected a Rune")
         pure (scalar Boolean (C.TestRune predicate x))
+  Dotted receiver name inputs -> do
+    (inv, result') <- memberCall scope locals receiver name inputs
+    case result' of
+      Copied ty -> pure (scalar ty (C.Called inv))
+      _ -> at inputs "expected a copied method result"
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
     case (target, contributions scope target, args) of
@@ -1330,13 +1385,13 @@ installView :: Scope w -> Parameters w -> Name -> Name -> Name -> Either String 
 installView scope locals cap member src = do
   Loan kind _ value <- loan scope locals (Local src)
   case (viewSymbol scope cap member,kind) of
-    (Just (slot,View expected fields,roles), LexicalView (View supplied actual))
+    (Just (slot,View expected fields,roles), LexicalView WritableTarget (View supplied actual) _)
       | expected == supplied, length fields == length actual -> do
           let owners = zipWith pair fields actual
               pair (Component _ _ _ role) (Component _ _ _ owner) = (role, owner)
               valid (role, grant) = case [o | (r,o) <- owners, r == role] of
                 o:rest -> all (== o) rest &&
-                          (grant == BorrowOnly || not (null (allocationSources locals o)))
+                          (grant == BorrowOnly || authorityIn locals o == CanAllocate)
                 [] -> False
           unless (all valid roles) (at src "incompatible installed view owners")
           pure (C.BorrowView slot value)
@@ -1475,12 +1530,25 @@ buildRegion scope locals (Owned schema) width option@(Written _ label) initial =
   C.BuildRegion bits <$> traverse prepare initial
 buildRegion _ _ _ _ option _ = at option "expected an owning result"
 
--- A result-only owner arrives as the caller's explicit destination.
--- Otherwise use the product carrying that role, even through a readonly loan.
+-- A slot can name a root's owner even when the only local holding that
+-- authority is the acquisition. Lexical owners are supplied by the scope.
+authorityIn :: Parameters w -> Owner (Head w) -> Authority
+authorityIn _ Lexical = CanAllocate
+authorityIn _ Enclosing{} = CanAllocate
+authorityIn locals owner@(Acquired _)
+  | owner `elem` [o | Loan Region{} o _ <- Map.elems locals] = CanAllocate
+authorityIn locals owner
+  | null (allocationSources locals owner) = BorrowOnly
+  | otherwise = CanAllocate
+
 allocationSources :: Parameters w -> Owner (Head w) -> [C.Value]
 allocationSources locals owner =
-  [v | Loan (ProductLoan _ _ CanAllocate) source v <- Map.elems locals, owner == source]
+  [v | Loan (ProductLoan _ _ CanAllocate) source v <- Map.elems locals, owner == source] ++
+  [C.SlotAt v i | Loan (LexicalView _ (View _ fields) grants) _ v <- Map.elems locals
+                , owner `elem` grants, (i,Component _ _ _ o) <- zip [0..] fields, o == owner]
 
+-- A result-only owner arrives as the caller's explicit destination.
+-- Otherwise a product or view slot in that role supplies the controller.
 backing :: Parameters w -> Result (Head w) -> Name -> Either String C.Value
 backing locals result' name@(Written _ role) = case result' of
   PlacedRecord _ output | output == role -> Right C.Destination
