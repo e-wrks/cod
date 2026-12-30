@@ -7667,6 +7667,12 @@ second `rate` with a scalar input outside the current header subset.
 Both commands report its definition at `billing/__modu__.cod:2:13`
 even when the use of `amount()` has no arguments.
 
+The [launch operand check](../../compiler/Inventory.md#launch-operands-in-the-command-entries)
+reads `rates/arguments/__main__.cod` with `argv` renamed to `words`.
+When `words.size == 2`, the first read at position one has a proof.
+Position two, position one in the alternative and position zero after
+the branch all retain a runtime bounds obligation.
+
 [Unit](../../compiler/Syntax.cod) keeps the written top-level statements
 and qualified uses in order. A statement contributes its chains and
 qualifications only when it closes. The observer checks the two
