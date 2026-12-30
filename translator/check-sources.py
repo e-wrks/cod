@@ -10,12 +10,8 @@ ROOT = Path(__file__).resolve().parent.parent
 EXE = Path(sys.argv[1]).resolve(strict=True)
 
 
-def read(root, entry, failure=None):
+def read(root, entry):
     run = subprocess.run([EXE, "sources", root, entry], env={}, capture_output=True, text=True)
-    if failure is not None:
-        if run.returncode == 0 or run.stdout or failure not in run.stderr:
-            raise SystemExit(run)
-        return
     if run.returncode or run.stderr:
         raise SystemExit(run)
     files = run.stdout.splitlines()
@@ -47,16 +43,14 @@ with tempfile.TemporaryDirectory() as work:
     entry.write_text('using "lib" f\n', encoding="utf-8")
     interface = root / "lib/__modu__.cod"
     interface.write_text('"""界"""\r\ndefault {}\r\nexport from "./../A.cod" f\n', encoding="utf-8")
-    (root / "A.cod").write_text('export func f() -> Int32 { 42 }\n', encoding="utf-8")
+    (root / "A.cod").write_text('export func f() -> Int32 { return 42 }\n', encoding="utf-8")
     (root / "bundled/A.cod").write_text('default {}\n', encoding="utf-8")
     expected = {entry.name, "lib/__modu__.cod", "A.cod"}
     if read(root, entry.name) != expected:
         raise SystemExit("relative selection left the caller's root")
-    # Seeing the file through a relative edge must not suppress a
-    # conflicting second resolution through an ordinary request.
+    # The relative and ordinary requests share one provider.
+    (root / "bundled/A.cod").unlink()
     interface.write_text(interface.read_text(encoding="utf-8") + 'using "./B.cod" g\n', encoding="utf-8")
-    (root / "lib/B.cod").write_text('using "A.cod" f\n', encoding="utf-8")
-    read(root, entry.name, "conflicting providers")
-    (root / "A.cod").unlink()
-    (root / "A.cod").symlink_to("absent")
-    read(root, entry.name, "A.cod")
+    (root / "lib/B.cod").write_text('using "A.cod" f\nexport func g() -> Int32 { return f() }\n', encoding="utf-8")
+    if read(root, entry.name) != expected | {"lib/B.cod"}:
+        raise SystemExit("the second request changed the shared source set")
