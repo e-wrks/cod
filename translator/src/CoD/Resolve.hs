@@ -294,9 +294,12 @@ statement _ _ _ (SuppliedBinding _ label _ _) = at label "unsupported top-level 
 statement _ _ _ (LetMember name _ _ _ _) = at name "unsupported top-level supplied member"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
-statement scope locals _ (Send subject name inputs) = do
-  (call, resultType) <- inlineCall scope locals (Just subject) name inputs Nothing (fullBodyAt scope locals name)
-  unless (resultType == Scalar C.Void || resultType == Copied Boolean) (at inputs "unsupported discarded result")
+statement scope locals _ (Send subject name inputs trailing) = do
+  (call, resultType) <- inlineCall scope locals (Just subject) name inputs trailing (fullBodyAt scope locals name)
+  case resultType of
+    Scalar C.Void -> pure ()
+    Copied{} -> pure ()
+    _ -> at inputs "unsupported discarded result"
   pure (C.Call call)
 statement scope locals output (Protect body failure@(Written _ key) ty handler) = do
   checkIOException scope ty

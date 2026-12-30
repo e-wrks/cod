@@ -409,11 +409,17 @@ proc probe_transfer(unit:Unit in N, pending:Pending in N, text:const String in T
     assert row.source.size == 34:ByteOffset
     const ref lines = source_lines(source) where [here -> B]
     during(source, lines, scratch.session, scratch.issue) {{
-        item() {{ transfer_policy(row, unit, pending) }}
+        item() {{
+            transfer_policy(row, unit, pending)
+            assert row.at("using")
+            assert token.first == 25:ByteOffset
+            # The projection belongs to the consumed token, before the space.
+            val past <- row.expect("using").past
+            assert past == 30:ByteOffset
+            assert token.first == 31:ByteOffset
+        }}
     }}
     inspect_history(scratch.session, scratch.issue)
-    assert row.at("using")
-    assert token.first == 25:ByteOffset
     case pending.last_policy of {
         null -> { assert false }
         ref policy:TransferPolicy in N -> {

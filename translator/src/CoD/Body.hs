@@ -42,7 +42,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
                | Store Name Expr Expr
-               | Send Expr Name (Written [Expr]) deriving Show
+               | Send Expr Name (Written [Expr]) (Maybe [Statement]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice | InlineFull (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
@@ -182,7 +182,7 @@ statement =
   <|> do
     name <- ordinary
     let member subject field =
-          Send subject field <$> arguments
+          Send subject field <$> arguments <*> optional fullBody
           <|> (punct "." *> ordinary >>= member (Field subject field))
           <|> SetField subject <$> initial field <*> pure Nothing
         installed = do
@@ -300,14 +300,12 @@ expr = chain ["||"] (chain ["&&"] infixes)
        <|> between (punct "(") (punct ")") expr <|> named
     named = do
       name <- ordinary
-      choice
-        [ do
-            member <- punct "::" *> symbol
-            field <- punct "." *> ordinary
-            foldl Field (Installed name member field) <$> many (punct "." *> ordinary)
+      base <- choice
+        [ Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
         , Dotted name <$> try (punct "." *> ordinary <* lookAhead (punct "(")) <*> arguments
         , Call name <$> arguments
         , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
-        , foldl Field (Local name) <$> many (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
+        , pure (Local name)
         ]
+      foldl Field base <$> many (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
     numeral = Numeral <$> token (located L.decimal) <*> optional (punct ":" *> ordinary)

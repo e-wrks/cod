@@ -937,7 +937,7 @@ loan _ _ (Binary _ op _) = at op "unsupported binary input"
 loan _ _ Choose{} = Left "unsupported conditional loan"
 loan _ _ Flag{} = Left "unsupported Boolean loan"
 loan _ _ Negate{} = Left "unsupported prefix loan"
-loan _ _ (Dotted _ name _) = at name "unsupported method loan"
+loan scope locals method@Dotted{} = operand scope locals method
 loan _ _ (Call name _) = at name "unsupported text producer"
 
 bounded :: forall a. (Bounded a, Integral a) => Written Integer -> Either String a
