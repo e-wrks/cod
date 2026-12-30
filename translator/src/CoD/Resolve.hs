@@ -94,6 +94,7 @@ calls = concatMap $ \stmt -> case stmt of
   where
     targets (C.Invoke m args) = m : concatMap (uses . snd) args
     written (C.Write _ _ rhs) = uses rhs
+    written (C.EmbedWords _ _ source) = uses source
     written (C.Embed _ writes) = concatMap written writes
     uses value = case value of
       C.New _ _ _ writes -> concatMap written writes

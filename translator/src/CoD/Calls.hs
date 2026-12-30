@@ -380,11 +380,18 @@ operands :: Scope w -> Name -> Signature (Head w) -> [Loan w] -> Either String [
 operands scope site (Signature formals _) actual =
   sequence (zipWith (prepare . kindOf) formals actual)
   where
-    prepare kind@(WordProduct h fields) (Loan ProductLoan{} _ v) = do
-      (shape,value) <- copyWords scope site h v
-      unless (fields == shape) (at site "unsupported copied input layout")
-      pure (mode kind, value)
+    prepare kind@(WordProduct h fields) source =
+      (mode kind,) <$> wordSnapshot scope site h fields source
     prepare kind (Loan _ _ v) = pure (mode kind, v)
+
+wordSnapshot :: Scope w -> Name -> Head w -> [(ByteString, Head w)] -> Loan w -> Either String C.Value
+wordSnapshot scope site h fields (Loan kind _ value) = case kind of
+  ProductLoan k _ _ | k == h -> do
+    (shape,saved) <- copyWords scope site h value
+    unless (fields == shape) (at site "unsupported copied input layout")
+    pure saved
+  _ | kind == WordProduct h fields -> pure value
+  _ -> at site "unsupported copied value"
 
 mode :: Kind (Head w) -> C.Passing
 mode ByteValue = C.Code
@@ -737,8 +744,8 @@ project scope locals name slot@(Component _ _ _ owner) value = do
   pure (projected kind owner value)
 
 -- Record fields and alternative fields select the same kind of link.
-fixedLoan :: Scope w -> Parameters w -> Owner (Head w) -> Access -> Head w -> C.Value -> Loan w
-fixedLoan scope locals owner access h =
+requiredLoan :: Scope w -> Parameters w -> Owner (Head w) -> Access -> Head w -> C.Value -> Loan w
+requiredLoan scope locals owner access h =
   let kind = case arrayKey scope h of
         Just array | access == ReadonlyTarget -> ArrayLoan array
         _ -> ProductLoan h access (authorityIn locals owner)
@@ -1008,7 +1015,7 @@ loan scope locals (Field source name@(Written site label)) = do
           case slot of
             Inline h -> pure (scalar (storedScalar h cell) readValue)
             PointerSlot targetMode h -> pure (Loan (ProductPointer h targetMode) owner readValue)
-            FixedRef targetMode h -> pure (fixedLoan scope locals owner targetMode h readValue)
+            RefSlot _ targetMode h -> pure (requiredLoan scope locals owner targetMode h readValue)
     _ -> at name "unsupported field access"
 -- A nested placement in a call uses the live caller's grant. Prepare
 -- it in argument order and pass the resulting descriptor once.
@@ -1494,9 +1501,9 @@ inspect scope locals site@(Written _ subject) arms check = do
       L.Field _ mode' _ pos <- fieldAt fields member
       unless (Map.notMember label env) (at binder "unsupported shadowed link")
       case mode' of
-        FixedRef access h -> do
+        RefSlot _ access h -> do
           let slot = Map.size env
-              loan' = fixedLoan scope locals owner access h (C.Slot slot)
+              loan' = requiredLoan scope locals owner access h (C.Slot slot)
               readLink = C.Let slot (C.Read C.Link pos C.CaseTarget)
           pure (Map.insert label loan' env, code ++ [readLink])
         _ -> at member "expected a required link"
@@ -2111,14 +2118,13 @@ writeField scope locals owner storage members initializing (Initial name transfe
       , lookupName scope ty == Right h -> do
           onceEach ty (length child) fields
           C.Embed pos <$> traverse (writeField scope locals owner storage child True) fields
-      -- A named value is already a snapshot. Copy its words in the
-      -- product's declared order to their own embedded field offsets.
-      | initializing, Inline h <- slot, AssignValue <- transfer, Local source <- expr -> do
-          Loan kind _ saved <- loan scope locals expr
-          fields <- maybe (at source "unsupported inline value") pure (wordMembers child)
-          unless (kind == WordProduct h fields) (at source "wrong inline product")
-          let copy i (L.Field _ _ _ atField) = C.Write C.WordCell atField (C.SlotAt saved i)
-          pure (C.Embed pos (zipWith copy [0..] child))
+      -- Snapshot the source at this initializer, before writing any
+      -- component or preparing the next field.
+      | initializing, Inline h <- slot, AssignValue <- transfer -> do
+          fields <- maybe (at name "unsupported inline value") pure (wordMembers child)
+          source <- operand scope locals expr
+          saved <- wordSnapshot scope name h fields source
+          pure (C.EmbedWords pos [location | L.Field _ _ _ location <- child] saved)
       | otherwise -> at name "expected embedded initialization"
     L.Direct cell -> C.Write cell pos <$> direct slot cell
   where
@@ -2147,11 +2153,11 @@ writeField scope locals owner storage members initializing (Initial name transfe
           | Role role == owner, initializing || authorityIn locals owner == CanAllocate -> do
               (h,value) <- makeProduct scope locals owner storage ty fields
               case link of
-                FixedRef _ k | initializing && h == k -> pure value
+                RefSlot binding _ k | h == k && (initializing || binding == Rebindable) -> pure value
                 PointerSlot _ k | h == k -> pure value
                 _ -> wrong
         (PointerSlot access h, AssignLink, _) -> check $ \ty source ->
           source == owner && links h access ty
-        (FixedRef access h, AssignLink, _) | initializing ->
+        (RefSlot binding access h, AssignLink, _) | initializing || binding == Rebindable ->
           check $ \ty source -> source == owner && links h access ty
         _ -> wrong

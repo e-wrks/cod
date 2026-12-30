@@ -27,7 +27,7 @@ record scope active key
 variants :: Scope w -> Head w -> Maybe (Measure, Measure, [(ByteString,[Field w])])
 variants scope key = do
   [tags@(_:_)] <- pure [xs | Choices xs <- contributions scope key]
-  let supported (_, FixedRef _ _) = True
+  let supported (_, RefSlot _ _ _) = True
       supported (_, Inline h) = storageOf scope h == Just WordStorage
       supported _ = False
       combine (name, Layout size alignment fields) (end,required,arms) =

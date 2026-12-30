@@ -22,7 +22,7 @@ data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
 data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
-data Write = Write Cell Measure Value | Embed Measure [Write]
+data Write = Write Cell Measure Value | Embed Measure [Write] | EmbedWords Measure [Measure] Value
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | CopyWords [Measure] Value
@@ -433,6 +433,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     access Octet = ".get<std::uint8_t>"
     access SignedCell = ".get<std::int32_t>"
     access WordCell = ".get<std::uint64_t>"
+    writeAt base (EmbedWords pos fields source) =
+      "{ const auto words = " ++ value source ++ "; const Location dest = " ++ base
+      ++ ".part(" ++ measure pos ++ "); "
+      ++ unwords ["dest.put<std::uint64_t>(" ++ measure offset ++ ", words[" ++ show i ++ "]);"
+                 | (i,offset) <- zip [0::Int ..] fields] ++ " }"
     writeAt base (Embed pos writes) =
       unwords (map (writeAt (base ++ ".part(" ++ measure pos ++ ")")) writes)
     writeAt base (Write cell pos rhs) =
