@@ -2603,3 +2603,52 @@ Both passed the source, meaning, launch and delivery checks. The generated
 24 pcl inputs per command. Both complete commands stop before emission at
 [Project.cod line 87](../compiler/Project.cod#L87), column 35 on the group
 supplied to `visit`.
+
+### Visit diagnostics in stable order
+
+[Project.analyze](../compiler/Project.cod#L80-L95) supplies a group to
+[DiagnosticBundle.visit](../bundled/pcl/DiagnosticBundles.cod#L137-L152).
+The receiver establishes P. The group occupies the first explicit input
+and receives a readonly diagnostic in P. Allocation still needs a separate
+grant from the supplying scope. The call's failure destination must cover
+a group after a receiver as well as one on a free call. See CoD v0.12.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)
+and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+The visitor rebinds its cursor to the next entry once before discarding
+the assignment result.
+
+[finish_diagnostics](../bundled/pcl/DiagnosticBundles.cod#L106-L135)
+puts a terminal failure snapshot before the registered history.
+[sort_entries](../bundled/pcl/DiagnosticBundles.cod#L76-L103) splits that
+list. Both recursive calls edit the same draft. Each yields a writable
+entry under `const owner P` without granting allocation.
+[merge_entries](../bundled/pcl/DiagnosticBundles.cod#L37-L74) selects
+the left entry on equal offsets. Its nested Boolean cases use the same
+presence operation as statement cases. Each inspects one saved descriptor
+and evaluates only the selected arm.
+
+At [f65302ca](https://github.com/e-wrks/cod/tree/f65302cab5080e6db450f4ef88cce679f3f65afc/translator)
+a private caller used `fresh_run`, `finish_diagnostics` and `visit` unchanged.
+An empty bundle made no calls. A report at byte 1 preceded three at byte 4.
+The terminal snapshot still spanned [4,6) after the live issue moved to 77.
+The two other [4,6) reports were the newer and then the older registered
+targets, distinguished by identity. The caller counted all four visits
+and allocated 131072 bytes in P during each one. A second comparison
+hit a non-directory path during the first visit. The supplier caught
+the I/O failure with one increment. A return in a subsequent visiting
+group then skipped the supplier's remaining statements. Both clients
+returned 73 at -O0 and -O2 with 32-bit and 64-bit parser owners.
+
+These clients selected `ParseSession` through `DiagnosticBundles.cod`.
+A separate adaptation of [Review.cod](../workloads/bundles/Review.cod#L7-L8)
+with both session selections stopped on the combination of method
+interpretations at `register_diagnostic`. That limitation remains open.
+Both complete commands reached [append_path](../compiler/Project.cod#L20-L24)
+and stopped at byte range [1262,1282) on `try_append_utf8_span` with no
+generated tree. Retaining and rendering a project finding remain separate.
+
+Two independent clean builds produced SHA-256
+`c583ea65b559bb2d29a8b8bb9add13bb9f1d7fdb7f94ca420702a55e4748ed98`.
+Source, meaning, launch and delivery checks passed on both. The generated
+`RequireOperand` trees and both command inventories matched, with 101
+sources including 24 pcl inputs per command.
