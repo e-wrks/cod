@@ -579,16 +579,16 @@ func index_prefix(source:const SourceBytes in I, next:Lexeme in L)
         return !spells(source, next, "|")
     }
     if (!identifier(source, next)) return !spells(source, next, "]") && !spells(source, next, ",")
+    if (named_head(source, next, "const", "owner")) return false
+    val owner_slot <- spells(source, next, "owner")
+    val prefix <- owner_slot || place_mode(source, next)
     scan(source, next.past, source.size, next)
-    # In owner and, the second word can name a binder.
-    if (spells(source, next, "and") || spells(source, next, "or") || spells(source, next, "is")) {
+    if (prefix && identifier(source, next)) {
         scan(source, next.past, source.size, next)
-        return !spells(source, next, "]") && !spells(source, next, ",") &&
-            !spells(source, next, ":") && !spells(source, next, "=")
+        if (owner_slot && spells(source, next, ":")) return false
     }
-    if (next.kind == (Dot:TokenKind)) return !spells(source, next, "...")
-    if (next.kind == (Symbolic:TokenKind)) return !spells(source, next, "=") && !spells(source, next, "<:")
-    return spells(source, next, "(") || spells(source, next, "[")
+    return !spells(source, next, "]") && !spells(source, next, ",") &&
+        !spells(source, next, "...") && !spells(source, next, "=") && !spells(source, next, "<:")
 }
 
 # Inspect the operator after the complete named place. A bare

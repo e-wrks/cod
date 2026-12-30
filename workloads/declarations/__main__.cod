@@ -47,3 +47,5 @@ outline_of("using \"./Defs.cod\" type slot[1] = v",
     "using ./Defs.cod type\n")
 outline_of("import \"./Defs.cod\" data slot[g(y -> arg)] = v",
     "import ./Defs.cod data\n")
+outline_of("import \"./Defs.cod\" func slot[not flag] = v",
+    "import ./Defs.cod func\n")
