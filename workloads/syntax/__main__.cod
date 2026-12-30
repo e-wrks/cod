@@ -237,6 +237,13 @@ mixed("1400", "pass(lo .. by by and [1],lo .. (by) by and[1])",
 mixed("1400", "pass(lo .. by and[1],lo .. and by [1])",
     "pass((lo..<open> by and[1]),(lo..and by <array>[1]))")
 
+mixed("1400", "pass(lo .. by(k -> site) -> dst,lo .. by(k -> site) by 2)",
+    "pass((lo..<open> by [k->site])->dst,(lo..by(k->site) by 2))")
+mixed("1400", "pass(lo .. by by and(not -> site),lo .. by by and(k -> site,))",
+    "pass(((lo..<open> by by)and[not->site]),(lo..by by and(k->site)))")
+mixed("1400", "pass(lo .. by(-> site),lo .. by(k[i] -> site),lo .. by(k -> site,))",
+    "pass((lo..by(->site)),(lo..by(k[i]->site)),(lo..by(k->site)))")
+
 mixed("1399", "lo..⊗q", "((lo..<open>)⊗q)")
 mixed("1399", "a⊗..=q", "(a⊗(<open>..=q))")
 mixed("1401", "(lo ..) ⊗ q", "([(lo..<open>)]⊗q)")

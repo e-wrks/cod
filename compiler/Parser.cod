@@ -32,7 +32,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { swap_operator, forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, prepend_write, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, array_value, prefer_advance }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, prepend_write, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, projection, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -1060,7 +1060,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         }
         const ref parentheses = make ByteSpan in N { first <- first; past <- close.past }
         args.label = parentheses
-        append_call(chain, first, past, args, trailing)
+        append_call(chain, first, past, args, trailing, delivered_group(chain.edge, host))
         return
     }
     val kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
@@ -1480,12 +1480,7 @@ proc group_value(edge:Edge, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
     if (!delivered || inner.kind != (Name:ExpressionKind) || !r.at("->")) return inner
     const ref arrow = saved(r.take()) where [N -> N]
     val member <- if (r.at(")")) { r.missing("projected owner") } else { r.name() }
-    return make Expression in N {
-        kind <- OwnerProjection:ExpressionKind; first <- inner.first; past <- member.past
-        child = inner; label = arrow; placement = saved(member) where [N -> N]
-        manager = null; access = null; arguments = null; clause = null; operation = null; alternatives = null
-        arms = null; made = null; options = null; qualification = null; literal = null; type_arguments = null
-    }
+    return projection(inner, arrow, saved(member) where [N -> N])
 }
 
 func statement_payload(edge:Edge) -> bool {
