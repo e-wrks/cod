@@ -381,3 +381,45 @@ This covers synchronous void groups, the two simple catch bodies and
 the selected native signatures. Full departure analysis and cleanup
 aggregation remain outside this trusted subset. Both complete commands
 still stop at `own region tree` with no emitted C++.
+
+## Acquire the syntax tree
+
+The [command](../compiler/Command.cod) acquires one
+[SyntaxTree](../compiler/Revision.cod). Resolve the actual result
+schema, required root name and target. For the supported flat product
+of nullable links, retain the ordered field names and target heads.
+Map each null write to its declared position. Install the required root
+after those writes. A second product of identical shape cannot take the
+place of `Document` in the selected call.
+
+The [private backing](runtime/region.hpp) accepts 32 or 64 at the
+width option before acquiring storage. Its eight-byte prefix contains
+magic, format and required base alignment. For this layout every offset
+field has the same width and alignment. The root slot starts at 8 and
+the document at 12 or 16. Growth keeps the controller stable and moves
+the payload. Check the count against remaining capacity in wide
+arithmetic before multiplying. The 32-bit exclusive end can equal
+2³². See CoD v0.12.1 [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement),
+[Required base alignment](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#required-base-alignment)
+and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#root-access-and-owner-roles).
+
+A unique pointer transfers ownership on successful return. Pass the
+document location as a backing loan with its offset. The callee can
+allocate in that backing. It receives no region root interface.
+The caller saves the returned status before its local owner releases
+the tree. C exit takes that status afterward.
+
+At [881dd2ec](https://github.com/e-wrks/cod/tree/881dd2ec6c89f84258850af47bddfe7cd565e4ce)
+two clean builds matched `17e749c5`. The [delivery comparison](check-delivery.py) exercised both entries
+at 64 and with the option changed to 32. Only the body of `compile`
+was replaced for the 64-bit client. Both forwarded statuses 17 and 23.
+A separate instrumented comparison at -O0 and -O2 reordered the writes,
+forced growth by 65,536 slots inside the temporary consumer and read
+four absent links through its original loan. One acquisition and one
+release surrounded that call. A missing output path skipped both.
+4294967360 failed before acquisition. Missing, repeated and unknown
+fields, another target and a wrong root stopped translation.
+
+The unmodified commands stop on the first `||` in `compile` at
+Command.cod line 108. General record layout, mixed storage and
+persistent images remain outside this comparison.

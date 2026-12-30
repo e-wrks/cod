@@ -41,6 +41,8 @@ calls :: [C.Statement] -> [C.Method]
 calls = concatMap $ \stmt -> case stmt of
   C.Set{} -> []
   C.Builder{} -> []
+  C.BuildRegion{} -> []
+  C.Acquire _ inv -> targets inv
   C.Place _ inv -> targets inv
   C.Install _ m -> [m]
   C.Deliver{} -> []
@@ -82,12 +84,14 @@ demand table pending done (m:rest)
   where
     returns body = case reverse body of
       Return{}:_ -> True
+      BuildRegion{}:_ -> True
       _ -> False
 
 sequenceBody :: Signatures -> Scope -> Parameters -> Result -> [Statement] -> Either String [C.Statement]
 sequenceBody _ _ _ _ [] = Right []
 sequenceBody table scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
+    Acquire dest ty callee inputs -> acquire table scope locals dest ty callee inputs
     Construct label ty inputs Nothing -> construct scope locals label ty inputs
     Construct label ty inputs (Just owner) -> allocate scope locals output label ty inputs owner
     PlacedCall label name inputs owner role -> place table scope locals label name inputs owner role
@@ -105,6 +109,9 @@ statement _ scope locals output@Reference{} (Return value) = returnLoan scope lo
 statement table scope locals output (Return value) = do
   unless (output == Scalar C.Int32Result) (Left "unexpected status return")
   C.Return <$> status table scope locals value
+statement _ scope locals output (BuildRegion width option root ty fields) =
+  buildRegion scope locals output width option root ty fields
+statement _ _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
 statement _ _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
 statement table scope locals _ (Send subject name inputs) = do

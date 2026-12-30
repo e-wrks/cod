@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Acquire the [syntax tree region](compiler/Revision.cod) for the saved and immediate commands.
+- **In progress** `seed-translator` — Translate the [command entry checks](compiler/Discovery.cod) reached after tree acquisition.
+- **Delivered** `seed-translator` — [Tree acquisition](translator/README.md#acquire-the-syntax-tree) ran at both widths with a temporary `compile` body.
 - **Delivered** `seed-translator` — [Usage delivery](translator/README.md#deliver-the-usage-report) ran with the real stderr provider and checked failures.
-- **Delivered** `seed-translator` — [Byte copy](translator/README.md#copy-the-report-bytes) ran with the real text loop and an indexed reader.
 
 ### Proof
 

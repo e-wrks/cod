@@ -36,6 +36,7 @@ data Head = Builtin Intrinsic | Family Int | NominalType Int | Slot Int
           | SymbolHead Int | Variant Head ByteString deriving (Eq, Ord, Show)
 data Contribution = Free Method | Member ByteString Method | Constructor Method
                   | Parent Head | ModeName ByteString | BuilderStorage
+                  | RequiredRoot ByteString Head | NullableFields [(ByteString, Head)]
                   | NativeHandle | OwnsHandle Head | WordBrand | ByteArray Head deriving (Eq, Ord, Show)
 
 type Names = Map ByteString Head
@@ -274,6 +275,18 @@ contribute state (n, Define (Declaration _ written def)) = case def of
     let acquisition = isJust (foreignAbi def) && not (isJust (result def))
         fact = if isJust arms || acquisition then Constructor method else Free method
     pure (add (start {visible = output}) key public fact)
+  -- Only the homogeneous nullable-edge layout is available so far.
+  -- Link targets by head. No target payload is stored inline here.
+  Nominal (Written _ "data") name (Product Nothing (Written _ body))
+    | Just (Written _ members@(_:_)) <- parseMaybe (braces edge) body
+    , Right targets <- traverse (traverse (localHead state)) members -> do
+        key <- localHead state name
+        pure (add state key True (NullableFields targets))
+  Nominal (Written _ "region") name (Product Nothing (Written _ body))
+    | Just (Written _ [(Written _ label, ty)]) <- parseMaybe (braces root) body -> do
+        key <- localHead state name
+        target <- localHead state ty
+        pure (add state key True (RequiredRoot label target))
   Nominal _ name Handle -> do
     key <- localHead state name
     pure (add state key True NativeHandle)
@@ -305,6 +318,10 @@ contribute state (n, Define (Declaration _ written def)) = case def of
   _ -> pure state
   where
     local = Scope (names state) (facts state)
+    edge = do
+      Written _ label <- word "ptr" *> ordinary
+      (label,) <$> (punct ":" *> word "const" *> ordinary)
+    root = (,) <$> (word "ref" *> ordinary) <*> (punct ":" *> ordinary)
     method = Method n
     public = isJust written
     intrinsic name@(Written _ spelling) key
