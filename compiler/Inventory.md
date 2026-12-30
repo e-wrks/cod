@@ -1750,7 +1750,7 @@ The same shape in a guard needs the call. A disposable observer
 checked 120 projections and 720 calls, including constructor
 arguments, named results, guards, indices and call-only suffixes.
 
-The bare `pass(lo .. by(k -> site))` still retains the call as
+At `f33fd7d0`, `pass(lo .. by(k -> site))` still retains the call as
 stop where the first marker should win. A later `by 2` really
 does require that call. The first marker also needs
 to win in `pass(lo .. by by and(k -> site))`.
@@ -1799,6 +1799,32 @@ All seven frontend groups passed at `442b22a9` with the verified
 `f670317b` pair, including 220 direct reads. All 288 outlines
 were clean and all projects reached EOF with the same four
 bundled-copy failures.
+
+### Projected steps in a delivery
+
+At `442b22a9` both [projection examples](../workloads/syntax/README.md#when-does-a-label-become-a-projection)
+read cleanly as calls. At [8115bbbb](https://github.com/e-wrks/cod/tree/8115bbbb5891e40d6ec7ae0dd42a036c08b42f8f)
+the [reader](Parser.cod) identifies a delivery using the enclosing
+grammar. The [chain builder](Grouping.cod) can retain a grouped
+projection on the step while the original list remains available.
+Only a single labelled name qualifies, without a final comma,
+clause or supplied callback. See CoD v0.11.0 [Standard operator
+vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and the [working step preference](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker).
+
+The projection and call reuse the same recorded name and spans
+in the read owner. When a later marker requires the call, grouping
+clears the unused operand before checking visibility. An observer
+after session release saw 160 projections and 960 calls across
+arguments, constructors, named results, guards and indices.
+Each read reached the later broken initializer. In 112 further
+comparisons with a later marker the returned trees matched
+`442b22a9`, including a tighter operator before that marker.
+
+At `8115bbbb` the verified `f670317b` pair rebuilt all seven
+frontend groups. All passed, including 220 direct reads. The
+288 outlines were clean. Every project reached EOF and the
+same four bundled copies reported findings.
 
 ### A group starting with a full scope
 
