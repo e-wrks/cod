@@ -443,11 +443,10 @@ func token_pair(source:const SourceBytes in I, token:const Lexeme in L, first:co
 type PendingCases =: UInt64
 type BraceDepth =: UInt64
 
-# The lexer owns quoted tokens and comments. Skip the ambiguous list
-# without reading a single arm as a statement or a result.
-func past_arms(source:const SourceBytes in I, next:Lexeme in L)
+# Start on the opening brace. The lexer owns quoted tokens and
+# comments. Leave the first token after the matching close.
+func past_braces(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    scan(source, next.past, source.size, next)
     val depth <- 1:BraceDepth
     while (depth != 0:BraceDepth) {
         scan(source, next.past, source.size, next)
@@ -534,7 +533,8 @@ proc case_as_name(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     if (pending == 0:PendingCases) return true
     val needed <- pending
     while (needed != 0:PendingCases) {
-        if (!past_arms(source, next)) return true
+        scan(source, next.past, source.size, next)  # From of to its opening brace.
+        if (!past_braces(source, next)) return true
         if (continues(source, next, CaseSubject:Edge) &&
             !past_suffix(Subjects::@input.endings, source, next)) return true
         if (!arm_opener(source, next)) return true
@@ -1376,7 +1376,8 @@ func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme 
     if (statement_payload(edge) || admits_tail(edge)) return !starts_receipt(source, token)
     return expression_list(edge) || edge == (ControlTest:Edge) ||
         edge == (BeforeArrow:Edge) || edge == (CaseSubject:Edge) ||
-        edge == (BeforeBrace:Edge) || edge == (CallerReturn:Edge) || opens_scope(source, token)
+        edge == (BeforeBrace:Edge) || edge == (CallerReturn:Edge) ||
+        edge == (BracedItem:Edge) || opens_scope(source, token)
 }
 
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -1632,16 +1633,32 @@ func bare_advance(edge:Edge, source:const SourceBytes in I, next:const Lexeme in
         next.kind == (TripleQuoted:TokenKind)
 }
 
+# A short constructor pattern can begin the next arm without a
+# separator. Leave its name and any field receipt together.
+func starts_short_arm(source:const SourceBytes in I, word:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!identifier(source, word)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, word.past, source.size, next)
+    if (spells(source, next, "{") && !past_braces(source, next)) return false
+    return spells(source, next, "->") || spells(source, next, "|")
+}
+
 # With no stop yet, by can itself name the stop. In lo .. by by 2
-# only the second word can introduce the advance.
+# only the second word can introduce the advance. Before a short
+# pattern, lo .. by ends with a name, while lo .. by by has an
+# omitted stop and uses the second word as the advance.
 func open_stop(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (range_end(edge, source, token)) return true
+    if (edge == (BracedItem:Edge) && starts_short_arm(source, token)) return true
     if (!spells(source, token, "by")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
+    if (edge == (BracedItem:Edge) && starts_short_arm(source, next)) return false
     if (spells(source, next, "by")) {
         scan(source, next.past, source.size, next)
+        if (edge == (BracedItem:Edge) && starts_short_arm(source, next)) return true
         return !bare_advance(edge, source, next)
     }
     return bare_advance(edge, source, next)
@@ -1701,7 +1718,10 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         # an arrow. After a direct case result a word may start the next arm.
         if (spells(source, next, "->")) return edge == (BeforeArrow:Edge) || supplied_item(edge)
         if (spells(source, next, "|")) return false
-        if (spells(source, next, "{")) return brace_operand(edge, source, next)
+        if (spells(source, next, "{")) {
+            if (edge == (BracedItem:Edge)) return !starts_short_arm(source, token)
+            return brace_operand(edge, source, next)
+        }
         return !name_suffix(source, next)
     }
     return spells(source, token, "(") || spells(source, token, "[")
@@ -1770,6 +1790,7 @@ proc step_operand(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft
 func step_word(chain:const Chain in N, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner N, const owner I, const owner L] {
     if (!spells(source, token, "by")) return false
+    if (chain.edge == (BracedItem:Edge) && starts_short_arm(source, token)) return false
     case chain.item of { null -> { return true }; _ -> {} }
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)

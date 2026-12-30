@@ -808,6 +808,41 @@ the second arm and a later error unless a semicolon precedes `by`.
 In `A -> a and { k }; Q -> y` the braces instead supply an operand
 and the reader stops at `k`.
 
+At [2f352d5a](https://github.com/e-wrks/cod/tree/2f352d5aab28007e494bf48c6100f47ddf4fa068)
+the [direct arm](../workloads/syntax/README.md#where-does-the-next-arm-start)
+can leave a name and its fields before `|` or `->`. The reader reuses
+the lexical walk over balanced braces from the nested case rule.
+The name alone cannot settle whether the braces enclose fields or
+an operand. Only the arm reader builds the receipt.
+
+A disposable client compared 800 pairs with and without a semicolon
+before the next name. It checked the preceding range, arm arrow,
+receipt, optional guard and next value. All 800 unseparated reads
+reached the later initializer, up from 288 on `737503c0`. All
+separated controls kept it. Another 128 pairs distinguished a
+supplied callback from a group or immediate scope, including quoted
+and commented braces and an inner transfer with a missing source.
+All 288 project reads reached EOF with clean outlines. The same
+four bundled copies reported findings.
+
+The [step rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+still matters before bindings. In `A -> lo .. by by val n -> y`
+the reader takes the second marker, consuming `val` as the step.
+The first marker lets the second word supply the step and keeps
+`val n` together. With one `by`, the marker can already take
+`val` and leave `n`. Typed bindings, `raw ptr candi` and
+`1:UInt8` also expose missing boundaries after a range.
+
+### Positional initializers
+
+On `2f352d5a`, `make One { k }` reads. The group in
+`make One { { k }, }` stops at its opening, and `make One { lo .. }`
+stops at the close. A second positional value also stops the reader.
+Separately, `data Choice = One { UInt64 } | Both { UInt64, UInt64 }`
+stops at the first close expecting a colon. See CoD v0.11.0
+[Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
+and [Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
