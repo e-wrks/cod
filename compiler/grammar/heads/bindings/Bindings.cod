@@ -341,12 +341,12 @@ func prefix(source:const SourceBytes in I, token:const Lexeme in L, site:PrefixS
     if (spells(source, token, "not")) {
         const ref next = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, next)
-        # A label or projection arrow can follow a name. Only the
-        # argument itself can supply a bare name before a comma or close.
-        if (site != (Operand:PrefixSite) && spells(source, next, "->")) return Ungrouped:ExpressionKind
-        if (site == (SuppliedName:PrefixSite) && (spells(source, next, ",") || spells(source, next, ")"))) {
+        # A lone name can fill a group or an argument. Only an
+        # argument can leave a comma to the surrounding list.
+        if (site != (Operand:PrefixSite) && (spells(source, next, "->") || spells(source, next, ")"))) {
             return Ungrouped:ExpressionKind
         }
+        if (site == (SuppliedName:PrefixSite) && spells(source, next, ",")) return Ungrouped:ExpressionKind
         if (!name_suffix(source, next)) return Not:ExpressionKind
     }
     # The word alone is a contextual name. A complete symbol and
