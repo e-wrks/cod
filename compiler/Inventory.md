@@ -1980,6 +1980,48 @@ A separator before the word or an outer comma in `in(seen,)`
 requires the separate reading. This question differs from
 the [open stop](#connectives-after-an-open-range).
 
+### Explicit negation calls
+
+CoD v0.11.0 [H-442](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2381)
+identifies both explicit spellings. The
+[working Source clarification](https://github.com/e-wrks/cod-lang/blob/9469edcf88e456035807cddcbb9b1a5b3661c5a6/spec/Source.md#naming-unary-negation)
+postdates that release. At [7edbf90d](https://github.com/e-wrks/cod/tree/7edbf90d94c4590bc9e9d5a1b86864b0f9d964fe)
+the [reader](Parser.cod) can name `(not)` or `(!)` in operand
+position before an argument list. The [fixed spelling](Families.cod)
+requires no infix row. [Grouping](Grouping.cod) keeps the
+parentheses on `OperatorName` and the word or symbol on its label.
+The [syntax client](../workloads/syntax/README.md#explicit-negation-calls)
+checks the real call at ranks 1899, 1900 and 1901.
+
+Treating every `(not)(x)` as an operand lost `defer not(not)(x)`
+and the later step in `lo .. by(not)(x) by 2`. Even after a
+stop, `val q <- lo .. by(e) by(not)(x)` can leave an entire
+call statement. Keep the list until the [earlier marker](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker)
+and statement roles are known. An actual following call can
+then take the operator name. In `by(not)(x) => { work(x) }`
+the second pair belongs to the supplier.
+
+After parser disposal, 192 calls retained the expected ranks,
+sites and label choices. Six `f(not)(q)` or `in(not)(q)`
+controls retained both ordinary calls. Against `5e62cb23`,
+162 required calls and 432 later steps matched. Another 216
+advances kept the operator name. All 51 callback variants and
+324 further initializer, return and transfer checks passed.
+These comparisons also reached a later independent error,
+except the six clean name controls tested on their own.
+`f(!)(q)` reports the missing operand and continues. Both
+infix declaration attempts still stop at the spelling.
+
+At this pin `pass((not))` still reports an operand gap.
+`defer (not)(x)` calls `defer`, as with `defer (f)(x)`.
+`defer (!)(x)` cannot deliver a bare `!` and reports a gap.
+Declaration admission, shared identity across spellings, alias
+and predecessor selection remain open.
+
+The verified `f670317b` seed passed all seven frontend groups
+including 220 direct reads. All 288 outlines were clean. All
+projects reached EOF, with the same four bundled copies failing.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
@@ -4354,7 +4396,8 @@ remain outside this recognition. Owner and permission checking remain open.
 An [explicit operator call](../workloads/projects/README.md#keep-each-clause-on-its-call)
 such as `(<|>)(p,q)` retains an `OperatorName` expression. Its extent
 includes the parentheses and its label covers the symbol. Grouping checks
-a symbolic spelling in the completed infix vocabulary. For `([])`,
+a user-defined symbolic spelling in the completed infix vocabulary.
+[Explicit negation calls](#explicit-negation-calls) use fixed spellings. For `([])`,
 `([]<-)` and `([]=)` it asks whether the completed scope contains the
 corresponding free family. These operations need no infix rank. The call still
 has [ordinary postfix rank](../workloads/syntax/README.md#group-after-reading-the-declarations).
