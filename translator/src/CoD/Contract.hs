@@ -38,7 +38,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
               | Existing h (Owner h) | ReadView h (Owner h)
               | PlacedRecord h ByteString | WritableView h (Owner h)
               | AbstractResult ByteString ByteString deriving (Eq, Functor, Generic, NFData)
-data Formal h = Formal ByteString (Kind h) ByteString | ArraySelf (ArrayType h)
+data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
               | Supplier ByteString | ByValue ByteString (Kind h)
               deriving (Eq, Functor, Generic, NFData)
@@ -47,7 +47,7 @@ data Signature h = Signature [Formal h] (Maybe (Result h))
 
 -- The first formal includes the receiver on a member. Distinguish shared
 -- owner roles from independent ones without depending on binder spelling.
-data Pattern h = LoanPattern (Kind h) Int | Receiver (ArrayType h)
+data Pattern h = LoanPattern (Kind h) Int | Receiver (Kind h)
                | ViewPattern Access h [(Int, Authority)]
                | HerePattern | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
@@ -61,6 +61,6 @@ patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
     describe roles (ViewInput _ access (View h _) args) =
       let role seen (r,grant) = (,grant) <$> number seen r
       in ViewPattern access h <$> mapAccumL role roles args
-    describe roles (ArraySelf a) = (roles, Receiver a)
+    describe roles (ImplicitSelf k) = (roles, Receiver k)
     describe roles (Supplier _) = (roles, HerePattern)
     describe roles (ByValue _ k) = (roles, ValuePattern k)

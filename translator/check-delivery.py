@@ -80,6 +80,41 @@ exit(inspect(argv[1]))
 '''
 
 
+# Only a comma at the top level separates inputs. The second bracket
+# group reuses the first group's node. Both scans must reach tail.
+LOOKAHEAD = '''using "compiler/grammar/heads/callables" requires_input_list
+using "compiler/grammar/heads/publication" starts_statement
+using "compiler/Families.cod" { operator_call, NameSite }
+using "compiler/Spelling.cod" text_bytes
+using "compiler/TokenReader.cod" new_lexeme
+using "compiler/Lexer.cod" { scan, spells }
+using "bytes" ByteOffset
+using "os" exit
+proc check() -> Int32 {
+    const ref token = new_lexeme() where [here -> L]
+    const ref siblings = text_bytes("([a,b][c,d])tail") where [here -> W]
+    scan(siblings, 0:ByteOffset, siblings.size, token)
+    assert !requires_input_list(siblings, token)
+    assert spells(siblings, token, "tail")
+    const ref separate = text_bytes("([a,b],[c,d])tail") where [here -> W]
+    scan(separate, 0:ByteOffset, separate.size, token)
+    assert requires_input_list(separate, token)
+    assert spells(separate, token, "tail")
+    const ref unit_name = text_bytes("unit sample;") where [here -> W]
+    scan(unit_name, 0:ByteOffset, unit_name.size, token)
+    assert !starts_statement(unit_name, token)
+    assert spells(unit_name, token, "unit")
+    const ref ops = text_bytes("  ->)(  ->+)(") where [here -> W]
+    scan(ops, 2:ByteOffset, ops.size, token)
+    assert !operator_call(FreeFamily:NameSite, ops, token)
+    scan(ops, 8:ByteOffset, ops.size, token)
+    assert operator_call(FreeFamily:NameSite, ops, token)
+    return 73
+}
+exit(check())
+'''
+
+
 def build(root, source, provider, level, entry="__main__.cod"):
     if source is not None:
         (root / entry).write_text(source, encoding="utf-8")
@@ -110,6 +145,9 @@ with tempfile.TemporaryDirectory() as work:
     for name in ("compiler", "bundled"):
         (root / name).symlink_to(ROOT / name)
     for level in ("-O0", "-O2"):
+        lookahead = build(root, LOOKAHEAD, (), level)
+        expect(subprocess.run([lookahead], capture_output=True, env={}), 73, b"")
+        print(level, "nested inputs, statement lookahead and operator extent passed")
         group = build(root, GROUP, ("bundled/os/file/InputPosix.c",
                                     "bundled/os/file/StandardErrorPosix.c"), level)
         regular = root / "__main__.cod"
@@ -313,6 +351,7 @@ with tempfile.TemporaryDirectory() as work:
     assert r.token.first == 0
     assert r.token.past == 1:ByteOffset
     assert r.token.kind == (Word:TokenKind)
+    assert starts_statement(r.source, r.token)
     assert !r.at(";")
     assert r.at("p") || r.at("b")
     r.advance()

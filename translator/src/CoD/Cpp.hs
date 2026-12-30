@@ -49,7 +49,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | PassOwner Int (Maybe Value) Invocation
                | Inspect Invocation [(Int,[Statement])] (Maybe [Statement])
-               | ReturnNull | Match Value Int [Statement] [Statement]
+               | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
                | Allocate Int Elements Value Value
                | HeldWord Int Value | DeferredWord Int Measure Int
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
@@ -160,6 +160,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     lexical = within $ \stmt -> case stmt of
       Initialize{} -> True
       Let _ (New Nothing _ _ _) -> True
+      Let _ (Empty Nothing) -> True
+      Rebind _ (New Nothing _ _ _) -> True
       PassOwner _ Nothing _ -> True
       _ -> False
     owns = within $ \stmt -> case stmt of
@@ -320,7 +322,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Match scrutinee n absent present ->
         [indent ++ "if (!" ++ value scrutinee ++ ".offset) {"]
         ++ statements (indent ++ "  ") absent ++ [indent ++ "} else {"]
-        ++ [indent ++ "  [[maybe_unused]] auto " ++ local n ++ " = " ++ value scrutinee ++ ";"]
+        ++ [indent ++ "  [[maybe_unused]] const auto " ++ local i ++ " = " ++ value scrutinee ++ ";"
+           | Just i <- [n]]
         ++ statements (indent ++ "  ") present ++ [indent ++ "}"]
       Allocate n shape size fill ->
         [indent ++ "const std::uint64_t count" ++ show n ++ " = " ++ value size ++ ";"
