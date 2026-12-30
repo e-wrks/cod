@@ -98,7 +98,7 @@ proc input_close(view r:Reader[I,P,L], site:ArgumentSite)
     return site == (InParentheses:ArgumentSite) && r.at(")")
 }
 
-proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
+proc type_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     if (r.at(",") || r.at("]") || input_close(r, site)) {
         val at <- r.missing("application argument")
@@ -133,7 +133,7 @@ proc name_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
 proc type_arguments(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
     -> val ByteSpan ∀[const owner I, owner P, const owner L, owner N] {
     return r.squares(() => {{ return input_close(r, site) }}) {{
-        name_argument(r, site, args)
+        type_argument(r, site, args)
     }}
 }
 

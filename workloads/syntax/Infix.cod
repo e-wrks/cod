@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/SourcePosition.cod" index_lines
 using "compiler/Parser.cod" new_unit
 using "compiler/Revision.cod" parse_unit
-using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, SliceStep, Alternatives, CaseItems, CaseArm, SlicePattern, SliceField, PatternStep, TypeAnnotation, FunctionType, Quantity, UnitStep, UnitConversion, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, ClauseActual, ClauseLabel, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
+using "compiler/Syntax.cod" { Unit, Routine, Block, BlockForm, CallbackHead, CallbackParameter, CallbackLiteral, Statement, StatementKind, Expression, ExpressionKind, Qualification, QualificationKind, Operation, SliceStep, Alternatives, CaseItems, CaseArm, SlicePattern, SliceField, PatternStep, TypeAnnotation, FunctionType, Quantity, UnitStep, UnitConversion, CaseGuard, IntegerPattern, IntegerAnnotation, Receipt, Receiver, TypeUse, Argument, CallClause, RegionOptions, ExceptionMake, CauseClause, FreshRegion, ManagerClause, ManagerField, AccessSite }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, DiagnosticBundle, Diagnostic, ParseSession, ParseRun, fresh_run }
 
 func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
@@ -547,6 +547,53 @@ export func show_arm_suffix(out:StringBuilder in D, text:const String in T, arm:
     } else { append_written(out, text, arm.arrow.first, arm.arrow.past) }
 }
 
+func type_item(out:StringBuilder in D, text:const String in S, item:const Argument in N)
+    -> void ∀[owner D, const owner S, const owner N] {
+    val last <- item.value.past
+    case item.ellipsis of { null -> {}; _ -> { assert false } }
+    case item.mode of {
+        null -> {};
+        ref mode:const ByteSpan in N -> {
+            assert mode.past < item.value.first
+            append_written(out, text, mode.first, mode.past)
+            out.append(" ")
+        }
+    }
+    case item.value.type_arguments of {
+        null -> {
+            case item.quantity of {
+                null -> {
+                    assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
+                    show(out, text, item.value)
+                }
+                ref unit:const Quantity in N -> {
+                    assert item.value.kind == (QuantityType:ExpressionKind) && unit.parentheses.past == last
+                    case unit.conversion of { null -> {}; _ -> { assert false } }
+                    case item.value.label of {
+                        null -> { assert false }
+                        ref head:const ByteSpan in N -> {
+                            assert head.first == item.value.first
+                            append_written(out, text, head.first, head.past)
+                            show_unit(out, text, head, unit)
+                        }
+                    }
+                }
+            }
+        };
+        ref inner:const Argument in N -> {
+            assert item.value.kind == (AppliedType:ExpressionKind)
+            case item.value.label of {
+                null -> { assert false };
+                ref head:const ByteSpan in N -> {
+                    assert head.first == item.value.first && head.past < inner.value.first
+                    append_written(out, text, head.first, head.past)
+                }
+            }
+            show_types(out, text, inner, item.value.past)
+        }
+    }
+}
+
 func type_items(out:StringBuilder in D, text:const String in S, first:const Argument in N,
     past:ByteOffset) -> ByteOffset ∀[owner D, const owner S, const owner N] {
     ptr args:const Argument in N = first
@@ -560,48 +607,7 @@ func type_items(out:StringBuilder in D, text:const String in S, first:const Argu
                 assert last <= past
                 case item.marker of { null -> {}; _ -> { assert false } }
                 case item.label of { null -> {}; _ -> { assert false } }
-                case item.ellipsis of { null -> {}; _ -> { assert false } }
-                case item.mode of {
-                    null -> {};
-                    ref mode:const ByteSpan in N -> {
-                        assert mode.past < item.value.first
-                        append_written(out, text, mode.first, mode.past)
-                        out.append(" ")
-                    }
-                }
-                case item.value.type_arguments of {
-                    null -> {
-                        case item.quantity of {
-                            null -> {
-                                assert item.value.kind == (Name:ExpressionKind) || item.value.kind == (MissingTypeArgument:ExpressionKind)
-                                show(out, text, item.value)
-                            }
-                            ref unit:const Quantity in N -> {
-                                assert item.value.kind == (QuantityType:ExpressionKind) && unit.parentheses.past == last
-                                case unit.conversion of { null -> {}; _ -> { assert false } }
-                                case item.value.label of {
-                                    null -> { assert false }
-                                    ref head:const ByteSpan in N -> {
-                                        assert head.first == item.value.first
-                                        append_written(out, text, head.first, head.past)
-                                        show_unit(out, text, head, unit)
-                                    }
-                                }
-                            }
-                        }
-                    };
-                    ref inner:const Argument in N -> {
-                        assert item.value.kind == (AppliedType:ExpressionKind)
-                        case item.value.label of {
-                            null -> { assert false };
-                            ref head:const ByteSpan in N -> {
-                                assert head.first == item.value.first && head.past < inner.value.first
-                                append_written(out, text, head.first, head.past)
-                            }
-                        }
-                        show_types(out, text, inner, item.value.past)
-                    }
-                }
+                type_item(out, text, item)
                 args = item.next
                 case args of { null -> {}; _ -> { out.append(",") } }
             }
@@ -672,14 +678,14 @@ func show_clause(out:StringBuilder in D, text:const String in T, clause:const Ca
     out.append(" where [")
     val previous <- clause.first
     val final_name <- clause.first
-    ptr cursor:const ClauseActual in N = clause.items
+    ptr cursor:const Argument in N = clause.items
     while (true) {
         case cursor of {
             null -> {
                 assert clause.first < previous
                 case clause.last of {
                     null -> { assert false };
-                    ref last:const ClauseActual in N -> { assert last.actual.past == final_name }
+                    ref last:const Argument in N -> { assert last.value.past == final_name }
                 }
                 if (previous < clause.past && byte_at(text, clause.past - 1:ByteLength) == 93) {
                     out.append("]")
@@ -689,31 +695,39 @@ func show_clause(out:StringBuilder in D, text:const String in T, clause:const Ca
                 }
                 return
             };
-            ref item:const ClauseActual in N -> {
-                assert previous < item.actual.first && item.actual.past <= clause.past
+            ref item:const Argument in N -> {
+                assert previous < item.value.first && item.value.past <= clause.past
                 if (clause.first < previous) { out.append(",") }
-                assert item.actual.first <= item.actual.past
-                if (item.actual.first == item.actual.past) {
-                    assert clause.first < previous
+                assert item.value.first <= item.value.past
+                if (item.value.first == item.value.past) {
+                    assert item.value.kind == (MissingTypeArgument:ExpressionKind)
                     out.append("?")
-                } else { append_written(out, text, item.actual.first, item.actual.past) }
-                final_name <- item.actual.past
-                case item.binding of {
+                } else { type_item(out, text, item) }
+                final_name <- item.value.past
+                previous <- final_name
+                case item.marker of {
                     null -> {
-                        if (item.actual.first == final_name) { assert byte_at(text, final_name) == 44 }
-                        previous <- final_name
+                        case item.label of { null -> {}; _ -> { assert false } }
+                        if (item.value.first == final_name) {
+                            assert byte_at(text, final_name) == 44 || byte_at(text, final_name) == 93
+                        }
                     };
-                    ref binding:const ClauseLabel in N -> {
-                        if (item.actual.first == final_name) { assert final_name == binding.arrow.first }
-                        assert final_name <= binding.arrow.first
-                        assert binding.arrow.past <= binding.label.first && binding.label.past <= clause.past
-                        append_written(out, text, binding.arrow.first, binding.arrow.past)
-                        if (binding.label.first == binding.label.past) {
-                            assert byte_at(text, binding.label.first) == 44 || byte_at(text, binding.label.first) == 93 ||
-                                binding.label.first == clause.past
-                            out.append("?")
-                        } else { append_written(out, text, binding.label.first, binding.label.past) }
-                        previous <- binding.label.past
+                    ref arrow:const ByteSpan in N -> {
+                        if (item.value.first == final_name) { assert final_name == arrow.first }
+                        assert final_name <= arrow.first
+                        append_written(out, text, arrow.first, arrow.past)
+                        case item.label of {
+                            null -> { assert false }
+                            ref label:const ByteSpan in N -> {
+                                assert arrow.past <= label.first && label.past <= clause.past
+                                if (label.first == label.past) {
+                                    assert byte_at(text, label.first) == 44 || byte_at(text, label.first) == 93 ||
+                                        label.first == clause.past
+                                    out.append("?")
+                                } else { append_written(out, text, label.first, label.past) }
+                                previous <- label.past
+                            }
+                        }
                     }
                 }
                 cursor = item.next

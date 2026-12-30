@@ -433,7 +433,7 @@ mixed("1900", "chosen(two) where [p2 -> P, n2 -> N, s2 -> S,]", "chosen(two) whe
 mixed("1900", "chosen(two) where [n2 -> N, n2 -> N]", "chosen(two) where [n2->N,n2->N]")
 mixed("1900", "a ⊗ b(1) where [N -> W, S -> I] (x) => { f(x) }", "(a⊗b)(1) where [N->W,S->I] (x)=> group { f(x) }")
 mixed("1900", "forall(42) where [UInt64]", "forall(42) where [UInt64]")
-rejected_at("func f()->T { return id(42) forall [UInt64] }", 28:ByteOffset, 34:ByteOffset)
+rejected_at("func f()->T { return pass(id(42) forall [UInt64]) }", 33:ByteOffset, 39:ByteOffset)
 rejected_at("func f()->T { return id(42) ∀ [UInt64] }", 28:ByteOffset, 31:ByteOffset)
 mixed("1900", "identity(42,) where [UInt64,]", "identity(42) where [UInt64]")
 mixed("1900", "chosen(two) where [n2, s2]", "chosen(two) where [n2,s2]")
@@ -443,11 +443,26 @@ mixed("1900", "build() where [here -> there] (input) where [Expr]", "build() whe
 mixed("1900", "visit(items) where [Item] (item) => { observe(item) }", "visit(items) where [Item] (item)=> group { observe(item) }")
 mixed("1900", "make Box { value <- id(x) where [T] }", "make Box{value<-id(x) where [T]}")
 rejected_at("func f()->T { return f() where [X -> A, Y B] }", 42:ByteOffset, 43:ByteOffset)
-rejected_at("func f()->T { return f() where [X] where [Y] }", 35:ByteOffset, 40:ByteOffset)
+rejected_at("func f()->T { return pass(f() where [X] where [Y]) }", 40:ByteOffset, 45:ByteOffset)
 rejected_at("func f()->T { return f() where [X -> A, Y -> ] }", 45:ByteOffset, 46:ByteOffset)
 rejected_at("func f()->T { return f(-> S, t) where [N -> A, -> S,] }", 47:ByteOffset, 49:ByteOffset)
 rejected_at("func f()->T { return f() where [X -> Q] where [Y -> R] }", 40:ByteOffset, 45:ByteOffset)
-rejected_at("func f()->T { return f() where [N](x) }", 25:ByteOffset, 30:ByteOffset)
+saved_range("func f()->T { return f() where [N](x) where [T] }",
+    "return f() where [N](x) where [T]|f() where [N](x) where [T]\n")
+saved_range("func f()->T { return f() where[Cell[T]]() }",
+    "return f() where[Cell[T]]()|f() where [Cell[T]]()\n")
+saved_range("func f()->T { return f() where[T, Cell[UInt32(Row)], g(i) -> U, here -> O,].next() }",
+    "return f() where[T, Cell[UInt32(Row)], g(i) -> U, here -> O,].next()|f() where [T,Cell[UInt32(Row)],g(i)->U,here->O].next()\n")
+saved_range("func f()->T { return f(); where[Cell[T]]() }",
+    "return f();|f()\nwhere[Cell[T]]()|where[Cell[T]]()\n")
+saved_range("func f()->T { return f() where [X] where [Y] }",
+    "return f() where [X]|f() where [X]\nwhere [Y]|where[Y]\n")
+saved_range("func f()->T { val x <- f() forall[i] }",
+    "val x <- f()|f()\nforall[i]|forall[i]\n")
+saved_range("proc f()->void { build() where[i].next(); build(); where[i].next() }",
+    "build() where[i].next();|build() where [i].next()\nbuild();|build()\nwhere[i].next()|where[i].next()\n")
+saved_range("proc f()->void { build() where[N] where[i].next(); f() where[g((i))]() }",
+    "build() where[N]|build() where [N]\nwhere[i].next();|where[i].next()\nf()|f()\nwhere[g((i))]()|where[g([i])]()\n")
 
 # A case result participates in the enclosing chain at its closing brace.
 mixed("1900", "a ⊗ case b of { _ -> case(x) }(y)", "(a⊗case(b){_->case(x)})(y)")
