@@ -81,6 +81,29 @@ a callback with `=>` requires bare names.
 
 See CoD v0.8.8 [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#generator-and-loop-body).
 
+## Which braces supply a callback?
+
+The [calls](__main__.cod) differ by just `() =>` in their first
+argument. CoD v0.11.0 [Inline here arguments](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#inline-here-arguments)
+requires that head even for a callback without parameters.
+[Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#effect-installations-in-here-callbacks)
+gives a checker a reason to distinguish these roles.
+
+- In `pass({ work() } -> slot, z -> last)` the first value is a group.
+  In `pass(() => { work() } -> slot, z -> last)` it is a callback.
+  The same argument still owns the arrow and label `slot`.
+- In `pass({ x <- y }, z) { report() }` the transfer stays inside
+  the first operand. The trailing supplier belongs to the call.
+- In `pass(lo .. by { k }, lo .. by by { k })` both advances are
+  groups. The first range has an open stop. In the second range the
+  first `by` names the stop. In `pass(lo .. by(k) { work() })` the
+  call with its supplier is the stop. See the [clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+  and [the decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947).
+
+The [visitor](Infix.cod) follows the saved values and prints the
+markers from the actual argument sites. The [coverage inventory](../../compiler/Inventory.md#groups-in-round-lists)
+keeps the separate bracket and control-body limits.
+
 ## Visit the operands around a default request
 
 In `wrap(adjust(5, -> scale, 3), -> format)`, the outer call has two
