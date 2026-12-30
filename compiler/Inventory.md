@@ -1562,6 +1562,42 @@ In `case case[i] of { _ -> x }` the single list leaves `case[i]`
 as an index. With a second list the reader still misses the array
 literal `[i]`.
 
+### Bracketed case subjects
+
+At [9189b5ca](https://github.com/e-wrks/cod/tree/9189b5cad083ae16a42d9264bcc632db74095b44) the
+[reader](Parser.cod) can start a case subject with an array
+literal. On `9d10d65a`, `case [i] of { _ -> x }` lost the later
+error. The delimiter walk leaves the actual arguments to
+`value_brackets`. The [one-list client](../workloads/syntax/README.md#is-the-bracket-group-a-subject)
+keeps the name and its bracket contents available for the later
+choice under CoD v0.11.0 [Type literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-literals).
+
+The [working rule for choosing the subject](https://github.com/e-wrks/cod-lang/blob/58ff49409c8a6d534fc3bd62fd0116bc281a97c5/spec/Source.md#choosing-the-subject)
+from [the contextual decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8208776400)
+also applies to [signed subjects](#signed-case-subjects).
+It is separate from the release. In
+`case case[i] and case(s) of { _ -> u } of { _ -> v }` both
+readings reach EOF. At `9d10d65a` the reader took `case[i]`
+as the left operand and matched `(s)`. It now starts the inner
+case at the first complete head and matches `[i] and case(s)`.
+Grouping `case[i]` still gives the earlier reading. A comma in
+`case(s,)` forces a call in either order.
+
+A disposable reader compared 1,458 intact and 324 damaged
+subjects after parsing. The double comma and missing transfer
+source kept their own sites and a later initializer error.
+Across 432 assignments, transfers and swaps, the saved
+destinations or operands and markers were unchanged. Another
+216 competing examples checked both explicit groups and the
+unforced reading against `9d10d65a`, and 216 checked call-only
+inputs in both orders.
+
+On the verified `f670317b` seed, `9189b5ca` passed all seven
+frontend groups including 220 direct reads. All 288 outlines
+were clean and all projects reached EOF. The same four bundled
+copies reported findings. A braced group or full scope still
+needs enclosing parentheses to start the subject on this pin.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
