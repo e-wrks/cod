@@ -2,16 +2,14 @@
 
 ## Needs human decision
 
-Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inventory.md#a-group-starting-with-a-full-scope)?
-
-How should a [word after an omitted stop](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392) group when both readings fit?
+None.
 
 ## Current work
 
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — First milestone · [Production lexer and parser](design/Parsing.md#complete-the-production-parser) with bundled pcl. Follow the selected entry bodies through `usage` and its first receiver call.
+- **In progress** `prod-compiler` — Migrate both readers, bundled code and active clients to the [41 reserved words](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words) and [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#adjacent-opening-braces) together. Recheck both command inputs, then resume `usage` and its first receiver call.
 - **Delivered** `prod-compiler` — [Both commands](compiler/Inventory.md#a-nullable-result-in-the-tree) check the nullable result of `check_calls` and both final returns in `compile`.
 
 ### Proof
@@ -24,10 +22,11 @@ How should a [word after an omitted stop](https://github.com/e-wrks/cod-lang/iss
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
+| [Production reader built by the Lean seed](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) | At `ac4545c9` each command's production reader with bundled pcl opened the same 99 sources as its seed translation. | Repeat the comparison after migration. Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#a-nullable-result-in-the-tree) | At `ac4545c9` all 301 outlines were clean. All 301 project reads reached EOF. 297 were clean and four bundled files failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) report failed reads and preserve the output. A failed diagnostic write returns 74. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
-| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
+| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the explicit program preparation refusal. | Build the successor with production alone and run it on an independent input. |
 
 ### CoD IR Core pilot
 
@@ -35,7 +34,10 @@ Further work is deferred during direct bootstrap. See the [comparisons](workload
 
 ### Lean seed acceptance
 
-**0/2 production commands built from Lean** (`cod`, `cfe`). The [remaining estimate](design/Bootstrap.md#remaining-lean-seed-work)
+**2/2 seed-built entries read source, 0/2 working compiler commands** (`cod`, `cfe`).
+[Direct bootstrap](https://github.com/e-wrks/cod-lang/blob/v0.12.1/design/ProductionCompilerRoadmap.md#building-from-lean-4)
+still needs evidence that the seed translates the production code for diagnostic analysis and emission.
+The [remaining estimate](design/Bootstrap.md#remaining-lean-seed-work)
 is **roughly 60–120 verified seed changes** for the first serial build.
 Confidence is low. [Later rebuild costs](design/BooterAssessment.md#compare-the-remaining-effort)
 remain open.
