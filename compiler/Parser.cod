@@ -1377,7 +1377,7 @@ func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme 
     return expression_list(edge) || edge == (ControlTest:Edge) ||
         edge == (BeforeArrow:Edge) || edge == (CaseSubject:Edge) ||
         edge == (BeforeBrace:Edge) || edge == (CallerReturn:Edge) ||
-        edge == (BracedItem:Edge) || opens_scope(source, token)
+        edge == (BracedItem:Edge) || edge == (SingleExpression:Edge) || opens_scope(source, token)
 }
 
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -1939,6 +1939,7 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     }
     if (edge == (ControlTest:Edge)) return spells(source, token, ")")
     if (edge == (BeforeBrace:Edge)) return spells(source, token, "}")
+    if (edge == (SingleExpression:Edge)) return spells(source, token, ",") || spells(source, token, "}")
     if (edge == (BeforeLoop:Edge)) return spells(source, token, "{")
     if (edge == (BeforeFields:Edge)) return spells(source, token, "{") && !opens_scope(source, token)
     if (edge == (CaseSubject:Edge)) return arm_opener(source, token)
