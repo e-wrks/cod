@@ -47,7 +47,7 @@ data Statement = Invoke Name (Written [Expr]) CallTail
                | Store Name Expr Expr
                | Send Expr Name (Written [Expr]) (Maybe [Statement]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
-          | Literal Slice | PlacedInput Name (Written [Expr]) Name Name | InlineFull (Written [Statement])
+          | Literal Slice | PlacedInput (Maybe Name) Name (Written [Expr]) Name Name | InlineFull (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
           | Index Name (Written [Expr])
           | Installed Name Name Name
@@ -300,7 +300,8 @@ preparedInput :: Parser Expr
 preparedInput = recordMake <|> do
   arg <- expr
   case arg of
-    Call name args -> uncurry (PlacedInput name args) <$> ownerClause <|> pure arg
+    Call name args -> uncurry (PlacedInput Nothing name args) <$> ownerClause <|> pure arg
+    Dotted subject name args -> uncurry (PlacedInput (Just subject) name args) <$> ownerClause <|> pure arg
     _ -> pure arg
 
 expr :: Parser Expr

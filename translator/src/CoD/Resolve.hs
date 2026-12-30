@@ -260,6 +260,9 @@ statement scope locals output (LocalBlock site@(Written _ block)) = do
   -- These branches borrow from outer owners and receive results in
   -- those owners. No fresh lexical storage or cleanup in this subset.
   let simple Receive{} = True
+      simple (Record _ _ (Just (Written _ owner)) _) = owner /= "here"
+      simple Rebind{} = True
+      simple (Case _ arms) = all (all simple . snd) arms
       simple SetField{} = True
       simple (Send _ _ _ Nothing) = True
       simple _ = False
