@@ -13,6 +13,35 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### The status of the present entry
+
+At [93ff236f](https://github.com/e-wrks/cod/tree/93ff236f7d83dab50838f3f41be921317741d24d)
+the presence arm supplies `check_entry` with the readonly `ReachedText`
+in the caller’s tree. The [input check](checking/Calls.cod) uses the
+field’s actual target and access. A writable formal cannot take that
+loan. The result must be `Int32` after selection. See CoD v0.11.1
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Calls.md#argument-binding-and-defaults).
+
+The [status test](checking/Regions.cod) keeps the selected application
+and its binding. Both the left operand of `!=` and the early return
+must resolve to that binding. Calling `check_entry` again on the
+nonzero edge could repeat a diagnostic. The [name resolver](Formation.cod)
+retains the written `!=` site and the corresponding `==` family under
+[Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#symbolic-tokens-and-operations).
+The launch and length checks still require positive equality. For
+example, `argv.size != 2` cannot establish a count of two in its true
+arm. These checks identify the standard family. Overload selection
+with extensions, evaluating each operand once, propagating departures
+and executing the release remain ahead.
+
+Both seed translations and both commands selected the same 99 sources
+per entry. Eight retained observations checked the loan, owner, formal,
+binding, comparison, return and next statement across the original and
+renamed inputs. The [command checks](../workloads/launch/commands.py)
+also changed the formal access, result type and returned name. The
+zero edge reaches the unchecked `check_calls(entry_text)` at line 122,
+column 18 of [Command.cod](Command.cod).
+
 ### The document field after a read
 
 At [8f7728bf](https://github.com/e-wrks/cod/tree/8f7728bf5a621a8e457e6e5a7386f1ba5e17eb59),
