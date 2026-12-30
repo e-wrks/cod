@@ -639,84 +639,40 @@ func delimited_value(edge:Edge) -> bool {
     return single_value(edge) && edge != (BracedItem:Edge) && edge != (FirstWrite:Edge)
 }
 
-# A name or the reserved while followed by ( can start the next
-# statement. Keep word operators such as and (enabled) in the expression.
-proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (clause_end(site, source, next)) return true
-    # In reserve() where [D] @transfer.register(...) the symbol
-    # starts another statement. It cannot extend an indexed place.
-    if (written && next.kind == (SymbolName:TokenKind)) return true
-    val name <- identifier(source, next)
-    if (name || spells(source, next, "while")) {
-        if (continues(source, next, site)) return false
-        if (written && name) {
-            # In new_actual() where [N] const ref b = ..., the binding
-            # starts a statement. The last allocation precedes return.
-            if (begins_binding(source, next)) return true
-            if (spells(source, next, "return") && statement_head(source, next) == (Return:StatementKind)) return true
-            # A verb still needs its symbol and opener.
-            val kind <- prefix(source, next, Operand:PrefixSite)
-            if (kind == (BehaveCall:ExpressionKind) || kind == (PerformCall:ExpressionKind)) return true
-        }
-        # A second where [ can also begin an independent indexed write.
-        val clause <- spells(source, next, "where")
-        scan(source, next.past, source.size, next)
-        # A qualified symbol can start a separate call or destination.
-        if (written && name && symbol_after(source, next, "::")) return true
-        return (clause && spells(source, next, "[")) || (written && spells(source, next, "("))
-    }
-    # A plain (x) can extend an indexed destination. (x) => cannot.
-    return literal_head(source, next, false)
-}
-
-# Inside an expression list the next statement cannot start here.
-# In an ordinary group a dot or call can extend an indexed destination.
-# In a value block even a bare index can supply the final expression.
-proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
+# A written where has the first clause position on the call. Only
+# the suggestion for a misplaced declaration introducer still needs
+# to distinguish an independent indexed read of the name forall.
+proc suggest_where(edge:Edge, host:Edge, source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (single_value(edge)) return true
-    # A named case can start the next statement after an ordinary call.
-    # A trailing supplier can start with either brace form or a header.
-    # Only postfix needs to distinguish a separate receiving list.
-    val standalone_behave <- edge == (Invocation:Edge)
-    if (standalone_behave || edge == (Destination:Edge) ||
-        edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge) ||
-        edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
-        scan(source, next.past, source.size, next)
-        val site <- if (standalone_behave || edge == (Destination:Edge)) { host } else { edge }
-        return (!standalone_behave && case_head(source, next)) ||
-            (written && (spells(source, next, "{") || clause_follower(site, written, source, next)))
-    }
+    scan(source, next.past, source.size, next)
+    if (edge == (Invocation:Edge)) return false
+    if (case_head(source, next)) return true
     val payload <- edge == (TailValue:Edge) || edge == (Source:Edge)
     if (!payload && edge != (GroupValue:Edge) && edge != (GroupSource:Edge) &&
         edge != (GroupDestination:Edge) && !admits_tail(edge)) return false
-    scan(source, next.past, source.size, next)
-    if (case_head(source, next)) return true
-    # A brace cannot extend an indexed destination. The call suffix
-    # distinguishes its trailing supplier from a new receiving statement.
-    if (spells(source, next, "{")) return written || !payload
-    # At a value tail only a written where claims these followers.
-    # An indexed forall[i] can still be a separate final value.
-    val tail <- payload || edge == (TailItem:Edge)
-    if (tail && !written) return false
-    return clause_follower(edge, written, source, next)
+    if (spells(source, next, "{")) return !payload
+    if (payload || edge == (TailItem:Edge)) return false
+    if (admits_tail(host) && final_item(source, next)) return false
+    if (clause_end(edge, source, next)) return true
+    if (spells(source, next, "where")) return token_pair(source, next, "where", "[")
+    return literal_head(source, next, false)
 }
 
 # Given the opening bracket, test the same list at a real call and
 # while looking past a subsequent call on a possible negated group.
-proc clause_list(edge:Edge, host:Edge, written:bool, source:const SourceBytes in I, open:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
+proc clause_list(edge:Edge, host:Edge, source:const SourceBytes in I, introducer:const Lexeme in T, open:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L, const owner T] {
     const ref next = new_lexeme() where [here -> L]
     const ref word = new_lexeme() where [here -> L]
     if (name_run(ClauseNames:NameRun, source, open.past, word, next)) {
         if (spells(source, next, "->")) return true
-        if (spells(source, next, "]") && positional_clause(edge, host, written, source, next)) return true
+        if (spells(source, next, "]")) return !spells(source, introducer, "forall") || suggest_where(edge, host, source, next)
     }
     return false
 }
 
-# The bracket contents may instead start an indexed destination.
+# An expression-only index can start an independent item.
 # Leave them to the statement reader once, at this exact byte.
 proc claim_clause(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner N, const owner I, const owner L] {
@@ -725,7 +681,7 @@ proc claim_clause(edge:Edge, host:Edge, draft:Draft in N, source:const SourceByt
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
-    if (clause_list(edge, host, written, source, next)) return true
+    if (clause_list(edge, host, source, token, next)) return true
     # A declined forall can still begin a complete indexed call.
     if (written) { draft.indexed_where <- token.first }
     return false
@@ -773,7 +729,20 @@ proc clause_actual(clause:CallClause in N, edge:Edge, host:Edge, source:const So
     clause.last = item
 }
 
-proc call_clause(edge:Edge, host:Edge, draft:Draft in N, args:Arguments in N, source:const SourceBytes in I,
+# The clause position is occupied. A second where[i] can still
+# start an independent statement or tail. A label cannot index.
+func repeated_clause(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!spells(source, token, "where")) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (!spells(source, next, "[")) return false
+    const ref word = new_lexeme() where [here -> L]
+    if (!name_run(ClauseNames:NameRun, source, next.past, word, next)) return false
+    return spells(source, next, "->") || (single_value(edge) && spells(source, next, "]"))
+}
+
+proc call_clause(edge:Edge, host:Edge, args:Arguments in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     if (!spells(source, token, "where")) {
@@ -787,7 +756,7 @@ proc call_clause(edge:Edge, host:Edge, draft:Draft in N, args:Arguments in N, so
     val brackets <- r.squares(() => {{ return clause_boundary(edge, host, source, token) }}) {{
         clause_actual(clause, edge, host, source, run, issue, token)
     }}
-    if (spells(source, token, "where") && claim_clause(edge, host, draft, source, token)) {
+    if (repeated_clause(edge, source, token)) {
         reject(source, run, issue, token, Label:Expectation, "one clause per call")
     }
     clause.past <- brackets.past
@@ -1047,7 +1016,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
             }
         }
         if (claim_clause(chain.edge, host, draft, source, token)) {
-            past <- call_clause(chain.edge, host, draft, args, source, run, issue, token)
+            past <- call_clause(chain.edge, host, args, source, run, issue, token)
         }
         # Keep the supplier on this suffix when rank 1900 groups its receiver.
         # A receiving list starts a statement. At the outer edge of
@@ -1694,7 +1663,7 @@ proc past_call(site:Edge, host:Edge, source:const SourceBytes in I, next:Lexeme 
         const ref open = new_lexeme() where [here -> L]
         scan(source, next.past, source.size, open)
         val edge <- if (site == (DeferredCall:Edge)) { host } else { site }
-        if (!spells(source, open, "[") || !clause_list(edge, host, written, source, open)) return true
+        if (!spells(source, open, "[") || !clause_list(edge, host, source, next, open)) return true
         scan(source, next.past, source.size, next)
         if (!past_nested(source, next)) return false
     }
@@ -2193,9 +2162,6 @@ proc finish_chain(chain:Chain in N, past:ByteOffset, site:Edge, host:Edge, ptr s
         }
     }
     suffixes(chain, host, pending, draft, source, run, issue, token)
-    if (indexed && !transfer_marker(source, token)) {
-        reject_span(source, run, issue, first, past, "call clause or indexed transfer")
-    }
     # Restore the transfer edges before classifying a standalone call.
     # The enclosing statement supplies the role of any following item.
     if (edge == (GroupDestination:Edge)) { chain.edge <- Destination:Edge }
@@ -2580,6 +2546,11 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, ptr item:Stateme
     if (site == (FunctionGuard:StatementSite) ||
         (site == (FunctionBody:StatementSite) && kind != (Return:StatementKind))) {
         host <- FunctionItem:Edge
+    }
+    # An indexed name can start the last expression even after a
+    # return. Keep the explicit return out of number_end's guard case.
+    if (kind == (Return:StatementKind) && site == (FunctionBody:StatementSite)) {
+        host <- TailItem:Edge
     }
     if (kind == (Return:StatementKind) && edge == (TailValue:Edge) && site != (ScopeGuard:StatementSite)) {
         host <- GroupValue:Edge

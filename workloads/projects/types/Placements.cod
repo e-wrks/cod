@@ -11,7 +11,7 @@ proc place() -> void {
         [N -> D]
     where(placed)
     const ref next = outer(placed) where [N]
-    where(next)
+    where(next);
     where[i] <- first
     if[i] <- first
     if (ok) {} else[i] = placed
