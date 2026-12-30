@@ -291,6 +291,8 @@ with tempfile.TemporaryDirectory() as work:
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
+    code = code.replace('using "pcl/Parsing.cod" { item,', 'using "pcl/Parsing.cod" { probe_active, item,')
+    code = code.replace("    during(source, lines, run, issue) {{", "    during(source, lines, run, issue) {{\n        probe_active()")
     start = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
     end = code.index("\n}", start)
     parser.write_text(code[:start] + """            assert issue.offset == 33:ByteOffset
@@ -330,12 +332,14 @@ with tempfile.TemporaryDirectory() as work:
     # return must let the enclosing caller observe the same token.
     parsing = root / "bundled/pcl/Parsing.cod"
     code = parsing.read_text(encoding="utf-8")
-    # Keep borrow_input and reception. Observe all four loans directly
-    # until the private symbol and item processing can run.
-    start = code.index("    effect Parsing::@active", code.index("export proc during("))
-    end = code.index("    parse()", start)
-    code = code[:start] + """    observe(current.source, current.lines, current.run, current.issue)
-""" + code[end:] + """
+    # Preserve during and item. Bound child after succeed has reset the
+    # changed session, before implementing the rejection protocol.
+    code = code.replace('using "./Diagnostics.cod"', 'using "./DiagnosticStorage.cod" ExpectedItem\nusing "./Diagnostics.cod"')
+    code += """
+export proc probe_active() -> void {
+    observe(Parsing::@active.source, Parsing::@active.lines,
+            Parsing::@active.run, Parsing::@active.issue)
+}
 proc observe(source:const SourceBytes in I, lines:const SourceLines in I,
              run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner I, owner P] {
     assert lines.size == 3
@@ -343,11 +347,31 @@ proc observe(source:const SourceBytes in I, lines:const SourceLines in I,
     assert run.cuts == 0
     run.cuts <- 2:UInt64
     issue.offset <- 33:ByteOffset
+    const ref bytes = sample() where [P -> D]
+    prepare(run, bytes)
+}
+func sample() -> ref const SourceBytes in D ∀[owner D] {
+    const ref bytes = make SourceBytes(3:ByteOffset, 17) in D
+    return bytes
+}
+proc prepare(run:ParseSession in P, bytes:const SourceBytes in P) -> void ∀[owner P] {
+    const ref retry = make ExpectedItem in P { kind <- Token:Expectation; bytes = bytes; next = null }
+    run.retry = retry
+    run.error.recovery <- 42:ByteOffset
+    run.error.offset <- 77:ByteOffset
+    run.outcome <- ConsumedFailure:ParseOutcome
+}
+proc inspect(run:ParseSession in P) -> void ∀[const owner P] {
+    ptr cursor:const ExpectedItem in P = run.retry
+    case cursor of { null -> {}; ref value:const ExpectedItem in P -> { assert false } }
+    assert run.error.recovery == 0
+    assert run.error.offset == 77:ByteOffset
+    assert run.outcome == (EmptySuccess:ParseOutcome)
 }
 """
-    start = code.index("{", code.index("export proc item("))
+    start = code.index("{", code.index("proc child("))
     end = code.index("\n}", start)
-    code = code[:start] + "{ parse()" + code[end:]
+    code = code[:start] + "{ inspect(Parsing::@active.run); parse()" + code[end:]
     parsing.write_text(code, encoding="utf-8")
     # Snapshots of the same builder can have distinct lexical owners.
     before = bounded.index("    return with_progress()", bounded.index("proc read_module("))

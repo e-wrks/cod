@@ -30,8 +30,8 @@ translate files = do
       let fields = [C.Binding source name | Binding (Written _ name) _ <- items]
           slots = [C.HandleSlot (C.Binding source name)
                   | Define (Declaration _ _ (Symbol _ (Written _ name) _)) <- items] ++
-                  [C.BitsSlot slot | Define (Declaration _ _ (Nominal _ name Capability{})) <- items
-                                   , slot <- bitsBindings scope name]
+                  [slot | Define (Declaration _ _ (Nominal _ name Capability{})) <- items
+                                   , slot <- capBindings scope name]
           here (C.ObjectCode file _) = file == source
           (local, rest) = Set.partition here requests'
       prefix <- first ((physical "" source ++ ": ") ++)
@@ -56,6 +56,8 @@ calls = concatMap $ \stmt -> case stmt of
   C.ScalarLocal _ _ value -> uses value
   C.HeldWord _ value -> uses value
   C.DeferredWord{} -> []
+  C.HoldView _ inv -> targets inv
+  C.BorrowView _ _ -> []
   C.Let _ value -> uses value
   C.Assert value -> uses value
   C.Change dest value -> uses dest ++ uses value
@@ -200,10 +202,14 @@ statement scope locals output@WritableView{} (Return value) = returnLoan scope l
 statement scope locals output@ReadView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
 statement scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs
-statement scope locals _ (SetField dest field) = setField scope locals dest field
+statement scope locals _ (SetField dest field discard) = do
+  case discard of
+    Just ty@(Written _ spelling) | spelling /= "void" || not (builtinType scope ty) -> at ty "expected void"
+    _ -> pure ()
+  setField scope locals dest field
 statement scope locals _ (Delay dest member source discard@(Written _ ty)) = do
   unless (ty == "void" && builtinType scope discard) (at discard "expected void")
-  write <- setField scope locals dest (Initial member AssignValue (Local source))
+  write <- setField scope locals (Local dest) (Initial member AssignValue (Local source))
   -- Product parameters cannot be rebound in the supported subset.
   -- Keep the fixed descriptor, never the payload address or scalar value.
   case write of
@@ -261,6 +267,7 @@ statement scope locals output (Protect body failure@(Written _ key) ty handler) 
 statement scope locals _ (SetInstalled cap member field rhs) =
   updateInstalled scope locals cap member field rhs
 statement scope locals _ (Initialize cap member inputs) = initialize scope locals cap member inputs
+statement scope locals _ (BorrowView cap member src) = installView scope locals cap member src
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
 statement scope locals output (Invoke name inputs (Just supplied)) = do
   body <- case supplied of
@@ -291,6 +298,7 @@ checkGroup scope output name supplied locals = do
 installs :: [C.Statement] -> Bool
 installs = C.within isInstall
   where
+    isInstall C.BorrowView{} = True
     isInstall C.Install{} = True
     isInstall C.Initialize{} = True
     isInstall _ = False

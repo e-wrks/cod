@@ -23,7 +23,7 @@ data Kind h
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | LexicalView (View h) | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 
-data Owner h = Constructing | Acquired Int | Installation h | Launch | Image | Lexical | Enclosing Int
+data Owner h = Constructing | Acquired Int | Installation h | SymbolRole h ByteString | Launch | Image | Lexical | Enclosing Int
              | SelfOwner | Role ByteString deriving (Eq, Ord, Functor, Generic, NFData)
 -- Fixed slots in declaration order. The slot and its target can have
 -- different access. Owner correspondence is independent of both.

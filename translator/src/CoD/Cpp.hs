@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | WordSlot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | Callback (Maybe Int) [Statement]
+           | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
            | FullScope Output [Statement] | ReadHere Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
@@ -50,6 +50,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | HeldWord Int Value | DeferredWord Int Measure Int
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
+               | BorrowView Binding Value | HoldView Int Invocation
                | ReturnView [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
@@ -59,7 +60,7 @@ data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureByt
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
   deriving (Generic, NFData)
-data Supply = HandleSlot Binding | BitsSlot Binding deriving (Generic, NFData)
+data Supply = HandleSlot Binding | BitsSlot Binding | ViewSlot Binding deriving (Generic, NFData)
 data Unit = Unit Source [Binding] [Supply] [(Link, Procedure)] [Statement]
   deriving (Generic, NFData)
 
@@ -107,6 +108,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "  }"
       ] ++ ["  bool " ++ field f ++ "{};" | Unit _ fields _ _ _ <- units, f <- fields]
         ++ ["  void* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, HandleSlot i <- slots]
+        ++ ["  const Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ViewSlot i <- slots]
         ++ ["  Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, BitsSlot i <- slots]
         ++ ["};"]
         ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
@@ -142,6 +144,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       PassOwner _ Nothing _ -> True
       _ -> False
     owns = within $ \stmt -> case stmt of
+      BorrowView{} -> True
+      HoldView{} -> True
       DeferredWord{} -> True
       Acquire{} -> True
       OwnHandle{} -> True
@@ -245,6 +249,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
            | (slotNo, target) <- roots]
         ++ [indent ++ "return acquired;"]
       OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
+      HoldView n call -> [indent ++ "[[maybe_unused]] const Location* const " ++ local n ++
+                          " = activation.hold(" ++ value (Called call) ++ ");"]
+      BorrowView n src -> [indent ++ "activation.borrow(ctx." ++ slot n ++ ", " ++ value src ++ ");"]
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
       Initialize n inv -> application indent inv (\rhs ->
         ["activation.publish(ctx." ++ slot n ++ ", " ++ rhs ++ ");"])
@@ -374,6 +381,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value Destination = "destination"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
+    value (ActiveView i) = "active_view(ctx." ++ slot i ++ ")"
     value (Installed i) = "installed(ctx." ++ slot i ++ ")"
     value (Current i) = "current(ctx." ++ slot i ++ ")"
     value (ReadHere reader) = value reader ++ "()"
