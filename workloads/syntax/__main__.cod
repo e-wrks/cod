@@ -94,6 +94,14 @@ mixed("1799", "(a ⊗ b)(1)", "[(a⊗b)](1)")
 mixed("18446744073709551617", "not ! +a ⊗ b()(1, b(a))", "not{!{+{(a⊗b)()(1,b(a))}}}")
 mixed("1799", "-1 ⊗ - 2", "(-1⊗-{2})")
 mixed("1800", "-1 ⊗ b", "-{(1⊗b)}")
+mixed("1800", "pass(not(),!not(k,),not not(k,j))", "pass(not(),!{not(k)},not{not(k,j)})")
+mixed("1800", "pass(x is not(k,),x is (not(k,)),x is not (k))",
+    "pass((xisnot(k)),(xis[not(k)]),(xis [not][k]))")
+mixed("1800", "pass(x is not(k -> site) -> dst,not(-> site),not(args...))",
+    "pass((xis [not][k->site])->dst,not(->site),not(args...))")
+mixed("1800", "case s of { A | x is not(k -> site) -> y }",
+    "case(s){A|(xisnot(k->site)) ->y}")
+
 mixed("1800", "not(notable)", "not{[notable]}")
 mixed("1800", "not (notable)", "not{[notable]}")
 rejected_at("func f()->T { return not }", 25:ByteOffset, 26:ByteOffset)
