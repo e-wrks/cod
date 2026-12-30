@@ -1947,6 +1947,39 @@ The verified `f670317b` seed passed all seven frontend groups
 including 220 direct reads. All 288 outlines were clean and
 each project reached EOF. The same four bundled copies failed.
 
+### Membership in statement values
+
+At [5e62cb23](https://github.com/e-wrks/cod/tree/5e62cb23c49257f675676993091d81726ed48b44)
+the [reader](Parser.cod) continues an initializer, transfer
+source or returned expression when a name or literal supplies
+the collection. A separate statement starting with `in`
+cannot take the adjacent `seen` in `k in seen`.
+[The syntax client](../workloads/syntax/README.md#a-collection-in-a-statement-value)
+uses the same [released membership operations](#membership-in-delimited-expressions)
+and also calls a routine named `in`.
+
+A saved reader checked 432 statement values across nine sites
+with both operators, twelve collection expressions and two
+trivia layouts. Every read reached the later broken initializer.
+In 396 comparisons with `7a68af30` all 360 clean readings
+retained the same trees and the other 36 still failed.
+Separate controls kept names, owner clauses, steps and arm
+boundaries. This cut leaves `func f()->T { k in xs }`,
+a direct `A -> k in xs` and `make T { x <- k in xs }` open.
+
+All seven frontend groups passed on the matching `f670317b`
+seed including 220 direct project reads. All 288 outlines were
+clean, all projects reached EOF and the same four copies failed.
+
+The [working clarification](https://github.com/e-wrks/cod-lang/blob/b43a1c8a4240e0e715dfa33fe1a539dae0e4bf7e/spec/Source.md#a-grouped-operand-or-a-separate-call)
+after v0.11.0 [prefers an infix](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8210327151) with a grouped operand over a
+following call when both readings fit. At this pin
+`val found <- 7:SheetRow in(seen)` still saves the key and
+calls `in`. A final `not in(tally)` can still negate a call.
+A separator before the word or an outer comma in `in(seen,)`
+requires the separate reading. This question differs from
+the [open stop](#connectives-after-an-open-range).
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

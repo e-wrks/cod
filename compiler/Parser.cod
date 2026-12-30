@@ -2067,13 +2067,29 @@ func transfer_source(edge:Edge) -> bool {
         edge == (CodeSource:Edge) || edge == (ModuleSource:Edge)
 }
 
-# At a committed value the key is complete. A name at the start of
-# an operand or an owner on a placement still belongs to that rule.
+# A following call in(k) or an indexed destination can start a new
+# statement. A separate name in cannot take an adjacent collection
+# name or literal. Leave a possible infix on that name to its context.
+func membership(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    val negative <- spells(source, token, "not")
+    if (!negative && !spells(source, token, "in")) return false
+    if (delimited_value(edge)) return !negative || token_pair(source, token, "not", "in")
+    if (!statement_payload(edge)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (negative) {
+        if (!spells(source, next, "in")) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (atomic_operand(next.kind)) return true
+    return identifier(source, next) && !continues(source, next, edge) &&
+        !token_pair(source, next, "not", "in") && !spells(source, next, "in")
+}
+
 func follows_value(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge)
     -> bool ∀[const owner I, const owner L] {
-    if (token.kind == (Word:TokenKind) && delimited_value(edge)) {
-        if (spells(source, token, "in") || token_pair(source, token, "not", "in")) return true
-    }
+    if (token.kind == (Word:TokenKind) && membership(edge, source, token)) return true
     return continues(source, token, edge)
 }
 
