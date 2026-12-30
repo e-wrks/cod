@@ -1857,9 +1857,8 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         # A payload can itself be a transfer, as in return out <- input.
         # Only a source with an outer marker also owes its rank check.
         # A statement destination still ends before its marker.
-        if (spells(source, token, "<-")) return statement_payload(edge) || single_value(edge)
-        return !spells(source, token, "->") &&
-            (statement_payload(edge) || expression_list(edge) || initializer_input(edge) || !transfer_marker(source, token))
+        if (transfer_marker(source, token)) return statement_payload(edge) || single_value(edge)
+        return !spells(source, token, "->")
     }
     if (token.kind == (Word:TokenKind)) {
         if (!spells(source, token, "and") && !spells(source, token, "or") && !spells(source, token, "is")) return false

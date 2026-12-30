@@ -1057,6 +1057,32 @@ All seven frontend groups passed on `e9db43d6` with the verified
 outlines were clean. All project reads reached EOF with the same
 four bundled copy findings.
 
+### One value before a delimiter
+
+At [92b58372](https://github.com/e-wrks/cod/tree/92b5837245f17d4ad48d2cb84a6226f97deeca36)
+[continues](Parser.cod) now gives all seven transfer markers the
+same test. A statement destination stops before its marker. A required
+value can contain the operation. This covers the [earlier ten gaps](#transfer-operands-in-argument-lists)
+without changing delivery arrows or the [rank checks](../workloads/syntax/README.md#how-do-augmented-transfers-group)
+on either side of a statement marker.
+
+For example, in `case x = y of { _ | p <-:+ q -> v <-:% w }` the
+[three operations](../workloads/syntax/README.md#which-transfer-belongs-to-the-test)
+belong to the subject, guard and result. A separate observer checked
+588 saved values at 14 sites. Besides those ten gaps it compared
+the round conditional test, the source of `for exception`, and a
+`from` cause before fields on both `throw` and `throw make exception`.
+Each marker was followed by a name, a nested right transfer or an
+absent operand, with spaces or a UTF-8 comment and CRLF. All reads
+reached the independent damaged initializer. The 196 missing operands
+retained their own empty spans and both findings. These observations
+cover syntax only.
+
+With the `f670317b` seed pair, `92b58372` passed all seven frontend
+groups including 220 direct project reads. All 288 outlines were clean
+and all project reads reached EOF. The four bundled copies still had
+findings.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

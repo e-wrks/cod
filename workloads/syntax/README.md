@@ -107,6 +107,16 @@ initializer. The earlier step marker wins. The next statement owns the
 indexed destination, four-byte marker and source `y`. See the
 [reader comparisons](../../compiler/Inventory.md#augmented-transfer-spellings).
 
+## Which transfer belongs to the test?
+
+The [saved expressions](__main__.cod) keep `x = y` in the subject
+of `case x = y of { _ | p <-:+ q -> v <-:% w }`. The guard ends
+after `q` and the arrow introduces the last transfer. In the
+conditional `if (p) { x = y <- z } else { a <-:- b }` the first
+branch groups as `x = (y <- z)`. The two branches keep separate
+operands. See the [delimiter comparisons](../../compiler/Inventory.md#one-value-before-a-delimiter)
+and CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
 ## Which group supplies the test?
 
 In `if ({ k }) { work() }; done()`, the first pair of braces belongs
