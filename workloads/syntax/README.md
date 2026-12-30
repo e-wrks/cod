@@ -300,6 +300,18 @@ case and the second to the outer one. Removing the name leaves
 Both lists stay in place. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
 and the [project comparisons](../../compiler/Inventory.md#groups-within-a-case-subject).
 
+### Is the subject grouped or called?
+
+In `case case(s).field of { _ -> u }` the single arm list belongs
+to the outer case. Its subject is a field of the call `case(s)`.
+Append `of { _ -> v }` and the inner `case` can take the first
+list. Its subject is now a field of the grouped expression `(s)`.
+
+The [client](__main__.cod) also compares one and two lists after
+`case (s) and case(t)`. In `case (f(x -> arg)) of { _ -> z }`
+the first arrow stays inside the call. See the [retained trees
+and delimiter costs](../../compiler/Inventory.md#parenthesized-case-subjects).
+
 ## Which arrow follows the group?
 
 In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,

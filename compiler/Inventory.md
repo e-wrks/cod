@@ -1397,6 +1397,50 @@ seven frontend groups including 220 direct project reads. All 288
 outlines were clean. The 288 project reads reached EOF with findings
 on the four known bundled copies.
 
+### Parenthesized case subjects
+
+At [50afb4e5](https://github.com/e-wrks/cod/tree/50afb4e518e30bdc617b38fa6f18f9735dd1d5c3)
+the [reader](Parser.cod) can start a [case subject](#groups-within-a-case-subject)
+with parentheses. At `03460131` even `slot[case (s) of { _ -> x }] = v`
+with a separator after the selector stopped inside the index.
+
+The word `case` can also name a callee. The [one-list and two-list
+examples](../workloads/syntax/README.md#is-the-subject-grouped-or-called)
+need the arm opener after the pair and its ordinary suffix. They
+also need a list for each enclosing case at this expression level.
+The suffix probe owns no lists at this level and leaves the opener
+for its caller. Nested arguments have their own expression boundary.
+The actual reader retains the group or the call and reads each
+arm under CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+
+A disposable observer compared 144 saved subjects with one list
+and 144 with two. These included a projection, an index, a call,
+a connective and a statement following `next() where [T]`.
+All reached an independent bad initializer. Another 18 retained a
+nested argument label and 21 kept `case` as the callee, including
+both widths of trailing body. The earlier 224 [group controls](#groups-within-a-case-subject)
+and 224 damaged counterparts retained their outcomes.
+
+The balanced walk can repeat work. Starting with `x`, wrap it in
+`case (…) of { _ -> x }` at depths 8, 16, 32 and 64. A counter in
+a disposable translation recorded 268, 1,112, 4,528 and 18,272
+iterations of `past_pair`. With `.x` after each pair, the last
+count rose to 22,304 with 64 calls to `after_result`. The repeated
+delimiter work in these shapes is quadratic. A single outer case
+over 64 nested calls named `g` took 194 iterations. Changing only
+the callee to `case` raised that to 6,370. Neither of the last two
+needed a suffix probe.
+
+Numeric, quoted, array and braced subject starts remain distinct
+limits on this pin. A trailing comma in `case(s,)` belongs to an
+ordinary call. Before `of {` it cannot supply a grouped subject
+and can still lose a later finding.
+
+With the verified `f670317b` pair, `50afb4e5` passed all seven
+frontend groups including 220 direct reads. All 288 outlines were
+clean. All project reads reached EOF with findings on the same four
+bundled copies.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

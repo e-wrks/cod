@@ -409,19 +409,31 @@ func expression_list(edge:Edge) -> bool {
     return round_item(edge) || bracket_item(edge)
 }
 
+# A following statement owes no arm lists to a surrounding subject.
 proc case_head(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return case_operand(source, token, Free:Edge, 0:PendingCases)
+}
+
+proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge, pending:PendingCases)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "case")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (identifier(source, next)) return true
-    # A symbol can start a separate statement after a value named case.
-    # Require the opener after the symbol or its ordinary continuation.
-    if (next.kind != (SymbolName:TokenKind)) return false
-    scan(source, next.past, source.size, next)
+    if (identifier(source, next)) return !case_as_name(source, next, edge, pending)
+    # A symbol may start another statement. A round pair may instead
+    # call case. Both need an arm opener after the subject's suffix.
+    val grouped <- spells(source, next, "(")
+    if (grouped) {
+        if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
+        if (!past_pair(source, next, "(", ")")) return false
+    } else {
+        if (next.kind != (SymbolName:TokenKind)) return false
+        scan(source, next.past, source.size, next)
+    }
     if (continues(source, next, CaseSubject:Edge) &&
         !past_suffix(Subjects::@input.endings, source, next)) return false
-    return arm_opener(source, next)
+    return arm_opener(source, next) && (!grouped || !case_as_name(source, next, edge, pending))
 }
 
 # The word alone can supply a subject or operand, as in x <- of of {.
@@ -502,14 +514,12 @@ proc past_suffix(ends:Endings in B, source:const SourceBytes in I, next:Lexeme i
     return found
 }
 
-# In case case of {...} the second case can be the subject's name.
-# Only recover an extra case with no subject if it has its own list
-# in addition to every enclosing subject's.
-proc case_as_name(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge, pending:PendingCases)
+# In case case of {...} and case case(s) of {...}, the second
+# case may name the subject or its callee. Keep the name unless
+# there is a list for this case and every enclosing subject.
+proc case_as_name(source:const SourceBytes in I, next:Lexeme in L, edge:Edge, pending:PendingCases)
     -> bool ∀[const owner I, const owner L] {
     if (edge != (CaseSubject:Edge)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
     if (!arm_opener(source, next)) return false
     # During a suffix probe this level owns no lists. Read the name
     # and leave the first spare opener to the caller. A nested argument,
@@ -1494,7 +1504,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         report_operand(inner, 1:ByteLength, source, run, issue)
         return grouped(first, past, inner)
     }
-    if (case_head(source, token) && !case_as_name(source, token, edge, pending)) {
+    if (case_operand(source, token, edge, pending)) {
         advance(source, run, token)
         val needed <- if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) {
             0:PendingCases
