@@ -2,14 +2,15 @@
 default {}
 
 using "cod/operators" (==)
+using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
-using "./../Syntax.cod" { Routine, Block, Statement, StatementKind, InstallationSite, Expression, ExpressionKind }
-using "./../Formation.cod" { FreeUse, FreeRole, MethodBody, EntryNames, DefinitionKey, same_key }
+using "./../Syntax.cod" { Routine, Parameter, Block, Statement, StatementKind, InstallationSite, Expression, ExpressionKind }
+using "./../Formation.cod" { FreeUse, LocalUse, FreeRole, MethodBody, EntryNames, DefinitionKey, same_key }
 using "./../formation" { FreeMethod, MethodType { HandleType } }
 using "./../Revision.cod" { ReachedText, Revision }
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Application, ProviderCheck, InstalledHandle, CallCheck, application, select_call, selected_result, departure }
+using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application, select_call, selected_result, departure }
 using "./Definitions.cod" declared_body
 
 # A provider can propagate its own declared exception. An enclosing
@@ -72,9 +73,14 @@ func acquire(entry:const ReachedText in N, result:ProviderCheck in N, creation:c
     }
 }
 
+func pending(call:const Application in N, first:ByteOffset, past:ByteOffset)
+    -> ref const ProviderGap in N ∀[owner N] {
+    return make ProviderGap in N { callee = call.callee; site <- make ByteSpan { first <- first; past <- past } }
+}
+
 func install(entry:const ReachedText in N, result:ProviderCheck in N, symbol:const FreeUse in N,
     item:const Statement in N, value:const Expression in N) -> void ∀[owner N] {
-    result.gap = make ByteSpan in N { first <- value.first; past <- value.past }
+    result.gap = pending(result.invocation, value.first, value.past)
     case symbol.owned_handle of {
         null -> { return }
         ref target:const DefinitionKey in N -> {
@@ -94,14 +100,14 @@ func install(entry:const ReachedText in N, result:ProviderCheck in N, symbol:con
         }
     }
     case item.next of {
-        null -> { result.gap = make ByteSpan in N { first <- item.past; past <- item.past } }
-        ref next:const Statement in N -> { result.gap = make ByteSpan in N { first <- next.first; past <- next.past } }
+        null -> { result.gap = pending(result.invocation, item.past, item.past) }
+        ref next:const Statement in N -> { result.gap = pending(result.invocation, next.first, next.past) }
     }
 }
 
 func start(entry:const ReachedText in N, result:ProviderCheck in N, source:const SourceBytes in N,
     names:const EntryNames in N, item:const Statement in N) -> void ∀[owner N] {
-    result.gap = make ByteSpan in N { first <- item.first; past <- item.past }
+    result.gap = pending(result.invocation, item.first, item.past)
     if (item.kind != (Installation:StatementKind)) { return }
     case item.installation of {
         null -> { return }
@@ -137,14 +143,86 @@ func first_statement(body:const MethodBody in N) -> ptr const Statement in N ∀
     }
 }
 
+# A free procedure with the same signature cannot invoke this input.
+# Use the resolved local occurrence and its binder in the provider.
+func occurrence(value:const Expression in N, local:const LocalUse in N, routine:const Routine in N)
+    -> bool ∀[const owner N] {
+    if (value.kind != (Call:ExpressionKind)) return false
+    case value.arguments of { null -> {}; _ -> { return false } }
+    case value.clause of { null -> {}; _ -> { return false } }
+    case value.literal of { null -> {}; _ -> { return false } }
+    case value.child of {
+        null -> { return false }
+        ref name:const Expression in N -> {
+            if (name.kind != (Name:ExpressionKind) || name.first != local.site.first || name.past != local.site.past) return false
+        }
+    }
+    case routine.parameters of {
+        null -> { return false }
+        ref slot:const Parameter in N -> {
+            case slot.callback of { null -> { return false }; _ -> {} }
+            return slot.name.first == local.binder.first && slot.name.past == local.binder.past
+        }
+    }
+}
+
+func invocation_site(resource:const InstalledHandle in N) -> ptr const Expression in N ∀[const owner N] {
+    case resource.statement.next of {
+        null -> { return null in N }
+        ref item:const Statement in N -> {
+            if (item.kind != (ExpressionStatement:StatementKind)) return null in N
+            return item.value
+        }
+    }
+}
+
+func invoke(result:ProviderCheck in N, delivery:const Delivery in N, routine:const Routine in N,
+    names:const EntryNames in N, resource:const InstalledHandle in N) -> void ∀[owner N] {
+    case invocation_site(resource) of {
+        null -> { return }
+        ref value:const Expression in N -> {
+            case names.locals of {
+                null -> { return }
+                ref local:const LocalUse in N -> {
+                    if (!occurrence(value, local, routine)) { return }
+                    case delivery.outer.inputs.first of {
+                        null -> { return }
+                        ref input:const CallInput in N -> {
+                            if (input.form != (SuppliedBody:InputForm)) { return }
+                            result.invoked = make HereInvocation in N {
+                                site = value; local = local; input = input; installed = resource; supplied = delivery.supplied
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    # Only now does the provider demand the supplied call. Its source
+    # location belongs to the selected definition in the supplier's view.
+    case delivery.supplied.body of {
+        null -> { assert false }
+        ref body:const MethodBody in N -> {
+            case first_statement(body) of {
+                null -> {
+                    val name <- body.routine.name
+                    result.gap = pending(delivery.supplied, name.first, name.past)
+                }
+                ref first:const Statement in N -> { result.gap = pending(delivery.supplied, first.first, first.past) }
+            }
+        }
+    }
+}
+
 # The caller has already linked the selected definition. This check
 # owns its outstanding operation separately from the supplier's status.
-export func check_provider(entry:const ReachedText in N, call:const Application in N,
+export func check_provider(entry:const ReachedText in N, delivery:const Delivery in N,
     body:const MethodBody in N) -> ref const ProviderCheck in N ∀[owner N] {
+    const ref call = delivery.outer
     val name <- body.routine.name
     const ref result = make ProviderCheck in N {
-        invocation = call; installed = null; outcome <- OutsideSubset:CallCheck
-        gap = make ByteSpan in N { first <- name.first; past <- name.past }
+        invocation = call; installed = null; invoked = null; outcome <- OutsideSubset:CallCheck
+        gap = pending(call, name.first, name.past)
     }
     case body.names of {
         null -> { return result }
@@ -154,7 +232,15 @@ export func check_provider(entry:const ReachedText in N, call:const Application 
                 ref item:const Statement in N -> {
                     case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
                         null -> { result.outcome <- MissingDefinition:CallCheck }
-                        ref file:const ReachedText in N -> { start(entry, result, file.revision.source, names, item) }
+                        ref file:const ReachedText in N -> {
+                            start(entry, result, file.revision.source, names, item)
+                            case result.installed of {
+                                null -> {}
+                                ref resource:const InstalledHandle in N -> {
+                                    invoke(result, delivery, body.routine, names, resource)
+                                }
+                            }
+                        }
                     }
                 }
             }

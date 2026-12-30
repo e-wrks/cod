@@ -172,7 +172,7 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
         ref delivery:const Delivery in N -> {
             case delivery.outer.body of {
                 null -> { assert false }
-                ref provider:const MethodBody in N -> { result.provider = check_provider(entry, delivery.outer, provider) }
+                ref provider:const MethodBody in N -> { result.provider = check_provider(entry, delivery, provider) }
             }
             return null in N
         }

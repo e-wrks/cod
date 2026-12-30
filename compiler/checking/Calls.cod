@@ -6,7 +6,7 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
+using "./../Formation.cod" { Facility, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, ByteArrayType, ArrayReference, ProductType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -151,9 +151,18 @@ export data Delivery {
 export data InstalledHandle {
     const ref statement:const Statement, const ref symbol:const FreeUse, const ref acquisition:const Application,
 }
+# A local occurrence selects the formal. Its input keeps the supplier's
+# activation. Only the invocation has the current resource binding.
+export data HereInvocation {
+    const ref site:const Expression, const ref local:const LocalUse,
+    const ref input:const CallInput, const ref installed:const InstalledHandle, const ref supplied:const Application,
+}
+
+# The next operation can belong to a different defining file.
+export data ProviderGap { const ref callee:const FreeUse, site:ByteSpan }
 export data ProviderCheck {
     const ref invocation:const Application, ptr installed:const InstalledHandle,
-    ptr gap:const ByteSpan, outcome:CallCheck,
+    ptr invoked:const HereInvocation, ptr gap:const ProviderGap, outcome:CallCheck,
 }
 export data StatusBody {
     ptr provider:const ProviderCheck,

@@ -84,7 +84,7 @@ def check(seed, cmd, work):
     # The other exit calls usage. Follow its three writes and immutable
     # text into report. The result owner for the bytes is the lexical
     # owner supplied to W. Both delivery statuses must check.
-    usage = b"bundled/os/file/StandardError.cod:26:5: error: provider body checking unavailable here\n"
+    usage = b"bundled/os/file/StandardError.cod:18:5: error: provider body checking unavailable here\n"
     expect(usage, ".", entry)
 
     # The provider must cover constructor failure itself. A matching
@@ -100,6 +100,14 @@ def check(seed, cmd, work):
                        + b"\nhandle type Other\n")
     expect(site + b"installed handle type mismatch\n", ".", entry, bundle=library)
 
+    # Only the use of the paired formal invokes the supplied body.
+    # A free procedure with the same shape must leave it untouched.
+    stream.write_bytes(source.replace(b"deliver()", b"forward()"))
+    expect(usage, ".", entry, bundle=library)
+    stream.write_bytes(source.replace(b"    deliver()", b"    other()") + b"\nproc other() -> void {}\n")
+    expect(b"bundled/os/file/StandardError.cod:26:5: error: provider body checking unavailable here\n",
+           ".", entry, bundle=library)
+
     # Both commands give a writable Document to the private compile
     # call. Read the same callers with a changed field or formal.
     edited = work / "source"
@@ -107,6 +115,12 @@ def check(seed, cmd, work):
     revision = edited / "compiler/Revision.cod"
     command = edited / "compiler/Command.cod"
     declaration = revision.read_bytes()
+    # The first pending statement belongs to the selected call's body.
+    redirected = body.replace(b"send(bytes)", b"relay(bytes)")
+    redirected += "\nproc relay(data:const SourceBytes in A) -> void throws IOException ∀[const owner A] { send(data) }\n".encode()
+    command.write_bytes(redirected)
+    expect(unsupported(redirected, b"send(data)", "provider body checking unavailable here", b"proc relay("), edited, entry)
+
     # The supplied body borrows the local bytes. The handler's status
     # needs checking even on a run where the actual write succeeds.
     wrong = body.replace(b"send(bytes)", b"send(text)")
