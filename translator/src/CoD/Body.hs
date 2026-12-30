@@ -20,12 +20,13 @@ data CasePattern = Fallback | Tag Name [PayloadBinding] | Null | Bind RefBinding
 data Statement = Invoke Name (Written [Expr]) CallTail
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Case (Written Expr) [(CasePattern, [Statement])]
-               | ReceiveScopes Name Name [(Name, Name)] [Expr]
+               | ReceiveScopes Receipt Name [(Name, Name)] [Expr]
+               | ForwardScopes Name (Written [Expr]) [(Name, Name)]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name Expr
                | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name Name | Leave | While Expr [Statement]
-               | ScalarRef Name Name Expr
+               | Alias Name Expr | ScalarRef Name Name Expr
                | Delay (Written [Statement]) | LocalBlock (Written [Statement])
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr (Maybe Name) | Augment Name Name Expr | Assert Expr
@@ -143,6 +144,7 @@ statement =
                 <*> (punct "<-" *> word "make" *> word "own" *> word "handle" *> ordinary)
                 <*> arguments
     ]
+  <|> Alias <$> (word "var" *> ordinary) <*> (punct "->" *> expr)
   <|> ReceiveView <$> (word "view" *> ordinary) <*> (punct ":=" *> ordinary) <*> arguments
   <|> word "return" *> (ReturnView <$> braces ((,) <$> expr <*> (punct "->" *> ordinary))
                         <|> scopeCall <|> construction <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
@@ -151,8 +153,11 @@ statement =
   <|> do
     dest <- word "ptr" *> refBinding <* punct "="
     supplied (Cursor dest)
-      <|> ReadPointer dest <$> expr
-          <*> optional ownerClause
+      <|> do
+        rhs <- expr
+        case rhs of
+          Call callee (Written _ args@(InlineFull{}:_)) -> ReceiveScopes (Cursor dest) callee <$> scopeClause <*> pure args
+          _ -> ReadPointer dest rhs <$> optional ownerClause
   <|> cases Case scopedBody
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
@@ -164,7 +169,7 @@ statement =
     constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
       rhs <- expr
       case rhs of
-        Call callee (Written _ args@(InlineFull{}:_)) -> ReceiveScopes dest callee <$> scopeClause <*> pure args
+        Call callee (Written _ args@(InlineFull{}:_)) -> ReceiveScopes (FixedLoan dest) callee <$> scopeClause <*> pure args
         Call callee args -> uncurry (PlacedCall dest callee args) <$> ownerClause <|> pure (Receive dest rhs)
         _ -> pure (Receive dest rhs)
   <|> supplied NoResult
@@ -220,7 +225,12 @@ returning = do
   rhs <- expr
   case rhs of
     Branch subject arms -> pure (Case subject [(pat,[Return answer]) | (pat,answer) <- arms])
-    Call name args -> uncurry (ReturnPlaced name args) <$> ownerClause <|> Return <$> withTrailingBody rhs
+    Call name args -> do
+      clause <- optional scopeClause
+      case clause of
+        Just [(owner,label)] -> pure (ReturnPlaced name args owner label)
+        Just bindings -> pure (ForwardScopes name args bindings)
+        Nothing -> Return <$> withTrailingBody rhs
     _ -> Return <$> withTrailingBody rhs
 
 -- In a value context place the trailing full body in the first

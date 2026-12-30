@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Recover a selection request](compiler/grammar/Selections.cod#L346-L361). Both commands stop on the producer's positional owner argument. The next check is whether synchronization leaves an absent request while rejection skips the receipt.
+- **In progress** `seed-translator` — [Read the request](compiler/grammar/Selections.cod#L346-L367) with the producer's positional owner and a live selection level. Both commands stop on `where [N]`. Check that a nested member failure preserves the next item without publishing a partial request.
+- **Delivered** `seed-translator` — [Committed recovery](translator/README.md#recover-a-committed-item) distinguished a returned target, absence after synchronization and rejection before receipt. The cut counter was restored on all three paths.
 - **Delivered** `seed-translator` — [Cap members](translator/README.md#place-the-cap-member) retained the doclet and last link through growth. Two unsupported procedure inputs produced one finding and the parser read the following member.
-- **Delivered** `seed-translator` — [Statement and factory lookahead](translator/README.md#test-the-statement-suffix) distinguished a closing parenthesis from a trailing comma. A private factory probe left the outer cursor and token intact even on rejection.
 
 ### Proof
 

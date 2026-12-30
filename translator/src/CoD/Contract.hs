@@ -39,7 +39,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
               | Existing h Access (Owner h) | ReadView h (Owner h)
               | WritableView h (Owner h)
               | PlacedRecord h Access ByteString | PlacedPointer h Access ByteString
-              | AbstractResult ByteString ByteString Access deriving (Eq, Functor, Generic, NFData)
+              | AbstractResult ByteString ByteString Access | AbstractNullable ByteString ByteString Access deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
               | Supplier ByteString HereResult | ByValue ByteString (Kind h)
