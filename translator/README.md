@@ -621,3 +621,26 @@ client compiled at -O0 and -O2, returned 13 on success and 74 with
 stderr closed. The nested delivery check also allocates its inner
 message inside the supplied group. The untouched commands still stop
 before emission at the match on `project.texts`.
+
+## Compare paths through the byte array accessor
+
+[find](../compiler/Discovery.cod#L50-L65) needs equal path contents.
+[Spelling.same and matches](../compiler/Spelling.cod#L74-L86) call
+[Bytes.@byte_length](../bundled/bytes/Storage.cod#L11-L17) through the
+effective byte array type. The short readonly receiver binds `self`
+without granting allocation. Its body obtains the array count and calls
+`byte_distance` to produce a length. Each index addition in the loop
+uses the selected offset and length operation. See CoD v0.12.1
+[Short and explicit instance receivers](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#short-and-explicit-instance-receivers).
+
+At [4d6bf5d4](https://github.com/e-wrks/cod/tree/4d6bf5d4ffe15a1758596b657038b8c7c18092b5)
+two clean builds matched `dd514391`. The [launch check](check-launch.py)
+compared two copies in one backing at -O0 and -O2, including empty
+inputs, the byte span [2,6) and a last-byte difference at equal length.
+Changing only the accessor to return zero changed the outcome for equal
+nonempty paths. A separate comparison retained the result through a
+consistent accessor rename. A missing accessor stopped at the caller.
+An unknown name in its body stopped at the declaration file.
+
+This checks the comparison used by lookup. Traversing the publication
+list is separate. Unchanged command bodies still stop at `project.texts`.
