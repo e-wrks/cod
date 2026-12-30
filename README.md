@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Initialize the [pcl parser run](bundled/pcl/Run.cod) through the actual project reader, keeping its two required roots and embedded records in the selected owner.
-- **Delivered** `seed-translator` — [Isolated receiving worlds](translator/README.md#isolate-each-receiving-world) keep each call in its defining interpretation and link separate C++ units.
+- **In progress** `seed-translator` — Fix [six silent translation failures](design/HaskellSeed.md#cases-that-passed-translation-with-the-wrong-meaning) or reject unsupported uses before emitting C++.
+- **In progress** `seed-translator` — Correct [cross-world lookups](translator/README.md#correct-the-shared-tables-before-extending-translation) and [generate C++ separately for each module](design/HaskellSeed.md#generate-a-source-directory-for-each-module) before resuming pcl initialization.
 - **Delivered** `seed-translator` — [Publication lookup and insertion](translator/README.md#find-and-update-a-publication) kept different packages separate across backing growth.
 
 ### Proof

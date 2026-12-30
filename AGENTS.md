@@ -52,6 +52,21 @@ Keep production storage, algorithms, execution preparation, lowering and bootstr
 
 ## Prohibitions
 
+**Never silently mistranslate a CoD operation.** Trusting a source permits
+omitting redundant checks. Determine its [meaning in CoD](design/HaskellSeed.md#decide-in-cod-before-generating-c)
+before emitting C++. Never delegate grouping, overload or constructor
+selection, argument order, type inference, widths, conversions, layout,
+return and exception destinations, or cleanup lifetime to C++ defaults.
+Check the owning CoD scope before choosing a lambda or RAII guard. If an operation
+cannot yet be represented faithfully, identify the unsupported use and fail
+before producing usable output. Keep implementing what the compiler needs.
+
+Before merge, Design traces the changed operation from the real caller to
+the generated behavior. Compare a relevant counterexample with an
+independent expected result, including failure or cleanup when affected.
+Block a wrong result even when the compiler sources build. Raise a concrete
+obstacle early with its cost and alternatives.
+
 **Reject the “external module” mental model in both compilers.** “Which source module's implementation should this use pick?” assumes the wrong operation. Ask where the contributions merge. In one module world [all aliases of a type see one effective definition](design/ModuleWorlds.md#one-world-two-aliases). Even a checker with no origin flag can get this wrong if its caller picks a method by import path.
 
 | During this work | Rule to enforce |
