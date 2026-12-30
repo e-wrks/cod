@@ -162,7 +162,7 @@ checkIOException scope ty = do
   target <- lookupName scope ty
   unless (target == Builtin IOException) (at ty "unsupported exception")
 
-parametersOf :: Signature (Head w) -> (Parameters w)
+parametersOf :: Signature (Head w) -> Parameters w
 parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
   where
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
@@ -175,7 +175,7 @@ hereFormal locals (Written _ key) = case Map.lookup key locals of
   Just (Loan HereBody _ value) -> Just value
   _ -> Nothing
 
-kindOf :: Formal (Head w) -> (Kind (Head w))
+kindOf :: Formal (Head w) -> Kind (Head w)
 kindOf (Formal _ ty _) = ty
 kindOf (ArraySelf array) = ByteLoan array
 kindOf (ByValue _ ty) = ty
@@ -201,7 +201,7 @@ mode _ = C.TextLoan
 isBuilder :: Scope w -> Head w -> Bool
 isBuilder scope key = BuilderStorage `elem` (contributions scope key)
 
-selectedMethod :: Scope w -> Method w -> Either String (Signature (Head w), (Result (Head w)))
+selectedMethod :: Scope w -> Method w -> Either String (Signature (Head w), Result (Head w))
 selectedMethod scope method = do
   sig@(Signature _ output) <- methodHeader scope method
   maybe (Left "unsupported selected result") (Right . (sig,)) output
@@ -242,17 +242,17 @@ stronger (Signature a _) (Signature b _) =
              , (j, Formal _ _ y) <- rest, x == y]
 
 invocation :: Scope w -> Parameters w -> Name -> Written [Expr]
-           -> Either String (C.Invocation, (Result (Head w)))
+           -> Either String (C.Invocation, Result (Head w))
 invocation scope locals name inputs = freeCall scope locals name inputs Nothing
 
 freeCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
-         -> Either String (C.Invocation, (Result (Head w)))
+         -> Either String (C.Invocation, Result (Head w))
 freeCall scope locals name inputs placement = do
   methods <- family scope locals name
   apply scope locals name inputs [] methods placement
 
 suppliedCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> [C.Statement]
-             -> Either String (C.Invocation, (Result (Head w)))
+             -> Either String (C.Invocation, Result (Head w))
 suppliedCall scope locals name inputs body = do
   methods <- family scope locals name
   -- A trailing supplier occupies slot one. Its body runs only on invocation.
@@ -269,7 +269,7 @@ family scope locals name = do
     free _ = at name "unsupported family contribution"
 
 memberCall :: Scope w -> Parameters w -> Name -> Name -> Written [Expr]
-           -> Either String (C.Invocation, (Result (Head w)))
+           -> Either String (C.Invocation, Result (Head w))
 memberCall scope locals subject name@(Written _ key) inputs = do
   receiverLoan@(Loan ty _ _) <- loan scope locals (Local subject)
   target <- case ty of
@@ -282,7 +282,7 @@ memberCall scope locals subject name@(Written _ key) inputs = do
   apply scope locals name inputs [receiverLoan] methods Nothing
 
 apply :: Scope w -> Parameters w -> Name -> Written [Expr] -> [Loan w] -> [Method w] -> Maybe (Owner (Head w), Name)
-      -> Either String (C.Invocation, (Result (Head w)))
+      -> Either String (C.Invocation, Result (Head w))
 apply scope locals name inputs@(Written _ args) initial methods placement = do
   actual <- (initial ++) <$> traverse (operand scope locals) args
   best <- select scope inputs methods actual
@@ -311,7 +311,7 @@ apply scope locals name inputs@(Written _ args) initial methods placement = do
       pure (C.Invoke link [value | Loan _ _ value <- actual], resolved)
     placed _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
-select :: Scope w -> Written a -> [Method w] -> [Loan w] -> Either String (Maybe (Method w, (Signature (Head w))))
+select :: Scope w -> Written a -> [Method w] -> [Loan w] -> Either String (Maybe (Method w, Signature (Head w)))
 select scope inputs methods actual = do
   candidates <- traverse prepare methods
   let fits = filter (applicable actual . snd) candidates
@@ -399,7 +399,7 @@ loan scope locals (Field source name@(Written _ label)) = do
       let readValue = C.Read cell pos value
       case slot of
         Inline h | cell == C.Octet -> pure (scalar (EnumValue h) readValue)
-                 | otherwise -> pure (scalar (IndexValue h) readValue)
+                 | otherwise -> pure (scalar (axisKind h) readValue)
         PointerSlot access h -> pure (Loan (ProductPointer h access) owner readValue)
         FixedRef ReadonlyTarget h | Just array <- arrayKey scope h ->
           pure (Loan (ByteLoan array) owner (C.AsBytes readValue))
@@ -455,7 +455,7 @@ allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) own
     fresh (Loan Fresh{} _ _) = True
     fresh _ = False
 
-axisKind :: Head w -> (Kind (Head w))
+axisKind :: Head w -> Kind (Head w)
 axisKind (Builtin UInt64) = WordValue
 axisKind key = IndexValue key
 
@@ -561,7 +561,7 @@ operand scope locals expr = case expr of
         (at ty "unsupported conversion")
       pure (scalar dest value)
 
-scalar :: Kind (Head w) -> C.Value -> (Loan w)
+scalar :: Kind (Head w) -> C.Value -> Loan w
 scalar kind = Loan kind Lexical
 
 -- Keep both brands to the point of selection. A declared sum of an
@@ -663,7 +663,7 @@ returnLoan scope locals (Existing target owner) expr = do
     _ -> Left "wrong borrowed product result"
 returnLoan _ _ _ _ = Left "expected an array result"
 
-handleSlot :: Scope w -> Name -> Either String (Head w, C.Binding, (Head w))
+handleSlot :: Scope w -> Name -> Either String (Head w, C.Binding, Head w)
 handleSlot scope name = do
   key <- lookupName scope name
   case (key, contributions scope key) of
@@ -718,7 +718,7 @@ external Routine{routineName = name@(Written _ key), flavor = Written _ kind,
       _ -> at name "unsupported native signature"
 external def _ _ = at (routineName def) "unsupported native declaration"
 
-rootField :: Scope w -> Head w -> Maybe (ByteString, (Head w))
+rootField :: Scope w -> Head w -> Maybe (ByteString, Head w)
 rootField scope schema = case [(field, target) | RequiredRoot field target <- contributions scope schema] of
   [root] -> Just root
   _ -> Nothing
@@ -879,7 +879,7 @@ writeField scope locals owner storage members initializing (Initial name transfe
         _ -> False
   rhs <- case (slot, transfer, expr) of
     (Inline h, AssignValue, _) -> check $ \ty _ ->
-      ty == if cell == C.Octet then EnumValue h else IndexValue h
+      ty == if cell == C.Octet then EnumValue h else axisKind h
     (PointerSlot{}, AssignLink, Absent _) -> pure (C.Empty storage)
     (PointerSlot access h, AssignLink, _) -> check $ \ty source ->
       source == owner && (ty == ProductPointer h access || links h access ty)
