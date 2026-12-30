@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow [transfer_policy](compiler/Parser.cod#L3482-L3510) through the element and closing boundary callbacks. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **In progress** `seed-translator` — Follow [through_close](compiler/grammar/reader/Reader.cod#L158-L168) through [separated](bundled/pcl/Parsing.cod#L382-L399). Refresh the token after a comma before testing the boundary. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **Delivered** `seed-translator` — [Transfer policy callbacks](translator/README.md#read-transfer-fields-with-a-live-boundary) linked two fields in a bounded walk. The same predicate treated `using` before a comma as a field and stopped at `using` before a quoted route.
 - **Delivered** `seed-translator` — [Functor heads and fixity declarations](translator/README.md#read-the-functor-head-and-check-doclet-eligibility) retained distinct token spans. Bad separators reached the active rejection handler. The operator file delivered all ten syntax rows in order.
-- **Delivered** `seed-translator` — [The declaration prefix](translator/README.md#save-a-doclet-before-reading-the-publication-prefix) kept the doclet span after advancing. It distinguished a cap named `export` from a publication prefix.
 
 ### Proof
 

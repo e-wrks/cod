@@ -2012,6 +2012,41 @@ Two clean archives of da39c679 agreed on the translator (SHA-256
 RequireOperand C++ and source inventories. Both passed source, meaning,
 launch and delivery. Each full command selected 101 files including
 24 pcl and stopped at Command.cod 123:22 before emission.
-The fixity comparison used the source array directly. The
-[transfer path](../compiler/Parser.cod#L3446-L3456) still needs
+The fixity comparison used the source array directly. At da39c679
+the [transfer path](../compiler/Parser.cod#L3446-L3456) still needed
 `r.source.size` through a view.
+
+## Read transfer fields with a live boundary
+
+At [baa1ddca](https://github.com/e-wrks/cod/tree/baa1ddcab2b0004949491a2a1ea826057e5cf491/translator),
+[transfer_policy](../compiler/Parser.cod#L3482-L3510) supplies two full
+scopes to [through_close](../compiler/grammar/reader/Reader.cod#L158-L168).
+The [trailing body](https://github.com/e-wrks/cod-lang/blob/v0.12.1/design/SymbolicDynamicScope.md#inline-here-arguments)
+occupies the first explicit slot. The written string goes to `close` and
+the inline predicate goes to `outside`. The translator matches the
+receiver, ordinary inputs and niladic slots before checking either body
+against the selected result contract. Each invocation has its own
+return and reads the live reader under [CoD v0.12.1, Direct lexical
+access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+Selecting `r.source.size` through the view now retains the array's
+[ByteOffset axis](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type).
+
+The [delivery comparison](check-delivery.py) keeps the policy reader
+and the first overload's forwarding call. A private copy bounds
+`transfer_field` to a name and the second overload to two elements.
+On `transfer T {using, field using "x"` the first probe returned false.
+After both elements the same probe returned true, leaving the following
+`using` at byte 25. A separate client checked the linked spans
+[12,17) and [19,24) after a further 262144 bytes of allocation.
+It distinguished the inserted [25,25) from a written `}` at [24,25).
+The combined client exited 73 at -O0 and -O2 with document and parser widths
+32/64 and 64/32. Nine altered inputs refused before output, including
+a swapped supplier, a missing Boolean return and a ByteLength comparison.
+The list walk, diagnostic for the missing close and qualified fields
+remain separate demands.
+
+Two clean archives of baa1ddca produced the same translator (SHA-256
+`50443e94786395ee1288e2366dbd1b75f5c028a055c7567b300be846f256288c`),
+RequireOperand C++ tree and source lists. Both passed source, meaning,
+launch and delivery. Each full command selected 101 files including
+24 pcl and stopped at Command.cod 123:22 before C++ generation.
