@@ -109,7 +109,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
       C.ToInt32 value' -> uses value'
-      C.Present subject -> uses subject
+      C.BooleanMatch subject _ no yes -> uses subject ++ uses no ++ uses yes
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
       C.ElementAt base i -> uses base ++ uses i
@@ -188,8 +188,8 @@ sequenceBody scope locals output (stmt:rest) = do
     Construct label ty inputs (Just owner) -> allocate scope locals output label ty inputs owner
     ReadPointer binding rhs placement ->
       bindPointer scope locals output binding rhs placement
-    SuppliedBinding dest name groups inputs ->
-      bindSupplied scope locals dest name groups inputs (checkGroup scope output name)
+    SuppliedBinding dest receiver name groups inputs ->
+      bindSupplied scope locals dest receiver name groups inputs (checkGroup scope output name)
     PlacedCall label name inputs owner role -> place scope locals output label name inputs owner role
     _ -> (locals,) <$> statement scope locals output stmt
   following <- sequenceBody scope later output rest
@@ -249,7 +249,9 @@ statement scope locals output@PlacedRecord{} (Return value) = returnLoan scope l
 statement scope locals output@WritableView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@ReadView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
-statement scope locals output (Rebind dest rhs) = rebind scope locals output dest rhs
+statement scope locals output (Rebind dest rhs discard) = do
+  mapM_ (checkDiscard scope) discard
+  rebind scope locals output dest rhs
 statement scope locals _ (SetField dest field discard) = do
   mapM_ (checkDiscard scope) discard
   setField scope locals dest field
@@ -326,7 +328,7 @@ statement scope locals output (BuildRegion width option roots) =
   buildRegion scope locals output width option roots
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
 statement _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
-statement _ _ _ (SuppliedBinding _ label _ _) = at label "unsupported top-level supply"
+statement _ _ _ (SuppliedBinding _ _ label _ _) = at label "unsupported top-level supply"
 statement _ _ _ (LetMember name _ _ _ _) = at name "unsupported top-level supplied member"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"

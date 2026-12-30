@@ -39,9 +39,9 @@ data Statement = Invoke Name (Written [Expr]) CallTail
                | Acquire Name Name Name (Written [Expr])
                | BuildRegion Name Name [Initial]
                | Record Name Name (Maybe Name) [Initial]
-               | SetField Expr Initial (Maybe Name) | Rebind Name Expr
+               | SetField Expr Initial (Maybe Name) | Rebind Name Expr (Maybe Name)
                | Construct Name Name (Written [Expr]) (Maybe Name)
-               | SuppliedBinding Receipt Name [(Name, [Statement])] (Written [Expr])
+               | SuppliedBinding Receipt (Maybe Expr) Name [(Name, [Statement])] (Written [Expr])
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
                | Store Name Expr Expr
@@ -118,7 +118,9 @@ statement =
               <|> pure (Local name)
           (target, field) <- punct "." *> ordinary >>= assignment dest
           SetField target field <$> discard
-    Assign name <$> (punct "<-" *> expr) <*> discard <|> fieldWrite
+    Assign name <$> (punct "<-" *> expr) <*> discard
+      <|> Rebind name <$> (punct "=" *> expr) <*> discard
+      <|> fieldWrite
   <|> do
     key <- word "val" *> ordinary <* punct "<-"
     rhs <- recordMake <|> expr
@@ -172,7 +174,12 @@ statement =
   <|> do
     name <- ordinary
     let member subject field =
-          Send subject field <$> arguments <*> optional fullBody
+          (do inputs <- arguments
+              let group = do
+                    binder <- try parameter
+                    body <- block
+                    pure (SuppliedBinding NoResult (Just subject) field [(binder,body)] inputs)
+              group <|> Send subject field inputs <$> optional fullBody)
           <|> (punct "." *> ordinary >>= member (Field subject field))
           <|> SetField subject <$> initial field <*> pure Nothing
         installed = do
@@ -182,7 +189,7 @@ statement =
             <|> (punct "." *> ordinary >>= member (Installed name sym field))
     (punct "." *> ordinary >>= member (Local name))
       <|> installed
-      <|> Rebind name <$> (punct "=" *> (recordMake <|> expr))
+      <|> Rebind name <$> (punct "=" *> (recordMake <|> expr)) <*> pure Nothing
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
@@ -240,8 +247,10 @@ supplied dest = do
     rest <- many ((,) <$> try (punct "," *> parameter) <*> block)
     args <- punct "," *> expr `sepEndBy` punct "," <* string ")"
     pure ((first, body) : rest, args)
-  pure (SuppliedBinding dest name groups (Written site args))
-  where parameter = punct "(" *> ordinary <* punct ")" <* punct "=>"
+  pure (SuppliedBinding dest Nothing name groups (Written site args))
+
+parameter :: Parser Name
+parameter = punct "(" *> ordinary <* punct ")" <* punct "=>"
 
 initializers :: Parser [Initial]
 initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* semi))

@@ -31,7 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | ToInt32 Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
-           | FullScope Output [Statement] | ReadHere Value | Present Value | Unselected | OptionalTarget Value
+           | FullScope Output [Statement] | ReadHere Value | BooleanMatch Value (Maybe Int) Value Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | Decode Int Value Value Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
@@ -415,14 +415,17 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
           call = bindings ++ finish rhs
           -- The receiver's own IO failures remain ordinary. A supplied
           -- group can cross other originating calls on its way out.
-          scoped = case args of
-            (_, Callback{}):_ ->
+          -- A method has a receiver before the explicit inputs.
+          suppliedGroup (_, Callback{}) = True
+          suppliedGroup _ = False
+          scoped
+            | any suppliedGroup args =
               ["const GroupCall origin;", "try {"] ++ map ("  " ++) call ++
               ["} catch (const EscapedIO& transfer) {"
               ,"  if (transfer.target != &origin) throw;"
               ,"  throw transfer.failure;"
               ,"}"]
-            _ -> call
+            | otherwise = call
       in [indent ++ "{"] ++ map ((indent ++ "  ") ++) scoped ++ [indent ++ "}"]
     -- Views borrow immutable launch, image or lexical snapshot bytes.
     -- Builder references denote the stable object, never its buffer.
@@ -464,7 +467,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value CaseTarget = "choice"
     value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"
-    value (Present subject) = "(" ++ value subject ++ ".offset != 0)"
+    value (BooleanMatch subject slotIndex no yes) =
+      let match = Match subject slotIndex [ReturnValue no] [ReturnValue yes]
+      in "([&]() -> bool {\n" ++ unlines (emit "  " match) ++ "}())"
     value Unselected = "std::optional<Location>{}"
     value (OptionalTarget source) = value source
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
