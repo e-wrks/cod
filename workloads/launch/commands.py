@@ -1,4 +1,4 @@
-"""Run both production readers with a verified seed from the same checkout."""
+"""Run both production readers with a verified seed translator from the same checkout."""
 
 import os
 import shutil
@@ -6,6 +6,9 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "translator"))
+from units import build_command
 
 
 PENDING = b"error: program preparation is not implemented\n"
@@ -23,23 +26,8 @@ __main__.cod:1:1: error
 """
 
 
-def build(seed, cmd, work):
-    entry = f"compiler/{cmd}/__main__.cod"
-    source = work / f"{cmd}.c"
-    binary = work / cmd
-    with source.open("wb") as output:
-        subprocess.run([seed, ".", entry], stdout=output, check=True)
-    subprocess.run([
-        os.environ.get("CC", "cc"), "-std=c11", "-D_POSIX_C_SOURCE=200809L",
-        "-Wall", "-Wextra", "-Werror", "-O0", "-include", source,
-        "-include", "bundled/os/file/InputPosix.c", "bundled/os/file/StandardErrorPosix.c",
-        "-o", binary,
-    ], check=True)
-    return binary, entry
-
-
 def check(seed, cmd, work):
-    binary, entry = build(seed, cmd, work)
+    binary, entry = build_command(Path(seed).resolve(), cmd, work)
     output = work / "successor"
     args = [output] if cmd == "cfe" else []
     project = work / "project"
@@ -55,7 +43,7 @@ def check(seed, cmd, work):
         # A read-only descriptor refuses the write even with a valid path.
         with open(os.devnull, "rb") as reader:
             result = subprocess.run(
-                [binary, root, path, bundle, *args], stdout=subprocess.PIPE,
+                [binary, root, path, bundle, *args], env={}, stdout=subprocess.PIPE,
                 stderr=reader if fail_delivery else subprocess.PIPE,
             )
         wanted = (74, b"", None) if fail_delivery else (1, b"", expected)
