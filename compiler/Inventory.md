@@ -894,6 +894,31 @@ the outer level belongs to a positional list. A comma inside a call
 in a field write belongs to the call. A single `{ x <- y }` needs the
 selected alternative to determine how to use that syntax.
 
+At [92039988](https://github.com/e-wrks/cod/tree/920399888929e5d4d519a4e86cb5a5ed6bf12e25)
+the [construction client](../workloads/syntax/README.md#how-does-a-positional-initializer-end)
+reads both values. The first outer comma can turn a leading write
+into an expression. The reader puts its name and operator back on
+the source chain before [grouping](Grouping.cod), without reading
+the source again. In a later input an operator can also be followed
+by an open range. Adjacent ranges still require parentheses.
+
+A separate observer checked the saved kinds and spans across 216
+rank and grouping cases, 120 write and separator cases, ten destinations
+and nine damaged inputs. A further 288 transfers varied order, trivia,
+destination, marker and range. The comma in `{ 3,,9 }` preserves the
+empty middle site and the final input. A retired numeric suffix before
+a comma and a range tie each keep the later independent error. All
+288 outlines were clean and all project reads reached EOF. The four
+bundled copies still had findings.
+
+Selection remains open for a lone write without a separator. If its
+source cannot group the same way as the right operand of a transfer,
+the reader reports a local limitation and keeps the following error.
+This can reject a viable field write before selection. A comma after
+a semicolon or after successive writes still stops the read early.
+Ordinary call arguments in `f(x = y)` and `f(x <-:+ y)` still stop
+at the transfer marker.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, Associativity }
 
-export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, QuantityType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, BlockValue, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix, MissingExceptionInputs, MissingArmBody, OwnerProjection, OmittedBound }
+export enum ExpressionKind:UInt8 { Name, OperatorName, AppliedType, QuantityType, SymbolRead, QualifiedName, PlacedNull, Integer, Decimal, Text, Conditional, CaseValue, Callback, Immediate, BlockValue, Group, Call, PerformCall, BehaveCall, DefaultRequest, MissingDefault, MissingInitializer, MissingInstallation, MissingArgument, MissingTypeArgument, MissingOperand, Ungrouped, Binary, Positive, Negative, Bang, Not, Brackets, Field, Annotation, AccessAnnotation, Erasure, NamedReturn, MissingSource, MissingArmResult, Construction, FieldWrites, PositionalInit, BareMake, Positional, HandleAcquisition, ExceptionConstruction, PositionalException, OptionGuard, Discard, ArrayLiteral, MissingSubject, ThrowingFallback, RetiredSuffix, MissingExceptionInputs, MissingArmBody, OwnerProjection, OmittedBound }
 export data ManagerField { dot:ByteSpan, name:ByteSpan }
 export data ManagerClause { keyword:ByteSpan, name:ByteSpan, ptr field:const ManagerField }
 export data AccessSite {
@@ -14,6 +14,11 @@ export data AccessSite {
 }
 export data Expression {
     kind:ExpressionKind, first:ByteOffset, past:ByteOffset,
+    # Construction keeps empty braces or a lone name and write with
+    # no separator. Only the selected alternative resolves the latter.
+    # FieldWrites records successive writes or a written semicolon.
+    # PositionalInit has expression operands in braces. Positional
+    # keeps constructor arguments in parentheses.
     # Call keeps its argument list in label, from the opener through
     # the close or up to its insertion site, before any clause or supplier.
     # PerformCall and BehaveCall keep the verb in label and the
