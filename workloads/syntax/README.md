@@ -351,6 +351,18 @@ In `case - 0.0 of { _ -> z }` the decimal starts at the first
 digit and supplies the operand of negation. See the [signed
 subject checks](../../compiler/Inventory.md#signed-case-subjects).
 
+### Is the bracket group a subject?
+
+In `case case[i] of { _ -> u }` the arm list belongs to the outer
+case. The subject retains brackets on the name `case`. Append
+`of { _ -> v }` and the inner case gets its own list. Its subject
+is the array literal `[i]`.
+
+The [client](__main__.cod) also compares `case[i] and case(s)`
+with `(case[i]) and case(s)` between an outer `case` and two
+lists. Grouping `case[i]` leaves `(s)` as the inner subject.
+See the [saved bracket checks](../../compiler/Inventory.md#bracketed-case-subjects).
+
 ## Which arrow follows the group?
 
 In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,
