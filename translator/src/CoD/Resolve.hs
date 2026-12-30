@@ -180,7 +180,7 @@ sequenceBody scope locals output (stmt:rest) = do
     Receive dest rhs -> receiveLoan scope locals output dest rhs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     ScalarRef key ty value -> bindScalarRef scope locals key ty value
-    Let label expr -> bindValue scope locals label expr (fullBodyAt scope locals)
+    Let label expr -> bindValue scope locals label expr (fullWith scope)
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire scope locals dest ty callee inputs
     Construct label ty inputs Nothing -> construct scope locals label ty inputs
@@ -198,9 +198,6 @@ fullLoanAt :: Scope w -> Parameters w -> Name -> Result (Head w) -> [Statement] 
 fullLoanAt scope locals name result body = do
   unless (returns body) (at name "expected a full-scope result")
   C.FullScope C.LinkResult [] <$> sequenceBody scope (captures locals) result body
-
-fullBodyAt :: Scope w -> Parameters w -> Name -> HereResult -> [Statement] -> Either String C.Value
-fullBodyAt scope locals name = fullWith scope name locals []
 
 fullWith :: Scope w -> Name -> Parameters w -> [(C.Passing,Int)] -> HereResult -> [Statement] -> Either String C.Value
 fullWith scope name locals slots result body = do
@@ -299,7 +296,7 @@ statement _ _ output Leave = do
 statement scope locals output@Nullable{} (Return value) = returnLoan scope locals output value
 statement _ _ _ (Record dest _ _ _) = at dest "unsupported top-level record"
 statement scope locals output (If test yes no) =
-  C.If <$> condition scope locals test <*> run yes <*> run no
+  C.If <$> suppliedCondition scope locals (fullWith scope) test <*> run yes <*> run no
   where run = sequenceBody scope locals output
 statement scope locals output (For name start end body) = do
   (inside, loop) <- beginLoop scope locals name start end
@@ -334,7 +331,7 @@ statement scope locals _ (Send subject name inputs suffix) = do
     OrdinaryCall discard -> Nothing <$ mapM_ (checkDiscard scope) discard
     FullBody body -> pure (Just body)
     SuppliedGroup{} -> at name "unsupported member group"
-  (call, resultType) <- inlineCall scope locals (Just subject) name inputs trailing (fullBodyAt scope locals name)
+  (call, resultType) <- inlineCall scope locals (Just subject) name inputs trailing (fullWith scope name)
   case resultType of
     Scalar C.Void -> pure ()
     Copied{} -> pure ()
@@ -387,13 +384,14 @@ statement scope locals _ (Invoke name inputs@(Written _ args) (OrdinaryCall disc
         (_,Scalar C.Bottom) -> pure ()
         (Just _,Copied{}) -> pure ()
         (Just _,WritableView{}) -> pure ()
+        (Just _,ReadView{}) -> pure ()
         _ -> at inputs "unsupported discarded result"
       pure (C.Call call)
 
 invokeInline :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe [Statement]
              -> Either String C.Statement
 invokeInline scope locals name inputs trailing = do
-  (call, result) <- inlineCall scope locals Nothing name inputs trailing (fullBodyAt scope locals name)
+  (call, result) <- inlineCall scope locals Nothing name inputs trailing (fullWith scope name)
   unless (result == Scalar C.Void) (at name "expected a void call")
   pure (C.Call call)
 
@@ -407,7 +405,7 @@ checkGroup scope output name supplied locals = do
 forwardInline :: Scope w -> Parameters w -> Result (Head w) -> Maybe Expr -> Name -> Written [Expr]
               -> Either String C.Statement
 forwardInline scope locals output receiver name inputs = do
-  (call,result) <- inlineCall scope locals receiver name inputs Nothing (fullBodyAt scope locals name)
+  (call,result) <- inlineCall scope locals receiver name inputs Nothing (fullWith scope name)
   unless (result == output) (at name "wrong inline call result")
   pure (C.ReturnValue (C.Called call))
 
