@@ -1359,11 +1359,19 @@ proc group_value(edge:Edge, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
     }
 }
 
-# Inside an expression list this group cannot be a separate statement.
+func statement_payload(edge:Edge) -> bool {
+    return transfer_source(edge) || edge == (ModuleItem:Edge) || edge == (GroupValue:Edge) ||
+        edge == (TailValue:Edge) || edge == (CodeItem:Edge)
+}
+
+# A receipt after a complete statement owns its braces, including {{ }}.
+# Inside an expression list there is no following statement.
 # The range marker and a connective need the same operand start.
 func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "{") && (expression_list(edge) || opens_scope(source, token))
+    if (!spells(source, token, "{")) return false
+    if (statement_payload(edge)) return !starts_receipt(source, token)
+    return expression_list(edge) || opens_scope(source, token)
 }
 
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -1839,10 +1847,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
             return chain.result
         }
     }
-    if (transfer_source(edge) || edge == (ModuleItem:Edge) || edge == (GroupValue:Edge) ||
-        edge == (TailValue:Edge) || edge == (CodeItem:Edge)) {
-        chain.item = statement
-    }
+    if (statement_payload(edge)) { chain.item = statement }
     suffixes(chain, host, pending, draft, source, run, issue, token)
     # Only hand back the containing statement after all nested calls,
     # blocks and argument expressions have finished collecting.
@@ -1850,8 +1855,8 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     if (indexed && !transfer_marker(source, token)) {
         reject_span(source, run, issue, first, past, "call clause or indexed transfer")
     }
-    # Delimiters and the possibility of a value tail matter only during
-    # collection. Restore the transfer edges before classifying a standalone call.
+    # Restore the transfer edges before classifying a standalone call.
+    # The enclosing statement supplies the role of any following item.
     if (edge == (GroupDestination:Edge)) { chain.edge <- Destination:Edge }
     if (transfer_source(edge)) { chain.edge <- Source:Edge }
     if (edge == (CodeItem:Edge) || edge == (GroupValue:Edge) || edge == (TailValue:Edge)) { chain.edge <- BracedItem:Edge }
@@ -3554,6 +3559,16 @@ proc statement(site:StatementSite, block:Block in N, draft:Draft in N, source:co
         context <- if (in_arm(site)) { ArmTail:StatementSite } else { TailStatement:StatementSite }
     }
     const ref current = read_statement(context, draft, source, run, issue, token)
+    # The enclosing block supplies the tail position, even for a
+    # single guarded return. A following else already claimed that slot.
+    case draft.ending of {
+        null -> {};
+        ref chain:Chain in N -> {
+            if (admits_tail(statement_edge(context)) && final_item(source, token)) {
+                chain.edge <- if (chain.edge == (Source:Edge)) { TailSource:Edge } else { TailItem:Edge }
+            }
+        }
+    }
     statement_end(draft, current, block)
     if (spells(source, token, ";")) {
         current.past <- token.past

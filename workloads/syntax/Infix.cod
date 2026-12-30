@@ -1581,15 +1581,24 @@ func saved_items(out:StringBuilder in D, text:const String in T, ptr first:const
                         }
                     };
                     ref guard:const Block in N -> {
-                        assert guard.form == (SingleReturn:BlockForm) && guard.past == item.past
-                        case guard.body of {
-                            null -> { assert false };
-                            ref one:const Statement in N -> {
-                                assert one.kind == (Return:StatementKind) && one.past == guard.past
-                                case one.next of { null -> {}; _ -> { assert false } }
+                        if (guard.form == (SingleReturn:BlockForm)) {
+                            assert guard.past == item.past
+                            case guard.body of {
+                                null -> { assert false };
+                                ref one:const Statement in N -> {
+                                    assert one.kind == (Return:StatementKind) && one.past == guard.past
+                                    case one.next of { null -> {}; _ -> { assert false } }
+                                }
                             }
+                            saved_items(out, text, guard.body, guard.last)
+                        } else {
+                            assert item.kind == (Scoped:StatementKind) && item.first == guard.first && guard.past <= item.past
+                            case item.value of { null -> {}; _ -> { assert false } }
+                            if (guard.form == (Group:BlockForm)) { out.append("group ") }
+                            else { assert guard.form == (FullScope:BlockForm); out.append("full ") }
+                            append_written(out, text, guard.first, guard.past)
+                            out.append("\n")
                         }
-                        saved_items(out, text, guard.body, guard.last)
                     }
                 }
                 case last of {
