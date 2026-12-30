@@ -3,7 +3,7 @@
 -- reconnects keys in a fresh scope, including heads inside method headers.
 module CoD.World
   ( Scope, Head, Entity(Builtin), Intrinsic(..), Part(..), Method, SlotType(..)
-  , at, lookupName, builtinType, contributions, formClosure, Unit, withUnit, inspectUnit, Definitions
+  , at, lookupName, infixRank, builtinType, contributions, formClosure, Unit, withUnit, inspectUnit, Definitions
   , Storage(..), storageOf
   , isFamily, symbolBinding, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
@@ -250,11 +250,19 @@ catalog source h items = case source of
       case lookup op operators of
         Just (n, identity) | side == "left" && rank == n -> Right (op, Builtin identity)
         _ -> at name "unsupported operator declaration"
-    operators =
-      [("(==)", (1200, Equal)), ("(>)", (1300, Greater)), ("(<=)", (1300, AtMost))
-      ,("(<)", (1300, Less)), ("(>=)", (1300, AtLeast)), ("(+)", (1500, Plus))
-      ,("(-)", (1500, Minus)), ("(*)", (1600, Times)), ("(/)", (1600, Divide))
-      ,("(%)", (1600, Remainder))]
+
+-- Only these verified left-associative declarations are admitted. Reuse
+-- their rank by formed head, including after renaming and forwarding.
+infixRank :: Head w -> Maybe Int
+infixRank (Builtin key) = lookup key [(op, rank) | (_, (rank, op)) <- operators]
+infixRank _ = Nothing
+
+operators :: [(ByteString, (Int, Intrinsic))]
+operators =
+  [("(==)", (1200, Equal)), ("(>)", (1300, Greater)), ("(<=)", (1300, AtMost))
+  ,("(<)", (1300, Less)), ("(>=)", (1300, AtLeast)), ("(+)", (1500, Plus))
+  ,("(-)", (1500, Minus)), ("(*)", (1600, Times)), ("(/)", (1600, Divide))
+  ,("(%)", (1600, Remainder))]
 
 data Formation w = Formation
   { origin :: Source
@@ -433,7 +441,7 @@ routine headerOf state (n, Define (Declaration _ written def@Routine{})) = do
                else introduceLocal state name (Family (declarationName state name)) False
       key <- authorized start name
       output <- if public then bind (visible start) name key else pure (visible start)
-      let acquisition = isJust (foreignAbi def) && not (isJust (result def))
+      let acquisition = not (isFamily key) && not (isJust (result def))
           (family, part) = if isJust (alternatives def) || acquisition
                            then (Acquisition key, Constructor) else (Named key, Free)
       pure (start {visible = output}, key, family, part)

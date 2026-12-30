@@ -123,3 +123,25 @@ proc test() -> void {
 }
 test() exit(7)
 """)
+
+check("""
+using "cod/operators" { (-) as (>), (+), (==) }
+proc test() -> void {
+    val value <- 9:UInt64 > 4:UInt64 + 1:UInt64
+    if (value == 6:UInt64) exit(7)
+    if (value == 4:UInt64) exit(4)
+}
+test() exit(9)
+""")
+
+# These probes check refusal only. Eligibility of other clients of the
+# privileged storage is independent of default construction.
+for head in ("proc Buffer() of { () => { exit(41) } }", "proc Buffer() { exit(41) }"):
+    check("""
+using "std:text-storage" Utf8BuilderStorage
+type Sink;
+data Buffer <: Sink { storage:Utf8BuilderStorage }
+""" + head + """
+proc launch() -> void { const ref data1 = make Buffer() }
+launch() exit(9)
+""", refusal=b"unsupported default construction")

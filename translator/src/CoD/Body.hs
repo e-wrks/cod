@@ -40,7 +40,8 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Field Expr Name | Absent Name | Make Name Name [Initial]
           | Annotate Expr Name
           | Choose Expr Expr Expr
-          | Flag Bool | Negate Expr | Binary Expr Name Expr deriving Show
+          | Flag Bool | Negate Expr | Binary Expr Name Expr
+          | Chain Expr Name Expr [(Name, Expr)] deriving Show
 
 -- Continue in the same byte coordinates as the header.
 readBody :: Source -> Revision -> Either String [Item]
@@ -149,16 +150,18 @@ arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
 
 expr :: Parser Expr
-expr = chain ["||"] (chain ["&&"] comparison)
+expr = chain ["||"] (chain ["&&"] infixes)
   where
     op tokens = token (located (choice (map string tokens)))
     chain tokens operand = operand >>= more
       where
         more lhs = (Binary lhs <$> op tokens <*> operand >>= more) <|> pure lhs
-    comparison = do
-      lhs <- sumExpr
-      Binary lhs <$> op ["==", "!=", "<=", ">"] <*> sumExpr <|> pure lhs
-    sumExpr = chain ["+", "-"] prefix
+    -- Each explicit group has its own sequence. Family rank becomes
+    -- available only after forming this body's interpretation.
+    infixes = do
+      lhs <- prefix
+      let operator = op ["==", "!=", "<=", ">", "+", "-"]
+      Chain lhs <$> operator <*> prefix <*> many ((,) <$> operator <*> prefix) <|> pure lhs
     prefix = Negate <$> (punct "!" *> prefix) <|> typed
     typed = do
       value <- atom

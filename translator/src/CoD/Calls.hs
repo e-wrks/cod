@@ -335,7 +335,14 @@ construct scope locals label@(Written _ key) ty@(Written _ spelling) inputs@(Wri
   case args of
     [] -> do
       target <- lookupName scope ty
-      unless (isBuilder scope target) (at ty "unsupported default construction")
+      -- Builtin storage supplies only the default initializer. An admitted
+      -- constructor is a separate demand, even for a zero-input call.
+      let parts = contributions scope target
+          supported BuilderStorage = True
+          supported Parent{} = True
+          supported Member{} = True
+          supported _ = False
+      unless (isBuilder scope target && all supported parts) (at ty "unsupported default construction")
       bind (Writable target) (C.Builder slot)
     [arg] | spelling == "String" && builtinType scope ty -> do
       Loan source _ value <- loan scope locals arg
@@ -410,6 +417,7 @@ loan scope locals (Field source name@(Written _ label)) = do
 loan _ _ (Absent name) = at name "expected a nullable field"
 loan _ _ (Make ty _ _) = at ty "expected a nested record"
 loan _ _ (Annotate _ ty) = at ty "unsupported annotation"
+loan _ _ (Chain _ op _ _) = at op "unsupported binary input"
 loan _ _ (Binary _ op _) = at op "unsupported binary input"
 loan _ _ Choose{} = Left "unsupported conditional loan"
 loan _ _ Flag{} = Left "unsupported Boolean loan"
@@ -496,12 +504,35 @@ numeric IndexValue{} = True
 numeric ByteValue = True
 numeric _ = False
 
+operatorHead :: Scope w -> Parameters w -> Name -> Either String (Head w)
+operatorHead scope locals (Written site spelling) =
+  let label = if spelling == "!=" then "==" else spelling
+  in unshadowed scope locals (Written site ("(" <> label <> ")"))
+
+-- Climb the admitted left-associative ranks before inspecting operands.
+-- Enter the right side only for a strictly tighter following family.
+groupOperators :: Scope w -> Parameters w -> Expr -> [(Name, Expr)] -> Either String Expr
+groupOperators scope locals first rest = do
+  ranked <- traverse resolve rest
+  pure (fst (climb 0 first ranked))
+  where
+    resolve (op, rhs) = do
+      head' <- operatorHead scope locals op
+      rank <- maybe (at op "unsupported infix family") Right (infixRank head')
+      pure (rank, op, rhs)
+    climb minimumRank lhs ((rank, op, rhs):more)
+      | rank >= minimumRank =
+          let (right, pending) = climb (rank + 1) rhs more
+          in climb minimumRank (Binary lhs op right) pending
+    climb _ lhs pending = (lhs, pending)
+
 type Operand w = Scope w -> Parameters w -> Expr -> Either String (Loan w)
 
 operand :: Operand w
 operand scope locals expr = case expr of
   Flag yes -> pure (scalar Boolean (C.Truth yes))
   Negate value -> scalar Boolean . C.Not <$> condition scope locals value
+  Chain x op y rest -> readValue =<< groupOperators scope locals x ((op, y):rest)
   Binary x op y -> binary scope locals op =<< traverse readValue [x, y]
   Numeral n (Just ty) -> convert ty =<< loan scope locals (Numeral n Nothing)
   Annotate (Local name@(Written _ label)) ty
@@ -569,13 +600,12 @@ scalar kind = Loan kind Lexical
 -- Keep both brands to the point of selection. A declared sum of an
 -- offset and a length is a normal call with a demanded body.
 binary :: Scope w -> Parameters w -> Name -> [Loan w] -> Either String (Loan w)
-binary scope locals op@(Written site spelling) args@[Loan a _ x, Loan b _ y]
+binary scope locals op@(Written _ spelling) args@[Loan a _ x, Loan b _ y]
   | spelling == "&&" || spelling == "||" = do
       unless (a == Boolean && b == Boolean) (at op "expected Boolean operands")
       pure (scalar Boolean (C.Binary (if spelling == "&&" then C.And else C.Or) x y))
   | otherwise = do
-      let label = if spelling == "!=" then "==" else spelling
-      key <- unshadowed scope locals (Written site ("(" <> label <> ")"))
+      key <- operatorHead scope locals op
       methods <- traverse free (contributions scope key)
       selected <- select (methodHeader scope) op methods args
       Loan kind owner value <- case selected of
