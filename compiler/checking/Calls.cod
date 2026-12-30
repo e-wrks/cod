@@ -11,12 +11,12 @@ using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr forwarded:const CallInput, ptr owner:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
-    ptr presence:const PresenceTest, ptr formal:const FormalInput, ptr next:CallInput,
+    ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
 # Termination belongs only to the outer application, after normal
@@ -105,7 +105,17 @@ export data StatusTest {
     const ref comparison:const Operation, const ref equality:const FreeUse,
     const ref returned:const Expression, ptr following:const Statement,
 }
+# Only the typed arm receives this loan. The input corresponding to
+# the result role supplies its owner, even through a renamed method.
+export data ResultLoan {
+    const ref subject:const Application, const ref source:const CallInput,
+    const ref binding:const PresenceBinding,
+}
+export data MatchReturn {
+    const ref loan:const ResultLoan, const ref absent:const Application, const ref present:const Application,
+}
 export data StatusBody {
+    ptr matched:const MatchReturn,
     ptr status_test:const StatusTest,
     ptr presence:const PresenceTest,
     ptr protected:const ProtectedTest,
@@ -118,7 +128,7 @@ export func supply(call:Application in N, value:const Expression in N, form:Inpu
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
         expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null; workspace = null; text = null
-        presence = null; formal = null; next = null
+        presence = null; returned = null; formal = null; next = null
     }
     case call.last of {
         null -> { call.first = item }
@@ -215,11 +225,34 @@ func text_input(header:const MethodHeader in N, call:const Application in N,
     }
 }
 
-func product_input(arg:const CallInput in N, target:const DefinitionKey in N, readonly:bool) -> bool ∀[const owner N] {
+# Passing through a formal can restrict the rights of the original
+# acquisition. Only the grant at this use can supply another method.
+func grants(input:const CallInput in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
+    case input.formal of {
+        null -> { return false }
+        ref role:const FormalInput in N -> {
+            return (!slot.requires_allocation || role.requires_allocation) && (slot.readonly || !role.readonly)
+        }
+    }
+}
+
+func product_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
+    case arg.forwarded of {
+        null -> {}
+        ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
+    }
+    if (arg.form == (ReturnedLoan:InputForm)) {
+        case arg.returned of {
+            null -> { return false }
+            ref loan:const ResultLoan in N -> {
+                return slot.readonly && same_key(loan.binding.target, target) && grants(loan.source, slot)
+            }
+        }
+    }
     if (arg.form == (PresentLoan:InputForm)) {
         case arg.presence of {
             null -> { return false }
-            ref present:const PresenceTest in N -> { return readonly && same_key(present.field.target, target) }
+            ref present:const PresenceTest in N -> { return slot.readonly && same_key(present.field.target, target) && grants(present.receiver, slot) }
         }
     }
     if (arg.form == (BuilderLoan:InputForm)) {
@@ -252,7 +285,7 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
                             StringType -> { if (!text_input(header, call, slot, arg)) return false }
                             CStringType -> { if (!text_input(header, call, slot, arg) || !cstring(arg)) return false }
                             ProductType { const ref target = product } -> {
-                                if (!product_input(arg, target, slot.readonly)) return false
+                                if (!product_input(arg, target, slot)) return false
                                 case slot.binder of {
                                     null -> { return false }
                                     ref binder:const ByteSpan in N -> {

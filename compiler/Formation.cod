@@ -301,10 +301,10 @@ export data CatchBinding {
 # subject can establish the corresponding owner and field.
 export data PresenceBinding {
     const ref absent:const Block, const ref arm:const CaseArm, name:ByteSpan,
-    const ref target:const DefinitionKey, owner_name:ByteSpan,
+    const ref target:const DefinitionKey, owner_name:ByteSpan, ptr next:PresenceBinding,
 }
 export data EntryNames {
-    ptr presence:const PresenceBinding,
+    ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
     ptr handler:const CatchBinding, ptr text:const Statement,
     ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
     ptr locals:LocalUse, ptr last_local:LocalUse, ptr regions:const RegionLocal, ptr builder:const BuilderLocal, ptr constructed:const RegionSource,
@@ -315,7 +315,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {

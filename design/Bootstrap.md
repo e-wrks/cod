@@ -713,6 +713,16 @@ The uninterrupted rerun of `workloads/verify.sh d1727629 milestone` at
 all 55 C comparisons, 48 direct entries, seven LLVM checks and the
 corrected negative edits through the final retained-byte controls.
 
+At [f67c5303](https://github.com/e-wrks/cod/tree/f67c5303f49e3cf65eebb2a7baa04ecbd0173a58),
+`LLVM_CONFIG="$prefix/bin/llvm-config" workloads/verify.sh f67c5303 milestone`
+passed in 12 minutes 15 seconds on x86-64 Linux. Both clean Lean 4.37.1
+builds matched across 55 C translations. All 48 direct entries, the
+seven [LLVM and Clang 23.1.7 providers](../workloads/README.md#run-all-seven-llvm-providers)
+with the compared units and the subsequent refusal and recovery checks
+ran through final verification. The separate provider run rebuilt from
+source and traced the selected tools and libraries. This updates the
+seed milestone. Production still has to build its own successor.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
