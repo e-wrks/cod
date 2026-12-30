@@ -2420,3 +2420,50 @@ Each passed source, meaning, launch and delivery checks. The generated
 including 24 pcl inputs per command. Both complete commands stop before
 emission at [Bodies.cod line 154](../compiler/checking/Bodies.cod#L154),
 column 31, on reference identity in the active path.
+
+### Compare method bodies and retain the provider site
+
+At [686979a7](https://github.com/e-wrks/cod/tree/686979a73ebc6caf034160c01be8906bb4a44215/translator),
+[entered](../compiler/checking/Bodies.cod#L143-L161) checks whether the
+selected body is already on this path. For these records the operands
+have one nominal type and one established owner. Prepare each descriptor
+once, left to right, then compare offsets. The backing can move between
+selections. See CoD v0.12.1 [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reference-identity)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#standard-operator-vocabulary).
+The [meaning check](check-meaning.py) changes the field supplying the
+first operand while preparing the second. The original selection survives.
+
+Private clients returned 73 at -O0 and -O2. The document comparisons
+used both 32-bit and 64-bit owners.
+
+* The walk found a body at the head and another only through its parent.
+  An empty path and a distinct body sharing the routine and ordinal missed.
+* [check_status](../compiler/checking/Bodies.cod#L106-L136) propagated
+  `MissingDefinition` from a bounded `status_body`. The selected status
+  supplied the destination for a new [3,11) gap in N. An earlier loan
+  still read [1,5) after replacement and growth. With no nested gap the
+  fresh request kept its own [17,21) name. A repeat on the path stayed
+  `OutsideSubset`. See [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+* [check_provider](../compiler/checking/Resources.cod#L300-L312) ran
+  through the absent names return. The other arm was replaced by a trap.
+  Its invocation was the outer application, with a different callee from
+  the supplied call. The outcome stayed `OutsideSubset` with no installation
+  or write. The pending gap kept the outer callee and [17,21) after the
+  original name changed and the owner grew. Each [LiteralReturn](../compiler/checking/Calls.cod#L141)
+  stored a four-byte signed value after the expression link. Values 74
+  and 1 came from typed inputs. This leaves numeric conversion in
+  [Delivery](../compiler/checking/Delivery.cod#L26) separate.
+* [compatible](../compiler/checking/Resources.cod#L18-L29) received
+  absence from [selected_result](../compiler/checking/Calls.cod#L597-L607)
+  for a missing method or header. With a handle result it used
+  [same_key](../compiler/Formation.cod#L707-L709). Two distinct keys
+  with equal package, filename and original name matched. Changing the
+  package broke the match.
+
+Two clean builds of `686979a7` produced SHA-256
+`2a69ff718e569cd649afb232cd551debc10e5281b717ba7d2fb120865ba242fe`.
+Both passed source, meaning, launch and delivery checks. The generated
+`RequireOperand` trees and both 101-source inventories matched, including
+24 pcl inputs per command. Both complete commands stop before generation
+at [Resources.cod line 273](../compiler/checking/Resources.cod#L273),
+column 34, on the explicit owner of a null field assignment.

@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Distinguish a [method body already on the active path](compiler/checking/Bodies.cod#L143-L161) from another body sharing the same routine. Both complete commands stop at the identity comparison before C++ emission.
+- **In progress** `seed-translator` — Preserve N when [finish clears the provider gap](compiler/checking/Resources.cod#L257-L277) and [invocation receives an absent guard](compiler/checking/NativeCalls.cod#L41-L50). Both commands stop before emission at the gap write.
+- **Delivered** `seed-translator` — [The active path](translator/README.md#compare-method-bodies-and-retain-the-provider-site) distinguished separate bodies for the same routine. With no names available the provider check kept the outer call and its saved site. Separate resource keys matched by package and spelling.
 - **Delivered** `seed-translator` — [Stored method results](translator/README.md#read-a-stored-method-result) kept their selected links across growth. The header search now used a real method result, and the installed status kept an independent span of the original routine name.
-- **Delivered** `seed-translator` — [Entry diagnostics](translator/README.md#follow-the-entry-diagnostic) kept a copied span across later writes. Separate clients found the header gap and distinguished packages at the same path. The original call-check decision delivered all seven expected reasons through a bounded reporter.
 
 ### Proof
 
