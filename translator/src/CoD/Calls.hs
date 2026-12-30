@@ -773,27 +773,27 @@ receiveView scope locals dest@(Written _ key) name inputs = do
       in pure (Map.insert key local locals, C.HoldView n inv)
     _ -> at name "expected a lexical record"
 
--- No knowledge of the concrete loan layout or permission to allocate
--- in its owner is available inside this polymorphic procedure.
-receiveLoan :: Scope w -> Parameters w -> Result (Head w) -> Name -> Maybe Name -> Name -> Written [Expr]
+-- Keep the chosen target and its permissions. A field receipt uses
+-- the same projection as an argument, with no method lookup of its own.
+receiveLoan :: Scope w -> Parameters w -> Result (Head w) -> Name -> Expr
             -> Either String (Parameters w, C.Statement)
-receiveLoan scope locals output dest@(Written _ key) receiver name@(Written _ spelling) inputs@(Written _ args) = do
+receiveLoan scope locals output dest@(Written _ key) rhs = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
   let slot = Map.size locals
       bind kind owner value =
         pure (Map.insert key (Loan kind owner (C.Slot slot)) locals, C.Let slot value)
-  case Map.lookup spelling locals of
-    Just (Loan HereReader{} _ _) | Nothing <- receiver, null args -> do
-      (owner, value) <- readHere locals output name
-      bind AbstractLoan owner value
+  case rhs of
+    Call name@(Written _ spelling) (Written _ [])
+      | Just (Loan HereReader{} _ _) <- Map.lookup spelling locals -> do
+          (owner,value) <- readHere locals output name
+          bind AbstractLoan owner value
     _ -> do
-      (inv, resultType) <- case receiver of
-        Just subject -> memberCall scope locals subject name inputs
-        Nothing -> invocation scope locals name inputs
-      case resultType of
-        WritableView h owner -> bind (ProductLoan h WritableTarget (authorityIn locals owner)) owner (C.Called inv)
-        ReadView h owner -> bind (ProductLoan h ReadonlyTarget (authorityIn locals owner)) owner (C.Called inv)
-        _ -> at name "unsupported reference result"
+      Loan kind owner value <- operand scope locals rhs
+      case kind of
+        ProductLoan{} -> do
+          source <- retainedOwner dest owner
+          bind kind source value
+        _ -> at dest "unsupported reference receipt"
 
 readHere :: Parameters w -> Result (Head w) -> Name -> Either String (Owner (Head w), C.Value)
 readHere locals output name@(Written _ key) = case (output, Map.lookup key locals) of
@@ -1178,6 +1178,8 @@ groupOperators scope locals first rest = do
   ranked <- traverse resolve rest
   pure (fst (climb 0 first ranked))
   where
+    resolve (op@(Written _ spelling), rhs)
+      | spelling == "is" || spelling == "is not" = pure (1200, op, rhs)
     resolve (op, rhs) = do
       head' <- operatorHead scope locals op
       rank <- maybe (at op "unsupported infix family") Right (infixRank head')
@@ -1293,9 +1295,7 @@ operand scope locals expr = case expr of
         pure (scalar Boolean (C.TestRune predicate x))
   Dotted receiver name inputs -> do
     (inv, result') <- memberCall scope locals receiver name inputs
-    case result' of
-      Copied ty -> pure (scalar ty (C.Called inv))
-      _ -> at inputs "expected a copied method result"
+    called inputs inv result'
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
     case (target, contributions scope target, args) of
@@ -1318,13 +1318,18 @@ operand scope locals expr = case expr of
         pure (scalar ByteValue (C.ByteAt text i))
       _ -> do
         (inv, result') <- invocation scope locals name inputs
-        case result' of
-          Copied ty -> pure (scalar ty (C.Called inv))
-          Existing h access owner -> pure (Loan (ProductPointer h access) owner (C.Called inv))
-          ReadView h owner -> pure (Loan (ProductLoan h ReadonlyTarget (authorityIn locals owner)) owner (C.Called inv))
-          _ -> at inputs "expected a scalar result"
+        called inputs inv result'
   _ -> loan scope locals expr
   where
+    called inputs inv result' = case result' of
+      Copied ty -> pure (scalar ty (C.Called inv))
+      Existing h access owner -> pure (Loan (ProductPointer h access) owner (C.Called inv))
+      ReadView h owner -> reference h ReadonlyTarget owner
+      WritableView h owner -> reference h WritableTarget owner
+      _ -> at inputs "unsupported call result"
+      where
+        reference h access owner =
+          pure (Loan (ProductLoan h access (authorityIn locals owner)) owner (C.Called inv))
     readValue = operand scope locals
     convert ty (Loan source _ value) = do
       dest <- scalarType scope ty
@@ -1345,6 +1350,23 @@ scalar kind = Loan kind Lexical
 -- offset and a length is a normal call with a demanded body.
 binary :: Scope w -> Parameters w -> Name -> [Argument w] -> Either String (Loan w)
 binary scope locals op@(Written _ spelling) args@[left, right]
+  | spelling == "is" || spelling == "is not" = do
+      -- Distinct nonempty records of the same nominal type in one owner
+      -- have distinct offsets. No payload or backing address is needed.
+      let target (Typed (Loan ty owner value)) = do
+            h <- case ty of
+              ProductLoan key _ _ -> pure key
+              ProductPointer key _ -> pure key
+              _ -> at op "unsupported identity operand"
+            _ <- layoutOf scope h op
+            source <- retainedOwner op owner
+            pure (h,source,value)
+          target _ = at op "expected a record target"
+      (a,source,x) <- target left
+      (b,other,y) <- target right
+      unless (a == b && source == other) (at op "unsupported target or owner correspondence")
+      let equal = C.Binary C.SameTarget x y
+      pure (scalar Boolean (if spelling == "is" then equal else C.Not equal))
   | spelling == "&&" || spelling == "||" = do
       Loan a _ x <- contextual Boolean left
       Loan b _ y <- contextual Boolean right
@@ -2043,7 +2065,9 @@ setField scope locals expr field@(Initial dest _ _) = do
   case kind of
     ProductLoan target WritableTarget _ -> do
       L.Layout _ _ members <- layoutOf scope target dest
-      C.Update base <$> writeField scope locals owner (Just (C.BackingOf base)) members False field
+      -- The selected location is saved before the RHS. Even a null
+      -- assignment takes its controller from that same selection.
+      C.Update base <$> writeField scope locals owner (Just C.UpdateOwner) members False field
     _ -> at dest "expected a writable record"
 
 writeField :: Scope w -> Parameters w -> Owner (Head w) -> Maybe C.Value -> [L.Field w] -> Bool -> Initial
@@ -2086,10 +2110,10 @@ writeField scope locals owner storage members initializing (Initial name transfe
           pure value
         (PointerSlot{}, AssignLink, Absent _) -> pure (C.Empty storage)
         (link, AssignLink, Make ty (Just (Written _ role)) fields)
-          | initializing, Role role == owner -> do
+          | Role role == owner, initializing || authorityIn locals owner == CanAllocate -> do
               (h,value) <- makeProduct scope locals owner storage ty fields
               case link of
-                FixedRef _ k | h == k -> pure value
+                FixedRef _ k | initializing && h == k -> pure value
                 PointerSlot _ k | h == k -> pure value
                 _ -> wrong
         (PointerSlot access h, AssignLink, _) -> check $ \ty source ->

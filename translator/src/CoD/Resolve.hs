@@ -174,7 +174,7 @@ sequenceBody scope locals output (stmt:rest) = do
     ReceiveView dest name inputs -> receiveView scope locals dest name inputs
     ReceiveScopes dest name clause args ->
       receiveScopes scope locals output dest name clause args (fullLoanAt scope locals name)
-    Receive dest receiver name inputs -> receiveLoan scope locals output dest receiver name inputs
+    Receive dest rhs -> receiveLoan scope locals output dest rhs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     LetMember dest receiver name args trailing ->
       bindMember scope locals dest receiver name args trailing (fullBodyAt scope locals name)
@@ -225,7 +225,7 @@ statement scope locals output (ReturnView fields) = returnView scope locals outp
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
 statement _ _ _ (ReceiveScopes dest _ _ _) = at dest "unsupported top-level receipt"
 statement _ _ _ (ScalarRef dest _ _) = at dest "unsupported top-level scalar reference"
-statement _ _ _ (Receive dest _ _ _) = at dest "unsupported top-level receipt"
+statement _ _ _ (Receive dest _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnPlaced name inputs owner label) =
   forwardPlaced scope locals output name inputs owner label
 statement scope locals output (ReturnScope name clause body) = do

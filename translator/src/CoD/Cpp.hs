@@ -19,7 +19,7 @@ data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
-data Operation = Equal | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
+data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
 data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
+           | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
            | FullScope Output [Statement] | ReadHere Value | Present Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | Decode Int Value Value Value
@@ -464,6 +464,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Root owner i) = value owner ++ "->root(" ++ show i ++ ")"
     value LexicalBacking = "lexical"
     value Destination = "destination"
+    value UpdateOwner = "selected.owner"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
     value (ActiveView i) = "active_view(ctx." ++ slot i ++ ")"
@@ -502,6 +503,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       And -> short "&&"
       Or -> short "||"
       Equal -> compareWith "=="
+      SameTarget -> ordered "return left.offset == right.offset;"
       Greater -> compareWith ">"
       Less -> compareWith "<"
       AtMost -> compareWith "<="
