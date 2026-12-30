@@ -507,6 +507,10 @@ func tail_sibling(edge:Edge) -> bool {
 func tail_fits(edge:Edge, step:const Step in N, table:const InfixTable in G,
     ranks:const Ranks in R, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner G, const owner R, const owner I] {
+    # A statement source can end at a mandatory call. Only a weaker
+    # operator inside that source can force the unsplit reading.
+    val transfer <- written_transfer(step, source)
+    if (transfer && ranks.transfer == 0:RankOrdinal) return true
     val swap <- false
     ptr cursor:const Step in N = step.next
     val range <- source.size
@@ -514,15 +518,17 @@ func tail_fits(edge:Edge, step:const Step in N, table:const InfixTable in G,
     val row <- table.count
     while (true) {
         case cursor of {
-            null -> { return tail_sibling(edge) || swap };
+            null -> { return transfer || tail_sibling(edge) || swap };
             ref next:const Step in N -> {
                 if (next.kind == (Binary:ExpressionKind)) {
                     case next.stride of {
                         null -> {
                             row <- table.infix_at(source, next.first, next.past)
+                            if (transfer && row != table.count &&
+                                table.rows[row].rank:RankOrdinal < ranks.transfer) return false
                             # A swap must be the sole exposed operator
                             # at or below its nonassociative rank.
-                            if (!tail_sibling(edge)) {
+                            if (!transfer && !tail_sibling(edge)) {
                                 if (row == table.count) return false
                                 if (table.rows[row].rank:RankOrdinal < ranks.tighter) {
                                     if (swap || !swap_operator(source, next.first, next.past)) return false
@@ -544,8 +550,8 @@ func tail_fits(edge:Edge, step:const Step in N, table:const InfixTable in G,
                             case next.suffix of {
                                 null -> {};
                                 _ -> {
-                                    case next.operand of { null -> { return false }; _ -> {} }
-                                    if (active == table.count || range != word.range) return false
+                                    case next.operand of { null -> { return transfer }; _ -> {} }
+                                    if (active == table.count || range != word.range) return transfer
                                 }
                             }
                             active <- table.count
@@ -572,10 +578,11 @@ func following_statement(chain:Chain in N, step:const Step in N, table:const Inf
             ref suffix:const Step in N -> {
                 case suffix.suffix of {
                     null -> {
-                        # A braced destination starts a separate source.
-                        case step.suffix of {
-                            null -> { if (written_transfer(suffix, source)) return true };
-                            _ -> {}
+                        # A postfix destination starts a separate source.
+                        if (written_transfer(suffix, source)) {
+                            # A comma can force a call regardless of the source rank.
+                            case step.operand of { null -> { return true }; _ -> {} }
+                            return tail_fits(chain.edge, suffix, table, ranks, source)
                         }
                         if (tail_fits(chain.edge, step, table, ranks, source)) return true
                         if (!tail_sibling(chain.edge)) return false
@@ -629,7 +636,8 @@ func sibling_transfer(chain:Chain in N, ptr sibling:Statement in N, step:Step in
     case sibling of {
         null -> { return false };
         ref item:Statement in N -> {
-            if (chain.edge != (Free:Edge) && chain.edge != (BracedItem:Edge)) return false
+            if (chain.edge != (Free:Edge) && chain.edge != (BracedItem:Edge) &&
+                chain.edge != (Standalone:Edge)) return false
             case chain.top of { null -> {}; _ -> { return false } }
             if (!written_transfer(step, source)) return false
             case chain.value of {

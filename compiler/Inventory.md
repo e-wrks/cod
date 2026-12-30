@@ -1114,8 +1114,8 @@ prevent this split. The ordinary stack checks the chosen grouping.
 Of 400 saved cases across both spellings and five call or group
 starts, 160 kept the same swap as with a written separator. The
 others had an attached `else`, a weaker outer operator or a later
-`by(d,)` needing the statement. The earlier call destination gap
-remains. In `val r <- lo .. by(k) by(m)[i] <- b; done()` the
+`by(d,)` needing the statement. The [call destination gap](#a-call-destination-after-a-range)
+remained at `87ac00c5`. In `val r <- lo .. by(k) by(m)[i] <- b; done()` the
 unseparated transfer still joins the initializer. A semicolon
 after `by(k)` keeps the indexed transfer separate.
 
@@ -1135,6 +1135,41 @@ The verified `f670317b` seed pair ran all seven frontend groups on
 `87ac00c5`, including 220 direct project reads. All 288 outlines were
 clean. All 288 project reads reached EOF, with only the four known
 bundled copy findings.
+
+### A call destination after a range
+
+At [3dce0a6d](https://github.com/e-wrks/cod/tree/3dce0a6dd2edba41e56a03905c10005a4b1f4c57)
+a following call can supply the destination of a [separate transfer](../workloads/syntax/README.md#when-does-a-call-start-the-next-transfer).
+[Grouping](Grouping.cod) waits for the statement slot and an empty
+operator stack. It saves the call and its suffixes as the actual
+destination, the marker on that statement and the source as its value.
+The source can in turn end before a required call. An attached `else`
+leaves no such statement slot. This uses the
+[step clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+
+The first edit at `559872d8` could split off `by(m)[i] <- b ⊗ c`
+even with `⊗` at rank 99. That added a finding to a previously clean
+read. When the second advance fits, an exposed weaker operation in
+that source now leaves the whole expression in the initializer.
+This also corrects the earlier braced destination path. At a conflicting
+rank 100 both readings need parentheses. A comma in `by(m,)` forces
+a call and preserves the source diagnostic. The reader can skip this
+additional lookahead when the receiving table has no weaker infix.
+Otherwise repeated transfers can revisit the same later operators.
+
+A disposable observer compared 448 saved transfers with written
+separators, including 224 at a function tail. Another 56 guarded
+returns kept an attached `else`. Of 168 further source checks, 84
+retained `MissingSource` or `Ungrouped` and a later independent error.
+Among 1,260 rank comparisons, 840 cleanly split, 224 kept the weaker
+root on the full initializer, 140 conflicted at 100 and 56 needed
+the call despite the weaker source. This covers grouping and located
+syntax. Whether the call result admits a write is a checking question.
+
+On `3dce0a6d` all seven frontend groups passed with the verified
+`f670317b` seed pair, including 220 direct project reads. All 288
+outlines were clean. All project reads reached EOF, with the same
+four bundled copy findings.
 
 ### A group starting with a full scope
 

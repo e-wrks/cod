@@ -138,6 +138,20 @@ statement begins with `by(m)`. Change just the last list to `by(d,)`
 and that call needs the next statement itself. The initializer then
 includes the swap, with `by(k)` as its first range's stop.
 
+## When does a call start the next transfer?
+
+In `val r <- lo .. by(k) by(m)[i] <- v <- w; done()` the first
+`by` starts the advance `(k)`. The [next statement](../../compiler/Inventory.md#a-call-destination-after-a-range)
+writes `v <- w` to `by(m)[i]`. With `by(m,).n = lo .. hi by(d,)`
+instead, the [client](__main__.cod) checks that the reference
+assignment ends at `hi` and the call `by(d,)` follows.
+
+For `by(m)[i] <- b ⊗ c`, a rank of 99 for `⊗` would put it outside
+the transfer. The only complete reading then uses `by(k)` as the stop
+and `(m)[i]` as the advance, with `⊗` at the root of the initializer.
+Grouping `(b ⊗ c)` lets the earlier marker win again. See CoD v0.11.0
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
 ## Which group supplies the test?
 
 In `if ({ k }) { work() }; done()`, the first pair of braces belongs
