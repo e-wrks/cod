@@ -290,6 +290,7 @@ mixed("1500", "(a <- b <- c):void", "[(a<-(b<-c))]:void")
 
 mixed("1900", "if(p)", "if(p)")
 mixed("1900", "if (p) { \"甲\" } else { if (q) { y } else { z } }", "if(p){\"甲\"}else{if(q){y}else{z}}")
+mixed("1500", "if (a) { { k }.x } else { lo .. by by { j } }", "if(a){group { k }.x}else{(lo..by by group { j })}")
 mixed("1900", "a ⊗ if(p) { f(b) } else { b ⊗ c }(d)", "(a⊗if(p){f(b)}else{(b⊗c)})(d)")
 rejected_at("func f()->T { return if(p){x}else{} }", 34:ByteOffset, 35:ByteOffset)
 # The byte after a inside the quoted return operand is malformed.
