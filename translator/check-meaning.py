@@ -454,7 +454,7 @@ check("""
 using "pcl/WorkingDiagnostics.cod" { Diagnostic, Expectation, ExpectedItem, UnexpectedKind }
 using "pcl/Run.cod" { fresh_run, ParseRun }
 using "pcl/Session.cod" { ParseSession, ParseOutcome }
-using "pcl/Choice.cod" end_of_input
+using "pcl/Choice.cod" { end_of_input, RuleReturn, ordered_result }
 using "pcl/SourceStorage.cod" SourceBytes
 using "bytes" ByteOffset
 using "cod/operators" (==)
@@ -509,11 +509,48 @@ proc example(session:ParseSession in P, issue:Diagnostic in P, valid:bool) -> vo
         }
     }
 }
+# A return from the group skips the normal update after the second arm.
+# The registered block must see delivery and the final outcome at drain.
+proc retry(here finish() -> void, session:ParseSession in P, issue:Diagnostic in P, moved:bool)
+    -> void ∀[owner P] {
+    const ref pending = make RuleReturn { delivered <- false; outward <- true }
+    ordered_result(() => {{
+        issue.expect(Label:Expectation, "a界")
+        session.outcome <- EmptyFailure:ParseOutcome
+    }}, () => {{
+        issue.expected = null
+        const ref more = make SourceBytes(131072:ByteOffset, 65:UInt8) in P
+        assert more.size == 131072:ByteOffset
+        if (moved) {
+            session.state.offset <- 1:ByteOffset
+            session.outcome <- ConsumedSuccess:ParseOutcome
+        }
+        pending.delivered <- true
+        finish()
+        assert false
+    }}, session, issue, pending)
+    assert false
+}
+proc supply(session:ParseSession in P, issue:Diagnostic in P, moved:bool) -> void ∀[owner P] {
+    retry(session, issue, moved) { return; }
+    assert false
+}
+proc observe(session:ParseSession in P, issue:Diagnostic in P, moved:bool) -> void ∀[owner P] {
+    supply(session, issue, moved)
+    case session.continuation of {
+        null -> { assert moved }
+        ref kept:const ExpectedItem in P -> { assert !moved; inspect(kept.bytes) }
+    }
+}
 proc check() -> Int32 {
     own region a:ParseRun <- fresh_run(32)
     own region b:ParseRun <- fresh_run(64)
     example(a.session, a.issue, true)
     example(b.session, b.issue, false)
+    own region c:ParseRun <- fresh_run(32)
+    own region d:ParseRun <- fresh_run(64)
+    observe(c.session, c.issue, false)
+    observe(d.session, d.issue, true)
     return 7
 }
 exit(check())

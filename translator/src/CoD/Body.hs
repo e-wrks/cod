@@ -24,7 +24,8 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name (Maybe Name) Name (Written [Expr])
                | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name Name | Leave | While Expr [Statement]
-               | Delay Name Name Name Name
+               | ScalarRef Name Name Expr
+               | Delay (Written [Statement]) | LocalBlock (Written [Statement])
                | Protect [Statement] Name Name [Statement]
                | LetMember Name Name Name (Written [Expr]) [Statement]
                | Let Name Expr | Assign Name Expr (Maybe Name) | Augment Name Name Expr | Assert Expr
@@ -97,16 +98,17 @@ item = choice
 block :: Parser [Statement]
 block = between (punct "{") (punct "}") (many (statement <* semi))
 
+armBody :: Parser [Statement]
+armBody = (pure . LocalBlock <$> located fullBody) <|> block
+
 statement :: Parser Statement
 statement =
-  If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (block <|> (pure <$> statement))
-     <*> (word "else" *> (block <|> (pure <$> statement)) <|> pure [])
+  If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (armBody <|> (pure <$> statement))
+     <*> (word "else" *> (armBody <|> (pure <$> statement)) <|> pure [])
   <|> Protect <$> (word "try" *> block)
               <*> (word "catch" *> punct "(" *> ordinary)
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
-  <|> Delay <$> (word "defer" *> punct "{" *> punct "(" *> ordinary)
-            <*> (punct "." *> ordinary) <*> (punct "<-" *> ordinary)
-            <*> (punct ")" *> punct ":" *> ordinary <* semi <* punct "}")
+  <|> Delay <$> (word "defer" *> located block)
   <|> do
     name <- punct "(" *> ordinary
     let discard = Just <$> (punct ")" *> punct ":" *> ordinary)
@@ -151,7 +153,7 @@ statement =
     supplied (Cursor dest)
       <|> ReadPointer dest <$> (Absent <$> word "null" <|> expr)
           <*> optional ownerClause
-  <|> cases Case block
+  <|> cases Case armBody
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
@@ -215,7 +217,9 @@ returning = do
 constructionAt :: Name -> Parser (Maybe Name) -> Parser Statement
 constructionAt dest placement = do
   ty <- word "make" *> ordinary
-  Construct dest ty <$> arguments <*> placement <|> Record dest ty <$> placement <*> initializers
+  Construct dest ty <$> arguments <*> placement
+    <|> try (ScalarRef dest ty <$> between (punct "{") (punct "}") expr)
+    <|> Record dest ty <$> placement <*> initializers
 
 assignment :: Expr -> Name -> Parser (Expr,Initial)
 assignment dest field =

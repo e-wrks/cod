@@ -54,8 +54,9 @@ calls = concatMap $ \stmt -> case stmt of
   C.Set _ value -> uses value
   C.ReturnValue value -> uses value
   C.ScalarLocal _ _ value -> uses value
-  C.HeldWord _ value -> uses value
-  C.DeferredWord{} -> []
+  C.Held _ _ value -> uses value
+  C.Deferred _ block -> calls block
+  C.Block block -> calls block
   C.HoldView _ inv -> targets inv
   C.BorrowView _ _ -> []
   C.InstallExit{} -> []
@@ -176,6 +177,7 @@ sequenceBody scope locals output (stmt:rest) = do
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     LetMember dest receiver name args trailing ->
       bindMember scope locals dest receiver name args trailing (fullBodyAt scope locals name)
+    ScalarRef key ty value -> bindScalarRef scope locals key ty value
     Let label expr -> bindValue scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire scope locals dest ty callee inputs
@@ -221,6 +223,7 @@ statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
 statement _ _ _ (ReceiveScopes dest _ _ _) = at dest "unsupported top-level receipt"
+statement _ _ _ (ScalarRef dest _ _) = at dest "unsupported top-level scalar reference"
 statement _ _ _ (Receive dest _ _ _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnPlaced name inputs owner label) =
   forwardPlaced scope locals output name inputs owner label
@@ -247,14 +250,44 @@ statement scope locals output (Rebind dest rhs) = rebind scope locals output des
 statement scope locals _ (SetField dest field discard) = do
   mapM_ (checkDiscard scope) discard
   setField scope locals dest field
-statement scope locals _ (Delay dest member source discard) = do
-  checkDiscard scope discard
-  write <- setField scope locals (Local dest) (Initial member AssignValue (Local source))
-  -- Product parameters cannot be rebound in the supported subset.
-  -- Keep the fixed descriptor, never the payload address or scalar value.
-  case write of
-    C.Update (C.Parameter i) (C.Write C.WordCell pos (C.WordSlot n)) -> pure (C.DeferredWord i pos n)
-    _ -> at dest "unsupported delayed assignment"
+statement scope locals output (LocalBlock site@(Written _ block)) = do
+  -- These branches borrow from outer owners and receive results in
+  -- those owners. No fresh lexical storage or cleanup in this subset.
+  let simple Receive{} = True
+      simple SetField{} = True
+      simple (Send _ _ _ Nothing) = True
+      simple _ = False
+  unless (all simple block) (at site "unsupported full block")
+  C.Block <$> sequenceBody scope (captures locals) output block
+statement scope locals _ (Delay site@(Written _ block)) = do
+  code <- traverse delayed block
+  slots <- maybe (at site "unsupported deferred operand") pure (concat <$> traverse capture code)
+  pure (C.Deferred slots code)
+  where
+    delayed (If test yes no) =
+      C.If <$> condition scope locals test <*> traverse delayed yes <*> traverse delayed no
+    delayed (Invoke name inputs Nothing) = deferredCall scope locals name inputs
+    delayed stmt@SetField{} = statement scope locals (Scalar C.Void) stmt
+    delayed _ = at site "unsupported deferred operation"
+
+    -- Check the resolved operands. A supplier parameter or temporary
+    -- in a shorter block is not necessarily live at full-scope exit.
+    capture (C.If test yes no) = (++) <$> readSlot test <*> (concat <$> traverse capture (yes ++ no))
+    -- A here input could still transfer out of an otherwise void call.
+    capture (C.Call (C.Invoke _ args)) = concat <$> traverse ordinaryInput args
+    capture (C.Update dest (C.Write _ _ rhs)) = (++) <$> readSlot dest <*> readSlot rhs
+    capture _ = Nothing
+    ordinaryInput (C.ProductRef, v) = readSlot v
+    ordinaryInput (C.Unsigned, v) = readSlot v
+    ordinaryInput _ = Nothing
+    readSlot (C.Slot i) = Just [i]
+    readSlot C.Parameter{} = Just []
+    readSlot C.EnumCode{} = Just []
+    readSlot C.Truth{} = Just []
+    readSlot (C.Part base _) = readSlot base
+    readSlot (C.Read _ _ base) = readSlot base
+    readSlot (C.Binary _ a b) = (++) <$> readSlot a <*> readSlot b
+    readSlot _ = Nothing
 statement scope locals output (While test body) =
   C.While <$> condition scope locals test <*> sequenceBody scope locals output body
 statement _ _ output Leave = do

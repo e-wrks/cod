@@ -21,12 +21,12 @@ data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
-           | Argument Word64 | Image ByteString | Parameter Int | Local Int | WordSlot Int
+           | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
@@ -48,7 +48,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Inspect Value [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
                | Allocate Int Elements Value Value Value
-               | HeldWord Int Value | DeferredWord Int Measure Int
+               | Held Int Passing Value | Deferred [Int] [Statement] | Block [Statement]
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
                | InstallExit Binding Bool | Behave Binding
@@ -91,12 +91,14 @@ within test = any visit
 -- iteration has ended. Each execution needs its own retained slot.
 -- A full callback drains its own registrations before returning.
 prepend :: Statement -> [Statement] -> [Statement]
-prepend (ScalarLocal n Unsigned rhs) rest | within readsSlot rest =
-  HeldWord n rhs : rest
+prepend stmt rest = case stmt of
+  ScalarLocal n kind rhs | retained n -> Held n kind rhs : rest
+  Let n rhs | retained n -> Held n ProductRef rhs : rest
+  _ -> stmt : rest
   where
-    readsSlot (DeferredWord _ _ i) = n == i
-    readsSlot _ = False
-prepend stmt rest = stmt : rest
+    retained n = within (readsSlot n) rest
+    readsSlot n (Deferred slots _) = n `elem` slots
+    readsSlot _ _ = False
 
 leaves :: [Statement] -> Bool
 leaves = within (\case Leave -> True; _ -> False)
@@ -166,7 +168,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       InstallExit{} -> True
       BorrowView{} -> True
       HoldView{} -> True
-      DeferredWord{} -> True
+      Deferred{} -> True
       Acquire{} -> True
       OwnHandle{} -> True
       Install{} -> True
@@ -210,6 +212,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing Rune = width U32
     passing Code = width U8
     passing Boolean = "bool"
+    passing BooleanRef = "bool&"
     passing Signed32 = width I32
     passing Signed = width I64
     passing Unsigned = "std::uint64_t"
@@ -339,10 +342,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
            ,indent ++ "const std::uint64_t " ++ count ++ " = " ++ value size ++ ";"
            ,indent ++ array shape ++ " " ++ local n ++ "{" ++ arena ++ ", " ++ arena
                    ++ ".allocate<" ++ element shape ++ ">(" ++ count ++ ", " ++ value fill ++ ")};"]
-      HeldWord n rhs ->
-        [indent ++ "auto& " ++ local n ++ " = activation.keep<std::uint64_t>(" ++ value rhs ++ ");"]
-      DeferredWord param pos source ->
-        [indent ++ "activation.defer_word(x" ++ show param ++ ", " ++ measure pos ++ ", " ++ local source ++ ");"]
+      Held n kind rhs ->
+        [indent ++ "auto& " ++ local n ++ " = activation.keep<" ++ passing kind ++ ">(" ++ value rhs ++ ");"]
+      Block body -> [indent ++ "{"] ++ statements (indent ++ "  ") body ++ [indent ++ "}"]
+      Deferred _ body ->
+        [indent ++ "activation.defer([&]() {"] ++ statements (indent ++ "  ") body ++ [indent ++ "});"]
       ScalarLocal n kind rhs ->
         [indent ++ "[[maybe_unused]] " ++ passing kind ++ " " ++ local n ++ " = " ++ value rhs ++ ";"]
       Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
@@ -459,7 +463,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       unlines (statements "            " body) ++
       "          } catch (const IOException& failure) { throw EscapedIO{&origin, failure}; }\n        }"
     value (Local n) = local n
-    value (WordSlot n) = local n
+    value (Slot n) = local n
     value (Argument i) = "ctx.argument(" ++ show i ++ "ULL)"
     value (Parameter i) = "x" ++ show i
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
