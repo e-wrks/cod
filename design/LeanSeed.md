@@ -1120,6 +1120,42 @@ Packing a receiver as an action still requires the action contract and
 a readonly call operator. A value number is local to one emission.
 It gives no identity to a graph node and supplies no graph wiring.
 
+## Stored conditions
+
+The command [guard](../compiler/checking/Regions.cod) compares a text length or
+short-circuits between conditions. An optional right operand on a comparison
+would make it possible to drop the second test when a disjunction is copied.
+The [sum](../compiler/checking/Calls.cod) gives each operation its required
+inputs. Both arms refer to their written operation. Only a comparison takes
+a byte length. A recursive edge needs the declared identity of the enclosing
+sum and the width of an offset. It can never need an inline copy of the sum.
+
+At [a3b8375d](https://github.com/e-wrks/cod/tree/a3b8375d18067508be8053f8e1138660674ab6ec)
+the [seed](../Seed/Code.lean) shares field placement with records, starting
+after the one-byte tag and reserving the largest aligned alternative for
+each graph width. The three edges occupy offsets 4, 8 and 12 in a 32-bit
+owner and 8, 16 and 24 in a 64-bit owner. The comparison's eight-byte
+`ByteLength` starts at 16 or 32. Both arms reserve 24 or 40 bytes.
+The actual owner selects the layout even when the lexical width differs.
+
+[Formation](../Seed/Form.lean) allows up to 256 alternatives in this subset,
+including empty ones, fixed readonly references to records, arrays or the
+enclosing sum, and `UInt64` or branded words. A stored edge anywhere
+keeps the whole sum out of bits transfer. [Construction](../Seed/Select.lean)
+checks labels and completeness, prepares fields once in written order,
+and writes the tag last. A selected arm binds by field name and mode.
+A borrowed field retains its nominal target, source owner and readonly
+access. A scalar binding receives the value. See CoD v0.11.1
+[Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#bits-payloads)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#stored-fields).
+
+The [contracts comparison](../workloads/contracts/README.md) exercises
+both owner widths. Thirteen disposable edits each produced a rejection
+and no C, including a different recursive sum with the same layout,
+`ByteOffset` in place of `ByteLength`, a different owner, an attempted write
+through the loan and mismatched modes. A same-layout replacement would
+preserve every byte position but bind the wrong nominal target.
+
 ## Represent a formed requirement
 
 In [Rated](../workloads/projects/writers/Rated.cod) the free variable

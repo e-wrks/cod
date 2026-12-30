@@ -30,12 +30,12 @@ Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](http
 ## Run the seed-built readers
 
 From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
-for that checkout. The following key applies to the [command reader revision](../compiler/Inventory.md#the-command-entries-read-themselves).
+for that checkout. The following key applies to the [checked guard revision](../compiler/Inventory.md#the-first-guard-in-compile).
 Check it against the key printed by verification.
 
 ```sh
 workloads/verify.sh HEAD frontend
-seed=.lake/verified/0a0a03df887b29bfe6c73cdcd2000d7f39d4445bfffc3a32c6702af55d6a169d/cod-lean
+seed=.lake/verified/642f05ad76b4d3ce2f57bc1b36b6aa5c7847f27f013d368fa91dace6f41701dc/cod-lean
 python3 -EB workloads/launch/commands.py "$seed"
 ```
 
@@ -64,8 +64,10 @@ These internal arguments give the project root, logical entry, bundled root
 and, for `cfe` alone, a required destination. See CoD v0.11.1
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#entry-and-lifetime)
 and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
-Both launches currently print `error: program preparation is not implemented`
-on standard error and return 1 after a clean read. No successor exists yet.
+Both launches currently report `status body checking unavailable here`
+at `!command_entry(entry)` in `compiler/Command.cod` and return 1 after a
+clean read. An independent call whose checked inputs expose no such gap
+still reports `program preparation is not implemented`. No successor exists yet.
 A failed project read delivers the original findings instead. An input
 exception reports `error: cannot read project`. A failed diagnostic
 delivery returns 74. Each [entry](../compiler/cfe/__main__.cod) calls

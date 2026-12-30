@@ -26,10 +26,18 @@ falling through the fallback of a guarded return.
 excludes a sum containing a stored reference from bits transfer.
 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#stored-fields)
 and [case heads](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#case-heads-and-control)
-govern the loans. The seed admits at most 256 stored alternatives here,
-each empty or containing one labeled, fixed reference to a readonly
-record or named array. The seed places the tag in byte zero and reserves
-one aligned offset at byte 4 or 8 in the actual owner. An empty arm
-reads only the tag. A binding uses `const ref local = label`.
+govern the loans. Each nonempty `Contract` alternative has one labeled,
+fixed reference to a readonly record or named array. The seed places the
+tag in byte zero and its offset at byte 4 or 8 in the actual owner.
+An empty arm reads only the tag. A binding uses `const ref local = label`.
+
+The [mixed stored alternative](../../design/LeanSeed.md#stored-conditions)
+comparison uses `Names` in both owner widths. A spelling contains text
+and a branded byte length. A join holds two references to the same sum
+type. Writing the right child first, then receiving the left one first,
+must preserve lengths 1 and 3 respectively for the left and right
+children after an 8192-byte allocation. See CoD v0.11.1
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#stored-fields).
+
 A wildcard alone still evaluates the subject once. The [Rune reader](../runes/Probe.cod) continues
 to receive a bits sum by value.
