@@ -3,10 +3,10 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_builder, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_builder, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, CaseItems, CaseArm, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
 export EntryNames
 
 # Keep sites in source order. Evaluation order belongs to preparation.
@@ -184,6 +184,108 @@ func protected_block(names:EntryNames in N, scope:const Bindings in W, source:co
     }
 }
 
+func presence(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    absent:const Block in N, arm:const CaseArm in N, name:ByteSpan, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
+    if (ty.operator_name || ty.symbolic_owner) return false
+    case ty.readonly of { null -> { return false }; _ -> {} }
+    case ty.function of { null -> {}; _ -> { return false } }
+    case ty.brackets of { null -> {}; _ -> { return false } }
+    case ty.quantity of { null -> {}; _ -> { return false } }
+    case ty.owner_name of {
+        null -> { return false }
+        ref role:const ByteSpan in N -> {
+            case product_key(scope, source, ty.type_name) of {
+                null -> { return false }
+                ref key:const DefinitionKey in N -> {
+                    names.presence = make PresenceBinding in N {
+                        absent = absent; arm = arm; name <- name; target = key; owner_name <- role
+                    }
+                    return true
+                }
+            }
+        }
+    }
+}
+
+# The null arm precedes one typed reference arm. Leave the reference
+# out of the subject and out of the null arm's lexical environment.
+func nullable_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, absent:const CaseArm in N) -> bool ∀[owner N, const owner W] {
+    if (!named(source, absent.head.first, absent.head.past, "null")) return false
+    case absent.guard of { null -> {}; _ -> { return false } }
+    case absent.receipt of { null -> {}; _ -> { return false } }
+    case absent.body of {
+        null -> { return false }
+        ref block:const Block in N -> {
+            if (!statements(names, scope, source, locals, true, block.body)) return false
+            return typed_arm(names, scope, source, block, absent.next)
+        }
+    }
+}
+
+func typed_arm(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    absent:const Block in N, ptr next:const CaseArm in N) -> bool ∀[owner N, const owner W] {
+    case next of {
+        null -> { return false }
+        ref arm:const CaseArm in N -> {
+            case arm.next of { null -> {}; _ -> { return false } }
+            case arm.guard of { null -> {}; _ -> { return false } }
+            case arm.raw of { null -> {}; _ -> { return false } }
+            case arm.receipt of { null -> {}; _ -> { return false } }
+            if (!named(source, arm.head.first, arm.head.past, "ref")) return false
+            case arm.binding of {
+                null -> { return false }
+                ref name:const ByteSpan in N -> {
+                    case arm.annotation of {
+                        null -> { return false }
+                        ref annotation:const TypeAnnotation in N -> {
+                            return presence(names, scope, source, absent, arm, name, annotation.target)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, item:const Statement in N) -> bool ∀[owner N, const owner W] {
+    case names.presence of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+    case item.next of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+    case item.value of {
+        null -> { return stop(names, item.first, item.past) }
+        ref subject:const Expression in N -> {
+            if (subject.kind != (Field:ExpressionKind)) return stop(names, subject.first, subject.past)
+            if (!operand(names, scope, source, locals, subject)) return false
+        }
+    }
+    case item.arms of {
+        null -> { return stop(names, item.first, item.past) }
+        ref arms:const CaseItems in N -> {
+            case arms.first of {
+                null -> { return stop(names, item.first, item.past) }
+                ref absent:const CaseArm in N -> {
+                    if (!nullable_arms(names, scope, source, locals, absent)) {
+                        case names.gap of { null -> { return stop(names, item.first, item.past) }; _ -> { return false } }
+                    }
+                }
+            }
+        }
+    }
+    case names.presence of {
+        null -> { return stop(names, item.first, item.past) }
+        ref binding:const PresenceBinding in N -> {
+            case binding.arm.body of {
+                null -> { return stop(names, binding.arm.head.first, binding.arm.head.past) }
+                ref body:const Block in N -> {
+                    const ref local = make Local in N { name <- binding.name; previous = locals }
+                    return statements(names, scope, source, local, true, body.body)
+                }
+            }
+        }
+    }
+}
+
 func statements(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr outer:const Local in N, body_scope:bool, ptr first:const Statement in N) -> bool ∀[owner N, const owner W] {
     ptr locals:const Local in N = outer
@@ -196,6 +298,9 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 if (body_scope && item.kind == (Try:StatementKind)) {
                     return protected_block(names, scope, source, locals, item) &&
                         statements(names, scope, source, locals, true, item.next)
+                }
+                if (body_scope && item.kind == (Match:StatementKind)) {
+                    return nullable_match(names, scope, source, locals, item)
                 }
                 case item.kind of {
                     Return -> { if (!body_scope) return stop(names, item.first, item.past) }

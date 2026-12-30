@@ -27,10 +27,21 @@ Plan for the [production distribution](https://github.com/e-wrks/cod-lang/blob/m
 
 Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#two-commands-from-the-first-milestone). Distinguish the [charter's targets](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则). Measure host edit-to-entry time for `cod`. For `cfe` weigh build cost, executable size and repeated execution time. Compare cold and cached production runs on the actual application before tuning either path.
 
+## LLVM version policy
+
+For this repository, normally target the latest stable LLVM release
+with binary packages on conda-forge. **Every version upgrade requires
+explicit human confirmation.** A newer package becoming available
+leaves the current toolchain in place until that confirmation.
+
+The [recorded milestone](Bootstrap.md#lean-seed-acceptance-evidence)
+used LLVM and Clang 19.1.7 for the [provider checks](../workloads/README.md#verify-a-committed-frontend-change).
+That version identifies the verified environment for those results.
+
 ## Run the seed-built readers
 
 From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
-for that checkout. The following key applies to the [diagnostic text revision](../compiler/Inventory.md#diagnostic-text-after-a-failed-read).
+for that checkout. The following key applies to the [document field revision](../compiler/Inventory.md#the-document-field-after-a-read).
 Check it against the key printed by verification.
 
 ```sh
@@ -65,7 +76,7 @@ and, for `cfe` alone, a required destination. See CoD v0.11.1
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#entry-and-lifetime)
 and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
 Both launches currently report `status body checking unavailable here`
-at `project.texts` in `compiler/Command.cod` (line 117, column 10) and return 1 after a
+at `check_entry(entry_text)` in `compiler/Command.cod` (line 120, column 27) and return 1 after a
 clean read. An independent call whose checked inputs expose no such gap
 still reports `program preparation is not implemented`. No successor exists yet.
 A failed project read delivers the original findings instead. An input

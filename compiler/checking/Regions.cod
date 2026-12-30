@@ -5,12 +5,13 @@ using "cod/operators" (==)
 using "bytes" ByteLength
 using "./../Spelling.cod" named
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, CatchClause, Block, Operation }
-using "./../Formation.cod" { MethodBody, FreeUse, CatchBinding, BuilderLocal, RegionLocal, Facility }
+using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, CatchClause, CaseArm, Block, Operation }
+using "./../Formation.cod" { MethodBody, FreeUse, LocalUse, PresenceBinding, PointerField, same_key, CatchBinding, BuilderLocal, RegionLocal, Facility }
 using "./../Entry.cod" EntryNames
 using "./../formation" MethodType { BoolType }
-using "./Locals.cod" { Environment, acquire, materialize }
-using "./Calls.cod" { Application, CallForm, Acquisition, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
+using "./Locals.cod" { Environment, acquire, materialize, field_receiver }
+using "./Construction.cod" pointer_member
+using "./Calls.cod" { Application, CallForm, CallInput, Acquisition, RegionBuild, PresenceTest, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
 using "./Entries.cod" { Checking, EntryChecks, invocation, take, magnitude }
 
 func condition(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
@@ -277,9 +278,13 @@ func handle_read(check:Checking in N, env:Environment in N, result:StatusBody in
     result.gap = make ByteSpan in N { first <- clause.first; past <- clause.past }
     case handler.target of { null -> { return false }; _ -> {} }
     case handler.names.gap of { null -> {}; _ -> { result.gap = handler.names.gap; return false } }
+    ptr continuing:const FreeUse in N = check.current
+    ptr locals:const LocalUse in N = env.current
     check.current = handler.names.first
     env.current = handler.names.locals
     if (!status_return(check, handler.clause.body.body)) return false
+    check.current = continuing
+    env.current = locals
     case check.last_call of {
         null -> { return false }
         ref status:const Application in N -> {
@@ -296,6 +301,82 @@ func handle_read(check:Checking in N, env:Environment in N, result:StatusBody in
     return true
 }
 
+# Select a member in the checked product, independently of the
+# producer's field writes. The intervening call can rebind the slot.
+func member(source:const SourceBytes in N, receiver:const CallInput in N, site:ByteSpan)
+    -> ptr const PointerField in N ∀[const owner N] {
+    case receiver.owner of {
+        null -> { return null in N }
+        ref owner:const Acquisition in N -> {
+            case owner.initializer.construction of {
+                null -> { return null in N }
+                ref build:const RegionBuild in N -> { return pointer_member(source, build.product, site) }
+            }
+        }
+    }
+}
+
+func match_field(check:Checking in N, result:StatusBody in N, binding:const PresenceBinding in N,
+    subject:const Expression in N, receiver:const CallInput in N, site:ByteSpan) -> bool ∀[owner N] {
+    case member(check.source, receiver, site) of {
+        null -> { return false }
+        ref field:const PointerField in N -> {
+            if (!same_key(field.target, binding.target)) return false
+            if (!status_return(check, binding.absent.body)) return false
+            case check.last_call of {
+                null -> { return false }
+                ref status:const Application in N -> {
+                    result.presence = make PresenceTest in N {
+                        subject = subject; receiver = receiver; field = field
+                        absent = status; binding = binding
+                    }
+                }
+            }
+        }
+    }
+    case binding.arm.body of {
+        null -> { return false }
+        ref present:const Block in N -> {
+            case present.body of {
+                null -> { return false }
+                ref first:const Statement in N -> { pending(result, first); return true }
+            }
+        }
+    }
+}
+
+func match_result(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    binding:const PresenceBinding in N, item:const Statement in N) -> bool ∀[owner N] {
+    case item.value of {
+        null -> { return false }
+        ref subject:const Expression in N -> {
+            case field_receiver(env, check.source, subject, binding.owner_name) of {
+                null -> { return false }
+                ref receiver:const CallInput in N -> {
+                    case subject.label of {
+                        null -> { return false }
+                        ref site:const ByteSpan in N -> { return match_field(check, result, binding, subject, receiver, site) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func after_try(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    names:const EntryNames in N, ptr next:const Statement in N) -> bool ∀[owner N] {
+    case next of {
+        null -> { return true }
+        ref item:const Statement in N -> {
+            if (item.kind != (Match:StatementKind)) return true
+            case names.presence of {
+                null -> { return true }
+                ref binding:const PresenceBinding in N -> { return match_result(check, env, result, binding, item) }
+            }
+        }
+    }
+}
+
 func after_builder(check:Checking in N, env:Environment in N, result:StatusBody in N,
     names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
     pending(result, item)
@@ -309,7 +390,8 @@ func after_builder(check:Checking in N, env:Environment in N, result:StatusBody 
                     case block.body of {
                         null -> { return true }
                         ref branch:const Statement in N -> {
-                            return protected_test(check, env, result, names, handler, item, branch)
+                            return protected_test(check, env, result, names, handler, item, branch) &&
+                                after_try(check, env, result, names, item.next)
                         }
                     }
                 }

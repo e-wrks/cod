@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Spelling.cod" { named, matches, same_word }
+using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member }
 using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, PointerField, RootProduct, RegionSource, same_key, DefinitionKey }
 using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type } }
@@ -76,7 +76,7 @@ func start_region(source:const SourceBytes in N, call:const Application in N, bo
 
 # Resolve each destination by its declared name. Preserve source order
 # independently of declaration order. A duplicate cannot fill a gap.
-func destination(source:const SourceBytes in N, product:const RootProduct in N, label:ByteSpan)
+export func pointer_member(source:const SourceBytes in N, product:const RootProduct in N, label:ByteSpan)
     -> ptr const PointerField in N ∀[const owner N] {
     ptr match:const PointerField in N = null
     ptr cursor:const PointerField in N = product.first
@@ -84,7 +84,7 @@ func destination(source:const SourceBytes in N, product:const RootProduct in N, 
         case cursor of {
             null -> { return match }
             ref field:const PointerField in N -> {
-                if (same_word(source, field.declaration.name.first, field.declaration.name.past, label.first, label.past)) {
+                if (matches(field.name, source, label.first, label.past)) {
                     case match of { null -> { match = field }; _ -> { return null in N } }
                 }
                 cursor = field.next
@@ -115,7 +115,7 @@ func initialize(source:const SourceBytes in N, build:RegionBuild in N, product:c
     case arg.label of {
         null -> { return false }
         ref label:const ByteSpan in N -> {
-            case destination(source, product, label) of {
+            case pointer_member(source, product, label) of {
                 null -> { return false }
                 ref field:const PointerField in N -> {
                     if (initialized(build, field)) return false
@@ -176,7 +176,7 @@ func build_root(source:const SourceBytes in N, start:const RegionStart in N,
             if (!matches(start.field.name, source, site.first, site.past)) return null in N
         }
     }
-    const ref build = make RegionBuild in N { start = start; root = root; first = null; last = null }
+    const ref build = make RegionBuild in N { start = start; root = root; product = product; first = null; last = null }
     if (!writes(source, build, product)) return null in N
     return build
 }

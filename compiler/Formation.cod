@@ -6,9 +6,9 @@ using "cod/operators" { (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
+using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
 using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { output_head, Statement, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -282,7 +282,8 @@ export data RegionLocal {
 # A plain product constructed in the returning routine's own file.
 # Retain each declared slot even when the initializer omits it.
 export data PointerField {
-    const ref declaration:const Member, const ref target:const DefinitionKey, ptr next:PointerField,
+    const ref declaration:const Member, const ref name:const SourceBytes,
+    const ref target:const DefinitionKey, ptr next:PointerField,
 }
 export data RootProduct {
     const ref key:const DefinitionKey, ptr first:PointerField, ptr last:PointerField,
@@ -296,7 +297,14 @@ export data RegionSource {
 export data CatchBinding {
     const ref clause:const CatchClause, ptr target:const DefinitionKey, const ref names:const EntryNames,
 }
+# The presence arm's annotation resolves here. Only checking the
+# subject can establish the corresponding owner and field.
+export data PresenceBinding {
+    const ref absent:const Block, const ref arm:const CaseArm, name:ByteSpan,
+    const ref target:const DefinitionKey, owner_name:ByteSpan,
+}
 export data EntryNames {
+    ptr presence:const PresenceBinding,
     ptr handler:const CatchBinding, ptr text:const Statement,
     ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
     ptr locals:LocalUse, ptr last_local:LocalUse, ptr regions:const RegionLocal, ptr builder:const BuilderLocal, ptr constructed:const RegionSource,
@@ -307,7 +315,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -332,7 +340,7 @@ func retained_key(item:const Binding in W) -> ref const DefinitionKey in D ∀[c
     }
 }
 
-func product_key(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan)
+export func product_key(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan)
     -> ptr const DefinitionKey in N ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of {
         null -> { return null in N }
@@ -359,7 +367,10 @@ func pointer_field(product:RootProduct in N, scope:const Bindings in W, source:c
             case product_key(scope, source, name) of {
                 null -> { return false }
                 ref key:const DefinitionKey in N -> {
-                    const ref field = make PointerField in N { declaration = member; target = key; next = null }
+                    const ref field = make PointerField in N {
+                        declaration = member; name = copy_span(source, member.name.first, member.name.past) where [N -> S]
+                        target = key; next = null
+                    }
                     case product.last of {
                         null -> { product.first = field }
                         ref last:PointerField in N -> { last.next = field }

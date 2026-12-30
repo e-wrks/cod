@@ -3,10 +3,10 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Spelling.cod" matches
+using "./../Spelling.cod" { matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { RegionLocal, BuilderLocal, LocalUse, same_key }
-using "./../formation" { FreeMethod, MethodHeader, RegionField, MethodType { RegionType } }
+using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Calls.cod" { Application, Acquisition, Workspace, TextCopy, InputForm, CallInput, supply }
 
 export data Environment {
@@ -64,17 +64,24 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
             }
         }
     }
+    case actual(env, site) of {
+        null -> { return false }
+        ref arg:const CallInput in N -> { return relay(call, value, arg) }
+    }
+}
+
+func actual(env:const Environment in N, site:ByteSpan) -> ptr const CallInput in N ∀[const owner N] {
     ptr params:const Parameter in N = env.routine.parameters
     ptr inputs:const CallInput in N = env.caller.first
     while (true) {
         case params of {
-            null -> { return false }
+            null -> { return null in N }
             ref param:const Parameter in N -> {
                 case inputs of {
-                    null -> { return false }
+                    null -> { return null in N }
                     ref arg:const CallInput in N -> {
                         if (param.name.first == site.first && param.name.past == site.past) {
-                            return relay(call, value, arg)
+                            return arg
                         }
                         inputs = arg.next
                     }
@@ -83,7 +90,48 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
             }
         }
     }
-    return false
+    return null in N
+}
+
+# The annotated owner name and the selected formal's binder are both
+# written in the checked routine. The argument retains the actual owner.
+func matches_owner(source:const SourceBytes in N, arg:const CallInput in N, role:ByteSpan)
+    -> bool ∀[const owner N] {
+    case arg.formal of {
+        null -> { return false }
+        ref formal:const FormalInput in N -> {
+            case formal.binder of {
+                null -> { return false }
+                ref binder:const ByteSpan in N -> {
+                    return same_word(source, role.first, role.past, binder.first, binder.past)
+                }
+            }
+        }
+    }
+}
+
+export func field_receiver(env:Environment in N, source:const SourceBytes in N,
+    subject:const Expression in N, role:ByteSpan) -> ptr const CallInput in N ∀[owner N] {
+    case env.current of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            case subject.child of {
+                null -> { return null in N }
+                ref base:const Expression in N -> {
+                    if (base.kind != (Name:ExpressionKind) || base.first != use.site.first ||
+                        base.past != use.site.past) return null in N
+                }
+            }
+            case actual(env, use.binder) of {
+                null -> { return null in N }
+                ref arg:const CallInput in N -> {
+                    if (arg.form != (RootLoan:InputForm) || !matches_owner(source, arg, role)) return null in N
+                    env.current = use.next
+                    return arg
+                }
+            }
+        }
+    }
 }
 
 func relay(call:Application in N, value:const Expression in N, source:const CallInput in N)
