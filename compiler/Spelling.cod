@@ -33,6 +33,11 @@ export func value_transfer(source:const SourceBytes in I, first:ByteOffset, past
         named(source, first, past, "<-:%")
 }
 
+export func swap_operator(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
+    -> bool ∀[const owner I] {
+    return named(source, first, past, "<=>") || named(source, first, past, "<->")
+}
+
 export func indexed_family(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> bool ∀[const owner I] {
     return named(source, first, past, "[]") || named(source, first, past, "[]<-") ||
