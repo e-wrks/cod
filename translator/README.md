@@ -3137,3 +3137,46 @@ trees and inventories matched, with 101 sources per command including 24 pcl
 files. Both complete commands stopped before C++ output at
 [Selections.cod 351:83](../compiler/grammar/Selections.cod#L351) on
 `where [N]` inside the request producer.
+
+### Recover a committed item
+
+At [bc19e73a](https://github.com/e-wrks/cod/tree/bc19e73a68caddb189e686384d20b5574bb8da1b/translator)
+the seed translator reads the generic producer alongside the other
+parameters of [recover_committed and recover_one](../bundled/pcl/Parsing.cod#L167-L198).
+The producer returns a writable target. The other full scope receives
+a copied `ByteOffset` and returns a Boolean. Both are forwarded with
+the installed session and issue. Each recovery has its own selection.
+The callee borrows O's controller to return absence at offset zero.
+Any allocation in the producer still needs the supplier's grant.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)
+and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#transactional-parsing-state).
+
+A private client ran the original [with_recovery](../bundled/pcl/Choice.cod#L407-L458)
+and [cut](../bundled/pcl/Parsing.cod#L58-L61) under `during` and `item`.
+The producer advanced from 1 to 3 and returned the same target even when
+it registered an issue at 2 and set `ConsumedFailure`. Four paths exited
+73 together at `-O0` and `-O2`. The enclosing cut count returned to 17.
+
+- Success skipped synchronization. A write through the received target changed 4 to 29.
+- After a cut and failure, synchronization received 2 at cursor 3 with
+  the prior registration count of one. Accepting left the cursor at 5,
+  registered the failure and delivered absence. The target still held 4.
+- Declining restored cursor 3 and kept one registration. Without a cut
+  synchronization never ran. Both rejections skipped the receiving
+  continuation and left the target at 4.
+
+The `var cuts` alias saves the selected record descriptor once.
+The augmented transfer reads and updates its current UInt64 field.
+See [Declared place aliases](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#declared-place-aliases)
+and [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#symbolic-tokens-and-operations).
+A second client selected a count of 1, changed it to 42, rebound the
+receiver and allocated another 524288 bytes. Adding 5 through the alias
+left 47 in the original record and 12 in the replacement. Both levels exited 73.
+
+Two clean builds produced SHA-256
+`b8dbc9f9b845adc16e455e581ec0f082ed0476e6f3774398f97386a3dba59266`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including
+24 pcl files. Both complete commands still stopped before output at
+[Selections.cod 351:83](../compiler/grammar/Selections.cod#L351).
+The private producer exercised recovery independently of that selection reader.
