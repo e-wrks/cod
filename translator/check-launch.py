@@ -82,6 +82,9 @@ with tempfile.TemporaryDirectory() as work:
         check(root, imported, [([], 31)])
     provider.write_bytes(b'using "os" exit\nexport ' + worker
                          + b'proc worker(n:UInt64) -> void {}\n')
+    check(root, imported, [([], 31)])
+    provider.write_bytes(b'using "os" exit\nexport ' + worker
+                         + b'proc worker(flag:bool) -> void {}\n')
     translate(root, imported, b"unsupported invocation")
 print("launch and process exit passed")
 

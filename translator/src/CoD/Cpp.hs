@@ -11,8 +11,9 @@ import Numeric (showHex)
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
 data Relation = Equal | Greater | AtMost deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | Here | Handle
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | Here | Handle | Unsigned | ProductRef deriving Eq
 data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
+           | Number Word64 | Root Value
            | Current Int | Callback [Statement]
 data Count = Argc | ByteCount Value | ByteAt Value Word64
 data Condition = CompareCount Count Relation Word64
@@ -24,8 +25,9 @@ data Statement = Set Field Condition | If Condition [Statement]
                | Place Int Invocation | Allocate Int Value Word64
                | Loop Int Word64 Value [Statement] | StoreByte Value Value Value Value
                | ReturnLoan Value | Install Int Method | Deliver Value
+               | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
-data Output = Void | Int32Result | ByteResult | HandleResult deriving Eq
+data Output = Void | Int32Result | ByteResult | HandleResult | RegionResult deriving Eq
 data Native = Open | Unary | WithBytes
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
 data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
@@ -39,7 +41,7 @@ render (Program fields slots methods start) = unlines $
   , "#include <string_view>"
   , "#include <vector>"
   , "struct Builder { std::string bytes; };"
-  ] ++ support ++
+  ] ++ ["#include \"region.hpp\"" | any regional methods] ++ support ++
   [ ""
   , "struct Program {"
   , "  std::uint64_t argc;"
@@ -60,6 +62,8 @@ render (Program fields slots methods start) = unlines $
   , "}"
   ]
   where
+    regional (_, Procedure out inputs _) = out == RegionResult || ProductRef `elem` inputs
+    regional _ = False
     support = case [decl link shape | (_, External link shape) <- methods] of
       [] -> ["using Bytes = std::vector<std::uint8_t>;", "struct IOException { int error; };"]
       native -> "#include \"delivery.hpp\"" : concat native
@@ -74,7 +78,10 @@ render (Program fields slots methods start) = unlines $
     result Void = "void"
     result Int32Result = "std::int32_t"
     result ByteResult = "const Bytes&"
+    result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
+    passing Unsigned = "std::uint64_t"
+    passing ProductRef = "Location"
     passing Here = "const std::function<void()>&"
     passing Handle = "void*"
     passing TextLoan = "std::string_view"
@@ -95,6 +102,12 @@ render (Program fields slots methods start) = unlines $
          ++ statements "    " body ++ ["  }"]
     statements indent body = concat (zipWith (emit indent) [0::Int ..] body)
     emit indent position stmt = case stmt of
+      Acquire n inv ->
+        [indent ++ "std::unique_ptr<Region> " ++ local n ++ ";"] ++
+        application indent inv (\rhs -> [local n ++ " = " ++ rhs ++ ";"])
+      BuildRegion width order ->
+        [indent ++ "return make_region(" ++ value width ++ ", {"
+         ++ intercalate ", " (map show order) ++ "});"]
       Install n m -> [indent ++ "Installation installed" ++ show position ++ "{" ++ slot n
                       ++ ", " ++ method m ++ "()};"]
       Deliver f -> [indent ++ value f ++ "();"]
@@ -150,6 +163,8 @@ render (Program fields slots methods start) = unlines $
     -- Views borrow immutable launch, image or lexical snapshot bytes.
     -- Builder references denote the stable object, never its buffer.
     local n = "l" ++ show n
+    value (Number n) = show n ++ "ULL"
+    value (Root owner) = value owner ++ "->root()"
     value (Current i) = "current(" ++ slot i ++ ")"
     value (Callback body) = "[&]() {\n" ++ unlines (statements "          " body) ++ "        }"
     value (Local n) = local n

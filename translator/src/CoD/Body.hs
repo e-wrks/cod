@@ -14,6 +14,8 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | Protect [Statement] Name Name [Statement]
                | Install Name Name (Written [Expr])
                | If Expr [Statement] | Return Expr
+               | Acquire Name Name Name (Written [Expr])
+               | BuildRegion Name Name Name Name [Name]
                | Construct Name Name (Written [Expr]) (Maybe Name)
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
@@ -66,7 +68,9 @@ statement =
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
   <|> Install <$> (word "effect" *> symbol <* punct "<-")
               <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
-  <|> Return <$> (word "return" *> expr)
+  <|> Acquire <$> (word "own" *> word "region" *> ordinary)
+              <*> (punct ":" *> ordinary) <*> (punct "<-" *> ordinary) <*> arguments
+  <|> word "return" *> (regionResult <|> Return <$> expr)
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
@@ -79,6 +83,16 @@ statement =
     Send name <$> (punct "." *> ordinary) <*> arguments
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional block
+
+regionResult :: Parser Statement
+regionResult = do
+  width <- word "make" *> word "region" *> punct "(" *> ordinary
+  option <- punct "->" *> ordinary <* punct ")"
+  root <- punct "{" *> ordinary
+  ty <- punct "=" *> word "make" *> ordinary
+  fields <- between (punct "{") (punct "}") (many (ordinary <* punct "=" <* word "null" <* semi))
+  semi *> punct "}"
+  pure (BuildRegion width option root ty fields)
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))

@@ -1,6 +1,7 @@
 """Link the selected C leaves and observe the installed writer on each path."""
 
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -38,11 +39,12 @@ exit(outer())
 '''
 
 
-def build(root, source, provider, level):
-    (root / "__main__.cod").write_text(source, encoding="utf-8")
+def build(root, source, provider, level, entry="__main__.cod"):
+    if source is not None:
+        (root / entry).write_text(source, encoding="utf-8")
     cpp = root / "program.cpp"
     with cpp.open("wb") as out:
-        subprocess.run([EXE, "cpp", root, "__main__.cod"], env={}, stdout=out, check=True)
+        subprocess.run([EXE, "cpp", root, entry], env={}, stdout=out, check=True)
     flags = ["-pthread", level, "-Wall", "-Wextra", "-Werror"]
     obj = root / "provider.o"
     program = root / "program"
@@ -83,3 +85,32 @@ with tempfile.TemporaryDirectory() as work:
             env = dict(FAULT=mode, REPORT_COUNT="1", REPORT_1="inner record")
             expect(subprocess.run([nested], capture_output=True, env=env), 1, sent + b"host\n")
         print(level, "usage bytes, checked I/O and nested restoration passed")
+
+# Keep the launch, acquisition and report bodies. Replace only the
+# still unsupported consumer of the root loan.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    shutil.copytree(ROOT / "compiler", root / "compiler")
+    path = root / "compiler/Command.cod"
+    command = path.read_text(encoding="utf-8")
+    start = command.index("{", command.index("proc compile(")) + 1
+    end = command.index("\n}", start)
+    client = command[:start] + "\n    if (utf8_size(entry) == 3) return 17\n    return 23" + command[end:]
+    if client.count("new_tree(64)") != 2:
+        raise SystemExit("missing tree acquisitions")
+    for width in (32, 64):
+        path.write_text(client.replace("new_tree(64)", f"new_tree({width})"), encoding="utf-8")
+        for name, tail in (("cod", []), ("cfe", ["output"])):
+            program = build(root, None, "bundled/os/file/StandardErrorPosix.c", "-O2",
+                            f"compiler/{name}/__main__.cod")
+            for arg, status in (("界", 17), ("entry", 23)):
+                expect(subprocess.run([program, "root", arg, "bundle", *tail],
+                                      capture_output=True, env={}), status, b"")
+            if name == "cfe":
+                expect(subprocess.run([program, "root", "entry", "bundle", ""],
+                                      capture_output=True, env={}), 1, b"error: missing executable path\n")
+            suffix = b" OUTPUT" if tail else b""
+            expect(subprocess.run([program], capture_output=True, env={}),
+                   1, b"usage: " + name.encode() + b" ROOT ENTRY BUNDLED" + suffix + b"\n")
+        print(width, "entry calls through both acquisitions with temporary compile passed")
