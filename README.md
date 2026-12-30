@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Resolve the actual [command](compiler/Command.cod) calls, starting with the selected declarations and overloads.
+- **In progress** `seed-translator` — Translate the indexed arguments and nested status calls in the [command entries](compiler/cfe/__main__.cod).
+- **Delivered** `seed-translator` — [Receiving scopes](translator/README.md#form-the-command-scopes) keep the original command declarations and the selected pcl extensions.
 - **Delivered** `seed-translator` — [Declaration reading](translator/README.md#read-declarations-before-translating-bodies) reached all 101 files per command and retained 1,349 routine headers each.
-- **Delivered** `seed-translator` — [Generated C++](translator/README.md#translate-and-run-a-launch) ran the operand check and returned the expected process statuses.
 
 ### Proof
 
