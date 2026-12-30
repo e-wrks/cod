@@ -41,7 +41,7 @@ data Statement = Invoke Name (Written [Expr]) CallTail
                | Record Name Name (Maybe Name) [Initial]
                | SetField Expr Initial (Maybe Name) | Rebind Name Expr (Maybe Name)
                | Construct Name Name (Written [Expr]) (Maybe Name)
-               | SuppliedBinding Receipt (Maybe Expr) Name [(Name, [Statement])] (Written [Expr])
+               | SuppliedBinding Receipt (Maybe Expr) Name [([Name], [Statement])] (Written [Expr])
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
                | Store Name Expr Expr
@@ -249,8 +249,8 @@ supplied dest = do
     pure ((first, body) : rest, args)
   pure (SuppliedBinding dest Nothing name groups (Written site args))
 
-parameter :: Parser Name
-parameter = punct "(" *> ordinary <* punct ")" <* punct "=>"
+parameter :: Parser [Name]
+parameter = punct "(" *> ((:) <$> ordinary <*> many (punct "," *> ordinary)) <* punct ")" <* punct "=>"
 
 initializers :: Parser [Initial]
 initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* semi))

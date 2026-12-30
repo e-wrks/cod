@@ -774,7 +774,7 @@ requiredStorage scope parts = visit Map.empty (concatMap needed parts)
     needed part = foldMap signatureStorage part
     signatureStorage method = case methodHeader scope method of
       Right (Signature inputs output) ->
-        [h | Formal _ (HereRecord h _) _ <- inputs] ++ case output of
+        [h | ByValue _ (HereInputs args) <- inputs, Formal _ (ProductLoan h _ _) _ <- args] ++ case output of
           Just (PlacedRecord h _ _) -> [h]
           _ -> []
       Left _ -> []
