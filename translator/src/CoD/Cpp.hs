@@ -38,12 +38,15 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation | WordFields [(Int,Value)]
   deriving (Generic, NFData)
-data Invocation = Invoke Link [(Passing, Value)]
+-- Cleanup can admit an ordinary invocation only with positive evidence
+-- from its selected declaration. Supplied inputs need separate control checks.
+data Failure = NoCheckedFailure | MayFail deriving (Generic, NFData)
+data Invocation = Invoke Link Failure [(Passing, Value)]
   deriving (Generic, NFData)
 data Discriminator = EnumCodeValue | SumTag | StoredTag deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
-               | Update Value Write | Rebind Value Value | Select Value Value
+               | Update Value Write | Rebind Value (Maybe Value) | Select Value Value
                | Leave | While Value [Statement]
                | Call Invocation | Exit Value
                | Builder Int | Snapshot Int Value | Append Value Value Passing
@@ -78,7 +81,7 @@ within :: (Statement -> Bool) -> [Statement] -> Bool
 within test = any visit
   where
     descend = within test
-    supplied (Invoke _ inputs) = or [descend body | (_, Callback _ body) <- inputs]
+    supplied (Invoke _ _ inputs) = or [descend body | (_, Callback _ body) <- inputs]
     visit stmt = test stmt || case stmt of
       While _ body -> descend body
       Call inv -> supplied inv
@@ -169,7 +172,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Initialize{} -> True
       Let _ (New Nothing _ _ _) -> True
       Let _ (Empty Nothing) -> True
-      Rebind _ (New Nothing _ _ _) -> True
+      Rebind _ (Just (New Nothing _ _ _)) -> True
       PassOwner _ Nothing _ -> True
       _ -> False
     owns = within $ \stmt -> case stmt of
@@ -290,7 +293,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Update dest write -> [indent ++ "{ Location selected = " ++ value dest ++ "; "
                             ++ writeAt "selected" write ++ " }"]
       Select dest rhs -> [indent ++ value dest ++ ".emplace(" ++ value rhs ++ ");"]
-      Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
+      Rebind dest Nothing -> [indent ++ value dest ++ ".offset = 0;"]
+      Rebind dest (Just rhs) -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
       While test body -> [indent ++ "while (" ++ value test ++ ") {"]
                          ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
@@ -405,12 +409,12 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         bind i (mode, arg) =
           let name = prefix ++ show i
           in (passing mode ++ " " ++ name ++ " = " ++ value arg ++ ";", name)
-    place indent n (Invoke m args) dest =
+    place indent n (Invoke m _ args) dest =
       let (bindings, names) = arguments ("a" ++ show n ++ "_") args
           code = "[[maybe_unused]] auto " ++ local n ++ " = " ++ method m ++ "("
                   ++ intercalate ", " ("ctx" : dest : names) ++ ");"
       in map (indent ++) (bindings ++ [code])
-    application indent (Invoke m args) finish =
+    application indent (Invoke m _ args) finish =
       let (bindings, names) = arguments "a" args
           rhs = method m ++ "(" ++ intercalate ", " ("ctx" : names) ++ ")"
           call = bindings ++ finish rhs

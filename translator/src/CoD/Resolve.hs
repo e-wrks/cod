@@ -88,11 +88,11 @@ calls = concatMap $ \stmt -> case stmt of
   C.If test yes no -> uses test ++ calls yes ++ calls no
   C.Leave -> []
   C.Select dest rhs -> uses dest ++ uses rhs
-  C.Rebind dest rhs -> uses dest ++ uses rhs
+  C.Rebind dest rhs -> uses dest ++ maybe [] uses rhs
   C.Update dest write -> uses dest ++ written write
   C.While test body -> uses test ++ calls body
   where
-    targets (C.Invoke m args) = m : concatMap (uses . snd) args
+    targets (C.Invoke m _ args) = m : concatMap (uses . snd) args
     written (C.Write _ _ rhs) = uses rhs
     written (C.EmbedWords _ _ source) = uses source
     written (C.Embed _ writes) = concatMap written writes
@@ -241,7 +241,7 @@ statement scope locals output (ReturnScope name clause body) = do
   (link, resultType) <- scopeReader scope locals output 1 name clause
   unless (resultType == output) (at name "wrong scoped result type or owner")
   supplied <- fullLoanAt scope locals name resultType body
-  pure (C.ReturnLoan (C.Called (C.Invoke link [(C.HereReader, supplied)])))
+  pure (C.ReturnLoan (C.Called (C.Invoke link C.MayFail [(C.HereReader, supplied)])))
 -- Only a fresh result may initialize the caller's slots. Compare the
 -- selected result after substituting its input owners in this scope.
 statement scope locals output@Delivered{} (Return (Call name inputs)) = do
@@ -289,14 +289,21 @@ statement scope locals _ (Delay site@(Written _ block)) = do
     -- in a shorter block is not necessarily live at full-scope exit.
     capture (C.If test yes no) = (++) <$> readSlot test <*> (concat <$> traverse capture (yes ++ no))
     -- A here input could still transfer out of an otherwise void call.
-    capture (C.Call (C.Invoke _ args)) = concat <$> traverse ordinaryInput args
+    capture (C.Call call) = ordinaryCall call
     capture (C.Update dest (C.Write _ _ rhs)) = (++) <$> readSlot dest <*> readSlot rhs
     capture _ = Nothing
+    ordinaryCall (C.Invoke _ C.NoCheckedFailure args) = concat <$> traverse ordinaryInput args
+    ordinaryCall _ = Nothing
+    ordinaryInput (C.ProductRef, C.Called call) = ordinaryCall call
     ordinaryInput (C.ProductRef, v) = readSlot v
+    ordinaryInput (C.ArrayLoan _, C.Parameter _) = Just []
+    ordinaryInput (C.ArrayLoan _, C.AsArray _ slot) = readSlot slot
     ordinaryInput (C.Unsigned, v) = readSlot v
     ordinaryInput _ = Nothing
     readSlot (C.Slot i) = Just [i]
     readSlot C.Parameter{} = Just []
+    readSlot (C.SlotAt C.Parameter{} _) = Just []
+    readSlot (C.Not x) = readSlot x
     readSlot C.EnumCode{} = Just []
     readSlot C.Truth{} = Just []
     readSlot (C.Part base _) = readSlot base

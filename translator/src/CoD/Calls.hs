@@ -625,13 +625,9 @@ apply scope locals name inputs@(Written _ args) initial methods placement = do
   resolveCall scope name inputs placement values (m, sig)
 
 deferredCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> Either String C.Statement
-deferredCall scope locals name inputs@(Written _ args) = do
-  methods <- family scope locals name
-  actual <- traverse (argument scope locals) args
-  (m, sig, values) <- selectedInputs scope inputs methods actual
-  throws <- methodThrows scope m
-  (call, result) <- resolveCall scope name inputs Nothing values (m, sig)
-  unless (not throws && result == Scalar C.Void) (at name "unsupported delayed call")
+deferredCall scope locals name inputs = do
+  (call, result) <- invocation scope locals name inputs
+  unless (result == Scalar C.Void) (at name "unsupported delayed call")
   pure (C.Call call)
 
 selectedInputs :: Scope w -> Written a -> [Method w] -> [Argument w]
@@ -763,7 +759,7 @@ receiveScopes scope locals output dest@(Written _ key) name clause args check = 
       let i = Map.size locals
           local = Loan (ProductLoan h access CanAllocate) (Role role) (C.Local i)
       unless (Map.notMember key locals) (at dest "unsupported shadowing")
-      pure (Map.insert key local locals, C.Let i (C.Called (C.Invoke link [(C.HereReader,v) | v <- values])))
+      pure (Map.insert key local locals, C.Let i (C.Called (C.Invoke link C.MayFail [(C.HereReader,v) | v <- values])))
     _ -> at name "unsupported scoped receipt"
 
 viewOf :: Scope w -> Head w -> [Owner (Head w)] -> Maybe (View (Head w))
@@ -909,7 +905,8 @@ resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just 
     _ -> at inputs "unsupported result placement"
   link <- linkAt name scope m
   prepared <- operands scope name sig actual
-  pure (C.Invoke link prepared, resolved)
+  throws <- methodThrows scope m
+  pure (C.Invoke link (if throws then C.MayFail else C.NoCheckedFailure) prepared, resolved)
 resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
 -- Selection can request only candidate contracts. Body links and result
@@ -1118,13 +1115,13 @@ nestedCall :: Scope w -> Parameters w -> Owner (Head w) -> C.Value -> Maybe Name
            -> Name -> Written [Expr] -> Name -> Either String (Loan w)
 nestedCall scope locals role storage receiver name args label = do
   let placement = Just (role,label)
-  (C.Invoke link inputs,result) <- case receiver of
+  (C.Invoke link failure inputs,result) <- case receiver of
     Nothing -> freeCall scope locals name args placement
     Just subject -> memberCall scope locals subject name args placement
   kind <- case result of
     PlacedPointer h access _ -> pure (ProductPointer h access CanAllocate)
     _ -> placedKind name result
-  pure (Loan kind role (C.Called (C.Invoke link ((C.BackingRef, storage):inputs))))
+  pure (Loan kind role (C.Called (C.Invoke link failure ((C.BackingRef, storage):inputs))))
 
 placedKind :: Name -> Result h -> Either String (Kind h)
 placedKind _ (Reference array _) = pure (ArrayLoan array ReadonlyTarget CanAllocate)
@@ -1488,7 +1485,7 @@ binary scope locals op@(Written _ spelling) args@[left, right]
         Just (m, sig@(Signature _ (Just (Copied ty))), values) -> do
           link <- linkAt op scope m
           prepared <- operands scope op sig values
-          pure (scalar ty (C.Called (C.Invoke link prepared)))
+          pure (scalar ty (C.Called (C.Invoke link C.MayFail prepared)))
         Just _ -> at op "unsupported operator result"
         Nothing -> intrinsic key
       if spelling == "!="
@@ -1867,7 +1864,7 @@ initialize scope locals cap member inputs@(Written _ args) = do
     Just (m, sig@(Signature _ (Just (Initialized h))), values) | h == target -> do
       link <- linkAt member scope m
       prepared <- operands scope member sig values
-      pure (C.Initialize slot (C.Invoke link ((C.BackingRef, C.LexicalBacking) : prepared)))
+      pure (C.Initialize slot (C.Invoke link C.MayFail ((C.BackingRef, C.LexicalBacking) : prepared)))
     _ -> at inputs "unsupported bits initializer"
 
 -- The arm receives by position. Only a body consisting entirely of
@@ -2084,12 +2081,15 @@ rebind scope locals output name expr = do
     (AbstractPointer _, Call (Written _ key) (Written _ []))
       | Just (Loan (HereReader WritableTarget) role producer) <- Map.lookup key locals
       , role == owner -> pure (C.Select dest (C.ReadHere producer []))
+    (ProductPointer{}, Absent _ role) -> do
+      checkAbsentOwner owner role
+      pure (C.Rebind dest Nothing)
     (ProductPointer h _ _, Make ty (Just role) fields)
       | lookupName scope ty == Right h -> do
           (target, storage) <- destination locals output role
           unless (target == owner) wrong
           -- Retain the old binding until the initializer has finished.
-          C.Rebind dest <$> newRecord scope locals target storage h ty fields
+          C.Rebind dest . Just <$> newRecord scope locals target storage h ty fields
     (ProductPointer h access _, _) -> do
       Loan source origin value <- case expr of
         PlacedInput receiver callee args role@(Written _ key) label -> do
@@ -2097,7 +2097,7 @@ rebind scope locals output name expr = do
           nestedCall scope locals (Role key) storage receiver callee args label
         _ -> operand scope locals expr
       unless (owner == origin && suppliesPointer h access source) wrong
-      pure (C.Rebind dest value)
+      pure (C.Rebind dest (Just value))
     _ -> wrong
 
 presence :: Scope w -> Parameters w -> Written Expr -> Loan w -> CasePattern
@@ -2222,14 +2222,14 @@ writeField scope locals owner storage members initializing (Initial name transfe
       , lookupName scope ty == Right h -> do
           onceEach ty (length child) fields
           C.Embed pos <$> traverse (writeField scope locals owner storage child True) fields
-      -- Snapshot the source at this initializer, before writing any
-      -- component or preparing the next field.
-      | initializing, Inline h <- slot, AssignValue <- transfer -> do
+      -- An update, like an initializer, copies the whole value before
+      -- writing its first word. The receiver can alias the source.
+      | Inline h <- slot, AssignValue <- transfer -> do
           fields <- maybe (at name "unsupported inline value") pure (wordMembers child)
           source <- operand scope locals expr
           saved <- wordSnapshot scope name h fields source
           pure (C.EmbedWords pos [location | L.Field _ _ _ location <- child] saved)
-      | otherwise -> at name "expected embedded initialization"
+      | otherwise -> at name "unsupported embedded write"
     L.Direct cell -> C.Write cell pos <$> direct slot cell
   where
     direct slot cell = do
