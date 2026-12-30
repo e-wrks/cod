@@ -208,20 +208,20 @@ with tempfile.TemporaryDirectory() as work:
         }
     }''' + original[after:link] + "    return clean" + original[stop:]
     reader = reader.replace(provider, provider + '\nusing "os/file/StandardError.cod" { with_stderr, send }')
-    # Keep note_source up to the list lookup. Force another allocation in
+    # Keep the full note_source call. Force another allocation in
     # D before the observer borrows the original name for delivery.
     discovery = root / "compiler/Discovery.cod"
     source = discovery.read_text(encoding="utf-8")
     source = source.replace("same, text_bytes }", "same, text_bytes, copy_span }")
     prior = source.index("    ptr prior:", source.index("func note_source("))
-    end = source.index("\n}", prior)
     imports = 'using "os/file/StandardError.cod" { with_stderr, send }\nusing "std:exceptions" IOException\n'
     observer = '''    const ref copy = copy_span(filename, 0:ByteOffset, filename.size) where [D -> S]
     assert package == (EXPECTED:Package)
     if (present) { assert state == (Reading:Availability) }
     else { assert state == (Absent:Availability) }
     try { with_stderr() { send(copy); send(filename) } }
-    catch (failure:const IOException) {}'''
+    catch (failure:const IOException) {}
+'''
     entry = "界/__main__.cod"
     directory = root / "source"
     library = root / "library"
@@ -231,7 +231,7 @@ with tempfile.TemporaryDirectory() as work:
     role = "ProjectFile:SourceRole, dest, sources"
     assert reader.count(role) == 1
     for selected, base in (("ProjectFile", directory), ("BundledFile", library)):
-        observed = source[:prior] + observer.replace("EXPECTED", selected.removesuffix("File")) + source[end:]
+        observed = source[:prior] + observer.replace("EXPECTED", selected.removesuffix("File")) + source[prior:]
         discovery.write_text(observed.replace('using "bytes"', imports + 'using "bytes"'), encoding="utf-8")
         # Only the second probe changes the entry role.
         project.write_text(reader.replace(role, role.replace("ProjectFile", selected)), encoding="utf-8")

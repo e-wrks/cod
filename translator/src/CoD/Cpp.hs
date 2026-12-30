@@ -10,9 +10,15 @@ import Numeric (showHex)
 
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
+-- Byte counts at the two possible graph link widths.
+data Measure = Measure Integer Integer deriving Eq
+data Cell = Link | Octet | WordCell deriving Eq
 data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Show)
 data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Code | Boolean deriving Eq
-data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
+data Write = Write Cell Measure Value
+data Value = New (Maybe Value) Measure Measure [Write]
+           | Read Cell Measure Value | AsBytes Value | Empty (Maybe Value)
+           | Argument Word64 | Image ByteString | Parameter Int | Local Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Word64 | Root Value
            | Destination | BackingOf Value | Payload Int | Current Int | Callback [Statement]
@@ -21,19 +27,20 @@ data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
 data Invocation = Invoke Method [Value]
 data Status = Constant Int32 | Result Invocation
 data Statement = Set Field Value | If Value [Statement] [Statement]
-               | Record Int (Maybe Value) [Int]
+               | Update Value Write | Rebind Value Value
+               | Leave | While Value [Statement]
                | Call Invocation | Exit Status | Return Status
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | PassOwner Int (Maybe Value) Invocation
-               | ReturnNull | Match Value [Statement] [Statement]
+               | ReturnNull | Match Value Int [Statement] [Statement]
                | Allocate Int Value Word64
                | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreByte Value Value Value
                | ReturnLoan Value | OwnHandle Int Method | Install Int Method | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
-data Output = Void | CodeResult | BoolResult | WordResult | Int32Result | ArrayResult | HandleResult | RegionResult deriving Eq
-data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | Measure
+data Output = Void | CodeResult | BoolResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving Eq
+data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
 data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
 
@@ -67,16 +74,17 @@ render (Program fields slots methods start) = unlines $
   ]
   where
     lexical = any $ \stmt -> case stmt of
-      Record _ Nothing _ -> True
+      Let _ (New Nothing _ _ _) -> True
+      While _ body -> lexical body
       PassOwner _ Nothing _ -> True
       -- A supplied group shares the lexical scope of its supplier.
       Call (Invoke _ inputs) -> or [lexical body | Callback body <- inputs]
       If _ yes no -> lexical yes || lexical no
       Protect body handler -> lexical body || lexical handler
-      Match _ absent present -> lexical absent || lexical present
+      Match _ _ absent present -> lexical absent || lexical present
       Loop _ _ _ body -> lexical body
       _ -> False
-    regional (_, Procedure out inputs body) = lexical body || out `elem` [RegionResult, ArrayResult]
+    regional (_, Procedure out inputs body) = lexical body || out `elem` [RegionResult, ArrayResult, LinkResult]
       || any (`elem` [ProductRef, BytesLoan, ByteTarget]) inputs
     regional _ = False
     support = case [decl link shape | (_, External link shape) <- methods] of
@@ -88,7 +96,7 @@ render (Program fields slots methods start) = unlines $
     decl link Unary = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*);"]
     decl link FillBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeOutput);"]
     decl link TestBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput, std::uint8_t*);"]
-    decl link Measure = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, std::uint64_t*);"]
+    decl link MeasureBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, std::uint64_t*);"]
     decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
     slot i = "slot" ++ show i
     field (Field n) = "v" ++ show n
@@ -98,6 +106,7 @@ render (Program fields slots methods start) = unlines $
     result BoolResult = "bool"
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
+    result LinkResult = "Location"
     result ArrayResult = "RegionalBytes"
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
@@ -123,7 +132,7 @@ render (Program fields slots methods start) = unlines $
                    ,"    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes), &result));"
                    ,"    if (result > 1) throw BoundaryFailure{};"
                    ,"    return result != 0;", "  }"]
-      Measure -> ["  std::uint64_t " ++ name ++ "(void* handle) {"
+      MeasureBytes -> ["  std::uint64_t " ++ name ++ "(void* handle) {"
                  ,"    std::uint64_t result;"
                  ,"    check_status(cod_native_" ++ link ++ "(handle, &result));"
                  ,"    return result;", "  }"]
@@ -142,9 +151,11 @@ render (Program fields slots methods start) = unlines $
       Acquire n inv ->
         [indent ++ "std::unique_ptr<Region> " ++ local n ++ ";"] ++
         application indent inv (\rhs -> [local n ++ " = " ++ rhs ++ ";"])
-      Record n owner order ->
-        [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = make_record("
-          ++ maybe "lexical" value owner ++ ", {" ++ intercalate ", " (map show order) ++ "});"]
+      Update dest write -> [indent ++ writeAt (value dest) write]
+      Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
+      Leave -> [indent ++ "return;"]
+      While test body -> [indent ++ "while (" ++ value test ++ ") {"]
+                         ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
       BuildRegion width order ->
         [indent ++ "return make_region(" ++ value width ++ ", {"
          ++ intercalate ", " (map show order) ++ "});"]
@@ -169,9 +180,10 @@ render (Program fields slots methods start) = unlines $
         in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
       PassOwner n owner inv -> place indent n inv (maybe "lexical" value owner)
       ReturnNull -> [indent ++ "return {destination, 0};"]
-      Match scrutinee absent present ->
+      Match scrutinee n absent present ->
         [indent ++ "if (!" ++ value scrutinee ++ ".offset) {"]
         ++ statements (indent ++ "  ") absent ++ [indent ++ "} else {"]
+        ++ [indent ++ "  [[maybe_unused]] auto " ++ local n ++ " = " ++ value scrutinee ++ ";"]
         ++ statements (indent ++ "  ") present ++ [indent ++ "}"]
       Allocate n size fill ->
         [indent ++ "RegionalBytes " ++ local n ++ "{destination, destination.allocate_bytes("
@@ -217,6 +229,23 @@ render (Program fields slots methods start) = unlines $
     -- Views borrow immutable launch, image or lexical snapshot bytes.
     -- Builder references denote the stable object, never its buffer.
     local n = "l" ++ show n
+    measure (Measure a b) = "{" ++ show a ++ ", " ++ show b ++ "}"
+    access Link = ".link"
+    access Octet = ".get<std::uint8_t>"
+    access WordCell = ".get<std::uint64_t>"
+    writeAt base (Write cell pos rhs) =
+      let operation = case cell of
+            Link -> ".set_link"
+            Octet -> ".put<std::uint8_t>"
+            WordCell -> ".put<std::uint64_t>"
+      in base ++ operation ++ "(" ++ measure pos ++ ", " ++ value rhs ++ ");"
+    value (New storage extent alignment writes) =
+      "([&]() { auto& arena = " ++ maybe "lexical" value storage
+      ++ "; Location target{arena, arena.product(" ++ measure extent ++ ", " ++ measure alignment
+      ++ ")}; " ++ unwords (map (writeAt "target") writes) ++ " return target; }())"
+    value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
+    value (AsBytes target) = "byte_target(" ++ value target ++ ")"
+    value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
     value (Number n) = show n ++ "ULL"

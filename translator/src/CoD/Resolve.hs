@@ -51,7 +51,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Install _ m -> [m]
   C.Deliver{} -> []
   C.Protect body handler -> calls body ++ calls handler
-  C.Match _ absent present -> calls absent ++ calls present
+  C.Match _ _ absent present -> calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
   C.Allocate _ size _ -> uses size
@@ -64,12 +64,18 @@ calls = concatMap $ \stmt -> case stmt of
   C.Return value -> producer value
   C.Call inv -> targets inv
   C.If test yes no -> uses test ++ calls yes ++ calls no
-  C.Record{} -> []
+  C.Leave -> []
+  C.Rebind dest rhs -> uses dest ++ uses rhs
+  C.Update dest (C.Write _ _ rhs) -> uses dest ++ uses rhs
+  C.While test body -> uses test ++ calls body
   where
     producer (C.Constant _) = []
     producer (C.Result inv) = targets inv
     targets (C.Invoke m args) = m : concatMap uses args
     uses value = case value of
+      C.New _ _ _ writes -> concat [uses rhs | C.Write _ _ rhs <- writes]
+      C.AsBytes target -> uses target
+      C.Read _ _ target -> uses target
       C.Callback body -> calls body
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
@@ -112,25 +118,33 @@ sequenceBody :: Signatures -> Scope -> Parameters -> Result -> [Statement] -> Ei
 sequenceBody _ _ _ _ [] = Right []
 sequenceBody table scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
-    Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
+    Record dest ty owner fields -> bindRecord table scope locals output dest ty owner fields
     Let label expr -> bindValue table scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle table scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire table scope locals dest ty callee inputs
     Construct label ty inputs Nothing -> construct scope locals label ty inputs
     Construct label ty inputs (Just owner) -> allocate table scope locals output label ty inputs owner
-    ReadPointer binding callee inputs owner label ->
-      bindPointer table scope locals output binding callee inputs owner label
+    ReadPointer binding rhs placement ->
+      bindPointer table scope locals output binding rhs placement
     PlacedCall label name inputs owner role -> place table scope locals output label name inputs owner role
     _ -> (locals,) <$> statement table scope locals output stmt
   (code:) <$> sequenceBody table scope later output rest
 
 statement :: Signatures -> Scope -> Parameters -> Result -> Statement -> Either String C.Statement
 statement table scope locals output (Match subject absent binding present) = do
-  (inside, value) <- matchPointer scope locals subject binding
-  C.Match value <$> sequenceBody table scope locals output absent
+  (inside, value, slot) <- matchPointer scope locals subject binding
+  C.Match value slot <$> sequenceBody table scope locals output absent
                 <*> sequenceBody table scope inside output present
-statement _ _ _ _ (ReadPointer _ callee _ _ _) = at callee "unsupported top-level pointer"
-statement _ _ _ output (ReturnNull owner) = returnNull output owner
+statement _ _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"
+statement _ _ locals output (ReturnNull owner) = returnNull locals output owner
+statement _ scope locals output@Existing{} (Return value) = returnLoan scope locals output value
+statement _ scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs
+statement table scope locals _ (SetField dest field) = setField table scope locals dest field
+statement table scope locals output (While test body) =
+  C.While <$> condition table scope locals test <*> sequenceBody table scope locals output body
+statement _ _ _ output Leave = do
+  unless (output == Scalar C.Void) (Left "expected a return value")
+  pure C.Leave
 statement _ scope locals output@Nullable{} (Return value) = returnLoan scope locals output value
 statement _ _ _ _ (Record dest _ _ _) = at dest "unsupported top-level record"
 statement table scope locals output (If test yes no) =
