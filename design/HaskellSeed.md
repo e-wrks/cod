@@ -44,8 +44,8 @@ Record host loader and platform dependencies separately.
    before choosing a C++ unit or namespace. Keep a definition's body in
    its declaring interpretation. A spelling or file route cannot choose
    an implementation.
-3. Generate a C++ tree and emit standalone source. Use C++ mechanisms
-   where they preserve the selected CoD operation. For example, consider
+3. Generate a C++ tree and emit standalone source. Choose the simplest
+   faithful implementation for each caller. Where they save work, consider
    templates for the concrete uses of [HashIndex](../bundled/containers/HashIndex.cod),
    tagged alternatives for sums, explicit receivers for stored functors
    and aggregates for results. A C++ overload set must never decide
@@ -91,11 +91,35 @@ write skipping flush in [StandardError](../bundled/os/file/StandardError.cod).
 Translate provider failures at the C boundary. Document any difference in
 exception aggregation that affects a trusted input.
 
-For managed storage retain a stable controller and a selected offset.
-Respect alignment and use the actual owner's width for stored edges.
-Resolve the current base only at access. An intervening call or a growing
-right operand can move the payload. Preserve relocatability and keep
-lexical slots, images and handles distinct. See [ownership](Ownership.md)
+## Region storage and access
+
+Keep ordinary C++ values for stable lexical storage, control flow,
+scoped cleanup and native handles where they already work. A region
+controller can likewise have a C++ owner. Keep nontrivial objects
+outside the bytes that move when the backing grows.
+
+Start with the former Lean seed's generated C
+[`Ref`](https://github.com/e-wrks/cod/blob/9bf9628ac8fc7543f678946bfef8bcc8cffc5249/Seed/Runtime.lean#L13-L30)
+and [`reserve`, `read_edge` and `write_edge`](https://github.com/e-wrks/cod/blob/9bf9628ac8fc7543f678946bfef8bcc8cffc5249/Seed/Runtime.lean#L89-L130).
+See [Pass the owner and the selected offset](LeanSeed.md#pass-the-owner-and-the-selected-offset)
+for the reasoning. Adapt the algorithms in the translator as the current
+callers need them. The historical seed and runtime stay outside the build.
+
+Keep the actual owner and offset from selection through the last use.
+Resolve the current base at the immediate load or store. For a valid
+scalar representation, `memcpy` between backing bytes and a local scalar
+avoids treating raw storage as a live C++ object. Check alignment,
+extent and representability first. A stored edge uses its containing
+owner's 32- or 64-bit width and can only point within that owner.
+Reserve zero for absence. Keep [authority and identity](Ownership.md#keep-four-facts-separate)
+independent of physical addresses.
+
+The [first tree acquisition](../translator/README.md#acquire-the-syntax-tree)
+uses a flat record. When a loop adds many nodes, copying all used bytes
+on every allocation would make total copying quadratic. A separate
+capacity with bounded geometric growth can avoid those repeated copies.
+Keep logical extent and format limits checked on every reservation.
+Follow the [two destinations for `text_bytes`](Ownership.md#two-destinations-for-text_bytes)
 and CoD v0.12.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement).
 
 ## Evidence for each stage

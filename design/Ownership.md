@@ -37,6 +37,35 @@ Preserve offsets from the reservation, stored edge or checked relative selection
 
 Apply this rule during [initialization and indexed receipt](Construction.md) and when [joining results](ControlFlow.md#join-only-delivered-results). For admitted identity comparisons preserve each selected position in the proven owner across operand evaluation. Handle absence without dereferencing a target. Discarding a result cannot require an otherwise unused target load.
 
+## Two destinations for `text_bytes`
+
+[`Spelling.text_bytes`](../compiler/Spelling.cod#L67-L72) returns readonly
+access to bytes allocated in the supplied owner `W`. The two callers
+below need different lifetimes.
+
+* [`Command.report`](../compiler/Command.cod#L20-L25) supplies `here -> W`.
+  Its fixed local vector can hold the bytes through the synchronous
+  [delivery](../translator/README.md#deliver-the-usage-report).
+* [`Project.keep_text`](../compiler/Project.cod#L150-L158) supplies `N -> W`.
+  It stores the resulting path in a `ReachedText` node in `N`. The path
+  must still be readable after `keep_text` returns. A local vector would
+  die too soon. Allocating the path in `N` can also move the unfinished
+  node. Retain the node's offset and use the current base when storing
+  the path edge. The node and bytes stay in `N`.
+
+In [`Revision.copy_sites`](../compiler/Revision.cod#L95-L109), copying
+`path` and then `head` can move the destination twice. Keep both the
+new node and the prior tail accessible by offset. When a tail exists,
+link its `prior` field to the completed copy using the current backing.
+As these callers become available, force movement between selection and
+store at both actual owner widths. Read back the path after return and
+follow the chain to check both byte sequences and the absent final link.
+The [flat tree check](../translator/README.md#acquire-the-syntax-tree)
+alone cannot establish these outcomes.
+
+See [seed translator storage](HaskellSeed.md#region-storage-and-access)
+and CoD v0.12.1 [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
 ## Live binding or saved reference?
 
 A callback capturing a live binding observes later rebinding. A saved reference keeps the selected target and can observe later writes to it. Distinguish those cases by type.
