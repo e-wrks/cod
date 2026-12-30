@@ -42,6 +42,34 @@ Caching one answer globally under the type UUID makes the first body checked dec
 
 Preserve the separate [member type rules](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Storage.md#values-and-member-types) after substitution. Verify [layout compatibility](Graphs.md#opening-and-publishing) independently.
 
+## Check an imported helper before fusion
+
+Use the [two calls to direct](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#importing-a-helper-can-change-its-calls).
+The written verb matters during formation under CoD v0.12.1
+[Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#public-selectors).
+
+1. Base's `direct(s)` calls `price(s, s)`. Base has only the independent
+   owner pattern, returning 11. Preserve that call for `using`.
+2. Adapter imports the family as `quote`, adds an overload requiring one
+   owner, and imports `direct`. Establish its receiving interpretation.
+   The same loan satisfies the [stronger pattern](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities),
+   so this `direct` must call the operation returning 29.
+3. Reconnect callable dependencies by the selected identity. Preserve
+   private references and fixed source calls. Follow changes through
+   intermediate helpers and publication. A local homonym supplies no
+   evidence. A new `Elaborated` tag with the old target still returns 11.
+4. In the fused world, connect callers to their established targets.
+   Access to several worlds for this purpose must be explicit. A direct
+   link can use a path and local code position once the interpretation
+   is known. A source site alone cannot distinguish these two uses.
+
+Review the original and imported paths in one executable. Change just
+the helper to `using` and expect 11 twice. A separate call to `quote`
+checks the overload in isolation and cannot detect a stale helper body.
+Retain incomplete records where needed during formation. An unavailable
+header, result or body cannot establish a checked target. Refuse the
+unsupported demand before emitting usable output.
+
 ## End the distinction at world formation
 
 Only world formation may distinguish local and imported declarations. The production compiler uses [one region per world](CompilerState.md#one-region-per-module-world). The Haskell translator must confine references **starting at formation**. The [earlier Lean seed](LeanSeed.md#interleave-work-on-isolated-module-worlds) used a separate local reference type.
@@ -53,18 +81,21 @@ For each type and family record one explicit [definition](https://github.com/e-w
 * **Elaborated** holds the complete effective contents linked in this world. Use it when a contribution or dependency changes the required meaning. Never dispatch against a base plus local patches.
 * **Verbatim** names one checked direct interpretation with exactly the required meaning. Keep the [access route](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#two-paths-to-keep) separately. If B extends A and C forwards B, the direct target can be B. Withdrawal at C still removes that route. If the target is ambiguous, elaborate.
 
-Both forms supply uniform local facts to selection. Preserve the defining interpretation of each method body and its private helpers. Keep a symbol's own identity and contract separate from the family it may name. The symbol has no definition choice of this kind.
+Both forms supply uniform local facts to selection. Preserve each body's required interpretation, including the meaning of private calls. Keep a symbol's own identity and contract separate from the family it may name. The symbol has no definition choice of this kind.
 
 Both `using` and `import` contribute published parents. Adding a new conformance to a foreign type requires `import` permission on the name used. All aliases see the addition in this world. The supplying world stays unchanged.
 
 For [knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Modules.md#selecting-knowhow-implementations), `import` can supply an implementation grant. `using` alone cannot. Check the head and required operations before adding a client selector. For `Bounds[T]` declaring `low` and `high`, supplying only `low` still fails.
 
-Restrict [checking](Checking.md) by type to facts, identities and permissions in this world. Restrict [execution](Execution.md) to checked operations and prepared inputs. Exclude route flags, special local row numbers and tables or helpers that reveal origin. Apply this to bodies, generic instantiations and delayed completion.
+Use only the facts, identities and permissions of this world for
+[checking](Checking.md). Keep provenance for diagnostics and explicit
+linkage. Never branch on a route or local table position to choose a
+method. Apply the same rule to generic instantiation and delayed work.
 
 **Review the producer as well as the consumer.**
 
 - Where did the contributions merge? Handing the checker a method chosen by import path hides the error even if the path itself is gone. Borrowing or copying that result cannot fix the choice.
-- Can the [array initializer](Construction.md#an-inline-fill) ask “Is `Entry` local or external?” If so, it can skip the ordinary constructor check for one case. Give it the concrete element type and the same check in both cases.
+- Does the [array initializer](Construction.md#an-inline-fill) skip the ordinary constructor check because of where `Entry` was declared? Give it the concrete element type and apply the same check in both cases.
 
 ## What must be known before layout?
 
