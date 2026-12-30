@@ -225,3 +225,40 @@ proc choose(n:UInt64) -> void { exit(7) }
 check(overloads + "choose(1)", refusal=b"unresolved overload")
 check(overloads + "choose(18446744073709551615)")
 check("proc test() -> void { val n <- 9223372036854775808 } test()", refusal=b"literal out of range")
+
+# A checked departure crosses an installation. Drain the branch's writes
+# in reverse order using the latest slot values, then restore the caller.
+check("""
+using "std:exceptions" IOException
+using "cod/operators" (==)
+handle type Ticket
+func "C" Ticket() throws IOException;
+proc "C" ticket_id(handle key:Ticket in S) -> UInt64 throws IOException ∀[const owner S];
+symbol @ticket:own handle Ticket;
+data State { cuts:UInt64, observed:UInt64 }
+proc enter(ref run:State in P) -> void throws IOException ∀[owner P] {
+    val previous <- run.cuts
+    defer { (run.cuts <- previous):void }
+    if (run.cuts == 3) {
+        val saved <- run.cuts
+        defer { (run.cuts <- saved):void }
+        defer { (run.observed <- saved):void }
+        saved <- 19:UInt64
+        effect @ticket <- make own handle Ticket()
+    }
+    previous <- 7:UInt64
+    assert run.cuts == 3
+    assert run.observed == 0
+    val result <- ticket_id(@ticket)
+    exit(9)
+}
+proc outer() -> void throws IOException {
+    const ref run = make State { cuts <- 3; observed <- 0 }
+    effect @ticket <- make own handle Ticket()
+    try { enter(run) } catch (failure:const IOException) {}
+    assert run.observed == 19
+    assert run.cuts == 7
+    if (ticket_id(@ticket) == 1) exit(7)
+}
+try { outer() } catch (failure:const IOException) {}
+""", TICKET.replace(b"*result = *", b"if (live == 2) return {COD_NATIVE_IO, 5}; *result = *"))

@@ -70,16 +70,30 @@ public:
 // A routine or double-brace callback with cleanup has its own activation
 // on each invocation. Branches and supplied single-brace groups register
 // in their enclosing full scope. A C++ block only limits the spelling
-// of a local. No deferred bodies are admitted yet.
+// of a local. Deferred writes use activation-owned slots for those locals.
 class Activation {
     using Tree = std::unique_ptr<Region>;
-    using Entry = std::variant<Installation, BitsInstallation, Resource, Tree>;
+    using Entry = std::variant<Installation, BitsInstallation, Resource, Tree, std::uint64_t>;
     std::list<Entry> live;
+    struct DeferredWord {
+        Location target;
+        Measure position;
+        const std::uint64_t& source;
+    };
+    std::list<DeferredWord> delayed;
 public:
     Activation() = default;
     Activation(const Activation&) = delete;
     ~Activation() {
+        // Select the field and read the slot during cleanup, before
+        // restoring earlier installations or releasing any resources.
+        for (const auto& write : delayed)
+            write.target.put(write.position, write.source);
+        delayed.clear();
         while (!live.empty()) live.pop_back();
+    }
+    void defer_word(Location target, Measure position, const std::uint64_t& source) {
+        delayed.push_front({target, position, source});
     }
     void install(void *&slot, Resource value) {
         live.emplace_back(std::in_place_type<Installation>, slot, std::move(value));
