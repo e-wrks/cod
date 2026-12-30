@@ -17,7 +17,7 @@ data Link = ObjectCode Source Int deriving (Eq, Ord, Generic, NFData)
 data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
-data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
+data Cell = Link | Logical | Octet | SignedCell | WordCell deriving (Eq, Generic, NFData)
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
@@ -425,6 +425,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     access Link = ".link"
     access Logical = ".get<std::uint8_t>"
     access Octet = ".get<std::uint8_t>"
+    access SignedCell = ".get<std::int32_t>"
     access WordCell = ".get<std::uint64_t>"
     writeAt base (Embed pos writes) =
       unwords (map (writeAt (base ++ ".part(" ++ measure pos ++ ")")) writes)
@@ -433,6 +434,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
             Link -> ".set_link"
             Logical -> ".put<std::uint8_t>"
             Octet -> ".put<std::uint8_t>"
+            SignedCell -> ".put<std::int32_t>"
             WordCell -> ".put<std::uint64_t>"
           encoded = if cell == Logical then "(" ++ value rhs ++ " ? 1 : 0)" else value rhs
       in base ++ operation ++ "(" ++ measure pos ++ ", " ++ encoded ++ ");"

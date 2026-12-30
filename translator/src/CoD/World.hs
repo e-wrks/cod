@@ -41,7 +41,7 @@ data Intrinsic = ProcessExit | Arguments | Equal | Greater | AtMost
                | Less | AtLeast | Plus | Minus | Times | Divide | Remainder
                | IOException | Utf8Storage | AppendUtf8 | AppendSpan
                | DecodeUtf8 | Utf8Size | Utf8Byte | Utf8Slice
-               | RuneType | BooleanType | UInt8 | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
+               | RuneType | BooleanType | UInt8 | Int32Type | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
 data Entity r = Builtin Intrinsic | Family r | NominalType r | Slot r
               | SymbolHead r | Variant (Entity r) ByteString
               deriving (Eq, Ord, Functor, Generic, NFData)
@@ -672,6 +672,8 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
       | builtinType local ty = pure (label, slot (Builtin BooleanType))
     resolveField (label, slot, ty@(Written _ "UInt8"))
       | builtinType local ty = pure (label, slot (Builtin UInt8))
+    resolveField (label, slot, ty@(Written _ "Int32"))
+      | builtinType local ty = pure (label, slot (Builtin Int32Type))
     resolveField (label, slot, ty@(Written _ "UInt64"))
       | builtinType local ty = pure (label, slot (Builtin UInt64))
     resolveField (label, slot, ty) = (label,) . slot <$> localHead state ty

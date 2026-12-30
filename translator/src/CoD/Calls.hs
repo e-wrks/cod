@@ -324,7 +324,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
             Just array -> pure ((if required then Reference else Nullable) array role)
             Nothing -> do
               h <- either (const Nothing) Just (lookupName scope name')
-              _ <- L.layout scope h
+              guard (isJust (L.layout scope h) || isJust (L.variants scope h))
               pure (if required then ReadView h (Role role) else PlacedPointer h role)
     viewType = do
       name' <- ordinary
@@ -1804,6 +1804,7 @@ storedScalar (Builtin RuneType) _ = RuneValue
 storedScalar (Builtin BooleanType) _ = Boolean
 storedScalar (Builtin UInt64) _ = WordValue
 storedScalar (Builtin UInt8) _ = ByteValue
+storedScalar (Builtin Int32Type) _ = Int32Value
 storedScalar h C.Octet = EnumValue h
 storedScalar h _ = IndexValue h
 
