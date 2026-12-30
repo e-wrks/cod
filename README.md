@@ -11,8 +11,8 @@ How should a [word after an omitted stop](https://github.com/e-wrks/cod-lang/iss
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — First milestone · [Production lexer and parser](design/Parsing.md#complete-the-production-parser) with bundled pcl. Check acquisition of the local tree and the loan through `compile`.
-- **Delivered** `prod-compiler` — [Both command bodies](compiler/Inventory.md#owned-result-and-document-input) retain the owned result and the writable document contract.
+- **In progress** `prod-compiler` — First milestone · [Production lexer and parser](design/Parsing.md#complete-the-production-parser) with bundled pcl. Check the `new_tree` initializer and its document fields.
+- **Delivered** `prod-compiler` — [Both command paths](compiler/Inventory.md#the-document-loan-in-both-commands) check the document loan and retain the status through the cleanup obligation.
 
 ### Proof
 
@@ -24,7 +24,7 @@ How should a [word after an omitted stop](https://github.com/e-wrks/cod-lang/iss
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#owned-result-and-document-input) | At `f359a47f` all 298 outlines were clean. All 298 project reads reached EOF. 294 were clean and four bundled files failed as project copies. | Check the selected bodies in their declaring interpretations. |
+| [Shared frontend](compiler/Inventory.md#the-document-loan-in-both-commands) | At `957f9993` all 300 outlines were clean. All 300 project reads reached EOF. 296 were clean and four bundled files failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) report failed reads and preserve the output. A failed diagnostic write returns 74. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
@@ -43,6 +43,6 @@ remain open.
 | Check | Verified result |
 | --- | --- |
 | [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d) | **2/2** Lean builds. **55/55** generated C comparisons matched. **48** direct entries ran. **7** separate LLVM checks passed. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [f359a47f](https://github.com/e-wrks/cod/tree/f359a47f56ccb5e9a8a999379710d5e6af4592ec) | **7/7** groups passed, including **230/230** direct project reads. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [957f9993](https://github.com/e-wrks/cod/tree/957f9993e6db749c4465a664d0989c9d48f6cff3) | **7/7** groups passed, including **232/232** direct project reads. |
 | [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d) | **62/62** compiler files at that revision and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |

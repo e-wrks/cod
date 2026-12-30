@@ -1,0 +1,118 @@
+"""Connect each local operand to the parameter or acquired region that supplies it."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Spelling.cod" matches
+using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
+using "./../Formation.cod" { RegionLocal, LocalUse, same_key }
+using "./../formation" { FreeMethod, MethodHeader, RegionField, MethodType { RegionType } }
+using "./Calls.cod" { Application, Acquisition, InputForm, CallInput, supply }
+
+export data Environment {
+    const ref caller:const Application, const ref routine:const Routine,
+    ptr current:const LocalUse, ptr acquired:const Acquisition,
+}
+
+# A local use already identifies its formal by its binding site.
+# These positional calls pair each formal with its actual on selection.
+func forward(env:Environment in N, call:Application in N, value:const Expression in N, site:ByteSpan)
+    -> bool ∀[owner N] {
+    ptr params:const Parameter in N = env.routine.parameters
+    ptr inputs:const CallInput in N = env.caller.first
+    while (true) {
+        case params of {
+            null -> { return false }
+            ref param:const Parameter in N -> {
+                case inputs of {
+                    null -> { return false }
+                    ref arg:const CallInput in N -> {
+                        if (param.name.first == site.first && param.name.past == site.past) {
+                            return send_text(call, value, arg)
+                        }
+                        inputs = arg.next
+                    }
+                }
+                params = param.next
+            }
+        }
+    }
+    return false
+}
+
+func send_text(call:Application in N, value:const Expression in N, source:const CallInput in N)
+    -> bool ∀[owner N] {
+    if (source.form != (LaunchText:InputForm) && source.form != (ImageText:InputForm)) return false
+    const ref arg = supply(call, value, source.form)
+    arg.forwarded = source
+    arg.read = source.read
+    return true
+}
+
+func root(source:const SourceBytes in N, owner:const Acquisition in N, call:Application in N,
+    value:const Expression in N, site:ByteSpan) -> bool ∀[owner N] {
+    case owner.local.declaration.binding of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            if (name.first != site.first || name.past != site.past) return false
+        }
+    }
+    case value.label of {
+        null -> { return false }
+        ref field:const ByteSpan in N -> {
+            if (!matches(owner.field.name, source, field.first, field.past)) return false
+        }
+    }
+    const ref arg = supply(call, value, RootLoan:InputForm)
+    arg.owner = owner
+    return true
+}
+
+export func local_input(env:Environment in N, source:const SourceBytes in N,
+    call:Application in N, value:const Expression in N) -> bool ∀[owner N] {
+    case env.current of {
+        null -> { return false }
+        ref use:const LocalUse in N -> {
+            env.current = use.next
+            if (value.kind == (Name:ExpressionKind)) {
+                return value.first == use.site.first && value.past == use.site.past &&
+                    forward(env, call, value, use.binder)
+            }
+            case value.child of {
+                null -> { return false }
+                ref base:const Expression in N -> {
+                    if (base.kind != (Name:ExpressionKind) || base.first != use.site.first ||
+                        base.past != use.site.past) return false
+                }
+            }
+            case env.acquired of {
+                null -> { return false }
+                ref owner:const Acquisition in N -> { return root(source, owner, call, value, use.binder) }
+            }
+        }
+    }
+}
+
+# An annotation constrains the already selected result. It cannot
+# choose the initializer. Acquisition begins on successful return.
+export func acquire(env:Environment in N, local:const RegionLocal in N, call:const Application in N)
+    -> bool ∀[owner N] {
+    case call.method of {
+        null -> { return false }
+        ref method:const FreeMethod in N -> {
+            case method.header of {
+                null -> { return false }
+                ref header:const MethodHeader in N -> {
+                    case header.result of {
+                        RegionType { const ref field = member } -> {
+                            if (!same_key(local.schema, field.schema)) return false
+                            env.acquired = make Acquisition in N { local = local; initializer = call; field = field }
+                            return true
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -2,12 +2,14 @@
 default {}
 
 using "cod/operators" (==)
-using "pcl" SourceBytes
-using "./../Formation.cod" { MethodBody, FreeUse, DefinitionKey, Package }
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Syntax.cod" { Expression, Statement }
+using "./Regions.cod" region_body
+using "./../Formation.cod" { MethodBody, FreeUse, RegionLocal, EntryNames, DefinitionKey, Package }
 using "./../formation" { FreeMethod, BodyOrdinal }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Application, CallCheck }
+using "./Calls.cod" { Application, CallCheck, RegionCheck }
 using "./Entries.cod" { EntryChecks, select_calls }
 
 # The family has already been selected. Ordinary local contributions
@@ -57,11 +59,71 @@ func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void �
     }
 }
 
+# Follow the selected entry methods once. Inner calls keep their
+# definitions for the next check. No recursive descent into unchecked
+# bodies and no new selection of the caller.
+func check_region(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
+    names:const EntryNames in N, local:const RegionLocal in N) -> void ∀[owner N] {
+    const ref result = make RegionCheck in N {
+        early = null; completion = null; gap = names.gap; outcome <- OutsideSubset:CallCheck
+    }
+    call.region_check = result
+    case names.gap of { null -> {}; _ -> { return } }
+    const ref nested = make EntryChecks in N {
+        tests = null; reads = null; calls = null; gap = null; outcome <- OutsideSubset:CallCheck
+    }
+    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+        null -> { assert false }
+        ref file:const ReachedText in N -> {
+            if (region_body(file.revision.source, call, body, names, local, result, nested)) {
+                link_calls(entry, nested)
+                if (nested.outcome == (Accepted:CallCheck)) {
+                    result.outcome <- Accepted:CallCheck
+                    return
+                }
+                result.completion = null
+            }
+        }
+    }
+    if (nested.outcome != (Accepted:CallCheck)) { result.outcome <- nested.outcome }
+    case nested.gap of {
+        null -> { result.gap = make ByteSpan in N { first <- local.declaration.first; past <- local.declaration.past } }
+        ref value:const Expression in N -> { result.gap = make ByteSpan in N { first <- value.first; past <- value.past } }
+    }
+}
+
+func check_selected(entry:const ReachedText in N, ptr first:Application in N) -> void ∀[owner N] {
+    ptr cursor:Application in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref call:Application in N -> {
+                case call.body of {
+                    null -> {}
+                    ref body:const MethodBody in N -> {
+                        case body.names of {
+                            null -> {}
+                            ref names:const EntryNames in N -> {
+                                case names.regions of {
+                                    null -> {}
+                                    ref local:const RegionLocal in N -> { check_region(entry, call, body, names, local) }
+                                }
+                            }
+                        }
+                    }
+                }
+                cursor = call.next
+            }
+        }
+    }
+}
+
 export func check_calls(entry:const ReachedText in N) -> ptr const EntryChecks in N ∀[owner N] {
     case select_calls(entry.revision) of {
         null -> { return null in N }
         ref checks:EntryChecks in N -> {
             case checks.gap of { null -> { link_calls(entry, checks) }; _ -> {} }
+            case checks.gap of { null -> { check_selected(entry, checks.calls) }; _ -> {} }
             return checks
         }
     }

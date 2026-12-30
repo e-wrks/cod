@@ -3,45 +3,65 @@ default {}
 
 using "pcl" ByteSpan
 using "cod/operators" (==)
-using "./../Syntax.cod" Expression
-using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody }
-using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, MethodType { UInt64Type, Int32Type, StringType, CStringType } }
+using "./../Syntax.cod" { Expression, Operation }
+using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, same_key }
+using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan }
 export data CallInput {
     const ref expression:const Expression, form:InputForm,
     ptr read:const LaunchRead, ptr nested:const Application,
+    ptr forwarded:const CallInput, ptr owner:const Acquisition,
     ptr formal:const FormalInput, ptr next:CallInput,
 }
 
 # Termination belongs only to the outer application, after normal
 # receipt of the status. A symbolic call still needs its installation.
-export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol }
+export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol, TextMeasure }
 export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody,
     ptr first:CallInput, ptr last:CallInput,
-    ptr next:Application,
+    ptr region_check:RegionCheck, ptr next:Application,
 }
 export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, InvalidStatus }
 
-export func supply(call:Application in N, value:const Expression in N, form:InputForm,
-    ptr read:const LaunchRead in N, ptr nested:const Application in N) -> void ∀[owner N] {
+# The initializer produces this owner only on normal delivery. One
+# acquisition is in scope here. Every departure from its extent releases it.
+export data Acquisition {
+    const ref local:const RegionLocal, const ref initializer:const Application, const ref field:const RegionField,
+}
+export data EarlyReturn {
+    const ref test:const Operation, const ref measure:const Application,
+    const ref equality:const FreeUse, const ref status:const Application,
+}
+# Keep the scalar on normal return, release the owner even on failure,
+# then deliver the saved status only if cleanup completed normally.
+export data RegionReturn { const ref release:const Acquisition, const ref status:const Application }
+export data RegionCheck {
+    ptr early:const EarlyReturn, ptr completion:const RegionReturn,
+    outcome:CallCheck, ptr gap:const ByteSpan,
+}
+
+export func supply(call:Application in N, value:const Expression in N, form:InputForm)
+    -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; read = read; nested = nested; formal = null; next = null
+        expression = value; form <- form; read = null; nested = null; forwarded = null; owner = null
+        formal = null; next = null
     }
     case call.last of {
         null -> { call.first = item }
         ref tail:CallInput in N -> { tail.next = item }
     }
     call.last = item
+    return item
 }
 
-# Check every other position using this binder. Both accepted text
-# sources are NUL-free here and can supply either text formal.
+# Launch and image each have one owner. The only other loan comes
+# from the single local acquisition in this scope.
 func same_owner(header:const MethodHeader in N, call:const Application in N, binder:ByteSpan,
     owner_form:InputForm) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
@@ -69,12 +89,38 @@ func same_owner(header:const MethodHeader in N, call:const Application in N, bin
     return false
 }
 
+# A widened parameter supplies String even when its original input
+# was a CString. Preserve the actual owner independently of this view.
+func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
+    case arg.forwarded of {
+        null -> { return true }
+        ref source:const CallInput in N -> {
+            case source.formal of {
+                null -> { return false }
+                ref slot:const FormalInput in N -> {
+                    case slot.target of { CStringType -> { return true }; _ -> { return false } }
+                }
+            }
+        }
+    }
+}
+
 func text_input(header:const MethodHeader in N, call:const Application in N,
     slot:const FormalInput in N, arg:const CallInput in N) -> bool ∀[const owner N] {
     if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm)) return false
     case slot.binder of {
         null -> { return false }
         ref binder:const ByteSpan in N -> { return same_owner(header, call, binder, arg.form) }
+    }
+}
+
+func writable(arg:const CallInput in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
+    if (arg.form != (RootLoan:InputForm)) return false
+    case arg.owner of {
+        null -> { return false }
+        ref tree:const Acquisition in N -> {
+            return !tree.field.readonly && same_key(tree.field.target, target)
+        }
     }
 }
 
@@ -91,7 +137,8 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
                         case slot.target of {
                             UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
                             StringType -> { if (!text_input(header, call, slot, arg)) return false }
-                            CStringType -> { if (!text_input(header, call, slot, arg)) return false }
+                            CStringType -> { if (!text_input(header, call, slot, arg) || !cstring(arg)) return false }
+                            ProductType { const ref target = product } -> { if (!writable(arg, target)) return false }
                             _ -> { return false }
                         }
                         args = arg.next
@@ -162,14 +209,18 @@ func status(arg:const CallInput in N) -> bool ∀[const owner N] {
     if (arg.form == (StatusLiteral:InputForm)) return true
     case arg.nested of {
         null -> { return false }
-        ref inner:const Application in N -> {
-            case inner.method of {
+        ref inner:const Application in N -> { return returns_status(inner) }
+    }
+}
+
+export func returns_status(call:const Application in N) -> bool ∀[const owner N] {
+    case call.method of {
+        null -> { return false }
+        ref method:const FreeMethod in N -> {
+            case method.header of {
                 null -> { return false }
-                ref method:const FreeMethod in N -> {
-                    case method.header of {
-                        null -> { return false }
-                        ref header:const MethodHeader in N -> { case header.result of { Int32Type -> { return true }; _ -> { return false } } }
-                    }
+                ref header:const MethodHeader in N -> {
+                    case header.result of { Int32Type -> { return true }; _ -> { return false } }
                 }
             }
         }
@@ -182,6 +233,17 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
         return Accepted:CallCheck
     }
     if (call.callee.role != (FreeFamily:FreeRole)) return OutsideSubset:CallCheck
+    if (call.callee.facility == (TextSize:Facility)) {
+        case call.first of {
+            null -> { return NoApplicableMethod:CallCheck }
+            ref arg:const CallInput in N -> {
+                case arg.next of { null -> {}; _ -> { return NoApplicableMethod:CallCheck } }
+                if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm)) return NoApplicableMethod:CallCheck
+            }
+        }
+        call.form <- TextMeasure:CallForm
+        return Accepted:CallCheck
+    }
     if (call.callee.facility == (ProcessExit:Facility)) {
         case call.first of {
             null -> { return InvalidStatus:CallCheck }

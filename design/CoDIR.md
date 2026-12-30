@@ -361,6 +361,15 @@ result out of the declaring world. The caller needs a complete candidate
 set. Dropping an unsupported sibling could manufacture a unique winner.
 Retain its site and stop before selection.
 
+The [document loan](../compiler/Inventory.md#the-document-loan-in-both-commands)
+shows why a list of selected calls alone cannot describe execution.
+The early return leaves without acquiring a region. The normal result
+of the initializer introduces the local owner. The loan and the release
+refer to that same acquisition. The region return connects its status
+producer to the release. Lowering must save the status before release
+and wait for cleanup before delivering it. Failure of the initializer
+belongs to the producer until the owner reaches the caller.
+
 A reader can already group a call without settling any method. In the
 [operator edit](../workloads/worlds/README.md), module selection brings
 the family and its rank into the world. The rank determines how to group

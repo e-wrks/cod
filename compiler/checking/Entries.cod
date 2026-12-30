@@ -9,6 +9,7 @@ using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, Exp
 using "./../Formation.cod" { FreeUse, Facility }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
+using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
 using "./Calls.cod" { Application, CallForm, CallCheck, InputForm, select_call, supply }
 
@@ -17,8 +18,8 @@ export data EntryChecks {
     outcome:CallCheck, ptr gap:const Expression,
 }
 
-data Checking {
-    const ref source:const SourceBytes, const ref result:EntryChecks,
+export data Checking {
+    const ref source:const SourceBytes, const ref result:EntryChecks, ptr env:Environment,
     ptr current:const FreeUse, ptr last_test:CountTest, ptr last_read:LaunchRead, ptr last_call:Application,
 }
 
@@ -30,7 +31,7 @@ func stop(check:Checking in N, value:const Expression in N) -> bool ∀[owner N]
 
 # The resolver delivered free uses in source order. Consume each use
 # once and check its site before relying on its meaning.
-func take(check:Checking in N, first:ByteOffset, past:ByteOffset, expected:Facility) -> bool ∀[owner N] {
+export func take(check:Checking in N, first:ByteOffset, past:ByteOffset, expected:Facility) -> bool ∀[owner N] {
     case check.current of {
         null -> { return false }
         ref use:const FreeUse in N -> {
@@ -41,7 +42,7 @@ func take(check:Checking in N, first:ByteOffset, past:ByteOffset, expected:Facil
     }
 }
 
-func magnitude(value:const Expression in N, source:const SourceBytes in N, ref number:UInt64 in V)
+export func magnitude(value:const Expression in N, source:const SourceBytes in N, ref number:UInt64 in V)
     -> bool ∀[const owner N, owner V] {
     if (value.kind != (Integer:ExpressionKind) || value.first == value.past) return false
     val maximum <- 18446744073709551615:UInt64
@@ -122,34 +123,49 @@ func indexed(check:Checking in N, value:const Expression in N, ptr guard:const C
     return true
 }
 
-# The command messages are ordinary NUL-free literals. Defer other
-# forms until their decoded value is available to all candidates.
-func plain_text(source:const SourceBytes in N, value:const Expression in N) -> bool ∀[const owner N] {
+# The output-path error contains a written LF escape. Neither that
+# escape nor an ordinary nonzero byte can put NUL in the static text.
+# Keep other escapes outside this check until literal decoding.
+func command_text(source:const SourceBytes in N, value:const Expression in N) -> bool ∀[const owner N] {
+    val escaped <- false
     for (i in value.first .. value.past) {
-        if (source[i] == 0 || source[i] == 92) return false
+        if (escaped) {
+            if (source[i] != 110) return false
+            escaped <- false
+        } else {
+            if (source[i] == 0) return false
+            escaped <- source[i] == 92
+        }
     }
-    return true
+    return !escaped
 }
 
 func argument(check:Checking in N, call:Application in N, value:const Expression in N,
     ptr guard:const CountTest in N) -> bool ∀[owner N] {
+    if (value.kind == (Name:ExpressionKind) || value.kind == (Field:ExpressionKind)) {
+        case check.env of {
+            null -> { return stop(check, value) }
+            ref env:Environment in N -> { return local_input(env, check.source, call, value) || stop(check, value) }
+        }
+    }
     case value.kind of {
         Brackets -> {
             if (!indexed(check, value, guard)) return false
-            supply(call, value, LaunchText:InputForm, check.last_read, null in N)
+            const ref input = supply(call, value, LaunchText:InputForm)
+            input.read = check.last_read
         }
         Text -> {
-            if (!plain_text(check.source, value)) return stop(check, value)
-            supply(call, value, ImageText:InputForm, null in N, null in N)
+            if (!command_text(check.source, value)) return stop(check, value)
+            supply(call, value, ImageText:InputForm):void
         }
         Integer -> {
             val n <- 0:UInt64
             if (!magnitude(value, check.source, n)) return stop(check, value)
             if (n > 2147483647) {
                 if (call.callee.facility == (ProcessExit:Facility)) return stop(check, value)
-                supply(call, value, WideLiteral:InputForm, null in N, null in N)
+                supply(call, value, WideLiteral:InputForm):void
             } else {
-                supply(call, value, StatusLiteral:InputForm, null in N, null in N)
+                supply(call, value, StatusLiteral:InputForm):void
             }
         }
         Group -> {
@@ -160,14 +176,15 @@ func argument(check:Checking in N, call:Application in N, value:const Expression
         }
         Call -> {
             if (!invocation(check, value, guard)) return false
-            supply(call, value, NestedCall:InputForm, null in N, check.last_call)
+            const ref input = supply(call, value, NestedCall:InputForm)
+            input.nested = check.last_call
         }
         _ -> { return stop(check, value) }
     }
     return true
 }
 
-func invocation(check:Checking in N, value:const Expression in N, ptr guard:const CountTest in N)
+export func invocation(check:Checking in N, value:const Expression in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
     if (value.kind != (Call:ExpressionKind) && value.kind != (BehaveCall:ExpressionKind)) return stop(check, value)
     ptr head:const FreeUse in N = check.current
@@ -183,7 +200,7 @@ func invocation(check:Checking in N, value:const Expression in N, ptr guard:cons
             }
             const ref call = make Application in N {
                 expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; body = null; first = null; last = null; next = null
+                method = null; body = null; region_check = null; first = null; last = null; next = null
             }
             return arguments(check, call, guard)
         }
@@ -262,7 +279,7 @@ export func select_calls(revision:const Revision in N) -> ptr EntryChecks in N �
             case names.gap of { null -> {}; _ -> { return null in N } }
             const ref result = make EntryChecks in N { tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
             const ref check = make Checking in N {
-                source = revision.source; result = result; current = names.first; last_test = null; last_read = null; last_call = null
+                source = revision.source; result = result; env = null; current = names.first; last_test = null; last_read = null; last_call = null
             }
             if (statements(check, revision.syntax.statements, null in N)) {
                 assert case check.current of { null -> true; _ -> false }

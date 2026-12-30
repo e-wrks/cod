@@ -1,6 +1,7 @@
 """Run both production readers with a verified seed from the same checkout."""
 
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -70,6 +71,26 @@ def check(seed, cmd, work):
                 raise SystemExit("a failed command touched the previous executable")
 
     expect(PENDING, ".", entry)
+
+    # Both commands give a writable Document to the private compile
+    # call. Read the same callers with a changed field or formal.
+    edited = work / "source"
+    shutil.copytree("compiler", edited / "compiler")
+    revision = edited / "compiler/Revision.cod"
+    command = edited / "compiler/Command.cod"
+    declaration = revision.read_bytes()
+    body = command.read_bytes()
+    at = body.index(b"return compile(", body.index(b"export proc " + (b"save" if cmd == "cfe" else b"run")))
+    line = body.count(b"\n", 0, at) + 1
+    mismatch = f"compiler/Command.cod:{line}:12: error: no applicable free method\n".encode()
+    revision.write_bytes(declaration.replace(b"ref root:Document", b"ref root:const Document"))
+    expect(mismatch, edited, entry)
+    revision.write_bytes(declaration)
+    command.write_bytes(body.replace(b", Document, ReachedText", b", ReachedText") +
+                        b"\ndata Document { dummy:UInt64 }\n")
+    expect(mismatch, edited, entry)
+    command.write_bytes(body)
+    expect(PENDING, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")

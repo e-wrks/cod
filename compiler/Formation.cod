@@ -7,8 +7,8 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_field, MethodType { UInt64Type, Int32Type, StringType, CStringType, RegionType, ProductType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, StringType, CStringType, RegionType, ProductType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./Syntax.cod" { output_head, Statement, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField,
@@ -271,9 +271,12 @@ export data FreeUse {
 # through publication. Even a method without a supported header owns
 # a position in this revision's list.
 export data LocalUse { site:ByteSpan, binder:ByteSpan, ptr next:LocalUse }
+export data RegionLocal {
+    const ref declaration:const Statement, const ref schema:const DefinitionKey, ptr next:const RegionLocal,
+}
 export data EntryNames {
     ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
-    ptr locals:LocalUse, ptr last_local:LocalUse,
+    ptr locals:LocalUse, ptr last_local:LocalUse, ptr regions:const RegionLocal,
 }
 export data MethodBody {
     ordinal:BodyOrdinal, const ref routine:const Routine, ptr names:EntryNames, ptr next:MethodBody,
@@ -281,7 +284,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { first = null; last = null; gap = null; locals = null; last_local = null }
+    return make EntryNames in N { first = null; last = null; gap = null; locals = null; last_local = null; regions = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -297,6 +300,28 @@ func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody
     }
     bodies.last = body
     return body
+}
+
+# Check the written annotation independently of the initializer.
+export func resolve_region(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    item:const Statement in N, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
+    val site <- ty.type_name
+    if (ty.past != site.past || ty.operator_name) return false
+    case ty.readonly of { null -> {}; _ -> { return false } }
+    case lookup(scope, source, site.first, site.past) of {
+        null -> { return false }
+        ref head:const Binding in W -> {
+            case head.region_field of {
+                null -> { return false }
+                ref field:const RegionField in W -> {
+                    names.regions = make RegionLocal in N {
+                        declaration = item; schema = copy_identity(field.schema) where [N -> W]; next = names.regions
+                    }
+                    return true
+                }
+            }
+        }
+    }
 }
 
 export func resolve_free(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, form:ExpressionKind)
@@ -495,7 +520,7 @@ func add_parent(dest:Bindings in W, target:Binding in W, package:Package, file:c
     }
 }
 
-func same_key(left:const DefinitionKey in A, right:const DefinitionKey in B) -> bool ∀[const owner A, const owner B] {
+export func same_key(left:const DefinitionKey in A, right:const DefinitionKey in B) -> bool ∀[const owner A, const owner B] {
     return left.package == right.package && same(left.filename, right.filename) && same(left.original, right.original)
 }
 
@@ -2099,7 +2124,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
     resource_head(entries, resource, "result_in_scope", Family:Head)
     resource_head(entries, resource, "prepare_display_operands", Family:Head)
     resource_head(entries, resource, "utf8_byte", Family:Head)
-    resource_head(entries, resource, "utf8_size", Family:Head)
+    catalog_head(entries, resource, "utf8_size", Family:Head, TextSize:Facility)
     resource_head(entries, resource, "utf8_rune_at", Family:Head)
     resource_head(entries, resource, "utf8_width_at", Family:Head)
     resource_head(entries, resource, "utf8_slice", Family:Head)
