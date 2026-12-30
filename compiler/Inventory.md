@@ -13,6 +13,34 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### The document field after a read
+
+At [8f7728bf](https://github.com/e-wrks/cod/tree/8f7728bf5a621a8e457e6e5a7386f1ba5e17eb59),
+the successful read reaches `case project.texts`. The field starts
+empty, then [read_project](Project.cod) can rebind it to the first
+reached text. A read based on the earlier null write would lose the
+entry revision.
+
+The [member lookup](checking/Construction.cod) uses the declared
+[Document](Revision.cod) fields for both initialization and reading.
+The field name travels with its declaration and resolved target.
+[Checking](checking/Locals.cod) follows the receiver to the actual
+tree loan. The annotation must identify the same product and the owner
+role of the corresponding formal in `compile`. See CoD v0.11.1
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#stored-fields)
+and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#case-heads-and-control).
+
+The null arm returns a report through the tree release. The other
+arm binds a readonly target in that tree. Eight post-read observations
+checked the receiver, owner, declaration, both type keys, report and
+binding sites, including renamed roles and aliases. The
+[command checks](../workloads/launch/commands.py) move the field and
+its writers together and reject a changed member, owner or product.
+Both commands and their seed translations selected the same 99
+sources per entry. The next unchecked operation is `check_entry(entry_text)`
+at line 120, column 27. Other patterns, the actual branch at execution
+and its cleanup remain ahead.
+
 ### Diagnostic text after a failed read
 
 At [53d323d5](https://github.com/e-wrks/cod/tree/53d323d56461d22adc0cd0e3a2373f6fe0245525),

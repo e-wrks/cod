@@ -41,7 +41,7 @@ That version identifies the verified environment for those results.
 ## Run the seed-built readers
 
 From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
-for that checkout. The following key applies to the [diagnostic text revision](../compiler/Inventory.md#diagnostic-text-after-a-failed-read).
+for that checkout. The following key applies to the [document field revision](../compiler/Inventory.md#the-document-field-after-a-read).
 Check it against the key printed by verification.
 
 ```sh
@@ -76,7 +76,7 @@ and, for `cfe` alone, a required destination. See CoD v0.11.1
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#entry-and-lifetime)
 and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
 Both launches currently report `status body checking unavailable here`
-at `project.texts` in `compiler/Command.cod` (line 117, column 10) and return 1 after a
+at `check_entry(entry_text)` in `compiler/Command.cod` (line 120, column 27) and return 1 after a
 clean read. An independent call whose checked inputs expose no such gap
 still reports `program preparation is not implemented`. No successor exists yet.
 A failed project read delivers the original findings instead. An input
