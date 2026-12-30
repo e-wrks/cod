@@ -2444,11 +2444,14 @@ func control_site(context:StatementSite, source:const SourceBytes in I, token:co
     return GroupItem:StatementSite
 }
 
-# Both arms can supply a normal tail. A loop keeps its ordinary body site.
-func branch_site(context:StatementSite, kind:StatementKind, source:const SourceBytes in I, token:const Lexeme in L)
+# A branch, protected body or catch can pass its normal result on
+# to the enclosing value block. Keep the arm destination only through
+# an ordinary group. A nested invocation starts its own scope.
+func result_site(context:StatementSite, source:const SourceBytes in I, token:const Lexeme in L)
     -> StatementSite ∀[const owner I, const owner L] {
-    if (kind == (Branch:StatementKind) && context == (TailStatement:StatementSite)) return context
-    return control_site(context, source, token)
+    val site <- control_site(context, source, token)
+    if (!admits_tail(statement_edge(context))) return site
+    return if (site == (ArmItem:StatementSite)) { ArmTail:StatementSite } else { TailStatement:StatementSite }
 }
 
 proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -2456,7 +2459,9 @@ proc control_body(context:StatementSite, kind:StatementKind, draft:Draft in N, s
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
     if (kind != (Branch:StatementKind) || !spells(source, token, "return") ||
         statement_head(source, token) != (Return:StatementKind)) {
-        return read_group(branch_site(context, kind, source, token), draft, source, run, issue, token)
+        val site <- if (kind == (Branch:StatementKind)) { result_site(context, source, token) }
+            else { control_site(context, source, token) }
+        return read_group(site, draft, source, run, issue, token)
     }
     val site <- context
     if (context == (FunctionBody:StatementSite)) { site <- FunctionGuard:StatementSite }
@@ -2509,7 +2514,7 @@ proc parenthesized_control(first:ByteOffset, context:StatementSite, kind:Stateme
             ref chain:Chain in N -> { chain.item = null; draft.ending = null }
         }
         advance(source, run, token)
-        const ref other = read_group(branch_site(context, kind, source, token), draft, source, run, issue, token)
+        const ref other = read_group(result_site(context, source, token), draft, source, run, issue, token)
         current.alternative = other
         current.past <- other.past
     }
@@ -2778,7 +2783,10 @@ proc read_arm(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:
     ptr body:const Block in N = null
     ptr value:const Expression in N = null
     if (spells(source, token, "{")) {
-        body = read_group(site, draft, source, run, issue, token)
+        # A statement case in a value block can end in a value too.
+        # A missing direct arm still reports a missing statement body.
+        val block_site <- if (site == (TailStatement:StatementSite)) { ArmTail:StatementSite } else { site }
+        body = read_group(block_site, draft, source, run, issue, token)
     } else { value = direct_arm(site, arrow, catch_all, guard, draft, source, run, issue, token) }
     ptr terminator:const ByteSpan in N = arm_separator(source, run, token) where [N -> N]
     const ref arm = make CaseArm in N {
@@ -2856,14 +2864,15 @@ proc read_arms(site:StatementSite, list:CaseItems in N, draft:Draft in N, source
     return past
 }
 
-proc match_statement(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+proc match_statement(context:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref Statement in N ∀[owner N, const owner I, owner P, const owner L] {
     val first <- token.first
     advance(source, run, token)
     const ref subject = case_subject(1:PendingCases, draft, source, run, issue, token)
     const ref list = case_items() where [N -> N]
-    val past <- read_arms(ArmItem:StatementSite, list, draft, source, run, issue, token)
+    val site <- if (admits_tail(statement_edge(context))) { TailStatement:StatementSite } else { ArmItem:StatementSite }
+    val past <- read_arms(site, list, draft, source, run, issue, token)
     const ref current = make Statement in N {
         kind <- Match:StatementKind; first <- first; past <- past; value = subject
         binding = null; target = null; receipt = null; raw = null; transfer = null; installation = null; alias = null; borrow = null; holder = null; placement = null; group = null; qualification = null; alternative = null
@@ -2949,7 +2958,7 @@ proc catch_clause(ptr previous:CatchClause in N, context:StatementSite, draft:Dr
     }
     val closing <- token.past
     expect(")", source, run, issue, token)
-    const ref body = read_group(control_site(context, source, token), draft, source, run, issue, token)
+    const ref body = read_group(result_site(context, source, token), draft, source, run, issue, token)
     const ref clause = make CatchClause in N {
         keyword <- make ByteSpan { first <- first; past <- past }
         input <- make ByteSpan { first <- opening; past <- closing }
@@ -3222,7 +3231,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             }
             return nested
         }
-        val site <- if (kind == (Try:StatementKind)) { control_site(context, source, token) }
+        val site <- if (kind == (Try:StatementKind)) { result_site(context, source, token) }
             else { GroupItem:StatementSite }
         const ref body = read_group(site, draft, source, run, issue, token)
         nested.group = body
@@ -3236,7 +3245,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         }
         return nested
     }
-    if (kind == (Match:StatementKind)) { return match_statement(draft, source, run, issue, token) }
+    if (kind == (Match:StatementKind)) { return match_statement(context, draft, source, run, issue, token) }
     val first <- token.first
     if (kind == (Branch:StatementKind) || kind == (Loop:StatementKind) || kind == (Iteration:StatementKind)) {
         advance(source, run, token)

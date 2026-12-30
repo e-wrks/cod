@@ -573,6 +573,42 @@ All seven frontend groups passed using the clean builds from
 EOF on all 288 files with 288 clean outlines, 284 clean project
 reads and the same four bundled project-copy findings.
 
+### Normal tails through control flow
+
+At [d590ede0](https://github.com/e-wrks/cod/tree/d590ede00cf32aa69124f7a5aa79313447565999)
+the [project reader](../workloads/projects/README.md#which-path-can-end-in-a-value)
+accepts the braced `case` and `try` examples [above](#single-brace-operands).
+Nine bodies in nine positions reached the later bad initializer alone.
+The clean versions retained each written result after the parse session.
+Positions included a named function, both standalone brace forms, four
+supplied or argument forms and two nested arm contexts.
+
+The [parser](Parser.cod) can recognize a possible normal tail before
+knowing whether the entire control statement will be the last item.
+Checking which paths yield, join or discard values remains separate.
+The protected body and catch can supply that tail. A finalizer and a
+deferred handler keep their cleanup roles.
+
+The verified seed from `ef06e4a4` ran seven frontend groups including
+220 direct project reads. All 288 outlines were clean, all 288 project
+reads reached EOF and the same four bundled project copies had findings.
+
+### Where can a group start an operand?
+
+At `d590ede0`, `a[{ k }]` still stops at the opening brace. A separate
+initializer case reads cleanly but saves the wrong tree. In
+`proc f() -> void { val r <- lo .. by { k }; done() }` the initializer
+ends at byte 36 after `by`. The group starts a new statement at 37.
+Under the [step marker clarification](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+the stop should be open and the advance should be the group.
+
+A semicolon before the group or a following receipt
+`{ x <- y } := fetch()` keeps `by` as the stop. A temporary receipt
+`{{ x <- y }} := fetch()` still fails. With `lo .. by by { k }` a
+statement slot lets the first marker take the second name as the
+advance before a separate group. Inside `pass(lo .. by by { k })`
+the second marker is needed to finish the argument.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

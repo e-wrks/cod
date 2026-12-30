@@ -737,6 +737,8 @@ control_source("Standalone.cod", 360:ByteOffset,
     "discard group{46-87 trailing{104-145 immediate{{163-206 group{224-234 tail call226-232/232 group{257-267 338;\n")
 source_routines("Standalone.cod", 1, 0, 1,
     "discard flag:bool -> void\n{\ncall act()\ndiscard group { if (flag) { true } else { 17:UInt64 } }:void\ndiscard act() group { if (flag) { true } else { 17:UInt64 } }:void\ncall act()\ndiscard immediate full {{ if (flag) { true } else { 17:UInt64 } }}:void\ncall act()\ndiscard group { work() }:void\ndiscard group { x <- y }:void\nx<-y := fetch()\n{{x<-y }} := fetch()\n{\nreturn;\n}\ncall done()\n}\n")
+control_source("NormalTails.cod", 279:ByteOffset,
+    "select try128{132-137 catch138(144:145-146 const147:153-154)155{156-169 finally170{178-189\nvisit trailing{237-276 try239{243-252 catch253(259:260-261 omitted)262{263-274\n")
 control_source("DeferredGroup.cod", 98:ByteOffset,
     "attempt d21{27-38 catch39(45:46-47 const48:54-55)56{57-72 finally73{81-95\n")
 control_source("AttemptHandlers.cod", 175:ByteOffset,
