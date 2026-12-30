@@ -452,27 +452,33 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (identifier(source, next)) return !case_as_name(source, next, edge, pending)
-    # A bang has no infix reading. A sign after the name case
-    # can instead be binary. From either sign the operand and its
-    # continuation end at the same token, before operator grouping.
-    if (next.kind == (Symbolic:TokenKind)) {
-        val start <- prefix(source, next, Operand:PrefixSite)
-        if (start == (Bang:ExpressionKind)) return true
-        if (start == (Ungrouped:ExpressionKind)) return false
+    # A bang has no infix reading. A sign can instead be binary,
+    # and the name case can supply the start of a range. In either
+    # reading the rest of the operator chain ends at the same token.
+    val range <- spells(source, next, "..") || spells(source, next, "..=")
+    if (range || next.kind == (Symbolic:TokenKind)) {
+        if (!range) {
+            val start <- prefix(source, next, Operand:PrefixSite)
+            if (start == (Bang:ExpressionKind)) return true
+            if (start == (Ungrouped:ExpressionKind)) return false
+        }
         if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
         return past_suffix(Subjects::@input.endings, source, next) &&
             arm_opener(source, next) && !case_as_name(source, next, edge, pending)
     }
-    # A pair can also call or index the name case. Only round
-    # pairs need a single input to supply the subject directly.
+    # Require the written => before treating a name list as a
+    # callback. Without it, case(a,b) still needs a call.
     val round <- spells(source, next, "(")
+    if (round && literal_head(source, next, false)) return true
+    # Round or square brackets can apply to the name case. Braces
+    # can begin a separate scope or receipt after that name.
     val paired <- round || spells(source, next, "[")
-    if (paired) {
-        if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
+    if (paired || spells(source, next, "{")) {
+        if (paired && edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
         if (round) {
             if (!past_subject_group(source, next)) return false
         } else {
-            if (!past_pair(source, next, "[", "]")) return false
+            if (!past_nested(source, next)) return false
         }
     } else {
         if (!atomic_operand(next.kind)) return false
@@ -522,7 +528,7 @@ func boundaries(ends:Endings in B) -> Boundaries[B] ∀[owner B] {
     return { ends -> endings }
 }
 
-# Start on a possible infix sign, or after an operand or ambiguous
+# Start on a sign or range marker, or after an operand or ambiguous
 # arm list. The same suffix grammar leaves the first spare opener.
 # This private chain will never be grouped or published.
 proc after_result(source:const SourceBytes in I, next:Lexeme in L)
@@ -1740,6 +1746,9 @@ func range_end(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L
 func bare_advance(edge:Edge, source:const SourceBytes in I, next:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (next.kind == (Word:TokenKind)) {
+        # The arm opener ends the range. In by of of { the first
+        # of can still supply a step.
+        if (edge == (CaseSubject:Edge) && arm_opener(source, next)) return false
         # Even a connective can name the advance. In by and -1 the
         # minus continues that name as an infix. In by and x only
         # the connective reading can take x as its right operand.
