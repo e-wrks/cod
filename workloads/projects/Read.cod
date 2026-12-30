@@ -9,6 +9,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler" { parsed_cleanly, SyntaxTree, new_tree, Document, Revision, Unit, read_project, render_findings, ProjectFinding, DeclarationNote, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
 
 # The file and syntax observers below also inspect individual compiler stages.
+using "compiler/formation" { FreeMethods, FreeMethod, MethodHeader, ScalarOutput }
 using "compiler/Formation.cod" { Package, FreeRole, FreeUse, DefinitionKey }
 using "compiler/Entry.cod" EntryNames
 using "compiler/Spelling.cod" named
@@ -3862,6 +3863,28 @@ proc receive_position() -> void {
         "val row<-line val column<-byte_column := locate(1,6:ByteOffset,13:ByteOffset)\n", 0, true)
 }
 
+func rate_header(ptr family:const FreeMethods in N) -> void âˆ€[const owner N] {
+    case family of {
+        null -> { assert false }
+        ref methods:const FreeMethods in N -> {
+            case methods.first of {
+                null -> { assert false }
+                ref method:const FreeMethod in N -> {
+                    assert method.name.first == 12:ByteOffset && method.name.past == 16:ByteOffset
+                    assert case method.next of { null -> true; _ -> false }
+                    case method.header of {
+                        null -> { assert false }
+                        ref header:const MethodHeader in N -> {
+                            assert !header.procedure && header.result == (UInt64Output:ScalarOutput)
+                            assert case header.first of { null -> true; _ -> false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func billing_uses(rev:const Revision in N, spelling:const String in T) -> void âˆ€[const owner N, const owner T] {
     case rev.entry of {
         null -> { assert false }
@@ -3870,6 +3893,7 @@ func billing_uses(rev:const Revision in N, spelling:const String in T) -> void â
             case names.first of {
                 null -> { assert false }
                 ref call:const FreeUse in N -> {
+                    assert case call.methods of { null -> true; _ -> false }
                     assert call.role == (ProcedureBinding:FreeRole) && call.key.package == (Builtin:Package)
                     assert named(rev.source, call.site.first, call.site.past, "@print")
                     assert named(call.key.filename, 0:ByteOffset, call.key.filename.size, "std:io")
@@ -3877,6 +3901,7 @@ func billing_uses(rev:const Revision in N, spelling:const String in T) -> void â
                     case call.next of {
                         null -> { assert false }
                         ref input:const FreeUse in N -> {
+                            rate_header(input.methods)
                             assert input.role == (FreeFamily:FreeRole) && input.key.package == (Project:Package)
                             assert named(rev.source, input.site.first, input.site.past, spelling)
                             assert named(input.key.filename, 0:ByteOffset, input.key.filename.size, "billing/__modu__.cod")

@@ -164,7 +164,7 @@ func declared_in(ptr first:const ReachedText in S, access:const DeniedAccess in 
     return reached_file(first, access.package, access.path)
 }
 
-func reached_file(ptr first:const ReachedText in S, package:Package, path:const SourceBytes in D)
+export func reached_file(ptr first:const ReachedText in S, package:Package, path:const SourceBytes in D)
     -> ptr const ReachedText in S ∀[const owner S, const owner D] {
     ptr cursor:const ReachedText in S = first
     val more <- true

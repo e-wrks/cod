@@ -7,8 +7,10 @@ using "cod/operators" (==)
 using "./Discovery.cod" command_entry
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
-using "./Project.cod" write_location
-using "pcl" ByteSpan
+using "./Project.cod" { reached_file, write_location }
+using "./Formation.cod" { FreeUse, DefinitionKey, Package }
+using "./formation" { FreeMethod, unsupported_method }
+using "pcl" { ByteSpan, SourceBytes }
 using "./Spelling.cod" text_bytes
 using "string/Builder.cod" StringBuilder
 using "os/file/StandardError.cod" { with_stderr, send }
@@ -29,6 +31,42 @@ export proc usage(form:const String in T) -> Int32 ∀[const owner T] {
     return report(text)
 }
 
+# An unsupported declaration cannot be dropped from the candidate set.
+# Use the defining file only to locate a diagnostic, even for an alias.
+proc prepare_calls(entry:const ReachedText in N, names:const EntryNames in N) -> Int32 ∀[const owner N] {
+    ptr cursor:const FreeUse in N = names.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref use:const FreeUse in N -> {
+                case unsupported_method(use.methods) of {
+                    null -> {}
+                    ref method:const FreeMethod in N -> {
+                        case reached_file(entry, use.key.package, use.key.filename) of {
+                            null -> { return report("error: missing method source\n") }
+                            ref file:const ReachedText in N -> {
+                                return unavailable(file, method.name, ": error: unsupported free method header\n")
+                            }
+                        }
+                    }
+                }
+                cursor = use.next
+            }
+        }
+    }
+    return report("error: program preparation is not implemented\n")
+}
+
+proc unavailable(file:const ReachedText in N, site:ByteSpan, reason:const String in T)
+    -> Int32 ∀[const owner N, const owner T] {
+    const ref messages = make StringBuilder()
+    write_location(messages, file, site.first)
+    messages.append(reason)
+    const ref text = make String(messages)
+    return report(text)
+}
+
 # The entry is first in the completed project. A gap in its name
 # resolution has a location even when the read has no syntax findings.
 proc prepare_entry(entry:const ReachedText in N) -> Int32 ∀[const owner N] {
@@ -36,13 +74,9 @@ proc prepare_entry(entry:const ReachedText in N) -> Int32 ∀[const owner N] {
         null -> { return report("error: missing entry resolution\n") }
         ref names:const EntryNames in N -> {
             case names.gap of {
-                null -> { return report("error: program preparation is not implemented\n") }
+                null -> { return prepare_calls(entry, names) }
                 ref gap:const ByteSpan in N -> {
-                    const ref messages = make StringBuilder()
-                    write_location(messages, entry, gap.first)
-                    messages.append(": error: entry name resolution unavailable here\n")
-                    const ref text = make String(messages)
-                    return report(text)
+                    return unavailable(entry, gap, ": error: entry name resolution unavailable here\n")
                 }
             }
         }

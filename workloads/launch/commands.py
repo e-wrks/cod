@@ -93,6 +93,12 @@ def check(seed, cmd, work):
     provider.rmdir()
     provider.write_text("export func rate() -> UInt64 { return 43 }\n")
     expect(PENDING)
+    main.write_bytes(original.replace(b" rate\n", b" rate as amount\n").replace(b"rate()", b"amount()"))
+    expect(PENDING)
+    provider.write_bytes(provider.read_bytes() + b"export func rate(n:UInt64) -> UInt64 { return n }\n")
+    unsupported = b"billing/__modu__.cod:2:13: error: unsupported free method header\n"
+    expect(unsupported)
+    expect(unsupported, fail_delivery=True)
     print(cmd, "read its sources, delivered failures and stopped before execution")
 
 

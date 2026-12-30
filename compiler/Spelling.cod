@@ -100,8 +100,14 @@ export func same(a:const SourceBytes in A, b:const SourceBytes in B) -> bool ∀
     return matches(a, b, 0:ByteOffset, b.size)
 }
 
-export func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
-    const ref bytes = make SourceBytes(source.size, 0) in S
-    for (i in 0:ByteOffset .. source.size) { bytes[i] <- source[i] }
+export func copy_span(source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
+    -> ref const SourceBytes in S ∀[const owner N, owner S] {
+    val size <- byte_distance(first, past)
+    const ref bytes = make SourceBytes(0:ByteOffset + size, 0) in S
+    for (i in 0:ByteLength .. size) { bytes[0:ByteOffset + i] <- source[first + i] }
     return bytes
+}
+
+export func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
+    return copy_span(source, 0:ByteOffset, source.size) where [S -> S]
 }

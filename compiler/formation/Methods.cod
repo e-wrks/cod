@@ -1,0 +1,230 @@
+"""Detach ordinary free method headers from their declaring syntax.
+Every definition keeps its site, including one outside the checked subset.
+"""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Spelling.cod" { named, same_word, copy_bytes, copy_span }
+using "./../Syntax.cod" { Routine, Parameter, Binder, BinderKind, TypeUse, ResultMarker }
+
+enum TextLoan:UInt8 { StringInput, CStringInput }
+enum ScalarOutput:UInt8 { Int32Output, UInt64Output }
+
+# The binder site is within this method. Repeated use of one binder
+# demands equality. Distinct binders may receive the same actual owner.
+data LoanInput {
+    const ref label:const SourceBytes, target:TextLoan, binder:ByteSpan,
+    ptr next:LoanInput,
+}
+data MethodHeader {
+    procedure:bool, result:ScalarOutput, ptr first:LoanInput, ptr last:LoanInput,
+}
+data FreeMethod { name:ByteSpan, ptr header:const MethodHeader, ptr next:FreeMethod }
+data FreeMethods { ptr first:FreeMethod, ptr last:FreeMethod }
+
+func add(methods:FreeMethods in W, name:ByteSpan, ptr header:const MethodHeader in W)
+    -> void ∀[owner W] {
+    const ref method = make FreeMethod in W { name <- name; header = header; next = null }
+    case methods.last of {
+        null -> { methods.first = method }
+        ref tail:FreeMethod in W -> { tail.next = method }
+    }
+    methods.last = method
+}
+
+func input(header:MethodHeader in W, label:const SourceBytes in W, target:TextLoan, binder:ByteSpan)
+    -> void ∀[owner W] {
+    const ref slot = make LoanInput in W { label = label; target <- target; binder <- binder; next = null }
+    case header.last of {
+        null -> { header.first = slot }
+        ref tail:LoanInput in W -> { tail.next = slot }
+    }
+    header.last = slot
+}
+
+func copy_header(original:const MethodHeader in N) -> ref const MethodHeader in W ∀[const owner N, owner W] {
+    const ref header = make MethodHeader in W {
+        procedure <- original.procedure; result <- original.result; first = null; last = null
+    }
+    ptr cursor:const LoanInput in N = original.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref slot:const LoanInput in N -> {
+                input(header, copy_bytes(slot.label) where [W -> S], slot.target, slot.binder)
+                cursor = slot.next
+            }
+        }
+    }
+    return header
+}
+
+func copy_methods(ptr original:const FreeMethods in N) -> ptr FreeMethods in W ∀[const owner N, owner W] {
+    ptr cursor:const FreeMethod in N = null
+    case original of {
+        null -> { return null in W }
+        ref source:const FreeMethods in N -> { cursor = source.first }
+    }
+    const ref methods = make FreeMethods in W { first = null; last = null }
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref method:const FreeMethod in N -> {
+                case method.header of {
+                    null -> { add(methods, method.name, null in W) }
+                    ref header:const MethodHeader in N -> { add(methods, method.name, copy_header(header) where [W -> W]) }
+                }
+                cursor = method.next
+            }
+        }
+    }
+    return methods
+}
+
+func owner_binder(routine:const Routine in N, source:const SourceBytes in I, written:ByteSpan)
+    -> ptr const Binder in N ∀[const owner N, const owner I] {
+    ptr found:const Binder in N = null
+    ptr cursor:const Binder in N = routine.binders
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref role:const Binder in N -> {
+                if (same_word(source, written.first, written.past, role.name.first, role.name.past)) {
+                    case found of { null -> { found = role }; _ -> { return null in N } }
+                }
+                cursor = role.next
+            }
+        }
+    }
+    return found
+}
+
+func loan(here unbound(name:ByteSpan) -> bool, header:MethodHeader in W, routine:const Routine in N,
+    source:const SourceBytes in I, param:const Parameter in N, ty:const TypeUse in N)
+    -> bool ∀[owner W, const owner N, const owner I] {
+    case param.demand of { null -> {}; _ -> { return false } }
+    case param.place of { null -> {}; _ -> { return false } }
+    case param.raw of { null -> {}; _ -> { return false } }
+    case param.mode of { null -> {}; _ -> { return false } }
+    case param.ellipsis of { null -> {}; _ -> { return false } }
+    case param.default_value of { null -> {}; _ -> { return false } }
+    case ty.readonly of { null -> { return false }; _ -> {} }
+    case ty.brackets of { null -> {}; _ -> { return false } }
+    case ty.quantity of { null -> {}; _ -> { return false } }
+    case ty.function of { null -> {}; _ -> { return false } }
+    if (ty.operator_name || ty.symbolic_owner || !unbound(ty.type_name)) return false
+    val target <- StringInput:TextLoan
+    if (named(source, ty.type_name.first, ty.type_name.past, "CString")) { target <- CStringInput:TextLoan }
+    else { if (!named(source, ty.type_name.first, ty.type_name.past, "String")) return false }
+    case ty.owner_name of {
+        null -> { return false }
+        ref written:const ByteSpan in N -> {
+            case owner_binder(routine, source, written) of {
+                null -> { return false }
+                ref role:const Binder in N -> {
+                    val name <- param.name
+                    const ref label = copy_span(source, name.first, name.past) where [W -> S]
+                    input(header, label, target, role.name)
+                    return true
+                }
+            }
+        }
+    }
+}
+
+# Until explicit owner arguments are checked, every binder must be
+# recoverable from an input. Keep an unsupported sibling in the family.
+func bound_by_input(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[const owner W] {
+    ptr cursor:const LoanInput in W = header.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref slot:const LoanInput in W -> {
+                if (slot.binder.first == binder.first) return true
+                cursor = slot.next
+            }
+        }
+    }
+    return false
+}
+
+func method_header(here unbound(name:ByteSpan) -> bool, routine:const Routine in N, source:const SourceBytes in I)
+    -> ptr const MethodHeader in W ∀[const owner N, const owner I, owner W] {
+    case routine.native of { null -> {}; _ -> { return null in W } }
+    case routine.result_raw of { null -> {}; _ -> { return null in W } }
+    case routine.result_mode of { null -> {}; _ -> { return null in W } }
+    case routine.failure of { null -> {}; _ -> { return null in W } }
+    case routine.exits of { null -> {}; _ -> { return null in W } }
+    case routine.incoming of { null -> {}; _ -> { return null in W } }
+    if (routine.marker_kind != (ResultArrow:ResultMarker)) return null in W
+    case routine.result_type of {
+        null -> { return null in W }
+        ref result:const TypeUse in N -> {
+            if (result.type_name.first != routine.result.first || result.type_name.past != routine.result.past ||
+                result.past != result.type_name.past || !unbound(result.type_name)) return null in W
+        }
+    }
+    val output <- Int32Output:ScalarOutput
+    if (named(source, routine.result.first, routine.result.past, "UInt64")) { output <- UInt64Output:ScalarOutput }
+    else { if (!named(source, routine.result.first, routine.result.past, "Int32")) return null in W }
+    const ref header = make MethodHeader in W {
+        procedure <- routine.procedure; result <- output; first = null; last = null
+    }
+    ptr cursor:const Parameter in N = routine.parameters
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref param:const Parameter in N -> {
+                case param.target of {
+                    null -> { return null in W }
+                    ref ty:const TypeUse in N -> {
+                        if (!loan(unbound, header, routine, source, param, ty)) return null in W
+                    }
+                }
+                cursor = param.next
+            }
+        }
+    }
+    ptr roles:const Binder in N = routine.binders
+    more <- true
+    while (more) {
+        case roles of {
+            null -> { more <- false }
+            ref role:const Binder in N -> {
+                if (role.kind != (ConstOwner:BinderKind)) return null in W
+                if (!bound_by_input(header, role.name)) return null in W
+                case role.schema of { null -> {}; _ -> { return null in W } }
+                roles = role.next
+            }
+        }
+    }
+    return header
+}
+
+func record_method(here unbound(name:ByteSpan) -> bool, methods:FreeMethods in W,
+    routine:const Routine in N, source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
+    add(methods, routine.name, method_header(unbound, routine, source) where [W -> W])
+}
+
+func unsupported_method(ptr methods:const FreeMethods in N) -> ptr const FreeMethod in N ∀[const owner N] {
+    ptr cursor:const FreeMethod in N = null
+    case methods of {
+        null -> { return null in N }
+        ref family:const FreeMethods in N -> { cursor = family.first }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref method:const FreeMethod in N -> {
+                case method.header of { null -> { return method }; _ -> {} }
+                cursor = method.next
+            }
+        }
+    }
+    return null in N
+}

@@ -4,6 +4,7 @@ default {}
 using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Paths.cod" { Package, append, append_filename }
 using "./Requests.cod" { resource_request, FailedRequest, blocked_name, blocked_type, blocked_import }
+using "./Methods.cod" { FreeMethod, FreeMethods, MethodHeader, LoanInput, TextLoan, ScalarOutput, copy_methods, record_method, unsupported_method }
 export Package
 export append
 export append_filename
@@ -17,3 +18,12 @@ export complete_inputs
 export plain_signature
 export single_owner
 export conflicting_owner
+export FreeMethod
+export FreeMethods
+export MethodHeader
+export LoanInput
+export TextLoan
+export ScalarOutput
+export copy_methods
+export record_method
+export unsupported_method
