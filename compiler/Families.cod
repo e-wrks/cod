@@ -4,7 +4,7 @@ Use operator_span for the operator alone. Leave binding and rank to the caller.
 """
 default {}
 
-using "./Spelling.cod" { value_transfer, swap_operator, logical_negation }
+using "./Spelling.cod" { value_transfer, step_marker, swap_operator, logical_negation }
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "pcl" { ByteSpan, ParseSession, Diagnostic, Expectation, SourceBytes }
@@ -22,7 +22,8 @@ func fixed_symbol(source:const SourceBytes in I, token:const Lexeme in L)
             spells(source, token, "|")
     }
     if (length == 2:ByteLength) {
-        return spells(source, token, "//") || spells(source, token, "::") ||
+        return step_marker(source, token.first, token.past) ||
+            spells(source, token, "//") || spells(source, token, "::") ||
             spells(source, token, "->") || value_transfer(source, token.first, token.past) ||
             spells(source, token, "=>") || spells(source, token, ":=") ||
             spells(source, token, "=:") || spells(source, token, "<:") ||

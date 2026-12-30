@@ -22,11 +22,15 @@ func operation(value:const Expression in N) -> ByteOffset ∀[const owner N] {
             assert value.first == op.left.first && op.left.past <= op.first
             assert op.past <= op.right.first
             if (op.left.kind == (OmittedBound:ExpressionKind)) { assert op.left.past == op.first }
-            if (op.right.kind == (OmittedBound:ExpressionKind)) { assert op.right.first == op.past }
             case op.stride of {
-                null -> { assert op.right.past == value.past }
+                null -> {
+                    if (op.right.kind == (OmittedBound:ExpressionKind)) { assert op.right.first == op.past }
+                    assert op.right.past == value.past
+                }
                 ref stride:const SliceStep in N -> {
-                    assert op.right.past <= stride.keyword.first && stride.keyword.past <= stride.value.first
+                    if (op.right.kind == (OmittedBound:ExpressionKind)) { assert op.right.first == stride.marker.first }
+                    assert stride.marker.past == stride.marker.first + 2:ByteLength
+                    assert op.right.past <= stride.marker.first && stride.marker.past <= stride.value.first
                     assert stride.value.past == value.past
                 }
             }
@@ -248,11 +252,12 @@ func show_slice(out:StringBuilder in D, text:const String in T, pair:const ByteS
     case slice.step of {
         null -> {};
         ref step:const PatternStep in N -> {
-            assert past <= step.keyword.first
+            assert step.marker.past == step.marker.first + 2:ByteLength
+            assert past <= step.marker.first
             out.append(" ")
-            append_written(out, text, step.keyword.first, step.keyword.past)
+            append_written(out, text, step.marker.first, step.marker.past)
             out.append(" ")
-            past <- show_field(out, text, step.field, step.keyword.past)
+            past <- show_field(out, text, step.field, step.marker.past)
         }
     }
     assert past < pair.past
@@ -1251,7 +1256,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 null -> {}
                 ref stride:const SliceStep in N -> {
                     out.append(" ")
-                    append_written(out, text, stride.keyword.first, stride.keyword.past)
+                    append_written(out, text, stride.marker.first, stride.marker.past)
                     out.append(" ")
                     show(out, text, stride.value)
                 }

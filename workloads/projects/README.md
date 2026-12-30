@@ -5851,38 +5851,28 @@ and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.8
 ## Keep the next axis after a step
 
 [Steps.cod](prepare.sh) imports arithmetic from `cod/operators`.
-In `m[lo + 1 .. hi - 1 by k * 2, j]` the visitor sees three different
-arithmetic operations on the first axis, followed by `j`. The range
-token ends before the stop. The whole selector ends after `2`.
-[Infix](../syntax/Infix.cod) checks these spans and rereads the actual
-operator and step keyword from the retained source.
+In `m[lo + 1 .. hi - 1 /+ k * 2, j]` three arithmetic operations
+supply the first axis. [Read.selector_steps](Read.cod) checks the
+ten routines after the project read. In `lo .. /- -1 * 2` the marker
+precedes a product with a signed literal. In `lo .. by -1 /+ 2`
+subtraction supplies the stop. The two selectors in `slash` distinguish
+division in `hi / -x` from the marker and name in `hi /- x`.
+See the [saved syntax](../syntax/README.md#choose-the-step-in-a-selector)
+and CoD v0.11.1 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#symbolic-tokens-and-operations).
 
-In `lo .. by -1` the step is signed. In `lo .. by -1 by 2` only the
-second word can introduce the step, leaving subtraction in the stop.
-In `lo .. by and -1` the advance subtracts from the name `and`.
-In `lo .. by and x` the connective follows a range ending in the
-name `by`. See [the step and list controls](../syntax/README.md#choose-the-step-in-a-selector).
-
-[Read.selector_steps](Read.cod) expects the project read to fail.
-At 5:37 the comma after `hi by` gets an operand finding. The tree
-retains a missing operand followed by the next selector. At 6:33 the
-semicolon gets an independent initializer finding. All nine routines
-remain available, including the arithmetic and call comparisons after
-both errors.
+At 5:37 the comma after `hi /+` gets an operand finding. The retained
+selector has a missing operand followed by the next axis. At 6:33
+the independent initializer also fails.
 
 ## Keep the next argument after a step
 
-[SavedSteps.cod](prepare.sh) puts three ranges inside a call. In
-`f(lo .. by(k,), j)` the call supplies the stop. In
-`f(lo .. hi by(k), j)` the stop is `hi` and the step groups `k`.
-The [statement split](../syntax/README.md#a-following-statement)
-is unavailable inside this list. In `f(lo .. hi by(k,), j)` the comma
-prevents grouping and `hi` already fills the stop.
-
-[Read.saved_steps](Read.cod) checks a failed read with the whole
-`(k,)` at 3:37 retained as the damaged step, followed by `j` in the
-outer call. The independent initializer error remains at 4:28.
-The visitor also sees the later loop over `1 ..= 5 by 2` and its body.
+[SavedSteps.cod](prepare.sh) puts three ranges inside calls.
+In `f(lo .. by(k,), j)` the call supplies the stop.
+In `f(lo .. hi /+ (k), j)` the step groups `k`.
+In `f(lo .. hi /-, j)` the missing operand is at the comma, 3:37.
+[Read.saved_steps](Read.cod) checks the failed read, the surviving
+`j`, the independent broken initializer at 4:28 and the subsequent
+loop over `1 ..= 5 /+ 2`. See [Choosing the step marker](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#choosing-the-step-marker).
 
 ## Keep the representation and unit together
 
@@ -5998,8 +5988,8 @@ and route. The result `func(m)` has only the unit. In `choose`,
 [the arm visitor](../syntax/Infix.cod) checks the inner arrow,
 output and owner before the guard and separate arm arrow.
 The adjacent single-arrow case calls `apply(x)` in the body.
-The final mirrored pattern uses the contextual name `by` as
-a unit after a comment and as the step marker before `val d`.
+The final mirrored pattern uses `by` as a unit after a comment.
+Its step marker `/+` precedes the binding `val d`.
 See CoD v0.11.0 [Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names)
 and [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
 The fixture checks grammar and retained syntax only.
@@ -6153,25 +6143,25 @@ parse run has ended.
 ## Keep the guard after a slice pattern
 
 [Mirror.cod](prepare.sh) imports equality for
-`(.. by val d:Int64) | d == -1`. The [case reader](../../compiler/Parser.cod)
+`(.. /- val d:Int64) | d == -1`. The [case reader](../../compiler/Parser.cod)
 keeps the annotation on the [step binding](../syntax/README.md#read-the-fields-of-a-mirrored-pattern)
 and the guard outside the pair. An initial `val lo` or `_` becomes
 the start field only when followed by a range separator inside the
 parentheses. This lets the ordinary heads keep their own bindings.
 
 [Read.mirrored_heads](Read.cod) checks all fourteen arms after the read
-fails. At 8:11, `(.. by)` has a written marker and an empty field
+fails. At 8:11, `(.. /-)` has a written marker and an empty field
 site at the close. At 9:12 the second endpoint of `(_ ..= val hi)`
 violates the requirement that at least one bound be blank. The reader
 reports `val` and retains both fields.
 
 The next three arms leave one hole each. The missing name in
-`(val ..)` sits at 10:10 on the separator. In `(val lo: ..= by _)`
+`(val ..)` sits at 10:10 on the separator. In `(val lo: ..= /- _)`
 the colon survives and the missing type ends at 11:14, where the
-inclusive separator starts. In `(.. by val :T)` the name is missing
+inclusive separator starts. In `(.. /+ val :T)` the name is missing
 at 12:16 and the annotation still belongs to the step. The
 [visitor](../syntax/Infix.cod) prints `?` for these zero-width sites.
-In `(val by .. by val by)` the first and last `by` name bindings.
+In `(val by .. /+ val by)` the first and last `by` name bindings.
 The final arms, the initializer finding at 18:28 in the next routine
 and its following return all survive.
 
@@ -7239,7 +7229,7 @@ prepared by the element reader. See CoD v0.8.8
 
 The observer reads the multiplication, addition and grouped
 subtraction in `below`. In `rank_of` it checks the indexed rank read and
-the conversion to `RankOrdinal`. In `fits` it checks the call to `rank_of`,
+the conversion to `RankOrdinal`. In `fits` it checks the source edge,
 grouped Boolean conditions and indexed associativity read. These are syntax observations under the selected
 operators. The [worlds client](../worlds/README.md) exercises the
 grouping operations themselves.

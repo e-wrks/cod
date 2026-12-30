@@ -2,7 +2,7 @@
 
 [Parsing decisions](../design/Parsing.md) · [Project client](../workloads/projects/README.md) · [Independent seed builds](../workloads/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
 
-[Reader survey for CoD v0.11.0](#reader-survey-for-cod-v0110) · [Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits) · [Integrated reads](#integrated-reader-after-list-recovery)
+[CoD v0.11.1](#symbolic-slice-steps) · [Reader survey for CoD v0.11.0](#reader-survey-for-cod-v0110) · [Integrated reader after the grammar split](#integrated-reader-after-the-grammar-split) · [Released syntax and current limits](#released-syntax-and-current-limits) · [Integrated reads](#integrated-reader-after-list-recovery)
 
 ## Completing the production parser
 
@@ -95,43 +95,72 @@ as well as the cursor. Use the [larger inventory](#released-syntax-and-current-l
 to extend these checks across the release. The examples and file counts
 give no percentage of grammar coverage.
 
+### Symbolic slice steps
+
+[CoD v0.11.1](https://github.com/e-wrks/cod-lang/releases/tag/v0.11.1)
+is the production target. The [step decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8211941953)
+replaces the [former word rule](https://github.com/e-wrks/cod-lang/blob/398a177d4b13b80be30907abc25fccb229867801/spec/Iteration.md#choosing-the-step-marker).
+Earlier pins in this inventory describe their own inputs.
+**Migration can be silent.** In `lo .. by(k)` the call supplies the
+stop. To call `by` for the step, write `lo .. /+ by(k)`. The reader
+has no compatibility alias. Placement such as `in O by manager`
+still selects a reuse policy.
+
+[Spelling](Spelling.cod) tests the complete token under
+[Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#symbolic-tokens-and-operations).
+[Families](Families.cod) excludes `/+` and `/-` from dispatch and fixity.
+[Grouping](Grouping.cod) only attaches a marker to an unfinished range
+on the ordinary stack. Reducing tighter operators first keeps
+`k * 2` together in `lo .. hi /- k * 2`. A weaker operator already
+closed that range. No search through earlier statements or completed
+groups is needed. The prior call candidates, step preferences and
+rewriting of statement links have been removed. The ordinary
+right-associative transfer still needs its own destination and source.
+
+At [4b7da66f](https://github.com/e-wrks/cod/tree/4b7da66f01593c03a79e8a8ce0a53a0cb1ae905e)
+all seven frontend groups passed with the verified Lean 4.37.1
+`f670317b` seed pair, including 220 direct project reads. The survey
+found 288 clean outlines and 288 project reads at EOF. The four known
+bundled copies still failed. This uses the existing [pcl](../bundled/pcl/Inventory.md)
+token and list operations. The release changes no library chapter.
+The seed builds and runs these readers. Its own source subset need
+not execute stepped iteration to do so.
+
 ### Open and stepped selectors
 
-The [project reader](../workloads/projects/README.md#keep-the-next-axis-after-a-step)
-now admits the three bracket edits above. In `m[lo .. by(k),j]` the
-stop is absent. In `m[lo .. by(k,),j]` it is a call. Both trees keep
-the second axis. The [written roles](Syntax.cod) survive grouping and
-the end of the parse run. A missing operand after `hi by` still fails
-the read. See the [retained tree comparisons](../workloads/syntax/README.md#choose-the-step-in-a-selector).
+The [selector comparisons](../workloads/syntax/README.md#choose-the-step-in-a-selector)
+exercise [Choosing the step marker](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#choosing-the-step-marker).
+On the same compiler a disposable visitor checked 336 saved trees
+after reader release. These varied both separators and markers, blank
+and written endpoints, a stop call, seven input shapes and trivia
+including a UTF-8 comment and CRLF. It checked both marker bytes,
+the omitted stop at the marker and the written operand. Another
+72 rank and closure comparisons covered 1399, 1400 and 1401.
+All 96 missing inputs at six boundaries kept their operand finding
+and a later independent error through EOF. The [project client](../workloads/projects/README.md#keep-the-next-axis-after-a-step)
+checks the following axis, [next argument](../workloads/projects/README.md#keep-the-next-argument-after-a-step)
+and later routine.
 
-CoD v0.11.0 defines [range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values).
-For the tie use the [clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-from [#32](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947).
-The same reader now keeps the [step of a saved expression](../workloads/syntax/README.md#a-following-statement),
-a nested step in `lo .. by(k .. d by 2)` and the loop input in
-`for (i in 1 ..= 5 by 2)`. A following statement can take a
-call that cannot fit the step. In an [argument list](../workloads/projects/README.md#keep-the-next-argument-after-a-step)
-the same damaged step must leave the next argument intact and fail the read.
-At [4094562f](https://github.com/e-wrks/cod/tree/4094562f8700a179304e22b2321ff9808afd98ac)
-the [two-marker comparison](../workloads/syntax/README.md#two-possible-step-markers)
-also keeps the first step when a later call can stand alone.
-The Lean seed builds this reader without needing to execute stepped
-traversal in its implementation.
-
-The [same survey](#baseline-before-the-checked-callback) with verified
-seed `2248594a` reached EOF on all 286 entries at `87c15ea5`,
-`7c435aa9` and `4094562f`. All outlines were
-clean. The 62 compiler files and 156 workload files read cleanly as
-projects. The four bundled files read as project copies still failed.
+A second marker, a closed group or an infix without a pending range
+gets a local finding. A leading `pass(/+ d, j)` or `pass(/- 3, j)`
+still stops at the first marker, and `pass(lo .. by 2, j)` stops at
+`2`. Misuse as a declared family still stops at the spelling.
+These are recovery gaps. Construction must evaluate each input once
+in order, leave the bounds unchanged, negate the entire input only
+for `/-` and raise `InvalidSliceStepError` for zero. These obligations
+remain with execution and checking. The parser retains `/+ 0`.
 
 ### Mirrored slice patterns
 
-CoD v0.11.0 [case heads](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
-keep the parentheses around a [mirrored slice](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RangedForAndGenerators.md#matching-a-slice-in-a-case-arm).
-At `b236474e` the case reader stopped on the separator for `(..)`,
-`(.. by val d:Int64) | d == -1` and `(val lo .. by _)`. It lost the
-later routine and its bad initializer. The controls `(_)` and
-`(val lo:UInt64)` reached that initializer.
+CoD v0.11.1 [Matching a stored step](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#matching-a-stored-step)
+requires an explicit step for either marker. Bind the stored value
+unchanged. Only the guard tests direction. [Case patterns](Parser.cod)
+retain a written `/+` or `/-` and its field independently of the dots.
+In 16 pattern reads both dot spellings and markers admitted `_`, `val d`
+and `val by:Int64`. A missing field and a later bad initializer both
+reported through EOF. The [routine parameter example](https://github.com/e-wrks/cod-lang/blob/v0.11.1/design/SymbolicDynamicScope.md#L680)
+`func stride((.. /+ val d:Int64)) -> Int64 { d }` still stops at the
+inner opener expecting an identifier, also with `/-`.
 
 The [retained pattern](../workloads/syntax/README.md#read-the-fields-of-a-mirrored-pattern)
 now distinguishes absent fields, wildcards and typed bindings. A
@@ -145,25 +174,16 @@ gave 286 clean outlines, 286 project reads at EOF and 282 clean
 projects. The four bundled copies still failed. The [source observer](../workloads/sources/README.md)
 checked the revised declarations in all 32,612 bytes of `Syntax.cod`.
 
-At [d704bf67](https://github.com/e-wrks/cod/tree/d704bf6734cd1a2a948667a700220965633cdebd)
-the [field reader](Parser.cod) and [arm annotation](grammar/targets/Targets.cod)
-leave the colon or range separator to its caller after a missing
-name or type. At `5493d006` the following wrapper stopped at bytes
-38, 42 and 44 for `(val ..)`, `(val lo: .. by _)` and `(.. by val :T)`
-respectively. Each now reaches the bad initializer with a failed read.
+With a missing binder name or annotation the [field reader](Parser.cod)
+leaves a colon or range separator to its caller. A type named `by`
+remains a name. The [project comparison](../workloads/projects/README.md#keep-the-guard-after-a-slice-pattern)
+distinguishes both omissions from a missing step field.
+
+The early field probes below used this wrapper.
 
 ```cod
 func f()->T { return case x of { HEAD -> 1; _ -> 0 } } func later()->T { val bad <- ; return 1 }
 ```
-
-In the same caller, `(.. val hi:by)` uses `by` as a type name.
-With `(.. val hi: by _)` the reader still stops at byte 48 on
-`_`. Inferring an omitted type there would require reconsidering
-a possible name. The local recovery uses punctuation alone.
-
-The [survey](#baseline-before-the-checked-callback) on `d704bf67`
-with seed `2248594a` reached EOF on all 286 entries. All outlines
-and 282 project reads were clean. The same four bundled copies failed.
 
 ### Quantity type sites
 
@@ -560,13 +580,9 @@ In 24 returned trees the two outer result labels and all the nested
 argument labels kept their own arrows. A missing label before a comma
 or close and an empty position between commas each reported both errors.
 
-Admitting the group in `primary` alone left `pass(lo .. by { k })`
-stopped at the brace. The [reader](Parser.cod) now uses the same
-operand start when it looks beyond a possible step marker or a
-connective. All 128 range comparisons reached the independent error.
-They varied the start, operator, trivia, stop and step shapes and
-the following argument. A direct `a[{ k }]` still stops at the brace.
-The `case` and `try` gaps above apply inside these operands too.
+The same group start now works in `pass(lo .. /+ { k })` and
+after a connective. See [bracket operands](#groups-inside-brackets)
+and the [current marker rule](#symbolic-slice-steps).
 
 All seven frontend groups passed using the clean builds from
 `ef06e4a4`, including 220 direct project reads. The survey reached
@@ -616,64 +632,14 @@ the same four bundled project copies had findings.
 
 ### Where can a group start an operand?
 
-At `6f2989bd` an initializer could read cleanly and save the wrong tree. In
-`proc f() -> void { val r <- lo .. by { k }; done() }` the initializer
-ends at byte 36 after `by`. The group starts a new statement at 37.
-Under the [step marker clarification](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-the stop should be open and the advance should be the group.
-
-A semicolon before the group or a following receipt
-`{ x <- y } := fetch()` keeps `by` as the stop. A temporary receipt
-`{{ x <- y }} := fetch()` failed at that pin. With `lo .. by by { k }` a
-statement slot lets the first marker take the second name as the
-advance before a separate group. Inside `pass(lo .. by by { k })`
-the second marker is needed to finish the argument.
-
-At [f7b64a26](https://github.com/e-wrks/cod/tree/f7b64a26d94495c59e21685b91836925f86847ad)
-the [statement caller](../workloads/syntax/README.md#which-statement-owns-the-group)
-distinguishes the slot after an initializer from the end of a normal
-result. The [parser](Parser.cod) passes on the enclosing block’s tail
-position after a possible `else`. A transfer source retains its own
-rank check there. [Grouping](Grouping.cod) saves the first expression
-at its original link, then puts any sibling after the enclosing
-statement. A new transfer has a source of its own. A final expression
-cannot give away the same statement position twice.
-
-For example, after `val r <- lo .. by by { k } and hi .. hi by(m,)`
-the comma requires a separate call. Splitting before `{ k }` would
-leave no place for it. Without the comma a final function result can
-start at that brace. The reader checks the linked steps still needed
-for that result. With `hi .. t ⊗ u by(m)` it consults the table for
-the later range and intervening operators. This can repeat a row
-lookup. It uses the same rank and associativity comparison as the
-operator stack, without reading the input grammar again. Rank 1399
-leaves the call outside. Rank 1401 admits the step. A nonassociative
-1400 tie reports the operator at 1:56 in both comma variants.
-
-Disposable observers checked 1,536 returned trees for the two widths,
-range markers, trivia, guards, suffixes and tail contexts. A further
-1,440 pairs compared the same sources with space or semicolon before
-the group. They included indexed and field destinations, both
-assignment forms and `<-:+`, nested sources and separate calls.
-A separate replay of 192 damaged reads checked one and two destinations.
-Each retained the earlier initializer, the following call and the
-independent later error. The 48 empty sources had zero-width
-`MissingSource` nodes at the separator. Tied ranges, unknown operators
-and a prefixed first operand with an unknown operator kept the source
-as `Ungrouped` over its own written bytes. For example, in
-`proc f() -> void { val r <- lo .. by by { a }[i] <- x .. y .. z; done() }`
-that span is [52,63).
-
-The provisional expression still reports “operand” at a gap during
-collection. Grouping records the statement role without rewriting
-the saved diagnostic. In `return out <- ;` the operation stays inside
-the return and the missing expression stays `MissingOperand`. A
-destination known during collection keeps its more specific source
-report. This checks syntax. Destination validity and execution
-remain separate.
-
-On that executable all 288 outlines were clean. All 288 project
-reads reached EOF with findings on the same four bundled copies.
+A group in `lo .. /+ { k }` supplies the operand. A group after
+`lo .. /+ by` can start a separate statement. The [statement caller](../workloads/syntax/README.md#which-statement-owns-the-group)
+keeps the ordinary distinction between a final field value, a call,
+a transfer and a standalone scope. The grouping pass no longer needs
+an enclosing block, a single-return guard or a provisional statement
+to decide a step. A destination already committed to a transfer
+keeps its source diagnostic. In `return out <- ;` the gap belongs to
+the operation under the return.
 
 ### Groups in statement conditions
 
@@ -825,38 +791,17 @@ and commented braces and an inner transfer with a missing source.
 All 288 project reads reached EOF with clean outlines. The same
 four bundled copies reported findings.
 
-At `92039988` the [step rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-still matters before bindings. In `A -> lo .. by by val n -> y`
-the reader takes the second marker, consuming `val` as the step.
-The first marker lets the second word supply the step and keeps
-`val n` together. With one `by`, the marker can already take
-`val` and leave `n`. Typed bindings, `raw ptr candi` and
-`1:UInt8` also expose missing boundaries after a range.
-The [short receiver decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8205605250)
-keeps the receiver in `lo .. val n -> y` after settling any step
-marker choice.
+A following arm named `by` now works like any other constructor.
+In `A -> lo .. by by { val x <- field } | active -> y` the first
+name supplies the stop. The second takes the field receipt.
 
 ### Short receivers after a range
 
-At [01ffc486](https://github.com/e-wrks/cod/tree/01ffc48633231967086ae959783bb8da0b7fdf62)
-the [saved cases](../workloads/syntax/README.md#which-word-belongs-to-the-receiver)
-exercise the approved [short receiver](https://github.com/e-wrks/cod-lang/blob/main/spec/Source.md#case-heads-and-control)
-and [step marker](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-clarifications on main alongside the released v0.11.0 grammar.
-The reader looks for the head and its guard or arrow. A colon on
-a receiver commits the annotation to the receiver rule. An adjacent
-minus and digits can start an integer head. A separated sign cannot.
-
-A separate observer checked 432 saved arm pairs across both range
-operators, zero to two `by` words, nine heads, guards, separators
-and CRLF trivia. With the later initializer damaged, all 432 reads
-failed there and reached EOF. At `92039988` only 48 of the 216
-unseparated inputs reached that error. That count includes clean
-splits that lost the receiver. Both revisions reached the later
-error with all 216 explicit separators. See the
-[later enclosed heads](#an-enclosed-head-after-a-direct-result). The 288-source survey
-retained clean outlines and full project reads with the same four
-bundled copy findings.
+Under [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#case-heads-and-control),
+`lo .. val n | ready(n) -> n ..` leaves the stop open and keeps
+the receiver for the guard. The [saved controls](../workloads/syntax/README.md#which-word-belongs-to-the-receiver)
+use a semicolon after `val` to put the name in the stop. A typed
+receiver and a negative integer pattern also retain their own sites.
 
 ### An enclosed head after a direct result
 
@@ -865,9 +810,8 @@ On `f670317b` the call reader could consume `(null)` in
 a direct result leaves the pair for the [next case arm](../workloads/syntax/README.md#which-parentheses-start-the-next-arm)
 when its head can start there and a single `|` or `->` follows.
 An explicit [arm separator](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#L725) also fixes the boundary.
-The same boundary matters before supplying a range stop or step.
-See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
-and the [step clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+The same boundary matters before taking a range stop.
+See CoD v0.11.1 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#case-heads-and-control).
 
 The [reader](Parser.cod) checks the initial tokens and uses the lexical
 delimiter walk for a longer candidate. Quoted and commented parentheses
@@ -882,7 +826,7 @@ result, pattern spans and guards agreed, including CRLF comments,
 nested calls, a nested case and both readings of `by`. Another 144
 pairs kept a missing type or a complaint about two written slice
 endpoints, followed by an independent bad initializer. Both
-`(_ .. val stop)` and `(_ ..= _ by val step:Int64)` supply two
+`(_ .. val stop)` and `(_ ..= _ /+ val step:Int64)` supply two
 endpoints. Omitting one removes that finding.
 
 For `E` starting at `x` and repeatedly wrapped in
@@ -1100,24 +1044,9 @@ finding and reached a later broken initializer. Grouping one neighboring
 operation explicitly gave 288 retained controls. Another 72 cases
 varied the side, associativity and rank of `⊗` across 99, 100 and 101.
 
-The [step rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-also affects statements. At `8193fec7` a reader could silently take
-`by(m)` as a step after `lo .. by(k)` even when `by(m) <=> b`
-could occupy the next statement. Each range step now keeps its own
-link to the following candidate. This costs one pointer per step in
-place of one per chain. A later range can no longer erase that link
-before grouping has the receiving ranks. For a standalone swap the
-remaining chain must have exactly one exposed infix at or below 100,
-the swap itself. A later call that needs its own statement can still
-prevent this split. The ordinary stack checks the chosen grouping.
-
-Of 400 saved cases across both spellings and five call or group
-starts, 160 kept the same swap as with a written separator. The
-others had an attached `else`, a weaker outer operator or a later
-`by(d,)` needing the statement. The [call destination gap](#a-call-destination-after-a-range)
-remained at `87ac00c5`. In `val r <- lo .. by(k) by(m)[i] <- b; done()` the
-unseparated transfer still joins the initializer. A semicolon
-after `by(k)` keeps the indexed transfer separate.
+A [separate swap](../workloads/syntax/README.md#which-operation-can-stand-alone)
+can start with a call named `by`. Whether the grouped root admits
+a standalone statement remains independent of the step spelling.
 
 `h() where[i] <-> b` still stops at `where`. `h(); where[i] <-> b`
 keeps a separate indexed swap and `(h() where[i]) <-> b` keeps
@@ -1138,48 +1067,11 @@ bundled copy findings.
 
 ### A call destination after a range
 
-At [3dce0a6d](https://github.com/e-wrks/cod/tree/3dce0a6dd2edba41e56a03905c10005a4b1f4c57)
-a following call can supply the destination of a [separate transfer](../workloads/syntax/README.md#when-does-a-call-start-the-next-transfer).
-[Grouping](Grouping.cod) waits for the statement slot and an empty
-operator stack. It saves the call and its suffixes as the actual
-destination, the marker on that statement and the source as its value.
-The source can in turn end before a required call. An attached `else`
-leaves no such statement slot. This uses the
-[step clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
-
-The first edit at `559872d8` could split off `by(m)[i] <- b ⊗ c`
-even with `⊗` at rank 99. That added a finding to a previously clean
-read. When the second advance fits, an exposed weaker operation in
-that source now leaves the whole expression in the initializer.
-This also corrects the earlier braced destination path. At a conflicting
-rank 100 both readings need parentheses. A comma in `by(m,)` forces
-a call and preserves the source diagnostic. The reader can skip this
-additional lookahead when the receiving table has no weaker infix.
-Otherwise repeated transfers can revisit the same later operators.
-
-A disposable observer compared 448 saved transfers with written
-separators, including 224 at a function tail. Another 56 guarded
-returns kept an attached `else`. Of 168 further source checks, 84
-retained `MissingSource` or `Ungrouped` and a later independent error.
-Among 1,260 rank comparisons, 840 cleanly split, 224 kept the weaker
-root on the full initializer, 140 conflicted at 100 and 56 needed
-the call despite the weaker source. This covers grouping and located
-syntax. Whether the call result admits a write is a checking question.
-
-On `3dce0a6d` all seven frontend groups passed with the verified
-`f670317b` seed pair, including 220 direct project reads. All 288
-outlines were clean. All project reads reached EOF, with the same
-four bundled copy findings.
-
-The [source boundary](#the-tail-after-a-transfer-source) was still open
-on `3dce0a6d`. With `⊗` at rank 99,
-`func f()->T { x <- n .. p by(d) ⊗ z }` reports a transfer operand
-error. A semicolon before `by(d)` or a comma after `d` leaves a
-valid final expression after the transfer. With
-`val r <- lo .. by(k) by(m)[i] <-` in place of `x <-` the unseparated
-read instead silently loses the indexed transfer. All seven markers
-showed both effects. At 101 the step fits the source already.
-A procedure before `done()` lacks that final expression slot.
+In `val r <- lo .. by(k) by(m)[i] <- v <- w; done()` the call
+`by(k)` supplies the stop. [The next statement](../workloads/syntax/README.md#when-does-a-call-start-the-next-transfer)
+has a destination, a marker and the source `v <- w`. The normal
+statement reader builds those links. The earlier range cannot
+take the second call as a step.
 
 ### A selector before a named destination
 
@@ -1267,48 +1159,12 @@ with only the four known bundled copies reporting findings.
 
 ### The tail after a transfer source
 
-At [720406ad](https://github.com/e-wrks/cod/tree/720406adafb0092e52a1939a3a19940357e192cd)
-the [saved statements](../workloads/syntax/README.md#when-does-the-transfer-end)
-in `x <- n .. p by(d) ⊗ z` depend on the receiving ranks and where
-the statement ends. CoD v0.11.0 gives the transfer
-[rank 100](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
-and specifies [how ties group](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity).
-At rank 99 the transfer can end at `p` if `by(d) ⊗ z` can supply
-a function result. A swap can stand alone before `done()`. A weaker
-operator at the root of that statement needs the result slot.
-
-[Grouping](Grouping.cod) uses the same `fits` check on the operator
-row during the choice and at the actual transfer boundary. It looks
-along the collected steps up to the next possible call or an operator
-that cannot belong to the source. The remaining expression must fit
-its statement slot. This also applies when the transfer itself can
-follow a [range initializer](#a-call-destination-after-a-range).
-Parentheses around the entire source hide its internal operators.
-
-With `⊗` at 99, the first edit at `b7297add` could end
-`x = n .. p by(d) and a .. by(e) ⊗ z` before `by(d)`. It lost
-the later possible call. Keeping `by(d)` as a step and ending the
-source after `a ..` preserves the
-[earliest complete marker on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
-The original argument list stays available even when its one
-expression can group. A call can also use the stop name itself in
-`p .. by(e,)` or the second word in `p .. by by(e)`. The latter
-leaves the first `by` as the stop when a split is required.
-
-A disposable observer checked 2,240 saved choices with open stops
-or two words, including both range spellings, the reference assignment
-and six value transfer markers, four call lists, an optional preceding
-range and comment or space variants. Both swaps and the rank-99 tail
-matched an explicit separator. At right-associative 100 and at 101
-the call or grouped step stayed inside the source. Another 672
-checks covered written stops, indexed and braced destinations,
-guarded returns, grouped sources and later required calls. An attached
-`else` left no sibling slot. This measures syntax only.
-
-All seven frontend groups passed on `720406ad` with the verified
-`f670317b` seed pair, including 220 direct project reads. The survey
-found 288 clean outlines. All 288 project reads reached EOF, with
-findings on the four known bundled copies.
+In `func f()->T { x <- n .. p by(d) ⊗ z }` the transfer ends at
+`p`. The [final expression](../workloads/syntax/README.md#when-does-the-transfer-end)
+can begin with the call. A swap can also stand before a following
+statement. At rank 99 an exposed `⊗` in `x <- n .. p /+ d ⊗ z`
+would instead bind outside the transfer. [Grouping.fits](Grouping.cod)
+checks that boundary after the source has grouped.
 
 ### A selector before an assignment or swap
 
@@ -1619,11 +1475,10 @@ the lower bound. The range now has an omitted start. Writing
 `(case)` restores the lower bound. Both brace widths and both
 range markers matched in 48 comparisons and 48 explicit controls.
 
-Separately, `bare_advance` used to accept `of` as an operand
-even at the arm opener. In `case lo .. by of { _ -> y }`
-the stop is named `by`. In `case lo .. hi by of { _ -> y }`
-the written stop leaves the step missing. The gap stays at `of`
-and the independent later initializer still fails.
+In `case lo .. by of { _ -> y }` the stop is named `by`.
+In `case lo .. hi /+ of { _ -> y }` the written marker requires
+an operand. The gap stays at `of` and the independent later
+initializer still fails.
 
 Disposable observers checked 1,728 braced subjects, 54 scope,
 receipt and supplied body controls and 36 following short heads
@@ -1732,28 +1587,10 @@ delimited expression. It shares the check for a possible group
 with case subjects. An empty list or an outer comma after a
 second word can force a call. The [syntax client](../workloads/syntax/README.md#where-does-a-connective-force-an-open-range)
 also checks a second range and the separate `not` site.
-See CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
-and the [working step rule](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker).
-
-After session release, 320 comparisons checked operand extents,
-the omitted sites, operators and negation across ten contexts.
-Among 936 further reads, 600 kept an open stop and 336 kept a
-name, including named stops with actual steps. In 576 comparisons
-after a second word, 360 kept an open stop and 216 a name.
-All reached the independent bad initializer.
-
-At `8ef1630e` the arrow in `pass(lo .. and by(k -> site) -> dst)`
-silently became a call label. In this delivery the single pair can
-group an owner projection. The step rule therefore keeps `and`
-as the stop and the outer arrow delivers the range to `dst`.
-The same shape in a guard needs the call. A disposable observer
-checked 120 projections and 720 calls, including constructor
-arguments, named results, guards, indices and call-only suffixes.
-
-At `f33fd7d0`, `pass(lo .. by(k -> site))` still retains the call as
-stop where the first marker should win. A later `by 2` really
-does require that call. The first marker also needs
-to win in `pass(lo .. by by and(k -> site))`.
+See CoD v0.11.1 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#standard-operator-vocabulary).
+In `pass(lo .. and by(k -> site) -> dst)` the call to `by` now
+supplies the right operand of the connective. A marker must be
+written to give a range an explicit step.
 
 The [complete overlaps](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392)
 remain undecided. At this pin `pass(lo .. and(k))` retains a
@@ -1781,10 +1618,9 @@ the [reader](Parser.cod) admits an array after `and`, `or` and `is`
 when the left operand is complete and a following statement,
 arm or field write cannot start there. See CoD v0.11.0
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
-At `f33fd7d0`, `pass((lo ..) and [1])` stopped on the word, and
-`pass(lo .. by by and [1])` kept the second marker despite a
-complete first-marker reading. The [syntax client](../workloads/syntax/README.md#which-word-takes-the-array)
-distinguishes the two under the [working step rule](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker).
+At `f33fd7d0`, `pass((lo ..) and [1])` stopped on the word.
+The [syntax client](../workloads/syntax/README.md#which-word-takes-the-array)
+checks the array after that connective.
 
 After session release a disposable observer checked 720 array
 operands across ten contexts and 1,152 comparisons with steps,
@@ -1802,29 +1638,12 @@ bundled-copy failures.
 
 ### Projected steps in a delivery
 
-At `442b22a9` both [projection examples](../workloads/syntax/README.md#when-does-a-label-become-a-projection)
-read cleanly as calls. At [8115bbbb](https://github.com/e-wrks/cod/tree/8115bbbb5891e40d6ec7ae0dd42a036c08b42f8f)
-the [reader](Parser.cod) identifies a delivery using the enclosing
-grammar. The [chain builder](Grouping.cod) can retain a grouped
-projection on the step while the original list remains available.
-Only a single labelled name qualifies, without a final comma,
-clause or supplied callback. See CoD v0.11.0 [Standard operator
-vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
-and the [working step preference](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker).
-
-The projection and call reuse the same recorded name and spans
-in the read owner. When a later marker requires the call, grouping
-clears the unused operand before checking visibility. An observer
-after session release saw 160 projections and 960 calls across
-arguments, constructors, named results, guards and indices.
-Each read reached the later broken initializer. In 112 further
-comparisons with a later marker the returned trees matched
-`442b22a9`, including a tighter operator before that marker.
-
-At `8115bbbb` the verified `f670317b` pair rebuilt all seven
-frontend groups. All passed, including 220 direct reads. The
-288 outlines were clean. Every project reached EOF and the
-same four bundled copies reported findings.
+In `pass(lo .. and /+ (k -> site) -> dst)` the reader keeps
+a projection inside the grouped step and the outer label.
+In `pass(lo .. by(k -> site) -> dst)` both arrows belong to
+calls. See [the argument observer](../workloads/syntax/README.md#when-does-a-label-become-a-projection).
+Extending the [projection](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#grouping-an-owner-projection)
+to an ordinary group, including a bracket operand, remains open.
 
 ### Calls named not
 
@@ -1993,13 +1812,10 @@ parentheses on `OperatorName` and the word or symbol on its label.
 The [syntax client](../workloads/syntax/README.md#explicit-negation-calls)
 checks the real call at ranks 1899, 1900 and 1901.
 
-Treating every `(not)(x)` as an operand lost `defer not(not)(x)`
-and the later step in `lo .. by(not)(x) by 2`. Even after a
-stop, `val q <- lo .. by(e) by(not)(x)` can leave an entire
-call statement. Keep the list until the [earlier marker](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker)
-and statement roles are known. An actual following call can
-then take the operator name. In `by(not)(x) => { work(x) }`
-the second pair belongs to the supplier.
+In `defer not(not)(x)` the outer call must keep its input list.
+The same ordinary arguments remain on `by(not)(x)` in a stop.
+In `lo .. /+ (not)(x)` the step calls the operator. In
+`by(not)(x) => { work(x) }` the second pair belongs to the supplier.
 
 After parser disposal, 192 calls retained the expected ranks,
 sites and label choices. Six `f(not)(q)` or `in(not)(q)`
@@ -2061,8 +1877,9 @@ At `119fae24` a clean read of
 `return init` over bytes [14,25) and a separate call over [26,39).
 Putting the construction inside `pass(...)` stops at `candi`.
 The existing `InPlaceConstruction` statement covers a different
-position. Compare the [constructor and comparison](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
-before choosing a reading for a destination named `is`.
+position. Apply [Recognizing an in-place construction](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#recognizing-an-in-place-construction)
+to the [constructor and comparison](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
+when adding the operand role.
 
 ### A group starting with a full scope
 

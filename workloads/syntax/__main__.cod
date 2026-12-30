@@ -85,12 +85,12 @@ mixed("1899", "a ⊗ (!)(q)", "(a⊗(!)(q))")
 mixed("1900", "a ⊗ (not)(q)", "(a⊗(not))(q)")
 mixed("1901", "a ⊗ (!)(q)", "(a⊗(!))(q)")
 mixed("1800", "pass((not)(x),in(not)(x))", "pass((not)(x),in(not)(x))")
-mixed("1400", "pass(lo .. by(not)(x),lo .. by(not)(x) by 2)",
-    "pass((lo..<open> by (not)(x)),(lo..by(not)(x) by 2))")
+mixed("1400", "pass(lo .. /+ (not)(x),lo .. by(not)(x) /- 2)",
+    "pass((lo..<open> /+ (not)(x)),(lo..by(not)(x) /- 2))")
 saved_range("proc f()->void { defer not(not)(x); not(not)(x):void; done() }",
     "defer not(not)(x);|not(not)(x)\nnot(not)(x):void;|not(not)(x):void\ndone()|done()\n")
 saved_range("func f()->T { val q <- lo .. by(e) by(not)(x); done() }",
-    "val q <- lo .. by(e)|(lo..<open> by [e])\nby(not)(x);|by(not)(x)\ndone()|done()\n")
+    "val q <- lo .. by(e)|(lo..by(e))\nby(not)(x);|by(not)(x)\ndone()|done()\n")
 rejected_at("func f()->T { return (!) }", 23:ByteOffset, 24:ByteOffset)
 rejected_at("func f()->T { return f(!)(q) }", 24:ByteOffset, 25:ByteOffset)
 rejected_at("func f()->T { return f(+)(x) }", 24:ByteOffset, 25:ByteOffset)
@@ -204,32 +204,32 @@ mixed("1401", "a ⊗ start ..= used", "((a⊗start)..=used)")
 mixed("1400", "1..=3", "(1..=3)")
 mixed("1400", "1..=-3", "(1..=-3)")
 mixed("1400", "1.5..=2.5", "(1.5..=2.5)")
-mixed("1400", "m[1 ..= 6 by 2, 3]", "m[(1..=6 by 2),3]")
-mixed("1400", "m[.. by -1,j]", "m[(<open>..<open> by -1),j]")
+mixed("1400", "m[1 ..= 6 /+ 2, 3]", "m[(1..=6 /+ 2),3]")
+mixed("1400", "m[.. /- 1,j]", "m[(<open>..<open> /- 1),j]")
 mixed("1400", "m[lo .., ..= hi, ..]", "m[(lo..<open>),(<open>..=hi),(<open>..<open>)]")
 mixed("1400", "m[lo .. by,j]", "m[(lo..by),j]")
 mixed("1400", "m[lo .. by(),lo .. by(k,j),lo .. by(k,)]", "m[(lo..by()),(lo..by(k,j)),(lo..by(k))]")
-mixed("1400", "m[..= n by 1,lo .. by amount]", "m[(<open>..=n by 1),(lo..<open> by amount)]")
-mixed("1400", "m[ .. # 界\r\n by # next\n k , j]", "m[(<open>..<open> by k),j]")
-mixed("1400", "m[lo .. (by(k)),lo .. by by 2]", "m[(lo..[by(k)]),(lo..by by 2)]")
-mixed("1400", "m[lo .. (by) by (k),a .. b by by(k)]", "m[(lo..[by] by [k]),(a..b by by(k))]")
-mixed("1400", "m[lo .. by(k),lo .. by by(k),lo .. by(k) by 2]", "m[(lo..<open> by [k]),(lo..<open> by by(k)),(lo..by(k) by 2)]")
-mixed("1400", "m[..= by # 界\r\n (f(k,j)),lo .. by (by(k))]", "m[(<open>..=<open> by [f(k,j)]),(lo..<open> by [by(k)])]")
-mixed("1400", "m[lo .. by {{ k }},lo .. by !ready,lo .. by (⊗)(k,j)]", "m[(lo..<open> by immediate full {{ k }}),(lo..<open> by !{ready}),(lo..<open> by (⊗)(k,j))]")
-mixed("1400", "m[lo .. by[1][0],lo .. by[1] by 2,lo .. (by[1])]", "m[(lo..<open> by <array>[1][0]),(lo..by[1] by 2),(lo..[by[1]])]")
-mixed("1400", "m[lo .. by by and(k),lo .. by by or(),lo .. by by is(k,)]", "m[((lo..<open> by by)and[k]),(lo..by by or()),(lo..by by is(k))]")
-mixed("1400", "m[lo .. by by is -1,lo .. by by and -1]", "m[((lo..<open> by by)is-1),((lo..<open> by by)and-1)]")
-mixed("1400", "m[lo .. by and(),lo .. by is(k,),lo .. by or.x]", "m[(lo..<open> by and()),(lo..<open> by is(k)),(lo..<open> by or.x)]")
-mixed("1400", "m[lo .. by(k -> arg),lo .. by(k) => { f(k) }]", "m[(lo..by(k->arg)),(lo..<open> by (k)=> group { f(k) })]")
+mixed("1400", "m[..= n /+ 1,lo .. /+ amount]", "m[(<open>..=n /+ 1),(lo..<open> /+ amount)]")
+mixed("1400", "m[ .. # 界\r\n /- # next\n k , j]", "m[(<open>..<open> /- k),j]")
+mixed("1400", "m[lo .. by(k),lo .. /+ by(k),lo .. by(k) /- 2]", "m[(lo..by(k)),(lo..<open> /+ by(k)),(lo..by(k) /- 2)]")
+mixed("1400", "m[hi ..= lo /- -d,lo .. /+ by, .. /- -1]", "m[(hi..=lo /- -{d}),(lo..<open> /+ by),(<open>..<open> /- -1)]")
+mixed("1400", "m[lo .. hi /+ 0, ..= /- delta(), j]", "m[(lo..hi /+ 0),(<open>..=<open> /- delta()),j]")
+mixed("1400", "m[hi..=lo/-2, ..=/+1]", "m[(hi..=lo /- 2),(<open>..=<open> /+ 1)]")
+mixed("1400", "m[lo .. (by) /+ (k),a .. b /+ by(k)]", "m[(lo..[by] /+ [k]),(a..b /+ by(k))]")
+mixed("1400", "m[..= /+ # 界\r\n (f(k,j)),lo .. /+ (by(k))]", "m[(<open>..=<open> /+ [f(k,j)]),(lo..<open> /+ [by(k)])]")
+mixed("1400", "m[lo .. /+ {{ k }},lo .. /+ !ready,lo .. /+ (⊗)(k,j)]", "m[(lo..<open> /+ immediate full {{ k }}),(lo..<open> /+ !{ready}),(lo..<open> /+ (⊗)(k,j))]")
+mixed("1400", "m[lo .. by[1][0],lo .. by[1] /- 2,lo .. (by[1])]", "m[(lo..by[1][0]),(lo..by[1] /- 2),(lo..[by[1]])]")
+mixed("1400", "m[lo .. /+ and(),lo .. /+ is(k,),lo .. /+ or.x]", "m[(lo..<open> /+ and()),(lo..<open> /+ is(k)),(lo..<open> /+ or.x)]")
+mixed("1400", "m[lo .. by(k -> arg),lo .. /+ (k) => { f(k) }]", "m[(lo..by(k->arg)),(lo..<open> /+ (k)=> group { f(k) })]")
 mixed("1400", "m[lo .. by(k) where [T],lo .. by(k) { f(k) }]", "m[(lo..by(k) where [T]),(lo..by(k) group { f(k) })]")
 mixed("1400", "m[{ k }, { i }.next(), { x <- y }]", "m[group { k },group { i }.next(),group { x <- y }]")
-mixed("1400", "m[lo .. by { k }, lo .. by by { k }]", "m[(lo..<open> by group { k }),(lo..by by group { k })]")
-mixed("1400", "m[..= by { k }, a and { k }]", "m[(<open>..=<open> by group { k }),(aandgroup { k })]")
-mixed("1400", "m[lo .. by(v[a .. z by j])]", "m[(lo..<open> by [v[(a..z by j)]])]")
-mixed("1399", "m[lo .. by(k) ⊗ c .. d by j]", "m[((lo..<open> by [k])⊗(c..d by j))]")
-mixed("1399", "m[a .. b by k ⊗ d]", "m[((a..b by k)⊗d)]")
-mixed("1401", "m[a .. b ⊗ c by k ⊗ d]", "m[(a..(b⊗c) by (k⊗d))]")
-mixed("1399", "m[a .. b by k ⊗ c ..= d by j]", "m[((a..b by k)⊗(c..=d by j))]")
+mixed("1400", "m[lo .. /+ { k }, lo .. by /- { k }]", "m[(lo..<open> /+ group { k }),(lo..by /- group { k })]")
+mixed("1400", "m[..= /+ { k }, a and { k }]", "m[(<open>..=<open> /+ group { k }),(aandgroup { k })]")
+mixed("1400", "m[lo .. /+ (v[a .. z /+ j])]", "m[(lo..<open> /+ [v[(a..z /+ j)]])]")
+mixed("1399", "m[lo .. /+ (k) ⊗ c .. d /+ j]", "m[((lo..<open> /+ [k])⊗(c..d /+ j))]")
+mixed("1399", "m[a .. b /+ k ⊗ d]", "m[((a..b /+ k)⊗d)]")
+mixed("1401", "m[a .. b ⊗ c /+ k ⊗ d]", "m[(a..(b⊗c) /+ (k⊗d))]")
+mixed("1399", "m[a .. b /+ k ⊗ c ..= d /+ j]", "m[((a..b /+ k)⊗(c..=d /+ j))]")
 rejected_at("infix left 1.5 (+)", 11:ByteOffset, 14:ByteOffset)
 rejected_at("infix left 2e9 (+)", 11:ByteOffset, 14:ByteOffset)
 rejected_at("enum E:UInt8 { A = 1.5 }", 19:ByteOffset, 22:ByteOffset)
@@ -242,14 +242,14 @@ mixed("1400", "(a ..= b) .. c", "([(a..=b)]..c)")
 mixed("1400", "pass(lo .. and q -> slot,z)", "pass(((lo..<open>)andq)->slot,z)")
 mixed("1400", "case .. and case(s) of { _ -> y }", "case(((<open>..<open>)andcase(s))){_->y}")
 mixed("1400", "m[..= is # 界\r\n not q,lo .. or !x]", "m[((<open>..=<open>)is # 界\r\n [not]q),((lo..<open>)or!{x})]")
-mixed("1400", "pass(lo .. and by(k,),lo .. and by (k))", "pass(((lo..<open>)andby(k)),(lo..and by [k]))")
+mixed("1400", "pass(lo .. and by(k,),lo .. and by (k))", "pass(((lo..<open>)andby(k)),((lo..<open>)andby(k)))")
 mixed("1400", "pass(lo .. or by,lo .. is by.x)", "pass(((lo..<open>)orby),((lo..<open>)isby.x))")
 
 mixed("1400", "pass(lo .. and by && p,lo .. and or |> p)", "pass((((lo..<open>)andby)&&p),(((lo..<open>)andor)|>p))")
 mixed("1400", "pass(lo .. and by .. p,lo .. and or .. p)", "pass(((lo..<open>)and(by..p)),((lo..and)or(<open>..p)))")
 
-mixed("1400", "pass(lo .. and by(k -> site) -> dst,lo .. hi by(not -> site))",
-    "pass((lo..and by [k->site])->dst,(lo..hi by [not->site]))")
+mixed("1400", "pass(lo .. and /+ (k -> site) -> dst,lo .. hi /- (not -> site))",
+    "pass((lo..and /+ [k->site])->dst,(lo..hi /- [not->site]))")
 mixed("1400", "case x of { a | lo .. and by(k -> site) -> y }",
     "case(x){a|((lo..<open>)andby(k->site)) ->y}")
 mixed("1400", "pass(lo .. and by(k -> site,),lo .. and by(k[i] -> site))",
@@ -257,18 +257,20 @@ mixed("1400", "pass(lo .. and by(k -> site,),lo .. and by(k[i] -> site))",
 
 mixed("1400", "pass((lo ..) and [1,],x or [k],p is [z])",
     "pass(([(lo..<open>)]and<array>[1]),(xor<array>[k]),(pis<array>[z]))")
-mixed("1400", "pass(lo .. by by and [1],lo .. (by) by and[1])",
-    "pass(((lo..<open> by by)and<array>[1]),(lo..[by] by and[1]))")
-mixed("1400", "pass(lo .. by and[1],lo .. and by [1])",
-    "pass((lo..<open> by and[1]),(lo..and by <array>[1]))")
 
-mixed("1400", "pass(lo .. by(k -> site) -> dst,lo .. by(k -> site) by 2)",
-    "pass((lo..<open> by [k->site])->dst,(lo..by(k->site) by 2))")
-mixed("1400", "pass(lo .. by by and(not -> site),lo .. by by and(k -> site,))",
-    "pass(((lo..<open> by by)and[not->site]),(lo..by by and(k->site)))")
+mixed("1400", "pass(lo .. by(k -> site) -> dst,lo .. by(k -> site) /- 2)",
+    "pass((lo..by(k->site))->dst,(lo..by(k->site) /- 2))")
 mixed("1400", "pass(lo .. by(-> site),lo .. by(k[i] -> site),lo .. by(k -> site,))",
     "pass((lo..by(->site)),(lo..by(k[i]->site)),(lo..by(k->site)))")
 
+rejected_at("func f()->T { return m[lo .. hi by 2, j] }", 32:ByteOffset, 34:ByteOffset)
+rejected_at("func f()->T { return m[lo .. hi ⊗ c /- 1, j] } infix left 1399 (⊗) func (⊗)(x:T,y:T)->T {return x}", 38:ByteOffset, 40:ByteOffset)
+rejected_at("infix left 1300 (/+)", 17:ByteOffset, 19:ByteOffset)
+rejected_at("func (/-)(a:T,b:T)->T { return a }", 6:ByteOffset, 8:ByteOffset)
+rejected_at("func f()->T { return a /+ b }", 23:ByteOffset, 25:ByteOffset)
+rejected_at("func f()->T { return (lo .. hi) /- d }", 32:ByteOffset, 34:ByteOffset)
+rejected_at("func f()->T { return lo .. /- 2 /+ d }", 32:ByteOffset, 34:ByteOffset)
+rejected_at("func f()->T { return lo .. hi /+ d .. z }", 35:ByteOffset, 37:ByteOffset)
 mixed("1399", "lo..⊗q", "((lo..<open>)⊗q)")
 mixed("1399", "a⊗..=q", "(a⊗(<open>..=q))")
 mixed("1401", "(lo ..) ⊗ q", "([(lo..<open>)]⊗q)")
@@ -291,15 +293,15 @@ rejected_at("func f()->T { return p <| q |> r }", 28:ByteOffset, 30:ByteOffset)
 
 rejected_at("func f()->T { return a .. b ..= c }", 28:ByteOffset, 31:ByteOffset)
 rejected_at("func f()->T { return a ..= b .. c }", 29:ByteOffset, 31:ByteOffset)
-mixed("1400", "m[lo .. by(k .. d by 2),j]", "m[(lo..<open> by [(k..d by 2)]),j]")
-mixed("1400", "f(.., ..= hi, lo .., .. by -1)", "f((<open>..<open>),(<open>..=hi),(lo..<open>),(<open>..<open> by -1))")
-mixed("1400", "(lo ..= by(k))", "[(lo..=<open> by [k])]")
+mixed("1400", "m[lo .. /+ (k .. d /+ 2),j]", "m[(lo..<open> /+ [(k..d /+ 2)]),j]")
+mixed("1400", "f(.., ..= hi, lo .., .. /+ -1)", "f((<open>..<open>),(<open>..=hi),(lo..<open>),(<open>..<open> /+ -1))")
+mixed("1400", "(lo ..= /+ (k))", "[(lo..=<open> /+ [k])]")
 saved_range("proc f()->void { if ({ k }) { work() }; done() }",
     "if ({ k }) { work() };|if group { k } then { work() }\ndone()|done()\n")
 saved_range("proc f()->void { while (a and { k }.x) { work() } }",
     "while (a and { k }.x) { work() }|while (aandgroup { k }.x) then { work() }\n")
-saved_range("proc f()->void { for (i in lo .. by by # 界\r\n { k }) { work() } }",
-    "for (i in lo .. by by # 界\r\n { k }) { work() }|i in (lo..by by group { k }) then { work() }\n")
+saved_range("proc f()->void { for (i in lo .. by /- # 界\r\n { k }) { work() } }",
+    "for (i in lo .. by /- # 界\r\n { k }) { work() }|i in (lo..by /- group { k }) then { work() }\n")
 saved_range("proc f()->void { defer not(k)(); not(k):void; done() }",
     "defer not(k)();|not(k)()\nnot(k):void;|not(k):void\ndone()|done()\n")
 saved_range("func f()->T { not(k).n(); done(); not(k).n(); }",
@@ -308,59 +310,51 @@ saved_range("func f()->T { defer not(x is not(k -> site)); not(x is not(k -> sit
     "defer not(x is not(k -> site));|not((xis [not][k->site]))\nnot(x is not(k -> site))|not{[(xisnot(k->site))]}\n")
 saved_range("func f()->T { val found <- 7:SheetRow in seen; in(seen,); return k not in tally() }",
     "val found <- 7:SheetRow in seen;|(7:SheetRowinseen)\nin(seen,);|in(seen)\nreturn k not in tally()|(k[not] intally())\n")
-saved_range("val odd <- 1 ..= 5 by (2)", "val odd <- 1 ..= 5 by (2)|(1..=5 by [2])\n")
+saved_range("func f()->T { return lo .. hi /--x } infix left 1401 (/--) func (/--)(x:T,y:T)->T {return x}",
+    "return lo .. hi /--x|(lo..(hi/--x))\n")
+saved_range("val odd <- 1 ..= 5 /+ (2)", "val odd <- 1 ..= 5 /+ (2)|(1..=5 /+ [2])\n")
 saved_range("val s <- lo .. hi by(k,) next()", "val s <- lo .. hi|(lo..hi)\nby(k,)|by(k)\nnext()|next()\n")
 saved_range("proc f()->void { val r <- lo .. by(k) by(m,); next() }",
-    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m,);|by(m)\nnext()|next()\n")
-saved_range("proc f()->void { val r <- lo .. by { k }; done() }",
-    "val r <- lo .. by { k };|(lo..<open> by group { k })\ndone()|done()\n")
-saved_range("proc f()->void { val r <- lo .. by by { k }; done() }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ k };|group { k }\ndone()|done()\n")
-saved_range("func f()->T { if (flag) return lo .. by by # 界\r\n {{ k }}; done() }",
-    "if (flag) return lo .. by by|return lo .. by by|(lo..<open> by by)\n{{ k }};|full {{ k }}\ndone()|done()\n")
-saved_range("func f()->T { val r <- lo .. by by { k }.x }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ k }.x|group { k }.x\n")
-saved_range("func f()->T { val r <- lo .. by by { k }.x; done() }",
-    "val r <- lo .. by by { k }.x;|(lo..by by group { k }.x)\ndone()|done()\n")
-saved_range("func f()->T { val r <- lo .. by by { k } and hi .. by by { j } }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ k } and hi .. by by { j }|(group { k }and(hi..by by group { j }))\n")
-saved_range("func f()->T { val r <- lo .. by by { k } and hi .. hi by(m,) }",
-    "val r <- lo .. by by { k } and hi .. hi|((lo..by by group { k })and(hi..hi))\nby(m,)|by(m)\n")
-saved_range("proc f()->void { val r <- lo .. by by { arr }[i] <- v <- w; done() }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ arr }[i] <- v <- w;|(v<-w)\ndone()|done()\n")
-saved_range("proc f()->void { val r <- lo .. by by { a }[i] <-:* y; done() }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ a }[i] <-:* y;|y\ndone()|done()\n")
-saved_range("proc f()->void { val r <- lo .. by { arr }[i] = v; done() }",
-    "val r <- lo .. by { arr }[i] = v;|((lo..<open> by group { arr }[i])=v)\ndone()|done()\n")
+    "val r <- lo .. by(k)|(lo..by(k))\nby(m,);|by(m)\nnext()|next()\n")
+saved_range("proc f()->void { val r <- lo .. /+ { k }; done() }",
+    "val r <- lo .. /+ { k };|(lo..<open> /+ group { k })\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. /+ by { k }; done() }",
+    "val r <- lo .. /+ by|(lo..<open> /+ by)\n{ k };|group { k }\ndone()|done()\n")
+saved_range("func f()->T { if (flag) return lo .. /+ by # 界\r\n {{ k }}; done() }",
+    "if (flag) return lo .. /+ by|return lo .. /+ by|(lo..<open> /+ by)\n{{ k }};|full {{ k }}\ndone()|done()\n")
+saved_range("func f()->T { val r <- lo .. /+ by { k }.x }",
+    "val r <- lo .. /+ by|(lo..<open> /+ by)\n{ k }.x|group { k }.x\n")
+saved_range("proc f()->void { val r <- lo .. /+ by { arr }[i] <- v <- w; done() }",
+    "val r <- lo .. /+ by|(lo..<open> /+ by)\n{ arr }[i] <- v <- w;|(v<-w)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. /+ by { a }[i] <-:* y; done() }",
+    "val r <- lo .. /+ by|(lo..<open> /+ by)\n{ a }[i] <-:* y;|y\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. /+ { arr }[i] = v; done() }",
+    "val r <- lo .. /+ { arr }[i] = v;|((lo..<open> /+ group { arr }[i])=v)\ndone()|done()\n")
 saved_range("proc f()->void { val r <- x = y <- z; done() }",
     "val r <- x = y <- z;|(x=(y<-z))\ndone()|done()\n")
-saved_range("func f()->T { val r <- lo .. by by { arr }[i] <- lo .. hi by(m,) }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ arr }[i] <- lo .. hi|(lo..hi)\nby(m,)|by(m)\n")
-saved_range("val r <- lo .. by(k) by(m)", "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)|by(m)\n")
-saved_range("val r <- lo .. by -1 by(m).run()", "val r <- lo .. by -1|(lo..<open> by -1)\nby(m).run()|by(m).run()\n")
-saved_range("val r <- lo .. by(k) by -1", "val r <- lo .. by(k) by -1|(lo..by(k) by -1)\n")
-saved_range("val r <- lo .. by(k,) by(m)", "val r <- lo .. by(k,) by(m)|(lo..by(k) by [m])\n")
-mixed("1400", "f(lo .. by(k) by(m),j)", "f((lo..by(k) by [m]),j)")
+saved_range("func f()->T { val r <- lo .. /+ by { arr }[i] <- lo .. hi by(m,) }",
+    "val r <- lo .. /+ by|(lo..<open> /+ by)\n{ arr }[i] <- lo .. hi|(lo..hi)\nby(m,)|by(m)\n")
+saved_range("val r <- lo .. by(k) by(m)", "val r <- lo .. by(k)|(lo..by(k))\nby(m)|by(m)\n")
 saved_range("proc f()->void { val r <- lo .. hi by.run() by <- k by = other }",
     "val r <- lo .. hi|(lo..hi)\nby.run()|by.run()\nby <- k|k\nby = other|other\n")
 saved_range("proc f()->void { val r <- lo .. hi by(k,).run(); next() }",
     "val r <- lo .. hi|(lo..hi)\nby(k,).run();|by(k).run()\nnext()|next()\n")
 saved_range("val r <- lo .. hi by()(x)", "val r <- lo .. hi|(lo..hi)\nby()(x)|by()(x)\n")
-saved_range("val r <- lo .. hi by[1].run()", "val r <- lo .. hi by[1].run()|(lo..hi by <array>[1].run())\n")
-saved_range("proc f()->void { val odd <- lo .. hi ⊗ d by(step()) } infix left 1401 (⊗) func (⊗)(a:T,b:T)->T { return a }",
-    "val odd <- lo .. hi ⊗ d by(step())|(lo..(hi⊗d) by [step()])\n")
+saved_range("val r <- lo .. hi by[1].run()", "val r <- lo .. hi|(lo..hi)\nby[1].run()|by[1].run()\n")
+saved_range("proc f()->void { val odd <- lo .. hi ⊗ d /+ (step()) } infix left 1401 (⊗) func (⊗)(a:T,b:T)->T { return a }",
+    "val odd <- lo .. hi ⊗ d /+ (step())|(lo..(hi⊗d) /+ [step()])\n")
 saved_range("proc f()->void { val odd <- lo .. hi ⊗ d by(step()); } infix left 1399 (⊗) func (⊗)(a:T,b:T)->T { return a }",
     "val odd <- lo .. hi ⊗ d|((lo..hi)⊗d)\nby(step());|by(step())\n")
-saved_range("func f()->T { val odd <- 1 ..= 5 # 界\r\n by (2); return odd }",
-    "val odd <- 1 ..= 5 # 界\r\n by (2);|(1..=5 by [2])\nreturn odd|odd\n")
+saved_range("func f()->T { val odd <- 1 ..= 5 # 界\r\n /+ (2); return odd }",
+    "val odd <- 1 ..= 5 # 界\r\n /+ (2);|(1..=5 /+ [2])\nreturn odd|odd\n")
 saved_range("func f()->T { val odd <- 1 ..= 5; by (2); return odd }",
     "val odd <- 1 ..= 5;|(1..=5)\nby (2);|by(2)\nreturn odd|odd\n")
 saved_range("func f()->T { val odd <- lo .. by(k,); return odd }",
     "val odd <- lo .. by(k,);|(lo..by(k))\nreturn odd|odd\n")
 saved_range("func f(a:bool)->T { if (a) return lo .. hi by(k,); return b }",
     "if (a) return lo .. hi|return lo .. hi|(lo..hi)\nby(k,);|by(k)\nreturn b|b\n")
-saved_range("func f(a:bool)->T { if (a) return lo .. hi by(k); return b }",
-    "if (a) return lo .. hi by(k);|return lo .. hi by(k);|(lo..hi by [k])\nreturn b|b\n")
+saved_range("func f(a:bool)->T { if (a) return lo .. hi /+ (k); return b }",
+    "if (a) return lo .. hi /+ (k);|return lo .. hi /+ (k);|(lo..hi /+ [k])\nreturn b|b\n")
 assert grouped_at("proc f()->void { val odd <- lo .. hi; by(2) }") == 31:ByteOffset
 assert grouped_at("proc f()->void { val odd <- lo ..= hi ⊗ d by(2) } infix left 1399 (⊗) func (⊗)(a:T,b:T)->T { return a }") == 38:ByteOffset
 assert grouped_at("proc f()->void { val odd <- lo .. by(2) }") == 31:ByteOffset
@@ -375,7 +369,7 @@ mixed("1500", "(a <- b <- c):void", "[(a<-(b<-c))]:void")
 
 mixed("1900", "if(p)", "if(p)")
 mixed("1900", "if (p) { \"甲\" } else { if (q) { y } else { z } }", "if(p){\"甲\"}else{if(q){y}else{z}}")
-mixed("1500", "if (a) { { k }.x } else { lo .. by by { j } }", "if(a){group { k }.x}else{(lo..by by group { j })}")
+mixed("1500", "if (a) { { k }.x } else { lo .. by /- { j } }", "if(a){group { k }.x}else{(lo..by /- group { j })}")
 mixed("1500", "if (p) { x = y <- z } else { a <-:- b }", "if(p){(x=(y<-z))}else{(a<-:-b)}")
 mixed("1500", "case x = y of { _ | p <-:+ q -> v <-:% w }", "case((x=y)){_|(p<-:+q) ->(v<-:%w)}")
 mixed("1900", "a ⊗ if(p) { f(b) } else { b ⊗ c }(d)", "(a⊗if(p){f(b)}else{(b⊗c)})(d)")
@@ -424,8 +418,8 @@ mixed("1500", "pass({ work() } -> slot, z -> last)", "pass(group { work() }->slo
 mixed("1500", "pass(() => { work() } -> slot, z -> last)", "pass(()=> group { work() }->slot,z->last)")
 mixed("1500", "pass({ x <- y }, z) { report() }", "pass(group { x <- y },z) group { report() }")
 mixed("1500", "pass({{ work() }}, { obj }.next())", "pass(immediate full {{ work() }},group { obj }.next())")
-mixed("1400", "pass(lo .. by { k }, lo .. by by { k })", "pass((lo..<open> by group { k }),(lo..by by group { k }))")
-mixed("1400", "pass(..= by { k } -> slot)", "pass((<open>..=<open> by group { k })->slot)")
+mixed("1400", "pass(lo .. /+ { k }, lo .. by /- { k })", "pass((lo..<open> /+ group { k }),(lo..by /- group { k }))")
+mixed("1400", "pass(..= /+ { k } -> slot)", "pass((<open>..=<open> /+ group { k })->slot)")
 mixed("1400", "pass(lo .. by(k) { work() }, a and { k })", "pass((lo..by(k) group { work() }),(aandgroup { k }))")
 mixed("1500", "if(a ⊗ b -> test)", "if((a⊗b)->test)")
 rejected_at("func f()->T { return if(a -> first){x}else{y} }", 35:ByteOffset, 36:ByteOffset)
@@ -459,11 +453,11 @@ rejected_at("func f()->T { return f() where [N](x) }", 25:ByteOffset, 30:ByteOff
 mixed("1900", "a ⊗ case b of { _ -> case(x) }(y)", "(a⊗case(b){_->case(x)})(y)")
 mixed("1500", "make bool { false, }", "make bool{false}")
 mixed("1500", "make Both in r { 3, 9 }", "make Both in r{3,9}")
-mixed("1500", "make Both { x <- .. by -1, y = ..= hi }", "make Both{(x<-(<open>..<open> by -1)),(y=(<open>..=hi))}")
+mixed("1500", "make Both { x <- .. /+ -1, y = ..= hi }", "make Both{(x<-(<open>..<open> /+ -1)),(y=(<open>..=hi))}")
 mixed("1500", "make Both { x = f(a,b), { k } <- y, }", "make Both{(x=f(a,b)),(group { k }<-y)}")
 mixed("1500", "make One { { k }, }", "make One{group { k }}")
 mixed("1500", "make One { lo .. }", "make One{(lo..<open>)}")
-mixed("1500", "make One { lo .. by by { k }, }", "make One{(lo..by by group { k })}")
+mixed("1500", "make One { lo .. by /- { k }, }", "make One{(lo..by /- group { k })}")
 rejected_at("func f()->T { return case x of { _ -> ; } }", 38:ByteOffset, 39:ByteOffset)
 mixed("1500", "make T { one, two }", "make T{one,two}")
 
@@ -473,10 +467,10 @@ mixed("1500", "case x of { Both { val lo:Int64, _, } -> lo; Neither -> 0 }", "ca
 mixed("1500", "case code of { ; 0 -> 10; -1 -> 20; _ -> code }", "case(code){;0->10;-1->20;_->code}")
 mixed("1500", "case code of { 0 -> 10; ; (-1) -> case x of { ; _ -> 20 }; _ -> code; }", "case(code){0->10;;(-1)->case(x){;_->20};_->code;}")
 mixed("1500", "case x of { ; ( # trivia\r\n ) | -> {{ return 1 }} }", "case(x){;()| ->{{return 1}}}")
-mixed("1500", "case s of { (..) -> all; (.. _) -> stop; (_ .. by _) -> from; (_) -> any; _ -> other }",
-    "case(s){(..)->all;(.. _)->stop;(_ .. by _)->from;(_)->any;_->other}")
-mixed("1500", "case s of { (val lo:T .. by _) -> a; (..= val by) -> b; (.. # 界\r\n by val by:T) | ok(by) -> c }",
-    "case(s){(val lo:T .. by _)->a;(..= val by)->b;(.. by val by:T)|ok(by) ->c}")
+mixed("1500", "case s of { (..) -> all; (.. _) -> stop; (_ .. /+ _) -> from; (_) -> any; _ -> other }",
+    "case(s){(..)->all;(.. _)->stop;(_ .. /+ _)->from;(_)->any;_->other}")
+mixed("1500", "case s of { (val lo:T .. /+ _) -> a; (..= val by) -> b; (.. # 界\r\n /+ val by:T) | ok(by) -> c }",
+    "case(s){(val lo:T .. /+ _)->a;(..= val by)->b;(.. /+ val by:T)|ok(by) ->c}")
 mixed("1500", "case x of { (_) | ready() -> x; () -> y }", "case(x){(_)|ready() ->x;()->y}")
 mixed("1500", "case ne of { OldRejected -> 1; FormUnsupported -> 2; _ -> throw; }", "case(ne){OldRejected->1;FormUnsupported->2;_-><throw>;}")
 mixed("1500", "case r of { (_) | bad() -> throw; () | -> throw # 界\r\n ; }", "case(r){(_)|bad() ->throw;()| -><throw>;}")
@@ -484,32 +478,30 @@ mixed("1500", "case r of { _ -> throw(); (_) -> throw }", "case(r){_->throw();(_
 mixed("1500", "case e of { () -> { throw; } }", "case(e){()->{throw;}}")
 mixed("1500", "case s of { A -> a and { k } || r; Q -> y }",
     "case(s){A->((aandgroup { k })||r);Q->y}")
-mixed("1500", "case s of { A -> lo .. by by { k }; Q -> y }",
-    "case(s){A->(lo..by by group { k });Q->y}")
+mixed("1500", "case s of { A -> lo .. by /- { k }; Q -> y }",
+    "case(s){A->(lo..by /- group { k });Q->y}")
 mixed("1500", "case s of { A -> lo .. by by { val x <- field } | active -> y }",
     "case(s){A->(lo..by);by{val x<-field }|active ->y}")
-mixed("1500", "case s of { A -> lo .. by by Some -> y }",
-    "case(s){A->(lo..<open> by by);Some->y}")
+mixed("1500", "case s of { A -> lo .. /+ by Some -> y }",
+    "case(s){A->(lo..<open> /+ by);Some->y}")
 mixed("1500", "case s of { 0 -> lo .. val n | ready(n) -> n .. }",
     "case(s){0->(lo..<open>);val n|ready(n) ->(n..<open>)}")
 mixed("1500", "case s of { 0 -> lo .. val; n | ready(n) -> n .. }",
     "case(s){0->(lo..val);n|ready(n) ->(n..<open>)}")
-mixed("1500", "case s of { A -> lo .. by val n -> y }",
-    "case(s){A->(lo..<open> by val);n->y}")
 mixed("1500", "case s of { A -> lo .. by val n:UInt8 -> y }",
     "case(s){A->(lo..by);val n:UInt8->y}")
-mixed("1500", "case s of { A -> lo .. by by ref count -> y }",
-    "case(s){A->(lo..<open> by by);ref count->y}")
+mixed("1500", "case s of { A -> lo .. /+ by ref count -> y }",
+    "case(s){A->(lo..<open> /+ by);ref count->y}")
 mixed("1500", "case s of { A -> lo .. by -1:Int32 -> y }",
     "case(s){A->(lo..by);-1:Int32->y}")
-mixed("1500", "case s of { A -> g(1)(2) (val lo .. by _) -> y }",
-    "case(s){A->g(1)(2);(val lo .. by _)->y}")
+mixed("1500", "case s of { A -> g(1)(2) (val lo .. /+ _) -> y }",
+    "case(s){A->g(1)(2);(val lo .. /+ _)->y}")
 mixed("1500", "case s of { A -> lo .. by (k) -> y }",
     "case(s){A->(lo..by);(k)->y}")
-mixed("1500", "case s of { A -> lo .. by by (k) -> y }",
-    "case(s){A->(lo..<open> by by);(k)->y}")
-mixed("1500", "case s of { A -> lo .. by(k) (val n) | ready(n -> candidate) -> y }",
-    "case(s){A->(lo..<open> by [k]);(val n)|ready(n->candidate) ->y}")
+mixed("1500", "case s of { A -> lo .. /+ by (k) -> y }",
+    "case(s){A->(lo..<open> /+ by);(k)->y}")
+mixed("1500", "case s of { A -> lo .. /+ (k) (val n) | ready(n -> candidate) -> y }",
+    "case(s){A->(lo..<open> /+ [k]);(val n)|ready(n->candidate) ->y}")
 mixed("1500", "case { k }.field of { _ -> u }", "case(group { k }.field){_->u}")
 mixed("1500", "case case {{ k }} of { _ -> u } of { _ -> v }",
     "case(case(immediate full {{ k }}){_->u}){_->v}")
@@ -520,8 +512,8 @@ mixed("1500", "case case ..= of { _ -> u }", "case((case..=<open>)){_->u}")
 mixed("1500", "case case ..= of of { _ -> u } of { _ -> v }",
     "case(case((<open>..=of)){_->u}){_->v}")
 mixed("1500", "case lo .. by of { _ -> y }", "case((lo..by)){_->y}")
-mixed("1500", "case .. by by of { _ -> y }", "case((<open>..<open> by by)){_->y}")
-mixed("1500", "case .. by by of of { _ -> y }", "case((<open>..by by of)){_->y}")
+mixed("1500", "case .. /+ by of { _ -> y }", "case((<open>..<open> /+ by)){_->y}")
+mixed("1500", "case .. by /- of of { _ -> y }", "case((<open>..by /- of)){_->y}")
 mixed("1500", "case (a,b,) => { a } of { _ -> y }", "case((a,b)=> group { a }){_->y}")
 mixed("1500", "case case() () => {{ work() }} of { _ -> y }",
     "case(case() ()=> full {{ work() }}){_->y}")
@@ -562,11 +554,11 @@ mixed("1500", "case case(s).field of { _ -> u } of { _ -> v }",
 mixed("1500", "case (s) and case(t) of { _ -> u }", "case(([s]andcase(t))){_->u}")
 mixed("1500", "case (s) and case(t) of { _ -> u } of { _ -> v }",
     "case(([s]andcase([t]){_->u})){_->v}")
-mixed("1500", "case @flag .. by { k } of { _ -> x }", "case((@flag..<open> by group { k })){_->x}")
+mixed("1500", "case @flag .. /+ { k } of { _ -> x }", "case((@flag..<open> /+ group { k })){_->x}")
 mixed("1500", "case case case of { true -> a; _ -> b } and { k } of { _ -> x }",
     "case((case(case){true->a;_->b}andgroup { k })){_->x}")
 mixed("1500", "case @transfer.lookup(child) of { null -> false; _ -> true }", "case(@transfer.lookup(child)){null->false;_->true}")
-mixed("1500", "case a of { (_) | lo .. by by { k } -> x; _ -> y }", "case(a){(_)|(lo..by by group { k }) ->x;_->y}")
+mixed("1500", "case a of { (_) | lo .. by /- { k } -> x; _ -> y }", "case(a){(_)|(lo..by /- group { k }) ->x;_->y}")
 mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")
 mixed("99", "a <-> b ⊗ c", "((a<->b)⊗c)")
 mixed("101", "a <-> b ⊗ c", "(a<->(b⊗c))")
@@ -576,27 +568,21 @@ saved_range("proc f()->void { x <=> y; a[i] <-> b[j]; done() }",
 rejected_at("proc f()->void { a <-> b <=> c; done() }", 25:ByteOffset, 28:ByteOffset)
 rejected_at("proc f()->void { a = b <=> c; done() }", 23:ByteOffset, 26:ByteOffset)
 rejected_at("proc f()->void { a <-> b = c; done() }", 19:ByteOffset, 22:ByteOffset)
-saved_range("proc f()->void { val r <- lo .. by by { a }[i] <-> b; done() }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ a }[i] <-> b;|(group { a }[i]<->b)\ndone()|done()\n")
-saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d); done() }",
-    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m) <=> b .. c by(d);|(by(m)<=>(b..c by [d]))\ndone()|done()\n")
-saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d,); done() }",
-    "val r <- lo .. by(k) by(m) <=> b .. c|((lo..by(k) by [m])<=>(b..c))\nby(d,);|by(d)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. /+ by { a }[i] <-> b; done() }",
+    "val r <- lo .. /+ by|(lo..<open> /+ by)\n{ a }[i] <-> b;|(group { a }[i]<->b)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c /- (d); done() }",
+    "val r <- lo .. by(k)|(lo..by(k))\nby(m) <=> b .. c /- (d);|(by(m)<=>(b..c /- [d]))\ndone()|done()\n")
 saved_range("proc f()->void { val r <- lo .. by(k) by(m)[i] <- v <- w; done() }",
-    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)[i] <- v <- w;|(v<-w)\ndone()|done()\n")
+    "val r <- lo .. by(k)|(lo..by(k))\nby(m)[i] <- v <- w;|(v<-w)\ndone()|done()\n")
 saved_range("func f()->T { val r <- lo .. by(k) by(m,).n = lo .. hi by(d,) }",
-    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m,).n = lo .. hi|(lo..hi)\nby(d,)|by(d)\n")
-saved_range("func f()->T { x = n .. p by(d) and a .. by(e) ⊗ z } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
-    "x = n .. p by(d) and a ..|((n..p by [d])and(a..<open>))\nby(e) ⊗ z|(by(e)⊗z)\n")
+    "val r <- lo .. by(k)|(lo..by(k))\nby(m,).n = lo .. hi|(lo..hi)\nby(d,)|by(d)\n")
 saved_range("proc f()->void { x <- p .. by by(e,) <=> z; done() }",
     "x <- p .. by|(p..by)\nby(e,) <=> z;|(by(e)<=>z)\ndone()|done()\n")
 saved_range("func f()->T { x <- n .. p by(d) ⊗ z } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
     "x <- n .. p|(n..p)\nby(d) ⊗ z|(by(d)⊗z)\n")
 saved_range("func f()->T { val r <- lo .. by(k) by(m)[i] <- n .. p by(d) ⊗ z } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
-    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)[i] <- n .. p|(n..p)\nby(d) ⊗ z|(by(d)⊗z)\n")
+    "val r <- lo .. by(k)|(lo..by(k))\nby(m)[i] <- n .. p|(n..p)\nby(d) ⊗ z|(by(d)⊗z)\n")
 saved_range("proc f()->void { x <- n .. p by(d) <-> z; done() }",
     "x <- n .. p|(n..p)\nby(d) <-> z;|(by(d)<->z)\ndone()|done()\n")
-saved_range("proc f()->void { val r <- lo .. by(k) by(m)[i] <- b ⊗ c; done() } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
-    "val r <- lo .. by(k) by(m)[i] <- b ⊗ c;|(((lo..by(k) by [m][i])<-b)⊗c)\ndone()|done()\n")
-saved_range("proc f()->void { val r <- lo .. by by { a }[i] = (b ⊗ c); done() } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
-    "val r <- lo .. by by|(lo..<open> by by)\n{ a }[i] = (b ⊗ c);|[(b⊗c)]\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. /+ by { a }[i] = (b ⊗ c); done() } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
+    "val r <- lo .. /+ by|(lo..<open> /+ by)\n{ a }[i] = (b ⊗ c);|[(b⊗c)]\ndone()|done()\n")

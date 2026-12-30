@@ -102,8 +102,8 @@ transfer. In `a[i] <-:/ b <-:% c <-:+ d` the outer transfer divides.
 Its source is `b <-:% (c <-:+ d)`. This follows the right associativity
 at rank 100 in the [standard vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 
-After `lo .. by by`, a separate `{ a }[i] <-:* y` can follow the
-initializer. The earlier step marker wins. The next statement owns the
+After `lo .. /+ by`, a separate `{ a }[i] <-:* y` can follow the
+initializer. The name `by` supplies the step. The next statement owns the
 indexed destination, four-byte marker and source `y`. See the
 [reader comparisons](../../compiler/Inventory.md#augmented-transfer-spellings).
 
@@ -132,38 +132,24 @@ require parentheses next to another operation of that rank.
 `a <-> b = c` conflicts on the destination side. These checks concern
 grouping. They leave destination eligibility to checking.
 
-A swap can also follow a range. In `lo .. by(k) by(m) <=> b .. c by(d)`
-at the end of an initializer, `(k)` supplies the advance and the next
-statement begins with `by(m)`. Change just the last list to `by(d,)`
-and that call needs the next statement itself. The initializer then
-includes the swap, with `by(k)` as its first range's stop.
+A swap can also follow a range. In `lo .. by(k) by(m) <=> b .. c /- (d)`
+the first call supplies the stop. The swap begins at `by(m)` and its
+right operand is a range with a grouped step input.
 
 ## When does a call start the next transfer?
 
 In `val r <- lo .. by(k) by(m)[i] <- v <- w; done()` the first
-`by` starts the advance `(k)`. The [next statement](../../compiler/Inventory.md#a-call-destination-after-a-range)
-writes `v <- w` to `by(m)[i]`. With `by(m,).n = lo .. hi by(d,)`
-instead, the [client](__main__.cod) checks that the reference
+call supplies the stop. The [next statement](../../compiler/Inventory.md#a-call-destination-after-a-range)
+writes `v <- w` to `by(m)[i]`. With `by(m,).n = lo .. hi by(d,)` the
 assignment ends at `hi` and the call `by(d,)` follows.
-
-For `by(m)[i] <- b ⊗ c`, a rank of 99 for `⊗` would put it outside
-the transfer. The only complete reading then uses `by(k)` as the stop
-and `(m)[i]` as the advance, with `⊗` at the root of the initializer.
-Grouping `(b ⊗ c)` lets the earlier marker win again. See CoD v0.11.0
-[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 
 ## When does the transfer end?
 
 With `⊗` at rank 99, `func f()->T { x <- n .. p by(d) ⊗ z }`
 has two statements. The transfer ends at `p` and `by(d) ⊗ z` supplies
-the function result. At 101 the expression fits inside the source
-and `(d)` stays the step. The [saved statements](__main__.cod) also
-show how a [later call](../../compiler/Inventory.md#the-tail-after-a-transfer-source)
-leaves an earlier marker in place.
-
-In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
-the name `by`. The swap can stand on its own before `done()`. Replacing
-`<=>` with the weaker `⊗` would need a final expression slot there.
+the final value. In `proc f()->void { x <- p .. by by(e,) <=> z; done() }`
+the stop is the name `by`. The swap can stand alone before `done()`.
+See the [source comparison](../../compiler/Inventory.md#the-tail-after-a-transfer-source).
 
 ## A collection in a statement value
 
@@ -210,7 +196,7 @@ is a later clarification.
 
 CoD v0.11.0 [Unary logical negation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2381)
 names `(not)` and `(!)` for explicit calls. The
-[working clarification](https://github.com/e-wrks/cod-lang/blob/9469edcf88e456035807cddcbb9b1a5b3661c5a6/spec/Source.md#naming-unary-negation)
+[v0.11.1 rule](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#naming-unary-negation)
 preserves the [postfix rank](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 At rank 1899 the [client](__main__.cod) sees `(!)(q)` on the
 right of `⊗`. At 1900 and 1901 the call takes the binary result
@@ -219,9 +205,9 @@ as its callee. Each operator name keeps its written spelling.
 In `in(not)(x)` the first pair delivers the name `not`.
 In `f(!)(x)` the prefix still lacks an operand. The
 [saved reader](../../compiler/Inventory.md#explicit-negation-calls)
-also contrasts `lo .. by(not)(x)` with `lo .. by(not)(x) by 2`.
+also contrasts `lo .. /+ (not)(x)` with `lo .. by(not)(x) /- 2`.
 The first step calls `(not)`. The second range needs both
-calls in its stop before the final step `2`.
+calls in its stop before the final step input `2`.
 
 ## When a statement needs a call
 
@@ -255,31 +241,17 @@ separate these cases from statement roots and record nested costs.
 
 ## When does a label become a projection?
 
-In `pass(lo .. by(k -> site) -> dst)` the first `by` can take a
-grouped owner projection. The [client](__main__.cod) checks the
-group, the projected name and the outer delivery. Appending
-`by 2` before the outer arrow forces `by(k -> site)` to remain a
-labelled call supplying the stop.
-
-In `pass(lo .. by by and(not -> site))` the first marker takes
-the second `by` as its value. The projection supplies the right
-operand of `and`. A comma after `site` instead forces a call
-of `and` and the second marker. See [how grouping preserves
-the call](../../compiler/Inventory.md#projected-steps-in-a-delivery).
+In `pass(lo .. and /+ (k -> site) -> dst)`, `and` names the stop.
+The step is a group containing an owner projection. The enclosing
+argument still names `dst`. In `pass(lo .. by(k -> site) -> dst)`
+the stop calls `by` with a labelled input. See [the retained sites](../../compiler/Inventory.md#projected-steps-in-a-delivery).
 
 ## Which word takes the array?
 
-In `pass((lo ..) and [1,])` the group has closed and the
-argument cannot leave another statement. The [client](__main__.cod)
-checks an array on the right of `and`. In `lo .. by by and [1]`
-the first `by` marks the step, the second names its value and
-`and` takes the array. Compare `lo .. (by) by and[1]`, where
-the group forces a stop and `and[1]` supplies the step.
-
-The single marker in `lo .. by and[1]` also takes the indexed
-value. In `lo .. and by [1]` the name `and` supplies the stop
-and the array itself supplies the step. See the [retained roles
-and statement comparisons](../../compiler/Inventory.md#array-operands-after-connectives).
+In `pass((lo ..) and [1,])` the group ends before the connective.
+The [client](__main__.cod) checks the array on its right. In
+`lo .. by[1][0]` both indices belong to the stop. Adding `/- 2`
+after the first index gives a step on the range.
 
 ## Where does a connective force an open range?
 
@@ -289,19 +261,11 @@ the whole conjunction delivered to `slot` and the next argument.
 In `case .. and case(s) of { _ -> y }` the first `case` has
 the entire conjunction as subject. The second names a call.
 
-In `lo .. and by (k)` the stop is `and` and `by` introduces the
-grouped advance. With `by(k,)` the comma requires a call, so
-`and` combines the open range and the call. In `lo .. and by && p`
-the word `by` itself supplies the right operand. A prefix sign can
-still begin a step. See the [saved comparisons](../../compiler/Inventory.md#connectives-after-an-open-range)
+In `lo .. and by (k)` a stop named `and` would strand the call to `by`.
+The connective combines the open range and the call, including when
+a comma follows `k`. In `lo .. and by && p` the name `by` supplies
+the right operand. See the [saved comparisons](../../compiler/Inventory.md#connectives-after-an-open-range)
 and the [open question about complete readings](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392).
-
-In `pass(lo .. and by(k -> site) -> dst)` the step is a group
-containing an [owner projection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
-The outer argument still names `dst`. A comma after `site` or
-an index on `k` forces a labelled call. In a case guard the
-arm arrow introduces its result, so the same inner list is a
-call there too.
 
 ## Which operator takes the omitted bound?
 
@@ -337,11 +301,9 @@ to the branch. The semicolon ends the branch and `done()` follows it.
 See CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 
 The [saved examples](__main__.cod) also use a field after a group
-in a `while` test and a step after two `by` words in a parenthesized
-`for` header. There is no following statement slot before the close.
-The first word names the stop. The second marks the step. See
-[Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
-and the [step marker clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+in a `while` test and `lo .. by /- { k }` in a parenthesized
+`for` header. The name `by` supplies the stop and the braces
+supply the step operand. See [range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#range-and-slice-values).
 
 The [observer](Infix.cod) reads the statement kind, iteration binding,
 test, body span and links after the parse run ends. The
@@ -350,7 +312,7 @@ records the damaged reads.
 
 ## Which braces enclose the branch?
 
-In the [conditional](__main__.cod) `if (a) { { k }.x } else { lo .. by by { j } }`,
+In the [conditional](__main__.cod) `if (a) { { k }.x } else { lo .. by /- { j } }`,
 the first branch contains a field access on a group. The second
 contains a range whose step is another group. The [visitor](Infix.cod)
 checks the branch spans and shows the two operands inside them.
@@ -397,14 +359,12 @@ even with the comma.
 
 ## Where does the next arm start?
 
-The [saved cases](__main__.cod) use the same words in different roles.
-In `A -> lo .. by by { k }; Q -> y`, the first `by` names the stop
-and the second introduces the group. In
-`A -> lo .. by by { val x <- field } | active -> y` the first still
-names the stop. The second now begins a [short constructor pattern](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
-with a field receipt and guard. In `A -> lo .. by by Some -> y`
-the stop is omitted and the first `by` introduces the name `by` as
-the step. The next head is `Some`.
+In `A -> lo .. by /- { k }; Q -> y` the name `by` supplies the stop
+and the group supplies the step operand. In
+`A -> lo .. by by { val x <- field } | active -> y` the first name
+still supplies the stop. The next head is a constructor called `by`
+with a field receipt and guard. In `A -> lo .. /+ by Some -> y`
+the stop is omitted and the step input is `by`.
 
 The [reader](../../compiler/Parser.cod) checks the token after a possible
 field list. The guard bar is a single token. In `a and { k } || r`
@@ -417,42 +377,30 @@ In `0 -> lo .. val n | ready(n) -> n ..` the second head binds
 `n` for its guard and body. A semicolon after the dots keeps this
 boundary. In `lo .. val; n` the stop is `val` and the bare head is
 `n`. See the [coverage](../../compiler/Inventory.md#short-receivers-after-a-range)
-and the [case rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Source.md#case-heads-and-control).
+and the [v0.11.1 case rule](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#case-heads-and-control).
 
-Apply the [step marker rule](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-first. Just before the next arrow the following fragments give
-different results.
-
-| Fragment | Stop | Step | Next head |
-| --- | --- | --- | --- |
-| `lo .. by val n` | Omitted | `val` | `n` |
-| `lo .. by val n:UInt8` | `by` | Omitted | `val n:UInt8` |
-| `lo .. by by ref count` | Omitted | `by` | `ref count` |
-| `lo .. by by val Some { val x <- field }` | `by` | `val` | `Some { val x <- field }` |
-| `lo .. by -1:Int32` | `by` | Omitted | `-1:Int32` |
-| `lo .. by -1:Int32 val n` | Omitted | `-1:Int32` | `val n` |
-
-In `lo .. by by -1 val n` the step is `by - 1`. Its infix operator
-must be visible in the receiving world. In `lo .. by by -1` before
-the arrow, the step is the name `by` and the next pattern is `-1`.
+The [saved arms](__main__.cod) also distinguish a stop named `by`
+before `val n:UInt8` from a step named `by` before `ref count`.
+An adjacent sign can belong to the next integer head, as in
+`lo .. by -1:Int32 -> y`.
 
 ## Which parentheses start the next arm?
 
 The [retained expressions](__main__.cod) distinguish the two calls in
-`g(1)(2)` from the following slice pattern `(val lo .. by _)`.
+`g(1)(2)` from the following slice pattern `(val lo .. /+ _)`.
 The pattern owns its parentheses. The [observer](Infix.cod) checks
 both delimiter bytes, the enclosed head and the later guard and arrow.
 
 In `A -> lo .. by (k) -> y`, the stop is named `by` and the next
-head is `(k)`. In `A -> lo .. by by (k) -> y` the first `by`
-introduces a step named `by`. With `lo .. by(k) (val n) | ready(n -> candidate) -> y`
+head is `(k)`. In `A -> lo .. /+ by (k) -> y` the step is named
+`by`. With `lo .. /+ (k) (val n) | ready(n -> candidate) -> y`
 the step is the grouped expression `k`. The second pair starts the
 receiver and the delivery arrow inside `ready` belongs to its argument.
 See the [arm boundary and cost](../../compiler/Inventory.md#an-enclosed-head-after-a-direct-result).
 
 ## Which case owns the arms?
 
-In `case @flag .. by { k } of { _ -> x }` the step is a group.
+In `case @flag .. /+ { k } of { _ -> x }` the step is a group.
 The subject ends before `of`. The [reader](../../compiler/Parser.cod)
 also needs that same boundary to decide whether the symbol after
 `case` belongs to a subject.
@@ -529,12 +477,10 @@ See the [saved bracket checks](../../compiler/Inventory.md#bracketed-case-subjec
 
 ### Which word opens the arm list?
 
-The [client](__main__.cod) checks `case .. by by of { _ -> y }`.
-The first `by` marks a step and the second names its value.
-Inserting a second `of` before the opening brace changes all
-three roles. The first `by` names the stop, the second marks
-the step and the first `of` names its value. The final `of {`
-still starts the arms.
+The [client](__main__.cod) checks `case .. /+ by of { _ -> y }`.
+Here `by` supplies the step. In `case .. by /- of of { _ -> y }`
+the stop is named `by` and the first `of` names the step operand.
+The final `of {` still starts the arms.
 
 A pair followed by `=>` can introduce the subject itself, as in
 `case (a,b,) => { a } of { _ -> y }`. In
@@ -544,8 +490,8 @@ also distinguish standalone groups, immediate scopes and receipts.
 
 ## Which arrow follows the group?
 
-In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,
-the first `by` names the stop. The second marks the step. The braces
+In the [case guard](__main__.cod) `(_) | lo .. by /- { k } -> x`,
+the name `by` supplies the stop. The marker is `/-`. The braces
 enclose its value. The arm owns the bar and the arrow before `x`.
 The [observer](Infix.cod) visits the retained step and checks both
 delimiters. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
@@ -556,17 +502,11 @@ compares the saved operands at all three sites.
 
 ## Which group advances the index?
 
-In the [bracket examples](__main__.cod), `m[lo .. by { k }, lo .. by by { k }]`
-has two group operands. The first selector omits its stop. The second
-names its stop `by`. Only the last word in that pair can introduce the
-step because there is no statement position between the words and the
-group. For `m[lo .. by by { k }]` the stop occupies bytes [8,10), the
-marker [11,13) and the step [14,19). The same grouping applies inside
-an array literal. The [reader comparisons](../../compiler/Inventory.md#groups-inside-brackets)
-also check the next axis and both delimiter widths.
-
-See CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
-and the [step marker clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+In the [bracket examples](__main__.cod), `m[lo .. /+ { k }]`
+has an open stop. In `m[lo .. by /- { k }]` the stop occupies
+bytes [8,10), the marker [11,13) and the group [14,19).
+The [step rule](#choose-the-step-in-a-selector) applies inside
+nested indices as well.
 
 ## Which braces supply a callback?
 
@@ -581,11 +521,10 @@ gives a checker a reason to distinguish these roles.
   The same argument still owns the arrow and label `slot`.
 - In `pass({ x <- y }, z) { report() }` the transfer stays inside
   the first operand. The trailing supplier belongs to the call.
-- In `pass(lo .. by { k }, lo .. by by { k })` both advances are
-  groups. The first range has an open stop. In the second range the
-  first `by` names the stop. In `pass(lo .. by(k) { work() })` the
-  call with its supplier is the stop. See the [clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-  and [the decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947).
+- In `pass(lo .. /+ { k }, lo .. by /- { k })` both step inputs are
+  groups. The first range has an open stop. The second stop is
+  named `by`. In `pass(lo .. by(k) { work() })` the call with its
+  supplier is the stop.
 
 The [visitor](Infix.cod) follows the saved values and prints the
 markers from the actual argument sites. The [coverage inventory](../../compiler/Inventory.md#groups-in-round-lists)
@@ -698,125 +637,44 @@ its original byte span.
 
 ### Choose the step in a selector
 
-CoD v0.11.0 gives the [range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values),
-[operator ranks](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
-and [list rules](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists).
-The [clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-settles the [contextual word](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947).
-When both readings fit, the first possible marker wins. The
-[client](__main__.cod) compares trees after the parse session ends.
+CoD v0.11.1 [Choosing the step marker](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#choosing-the-step-marker)
+replaces the former contextual use of `by`. **Review old sources
+even if they still parse.** The following trees have different operands.
 
-| Written selector | Stop | Step |
-| --- | --- | --- |
-| `.. by -1` | Omitted | Signed numeral |
-| `lo .. by` | Name `by` | Absent |
-| `lo .. by(k)` | Omitted | Grouped `k` |
-| `lo .. (by(k))` | Grouped call | Absent |
-| `lo .. by(k,)` | Call | Absent |
-| `lo .. by(k) by 2` | Call | `2` |
-| `lo .. by[1][0]` | Omitted | Index on the array literal `[1]` |
-| `lo .. by[1] by 2` | Index on `by` | `2` |
+| Written selector | Stop | Marker | Input |
+| --- | --- | --- | --- |
+| `lo .. by(k)` | Call `by(k)` | Absent | Absent |
+| `lo .. /+ by(k)` | Omitted | `/+` | Call `by(k)` |
+| `lo .. by(k) /- 2` | Call `by(k)` | `/-` | `2` |
+| `..= /- -1` | Omitted | `/-` | Signed literal `-1` |
+| `lo .. hi /+ 0` | `hi` | `/+` | Literal `0` |
 
-[Parser](../../compiler/Parser.cod) uses the ordinary argument reader.
-The outside comma in `by(k,)` requires a call. A comma inside
-`by(f(k,j))` belongs to `f`. A call clause or supplied body also
-belongs to the call. A callback header can itself start the step.
-
-[Grouping](../../compiler/Grouping.cod) keeps the pending range in its
-own chain. Before another range starts or that chain ends, a candidate
-can reuse a single unmarked argument as a grouped operand, an index list
-as an array literal, or a sign as a prefix. The same distinction after
-two words matters in `lo .. by by and(k)`. The step is the name `by`
-and the weaker `and` takes grouped `k` on its right. A final comma in
-`and(k,)` requires the second marker and a call step. No operand is
-parsed twice or chosen by lookup.
-
-The step reduces with its range. An operator of rank 1401 can join the
-step. At 1399 it closes the range, so in
-`m[lo .. by(k) ⊗ c .. d by j]` the last `by` belongs to the second
-range. The [project reader](../projects/README.md#keep-the-next-axis-after-a-step)
-also observes arithmetic from the selected vocabulary.
+[Parser](../../compiler/Parser.cod) leaves a zero-width omitted stop
+at the written marker, even across a comment and CRLF.
+[Grouping](../../compiler/Grouping.cod) reduces the stop before
+attaching the marker to the pending range. Its original rank remains
+in force until the step operand is complete. At 1401, `⊗` groups
+inside either field. At 1399 it closes the range. At 1400 a tie
+requires parentheses. The [project reader](../projects/README.md#keep-the-next-axis-after-a-step)
+checks division by a negative operand against a written `/-`.
+A longer spelling such as `/--` remains one operator.
 
 ### A following statement
 
-In `val odd <- 1 ..= 5 by (2)`, the initializer ends after the
-grouped step. A comment and CRLF before `by` give the same tree.
-A semicolon before `by` ends the initializer's statement. A trailing
-comma in `by(2,)` requires a call, so it too starts a second statement
-when the stop is already present. With an open stop, `lo .. by(2,)`
-can take the call as its stop. See the [step rule](#choose-the-step-in-a-selector)
-and the [nested list comparison](../projects/README.md#keep-the-next-argument-after-a-step).
-
-The [reader](../../compiler/Parser.cod) keeps the enclosing statement
-and block on the chain that can end the statement. A projection or
-transfer in `by.run()`, `by <- k` or `by = other` needs the name.
-In `by[1].run()`, the array literal can start an advance.
-[Grouping](../../compiler/Grouping.cod) uses the argument list already
-read and the ranks from formation. In `lo .. hi ⊗ d by(step())`, rank
-1401 leaves the range open for a step. Rank 1399 closes it before
-`⊗`, leaving a call after the initializer.
-
-For a separate call, finish the first expression and group the call
-with its own suffixes on an empty operator stack. Thus `by(k,).run();`
-keeps both calls in one statement. Its semicolon belongs to the
-statement alone. After `if (a) return lo .. hi by(k,)`, the separate
-call follows the guard in the enclosing sequence. The [observer](Infix.cod)
-checks source extents, payloads, the following sibling and the final
-block link after the parse run has ended.
+In `val odd <- 1 ..= 5 /+ (2); return odd` the initializer includes
+the step. In `val odd <- 1 ..= 5; by (2); return odd` the middle
+statement is a call. The same call can follow a written stop without
+a separator. A single guarded return keeps only its own statement.
+The [saved items](__main__.cod) compare statement ends, following
+siblings and block ends after the run has retired.
 
 ### Which statement owns the group?
 
-The [saved ranges](__main__.cod) compare a step with a possible
-following statement. In `val r <- lo .. by { k }; done()` the first
-`by` marks an advance. A semicolon immediately after `by` instead
-makes it the stop. A receipt ending in `:= fetch()` needs the braces
-for its destinations, even with a second pair around that list.
-
-With **two** words in `val r <- lo .. by by { k }; done()`, the first
-can introduce the step named `by`. The group becomes a sibling.
-A single guarded return leaves that sibling in the enclosing block.
-An attached `else` prevents the split. Only the second word can then
-introduce the step. See the [decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947)
-and [rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
-
-The suffix matters too. A field like `{ k }.x` can supply the final
-value of a function. Before `done()` only the reading with that field
-inside the advance works. A call or explicit discard can stand alone
-there. The [observer](Infix.cod) checks the body, guard and last item.
-See CoD v0.11.0 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
-
-After `lo .. by by`, the separate `{ arr }[i] <- v <- w` has an indexed
-destination and a source `v <- w`. With only one `by` the index stays
-in the advance, with the transfer outside the range in that same
-initializer. The [rank-100 rule](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
-also applies to `=` and `<-:+`. See the [read comparisons](../../compiler/Inventory.md#where-can-a-group-start-an-operand)
-for a second range that needs a following call.
-
-### Two possible step markers
-
-In `val r <- lo .. by(k) by(m)`, the first marker wins. The
-initializer has an omitted stop and a grouped step `k`. The next
-statement calls `by(m)`. Adding a semicolon between them or a final
-comma after `m` keeps that split. In `f(lo .. by(k) by(m), j)`, the
-argument cannot be followed by a statement there. The stop calls
-`by(k)` and the step groups `m`. See the [clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
-and [#32](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947).
-
-The [chain](../../compiler/Grouping.cod) used to lose the first
-candidate as soon as it collected the second word. It now links the
-later site through its postfixes. A new operator rules out a separate
-postfix call. At grouping the reader also knows whether an `else`
-prevents the split. It can reuse both argument lists and the normal
-statement links. In `lo .. by -1 by(m).run()` the minus belongs to
-the signed step even without an infix declaration. In
-`lo .. by(k) by -1` the last two tokens cannot stand as a call, so
-the first call supplies the stop.
-
-The seed now permits a required `const ref result:Expression` in a chain.
-The fixed edge keeps the same destination across growth. The writable
-target receives the final span and operation. Readonly access through
-either the base or target still forbids writing. See [CoD v0.8.5 binding
-access and placement](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#binding-access-and-placement).
+In `val r <- lo .. /+ { k }; done()` the group supplies the operand.
+In `val r <- lo .. /+ by { k }; done()` the operand is a name and
+the group is a separate statement. Its own postfixes may give
+an indexed destination, a swap or a field in a final value slot.
+See the [statement roles](../../compiler/Inventory.md#where-can-a-group-start-an-operand).
 
 ## Prefixes and postfixes in the same chain
 
@@ -872,15 +730,15 @@ can distinguish indexing, a static array literal and type application.
 
 In `case s of { (.. _) -> end; (_) -> any }`, the first underscore
 requires a supplied stop. The second accepts any subject. In
-`(val lo .. by _)` the start binds a name, the stop is absent and the
-step is present without a binding. See CoD v0.11.0 [case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
-and [matching a slice](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RangedForAndGenerators.md#matching-a-slice-in-a-case-arm).
+`(val lo .. /+ _)` the start binds a name, the stop is absent and the
+step is present without a binding. See [case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#case-heads-and-control)
+and [matching a stored step](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#matching-a-stored-step).
 
 [CaseArm](../../compiler/Syntax.cod) keeps the outer pair. Its head
 points at `..` or `..=`. A [field](Infix.cod) can retain `val`,
-a name and its type annotation. The step has its own keyword and
+a name and its type annotation. The step has its own marker and
 required field. Thus `(..= val by)` binds the stop and
-`(.. by val by:T)` binds the step. The observer follows those links
+`(.. /+ val by:T)` binds the step. The observer follows those links
 after the parse run ends, including a CRLF comment before the marker.
 The [guard and recovery comparison](../projects/README.md#keep-the-guard-after-a-slice-pattern)
 uses the ordinary expression chain after the closing parenthesis.
