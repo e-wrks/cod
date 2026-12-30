@@ -10,12 +10,14 @@ import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
-data Statement = Invoke Name (Written [Expr]) | If Expr [Statement] deriving Show
+data Statement = Invoke Name (Written [Expr]) | If Expr [Statement] | Return Expr deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice
           | Call Name (Written [Expr])
           | Index Name (Written [Expr])
-          | Compare Name Name Name Expr deriving Show
+          | Local Name
+          | Field Name Name
+          | Compare Expr Name Expr deriving Show
 
 -- Continue in the same byte coordinates as the header.
 readBody :: Source -> Revision -> Either String [Item]
@@ -48,20 +50,25 @@ block = between (punct "{") (punct "}") (many (statement <* semi))
 
 statement :: Parser Statement
 statement =
-  If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> block
+  If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (block <|> (pure <$> statement))
+  <|> Return <$> (word "return" *> expr)
   <|> Invoke <$> ordinary <*> arguments
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
 
 expr :: Parser Expr
-expr = numeral <|> Literal <$> slice quoted <|> do
-  name <- ordinary
-  choice
-    [ Call name <$> arguments
-    , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
-    , Compare name <$> (punct "." *> ordinary) <*> op <*> numeral
-    ]
+expr = do
+  left <- atom
+  (Compare left <$> op <*> atom) <|> pure left
   where
     op = token (located (choice (map string ["==", "<=", ">"])))
+    atom = numeral <|> Literal <$> slice quoted <|> do
+      name <- ordinary
+      choice
+        [ Call name <$> arguments
+        , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
+        , Field name <$> (punct "." *> ordinary)
+        , pure (Local name)
+        ]
     numeral = Numeral <$> token (located L.decimal) <*> optional (punct ":" *> ordinary)
