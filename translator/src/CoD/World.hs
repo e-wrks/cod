@@ -2,7 +2,7 @@
 -- Formation is the only crossing between interpretations. Each admission
 -- reconnects keys in a fresh scope, including heads inside method headers.
 module CoD.World
-  ( Scope, Head, Entity(Builtin), Intrinsic(..), Part(..), Method, SlotType(..)
+  ( Scope, Head, Entity(Builtin), Intrinsic(..), Part(..), Method, SlotType(..), Rebinding(..)
   , at, lookupName, alternativeOf, infixRank, builtinType, contributions, formClosure
   , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
@@ -63,7 +63,8 @@ symbolBinding :: Head w -> Maybe C.Binding
 symbolBinding (SymbolHead (Local (Origin source name))) = Just (C.Binding source name)
 symbolBinding _ = Nothing
 
-data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
+data Rebinding = Fixed | Rebindable deriving (Eq, Generic, NFData)
+data SlotType h = PointerSlot Access h | RefSlot Rebinding Access h | Inline h
   deriving (Eq, Functor, Generic, NFData)
 data Part h m = Free m | Member ByteString m | Constructor m
               | Choices [(ByteString, [(ByteString, SlotType h)])]
@@ -661,7 +662,9 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
       pure (LocalView member ty [(r,grant) | r <- names', Just grant <- [lookup r roles]])
     privateValue = (,) <$> (word "val" *> symbol) <*> (punct ":" *> ordinary)
     fieldType = do
-      kind <- optional (PointerSlot <$ word "ptr" <|> FixedRef <$ (word "const" *> word "ref"))
+      kind <- optional (PointerSlot <$ word "ptr"
+                        <|> RefSlot Fixed <$ (word "const" *> word "ref")
+                        <|> RefSlot Rebindable <$ word "ref")
       Written _ label <- ordinary <* punct ":"
       slot <- case kind of
         Nothing -> pure Inline
@@ -776,7 +779,7 @@ requiredStorage scope parts = visit Map.empty (concatMap needed parts)
           _ -> []
       Left _ -> []
     fieldStorage (_, Inline h) = [h]
-    fieldStorage (_, FixedRef _ h) | Just ArrayLayout{} <- storageOf scope h = [h]
+    fieldStorage (_, RefSlot _ _ h) | Just ArrayLayout{} <- storageOf scope h = [h]
     fieldStorage _ = []
     visit seen [] = seen
     visit seen (h:rest)

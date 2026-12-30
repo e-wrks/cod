@@ -94,6 +94,7 @@ calls = concatMap $ \stmt -> case stmt of
   where
     targets (C.Invoke m args) = m : concatMap (uses . snd) args
     written (C.Write _ _ rhs) = uses rhs
+    written (C.EmbedWords _ _ source) = uses source
     written (C.Embed _ writes) = concatMap written writes
     uses value = case value of
       C.New _ _ _ writes -> concatMap written writes
@@ -268,7 +269,7 @@ statement scope locals _ (Delay site@(Written _ block)) = do
   where
     delayed (If test yes no) =
       C.If <$> condition scope locals test <*> traverse delayed yes <*> traverse delayed no
-    delayed (Invoke name inputs Nothing) = deferredCall scope locals name inputs
+    delayed (Invoke name inputs (OrdinaryCall Nothing)) = deferredCall scope locals name inputs
     delayed stmt@SetField{} = statement scope locals (Scalar C.Void) stmt
     delayed _ = at site "unsupported deferred operation"
 
@@ -359,26 +360,30 @@ statement scope _ _ (Behave cap member (Written _ [])) = C.Behave <$> exitSymbol
 statement _ _ _ (Behave _ member _) = at member "expected a niladic invocation"
 statement scope locals _ (BorrowView cap member src) = installView scope locals cap member src
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
-statement scope locals _ (Invoke name inputs (Just (FullBody full))) =
+statement scope locals _ (Invoke name inputs (FullBody full)) =
   invokeInline scope locals name inputs (Just full)
-statement scope locals output (Invoke name inputs (Just (SuppliedGroup group))) = do
+statement scope locals output (Invoke name inputs (SuppliedGroup group)) = do
   body <- C.Callback Nothing <$> checkGroup scope output name group locals
   (call, resultType) <- suppliedCall scope locals name inputs body
   unless (resultType == Scalar C.Void) (at inputs "expected a void call")
   pure (C.Call call)
-statement scope locals _ (Invoke name inputs Nothing)
+statement scope locals _ (Invoke name inputs (OrdinaryCall Nothing))
   | Just invocationHere <- hereInvocation scope locals name inputs = invocationHere
-statement scope locals _ (Invoke name inputs Nothing) | hasInline inputs =
+statement scope locals _ (Invoke name inputs (OrdinaryCall Nothing)) | hasInline inputs =
   invokeInline scope locals name inputs Nothing
-statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
+statement scope locals _ (Invoke name inputs@(Written _ args) (OrdinaryCall discard)) = do
+  mapM_ (checkDiscard scope) discard
   target <- unshadowed scope locals name
   case (target, contributions scope target, args) of
     (Builtin AppendUtf8, [], _) -> appendPiece scope locals inputs
     (Builtin ProcessExit, [], [arg]) -> C.Exit <$> scalarInput scope locals Int32Value arg
     _ -> do
       (call, resultType) <- invocation scope locals name inputs
-      unless (resultType == Scalar C.Void || resultType == Scalar C.Bottom)
-        (at inputs "expected a void or bottom call")
+      case (discard,resultType) of
+        (_,Scalar C.Void) -> pure ()
+        (_,Scalar C.Bottom) -> pure ()
+        (Just _,WritableView{}) -> pure ()
+        _ -> at inputs "unsupported discarded result"
       pure (C.Call call)
 
 invokeInline :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe [Statement]
