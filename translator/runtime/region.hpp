@@ -144,6 +144,10 @@ struct RegionalBytes {
     std::uint64_t offset;
 
     std::uint64_t size() const { return owner.length(offset); }
+    void store(std::uint64_t i, std::uint8_t byte) {
+        if (i >= size()) throw RegionFailure{};
+        *owner.writable(offset + sizeof(std::uint64_t) + i, 1) = byte;
+    }
     std::uint8_t at(std::uint64_t i) const {
         if (i >= size()) throw RegionFailure{};
         return *owner.range(offset + sizeof(std::uint64_t) + i, 1);

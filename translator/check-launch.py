@@ -30,7 +30,7 @@ def check(root, source, cases, entry="__main__.cod"):
     program = root / "program"
     for level in ("-O0", "-O2"):
         subprocess.run([ROOT / "tools/llvm", "c++", "-std=c++20", "-Wall", "-Wextra",
-                        "-Werror", level, cpp, "-o", program], check=True)
+                        "-Werror", level, "-I", ROOT / "translator/runtime", cpp, "-o", program], check=True)
         for args, status in cases:
             run = subprocess.run([program, *args], env={}, capture_output=True)
             if run.returncode != status or run.stdout or run.stderr:

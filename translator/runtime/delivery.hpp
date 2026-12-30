@@ -2,17 +2,10 @@
 #include "cod_native.h"
 #include "region.hpp"
 #include <memory>
-#include <vector>
-
-using Bytes = std::vector<uint8_t>;
-
-inline NativeInput borrow(const Bytes& bytes) {
-    return {&bytes, 0, bytes.size(), 0};
-}
 
 inline NativeInput borrow(RegionalBytes bytes) {
     const auto size = bytes.size();
-    return {&bytes.owner, bytes.offset + sizeof(std::uint64_t), size, 1};
+    return {&bytes.owner, bytes.offset + sizeof(std::uint64_t), size};
 }
 
 inline NativeOutput writable(RegionalBytes bytes) {
@@ -21,17 +14,10 @@ inline NativeOutput writable(RegionalBytes bytes) {
 }
 
 extern "C" const unsigned char *input_bytes(NativeInput input) {
-    if (input.regional) {
-        auto *owner = static_cast<const Backing *>(input.owner);
-        if (!owner) abort();
-        try { return owner->range(input.offset, input.size); }
-        catch (const RegionFailure&) { abort(); }
-    }
-    const auto *bytes = static_cast<const Bytes *>(input.owner);
-    if (!bytes || input.offset > bytes->size() ||
-        input.size > bytes->size() - input.offset) abort();
-    static const unsigned char empty = 0;
-    return input.size ? bytes->data() + input.offset : &empty;
+    const auto *owner = static_cast<const Backing *>(input.owner);
+    if (!owner) abort();
+    try { return owner->range(input.offset, input.size); }
+    catch (const RegionFailure&) { abort(); }
 }
 
 extern "C" unsigned char *output_bytes(NativeOutput output) {
