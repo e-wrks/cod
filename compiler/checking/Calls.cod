@@ -1,0 +1,177 @@
+"""Select ordinary fixed-input calls and check the host exit status."""
+default {}
+
+using "cod/operators" (==)
+using "./../Syntax.cod" Expression
+using "./../Formation.cod" { Facility, FreeRole, FreeUse }
+using "./../formation" { FreeMethods, FreeMethod, MethodHeader, LoanInput, ScalarOutput }
+using "./Launch.cod" LaunchRead
+
+# Both text sources supply readonly loans. A widened CString still
+# names the launch owner. Literal text belongs to the static image.
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, NestedCall }
+export data CallInput {
+    const ref expression:const Expression, form:InputForm,
+    ptr read:const LaunchRead, ptr nested:const Application,
+    ptr formal:const LoanInput, ptr next:CallInput,
+}
+
+# Termination belongs only to the outer application, after normal
+# receipt of the status. A symbolic call still needs its installation.
+export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol }
+export data Application {
+    const ref expression:const Expression, const ref callee:const FreeUse,
+    form:CallForm, ptr method:const FreeMethod, ptr first:CallInput, ptr last:CallInput,
+    ptr next:Application,
+}
+export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, InvalidStatus }
+
+export func supply(call:Application in N, value:const Expression in N, form:InputForm,
+    ptr read:const LaunchRead in N, ptr nested:const Application in N) -> void ∀[owner N] {
+    const ref item = make CallInput in N {
+        expression = value; form <- form; read = read; nested = nested; formal = null; next = null
+    }
+    case call.last of {
+        null -> { call.first = item }
+        ref tail:CallInput in N -> { tail.next = item }
+    }
+    call.last = item
+}
+
+# Check every other position using this binder. Both accepted text
+# sources are NUL-free here and can supply either text formal.
+func same_owner(header:const MethodHeader in N, call:const Application in N, slot:const LoanInput in N,
+    owner_form:InputForm) -> bool ∀[const owner N] {
+    ptr slots:const LoanInput in N = header.first
+    ptr args:const CallInput in N = call.first
+    while (true) {
+        case slots of {
+            null -> { return true }
+            ref other:const LoanInput in N -> {
+                case args of {
+                    null -> { return false }
+                    ref arg:const CallInput in N -> {
+                        if (other.binder.first == slot.binder.first && arg.form != owner_form) return false
+                        args = arg.next
+                    }
+                }
+                slots = other.next
+            }
+        }
+    }
+    return false
+}
+
+func applicable(header:const MethodHeader in N, call:const Application in N) -> bool ∀[const owner N] {
+    ptr slots:const LoanInput in N = header.first
+    ptr args:const CallInput in N = call.first
+    while (true) {
+        case slots of {
+            null -> { return case args of { null -> true; _ -> false } }
+            ref slot:const LoanInput in N -> {
+                case args of {
+                    null -> { return false }
+                    ref arg:const CallInput in N -> {
+                        if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm)) return false
+                        if (!same_owner(header, call, slot, arg.form)) return false
+                        args = arg.next
+                    }
+                }
+                slots = slot.next
+            }
+        }
+    }
+    return false
+}
+
+func receive(call:Application in N, method:const FreeMethod in N) -> void ∀[owner N] {
+    call.method = method
+    ptr args:CallInput in N = call.first
+    ptr slots:const LoanInput in N = null
+    case method.header of {
+        null -> { assert false }
+        ref header:const MethodHeader in N -> { slots = header.first }
+    }
+    while (true) {
+        case args of {
+            null -> { return }
+            ref arg:CallInput in N -> {
+                case slots of {
+                    null -> { assert false }
+                    ref slot:const LoanInput in N -> {
+                        arg.formal = slot
+                        slots = slot.next
+                    }
+                }
+                args = arg.next
+            }
+        }
+    }
+}
+
+func free_call(call:Application in N, methods:const FreeMethods in N) -> CallCheck ∀[owner N] {
+    ptr cursor:const FreeMethod in N = methods.first
+    ptr winner:const FreeMethod in N = null
+    val multiple <- false
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref method:const FreeMethod in N -> {
+                case method.header of {
+                    null -> { return UnsupportedHeader:CallCheck }
+                    ref header:const MethodHeader in N -> {
+                        if (applicable(header, call)) {
+                            case winner of { null -> { winner = method }; _ -> { multiple <- true } }
+                        }
+                    }
+                }
+                cursor = method.next
+            }
+        }
+    }
+    if (multiple) return NeedsRanking:CallCheck
+    case winner of {
+        null -> { return NoApplicableMethod:CallCheck }
+        ref chosen:const FreeMethod in N -> { receive(call, chosen); return Accepted:CallCheck }
+    }
+}
+
+func status(arg:const CallInput in N) -> bool ∀[const owner N] {
+    case arg.next of { null -> {}; _ -> { return false } }
+    if (arg.form == (StatusLiteral:InputForm)) return true
+    case arg.nested of {
+        null -> { return false }
+        ref inner:const Application in N -> {
+            case inner.method of {
+                null -> { return false }
+                ref method:const FreeMethod in N -> {
+                    case method.header of {
+                        null -> { return false }
+                        ref header:const MethodHeader in N -> { return header.result == (Int32Output:ScalarOutput) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
+    if (call.callee.role == (ProcedureBinding:FreeRole)) {
+        call.form <- PendingSymbol:CallForm
+        return Accepted:CallCheck
+    }
+    if (call.callee.role != (FreeFamily:FreeRole)) return OutsideSubset:CallCheck
+    if (call.callee.facility == (ProcessExit:Facility)) {
+        case call.first of {
+            null -> { return InvalidStatus:CallCheck }
+            ref arg:const CallInput in N -> { if (!status(arg)) return InvalidStatus:CallCheck }
+        }
+        call.form <- HostExit:CallForm
+        return Accepted:CallCheck
+    }
+    case call.callee.methods of {
+        null -> { return OutsideSubset:CallCheck }
+        ref methods:const FreeMethods in N -> { return free_call(call, methods) }
+    }
+}
