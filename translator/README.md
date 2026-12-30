@@ -3259,3 +3259,42 @@ Source, meaning, launch and delivery passed twice. The `RequireOperand`
 trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands stopped before output at
 [publish_item](../compiler/Formation.cod#L1085) on the copy into entries.
+
+### Copy a published spelling
+
+At [8c53fa26](https://github.com/e-wrks/cod/tree/8c53fa26d484a950f58114c4b17c0ad426f379f7/translator),
+[Formation.copy](../compiler/Formation.cod#L238-L244) allocates in the
+owner W already supplied by its bindings argument. The returned array
+loan is readonly. The declared grant authorizes allocation
+([v0.12.1 Storage, Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)).
+A nullable spelling retains that owner even at offset zero. A present
+empty array still has a length header.
+
+[copy_binding](../compiler/Formation.cod#L763-L858) also rebuilds the
+parameter slots. The index is ParameterIndex and the value is SlotRole.
+The translator uses octet storage for these enum codes while keeping
+native byte operations specific to byte arrays.
+
+Disposable clients added export marks to a private Formation.cod to
+reach the existing bodies. Both width pairings (32 to 64 and 64 to 32)
+exited 73 at `-O0` and `-O2`.
+
+* A 65536-byte copy starting at byte 2 retained A and Z after both
+  endpoints changed and the source ParseRun closed. Another copy within
+  W kept the same bytes. Clearing the local pointer and allocating
+  another 1048576 bytes left the stored links intact, including separate
+  absent and present empty spellings.
+* [publish_item](../compiler/Formation.cod#L1084-L1087) called add and
+  copy_binding. After source edits, ModuleWorld disposal and another
+  1048576 bytes of growth, the receiving world still had A.cod, Name,
+  界 and the three roles TypeSlot, ViewOwner and Unclassified. The
+  symbol @x retained [11,13). For the [copied contract](../compiler/Formation.cod#L4598-L4632),
+  [contract_kind](../compiler/Formation.cod#L1325-L1336) returned Variable
+  for PlainValue with spelling UInt64 and HereSymbol for EmptyExit.
+
+Two clean builds produced SHA-256
+`4117baa1976d6af8b123dd7df5316e2a0516baef2afeab1e5802f7719d45d16f`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including
+24 pcl files. Both complete commands stopped before output at the second
+supplier in [all_symbols](../compiler/Formation.cod#L5660).
