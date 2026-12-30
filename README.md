@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Keep the [guard condition](compiler/checking/Regions.cod#L18-L48) and the [expected byte length](compiler/checking/Regions.cod#L75-L94) together in N. Both commands stop at the [condition call](compiler/checking/Regions.cod#L99) before emission.
+- **In progress** `seed-translator` — [Read the text argument](compiler/checking/Entries.cod#L182-L205) and append it once even when the caller discards the result. Both commands stop at `:void` before emission.
+- **Delivered** `seed-translator` — [The guard and literal readers](translator/README.md#read-a-guard-length-and-a-literal-status) used the caller’s UInt64 slot. A guard retained a length above 2³² in both owner widths. The status reader accepted the Int32 maximum and kept the expression site for the next integer.
 - **Delivered** `seed-translator` — [The provider check](translator/README.md#clear-a-provider-gap-in-its-owner) kept the pending site on a failed invocation. Success recorded the selected flush and release and cleared the gap. The comparison used bounded call selection and native recognition.
-- **Delivered** `seed-translator` — [The active path](translator/README.md#compare-method-bodies-and-retain-the-provider-site) distinguished separate bodies for the same routine. With no names available the provider check kept the outer call and its saved site. Separate resource keys matched by package and spelling.
 
 ### Proof
 

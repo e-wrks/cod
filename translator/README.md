@@ -2509,3 +2509,53 @@ Both passed source, meaning, launch and delivery checks. The generated
 24 pcl inputs per command. Both complete commands stop before emission at
 [Regions.cod line 99](../compiler/checking/Regions.cod#L99), bytes
 [4896,4905), on the result of `condition`.
+
+### Read a guard length and a literal status
+
+At [7adc0212](https://github.com/e-wrks/cod/tree/7adc02125ade294915dffdcec9626feae1641e96/translator),
+[Entries.magnitude](../compiler/checking/Entries.cod#L52-L68) reads a
+bounded decimal spelling. Its third input is the caller's writable
+`UInt64` slot. The selected formal takes a reference to the lexical word
+while ordinary value arguments still take snapshots. The final assignment
+publishes the number only after the loop succeeds. See CoD v0.12.1
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults).
+
+* A private client exposed [condition](../compiler/checking/Regions.cod#L18-L50)
+  and bounded `invoke` to supply a text measure. The real
+  [length_test](../compiler/checking/Regions.cod#L75-L94) consumed the
+  equality and stored 4294967297 as a `ByteLength`. After another
+  262144 bytes of growth, the enclosing `Negated` kept its prefix and
+  operand. The selected `LengthEquals` kept the operation, application,
+  equality use and full count. A later malformed decimal left the
+  previously written word intact.
+* The private [Condition](../compiler/checking/Calls.cod#L80-L89)
+  layout takes the maximum extent of the arms rounded up to the strongest
+  alignment. The tag is at zero. With 32-bit links the three fields start
+  at 4, 8 and 12 and the word at 16. With 64-bit links they start at 8,
+  16 and 24 and the word at 32. Total sizes are 24 and 40, both aligned
+  to eight bytes. Recursive links carry offsets. See [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields)
+  and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+* [Delivery.constant_status](../compiler/checking/Delivery.cod#L11-L29)
+  ran with unchanged production sources. The storage description of
+  [Checking.source](../compiler/checking/Entries.cod#L28-L31) preserves
+  the array, axis and element representation without adding visible
+  names. For 2147483647 the returned literal linked the expression and
+  stored the exact signed value. For 2147483648 `fits_status` failed
+  before conversion. The result was absent with `InvalidStatus` and the
+  original expression as the gap.
+
+Both clients returned 73 at -O0 and -O2 with both document widths.
+A separate direct [numeric conversion](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-conversions)
+of a typed UInt64 from an effectful call reached the generated
+`InexactError` at 2147483648. A temporary C++ catch at launch returned
+67 at both levels. This tests the generated transfer only. The ordinary
+launcher aborts on an unhandled failure. General CoD exception handling
+remains incomplete.
+
+Two clean builds of `7adc0212` produced SHA-256
+`04de14cdebc4956c2171b6e1e5bbafe3b7bee8dacdf2dcdebe991613f4002fbb`.
+Both passed source, meaning, launch and delivery checks. Their
+`RequireOperand` trees and both 101-source inventories matched, including
+24 pcl inputs per command. Neither command emitted C++. Both stopped at
+[Entries.cod line 191](../compiler/checking/Entries.cod#L191), column 55,
+on an explicit discard after `supply`.
