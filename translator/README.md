@@ -2093,3 +2093,45 @@ Two clean archives of baa1ddca produced the same translator (SHA-256
 RequireOperand C++ tree and source lists. Both passed source, meaning,
 launch and delivery. Each full command selected 101 files including
 24 pcl and stopped at Command.cod 123:22 before C++ generation.
+
+## Run the comma loop and retain a missing close
+
+At [4e1ea154](https://github.com/e-wrks/cod/tree/4e1ea1547ad8bd71d84a090d3b93a7742ea43692/translator),
+[transfer_policy and transfer_field](../compiler/Parser.cod#L3446-L3510)
+run with the original [Reader methods](../compiler/grammar/reader/Reader.cod#L142-L168)
+and [pcl list loop](../bundled/pcl/Parsing.cod#L334-L399).
+A comma moves the run cursor. The supplied refresh updates the
+shared token before the boundary predicate runs. The caller consumes
+the close. Discarding the Boolean from `commas` still executes those
+operations under [CoD v0.12.1, Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+[Registration](../bundled/pcl/Session.cod#L59-L66) prepends a
+[snapshot](../bundled/pcl/DiagnosticStorage.cod#L31-L41).
+The readonly receiver and result retain the same P. Allocation comes
+from [owner P](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+The new root copies the scalar fields and keeps the expectation and
+message links in P. In the [delivery client](check-delivery.py),
+`transfer T {using, field using "x"` gave two fields, a missing
+close at [25,25) and one registered diagnostic for [25,30).
+After editing the live issue and allocating another 131072 bytes in P,
+the saved root still pointed to the expected token byte 125 (`}`).
+
+Separate clients exited 73 at -O0 and -O2. Six lists distinguished
+`AllowEmpty` and `RequireFirst` at a close, with and without a trailing
+comma and trivia. An element moving beyond the input triggered
+`list_failure` at its starting offset 2 and skipped its continuation.
+Ten field and policy inputs ran with document and parser widths
+32/64 and 64/32. For `transfer T {a.b,c::d}`, the latest diagnostic
+started at 17 and the previous one at 13 after growth. With
+`xy.z extra`, the field reader kept [0,2) and left the dot current.
+These observations use the compiler as a parser. Other declaration
+branches and the complete commands still require separate work.
+
+Two independent clean builds of 4e1ea154 produced identical executables
+(SHA-256 `baac7f8f9f77e6cd836d76b35a1faea3dc78ab90d6e0faeaae0b06825189a893`),
+RequireOperand C++ trees and source lists. Each passed delivery at
+[7d787c0e](https://github.com/e-wrks/cod/blob/7d787c0e7b771fbd1aa95483e6766e978ff9e7f5/translator/check-delivery.py)
+and the [source, meaning and launch checks](https://github.com/e-wrks/cod/tree/1ccce6e45097a1ef063bdb964f5fdbef5ce5e344/translator)
+on that candidate. Integration at b88b9cb7 retained the same build
+inputs, clients and scripts. Both complete commands selected 101 sources
+including 24 pcl and stopped at Command.cod 123:22 before C++ emission.

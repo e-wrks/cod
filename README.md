@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow [through_close](compiler/grammar/reader/Reader.cod#L158-L168) through [separated](bundled/pcl/Parsing.cod#L382-L399). Refresh the token after a comma before testing the boundary. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **In progress** `seed-translator` — Follow [default groups](compiler/grammar/Selections.cod#L229-L259) and [standalone exports](compiler/grammar/Selections.cod#L371-L383) through the declaration reader. Both complete commands still stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **Delivered** `seed-translator` — [The original transfer reader](translator/README.md#run-the-comma-loop-and-retain-a-missing-close) linked both fields using the pcl comma loop. A missing close kept its zero-width span and a separate diagnostic on the following token, even after the live issue changed.
 - **Delivered** `seed-translator` — [Trusted input checks](translator/README.md#acceptance-for-trusted-inputs) distinguish the `ByteOffset` returned by `r.source.size` from `ByteLength` and `UInt64` by the method that runs.
-- **Delivered** `seed-translator` — [Transfer policy callbacks](translator/README.md#read-transfer-fields-with-a-live-boundary) linked two fields in a bounded walk. The same predicate treated `using` before a comma as a field and stopped at `using` before a quoted route.
 
 ### Proof
 
