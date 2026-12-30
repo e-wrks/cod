@@ -24,3 +24,8 @@ outline_of("export from \"./Characters.cod\" { initial, following, }",
 # No dependency acquisition or vocabulary is needed for this request.
 outline_of("using \"./Absent.cod\" Source\nproc compute() -> T { return a ⊗ b + c }\ndata Later { n:UInt64 }",
     "using ./Absent.cod Source\nprivate data Later n:UInt64\n")
+
+outline_of("data Limits = Both { Int64, Int64 } | Bounds { low:Int64, high:Int64 }",
+    "private sum Limits | Both Int64 Int64 | Bounds low:Int64 high:Int64\n")
+outline_of("data Choice = Empty {} | Scaled { \"\"\"width\"\"\" UInt32(Row), Cell[T], \"\"\"end\"\"\" UInt8, } | Named { ref:T }",
+    "private sum Choice | Empty | Scaled \"\"\"width\"\"\" UInt32(Row) Cell[T] \"\"\"end\"\"\" UInt8 | Named ref:T\n")

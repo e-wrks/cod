@@ -470,8 +470,15 @@ export data Member {
     ptr code:const EnumCode, ptr contract:const ActionContract, ptr function:const FunctionType, ptr next:Member,
 }
 
+# A positional field has a type but no written name. Each alternative
+# keeps one payload form. Empty braces leave both lists empty.
+export data PositionalField {
+    ptr doclet:const ByteSpan, const ref target:const TypeUse, ptr next:PositionalField,
+}
+
 export data Variant {
-    ptr doclet:const ByteSpan, name:ByteSpan, past:ByteOffset, ptr fields:Member, ptr next:Variant,
+    ptr doclet:const ByteSpan, name:ByteSpan, past:ByteOffset,
+    ptr fields:Member, ptr positions:PositionalField, ptr next:Variant,
 }
 
 export data TypeDeclaration {

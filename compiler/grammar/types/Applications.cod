@@ -13,7 +13,7 @@ using "./../reader" { Reader, saved }
 
 enum TypeSite:UInt8 {
     PlainType, SymbolType, BorrowedSymbol, CapBorrow, ArmType, ShortArmType, ShortReceiver, ExplicitReceiver,
-    FormalType, PossibleContract, ViewAnnotation, ValueAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, FieldResult, HolderAnnotation, CatchTarget, AliasTarget,
+    FormalType, PossibleContract, ViewAnnotation, ValueAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, FieldResult, HolderAnnotation, CatchTarget, AliasTarget, PayloadType,
 }
 
 # In a short arm the first arrow can already introduce the body.
