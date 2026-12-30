@@ -7,11 +7,11 @@ using "./../Spelling.cod" { matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { RegionLocal, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, Acquisition, Workspace, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { Application, Acquisition, Workspace, ArrayLoan, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
+    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
 func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
@@ -57,6 +57,16 @@ export func materialize(env:Environment in N, declaration:const Statement in N)
 # These positional calls pair each formal with its actual on selection.
 func forward(env:Environment in N, actuals:CallInputs in N, value:const Expression in N, site:ByteSpan)
     -> bool ∀[owner N] {
+    case env.bytes of {
+        null -> {}
+        ref bytes:const ArrayLoan in N -> {
+            if (bound_by(bytes.declaration, site)) {
+                const ref input = supply(actuals, value, ArrayInput:InputForm)
+                input.bytes = bytes
+                return true
+            }
+        }
+    }
     case env.workspace of {
         null -> {}
         ref workspace:const Workspace in N -> {

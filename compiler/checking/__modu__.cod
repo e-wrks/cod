@@ -2,7 +2,7 @@
 default {}
 
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, ArrayLoan, OwnerArgument, MemberCall, CallInputs, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, ResultLoan, MatchReturn, LiteralReturn, StatusTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
+using "./Calls.cod" { Application, ArrayLoan, OwnerArgument, MemberCall, CallInputs, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, ResultLoan, MatchReturn, Delivery, LiteralReturn, StatusTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
 using "./Entries.cod" EntryChecks
 using "./Bodies.cod" { check_calls, declared_body, member_body }
 export declared_body
@@ -26,6 +26,7 @@ export ProtectedTest
 export PresenceTest
 export ResultLoan
 export MatchReturn
+export Delivery
 export LiteralReturn
 export StatusTest
 export StatusBody

@@ -83,9 +83,8 @@ def check(seed, cmd, work):
     # the matching field. Only presence supplies the entry reference.
     # The other exit calls usage. Follow its three writes and immutable
     # text into report. The result owner for the bytes is the lexical
-    # owner supplied to W. The protected write is still pending.
-    usage = unsupported(body, b"try { with_stderr", start=b"proc report(")
-    expect(usage, ".", entry)
+    # owner supplied to W. Both delivery statuses must check.
+    expect(PENDING, ".", entry)
 
     # Both commands give a writable Document to the private compile
     # call. Read the same callers with a changed field or formal.
@@ -94,6 +93,14 @@ def check(seed, cmd, work):
     revision = edited / "compiler/Revision.cod"
     command = edited / "compiler/Command.cod"
     declaration = revision.read_bytes()
+    # The supplied body borrows the local bytes. The handler's status
+    # needs checking even on a run where the actual write succeeds.
+    wrong = body.replace(b"send(bytes)", b"send(text)")
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"send(text)", "no applicable free method", b"proc report("), edited, entry)
+    wrong = body.replace(b"return 74", b"return 2147483648", 1)
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"2147483648", "expected an Int32 result", b"proc report("), edited, entry)
     # T supplies the incoming text loan. It cannot stand in for W.
     changed = body.replace(b"text_bytes(text) where [here -> W]", b"text_bytes(text) where [here -> T]")
     command.write_bytes(changed)
@@ -114,12 +121,12 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
 """
         changed = body[:begin] + probe.encode() + body[end:]
         command.write_bytes(changed)
-        expect(unsupported(changed, b"from_doc(project)") if role == "W" else usage, edited, entry)
+        expect(unsupported(changed, b"from_doc(project)") if role == "W" else PENDING, edited, entry)
     changed = body.replace(b"message.append(form)", b"message.missing(form)")
     command.write_bytes(changed)
     expect(unsupported(changed, b"message.missing", "no applicable receiver method", b"proc usage("), edited, entry)
     command.write_bytes(body.replace(b"message.append(form)", b"message.append(message)"))
-    expect(usage, edited, entry)
+    expect(PENDING, edited, entry)
     command.write_bytes(body)
     at = body.index(b"return compile(", body.index(b"export proc " + (b"save" if cmd == "cfe" else b"run")))
     line = body.count(b"\n", 0, at) + 1
@@ -153,7 +160,7 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     project_api.write_bytes(api.replace(b"texts = ", b"records = "))
     renamed_field = body.replace(b"project.texts", b"project.records")
     command.write_bytes(renamed_field)
-    expect(usage, edited, entry)
+    expect(PENDING, edited, entry)
     revision.write_bytes(declaration)
     project_api.write_bytes(api)
     # The reference from the presence arm cannot satisfy a writable
@@ -232,7 +239,7 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"narrow(text)", "no applicable free method"), edited, entry)
     command.write_bytes(body)
-    expect(usage, edited, entry)
+    expect(PENDING, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")

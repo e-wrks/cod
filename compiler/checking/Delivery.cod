@@ -1,0 +1,128 @@
+"""Check a protected invocation with one supplied statement and two status returns."""
+default {}
+
+using "cod/operators" (==)
+using "./../Syntax.cod" { Routine, Block, CatchClause, Statement, StatementKind, Expression, ExpressionKind, CallbackLiteral, BlockForm }
+using "./../Formation.cod" { EntryNames, CatchBinding }
+using "./../formation" MethodType { VoidType }
+using "./Calls.cod" { Application, StatusBody, Delivery, LiteralReturn, CallCheck, selected_result }
+using "./Entries.cod" { EntryChecks, Checking, invocation, supplied_call, magnitude, fits_status }
+using "./Locals.cod" Environment
+
+export func constant_status(check:Checking in N, item:const Statement in N)
+    -> ptr const LiteralReturn in N ∀[owner N] {
+    if (item.kind != (Return:StatementKind)) return null in N
+    case item.next of { null -> {}; _ -> { return null in N } }
+    case item.value of {
+        null -> { return null in N }
+        ref value:const Expression in N -> {
+            if (value.kind != (Integer:ExpressionKind)) return null in N
+            val n <- 0:UInt64
+            if (!magnitude(value, check.source, n)) return null in N
+            if (!fits_status(n)) {
+                check.result.outcome <- InvalidStatus:CallCheck
+                check.result.gap = value
+                return null in N
+            }
+            return make LiteralReturn in N { expression = value; value <- n:Int32 }
+        }
+    }
+}
+
+func void_call(check:Checking in N) -> ptr const Application in N ∀[const owner N] {
+    case check.last_call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref ty:const MethodType in N -> {
+                    case ty of { VoidType -> { return call }; _ -> { return null in N } }
+                }
+            }
+        }
+    }
+}
+
+# This grouping body retains the supplier's lexical locals and checked
+# destination. A full scope would need its own departure check.
+func supplied_statement(check:Checking in N, literal:const CallbackLiteral in N)
+    -> ptr const Application in N ∀[owner N] {
+    if (literal.body.form != (Group:BlockForm)) return null in N
+    case literal.body.body of {
+        null -> { return null in N }
+        ref item:const Statement in N -> {
+            if (item.kind != (ExpressionStatement:StatementKind)) return null in N
+            case item.next of { null -> {}; _ -> { return null in N } }
+            case item.value of {
+                null -> { return null in N }
+                ref value:const Expression in N -> {
+                    if (!invocation(check, value, null in N)) return null in N
+                    return void_call(check)
+                }
+            }
+        }
+    }
+}
+
+func status_arm(check:Checking in N, ptr first:const Statement in N)
+    -> ptr const LiteralReturn in N ∀[owner N] {
+    case first of {
+        null -> { return null in N }
+        ref item:const Statement in N -> { return constant_status(check, item) }
+    }
+}
+
+export func delivery(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    handler:const CatchBinding in N, item:const Statement in N, ptr tail:const Statement in N)
+    -> bool ∀[owner N] {
+    if (!env.routine.procedure) return false
+    case item.next of { null -> {}; _ -> { return false } }
+    check.handler = handler
+    case item.value of {
+        null -> { return false }
+        ref expression:const Expression in N -> {
+            if (!supplied_call(check, expression)) return false
+        }
+    }
+    case void_call(check) of {
+        null -> { return false }
+        ref outer:const Application in N -> {
+            case outer.expression.literal of {
+                null -> { return false }
+                ref literal:const CallbackLiteral in N -> {
+                    case supplied_statement(check, literal) of {
+                        null -> { return false }
+                        ref body:const Application in N -> {
+                            return returns(check, env, result, handler, outer, body, tail)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func returns(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    handler:const CatchBinding in N, outer:const Application in N, body:const Application in N,
+    ptr tail:const Statement in N) -> bool ∀[owner N] {
+    check.handler = null
+    case handler.target of { null -> { return false }; _ -> {} }
+    case handler.names.gap of { null -> {}; _ -> { result.gap = handler.names.gap; return false } }
+    case env.current of { null -> {}; _ -> { return false } }
+    case check.current of { null -> {}; _ -> { return false } }
+    case status_arm(check, handler.clause.body.body) of {
+        null -> { return false }
+        ref failed:const LiteralReturn in N -> {
+            case status_arm(check, tail) of {
+                null -> { return false }
+                ref normal:const LiteralReturn in N -> {
+                    result.delivery = make Delivery in N {
+                        outer = outer; supplied = body; handler = handler; failed = failed; normal = normal
+                    }
+                    result.gap = null
+                    return true
+                }
+            }
+        }
+    }
+}

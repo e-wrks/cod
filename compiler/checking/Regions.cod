@@ -11,8 +11,9 @@ using "./../Entry.cod" EntryNames
 using "./../formation" { FormalInput, MethodType { BoolType, NullableProduct } }
 using "./Locals.cod" { Environment, acquire, materialize, field_receiver, bound_value, matches_owner }
 using "./Construction.cod" pointer_member
-using "./Calls.cod" { Application, ArrayLoan, CallForm, CallInput, CallInputs, Acquisition, RegionBuild, PresenceTest, ResultLoan, MatchReturn, LiteralReturn, StatusTest, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
-using "./Entries.cod" { Checking, EntryChecks, member_statement, invocation, take, magnitude, fits_status }
+using "./Calls.cod" { Application, ArrayLoan, CallForm, CallInput, CallInputs, Acquisition, RegionBuild, PresenceTest, ResultLoan, MatchReturn, StatusTest, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
+using "./Delivery.cod" { delivery, constant_status }
+using "./Entries.cod" { Checking, EntryChecks, member_statement, invocation, take, magnitude }
 
 func condition(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
     if (value.kind == (Call:ExpressionKind)) return predicate(check, value)
@@ -603,25 +604,12 @@ func after_try(check:Checking in N, env:Environment in N, result:StatusBody in N
 
 func literal_return(check:Checking in N, env:Environment in N, result:StatusBody in N,
     item:const Statement in N) -> bool ∀[owner N] {
-    case item.next of { null -> {}; _ -> { return true } }
-    case item.value of {
-        null -> { return true }
-        ref value:const Expression in N -> {
-            if (value.kind != (Integer:ExpressionKind)) return true
-            val n <- 0:UInt64
-            if (!magnitude(value, check.source, n)) return true
-            if (!fits_status(n)) {
-                check.result.outcome <- InvalidStatus:CallCheck
-                check.result.gap = value
-                return false
-            }
-            case env.current of { null -> {}; _ -> { return false } }
-            case check.current of { null -> {}; _ -> { return false } }
-            result.literal = make LiteralReturn in N { expression = value; value <- n:Int32 }
-            result.gap = null
-            return true
-        }
-    }
+    result.literal = constant_status(check, item)
+    case result.literal of { null -> { return check.result.outcome == (Accepted:CallCheck) }; _ -> {} }
+    case env.current of { null -> {}; _ -> { return false } }
+    case check.current of { null -> {}; _ -> { return false } }
+    result.gap = null
+    return true
 }
 
 func protected_block(check:Checking in N, env:Environment in N, result:StatusBody in N,
@@ -635,6 +623,10 @@ func protected_block(check:Checking in N, env:Environment in N, result:StatusBod
                     case block.body of {
                         null -> { return true }
                         ref branch:const Statement in N -> {
+                            if (branch.kind == (ExpressionStatement:StatementKind)) {
+                                pending(result, branch)
+                                return delivery(check, env, result, handler, branch, item.next)
+                            }
                             return protected_test(check, env, result, names, handler, item, branch) &&
                                 after_try(check, env, result, names, item.next)
                         }
@@ -710,6 +702,7 @@ func locals(check:Checking in N, env:Environment in N, result:StatusBody in N,
                             ref value:const Expression in N -> {
                                 if (value.kind == (Call:ExpressionKind)) {
                                     if (!array_local(check, result, item, value)) return false
+                                    env.bytes = result.bytes
                                 } else {
                                     if (!builder_local(env, result, names, item)) return true
                                 }
@@ -734,7 +727,7 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
     result:StatusBody in N, calls:EntryChecks in N) -> bool ∀[owner N] {
     if (!returns_status(caller)) return false
     const ref env = make Environment in N {
-        caller = caller; routine = body.routine; current = names.locals; acquired = null; workspace = null; text = null; presence = null; returned = null
+        caller = caller; routine = body.routine; current = names.locals; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
     const ref check = make Checking in N {
         source = source; result = calls; env = env; handler = null; current = names.first

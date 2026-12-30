@@ -125,7 +125,7 @@ func request(call:Application in N, body:const MethodBody in N) -> ref StatusBod
     val name <- body.routine.name
     const ref result = make StatusBody in N {
         workspace = null; bytes = null; reported = null; first_member = null; last_member = null; protected = null; presence = null; matched = null; status_test = null
-        early = null; completion = null; literal = null; outcome <- OutsideSubset:CallCheck
+        early = null; completion = null; delivery = null; literal = null; outcome <- OutsideSubset:CallCheck
         gap = make ByteSpan in N { first <- name.first; past <- name.past }
     }
     call.status_body = result
@@ -146,6 +146,7 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
                     case result.completion of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     case result.matched of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     case result.reported of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
+                    case result.delivery of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     case result.literal of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     return
                 }
@@ -153,6 +154,7 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
         }
     }
     result.reported = null
+    result.delivery = null
     result.literal = null
     result.matched = null
     result.status_test = null

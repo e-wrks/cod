@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
-using "./../Syntax.cod" { Routine, Parameter, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
+using "./../Syntax.cod" { Routine, Parameter, HereInput, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # One required reference in a plain region. Its name selects the
 # field, and the target key establishes the type of the loan.
@@ -18,7 +18,7 @@ data RegionField {
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | StringType {} | CStringType {}
+    UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereVoid {} | StringType {} | CStringType {}
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
   | ByteArrayType { const ref head:const DefinitionKey, const ref axis:const DefinitionKey }
@@ -90,6 +90,7 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
         Int32Type -> { return make Int32Type in W {} }
         BoolType -> { return make BoolType in W {} }
         VoidType -> { return make VoidType in W {} }
+        HereVoid -> { return make HereVoid in W {} }
         StringType -> { return make StringType in W {} }
         CStringType -> { return make CStringType in W {} }
         RegionType { const ref field = member } -> {
@@ -194,7 +195,7 @@ func owner_binder(routine:const Routine in N, source:const SourceBytes in I, wri
 }
 
 func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W, routine:const Routine in N,
-    source:const SourceBytes in I, param:const Parameter in N, ty:const TypeUse in N)
+    source:const SourceBytes in I, param:const Parameter in N)
     -> bool ∀[owner W, const owner N, const owner I] {
     case param.demand of { null -> {}; _ -> { return false } }
     case param.place of { null -> {}; _ -> { return false } }
@@ -204,7 +205,22 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
     case param.default_value of { null -> {}; _ -> { return false } }
     val name <- param.name
     const ref label = copy_span(source, name.first, name.past) where [W -> S]
-    return typed_input(resolve, header, routine, source, ty, label)
+    case param.target of {
+        null -> {}
+        ref ty:const TypeUse in N -> { return typed_input(resolve, header, routine, source, ty, label) }
+    }
+    case param.callback of {
+        null -> { return false }
+        ref callback:const HereInput in N -> {
+            case callback.inputs of { null -> {}; _ -> { return false } }
+            case callback.reference of { null -> {}; _ -> { return false } }
+            case callback.failure of { null -> {}; _ -> { return false } }
+            const ref output = resolve(callback.result)
+            case output of { VoidType -> {}; _ -> { return false } }
+            input(header, label, make HereVoid in W {}, false, false, null in W)
+            return true
+        }
+    }
 }
 
 func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W, routine:const Routine in N,
@@ -337,7 +353,11 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                     if (result.type_name.first != routine.result.first) return null in W
                     case ty of {
                         UInt64Type -> {}; Int32Type -> {}; BoolType -> {}
-                        VoidType -> { case routine.receiver of { null -> { return null in W }; _ -> {} } }
+                        VoidType -> {
+                            if (!routine.procedure) {
+                                case routine.receiver of { null -> { return null in W }; _ -> {} }
+                            }
+                        }
                         _ -> { return null in W }
                     }
                 }
@@ -394,12 +414,7 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
         case cursor of {
             null -> { more <- false }
             ref param:const Parameter in N -> {
-                case param.target of {
-                    null -> { return null in W }
-                    ref ty:const TypeUse in N -> {
-                        if (!parameter(resolve, header, routine, source, param, ty)) return null in W
-                    }
-                }
+                if (!parameter(resolve, header, routine, source, param)) return null in W
                 cursor = param.next
             }
         }
