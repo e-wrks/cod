@@ -3283,6 +3283,29 @@ braces on the temporary receipt stays visible. The unsuffixed
 The [three-opening case](../../compiler/Inventory.md#a-group-starting-with-a-full-scope)
 remains separate.
 
+## Which path can end in a value?
+
+[NormalTails.cod](prepare.sh) puts an `if` and a `try` inside separate
+braced arms. In the protected block `x` is a possible result. The
+handler has `17:UInt64`, and the finalizer calls `close()`. A second
+routine supplies a group to `consume` with a name at the end of
+each normal path. See CoD v0.11.0 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+The [observer](Returns.cod) follows the saved arms and handlers in
+the 279-byte file. The protected group spans [132,137), the catch
+body [156,169) and the finalizer [178,189). The trailing group
+spans [237,276). A separate inspection of the returned tree checked
+the two values at [134,135) and [158,167).
+
+[Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+distinguishes a double-braced arm from a full invocation nested
+inside an arm. In a separate comparison the direct arm kept
+`fallthrough` as a control statement. So did an ordinary nested branch,
+protected block and handler. With a new full invocation inside each,
+the same spelling was a name. A missing direct statement arm still
+kept `MissingArmBody`. A returned case kept `MissingArmResult` at
+the corresponding gap. Both reported the later bad initializer.
+
 ## Keep the current parse session private
 
 The [project observer](__main__.cod) reads the routines of
