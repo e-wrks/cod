@@ -528,11 +528,11 @@ family scope locals name = do
     free (Free m) = Right m
     free _ = at name "unsupported family contribution"
 
-memberCall :: Scope w -> Parameters w -> Name -> Name -> Written [Expr]
+memberCall :: Scope w -> Parameters w -> Name -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
            -> Either String (C.Invocation, Result (Head w))
-memberCall scope locals subject name inputs = do
+memberCall scope locals subject name inputs placement = do
   (receiver, methods) <- receiverFamily scope locals (Local subject) name
-  apply scope locals name inputs [receiver] methods Nothing
+  apply scope locals name inputs [receiver] methods placement
 
 receiverFamily :: Scope w -> Parameters w -> Expr -> Name -> Either String (Loan w, [Method w])
 receiverFamily scope locals subject name@(Written _ key) = do
@@ -1025,14 +1025,12 @@ loan scope locals (Field source name@(Written site label)) = do
             RefSlot _ targetMode h -> pure (requiredLoan scope locals owner targetMode h readValue)
     _ -> at name "unsupported field access"
 -- A nested producer uses the caller's grant at this argument or field.
-loan scope locals (PlacedInput name args owner@(Written _ key) label) = do
+loan scope locals (PlacedInput receiver name args owner@(Written _ key) label) = do
   let role = Role key
   storage <- case allocationSources locals role of
     target:_ -> pure (C.BackingOf target)
     [] -> at owner "unsupported argument destination"
-  (C.Invoke link inputs,result) <- freeCall scope locals name args (Just (role,label))
-  kind <- placedKind name result
-  pure (Loan kind role (C.Called (C.Invoke link ((C.BackingRef, storage):inputs))))
+  nestedCall scope locals role storage receiver name args label
 loan _ _ (InlineFull body) = at body "unsupported inline body"
 loan _ _ (Absent name _) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"
@@ -1064,6 +1062,18 @@ forwardPlaced scope locals output name args owner@(Written _ role) label = do
       | h == k && role == r && (access == ReadonlyTarget || actual == WritableTarget) -> deliver
     (PlacedPointer h r, PlacedRecord k _ _) | h == k && role == r -> deliver
     _ -> at owner "wrong forwarded product, access or destination"
+
+nestedCall :: Scope w -> Parameters w -> Owner (Head w) -> C.Value -> Maybe Name
+           -> Name -> Written [Expr] -> Name -> Either String (Loan w)
+nestedCall scope locals role storage receiver name args label = do
+  let placement = Just (role,label)
+  (C.Invoke link inputs,result) <- case receiver of
+    Nothing -> freeCall scope locals name args placement
+    Just subject -> memberCall scope locals subject name args placement
+  kind <- case result of
+    PlacedPointer h _ -> pure (ProductPointer h ReadonlyTarget)
+    _ -> placedKind name result
+  pure (Loan kind role (C.Called (C.Invoke link ((C.BackingRef, storage):inputs))))
 
 placedKind :: Name -> Result h -> Either String (Kind h)
 placedKind _ (Reference array _) = pure (ArrayLoan array)
@@ -1304,7 +1314,7 @@ operand scope locals expr = case expr of
     _ -> loan scope locals expr
   Field (Local name@(Written _ key)) (Written site member)
     | Just (Loan ty _ _) <- Map.lookup key locals, isJust (arrayShape ty) -> do
-        (inv, result') <- memberCall scope locals name (Written site ("@" <> member)) (Written site [])
+        (inv, result') <- memberCall scope locals name (Written site ("@" <> member)) (Written site []) Nothing
         case result' of
           Copied kind -> pure (scalar kind (C.Called inv))
           _ -> at name "expected a scalar accessor result"
@@ -1322,7 +1332,7 @@ operand scope locals expr = case expr of
         unless (kind == RuneValue) (at inputs "expected a Rune")
         pure (scalar Boolean (C.TestRune predicate x))
   Dotted receiver name inputs -> do
-    (inv, result') <- memberCall scope locals receiver name inputs
+    (inv, result') <- memberCall scope locals receiver name inputs Nothing
     called inputs inv result'
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
@@ -1693,15 +1703,13 @@ returnLoan scope locals (ReadView target owner) expr =
 returnLoan scope locals (PlacedRecord h access role) expr =
   C.ReturnLoan <$> productInput scope locals h access (Role role) expr
 returnLoan scope locals (PlacedPointer h role) expr =
-  C.ReturnLoan <$> productInput scope locals h ReadonlyTarget (Role role) expr
+  returnLoan scope locals (Existing h ReadonlyTarget (Role role)) expr
 returnLoan scope locals (WritableView h owner) expr =
   C.ReturnLoan <$> productInput scope locals h WritableTarget owner expr
 returnLoan scope locals (Existing target access owner) expr = do
-  Loan ty source value <- loan scope locals expr
-  case ty of
-    ProductLoan h offered _ | target == h && owner == source && (offered == access || access == ReadonlyTarget) -> pure (C.ReturnLoan value)
-    ProductPointer h offered | target == h && owner == source && (offered == access || access == ReadonlyTarget) -> pure (C.ReturnLoan value)
-    _ -> Left "wrong borrowed product result"
+  Loan ty source value <- operand scope locals expr
+  unless (owner == source && suppliesPointer target access ty) (Left "wrong nullable product result")
+  pure (C.ReturnLoan value)
 returnLoan _ _ AbstractResult{} (Field _ field) = at field "unsupported access to an abstract loan"
 returnLoan _ _ AbstractResult{} _ = Left "expected the supplied loan"
 returnLoan _ _ _ _ = Left "unsupported loan result"
@@ -2147,7 +2155,13 @@ writeField scope locals owner storage members initializing (Initial name transfe
     direct slot cell = do
       let wrong = at name "unsupported field assignment"
           check accepted = do
-            Loan ty source value <- operand scope locals expr
+            -- A result-only role need not appear among the inputs.
+            -- The enclosing construction already selected its backing.
+            Loan ty source value <- case expr of
+              PlacedInput receiver callee args (Written _ key) label
+                | initializing, Role key == owner, Just arena <- storage ->
+                    nestedCall scope locals owner arena receiver callee args label
+              _ -> operand scope locals expr
             unless (accepted ty source) wrong
             pure value
           links h access kind = case kind of
