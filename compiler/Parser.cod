@@ -1371,7 +1371,7 @@ func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme 
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "{")) return false
     if (statement_payload(edge) || admits_tail(edge)) return !starts_receipt(source, token)
-    return expression_list(edge) || opens_scope(source, token)
+    return expression_list(edge) || edge == (ControlTest:Edge) || opens_scope(source, token)
 }
 
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
