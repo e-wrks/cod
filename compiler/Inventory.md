@@ -1513,6 +1513,55 @@ frontend groups and 220 direct reads. All 288 outlines were clean.
 All 288 projects reached EOF, with 284 clean and the four known
 bundled copies reporting findings.
 
+### Signed case subjects
+
+At [9d10d65a](https://github.com/e-wrks/cod/tree/9d10d65a6468faafa6d512afc8851a2a90e16461)
+the [reader](Parser.cod) follows `+` or `-` through the operand
+and its continuation. Both the prefix and the infix reading
+require that extent. The existing probe can therefore check for
+a spare arm list before the actual reader commits to either
+[use of `case`](../workloads/syntax/README.md#is-the-minus-part-of-the-subject).
+`!` has only a prefix reading. At `2e5428a7` even `case -1 of { _ -> x }`
+lost the independent later error.
+
+Under CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#numeric-inference-and-text-literals),
+[grouping](Grouping.cod) determines whether an adjacent minus
+belongs to the numeral. In `-1u64` the retained integer starts
+at `-`. The replacement still covers the unsigned spelling and
+suggests `1:UInt64`.
+
+A disposable observer checked 1,440 saved subjects, including
+288 retired suffixes. Another 324 prefix chains kept both
+operators and 36 uses without a visible binary family reported
+that omission and the later initializer. The earlier 648 competing
+calls, 66 nested groups and 240 literal checks still matched.
+
+For nested `case -f(E) of { _ -> y }` at depths 8, 16, 32 and
+64 a counter at `after_result` recorded 8, 16, 32 and 64 calls.
+These counts omit the work inside each call and the search for
+a saved end. They give no general time bound.
+
+The working contextual choice for competing complete case heads
+is separate from v0.11.0. In `case case -1 and case(s) of { _ -> u } of { _ -> v }`
+with subtraction visible, `2e5428a7` kept `case -1` as subtraction
+and used `(s)` as the inner subject. This reader takes the first
+complete head where the readings differ. Its inner subject is
+`-1 and case(s)`. Writing `(case -1)` forces subtraction.
+Writing `(case(s))` or `case(s,)` forces the call. A sole complete
+reading wins first. All 432 before and after comparisons with
+both signs, three connectives and these four layouts matched.
+
+With the verified `f670317b` pair, `9d10d65a` passed all seven
+frontend groups including 220 direct reads. All 288 outlines were
+clean. All 288 projects reached EOF with the same four bundled
+copies reporting findings.
+
+Brackets and braces still stop early at the start of a subject.
+In `case case[i] of { _ -> x }` the single list leaves `case[i]`
+as an index. With a second list the reader still misses the array
+literal `[i]`.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
