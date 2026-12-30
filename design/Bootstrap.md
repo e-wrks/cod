@@ -3,18 +3,20 @@
 [Decision index](README.md) · [Bootstrap decision](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-haskell) · [First production milestone](Building.md#what-establishes-readiness)
 
 A maintainer starts from source without a CoD compiler. Build the
-[Haskell seed](HaskellSeed.md) with Stack and its pinned Stackage snapshot.
+[CoD seed translator](HaskellSeed.md) in `translator/` with Stack and
+its pinned Stackage snapshot. The executable is `cod-seed-translator`.
 Use Megaparsec to read the trusted CoD sources. Resolve their uses, generate
-C++ and build the first production compiler with the packaged Clang++.
+C++ and build the first production compiler with the
+[shared Clang++ toolchain](../tools/README.md).
 Lean is now reserved for CoD IR design and proofs.
 
 **Independent self-hosting is the first priority.** The first milestone exercises the [production lexer and parser](Parsing.md#complete-the-production-parser) with bundled pcl on the compiler and its selected dependencies. Keep full grammar as the design scope. Exercise the reader through the saved
 [`cfe` build](Building.md#one-compiler-two-entries) and the compiler it
 shares with `cod`. Build the real entry and its selected dependencies
-with the new seed. Use that executable to read, resolve, check
+with the seed translator. Use that executable to read, resolve, check
 and compile the same sources into a runnable successor. Run the successor
 on an independent program with a known result. Record the revisions,
-commands, selected dependencies and outcomes for both builds. No seed
+commands, selected dependencies and outcomes for both builds. No seed translator
 or booter may perform the successor build.
 
 Follow the next missing operation in that path. Fail explicitly where
@@ -22,7 +24,7 @@ the operation is unavailable. Record [peripheral gaps](../compiler/Inventory.md)
 with their triggering inputs and revisit them after self-hosting.
 Preserve the [Core pilot](CorePilot.md) and comparisons for later.
 
-Keep both the seed and the first production build single-threaded.
+Keep both the seed translator and the first production build single-threaded.
 Preserve [current dynamic supplies and lexical captures](HaskellSeed.md#calls-and-cleanup)
 through cleanup. Revisit parallel compilation after independent self-hosting.
 
@@ -43,7 +45,7 @@ every author to reconstruct the same hidden ordering rule.
 
 When an ordinary edit is hard, show the troublesome code and the CoD the
 author wanted to write. Locate the obstacle in the compiler's organization,
-the [seed's coverage](#what-the-seed-needs), a library interface, a tool or
+the [seed translator's coverage](#what-the-seed-needs), a library interface, a tool or
 the language itself. Improve the responsible layer and try the edit again
 in the compiler. Bring changes to the language contract to
 [design review](../AGENTS.md#start-with-the-caller). Track the support needed by the original caller through delivery.
@@ -87,15 +89,15 @@ would change the operation. Keep raw integers where the operation really
 takes them. Convert when reading the current pcl position fields and
 when passing a number to a printer that requires `UInt64`. If a caller
 has to erase and reconstruct a brand at each step, revisit the shared
-interface and the seed's coverage.
+interface and the seed translator's coverage.
 
 ## What each build establishes
 
 | Builder | Input and result | What remains to show |
 | --- | --- | --- |
-| Stack and GHC | Build the Haskell translator from the pinned sources and dependencies. | Can it translate the actual compiler sources? |
-| Haskell seed and packaged Clang++ | Translate the real entries and build production `cod` and `cfe` from C++ and the selected native providers. | Do the commands check clients and preserve immediate and saved execution? |
-| Production compiler | Check and build its own sources without either seed or the old booter. | Can the resulting compiler handle the [production callers](Building.md)? |
+| Stack and GHC | Build `cod-seed-translator` from the pinned sources and dependencies. | Can it translate the actual compiler sources? |
+| CoD seed translator and packaged Clang++ | Translate the real entries and build production `cod` and `cfe` from C++ and the selected native providers. | Do the commands check clients and preserve immediate and saved execution? |
+| Production compiler | Check and build its own sources without a seed translator or booter. | Can the resulting compiler handle the [production callers](Building.md)? |
 
 The first milestone includes parsing the compiler's sources with [pcl](Parsing.md) and running independent clients. Parsing alone cannot establish self-hosting.
 
@@ -819,7 +821,7 @@ stop at their recorded sites before emission. This left six checks open on that 
 
 ## What the seed needs
 
-Write the seed from scratch. Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. A smaller translator still has to preserve the meaning of every admitted use.
+Write the seed translator from scratch. Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. A smaller translator still has to preserve the meaning of every admitted use.
 
 For requirements beyond reading, use the feature range actually
 translated by the earlier trusted C++ seed as a reference. An application
@@ -829,14 +831,14 @@ does not establish support for a recursive typed IR or its live owners.
 Adapt useful algorithms independently in Haskell or generated C++ when current CoD callers
 require them. Keep historical code out of the build.
 
-The open engineering question is what the new seed must support for idiomatic diagnostic analysis and emission. Keep LLVM
+The open engineering question is what the seed translator must support for idiomatic diagnostic analysis and emission. Keep LLVM
 lowering in production CoD. Bring a concrete engineering obstacle
 to the owner early with the caller, expected result, observed failure,
 cost and alternatives. No parity survey is required before proceeding.
 
 [The first real need decides implementation](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-haskell).
 Start with the idiomatic CoD the author would write under the settled
-contract. Include any required seed and pcl work immediately. A workaround
+contract. Include any required seed translator and pcl work immediately. A workaround
 can hide this need even when every existing source translates. Use
 ergonomics to choose between faithful implementations. Cost and the
 current subset can inform the delivery steps but cannot postpone the
@@ -844,7 +846,7 @@ decision.
 
 For example, [copying a formed requirement](LeanSeed.md#represent-a-formed-requirement)
 needs alternatives that hold references. Implement construction and
-matching in the seed and follow through to the receiving world. Keep
+matching in the seed translator and follow through to the receiving world. Keep
 [grammar authoring](Parsing.md#borrow-the-state-a-grammar-rule-needs)
 and the necessary allocating view support connected in the same way.
 
@@ -856,6 +858,6 @@ ordinary implementation work.
 
 For example, if those sources use the [inline array fill](Construction.md#an-inline-fill), both rows must start at 17. Moving the `Entry` declaration into the caller's file changes the [defining key](ModuleWorlds.md#reject-global-registration). The same constructor check must still apply. The [engineering prohibitions](../AGENTS.md#prohibitions) apply to both implementations. A trusted input still needs the correct selected type, owner and layout.
 
-Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [Haskell seed decisions](HaskellSeed.md) for trusted translation. Formal verification is optional during CoD¹.
+Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [seed translator decisions](HaskellSeed.md) for trusted translation. Formal verification is optional during CoD¹.
 
 Keep [cod-seed](https://github.com/e-wrks/cod-seed) for [algorithm study](LeanSeed.md#study-the-earlier-compilers), workloads and counterexamples. Neither its C++ seed nor its CoD booter is a build prerequisite. Leave the booter unchanged for the [v0.8.4 reference identity correction](Ownership.md#check-the-owner-before-comparing-targets). Its [earlier behavior](https://github.com/e-wrks/cod-seed/pull/15) cannot establish the new static check.

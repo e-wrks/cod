@@ -1,6 +1,10 @@
-# Build the first compiler with Haskell
+# CoD seed translator
 
 [Bootstrap stages](Bootstrap.md#what-each-build-establishes) · [Decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8221797814) · [Roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-haskell)
+
+The **CoD seed translator** (short **seed translator**) is the Haskell
+tool under `translator/`. Use `cod-seed-translator` for the executable
+and `seed-translator` on the [project board](../README.md#current-work).
 
 Start from [cfe](../compiler/cfe/__main__.cod) and [cod](../compiler/cod/__main__.cod).
 They share [Command.cod](../compiler/Command.cod). The immediate target is
@@ -13,8 +17,8 @@ belongs to the Lean route. The Haskell build still has to demonstrate it.
 Use Stack with [Stackage LTS 25.3](https://www.stackage.org/lts-25.3),
 GHC 9.12.5 and [Megaparsec 9.8.3](https://www.stackage.org/lts-25.3/package/megaparsec).
 Normally choose the latest LTS. Obtain human confirmation before changing
-the snapshot. Use the [shared LLVM distribution](Building.md) for Clang++
-23.1.7 and C compilation. LLVM upgrades require separate human confirmation.
+the snapshot. Use the [shared C and C++ tools](../tools/README.md)
+for Clang++ 23.1.7 and C compilation. LLVM upgrades require separate human confirmation.
 Packages can provide C++ implementations behind a C interface. The
 translator uses the same headers, linker and runtime as those providers.
 
@@ -85,7 +89,7 @@ and CoD v0.12.1 [Binding, access and placement](https://github.com/e-wrks/cod-la
 
 ## Evidence for each stage
 
-- Build the translator from the pinned inputs twice in clean locations.
+- Build `cod-seed-translator` from the pinned inputs twice in clean locations.
   Compare its results on the same callers and record the actual build
   commands, tool versions, selected dependencies and output checks.
 - Translate each production entry and build it with the packaged tools.
