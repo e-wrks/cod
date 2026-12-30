@@ -116,8 +116,8 @@ test "$saved" = 42 && test "$immediate" = 42
 
 [Preparation](../compiler/Preparation.cod) takes the selected
 `HostExit` application, its checked nonnegative Int32 magnitude and its
-source site. It requires that exact expression as the only entry
-statement. A single call under an argument-count test also gives one
+source site. In the unconditional case it requires that exact expression
+as the only entry statement. A single call under an argument-count test also gives one
 application in the checker's list. Unconditionally executing it would
 lose the guard. [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#entry-and-lifetime)
 also requires startup before the entry. A forwarding dependency with
@@ -158,10 +158,44 @@ both the write and close before invoking Clang. Failed delivery then
 returned 74. Separate native calls failed on malformed IR, invalid SSA
 and a missing external symbol without replacing an earlier file.
 
-Both [compiler entries](../translator/README.md#place-the-prepared-entry-in-the-caller)
-still need the launch-count decision, nested calls and their effects.
-The saved exit program is an independent input result. It cannot
-compile a successor.
+### Keep the launch count at execution
+
+The compiler at [5685b4ef](https://github.com/e-wrks/cod/tree/5685b4efbbb3a460e848737ff5bb356a0dc4c69a)
+built this
+entry with a separate `Helper.cod` exporting
+`func answer() -> Int32 { return 83 }`. The current
+[launch comparison](../workloads/launch/commands.py) repeats it.
+
+```cod
+using "./Helper.cod" answer as code
+using "os" { argv, exit }
+using "cod/operators" (==)
+if (argv.size == 2) { exit(code()) }
+exit(23)
+```
+
+Run the saved image alone for 23 and with one empty argument for 83.
+The [count](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules)
+includes the program name. The immediate command supplies only that name.
+Moving `code()` to the fallback and changing the first status to 61
+gave 83 and 61. A test against 4,294,967,297 missed even at count one.
+[Emission](../compiler/Build.cod) extends the incoming count to 64 bits
+and branches before the terminal calls.
+
+[Preparation](../compiler/Preparation.cod) pairs the checked count test
+with the exact branch expression. Each arm must consist of its own
+terminal expression. The fallback follows the branch in the entry.
+A nested call must supply that exit's input and immediately precede it
+in the checked sequence. The selected method must take no inputs and
+its entire body must return the checked literal. An earlier builder
+write would make replacing that body with a constant unsound. Preserve
+the defining package, filename and literal span separately from the
+outer call's span. Require the end of the sequence and empty dependency
+prefixes as above.
+
+Both [compiler entries](../translator/README.md#carry-a-checked-status-into-preparation)
+still need the effects of their selected calls, including the shared
+`usage` path. Neither builds a successor yet.
 
 ## What establishes readiness
 
