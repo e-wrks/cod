@@ -758,6 +758,31 @@ also stop at `and`. The [caller default](../workloads/projects/README.md#locate-
 in `x:T {{ return k; }}` already reads, as does the definition-context
 default in `x:T { ({ k }) }`.
 
+At [f76571fa](https://github.com/e-wrks/cod/tree/f76571fa11dc2b595dafa0952218ee297ab8371b)
+the [reader](Parser.cod) admits a group at `BeforeBrace`. In the
+[conditional](../workloads/syntax/README.md#which-braces-enclose-the-branch)
+each branch retains its own pair of braces around the expression.
+A formal still checks for a second opening before reading a
+[definition-context default](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults).
+
+A disposable client checked 88 saved trees after parsing. Those
+inputs all reached the later initializer, up from 44 on `e9410ace`.
+Another 88 kept both the damaged transfer and the later error.
+Nine comparisons with adjacent braces, spaces or a comment and CRLF
+kept the two default forms distinct and the next parameter intact.
+All 288 outlines were clean and all project reads reached EOF.
+The same four bundled copies had findings.
+
+### Groups in caller defaults
+
+On `f76571fa` the explicit return in `x:T {{ return { k }; }}`
+stops at the group opening. `return ;` and `return a and ;`
+already record different gaps at the semicolon. The caller form can end
+its one expression at a semicolon or closing brace. In a direct
+case arm the same word and brace can instead start the next
+[constructor pattern](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control),
+as in `A -> a and { val x <- field } | active -> y`.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
