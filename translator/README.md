@@ -544,3 +544,42 @@ the read skipped finish. Changing its size just before finish also
 prevented delivery. All three failures disposed of the file and
 released the tree. These are checks of the existing POSIX provider
 with injected file changes.
+
+## Select the file for the first load
+
+[read_project](../compiler/Project.cod#L121-L145) creates a writable
+`Sources` in its lexical owner and a writable `Reached` in the document
+owner N. Their bindings stay fixed. All the pointer slots start at zero
+and can be rebound. Each slot retains its own resolved target and access.
+For example, `findings` points to a readonly `ProjectFinding` and `last`
+to a writable one. The lexical backing uses the default 32-bit format.
+The other backing keeps the width chosen in `new_tree`. See CoD v0.12.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+[load](../compiler/Project.cod#L98-L117) maps the source role to an
+acquisition demand. A byte represents each simple UInt8 enum here.
+Resolve an ordinary binding first, then look for an unbound member in
+the annotated enum. Keep the defining enum through checking. For example,
+`ReadProject:Demand` cannot supply `ProjectFile:SourceRole` even though
+both have code zero. The selected [project_request](../compiler/Discovery.cod#L19-L24)
+controls which root [host_file](../compiler/Project.cod#L26-L32) appends.
+See [Expected enum members](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#expected-enum-members).
+
+At [118ef368](https://github.com/e-wrks/cod/tree/118ef3689ed3c8783b46b0a28fc57058aa05f8f3)
+two clean builds matched `ed8c6401`. The last [delivery comparison](check-delivery.py) keeps both entry
+files, the protected call and the prefixes through `read_bytes`.
+Temporary continuations send the bytes or report absence, return the
+load result and supply observable command statuses. Both commands
+read the project bytes when the same path had different contents
+under each root. Changing just the role to `BundledFile` selected the
+other bytes. Removing either root affected only its own demand.
+
+A separate generated C++ observer at both widths checked the three
+records and their owners, forced both backings to move and recovered
+65,536 bytes and the original null links. A nearer value named
+`ProjectFile` changed the root. A Boolean of that name, a different
+enum with the same code, a repeated field and a lexical `Reached`
+all stopped translation. Publication, analysis and linking are still
+pending. Unchanged command bodies stop at `case project.texts` before
+emission.
