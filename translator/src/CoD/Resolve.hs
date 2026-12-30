@@ -388,6 +388,7 @@ statement scope locals _ (Invoke name inputs@(Written _ args) (OrdinaryCall disc
       case (discard,resultType) of
         (_,Scalar C.Void) -> pure ()
         (_,Scalar C.Bottom) -> pure ()
+        (Just _,Copied{}) -> pure ()
         (Just _,WritableView{}) -> pure ()
         _ -> at inputs "unsupported discarded result"
       pure (C.Call call)

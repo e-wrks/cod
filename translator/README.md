@@ -2742,3 +2742,51 @@ including 24 pcl files per command. The complete translations stopped
 before emission on the [resolve_entry call](../compiler/Revision.cod#L157)
 at [7820,7852). The translator could not yet account for the declared
 owner N of the [entry result](../compiler/Entry.cod#L410-L417).
+
+### Resolve an entry in the source owner
+
+[resolve_entry](../compiler/Entry.cod#L410-L417) receives a readonly
+source and a possibly absent statement in N. Its declared `owner N`
+permits allocation through the caller's grant. The source descriptor
+carries the controller for [empty_names](../compiler/Formation.cod#L317-L319),
+even when the statement offset is zero. [resolve_free](../compiler/Formation.cod#L501-L540)
+has just the array for that role. Reading an array alone confers no such
+permission. See CoD v0.12.1 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+[51aa9439](https://github.com/e-wrks/cod/tree/51aa94391d88160cbd7c02a1d4e6236b11a1e5a8/translator)
+failed the meaning check at [prepend_item](../bundled/pcl/WorkingDiagnostics.cod#L33-L50).
+The translator had lost the allocation grant on the writable spelling
+array. [fd065888](https://github.com/e-wrks/cod/tree/fd065888138bb1d78281661bd49266a268430d02/translator)
+keeps access and authority separately for records and arrays alike.
+`copy_spelling` can write the array under a nonallocating owner. The
+caller retains its own P and supplies the same array for readonly use.
+A direct `Diagnostic.expect` comparison observed a present, empty
+end-of-input spelling followed by the four bytes of the label `界!`
+after 262144 more bytes in P.
+
+Two other clients selected the unchanged compiler sources.
+
+- [Entry](../compiler/Entry.cod#L328-L417) received a new unit's absent
+  statement field, then a top-level `Return`. After clearing that field
+  and growing the document by 262144 bytes, the first result still had
+  no gap. The second held [3,10). This exercises the stopping rule for
+  that statement. It does not execute a successful name lookup.
+- [copy_methods](../compiler/formation/Methods.cod#L133-L178) returned
+  absence for a missing family and a present writable record with two
+  absent links for an empty family. A third call copied ordinals 5 and
+  9 into a separate owner. After changes to the original records, their
+  tree's disposal and 524288 more bytes in the receiving tree, the first
+  header retained an Int32 result, a departure key, a readonly handle
+  parameter and its binder [19,21). The second method remained the
+  headerless tail. These ordinals are meaningful in the declaring
+  revision of this read.
+
+All three clients returned 73 at `-O0` and `-O2` with both owner widths.
+The entry and copy comparisons used opposite widths for the two trees
+in both orders. Two independent clean builds of `fd065888` produced
+SHA-256 `c6f4fa59d1026ae2d5d08faef2198ca769e3a4bf27e0dcb740fc60e9a78e6478`.
+Both passed source, meaning, launch and delivery checks. The generated
+`RequireOperand` trees and both 101-source inventories matched, including
+24 pcl inputs per command. Both complete commands stop before emission at
+[Revision.cod line 209](../compiler/Revision.cod#L209), column 33 on the
+group supplied to `form`.

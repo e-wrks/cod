@@ -119,7 +119,7 @@ statement =
           (target, field) <- punct "." *> ordinary >>= assignment dest
           SetField target field <$> discard
     Assign name <$> (punct "<-" *> expr) <*> discard
-      <|> Rebind name <$> (punct "=" *> expr) <*> discard
+      <|> Rebind name <$> (punct "=" *> preparedInput) <*> discard
       <|> fieldWrite
   <|> do
     key <- word "val" *> ordinary <* punct "<-"
@@ -189,7 +189,7 @@ statement =
             <|> (punct "." *> ordinary >>= member (Installed name sym field))
     (punct "." *> ordinary >>= member (Local name))
       <|> installed
-      <|> Rebind name <$> (punct "=" *> (recordMake <|> expr)) <*> pure Nothing
+      <|> Rebind name <$> (punct "=" *> preparedInput) <*> pure Nothing
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr

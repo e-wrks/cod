@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Resolve the entry names](compiler/Entry.cod#L410-L417) using the document owner, even with an empty statement list. Both commands stop at the owner roles of this call.
+- **In progress** `seed-translator` — [Deliver each selection answer](compiler/Revision.cod#L209-L217) to the receiving scope. Both commands stop at the two parameters of the first supplied group.
+- **Delivered** `seed-translator` — [Entry name resolution](translator/README.md#resolve-an-entry-in-the-source-owner) returned an empty result for an empty unit and kept the site of a top-level return. Copied methods retained their ordinals, header and binder after the original tree closed.
 - **Delivered** `seed-translator` — [Retained findings](translator/README.md#retain-both-diagnostic-lists-in-the-document) kept the unexpected span, expected items and custom messages after the parser tree closed. A present empty spelling remained distinct from an absent list.
-- **Delivered** `seed-translator` — [Byte storage](translator/README.md#append-a-byte-range-and-remember-the-path) preserved embedded zeros and left the builder unchanged on malformed UTF-8. Remembering a long path kept the revision and the previous file linked through growth.
 
 ### Proof
 
