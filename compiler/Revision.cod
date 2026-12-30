@@ -8,16 +8,20 @@ using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_line
 using "./Syntax.cod" { Unit, Request, unresolved_selection }
 using "./Parser.cod" { new_unit, collect }
 using "./Formation.cod" { Bindings, DeniedAccess, ModuleWorld, Operators, new_world, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
-using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, FileRoute, Resolutions, discover, deliver, report_dependency, record_source }
+using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, FileRoute, Resolutions, discover, deliver, report_dependency, record_source, command_entry }
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
-using "./Spelling.cod" text_bytes
+using "./Spelling.cod" { text_bytes, copy_bytes }
+using "./Entry.cod" { EntryNames, resolve_entry }
 using "./formation" FailedRequest
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
+    # Present only on a clean project command. An unresolved use lives
+    # on this result and leaves parsing diagnostics unchanged.
+    ptr entry:const EntryNames,
     const ref syntax:const Unit, errors:UInt64, cursor:ByteOffset, complete:bool, ptr denied:const DeniedAccess,
 }
 
@@ -79,12 +83,6 @@ func complete(run:const ParseSession in P, source:const SourceBytes in I) -> boo
     return success && run.state.offset == source.size
 }
 
-func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
-    const ref bytes = make SourceBytes(source.size, 0) in S
-    for (i in 0:ByteOffset .. source.size) { bytes[i] <- source[i] }
-    return bytes
-}
-
 # Keep the diagnostic sites and original spellings after the world retires.
 func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in S ∀[const owner N, owner S] {
     ptr cursor:const DeniedAccess in N = denied
@@ -115,10 +113,11 @@ func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in
 }
 
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
-    lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64, ptr denied:const DeniedAccess in N)
+    lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64, ptr denied:const DeniedAccess in N,
+    ptr entry:const EntryNames in N)
     -> bool ∀[owner N, const owner P] {
     const ref revision = make Revision in N {
-        source = source; lines = lines; syntax = unit
+        source = source; lines = lines; syntax = unit; entry = entry
         errors <- errors; cursor <- run.state.offset
         complete <- complete(run, source); denied = denied
     }
@@ -146,7 +145,13 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         if (run.state.registered != 0) { note_local() }
         if (dependency_failed()) { report_dependency(pending, run, scratch) }
         const ref bundle = run.finish_diagnostics(issue)
-        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S])
+        # Defaults and failed dependencies can still invalidate the read
+        # after the initial publication check.
+        ptr entry:const EntryNames in N = null
+        if (usable && bundle.size == 0 && role == (ProjectFile:SourceRole) && command_entry(path)) {
+            entry = resolve_entry(scope, source, unit.statements)
+        }
+        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S], entry)
         record_source(sources, path, role, entries, clean, pending, reported_here())
         return bundle
     }}
@@ -162,7 +167,7 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     index_lines(source, lines)
     const ref unit = new_unit() where [N -> N]
     const ref bundle = parse_unit(unit, source, lines, run, issue)
-    val clean <- retain(dest, unit, source, lines, run, bundle.size, null in N)
+    val clean <- retain(dest, unit, source, lines, run, bundle.size, null in N, null in N)
     return bundle
 }
 

@@ -177,6 +177,15 @@ the exact requesting site even when an intervening selection renamed
 the cap. The world retires on return or failure. The project visitor
 uses the revision's own chain directly.
 
+For a [command entry](../compiler/Entry.cod), finish defaults and
+dependency diagnostics before resolving names. A clean entry keeps
+each use site and its defining key in the revision owner. The key
+records the defining package, filename and original name, qualified
+by the role at this use. Neither the provider route nor any permission
+enters this record. An unhandled binder stops this walk before a local
+use can acquire a free binding with the same spelling. A retained gap
+blocks preparation while preserving the syntax result.
+
 For example, [a forward synonym](../workloads/projects/types/Forward.cod)
 can refer to a later declaration. Store its name and base spans and
 publication marks with the world's resolution state. For a unary

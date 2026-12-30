@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Free names in a command entry
+
+At [cac100f3](https://github.com/e-wrks/cod/tree/cac100f39eae0f7b6076ffeb5e1aad87c4c329bb)
+[Revision](Revision.cod) resolves a project entry's free names in its
+receiving scope after grouping, default checks and dependency reporting.
+A failed read supplies no entry result. An ordinary module can still
+have a clean revision with no entry. See CoD v0.11.1
+[Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#entry-and-lifetime),
+[Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#declaration-identities)
+and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
+
+[Entry](Entry.cod) visits the grouped entry expressions in source order.
+[Formation](Formation.cod) looks up each free head and copies its defining
+key. The resulting `Revision.entry` outlives the private module world.
+The list preserves occurrences. For example, `cfe` uses `exit` at
+`[121,125)` and `[170,174)`. The first call receives `save(...)`,
+the second receives `usage(...)`. A visitor after the read matched all
+ten `cfe` sites and nine `cod` sites. They include every `argv` read
+and the `==` family from the bundled operator catalog. Renaming `save` to
+`persist` retained the original `compiler/Command.cod` family at the
+new `[137,144)` site. The [billing check](../workloads/projects/README.md#read-a-command-entry-as-source)
+also exercises a procedure symbol.
+
+A missing name or unsupported statement leaves a located gap. For
+`val rate <- 8` before `behave @print(rate())` the walk stops at the
+binding. The [command](Command.cod) reports the gap before preparation.
+The reader still returns the clean syntax. Receiver checking must
+establish `.size` and the meaning of `argv[1]`. A free family alone
+cannot tell whether `persist()` accepts zero arguments. The next
+operation needs all contributing method headers. Stable method keys,
+overload resolution, checking bodies and emission remain open.
+
+The [command check](../workloads/launch/commands.py) and independent
+closure comparison now reach 56 compiler and 34 bundled files per entry,
+including 24 pcl files. Each retained 447 file links. All bytes matched,
+1,154,895 for `cfe` and 1,154,877 for `cod`. The survey found 292 clean
+outlines and 292 project reads at EOF across 66 compiler, 158 workload
+and 68 bundled files. The same four project copies of bundled files
+failed.
+
 ### The command entries read themselves
 
 At [f76fcf41](https://github.com/e-wrks/cod/tree/f76fcf413cc69d78f9a2535502cf3393b41f3676)

@@ -6,7 +6,7 @@ using "cod/operators" { (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Spelling.cod" { text_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
+using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
 using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
@@ -119,7 +119,7 @@ data LocalModes {
 }
 # The use fixes the kind here. A product argument names a nominal
 # type, a fallback prerequisite a knowhow, and an owned procedure its cap.
-data DefinitionKey {
+export data DefinitionKey {
     package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
 }
 
@@ -257,6 +257,43 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
         }
     }
     return null in N
+}
+
+# A free name denotes one declaration in the receiving interpretation.
+# Keep the defining key separate from the spelling at the use. Do not
+# export a Binding, permission or path through which the name arrived.
+export enum FreeRole:UInt8 { GlobalValue, FreeFamily, OperatorFamily, ProcedureBinding }
+export data FreeUse {
+    site:ByteSpan, role:FreeRole, const ref key:const DefinitionKey, ptr next:FreeUse,
+}
+
+export func resolve_free(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, form:ExpressionKind)
+    -> ptr FreeUse in N ∀[const owner W, owner N] {
+    case lookup(scope, source, site.first, site.past) of {
+        null -> { return null in N }
+        ref item:const Binding in W -> {
+            # A member or applied head needs more than a top-level key.
+            case item.declaring of { null -> {}; _ -> { return null in N } }
+            case item.argument of { null -> {}; _ -> { return null in N } }
+            val role <- FreeFamily:FreeRole
+            case item.kind of {
+                Global -> { role <- GlobalValue:FreeRole }
+                Family -> { if (item.operator_name) { role <- OperatorFamily:FreeRole } }
+                ProcedureSymbol -> { role <- ProcedureBinding:FreeRole }
+                _ -> { return null in N }
+            }
+            # A word in infix position cannot acquire the ordinary
+            # binding of a variable with the same spelling.
+            if ((form == (Binary:ExpressionKind)) != (role == (OperatorFamily:FreeRole))) return null in N
+            if ((form == (SymbolRead:ExpressionKind)) != (role == (ProcedureBinding:FreeRole))) return null in N
+            const ref key = make DefinitionKey in N {
+                package <- item.package
+                filename = copy_bytes(item.filename) where [N -> S]
+                original = copy_bytes(item.original) where [N -> S]
+            }
+            return make FreeUse in N { site <- site; role <- role; key = key; next = null }
+        }
+    }
 }
 
 # Explicit calls to the free bracket operators need an ordinary

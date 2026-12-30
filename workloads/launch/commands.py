@@ -44,7 +44,8 @@ def check(seed, cmd, work):
     project = work / "project"
     provider = project / "billing/__modu__.cod"
     provider.parent.mkdir(parents=True)
-    (project / "__main__.cod").write_bytes(
+    main = project / "__main__.cod"
+    main.write_bytes(
         b'using "billing" rate\nsymbol from "std:io" @print\nbehave @print(rate())\n'
     )
 
@@ -77,6 +78,12 @@ def check(seed, cmd, work):
     output.chmod(0o755)
     expect(PENDING)
     expect(PENDING, fail_delivery=True)
+    original = main.read_bytes()
+    main.write_bytes(original.replace(b"rate()", b"absent()"))
+    expect(b"__main__.cod:3:15: error: entry name resolution unavailable here\n")
+    main.write_bytes(original.replace(b"behave", b"val rate <- 8\nbehave"))
+    expect(b"__main__.cod:3:1: error: entry name resolution unavailable here\n")
+    main.write_bytes(original)
     provider.write_bytes(b"export func rate() -> UInt64 {\n    val first <- ;\n    val second <- ;\n    return 42\n}\n")
     expect(DAMAGED)
     expect(DAMAGED, fail_delivery=True)

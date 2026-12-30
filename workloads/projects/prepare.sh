@@ -678,7 +678,7 @@ done
 # All three compiler revisions select the unmodified installed pcl entry.
 for project in original-reader damaged-reader repaired-reader; do
     mkdir -p "$work/$project/compiler"
-    cp compiler/Files.cod compiler/Project.cod compiler/Parser.cod "$work/$project/compiler/"
+    cp compiler/Files.cod compiler/Project.cod compiler/Parser.cod compiler/Entry.cod "$work/$project/compiler/"
     cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Families.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
     cp -R compiler/formation compiler/grammar "$work/$project/compiler/"
 done
@@ -1151,6 +1151,8 @@ symbol from "std:io" @print
 behave @print(rate())
 COD
 done
+mkdir -p "$work/rates/renamed"
+sed 's/{ rate }/{ rate as amount }/;s/rate()/amount()/' "$work/rates/__main__.cod" > "$work/rates/renamed/__main__.cod"
 echo 'export func rate() -> UInt64 { return 42 }' > "$work/rates/billing/__modu__.cod"
 echo 'export func rate() -> UInt64 { return 43 }' > "$work/revised/billing/__modu__.cod"
 echo 'export func charge() -> UInt64 { return 13 }' > "$work/rates/billing/__main__.cod"
