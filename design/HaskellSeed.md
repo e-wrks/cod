@@ -157,7 +157,9 @@ the linked direct overload comparison gave 11 and 29. Routing the
 second call through the imported helper gave 11 twice. Switching that
 helper to `using` left the generated C++ unchanged. Both optimization
 levels exposed the error despite correct directories and rejection of
-foreign lookups. Report formation evidence separately from executing a call. Compare the
+foreign lookups. The [imported helper comparison](../translator/README.md#check-imported-helpers)
+now exercises both interpretations and a mixed selection outside the
+translator's coverage. Report formation evidence separately from executing a call. Compare the
 source inventory with the generated directories and run an actual linked
 client across units. A successful link cannot establish world isolation.
 

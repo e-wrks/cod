@@ -190,6 +190,61 @@ on the former byte slot. Comparing only against 109 exposed the
 truncation at runtime. Neither of the two explicit constructor probes
 was refused on that earlier revision.
 
+## Check imported helpers
+
+At [e9028776](https://github.com/e-wrks/cod/tree/e90287761296265d975bab134196d6f1401637b3/translator),
+calling the original and extended families directly gave 11 and 29.
+Calling through the same helper in those two interpretations gave 11
+twice. The translator had kept the original body link after an `import`.
+See [the example](../design/ModuleWorlds.md#check-an-imported-helper-before-fusion),
+[cod-lang #302](https://github.com/e-wrks/cod-lang/pull/302) and
+[#1017](https://github.com/e-wrks/cod/pull/1017).
+
+[Formation](src/CoD/World.hs) retains the defining syntax, private
+references and fixed calls. For an imported body it reconnects adaptable
+dependencies by family identity in the receiving interpretation. This
+includes a dependency reached through another helper without bringing
+its name or extension permission into scope. The same declaration can
+therefore supply two bodies in one executable. Each demanded body checks
+its calls against its prepared scope. Fusion connects established links.
+See CoD v0.12.1 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#public-selectors)
+and [Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities).
+
+The [launch checks](check-launch.py) pass the same loan twice. The
+original helper returns 11. Importing the helper and extending its
+dependency selects the stronger owner equality and returns 29. Selecting
+the helper with `using` preserves 11. An intermediate helper preserves
+the same distinction. A private call still returns 37 despite a local
+homonym returning 49. A relay of the adapted family returns 29 for
+text and 43 for the added integer overload.
+
+At [f99d3613](https://github.com/e-wrks/cod/tree/f99d3613d8f112dc99ea91a75df7056211afaa9e/translator)
+the separate calls worked, but selecting the helper twice in one scope
+with different verbs silently gave 29 for both. This subset holds one
+interpretation per free method in a scope. It retains all candidates
+and withholds the unsupported links for a mixed free family. A call
+through either spelling or a further publication stops at the actual
+use before output. Unused selections still allow an independent call.
+Two `using` aliases gave 11 twice and two `import` aliases gave 29 twice
+in either order. A `Verbatim` path on an incomplete record alone cannot
+establish a callable target. The unsupported `Int32` input and `Rune`
+result probes both stop on demand.
+
+Two clean builds of [6cac8bd2](https://github.com/e-wrks/cod/tree/6cac8bd2340f7703a63dfc0bf95ee33c7a6f7732/translator)
+shared the pinned tools and Stack dependency cache. Each translator had SHA-256
+`bb7b62bdec3a215c7e9d9701fcf9e434abc64ced356c0d61eeaa13c14e9d9000`.
+Both passed the source, meaning, launch and delivery scripts. The
+RequireOperand trees and per-command source lists matched byte for byte.
+The separate GHC, parent and layout probes repeated the
+[boundary checks](#check-the-boundary-independently). The 42-source
+path client and the two-package program linked and ran at both optimization
+levels. Separate `using` and `import` clients of the real `usage` each
+linked 101 sources with the native provider. Empty, multibyte and
+18,000-byte forms gave the exact line and status 1. Delivery to
+`/dev/full` gave 74. Each executable defined `main`, `input_bytes` and
+`output_bytes` once. Both original compiler entries still stop at
+[`Command.cod:117:17`](../compiler/Command.cod#L117) before output.
+
 ## Prepare GHC
 
 First set `LLVM_CONFIG` and, for a separate C++ header prefix, `LLVM_DEVEL`
@@ -312,7 +367,8 @@ python3 -EB translator/check-delivery.py "$exe"
 [Body parsing](src/CoD/Body.hs) resumes at the recorded byte offset.
 [Resolution](src/CoD/Resolve.hs) forms dependencies before users,
 then collects demanded links from callers back to their providers.
-Each unit checks its own definitions, including private helper calls.
+Check each demanded definition in its [prepared interpretation](#check-imported-helpers),
+including private helper calls.
 Initialization runs dependencies first. This subset has acyclic requests,
 plain selections and re-exports, niladic procedures, count comparisons
 against decimal numerals, and literal process statuses. It cannot read
@@ -350,8 +406,8 @@ groups, comments and strings must not change the end of the body.
 
 [Resolution](src/CoD/Resolve.hs) starts with every executable prefix,
 including the entry. The emitted calls in all branches identify the
-procedures still to translate. Each selected procedure uses its declaring
-scope and revision. Repeated calls share the translated method. This
+procedures still to translate. At this stage each selected procedure used
+its declaring scope and revision. Repeated calls shared the translated method. This
 revision admitted a single free definition per family. Competing
 definitions stopped formation. A procedure outside the demand set
 can have an unimplemented body. A selected body with unsupported

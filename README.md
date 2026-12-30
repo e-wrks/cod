@@ -9,10 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Fix [six silent translation failures](design/HaskellSeed.md#cases-that-passed-translation-with-the-wrong-meaning) or reject unsupported uses before emitting C++.
-- **In progress** `seed-translator` — Correct [imported helper calls](design/ModuleWorlds.md#check-an-imported-helper-before-fusion) in the [world isolation and separate C++ output work](https://github.com/e-wrks/cod/pull/1015) before resuming pcl initialization.
-- **Delivered** `seed-translator` — [Publication lookup and insertion](translator/README.md#find-and-update-a-publication) kept different packages separate across backing growth.
-- **Delivered** `seed-translator` — [Path comparison](translator/README.md#compare-paths-through-the-byte-array-accessor) ran the selected accessor and compared the indexed bytes.
+- **Next** `seed-translator` — Resume [pcl initialization](bundled/pcl/Run.cod) after review. Both full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [Separate C++ units](translator/README.md#isolate-each-receiving-world) ran the original and [imported helper](translator/README.md#check-imported-helpers) with distinct results. Unsupported mixed selections stop at the call.
+- **Delivered** `seed-translator` — [Six silent translation failures](translator/README.md#preserve-cod-decisions) now give the expected results. Explicit builder constructors stop before output. Privileged storage eligibility remains unverified.
 
 ### Proof
 
@@ -22,7 +21,7 @@ None.
 
 ### Production compiler
 
-The [CoD seed translator](design/HaskellSeed.md) in `translator/` produces C++ for the [shared Clang++ toolchain](tools/README.md). It can [lend the syntax tree root](translator/README.md#acquire-the-syntax-tree) to a temporary consumer. The project reader also needs [bytes that survive the call that created them](design/Ownership.md#two-destinations-for-text_bytes). The milestone requires rebuilding both production entries and comparing the sources selected for each. The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
+The [CoD seed translator](design/HaskellSeed.md) in `translator/` produces [separate C++ units](translator/README.md#translate-and-run-a-launch) for the [shared Clang++ toolchain](tools/README.md). The [usage client](translator/README.md#check-imported-helpers) linked across 101 sources. The milestone still requires rebuilding both production entries and comparing the sources selected for each. The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
