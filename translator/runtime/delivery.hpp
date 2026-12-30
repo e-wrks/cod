@@ -3,6 +3,7 @@
 #include "region.hpp"
 #include <memory>
 #include <list>
+#include <functional>
 #include <variant>
 #include <vector>
 
@@ -104,27 +105,21 @@ inline const Location *active_view(const Location *slot) {
 class Activation {
     using Tree = std::unique_ptr<Region>;
     using Slots = std::vector<Location>;
-    using Entry = std::variant<Installation, BitsInstallation, ViewInstallation, ExitInstallation, Slots, Resource, Tree, std::uint64_t>;
+    using Entry = std::variant<Installation, BitsInstallation, ViewInstallation, ExitInstallation, Slots, Resource, Tree, std::uint64_t, bool, Location>;
     std::list<Entry> live;
-    struct DeferredWord {
-        Location target;
-        Measure position;
-        const std::uint64_t& source;
-    };
-    std::list<DeferredWord> delayed;
+    std::list<std::function<void()>> delayed;
 public:
     Activation() = default;
     Activation(const Activation&) = delete;
     ~Activation() {
-        // Select the field and read the slot during cleanup, before
-        // restoring earlier installations or releasing any resources.
-        for (const auto& write : delayed)
-            write.target.put(write.position, write.source);
+        // These cleanups have no escaping CoD departure. Run them
+        // even during transfer, with bindings and lexical slots live.
+        for (const auto& action : delayed) action();
         delayed.clear();
         while (!live.empty()) live.pop_back();
     }
-    void defer_word(Location target, Measure position, const std::uint64_t& source) {
-        delayed.push_front({target, position, source});
+    void defer(std::function<void()> action) {
+        delayed.push_front(std::move(action));
     }
     void install(void *&slot, Resource value) {
         live.emplace_back(std::in_place_type<Installation>, slot, std::move(value));

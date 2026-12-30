@@ -54,8 +54,9 @@ calls = concatMap $ \stmt -> case stmt of
   C.Set _ value -> uses value
   C.ReturnValue value -> uses value
   C.ScalarLocal _ _ value -> uses value
-  C.HeldWord _ value -> uses value
-  C.DeferredWord{} -> []
+  C.Held _ _ value -> uses value
+  C.Deferred _ block -> calls block
+  C.Block block -> calls block
   C.HoldView _ inv -> targets inv
   C.BorrowView _ _ -> []
   C.InstallExit{} -> []
@@ -71,7 +72,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Initialize _ inv -> targets inv
   C.Deliver _ arg -> maybe [] uses arg
   C.Protect body handler -> calls body ++ calls handler
-  C.Inspect inv arms other -> targets inv ++ concatMap (calls . snd) arms ++ maybe [] calls other
+  C.Inspect value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
@@ -82,8 +83,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.ReturnLoan value -> uses value
   C.Append{} -> []
   C.Snapshot{} -> []
-  C.Exit value -> producer value
-  C.Return value -> producer value
+  C.Exit value -> uses value
   C.Call inv -> targets inv
   C.If test yes no -> uses test ++ calls yes ++ calls no
   C.Leave -> []
@@ -92,8 +92,6 @@ calls = concatMap $ \stmt -> case stmt of
   C.Update dest write -> uses dest ++ written write
   C.While test body -> uses test ++ calls body
   where
-    producer (C.Constant _) = []
-    producer (C.Result inv) = targets inv
     targets (C.Invoke m args) = m : concatMap (uses . snd) args
     written (C.Write _ _ rhs) = uses rhs
     written (C.Embed _ writes) = concatMap written writes
@@ -108,6 +106,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
+      C.Present subject -> uses subject
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
       C.ElementAt base i -> uses base ++ uses i
@@ -164,8 +163,7 @@ returns body = case reverse body of
   Return{}:_ -> True
   BuildRegion{}:_ -> True
   ReturnNull{}:_ -> True
-  Inspect _ _ arms:_ -> all (returns . snd) arms
-  Match _ _ absent _ present:_ -> returns absent && returns present
+  Case _ arms:_ -> all (returns . snd) arms
   _ -> False
 
 sequenceBody :: Scope w -> Parameters w -> Result (Head w) -> [Statement] -> Either String [C.Statement]
@@ -179,6 +177,7 @@ sequenceBody scope locals output (stmt:rest) = do
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     LetMember dest receiver name args trailing ->
       bindMember scope locals dest receiver name args trailing (fullBodyAt scope locals name)
+    ScalarRef key ty value -> bindScalarRef scope locals key ty value
     Let label expr -> bindValue scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire scope locals dest ty callee inputs
@@ -217,17 +216,14 @@ checkDiscard scope name@(Written _ ty) =
   unless (ty == "void" && builtinType scope name) (at name "expected void")
 
 statement :: Scope w -> Parameters w -> Result (Head w) -> Statement -> Either String C.Statement
-statement scope locals output (Inspect name inputs arms) =
-  inspect scope locals name inputs arms (\inner -> sequenceBody scope inner output)
-statement scope locals output (Match subject path absent binding present) = do
-  (inside, value, slot) <- matchPointer scope locals subject path binding
-  C.Match value slot <$> sequenceBody scope locals output absent
-                <*> sequenceBody scope inside output present
+statement scope locals output (Case subject arms) =
+  inspect scope locals subject arms (\inner -> sequenceBody scope inner output)
 statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
 statement _ _ _ (ReceiveScopes dest _ _ _) = at dest "unsupported top-level receipt"
+statement _ _ _ (ScalarRef dest _ _) = at dest "unsupported top-level scalar reference"
 statement _ _ _ (Receive dest _ _ _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnPlaced name inputs owner label) =
   forwardPlaced scope locals output name inputs owner label
@@ -254,14 +250,44 @@ statement scope locals output (Rebind dest rhs) = rebind scope locals output des
 statement scope locals _ (SetField dest field discard) = do
   mapM_ (checkDiscard scope) discard
   setField scope locals dest field
-statement scope locals _ (Delay dest member source discard) = do
-  checkDiscard scope discard
-  write <- setField scope locals (Local dest) (Initial member AssignValue (Local source))
-  -- Product parameters cannot be rebound in the supported subset.
-  -- Keep the fixed descriptor, never the payload address or scalar value.
-  case write of
-    C.Update (C.Parameter i) (C.Write C.WordCell pos (C.WordSlot n)) -> pure (C.DeferredWord i pos n)
-    _ -> at dest "unsupported delayed assignment"
+statement scope locals output (LocalBlock site@(Written _ block)) = do
+  -- These branches borrow from outer owners and receive results in
+  -- those owners. No fresh lexical storage or cleanup in this subset.
+  let simple Receive{} = True
+      simple SetField{} = True
+      simple (Send _ _ _ Nothing) = True
+      simple _ = False
+  unless (all simple block) (at site "unsupported full block")
+  C.Block <$> sequenceBody scope (captures locals) output block
+statement scope locals _ (Delay site@(Written _ block)) = do
+  code <- traverse delayed block
+  slots <- maybe (at site "unsupported deferred operand") pure (concat <$> traverse capture code)
+  pure (C.Deferred slots code)
+  where
+    delayed (If test yes no) =
+      C.If <$> condition scope locals test <*> traverse delayed yes <*> traverse delayed no
+    delayed (Invoke name inputs Nothing) = deferredCall scope locals name inputs
+    delayed stmt@SetField{} = statement scope locals (Scalar C.Void) stmt
+    delayed _ = at site "unsupported deferred operation"
+
+    -- Check the resolved operands. A supplier parameter or temporary
+    -- in a shorter block is not necessarily live at full-scope exit.
+    capture (C.If test yes no) = (++) <$> readSlot test <*> (concat <$> traverse capture (yes ++ no))
+    -- A here input could still transfer out of an otherwise void call.
+    capture (C.Call (C.Invoke _ args)) = concat <$> traverse ordinaryInput args
+    capture (C.Update dest (C.Write _ _ rhs)) = (++) <$> readSlot dest <*> readSlot rhs
+    capture _ = Nothing
+    ordinaryInput (C.ProductRef, v) = readSlot v
+    ordinaryInput (C.Unsigned, v) = readSlot v
+    ordinaryInput _ = Nothing
+    readSlot (C.Slot i) = Just [i]
+    readSlot C.Parameter{} = Just []
+    readSlot C.EnumCode{} = Just []
+    readSlot C.Truth{} = Just []
+    readSlot (C.Part base _) = readSlot base
+    readSlot (C.Read _ _ base) = readSlot base
+    readSlot (C.Binary _ a b) = (++) <$> readSlot a <*> readSlot b
+    readSlot _ = Nothing
 statement scope locals output (While test body) =
   C.While <$> condition scope locals test <*> sequenceBody scope locals output body
 statement _ _ output Leave = do
@@ -292,9 +318,7 @@ statement scope locals _ (Assert test) = C.Assert <$> condition scope locals tes
 statement _ _ _ (Let name _) = at name "unsupported top-level value"
 statement scope locals _ (Store dest index rhs) = store scope locals dest index rhs
 statement scope locals output@Reference{} (Return value) = returnLoan scope locals output value
-statement scope locals output (Return value) = do
-  unless (output == Scalar C.Int32Result) (Left "unexpected status return")
-  C.Return <$> status scope locals value
+statement _ _ _ Return{} = Left "unsupported return"
 statement scope locals output (BuildRegion width option roots) =
   buildRegion scope locals output width option roots
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
@@ -348,7 +372,7 @@ statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
   target <- unshadowed scope locals name
   case (target, contributions scope target, args) of
     (Builtin AppendUtf8, [], _) -> appendPiece scope locals inputs
-    (Builtin ProcessExit, [], [arg]) -> C.Exit <$> status scope locals arg
+    (Builtin ProcessExit, [], [arg]) -> C.Exit <$> scalarInput scope locals Int32Value arg
     _ -> do
       (call, resultType) <- invocation scope locals name inputs
       unless (resultType == Scalar C.Void || resultType == Scalar C.Bottom)
@@ -384,14 +408,6 @@ installs = C.within isInstall
     isInstall C.Install{} = True
     isInstall C.Initialize{} = True
     isInstall _ = False
-
-status :: Scope w -> Parameters w -> Expr -> Either String C.Status
-status scope locals (Call name inputs) = do
-  (call, output) <- invocation scope locals name inputs
-  unless (output == Scalar C.Int32Result) (at name "expected an Int32 status")
-  pure (C.Result call)
-status _ _ (Numeral n Nothing) = C.Constant <$> bounded n
-status _ _ _ = Left "expected an Int32 status"
 
 exitSymbol :: Scope w -> Name -> Name -> Either String C.Binding
 exitSymbol scope cap member@(Written _ label) = do

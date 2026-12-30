@@ -7,7 +7,6 @@ import Control.DeepSeq (NFData)
 import GHC.Generics (Generic)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
-import Data.Int (Int32)
 import Data.List (intercalate)
 import Data.Word (Word8, Word64)
 import System.FilePath ((</>))
@@ -19,19 +18,19 @@ data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
-data Width = I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
+data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
-           | Argument Word64 | Image ByteString | Parameter Int | Local Int | WordSlot Int
+           | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
-           | FullScope Output [Statement] | ReadHere Value | Unselected | OptionalTarget Value
+           | FullScope Output [Statement] | ReadHere Value | Present Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | Decode Int Value Value Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
@@ -39,19 +38,17 @@ data Value = New (Maybe Value) Measure Measure [Write]
   deriving (Generic, NFData)
 data Invocation = Invoke Link [(Passing, Value)]
   deriving (Generic, NFData)
-data Status = Constant Int32 | Result Invocation
-  deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value Value | Select Value Value
                | Leave | While Value [Statement]
-               | Call Invocation | Exit Status | Return Status
+               | Call Invocation | Exit Value
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | PassOwner Int (Maybe Value) Invocation
-               | Inspect Invocation [(Int,[Statement])] (Maybe [Statement])
+               | Inspect Value [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
                | Allocate Int Elements Value Value Value
-               | HeldWord Int Value | DeferredWord Int Measure Int
+               | Held Int Passing Value | Deferred [Int] [Statement] | Block [Statement]
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
                | InstallExit Binding Bool | Behave Binding
@@ -94,12 +91,14 @@ within test = any visit
 -- iteration has ended. Each execution needs its own retained slot.
 -- A full callback drains its own registrations before returning.
 prepend :: Statement -> [Statement] -> [Statement]
-prepend (ScalarLocal n Unsigned rhs) rest | within readsSlot rest =
-  HeldWord n rhs : rest
+prepend stmt rest = case stmt of
+  ScalarLocal n kind rhs | retained n -> Held n kind rhs : rest
+  Let n rhs | retained n -> Held n ProductRef rhs : rest
+  _ -> stmt : rest
   where
-    readsSlot (DeferredWord _ _ i) = n == i
-    readsSlot _ = False
-prepend stmt rest = stmt : rest
+    retained n = within (readsSlot n) rest
+    readsSlot n (Deferred slots _) = n `elem` slots
+    readsSlot _ _ = False
 
 leaves :: [Statement] -> Bool
 leaves = within (\case Leave -> True; _ -> False)
@@ -169,7 +168,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       InstallExit{} -> True
       BorrowView{} -> True
       HoldView{} -> True
-      DeferredWord{} -> True
+      Deferred{} -> True
       Acquire{} -> True
       OwnHandle{} -> True
       Install{} -> True
@@ -195,7 +194,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result (ChoiceResult n) = "Choice<" ++ show n ++ ">"
     result RuneResult = width U32
     result WordResult = "std::uint64_t"
-    result Int32Result = "std::int32_t"
+    result Int32Result = width I32
     result PlacedLink = "Location"
     result (WordsResult n) = passing (FixedWords n)
     result (ViewResult n) = "std::array<Location, " ++ show n ++ ">"
@@ -203,6 +202,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result (ArrayResult shape) = array shape
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
+    width I32 = "std::int32_t"
     width I64 = "std::int64_t"
     width U64 = "std::uint64_t"
     width U32 = "std::uint32_t"
@@ -212,6 +212,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing Rune = width U32
     passing Code = width U8
     passing Boolean = "bool"
+    passing BooleanRef = "bool&"
+    passing Signed32 = width I32
     passing Signed = width I64
     passing Unsigned = "std::uint64_t"
     passing BackingRef = "Backing&"
@@ -315,14 +317,14 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
       PassOwner n owner inv -> place indent n inv (maybe "lexical" value owner)
       ReturnNull -> [indent ++ "return {destination, 0};"]
-      Inspect inv arms other ->
+      Inspect subject arms other ->
         let arm (i,body) rest =
               [indent ++ "  if (choice.tag == " ++ show i ++ ") {"]
               ++ statements (indent ++ "    ") body ++ [indent ++ "  } else"] ++ rest
             fallback = [indent ++ "  {"]
               ++ maybe [indent ++ "    std::abort();"] (statements (indent ++ "    ")) other
               ++ [indent ++ "  }"]
-        in [indent ++ "{", indent ++ "  const auto choice = " ++ value (Called inv) ++ ";"]
+        in [indent ++ "{", indent ++ "  const auto choice = " ++ value subject ++ ";"]
           ++ foldr arm fallback arms ++ [indent ++ "}"]
       Match scrutinee n absent present ->
         let (test, target) = case scrutinee of
@@ -340,10 +342,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
            ,indent ++ "const std::uint64_t " ++ count ++ " = " ++ value size ++ ";"
            ,indent ++ array shape ++ " " ++ local n ++ "{" ++ arena ++ ", " ++ arena
                    ++ ".allocate<" ++ element shape ++ ">(" ++ count ++ ", " ++ value fill ++ ")};"]
-      HeldWord n rhs ->
-        [indent ++ "auto& " ++ local n ++ " = activation.keep<std::uint64_t>(" ++ value rhs ++ ");"]
-      DeferredWord param pos source ->
-        [indent ++ "activation.defer_word(x" ++ show param ++ ", " ++ measure pos ++ ", " ++ local source ++ ");"]
+      Held n kind rhs ->
+        [indent ++ "auto& " ++ local n ++ " = activation.keep<" ++ passing kind ++ ">(" ++ value rhs ++ ");"]
+      Block body -> [indent ++ "{"] ++ statements (indent ++ "  ") body ++ [indent ++ "}"]
+      Deferred _ body ->
+        [indent ++ "activation.defer([&]() {"] ++ statements (indent ++ "  ") body ++ [indent ++ "});"]
       ScalarLocal n kind rhs ->
         [indent ++ "[[maybe_unused]] " ++ passing kind ++ " " ++ local n ++ " = " ++ value rhs ++ ";"]
       Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
@@ -377,10 +380,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
            [indent ++ "  return " ++ aggregate ++ ";", indent ++ "}"]
       ReturnLoan src -> [indent ++ "return " ++ value src ++ ";"]
       Call invocation -> application indent invocation (\rhs -> [rhs ++ ";"])
-      Return status -> prepare indent status (\rhs -> ["return " ++ rhs ++ ";"])
       -- C exit skips automatic objects, including full-scope cleanup.
-      Exit status -> prepare indent status (\rhs ->
-        ["const std::int32_t status = " ++ rhs ++ ";", "std::exit(status);"])
+      Exit status -> [indent ++ "std::exit(" ++ value status ++ ");"]
     -- The selected formal determines what is prepared. A value must
     -- survive a later argument writing its source slot. A reference
     -- must still denote the selected object while the call runs.
@@ -394,9 +395,6 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
           code = "[[maybe_unused]] auto " ++ local n ++ " = " ++ method m ++ "("
                   ++ intercalate ", " ("ctx" : dest : names) ++ ");"
       in map (indent ++) (bindings ++ [code])
-    prepare indent (Constant n) finish = [indent ++ "{"] ++
-      map ((indent ++ "  ") ++) (finish (show n)) ++ [indent ++ "}"]
-    prepare indent (Result invocation) finish = application indent invocation finish
     application indent (Invoke m args) finish =
       let (bindings, names) = arguments "a" args
           rhs = method m ++ "(" ++ intercalate ", " ("ctx" : names) ++ ")"
@@ -439,6 +437,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
     value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"
+    value (Present subject) = "(" ++ value subject ++ ".offset != 0)"
     value Unselected = "std::optional<Location>{}"
     value (OptionalTarget source) = value source
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
@@ -464,7 +463,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       unlines (statements "            " body) ++
       "          } catch (const IOException& failure) { throw EscapedIO{&origin, failure}; }\n        }"
     value (Local n) = local n
-    value (WordSlot n) = local n
+    value (Slot n) = local n
     value (Argument i) = "ctx.argument(" ++ show i ++ "ULL)"
     value (Parameter i) = "x" ++ show i
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)

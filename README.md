@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Run the original [ordered choice](bundled/pcl/Choice.cod#L293-L309) and [label](bundled/pcl/Choice.cod#L53-L88) with delayed hint updates, including a successful transfer out of the second arm. Both complete commands still stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **In progress** `seed-translator` — Copy the two byte offsets from [the borrowed gap](compiler/Command.cod#L96-L100) when preparing the value argument to `unavailable`. Both complete commands stop at that call before C++ emission.
+- **Delivered** `seed-translator` — [Ordered retry](translator/README.md#retry-with-live-parser-slots) preserved hints across a return through the second supplier. Both member lists used the original choice routines. A counted status guard skipped the nullable call on a nonzero result and evaluated it once on zero.
 - **Delivered** `seed-translator` — [Ordinary and placed calls](translator/README.md#prepare-the-selected-input-in-written-order) kept the earlier Rune at 65 after a later decode wrote 66. A loan of a record still observed a later write to that record.
-- **Delivered** `seed-translator` — [Choosing members](translator/README.md#keep-the-target-of-the-successful-supplier) read both wildcard and explicit lists with a bounded retry routine. A write through the result of `choose` reached only the successful supplier’s target.
 
 ### Proof
 

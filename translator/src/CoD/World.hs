@@ -6,7 +6,7 @@ module CoD.World
   , at, lookupName, alternativeOf, infixRank, builtinType, contributions, formClosure
   , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
-  , isFamily, symbolBinding, capBindings, methodHeader, functionLink, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
+  , isFamily, symbolBinding, capBindings, methodHeader, methodThrows, functionLink, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
 
 import CoD.Body (Item(..), readBody, RefBinding(..), refBinding)
@@ -153,6 +153,7 @@ data Established h = Established
   , codeLink :: Maybe C.Link
   , checkedContract :: Either String (Signature h)
   , plainFunction :: Bool
+  , declaresFailure :: Bool
   }
   deriving (Eq, Functor, Generic, NFData)
 data PublishedMethod = PublishedMethod (Contributor Key) (Established Key)
@@ -164,6 +165,9 @@ established (Scope _ _ table _) method =
 
 methodHeader :: Scope w -> Method w -> Either String (Signature (Head w))
 methodHeader scope method = established scope method >>= checkedContract
+
+methodThrows :: Scope w -> Method w -> Either String Bool
+methodThrows scope method = declaresFailure <$> established scope method
 
 -- The selected method's callable kind is independent of its C++ ABI.
 functionLink :: Scope w -> Method w -> Either String C.Link
@@ -525,7 +529,7 @@ routine headerOf state (n, Define (Declaration _ written def@Routine{})) = do
       directFunction = case def of
         Routine {flavor = Written _ "func", departure = Nothing, foreignAbi = Nothing, receiver = Nothing} -> True
         _ -> False
-      row = Established site (Just (C.ObjectCode file n)) checked directFunction
+      row = Established site (Just (C.ObjectCode file n)) checked directFunction (isJust (departure def))
   unless (Map.notMember m (headers start)) (at name "duplicate method definition")
   pure (add start key public (part m))
     { headers = Map.insert m row (headers start), bodies = (m,def) : bodies start }

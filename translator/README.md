@@ -2251,3 +2251,61 @@ Both passed the source, meaning, launch and delivery checks. Generated
 `RequireOperand` trees matched, as did the two 101-source inventories
 including 24 pcl inputs per entry. Both complete commands still stop
 at `Command.cod:123:22` before emission.
+
+### Retry with live parser slots
+
+At `5c49e670` the [case reader](src/CoD/Body.hs) reads the subject and
+arms together. [Resolution](src/CoD/Calls.hs) uses the subject's selected
+result to distinguish a copied alternative from a nullable loan. A call
+can produce either. Save the result once, then test and bind from that
+same value. Only the selected arm runs. See [CoD v0.12.1, Case heads and
+control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#case-heads-and-control).
+
+The [command guard](../compiler/Command.cod#L117-L125) needs an ordinary
+copied Int32. A nonzero result returns through the caller's cleanup.
+Hosted exit still ends the process immediately. In the [counted comparison](check-meaning.py)
+the first call returned 37 and the count stayed at one. On zero the
+nullable operation raised the count to two and the selected arm returned
+23 for absence or 41 for presence. A readonly result can still require
+the caller to supply allocation authority for its producer.
+
+At `e7482641` the [second supplier](../bundled/pcl/Choice.cod#L288-L309)
+calls `finish()` in the outward comparison. The single-brace return
+targets `supply`. It crosses the second callback and the invocation of
+`choose` that registered the delayed block. As `choose` drains, the
+block reads delivery and outcome before control reaches `supply`.
+The activation
+keeps the earlier slot and saved failure live, runs reached blocks in
+reverse order, then restores installations and releases resources.
+These cleanup calls have no escaping failure. The translator does not
+implement a second departure during unwinding or general exception
+aggregation. The inner blocks here only group local receipts into
+existing owners and operations with no separate cleanup or transfer.
+See [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
+and [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#backtracking-at-choice).
+
+The comparison grew the parser backing by 131072 bytes in the second
+supplier. On outward return, delivered empty success retained the
+earlier label. Consuming success suppressed it. In separate private
+clients the ordinary continuation set cuts to 19 and outward return
+left it at zero. After two consuming failures the cursor returned to
+3 and the selected failure was at 9. The writable Boolean passed to
+[select_choice_failure](../bundled/pcl/WorkingDiagnostics.cod) let the
+caller restore the earlier recovery and expected values (13 and 81).
+A tie kept the right values (11 and 82).
+
+The private declaration client from `7302902f` now kept the original
+`ordered_choice` and `label`. The wildcard remained at [30,32), and the
+other list retained [30,33) followed by [35,37). Unrelated declaration
+branches and the statement reader stayed bounded. These clients and
+the separate target and hint comparisons returned 73 at -O0 and -O2
+with both parser widths.
+
+Two independent clean builds of `e7482641` gave SHA-256
+`e566dc0b722fa14b446e3e71a97f4debbbe98198a88d4e2473f70ec2075630ed`.
+Both passed source, meaning, launch and delivery checks. The generated
+`RequireOperand` trees and the two inventories of 101 sources including
+24 pcl inputs per command matched. Both complete entries now stop before
+emission at [Command.cod line 99](../compiler/Command.cod#L99), bytes
+[4594,4659). The value argument needs a copy of the borrowed gap.
+The command guard above ran in the counted client only.

@@ -101,6 +101,49 @@ export proc observe_inputs() -> void {
 """)])
 
 
+# The entry guard runs once. A nonzero status skips the second call.
+# Testing and binding the nullable result must not repeat that call.
+check("""
+using "cod/operators" { (==), (+) }
+data Row { count:UInt64 }
+func status_of(row:Row in N, stop:bool) -> Int32 ∀[const owner N] {
+    row.count <- row.count + 1:UInt64
+    if (stop) return 37
+    return 0
+}
+func check(row:Row in N, found:bool) -> ptr const Row in N ∀[owner N] {
+    row.count <- row.count + 1:UInt64
+    if (!found) return null in N
+    const ref result = make Row in N { count <- row.count }
+    return result
+}
+proc test(row:Row in N, stop:bool, found:bool) -> Int32 ∀[owner N] {
+    val status <- status_of(row, stop)
+    if (status != 0) return status
+    case check(row, found) of {
+        null -> { return 23 }
+        ref saved:const Row in N -> {
+            assert saved.count == 2
+            return 41
+        }
+    }
+}
+proc go() -> void {
+    const ref row = make Row { count <- 0:UInt64 }
+    assert test(row, true, true) == 37
+    assert row.count == 1
+    row.count <- 0:UInt64
+    assert test(row, false, false) == 23
+    assert row.count == 2
+    row.count <- 0:UInt64
+    assert test(row, false, true) == 41
+    assert row.count == 2
+}
+go()
+exit(7)
+""")
+
+
 # The intervening invocation has its own return target. It must pass on
 # the outer transfer, including through its own single-brace argument.
 check("""
@@ -411,7 +454,7 @@ check("""
 using "pcl/WorkingDiagnostics.cod" { Diagnostic, Expectation, ExpectedItem, UnexpectedKind }
 using "pcl/Run.cod" { fresh_run, ParseRun }
 using "pcl/Session.cod" { ParseSession, ParseOutcome }
-using "pcl/Choice.cod" end_of_input
+using "pcl/Choice.cod" { end_of_input, RuleReturn, ordered_result }
 using "pcl/SourceStorage.cod" SourceBytes
 using "bytes" ByteOffset
 using "cod/operators" (==)
@@ -466,11 +509,48 @@ proc example(session:ParseSession in P, issue:Diagnostic in P, valid:bool) -> vo
         }
     }
 }
+# A return from the group skips the normal update after the second arm.
+# The registered block must see delivery and the final outcome at drain.
+proc retry(here finish() -> void, session:ParseSession in P, issue:Diagnostic in P, moved:bool)
+    -> void ∀[owner P] {
+    const ref pending = make RuleReturn { delivered <- false; outward <- true }
+    ordered_result(() => {{
+        issue.expect(Label:Expectation, "a界")
+        session.outcome <- EmptyFailure:ParseOutcome
+    }}, () => {{
+        issue.expected = null
+        const ref more = make SourceBytes(131072:ByteOffset, 65:UInt8) in P
+        assert more.size == 131072:ByteOffset
+        if (moved) {
+            session.state.offset <- 1:ByteOffset
+            session.outcome <- ConsumedSuccess:ParseOutcome
+        }
+        pending.delivered <- true
+        finish()
+        assert false
+    }}, session, issue, pending)
+    assert false
+}
+proc supply(session:ParseSession in P, issue:Diagnostic in P, moved:bool) -> void ∀[owner P] {
+    retry(session, issue, moved) { return; }
+    assert false
+}
+proc observe(session:ParseSession in P, issue:Diagnostic in P, moved:bool) -> void ∀[owner P] {
+    supply(session, issue, moved)
+    case session.continuation of {
+        null -> { assert moved }
+        ref kept:const ExpectedItem in P -> { assert !moved; inspect(kept.bytes) }
+    }
+}
 proc check() -> Int32 {
     own region a:ParseRun <- fresh_run(32)
     own region b:ParseRun <- fresh_run(64)
     example(a.session, a.issue, true)
     example(b.session, b.issue, false)
+    own region c:ParseRun <- fresh_run(32)
+    own region d:ParseRun <- fresh_run(64)
+    observe(c.session, c.issue, false)
+    observe(d.session, d.issue, true)
     return 7
 }
 exit(check())

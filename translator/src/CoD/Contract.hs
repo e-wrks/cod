@@ -19,7 +19,7 @@ data Elements h = Octets | BrandedWords h deriving (Eq, Ord, Functor, Generic, N
 data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
-  | RunePredicate | RuneValue | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
+  | RunePredicate | RuneValue | WordValue | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereRecord h Access | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
@@ -36,7 +36,7 @@ data Component h = Component ByteString Access h (Owner h)
 data View h = View h [Component h] deriving (Eq, Ord, Functor, Generic, NFData)
 data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
-              | Existing h (Owner h) | ReadView h (Owner h)
+              | Existing h Access (Owner h) | ReadView h (Owner h)
               | WritableView h (Owner h)
               -- The nullable placed product currently supports readonly targets.
               | PlacedRecord h Access ByteString | PlacedPointer h ByteString
