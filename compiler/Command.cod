@@ -1,0 +1,64 @@
+"""Read a production command's selected project and deliver its findings before exit."""
+default {}
+
+using "std:exceptions" IOException
+using "std:text-storage" utf8_size
+using "cod/operators" (==)
+using "./Discovery.cod" command_entry
+using "compiler" { SyntaxTree, new_tree, Document, read_project }
+using "./Spelling.cod" text_bytes
+using "string/Builder.cod" StringBuilder
+using "os/file/StandardError.cod" { with_stderr, send }
+
+proc report(text:const String in T) -> Int32 ∀[const owner T] {
+    const ref bytes = text_bytes(text) where [here -> W]
+    try { with_stderr() { send(bytes) } }
+    catch (failure:const IOException) { return 74 }
+    return 1
+}
+
+export proc usage(form:const String in T) -> Int32 ∀[const owner T] {
+    const ref message = make StringBuilder()
+    message.append("usage: ")
+    message.append(form)
+    message.append("\n")
+    const ref text = make String(message)
+    return report(text)
+}
+
+# A clean read supplies retained syntax. No output can be opened
+# or launched until that project has a checked program.
+proc prepare(project:const Document in N) -> Int32 ∀[const owner N] {
+    case project.revision of {
+        null -> { return report("error: missing entry revision\n") }
+        _ -> {}
+    }
+    return report("error: program preparation is not implemented\n")
+}
+
+proc compile(root:const String in R, entry:const String in E, bundled:const String in B,
+    project:Document in N) -> Int32 ∀[const owner R, const owner E, const owner B, owner N] {
+    if (utf8_size(root) == 0 || utf8_size(bundled) == 0) return report("error: missing source root\n")
+    if (!command_entry(entry)) return report("error: expected a project-relative __main__.cod entry\n")
+    const ref messages = make StringBuilder()
+    try {
+        if (!read_project(root, entry, bundled, project, messages)) {
+            const ref text = make String(messages)
+            return report(text)
+        }
+    } catch (failure:const IOException) { return report("error: cannot read project\n") }
+    return prepare(project)
+}
+
+export proc save(root:const String in R, entry:const String in E, bundled:const String in B,
+    output:const CString in O) -> Int32 ∀[const owner R, const owner E, const owner B, const owner O] {
+    if (utf8_size(output) == 0) return report("error: missing executable path\n")
+    own region tree:SyntaxTree <- new_tree(64)
+    return compile(root, entry, bundled, tree.root)
+}
+
+export proc run(root:const String in R, entry:const String in E, bundled:const String in B)
+    -> Int32 ∀[const owner R, const owner E, const owner B] {
+    own region tree:SyntaxTree <- new_tree(64)
+    return compile(root, entry, bundled, tree.root)
+}

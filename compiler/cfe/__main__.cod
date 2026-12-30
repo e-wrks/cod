@@ -1,0 +1,6 @@
+using "os" { argv, exit }
+using "cod/operators" (==)
+using "compiler/Command.cod" { save, usage }
+
+if (argv.size == 5) { exit(save(argv[1], argv[2], argv[3], argv[4])) }
+exit(usage("cfe ROOT ENTRY BUNDLED OUTPUT"))

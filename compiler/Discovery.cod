@@ -178,6 +178,29 @@ func directory_end(file:const SourceBytes in W) -> ByteOffset ∀[const owner W]
     return prefix
 }
 
+# Both command entries and dependencies use normalized project-relative
+# names. Only the command may select the final __main__.cod component.
+func logical_file(source:const SourceBytes in I, start:ByteOffset, past:ByteOffset, entry:bool)
+    -> bool ∀[const owner I] {
+    val segment <- start
+    for (i in start .. past) {
+        if (source[i] == 92 || source[i] == 0) return false
+        if (source[i] == 47) {
+            if (i == segment || (byte_distance(segment, i) == 1:ByteLength && source[segment] == 46) ||
+                (byte_distance(segment, i) == 2:ByteLength && source[segment] == 46 && source[segment + 1:ByteLength] == 46)) return false
+            segment <- i + 1:ByteLength
+        }
+    }
+    if (segment == past || (byte_distance(segment, past) == 1:ByteLength && source[segment] == 46) ||
+        (byte_distance(segment, past) == 2:ByteLength && source[segment] == 46 && source[segment + 1:ByteLength] == 46)) return false
+    return named(source, segment, past, "__main__.cod") == entry
+}
+
+export func command_entry(path:const String in T) -> bool ∀[const owner T] {
+    const ref source = text_bytes(path) where [here -> W]
+    return logical_file(source, 0:ByteOffset, source.size, true)
+}
+
 func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const SourceBytes in I,
     first:ByteOffset, past:ByteOffset, relative:bool) -> bool ∀[owner O, const owner W, const owner I] {
     val start <- first
@@ -194,19 +217,7 @@ func path_text(out:StringBuilder in O, file:const SourceBytes in W, source:const
         }
         if (!try_append_utf8_span(out, file, 0:ByteOffset, prefix)) return false
     }
-    val segment <- start
-    for (i in start .. past) {
-        if (source[i] == 92 || source[i] == 0) return false
-        if (source[i] == 47) {
-            if (i == segment || (byte_distance(segment, i) == 1:ByteLength && source[segment] == 46) ||
-                (byte_distance(segment, i) == 2:ByteLength && source[segment] == 46 && source[segment + 1:ByteLength] == 46)) return false
-            segment <- i + 1:ByteLength
-        }
-    }
-    if (segment == past || (byte_distance(segment, past) == 1:ByteLength && source[segment] == 46) ||
-        (byte_distance(segment, past) == 2:ByteLength && source[segment] == 46 && source[segment + 1:ByteLength] == 46)) return false
-    # A command entry can start a read but cannot supply a dependency.
-    if (named(source, segment, past, "__main__.cod")) return false
+    if (!logical_file(source, start, past, false)) return false
     if (!try_append_utf8_span(out, source, start, past)) return false
     if (!file_suffix(source, start, past)) { out.append("/__modu__.cod") }
     return true
