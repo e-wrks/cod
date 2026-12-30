@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" DefinitionKey
 using "./../Spelling.cod" { starts_with, same_word, copy_bytes, copy_span }
-using "./../Syntax.cod" { Routine, Parameter, Binder, BinderKind, TypeUse, ResultMarker }
+using "./../Syntax.cod" { Routine, Parameter, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # One required reference in a plain region. Its name selects the
 # field, and the target key establishes the type of the loan.
@@ -21,6 +21,7 @@ export data MethodType =
     UInt64Type {} | Int32Type {} | BoolType {} | StringType {} | CStringType {}
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
+  | CheckedType { const ref exception:const DefinitionKey }
   | UnsupportedType {}
 
 # Only a loan has an owner binder. Distinct binders can receive
@@ -30,7 +31,8 @@ data FormalInput {
     ptr binder:const ByteSpan, ptr next:FormalInput,
 }
 data MethodHeader {
-    procedure:bool, const ref result:const MethodType, ptr first:FormalInput, ptr last:FormalInput,
+    procedure:bool, const ref result:const MethodType, ptr departure:const DefinitionKey,
+    ptr first:FormalInput, ptr last:FormalInput,
 }
 # The ordinal has meaning only within the declaring revision of this read.
 export type BodyOrdinal =: UInt64
@@ -84,6 +86,7 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
             }
         }
         ProductType { const ref key = product } -> { return make ProductType in W { product = copy_identity(key) where [W -> W] } }
+        CheckedType { const ref key = exception } -> { return make CheckedType in W { exception = copy_identity(key) where [W -> W] } }
         UnsupportedType -> { return make UnsupportedType in W {} }
     }
 }
@@ -97,7 +100,12 @@ func copy_binder(ptr binder:const ByteSpan in N) -> ptr const ByteSpan in W ∀[
 
 func copy_header(original:const MethodHeader in N) -> ref const MethodHeader in W ∀[const owner N, owner W] {
     const ref header = make MethodHeader in W {
-        procedure <- original.procedure; result = copy_type(original.result) where [W -> W]; first = null; last = null
+        procedure <- original.procedure; result = copy_type(original.result) where [W -> W]
+        departure = null; first = null; last = null
+    }
+    case original.departure of {
+        null -> {}
+        ref key:const DefinitionKey in N -> { header.departure = copy_identity(key) where [W -> W] }
     }
     ptr cursor:const FormalInput in N = original.first
     val more <- true
@@ -249,7 +257,6 @@ func method_header(here resolve(name:ByteSpan) -> ref const MethodType in W, rou
     -> ptr const MethodHeader in W ∀[const owner N, const owner I, owner W] {
     case routine.native of { null -> {}; _ -> { return null in W } }
     case routine.result_raw of { null -> {}; _ -> { return null in W } }
-    case routine.failure of { null -> {}; _ -> { return null in W } }
     case routine.exits of { null -> {}; _ -> { return null in W } }
     case routine.incoming of { null -> {}; _ -> { return null in W } }
     if (routine.marker_kind != (ResultArrow:ResultMarker)) return null in W
@@ -263,7 +270,17 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
     source:const SourceBytes in I, output:const MethodType in W)
     -> ptr const MethodHeader in W ∀[const owner N, const owner I, owner W] {
     const ref header = make MethodHeader in W {
-        procedure <- routine.procedure; result = output; first = null; last = null
+        procedure <- routine.procedure; result = output; departure = null; first = null; last = null
+    }
+    case routine.failure of {
+        null -> {}
+        ref clause:const ThrowsClause in N -> {
+            const ref error_type = resolve(clause.name)
+            case error_type of {
+                CheckedType { const ref key = exception } -> { header.departure = key }
+                _ -> { return null in W }
+            }
+        }
     }
     ptr cursor:const Parameter in N = routine.parameters
     val more <- true

@@ -6,12 +6,12 @@ using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation }
-using "./../Formation.cod" { FreeUse, Facility }
+using "./../Formation.cod" { FreeUse, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, CallForm, CallCheck, InputForm, select_call, supply }
+using "./Calls.cod" { Application, CallForm, CallCheck, InputForm, select_call, departure, supply }
 
 export data EntryChecks {
     ptr tests:CountTest, ptr reads:LaunchRead, ptr calls:Application,
@@ -20,7 +20,7 @@ export data EntryChecks {
 
 export data Checking {
     const ref source:const SourceBytes, const ref result:EntryChecks, ptr env:Environment,
-    ptr current:const FreeUse, ptr last_test:CountTest, ptr last_read:LaunchRead, ptr last_call:Application,
+    ptr handler:const CatchBinding, ptr current:const FreeUse, ptr last_test:CountTest, ptr last_read:LaunchRead, ptr last_call:Application,
 }
 
 func stop(check:Checking in N, value:const Expression in N) -> bool ∀[owner N] {
@@ -202,10 +202,17 @@ export func invocation(check:Checking in N, value:const Expression in N, ptr gua
             }
             const ref call = make Application in N {
                 expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; body = null; status_body = null; construction = null; first = null; last = null; next = null
+                method = null; body = null; handler = null; status_body = null; construction = null; first = null; last = null; next = null
             }
             return arguments(check, call, guard)
         }
+    }
+}
+
+func covers(handler:const CatchBinding in N, thrown:const DefinitionKey in N) -> bool ∀[const owner N] {
+    case handler.target of {
+        null -> { return false }
+        ref target:const DefinitionKey in N -> { return same_key(target, thrown) }
     }
 }
 
@@ -228,6 +235,25 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
     if (check.result.outcome != (Accepted:CallCheck)) {
         check.result.gap = call.expression
         return false
+    }
+    case departure(call) of {
+        null -> {}
+        ref thrown:const DefinitionKey in N -> {
+            case check.handler of {
+                null -> {}
+                ref handler:const CatchBinding in N -> {
+                    if (covers(handler, thrown)) { call.handler = handler }
+                }
+            }
+            case call.handler of {
+                null -> {
+                    check.result.outcome <- UnhandledDeparture:CallCheck
+                    check.result.gap = call.expression
+                    return false
+                }
+                _ -> {}
+            }
+        }
     }
     case check.last_call of {
         null -> { check.result.calls = call }
@@ -281,7 +307,7 @@ export func select_calls(revision:const Revision in N) -> ptr EntryChecks in N �
             case names.gap of { null -> {}; _ -> { return null in N } }
             const ref result = make EntryChecks in N { tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
             const ref check = make Checking in N {
-                source = revision.source; result = result; env = null; current = names.first; last_test = null; last_read = null; last_call = null
+                source = revision.source; result = result; env = null; handler = null; current = names.first; last_test = null; last_read = null; last_call = null
             }
             if (statements(check, revision.syntax.statements, null in N)) {
                 assert case check.current of { null -> true; _ -> false }

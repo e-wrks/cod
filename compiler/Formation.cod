@@ -7,8 +7,8 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, StringType, CStringType, RegionType, ProductType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { output_head, Statement, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./Syntax.cod" { output_head, Statement, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize, BuilderStorage }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize, BuilderStorage, IoException }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr builder_storage:const DefinitionKey,
@@ -291,7 +291,13 @@ export data RegionSource {
     const ref expression:const Expression, const ref option:const Argument,
     const ref root:const Argument, const ref product:const RootProduct,
 }
+# The handler has its own local binding. An unsupported operation on
+# the protected normal path cannot hide the handler's name uses.
+export data CatchBinding {
+    const ref clause:const CatchClause, ptr target:const DefinitionKey, const ref names:const EntryNames,
+}
 export data EntryNames {
+    ptr handler:const CatchBinding,
     ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
     ptr locals:LocalUse, ptr last_local:LocalUse, ptr regions:const RegionLocal, ptr builder:const BuilderLocal, ptr constructed:const RegionSource,
 }
@@ -301,7 +307,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { handler = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -405,6 +411,19 @@ func root_fields(scope:const Bindings in W, source:const SourceBytes in N, decl:
         }
     }
     return null in N
+}
+
+export func handler_type(scope:const Bindings in W, source:const SourceBytes in N, ty:const TypeUse in N)
+    -> ptr const DefinitionKey in N ∀[owner N, const owner W] {
+    case ty.readonly of { null -> { return null in N }; _ -> {} }
+    if (ty.operator_name || ty.type_name.past != ty.past) return null in N
+    case lookup(scope, source, ty.type_name.first, ty.type_name.past) of {
+        null -> { return null in N }
+        ref head:const Binding in W -> {
+            if (head.facility != (IoException:Facility)) return null in N
+            return retained_key(head) where [N -> D]
+        }
+    }
 }
 
 export func resolve_builder(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
@@ -2224,7 +2243,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
         resource_head(entries, exceptions, "OutOfMemoryError", Nominal:Head)
         resource_head(entries, exceptions, "DiskSpaceExhaustedError", Nominal:Head)
         resource_head(entries, exceptions, "BackingIOError", Nominal:Head)
-        resource_head(entries, exceptions, "IOException", Nominal:Head)
+        catalog_head(entries, exceptions, "IOException", Nominal:Head, IoException:Facility)
         resource_head(entries, exceptions, "PostPublishSyncException", Nominal:Head)
         resource_head(entries, exceptions, "RethrownException", Nominal:Head)
         resource_head(entries, exceptions, "RethrownError", Nominal:Head)
@@ -6741,6 +6760,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
             if (item.kind != (Nominal:Head)) return make UnsupportedType in W {}
             case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            if (item.facility == (IoException:Facility)) return make CheckedType in W { exception = identity(item) }
             case item.region_field of {
                 null -> {}
                 ref field:const RegionField in W -> { return make RegionType in W { member = field } }
