@@ -50,6 +50,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | HeldWord Int Value | DeferredWord Int Measure Int
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
+               | InstallExit Binding Bool | Behave Binding
                | BorrowView Binding Value | HoldView Int Invocation
                | ReturnView [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
@@ -60,7 +61,7 @@ data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureByt
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
   deriving (Generic, NFData)
-data Supply = HandleSlot Binding | BitsSlot Binding | ViewSlot Binding deriving (Generic, NFData)
+data Supply = HandleSlot Binding | BitsSlot Binding | ViewSlot Binding | ExitSlot Binding deriving (Generic, NFData)
 data Unit = Unit Source [Binding] [Supply] [(Link, Procedure)] [Statement]
   deriving (Generic, NFData)
 
@@ -108,6 +109,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "  }"
       ] ++ ["  bool " ++ field f ++ "{};" | Unit _ fields _ _ _ <- units, f <- fields]
         ++ ["  void* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, HandleSlot i <- slots]
+        ++ ["  BoolReturn " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ExitSlot i <- slots]
         ++ ["  const Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ViewSlot i <- slots]
         ++ ["  Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, BitsSlot i <- slots]
         ++ ["};"]
@@ -144,6 +146,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       PassOwner _ Nothing _ -> True
       _ -> False
     owns = within $ \stmt -> case stmt of
+      InstallExit{} -> True
       BorrowView{} -> True
       HoldView{} -> True
       DeferredWord{} -> True
@@ -224,7 +227,13 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     bodyOf (Procedure _ _ body) =
       ["  Backing lexical{Edges::Narrow};" | lexical body] ++
       ["  Activation activation;" | owns body || leaves body] ++
-      if leaves body then ["  try {"] ++ statements "    " body ++
+      if within (\case InstallExit{} -> True; _ -> False) body then
+        ["  try {"] ++ statements "    " body ++
+        ["  } catch (const BoolReturn& transfer) {"
+        ,"    if (transfer.target != &activation) throw;"
+        ,"    return transfer.answer;"
+        ,"  }"]
+      else if leaves body then ["  try {"] ++ statements "    " body ++
         ["  } catch (const VoidReturn& transfer) {"
         ,"    if (transfer.target != &activation) throw;"
         ,"  }"]
@@ -236,9 +245,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         application indent inv (\rhs -> [local n ++ " = activation.keep(" ++ rhs ++ ").get();"])
       -- Save the selected descriptor before evaluating the RHS. The
       -- current binding and backing can change during a nested call.
-      Update dest@Installed{} write -> [indent ++ "{ auto selected = " ++ value dest ++ "; "
-                                        ++ writeAt "selected" write ++ " }"]
-      Update dest write -> [indent ++ writeAt (value dest) write]
+      Update dest write -> [indent ++ "{ Location selected = " ++ value dest ++ "; "
+                            ++ writeAt "selected" write ++ " }"]
       Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
       While test body -> [indent ++ "while (" ++ value test ++ ") {"]
@@ -251,6 +259,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
       HoldView n call -> [indent ++ "[[maybe_unused]] const Location* const " ++ local n ++
                           " = activation.hold(" ++ value (Called call) ++ ");"]
+      Behave n -> [indent ++ "behave(ctx." ++ slot n ++ ");"]
+      InstallExit n answer -> [indent ++ "activation.supply(ctx." ++ slot n ++ ", " ++ value (Truth answer) ++ ");"]
       BorrowView n src -> [indent ++ "activation.borrow(ctx." ++ slot n ++ ", " ++ value src ++ ");"]
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
       Initialize n inv -> application indent inv (\rhs ->

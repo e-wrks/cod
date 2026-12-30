@@ -68,6 +68,7 @@ data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
 data Part h m = Free m | Member ByteString m | Constructor m
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
               | PrivateValue ByteString h h
+              | BottomHere ByteString h
               | PrivateView ByteString h h [(ByteString,Authority)]
               | ViewFields [ByteString] [(ByteString, Access, ByteString, h)]
               | RequiredRoots [(ByteString, h)] | ProductFields [(ByteString, SlotType h)]
@@ -87,6 +88,7 @@ connect f g part = case part of
   BuilderStorage -> BuilderStorage
   PrivateValue name symbolKey target -> PrivateValue name (f symbolKey) (f target)
   ViewFields roles fields -> ViewFields roles (map (fmap f) fields)
+  BottomHere name sym -> BottomHere name (f sym)
   PrivateView name sym ty roles -> PrivateView name (f sym) (f ty) roles
   RequiredRoots roots -> RequiredRoots (map (fmap f) roots)
   ProductFields fields -> ProductFields [(name, fmap f slot) | (name,slot) <- fields]
@@ -412,6 +414,7 @@ capBindings scope name = [slot | Right key <- [lookupName scope name]
                               , Just slot <- [supply part]]
   where
     supply (PrivateValue _ sym _) = C.BitsSlot <$> symbolBinding sym
+    supply (BottomHere _ sym) = C.ExitSlot <$> symbolBinding sym
     supply (PrivateView _ sym _ _) = C.ViewSlot <$> symbolBinding sym
     supply _ = Nothing
 
@@ -503,22 +506,27 @@ routine headerOf state (n, Define (Declaration _ written def@Routine{})) = do
     { headers = Map.insert m row (headers start), bodies = (m,def) : bodies start }
 routine _ state _ = Right state
 
+data CapMember = PublicExit Name | LocalView Name Name [(ByteString, Authority)]
+
 contribute :: Formation w -> (Int, Item) -> Either String (Formation w)
 contribute state (_, Define (Declaration _ _ def)) = case def of
-  -- A directly declared private bits member. Qualification uses its
-  -- declaring cap, never a short name or a slot on a cap instance.
+  -- Qualify a direct member by its declaring cap. Only the public
+  -- bottom-returning symbol crosses publication in this subset.
   Nominal _ name@(Written _ cap) (Capability parent (Written _ body))
     | Just (Written _ [(Written _ member, ty)]) <- parseMaybe (braces privateValue) body
     , Right key <- localHead state name, Right target <- localHead state ty
     , Right _ <- traverse (localHead state) parent -> do
         let symbolKey = SymbolHead (Local (Origin (origin state) (cap <> "::" <> member)))
         pure (add state key False (PrivateValue member symbolKey target))
-    | Just (Written _ entries) <- parseMaybe (braces viewMember) body
-    , [(Written _ member, ty, args)] <- [entry | Just entry <- entries]
-    , Right key <- localHead state name, Right target <- localHead state ty
-    , Right _ <- traverse (localHead state) parent -> do
-        let symbolKey = SymbolHead (Local (Origin (origin state) (cap <> "::" <> member)))
-        pure (add state key False (PrivateView member symbolKey target args))
+    | Just (Written _ entries) <- parseMaybe (braces capMember) body
+    , Right key <- localHead state name, Right _ <- traverse (localHead state) parent -> do
+        let sym member = SymbolHead (Local (Origin (origin state) (cap <> "::" <> member)))
+            addMember acc (PublicExit (Written _ member)) =
+              pure (add acc key True (BottomHere member (sym member)))
+            addMember acc (LocalView (Written _ member) ty args) = do
+              target <- localHead state ty
+              pure (add acc key False (PrivateView member (sym member) target args))
+        foldM addMember state entries
   Nominal _ name (Enumeration ty@(Written _ "UInt8") (Written _ body))
     | builtinType local ty, Just (Written _ members@(_:_)) <- parseMaybe (braces ordinary) body
     , length members <= 256 -> do
@@ -595,10 +603,10 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     brand ty
       | Right key <- localHead state ty, WordBrand `elem` contributions local key = Just key
       | otherwise = Nothing
-    -- The public niladic here member has a separate contract. Its use
-    -- remains unsupported even when the private view can be installed.
-    viewMember = Just <$> privateView <|> Nothing <$ (word "export" *> word "here" *> symbol
-                 *> punct "(" *> punct ")" *> punct "->" *> punct (encodeUtf8 "⊥"))
+    capMember = privateView <|> do
+      member <- word "export" *> word "here" *> symbol
+      punct "(" *> punct ")" *> punct "->" *> punct (encodeUtf8 "⊥")
+      pure (PublicExit member)
     privateView = do
       member <- word "view" *> symbol
       ty <- punct ":" *> ordinary
@@ -611,7 +619,7 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
       let names' = [r | Written _ r <- args]
       unless (distinct (map fst roles) && Set.fromList names' == Set.fromList (map fst roles))
         (fail "unsupported view symbol roles")
-      pure (member, ty, [(r,grant) | r <- names', Just grant <- [lookup r roles]])
+      pure (LocalView member ty [(r,grant) | r <- names', Just grant <- [lookup r roles]])
     privateValue = (,) <$> (word "val" *> symbol) <*> (punct ":" *> ordinary)
     fieldType = do
       kind <- optional (PointerSlot <$ word "ptr" <|> FixedRef <$ (word "const" *> word "ref"))

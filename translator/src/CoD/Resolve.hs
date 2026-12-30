@@ -58,6 +58,8 @@ calls = concatMap $ \stmt -> case stmt of
   C.DeferredWord{} -> []
   C.HoldView _ inv -> targets inv
   C.BorrowView _ _ -> []
+  C.InstallExit{} -> []
+  C.Behave{} -> []
   C.Let _ value -> uses value
   C.Assert value -> uses value
   C.Change dest value -> uses dest ++ uses value
@@ -267,6 +269,13 @@ statement scope locals output (Protect body failure@(Written _ key) ty handler) 
 statement scope locals _ (SetInstalled cap member field rhs) =
   updateInstalled scope locals cap member field rhs
 statement scope locals _ (Initialize cap member inputs) = initialize scope locals cap member inputs
+-- This direct body has no captured slots and no preparation effects.
+-- Its return belongs to the particular installing Boolean invocation.
+statement scope _ (Copied Boolean) (InstallHere cap member [Return (Flag answer)]) =
+  C.InstallExit <$> exitSymbol scope cap member <*> pure answer
+statement _ _ _ (InstallHere _ member _) = at member "unsupported here installation"
+statement scope _ _ (Behave cap member (Written _ [])) = C.Behave <$> exitSymbol scope cap member
+statement _ _ _ (Behave _ member _) = at member "expected a niladic invocation"
 statement scope locals _ (BorrowView cap member src) = installView scope locals cap member src
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
 statement scope locals output (Invoke name inputs (Just supplied)) = do
@@ -298,6 +307,7 @@ checkGroup scope output name supplied locals = do
 installs :: [C.Statement] -> Bool
 installs = C.within isInstall
   where
+    isInstall C.InstallExit{} = True
     isInstall C.BorrowView{} = True
     isInstall C.Install{} = True
     isInstall C.Initialize{} = True
@@ -310,3 +320,11 @@ status scope locals (Call name inputs) = do
   pure (C.Result call)
 status _ _ (Numeral n Nothing) = C.Constant <$> bounded n
 status _ _ _ = Left "expected an Int32 status"
+
+exitSymbol :: Scope w -> Name -> Name -> Either String C.Binding
+exitSymbol scope cap member@(Written _ label) = do
+  key <- lookupName scope cap
+  case [slot | BottomHere field sym <- contributions scope key, field == label
+             , Just slot <- [symbolBinding sym]] of
+    [slot] -> pure slot
+    _ -> at member "unsupported bottom-returning symbol"
