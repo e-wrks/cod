@@ -181,7 +181,7 @@ functionLink scope method = do
 selectedLink :: Scope w -> Method w -> Either String C.Link
 selectedLink scope method = do
   row <- established scope method
-  Signature _ resultType <- checkedContract row
+  Signature _ _ resultType <- checkedContract row
   unless (isJust resultType) (Left "unsupported selected result")
   maybe (Left "unsupported combination of method interpretations") pure (codeLink row)
 
@@ -774,7 +774,7 @@ requiredStorage scope parts = visit Map.empty (concatMap needed parts)
     needed (ProductFields fields) = concatMap fieldStorage fields
     needed part = foldMap signatureStorage part
     signatureStorage method = case methodHeader scope method of
-      Right (Signature inputs output) ->
+      Right (Signature _ inputs output) ->
         [h | ByValue _ (HereInputs _ args) <- inputs, Formal _ (ProductLoan h _ _) _ <- args] ++ case output of
           Just (PlacedRecord h _ _) -> [h]
           _ -> []
