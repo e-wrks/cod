@@ -1,6 +1,7 @@
 module CoD.Calls
   ( Signatures, signatures, selectedMethod, Parameters, parametersOf, passing
-  , Result(..), outputMode, place, allocate, beginLoop, store, returnLoan, measure
+  , Result(..), outputMode, place, allocate, beginLoop, store, returnLoan
+  , condition, scalarReturn, bindValue, assignValue
   , acquire, buildRegion
   , checkIOException, install, hereFormal, suppliedCall, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
@@ -28,13 +29,15 @@ import Text.Megaparsec (between, parseMaybe, sepEndBy, setOffset)
 -- The nominal array and its nominal index are independent of backing.
 data ArrayType = Bytes Head Head deriving Eq
 data Kind = Plain | NulFree | Writable Head | Readonly Head
-          | WordValue | Region Head | ProductLoan Head
+          | WordValue | Boolean | ByteValue | Region Head | ProductLoan Head
           | HandleLoan Head | HereBody
           | ByteLoan ArrayType | Fresh ArrayType | IndexValue Head deriving Eq
-data Result = Scalar C.Output | Owned Head | Reference ArrayType ByteString deriving Eq
+data Result = Scalar C.Output | Copied Kind | Owned Head | Reference ArrayType ByteString deriving Eq
 
 outputMode :: Result -> C.Output
 outputMode (Scalar output) = output
+outputMode (Copied Boolean) = C.BoolResult
+outputMode Copied{} = C.WordResult
 outputMode Owned{} = C.RegionResult
 outputMode Reference{} = C.ByteResult
 
@@ -46,7 +49,7 @@ byteArray scope name = do
     _ -> Nothing
 data Owner = Acquired Int | Installation Int | Launch | Image | Lexical | Role ByteString deriving Eq
 data Loan = Loan Kind Owner C.Value
-data Formal = Formal ByteString Kind ByteString | Supplier ByteString | WordFormal ByteString
+data Formal = Formal ByteString Kind ByteString | Supplier ByteString | ByValue ByteString Kind
 data Signature = Signature [Formal] (Maybe Result)
 
 type Parameters = Map ByteString Loan
@@ -92,12 +95,11 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
     input = supplier <|> handle <|> do
       Written _ label <- ordinary
       ro <- punct ":" *> optional (word "const")
-      ty@(Written _ spelling) <- ordinary
+      ty <- ordinary
       binder <- optional (word "in" *> ordinary)
       pure $ case binder of
         Just bound -> formal label (isJust ro) ty bound
-        Nothing | spelling == "UInt64" && builtinType scope ty -> Right (WordFormal label)
-        _ -> at ty "unsupported value parameter"
+        Nothing -> ByValue label <$> scalarType scope ty
     supplier = do
       Written _ label <- word "here" *> ordinary
       ty <- punct "(" *> punct ")" *> punct "->" *> ordinary
@@ -128,6 +130,7 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
     resultType ty@(Written (Site (ByteOffset start) _) key)
       | builtinType scope ty, key == "Int32" = Just (Scalar C.Int32Result)
       | builtinType scope ty, key == "void" = Just (Scalar C.Void)
+      | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
       | Just schema <- parseMaybe (word "own" *> word "region" *> punct ":" *> ordinary) key = do
           target <- either (const Nothing) Just (lookupName scope schema)
           _ <- rootField scope target
@@ -148,7 +151,7 @@ parametersOf :: Signature -> Parameters
 parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
   where
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
-    parameter i (WordFormal key) = (key, Loan WordValue Lexical (C.Parameter i))
+    parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
     parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
 
 hereFormal :: Parameters -> Name -> Maybe C.Value
@@ -158,13 +161,15 @@ hereFormal locals (Written _ key) = case Map.lookup key locals of
 
 kindOf :: Formal -> Kind
 kindOf (Formal _ ty _) = ty
-kindOf WordFormal{} = WordValue
+kindOf (ByValue _ ty) = ty
 kindOf Supplier{} = HereBody
 
 passing :: Signature -> [C.Passing]
 passing (Signature formals _) = map (mode . kindOf) formals
 
 mode :: Kind -> C.Passing
+mode Boolean = C.Boolean
+mode IndexValue{} = C.Unsigned
 mode WordValue = C.Unsigned
 mode ProductLoan{} = C.ProductRef
 mode HereBody = C.Here
@@ -257,12 +262,13 @@ memberCall table scope locals subject name@(Written _ key) inputs = do
 apply :: Signatures -> Scope -> Parameters -> Name -> Written [Expr] -> [Loan] -> [C.Method] -> Maybe Name
       -> Either String (C.Invocation, Result)
 apply table scope locals name inputs@(Written _ args) initial methods placement = do
-  candidates <- traverse prepare methods
-  actual <- (initial ++) <$> traverse (loan scope locals) args
-  let fits = filter (applicable actual . snd) candidates
-      best (_, sig) = not (any (\(_, other) -> stronger other sig) fits)
-  case filter best fits of
-    [(m, Signature formals (Just output))] -> do
+  actual <- (initial ++) <$> traverse (operand table scope locals) args
+  best <- select table inputs methods actual
+  case best of
+    Just result -> placed actual result
+    Nothing -> at inputs "unsupported invocation"
+  where
+    placed actual (m, Signature formals (Just output)) = do
       case (output, placement) of
         (Reference _ role, Just label@(Written _ written)) -> do
           unless (role == written) (at label "unsupported owner label")
@@ -270,13 +276,22 @@ apply table scope locals name inputs@(Written _ args) initial methods placement 
           let matches (Formal _ _ r, Loan _ owner _) = r /= role || owner == Lexical
               matches _ = True
           unless (all matches (zip formals actual)) (at label "conflicting input owner")
+        (Copied _, Nothing) -> pure ()
         (Scalar _, Nothing) -> pure ()
         (Owned _, Nothing) -> pure ()
         _ -> at inputs "unsupported result placement"
       pure (C.Invoke m [value | Loan _ _ value <- actual], output)
-    [(_, Signature _ Nothing)] -> at name "unsupported selected result"
-    [] -> at inputs "unsupported invocation"
-    _ -> at name "unresolved overload"
+    placed _ (_, Signature _ Nothing) = at name "unsupported selected result"
+
+select :: Signatures -> Written a -> [C.Method] -> [Loan] -> Either String (Maybe (C.Method, Signature))
+select table inputs methods actual = do
+  candidates <- traverse prepare methods
+  let fits = filter (applicable actual . snd) candidates
+      best (_, sig) = not (any (\(_, other) -> stronger other sig) fits)
+  case filter best fits of
+    [method] -> pure (Just method)
+    [] -> pure Nothing
+    _ -> at inputs "unresolved overload"
   where
     prepare method = case headerFor table method of
       Left err -> at inputs ("unsupported invocation: " ++ err)
@@ -352,7 +367,9 @@ loan scope locals (Field source name@(Written _ label)) = do
       pure (Loan (ProductLoan target) owner (C.Root value))
     _ -> at name "unsupported root access"
 loan _ _ (Annotate _ ty) = at ty "unsupported annotation"
-loan _ _ (Compare _ op _) = at op "unsupported comparison input"
+loan _ _ (Binary _ op _) = at op "unsupported binary input"
+loan _ _ Flag{} = Left "unsupported Boolean loan"
+loan _ _ Negate{} = Left "unsupported prefix loan"
 loan _ _ (Call name _) = at name "unsupported text producer"
 
 bounded :: forall a. (Bounded a, Integral a) => Written Integer -> Either String a
@@ -413,33 +430,141 @@ arrayLoan scope locals name = do
     ByteLoan (Bytes _ axis) -> Right (axis, value)
     _ -> at name "expected bytes"
 
-measure :: Scope -> Parameters -> Expr -> Either String C.Count
-measure scope locals (Field name@(Written _ key) field@(Written _ member)) = do
-  unless (member == "size") (at field "unsupported member")
-  case Map.lookup key locals of
-    Just _ -> C.ByteCount . snd <$> arrayLoan scope locals name
+scalarType :: Scope -> Name -> Either String Kind
+scalarType scope name@(Written _ key)
+  | key == "bool" && builtinType scope name = Right Boolean
+  | key == "UInt64" && builtinType scope name = Right WordValue
+  | otherwise = do
+      h <- lookupName scope name
+      unless (Set.member WordBrand (contributions scope h)) (at name "expected a UInt64 brand")
+      pure (IndexValue h)
+
+numeric :: Kind -> Bool
+numeric WordValue = True
+numeric IndexValue{} = True
+numeric ByteValue = True
+numeric _ = False
+
+type Operand = Signatures -> Scope -> Parameters -> Expr -> Either String Loan
+
+operand :: Operand
+operand table scope locals expr = case expr of
+  Flag yes -> pure (scalar Boolean (C.Truth yes))
+  Negate value -> scalar Boolean . C.Not <$> condition table scope locals value
+  Binary x op y -> binary table scope locals op =<< traverse readValue [x, y]
+  Numeral n (Just ty) -> convert ty =<< loan scope locals (Numeral n Nothing)
+  Annotate x ty -> convert ty =<< readValue x
+  Field name@(Written _ key) (Written _ "size") -> case Map.lookup key locals of
+    Just (Loan ty _ _) | isBytes ty -> do
+      (axis, value) <- arrayLoan scope locals name
+      pure (scalar (IndexValue axis) (C.ByteCount value))
     Nothing -> do
       target <- lookupName scope name
       unless (target == Builtin Arguments) (at name "expected launch arguments")
-      pure C.Argc
-measure scope locals (Index name (Written _ [Numeral index (Just ty)])) = do
-  (axis, value) <- arrayLoan scope locals name
-  checkType scope ty axis
-  C.ByteAt value <$> bounded index
-measure scope locals (Call name (Written _ [arg])) = C.ByteCount <$> byteCount scope locals name arg
-measure _ _ _ = Left "unsupported measure"
+      pure (scalar WordValue C.Argc)
+    _ -> loan scope locals expr
+  Index name@(Written _ key) indices@(Written _ [idx]) | Map.member key locals -> do
+    (axis, value) <- arrayLoan scope locals name
+    Loan domain _ i <- readValue idx
+    unless (domain == IndexValue axis) (at indices "wrong index type")
+    pure (scalar ByteValue (C.ByteAt value i))
+  Call name inputs@(Written _ args) -> do
+    target <- unshadowed scope locals name
+    case (target, Set.toList (contributions scope target), args) of
+      (Builtin Utf8Size, [], [arg]) -> scalar WordValue . C.ByteCount <$> textInput scope locals arg
+      (Builtin Utf8Byte, [], [arg, index]) -> do
+        text <- textInput scope locals arg
+        Loan ty _ i <- readValue index
+        unless (ty == WordValue) (at inputs "expected a byte position")
+        pure (scalar ByteValue (C.ByteAt text i))
+      _ -> do
+        (inv, result') <- invocation table scope locals name inputs
+        case result' of
+          Copied ty -> pure (scalar ty (C.Called inv))
+          _ -> at inputs "expected a scalar result"
+  _ -> loan scope locals expr
+  where
+    readValue = operand table scope locals
+    isBytes ByteLoan{} = True
+    isBytes Fresh{} = True
+    isBytes _ = False
+    convert ty (Loan source _ value) = do
+      dest <- scalarType scope ty
+      unless (numeric dest && numeric source) (at ty "unsupported conversion")
+      pure (scalar dest value)
 
-beginLoop :: Scope -> Parameters -> Name -> Expr -> Expr
+scalar :: Kind -> C.Value -> Loan
+scalar kind = Loan kind Lexical
+
+-- Keep both brands to the point of selection. A declared sum of an
+-- offset and a length is a normal call with a demanded body.
+binary :: Signatures -> Scope -> Parameters -> Name -> [Loan] -> Either String Loan
+binary table scope locals op@(Written site spelling) args@[Loan a _ x, Loan b _ y]
+  | spelling == "&&" || spelling == "||" = do
+      unless (a == Boolean && b == Boolean) (at op "expected Boolean operands")
+      pure (scalar Boolean (C.Binary (if spelling == "&&" then C.And else C.Or) x y))
+  | otherwise = do
+      let label = if spelling == "!=" then "==" else spelling
+      key <- unshadowed scope locals (Written site ("(" <> label <> ")"))
+      methods <- traverse free (Set.toList (contributions scope key))
+      selected <- select table op methods args
+      Loan kind owner value <- case selected of
+        Just (m, Signature _ (Just (Copied ty))) -> pure (scalar ty (C.Called (C.Invoke m [x,y])))
+        Just _ -> at op "unsupported operator result"
+        Nothing -> intrinsic key
+      if spelling == "!="
+        then if kind == Boolean then pure (scalar Boolean (C.Not value)) else at op "expected Boolean equality"
+        else pure (Loan kind owner value)
+  where
+    free (Free (Method n)) = Right (C.Method n)
+    free _ = at op "unsupported operator contribution"
+    compatible = numeric a && numeric b && (a == b || a == WordValue || b == WordValue)
+    intrinsic key = case key of
+      Builtin Equal | compatible || (a == Boolean && b == Boolean) -> comparison C.Equal
+      Builtin Greater | compatible -> comparison C.Greater
+      Builtin AtMost | compatible -> comparison C.AtMost
+      Builtin Plus | a == b && unsigned -> pure (scalar a (C.Binary C.Plus x y))
+      Builtin Minus | a == b && unsigned -> pure (scalar a (C.Binary C.Minus x y))
+      _ -> at op "unsupported operation"
+    unsigned = numeric a && a /= ByteValue
+    comparison operation = pure (scalar Boolean (C.Binary operation x y))
+binary _ _ _ op _ = at op "expected two operands"
+
+condition :: Signatures -> Scope -> Parameters -> Expr -> Either String C.Value
+condition table scope locals expr = do
+  Loan kind _ value <- operand table scope locals expr
+  unless (kind == Boolean) (Left "expected a Boolean test")
+  pure value
+
+scalarReturn :: Signatures -> Scope -> Parameters -> Result -> Expr -> Either String C.Statement
+scalarReturn table scope locals expected expr = do
+  Loan kind _ value <- operand table scope locals expr
+  unless (expected == Copied kind) (Left "wrong scalar result")
+  pure (C.ReturnValue value)
+
+bindValue :: Signatures -> Scope -> Parameters -> Name -> Expr -> Either String (Parameters, C.Statement)
+bindValue table scope locals name@(Written _ key) expr = do
+  Loan kind _ value <- operand table scope locals expr
+  unless (Map.notMember key locals && (numeric kind || kind == Boolean)) (at name "unsupported local value")
+  let n = Map.size locals
+  pure (Map.insert key (scalar kind (C.Local n)) locals, C.Let n value)
+
+assignValue :: Signatures -> Scope -> Parameters -> Name -> Expr -> Either String C.Statement
+assignValue table scope locals name rhs = do
+  Loan kind _ dest <- loan scope locals (Local name)
+  Loan source _ value <- operand table scope locals rhs
+  unless (kind == source && numeric kind) (at name "unsupported local assignment")
+  pure (C.Change dest value)
+
+beginLoop :: Signatures -> Scope -> Parameters -> Name -> Expr -> Expr
           -> Either String (Parameters, [C.Statement] -> C.Statement)
-beginLoop scope locals name@(Written _ key) (Numeral start (Just ty)) (Field src (Written _ "size")) = do
-  (axis, value) <- arrayLoan scope locals src
-  checkType scope ty axis
-  unless (Map.notMember key locals) (at name "unsupported shadowing")
-  first <- bounded start
+beginLoop table scope locals name@(Written _ key) start end = do
+  Loan axis _ lower <- operand table scope locals start
+  Loan bound _ upper <- operand table scope locals end
+  unless (axis == bound && numeric axis && Map.notMember key locals) (at name "unsupported loop bounds")
   let slot = Map.size locals
-      index = Loan (IndexValue axis) Lexical (C.Local slot)
-  pure (Map.insert key index locals, C.Loop slot first value)
-beginLoop _ _ name _ _ = at name "unsupported loop"
+      index = scalar axis (C.Local slot)
+  pure (Map.insert key index locals, C.Loop slot lower upper)
 
 store :: Scope -> Parameters -> Name -> Expr -> Expr -> Either String C.Statement
 store scope locals dest index (Call name (Written _ [text, Annotate sourceIndex ty@(Written _ key)])) = do
