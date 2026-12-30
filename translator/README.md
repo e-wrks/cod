@@ -153,9 +153,9 @@ groups, comments and strings must not change the end of the body.
 [Resolution](src/CoD/Resolve.hs) starts with every executable prefix,
 including the entry. The emitted calls in all branches identify the
 procedures still to translate. Each selected procedure uses its declaring
-scope and revision. Repeated calls share the translated method. The
-current subset has a single free definition per family. Competing
-definitions still stop formation. A procedure outside the demand set
+scope and revision. Repeated calls share the translated method. This
+revision admitted a single free definition per family. Competing
+definitions stopped formation. A procedure outside the demand set
 can have an unimplemented body. A selected body with unsupported
 statements must stop translation before any C++ is written.
 
@@ -172,6 +172,52 @@ declarations including publications in 101 files per command. Of the
 1,349 routine headers, 1,337 had body extents. The two entry trees keep
 the count guards, the indexed inputs of `save` or `run` in order, and
 the literal passed to `usage`. Those extents do not establish statement
-coverage. Both `cpp` invocations now reach the `std:text-storage` selection
+coverage. Both `cpp` invocations at this revision reach the `std:text-storage` selection
 in [Builder.cod](../bundled/string/Builder.cod) at bytes [6,24) and
 refuse it with empty output. Building the actual compiler remains open.
+
+## Form the command scopes
+
+[Formation](src/CoD/World.hs) assigns read-local identities to
+declarations. An interface offers each public spelling with its
+contributions. A forwarding request keeps the offered view intact.
+A receiving scope joins the selected contributions by identity.
+Permission to extend still belongs to the written binding.
+A parent interface can reach a private definition like
+[render_position](../bundled/pcl/Diagnostics.cod) through an explicit
+relative request. Check the resolved directory too, since a request
+can climb into a sibling.
+
+The publication mark can precede or follow a definition. Collect marks
+before publishing a family so the receiver sees all its overloads. A
+public type alone does not expose a private method family. See CoD
+v0.12.1 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#selecting-a-module),
+[Publication prefixes and module defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#publication-prefixes-and-module-defaults)
+and [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#a-type-in-the-receiving-module-world).
+
+Two clean archives of [69168f07](https://github.com/e-wrks/cod/tree/69168f07546d81397b1524906bea6b27336e82ff)
+used the same pinned dependencies. Both passed the discovery and launch
+checks. Either order of a separate `export worker` gave status 31.
+An unsupported overload blocked the call. A compiled observer inspected
+the resulting scopes.
+
+- The original ParseSession alone lacked `finish_diagnostics`. Selecting
+  [DiagnosticBundles](../bundled/pcl/DiagnosticBundles.cod) alongside
+  [Session](../bundled/pcl/Session.cod) supplied one such method through
+  either alias in either order. The same held for Diagnostic and
+  [expect](../bundled/pcl/WorkingDiagnostics.cod). A façade offering the
+  original and extended views separately kept them distinct for callers
+  selecting just one. An extension on a different, unauthorized alias
+  failed.
+- Three paths to `(+)` retained the intrinsic family and just one
+  [byte addition](../bundled/bytes/Storage.cod) method. The plain
+  operator selection alone had no such addition.
+- The actual [Command.cod](../compiler/Command.cod) declarations for
+  `save`, `run` and `usage` started their names at bytes 5921, 6304 and
+  1111 respectively. Both entries resolved the launch facilities and
+  equality. Translation stopped at the argument list of the first exit,
+  [125,167) for cfe and [124,156) for cod, with no C++.
+
+These results cover declaration identity and visibility. Signature
+applicability, ranking and the demanded bodies still need their own
+checks. The ordinals are valid only during one translation.
