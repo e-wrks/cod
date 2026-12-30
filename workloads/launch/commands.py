@@ -118,10 +118,14 @@ def check(seed, cmd, work):
         expect(unsupported(wrong, b"project."), edited, entry)
     revision.write_bytes(declaration.replace(b"ptr texts:const ReachedText", b"ptr records:const ReachedText")
                          .replace(b"texts = null", b"records = null"))
+    project_api = edited / "compiler/Project.cod"
+    api = project_api.read_bytes()
+    project_api.write_bytes(api.replace(b"texts = ", b"records = "))
     renamed_field = body.replace(b"project.texts", b"project.records")
     command.write_bytes(renamed_field)
     expect(unsupported(renamed_field, b"check_entry(entry_text)"), edited, entry)
     revision.write_bytes(declaration)
+    project_api.write_bytes(api)
     # A valid left test cannot hide an invalid right operand.
     wrong = body.replace(b"utf8_size(bundled)", b"utf8_size(project)")
     command.write_bytes(wrong)
@@ -151,8 +155,6 @@ def check(seed, cmd, work):
     command.write_bytes(body)
     # The tree and workspace have different owners. Requiring one
     # shared owner makes this particular call inapplicable.
-    project_api = edited / "compiler/Project.cod"
-    api = project_api.read_bytes()
     distinct = "messages:StringBuilder in M)\n    -> bool throws IOException ∀[const owner R, const owner T, const owner B, owner N, owner M]"
     common = distinct.replace("in M)", "in N)").replace(", owner M]", "]")
     project_api.write_bytes(api.replace(distinct.encode(), common.encode()))
