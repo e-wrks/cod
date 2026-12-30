@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the usage message
+
+[Command.usage](Command.cod) writes the prefix, the launch form and
+the final newline to one lexical builder. For each [named instance call](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#named-instance-calls)
+the [input list](checking/Calls.cod) starts with that builder loan.
+The second input retains its own source. The middle write forwards the
+form supplied to `usage`. The others take literal text.
+Both kinds of call use the same applicability and owner checks.
+
+[Selection](checking/Entries.cod) examines all same-named methods in
+the [completed view](#retain-the-builders-methods). An unsupported
+competitor blocks selection and multiple applicable headers need
+ranking. Only after selecting a method do we check its result and
+departure. The [body link](checking/Bodies.cod) identifies the
+contributing definition. Checking the selected body is still pending.
+
+Under CoD v0.12.1 [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/String.md#building-and-rendering),
+`make String(message)` takes an immutable copy. The [status walk](checking/Regions.cod)
+gives `report` a loan of that copy and follows its selected definition.
+Its first unchecked statement binds `bytes`. This path does not yet
+establish the array result or delivery through `with_stderr`.
+
+At [b468b035](https://github.com/e-wrks/cod/tree/b468b035cef4bbd57dc1d711d77bb78871eca57b),
+both commands selected the `String` overload three times. Replacing the
+middle argument with `message` selected the `StringBuilder` overload
+only there. The two inputs then had the same owner and different access.
+A missing member stopped at the second call. In a separate adapter
+comparison, a second applicable signature needed ranking, an unsupported
+sibling prevented selection and a different product with the same
+storage offered no method. The [project observer](../workloads/projects/Read.cod)
+reads the same shared list for a free call from
+[f758348d](https://github.com/e-wrks/cod/tree/f758348dc286e72906feed93ee7ea24294b3e964).
+
 ### Retain the builder's methods
 
 [Command.usage](Command.cod) needs the effective methods of the builder
@@ -47,8 +80,7 @@ a readonly `String` or `StringBuilder` in `S`. The two `append` bodies
 bind `self` at their own receiver sites. Further controls covered
 aliases in both orders, repeated selections, public and private
 extensions, denied permission, a rejected selector group and a
-lookalike product. The first write still needs method selection.
-Checking the selected body and rendering are separate work.
+lookalike product. [The next caller](#check-the-usage-message) selects the writes.
 
 ### Check a direct status body
 

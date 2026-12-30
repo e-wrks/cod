@@ -1,12 +1,13 @@
 """Select ordinary fixed-input calls and check the host exit status."""
 default {}
 
-using "pcl" ByteSpan
+using "pcl" { ByteSpan, SourceBytes }
+using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, BoolType, StringType, CStringType } }
+using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -19,16 +20,24 @@ export data CallInput {
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
+# Preserve the argument sites and loans through selection. A member
+# call supplies the receiver first, before the written arguments.
+export data CallInputs { ptr first:CallInput, ptr last:CallInput }
+
 # Termination belongs only to the outer application, after normal
 # receipt of the status. A symbolic call still needs its installation.
 export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol, TextMeasure }
 export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
-    ptr first:CallInput, ptr last:CallInput,
+    const ref inputs:CallInputs,
     ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
 }
-export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition, UnhandledDeparture }
+export data MemberCall {
+    const ref expression:const Expression, const ref inputs:CallInputs,
+    ptr method:const MemberMethod, ptr body:const MethodBody, ptr next:MemberCall,
+}
+export enum CallCheck:UInt8 { Accepted, NoApplicableMember, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition, UnhandledDeparture }
 
 # An unsupported width is a departure at the option on execution,
 # before any allocation. Each write belongs to this private instance.
@@ -82,7 +91,7 @@ export data TextCopy {
     const ref declaration:const Statement, const ref source:const Workspace,
     const ref activation:const Application,
 }
-export data TextReturn { const ref text:const TextCopy, const ref status:const Application }
+export data TextReturn { const ref text:const TextCopy, const ref status:Application }
 
 # On normal delivery the condition chooses the branch. A checked
 # departure skips both continuations and enters the handler instead.
@@ -116,7 +125,8 @@ export data MatchReturn {
 }
 export data LiteralReturn { const ref expression:const Expression, value:Int32 }
 export data StatusBody {
-    ptr literal:const LiteralReturn,
+    ptr literal:const LiteralReturn, ptr reported:TextReturn,
+    ptr first_member:MemberCall, ptr last_member:MemberCall,
     ptr matched:const MatchReturn,
     ptr status_test:const StatusTest,
     ptr presence:const PresenceTest,
@@ -126,17 +136,17 @@ export data StatusBody {
     outcome:CallCheck, ptr gap:const ByteSpan,
 }
 
-export func supply(call:Application in N, value:const Expression in N, form:InputForm)
+export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
         expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; acquisition = null; workspace = null; text = null
         presence = null; returned = null; formal = null; next = null
     }
-    case call.last of {
-        null -> { call.first = item }
+    case inputs.last of {
+        null -> { inputs.first = item }
         ref tail:CallInput in N -> { tail.next = item }
     }
-    call.last = item
+    inputs.last = item
     return item
 }
 
@@ -174,10 +184,10 @@ func corresponds(left:const CallInput in N, right:const CallInput in N) -> bool 
     }
 }
 
-func same_owner(header:const MethodHeader in N, call:const Application in N, binder:ByteSpan,
+func same_owner(header:const MethodHeader in N, inputs:const CallInputs in N, binder:ByteSpan,
     actual:const CallInput in N) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
-    ptr args:const CallInput in N = call.first
+    ptr args:const CallInput in N = inputs.first
     while (true) {
         case slots of {
             null -> { return true }
@@ -218,12 +228,12 @@ func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
     }
 }
 
-func text_input(header:const MethodHeader in N, call:const Application in N,
+func text_input(header:const MethodHeader in N, inputs:const CallInputs in N,
     slot:const FormalInput in N, arg:const CallInput in N) -> bool ∀[const owner N] {
     if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm) && arg.form != (LocalText:InputForm)) return false
     case slot.binder of {
         null -> { return false }
-        ref binder:const ByteSpan in N -> { return same_owner(header, call, binder, arg) }
+        ref binder:const ByteSpan in N -> { return same_owner(header, inputs, binder, arg) }
     }
 }
 
@@ -272,9 +282,9 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
     }
 }
 
-func applicable(header:const MethodHeader in N, call:const Application in N) -> bool ∀[const owner N] {
+func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
-    ptr args:const CallInput in N = call.first
+    ptr args:const CallInput in N = inputs.first
     while (true) {
         case slots of {
             null -> { return case args of { null -> true; _ -> false } }
@@ -284,14 +294,14 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
                     ref arg:const CallInput in N -> {
                         case slot.target of {
                             UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
-                            StringType -> { if (!text_input(header, call, slot, arg)) return false }
-                            CStringType -> { if (!text_input(header, call, slot, arg) || !cstring(arg)) return false }
+                            StringType -> { if (!text_input(header, inputs, slot, arg)) return false }
+                            CStringType -> { if (!text_input(header, inputs, slot, arg) || !cstring(arg)) return false }
                             ProductType { const ref target = product } -> {
                                 if (!product_input(arg, target, slot)) return false
                                 case slot.binder of {
                                     null -> { return false }
                                     ref binder:const ByteSpan in N -> {
-                                        if (!same_owner(header, call, binder, arg)) return false
+                                        if (!same_owner(header, inputs, binder, arg)) return false
                                     }
                                 }
                             }
@@ -307,14 +317,9 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
     return false
 }
 
-func receive(call:Application in N, method:const FreeMethod in N) -> void ∀[owner N] {
-    call.method = method
-    ptr args:CallInput in N = call.first
-    ptr slots:const FormalInput in N = null
-    case method.header of {
-        null -> { assert false }
-        ref header:const MethodHeader in N -> { slots = header.first }
-    }
+func receive(inputs:CallInputs in N, header:const MethodHeader in N) -> void ∀[owner N] {
+    ptr args:CallInput in N = inputs.first
+    ptr slots:const FormalInput in N = header.first
     while (true) {
         case args of {
             null -> { return }
@@ -344,7 +349,7 @@ func free_call(call:Application in N, methods:const FreeMethods in N) -> CallChe
                 case method.header of {
                     null -> { return UnsupportedHeader:CallCheck }
                     ref header:const MethodHeader in N -> {
-                        if (applicable(header, call)) {
+                        if (applicable(header, call.inputs)) {
                             case winner of { null -> { winner = method }; _ -> { multiple <- true } }
                         }
                     }
@@ -356,7 +361,57 @@ func free_call(call:Application in N, methods:const FreeMethods in N) -> CallChe
     if (multiple) return NeedsRanking:CallCheck
     case winner of {
         null -> { return NoApplicableMethod:CallCheck }
-        ref chosen:const FreeMethod in N -> { receive(call, chosen); return Accepted:CallCheck }
+        ref chosen:const FreeMethod in N -> {
+            case chosen.header of {
+                null -> { return UnsupportedHeader:CallCheck }
+                ref header:const MethodHeader in N -> { receive(call.inputs, header) }
+            }
+            call.method = chosen
+            return Accepted:CallCheck
+        }
+    }
+}
+
+# Examine every declaration of the requested member in the effective
+# view. Check the result and departure only after input selection.
+export func select_member(call:MemberCall in N, methods:const BuilderMethods in N,
+    source:const SourceBytes in N, name:ByteSpan) -> CallCheck ∀[owner N] {
+    ptr cursor:const MemberMethod in N = methods.first
+    ptr winner:const MemberMethod in N = null
+    val multiple <- false
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref method:const MemberMethod in N -> {
+                if (matches(method.spelling, source, name.first, name.past)) {
+                    case method.header of {
+                        null -> { return UnsupportedHeader:CallCheck }
+                        ref header:const MethodHeader in N -> {
+                            if (applicable(header, call.inputs)) {
+                                case winner of { null -> { winner = method }; _ -> { multiple <- true } }
+                            }
+                        }
+                    }
+                }
+                cursor = method.next
+            }
+        }
+    }
+    if (multiple) return NeedsRanking:CallCheck
+    case winner of {
+        null -> { return NoApplicableMember:CallCheck }
+        ref chosen:const MemberMethod in N -> {
+            case chosen.header of {
+                null -> { return UnsupportedHeader:CallCheck }
+                ref header:const MethodHeader in N -> {
+                    receive(call.inputs, header)
+                    call.method = chosen
+                    case header.departure of { null -> {}; _ -> { return UnhandledDeparture:CallCheck } }
+                    case header.result of { VoidType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
+                }
+            }
+        }
     }
 }
 
@@ -412,7 +467,7 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
     }
     if (call.callee.role != (FreeFamily:FreeRole)) return OutsideSubset:CallCheck
     if (call.callee.facility == (TextSize:Facility)) {
-        case call.first of {
+        case call.inputs.first of {
             null -> { return NoApplicableMethod:CallCheck }
             ref arg:const CallInput in N -> {
                 case arg.next of { null -> {}; _ -> { return NoApplicableMethod:CallCheck } }
@@ -423,7 +478,7 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
         return Accepted:CallCheck
     }
     if (call.callee.facility == (ProcessExit:Facility)) {
-        case call.first of {
+        case call.inputs.first of {
             null -> { return InvalidStatus:CallCheck }
             ref arg:const CallInput in N -> { if (!status(arg)) return InvalidStatus:CallCheck }
         }

@@ -10,7 +10,7 @@ using "./../Formation.cod" { MethodBody, FreeUse, EntryNames, DefinitionKey, Pac
 using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, MethodHeader, RegionField, MethodType { RegionType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Application, CallCheck, StatusBody, RegionReturn, returns_status }
+using "./Calls.cod" { Application, MemberCall, TextReturn, CallCheck, StatusBody, RegionReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # The supported free definitions share their family's declaring file.
@@ -96,10 +96,35 @@ func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void �
     }
 }
 
+func link_members(entry:const ReachedText in N, checks:EntryChecks in N, result:StatusBody in N)
+    -> void ∀[owner N] {
+    ptr cursor:MemberCall in N = result.first_member
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref call:MemberCall in N -> {
+                case call.method of {
+                    null -> { assert false }
+                    ref method:const MemberMethod in N -> { call.body = member_body(entry, method) }
+                }
+                case call.body of {
+                    null -> {
+                        checks.gap = call.expression
+                        checks.outcome <- MissingDefinition:CallCheck
+                        return
+                    }
+                    _ -> {}
+                }
+                cursor = call.next
+            }
+        }
+    }
+}
+
 func request(call:Application in N, body:const MethodBody in N) -> ref StatusBody in N ∀[owner N] {
     val name <- body.routine.name
     const ref result = make StatusBody in N {
-        workspace = null; protected = null; presence = null; matched = null; status_test = null
+        workspace = null; reported = null; first_member = null; last_member = null; protected = null; presence = null; matched = null; status_test = null
         early = null; completion = null; literal = null; outcome <- OutsideSubset:CallCheck
         gap = make ByteSpan in N { first <- name.first; past <- name.past }
     }
@@ -113,17 +138,21 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
     case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
         null -> { assert false }
         ref file:const ReachedText in N -> {
-            if (status_body(file.revision.source, call, body, names, result, nested)) {
+            val complete <- status_body(file.revision.source, call, body, names, result, nested)
+            link_members(entry, nested, result)
+            if (complete && nested.outcome == (Accepted:CallCheck)) {
                 link_calls(entry, nested)
                 if (nested.outcome == (Accepted:CallCheck)) {
                     case result.completion of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     case result.matched of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
+                    case result.reported of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     case result.literal of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     return
                 }
             }
         }
     }
+    result.reported = null
     result.literal = null
     result.matched = null
     result.status_test = null
@@ -164,6 +193,10 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     case body.names of {
         null -> { return null in N }
         ref names:const EntryNames in N -> { check_status(entry, call, body, names, result) }
+    }
+    case result.reported of {
+        null -> {}
+        ref report:TextReturn in N -> { return report.status }
     }
     case result.completion of {
         null -> { return null in N }

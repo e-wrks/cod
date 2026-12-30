@@ -7,7 +7,7 @@ using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member }
 using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, PointerField, RootProduct, RegionSource, same_key, DefinitionKey }
 using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type } }
-using "./Calls.cod" { Application, CallInput, InputForm, GraphFormat, RegionStart, RegionBuild, NullWrite }
+using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, NullWrite }
 
 func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
     -> bool ∀[const owner N, const owner T] {
@@ -34,7 +34,7 @@ func width_input(call:const Application in N, body:const MethodBody in N,
             }
         }
     }
-    case call.first of {
+    case call.inputs.first of {
         null -> { return null in N }
         ref arg:const CallInput in N -> {
             case arg.next of { null -> {}; _ -> { return null in N } }

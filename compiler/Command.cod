@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "./Discovery.cod" command_entry
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
-using "./checking" { check_calls, EntryChecks, CallCheck, Application, StatusBody, RegionReturn }
+using "./checking" { check_calls, EntryChecks, CallCheck, Application, StatusBody, TextReturn, RegionReturn }
 using "./Syntax.cod" Expression
 using "./Project.cod" { reached_file, write_location }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package }
@@ -167,6 +167,10 @@ proc body_status(entry:const ReachedText in N, call:const Application in N) -> I
                 null -> {}
                 ref gap:const ByteSpan in N -> { return body_gap(entry, call.callee, gap, checked.outcome) }
             }
+            case checked.reported of {
+                null -> {}
+                ref report:const TextReturn in N -> { return body_status(entry, report.status) }
+            }
             case checked.completion of {
                 null -> { return 0 }
                 ref finish:const RegionReturn in N -> { return body_status(entry, finish.status) }
@@ -184,6 +188,9 @@ proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, site:cons
             case outcome of {
                 UnhandledDeparture -> { return unavailable(file, at, ": error: checked departure handling unavailable here\n") }
                 MissingInitializerCheck -> { return unavailable(file, at, ": error: region initializer checking unavailable here\n") }
+                UnsupportedHeader -> { return unavailable(file, at, ": error: unsupported method header\n") }
+                NeedsRanking -> { return unavailable(file, at, ": error: method ranking unavailable here\n") }
+                NoApplicableMember -> { return unavailable(file, at, ": error: no applicable receiver method\n") }
                 NoApplicableMethod -> { return unavailable(file, at, ": error: no applicable free method\n") }
                 InvalidStatus -> { return unavailable(file, at, ": error: expected an Int32 result\n") }
                 InvalidCondition -> { return unavailable(file, at, ": error: expected a bool result\n") }

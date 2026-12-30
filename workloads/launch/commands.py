@@ -72,8 +72,8 @@ def check(seed, cmd, work):
 
     body = Path("compiler/Command.cod").read_bytes()
 
-    def unsupported(text, token, reason="status body checking unavailable here"):
-        at = text.index(token, text.index(b"proc compile("))
+    def unsupported(text, token, reason="status body checking unavailable here", start=b"proc compile("):
+        at = text.index(token, text.index(start))
         row = text.count(b"\n", 0, at) + 1
         column = at - text.rindex(b"\n", 0, at)
         return f"compiler/Command.cod:{row}:{column}: error: {reason}\n".encode()
@@ -81,9 +81,9 @@ def check(seed, cmd, work):
     # Both early reports return through the caller's owner. Two false
     # guards, the protected read and its diagnostic branch reach
     # the matching field. Only presence supplies the entry reference.
-    # The other exit demands usage. Its own builder is ready when
-    # checking reaches the first receiver application.
-    usage = b"compiler/Command.cod:29:5: error: status body checking unavailable here\n"
+    # The other exit calls usage. Follow its three writes and immutable
+    # text into report, up to the first unsupported conversion.
+    usage = unsupported(body, b"text_bytes(text)", start=b"proc report(")
     expect(usage, ".", entry)
 
     # Both commands give a writable Document to the private compile
@@ -93,6 +93,12 @@ def check(seed, cmd, work):
     revision = edited / "compiler/Revision.cod"
     command = edited / "compiler/Command.cod"
     declaration = revision.read_bytes()
+    changed = body.replace(b"message.append(form)", b"message.missing(form)")
+    command.write_bytes(changed)
+    expect(unsupported(changed, b"message.missing", "no applicable receiver method", b"proc usage("), edited, entry)
+    command.write_bytes(body.replace(b"message.append(form)", b"message.append(message)"))
+    expect(usage, edited, entry)
+    command.write_bytes(body)
     at = body.index(b"return compile(", body.index(b"export proc " + (b"save" if cmd == "cfe" else b"run")))
     line = body.count(b"\n", 0, at) + 1
     mismatch = f"compiler/Command.cod:{line}:12: error: no applicable free method\n".encode()
