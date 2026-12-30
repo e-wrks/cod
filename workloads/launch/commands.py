@@ -99,6 +99,13 @@ def check(seed, cmd, work):
     unsupported = b"billing/__modu__.cod:2:13: error: unsupported free method header\n"
     expect(unsupported)
     expect(unsupported, fail_delivery=True)
+    # The same spelling on a local family supplies no builtin equality.
+    main.write_bytes(
+        b'using "os" { argv, exit }\n'
+        b'infix left 1200 (==) func (==)(a:T,b:T) -> T { return a }\n'
+        b'if (argv.size == 2) { exit(0) }\n'
+    )
+    expect(b"__main__.cod:3:5: error: entry operand checking unavailable here\n")
     print(cmd, "read its sources, delivered failures and stopped before execution")
 
 

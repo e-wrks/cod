@@ -7,6 +7,8 @@ using "cod/operators" (==)
 using "./Discovery.cod" command_entry
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
+using "./checking" { check_launch, LaunchOperands }
+using "./Syntax.cod" Expression
 using "./Project.cod" { reached_file, write_location }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package }
 using "./formation" { FreeMethod, unsupported_method }
@@ -33,7 +35,7 @@ export proc usage(form:const String in T) -> Int32 ∀[const owner T] {
 
 # An unsupported declaration cannot be dropped from the candidate set.
 # Use the defining file only to locate a diagnostic, even for an alias.
-proc prepare_calls(entry:const ReachedText in N, names:const EntryNames in N) -> Int32 ∀[const owner N] {
+proc check_headers(entry:const ReachedText in N, names:const EntryNames in N) -> Int32 ∀[const owner N] {
     ptr cursor:const FreeUse in N = names.first
     val more <- true
     while (more) {
@@ -55,7 +57,17 @@ proc prepare_calls(entry:const ReachedText in N, names:const EntryNames in N) ->
             }
         }
     }
-    return report("error: program preparation is not implemented\n")
+    return 0
+}
+
+proc prepare_calls(inputs:const LaunchOperands in N, entry:const ReachedText in N) -> Int32 ∀[const owner N] {
+    case inputs.gap of {
+        null -> { return report("error: program preparation is not implemented\n") }
+        ref gap:const Expression in N -> {
+            val site <- make ByteSpan { first <- gap.first; past <- gap.past }
+            return unavailable(entry, site, ": error: entry operand checking unavailable here\n")
+        }
+    }
 }
 
 proc unavailable(file:const ReachedText in N, site:ByteSpan, reason:const String in T)
@@ -69,12 +81,12 @@ proc unavailable(file:const ReachedText in N, site:ByteSpan, reason:const String
 
 # The entry is first in the completed project. A gap in its name
 # resolution has a location even when the read has no syntax findings.
-proc prepare_entry(entry:const ReachedText in N) -> Int32 ∀[const owner N] {
+proc check_entry(entry:const ReachedText in N) -> Int32 ∀[const owner N] {
     case entry.revision.entry of {
         null -> { return report("error: missing entry resolution\n") }
         ref names:const EntryNames in N -> {
             case names.gap of {
-                null -> { return prepare_calls(entry, names) }
+                null -> { return check_headers(entry, names) }
                 ref gap:const ByteSpan in N -> {
                     return unavailable(entry, gap, ": error: entry name resolution unavailable here\n")
                 }
@@ -96,7 +108,14 @@ proc compile(root:const String in R, entry:const String in E, bundled:const Stri
     } catch (failure:const IOException) { return report("error: cannot read project\n") }
     case project.texts of {
         null -> { return report("error: missing entry revision\n") }
-        ref entry_text:const ReachedText in N -> { return prepare_entry(entry_text) }
+        ref entry_text:const ReachedText in N -> {
+            val status <- check_entry(entry_text)
+            if (status != 0) return status
+            case check_launch(entry_text.revision) of {
+                null -> { return report("error: missing entry resolution\n") }
+                ref inputs:const LaunchOperands in N -> { return prepare_calls(inputs, entry_text) }
+            }
+        }
     }
 }
 

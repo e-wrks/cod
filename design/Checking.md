@@ -17,6 +17,14 @@ The separate [default rule](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/
 
 A pending result or body proof can delay checking. It cannot silently remove a candidate, justify fallback or establish `void`. For one source revision, interpretation and target, use the same semantic facts across commands. Additional evidence may block delivery. It cannot reinterpret a completed selection.
 
+For the [launch vector](../compiler/Inventory.md#launch-operands-in-the-command-entries),
+the standard equality between its immutable size and a count justifies
+a strictly smaller index on the true path. Carry that fact only into the
+corresponding branch. An operator with the same spelling can return
+true for different inputs. It supplies no such evidence. Check the
+selected operation before eliminating a runtime check. Even a link
+to the standard family can survive a user extension.
+
 ## Receive each argument under its formal
 
 Keep the selected formal's [argument and default contract](Calls.md) through [invocation and cleanup](ControlFlow.md). A [readonly indexed argument](Construction.md#borrowing-a-row) uses ordinary operand checks and reference receipt. A named intermediate cannot be required just because the slot contains a reference.

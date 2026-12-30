@@ -1151,6 +1151,17 @@ symbol from "std:io" @print
 behave @print(rate())
 COD
 done
+mkdir -p "$work/rates/arguments"
+cat > "$work/rates/arguments/__main__.cod" <<'END'
+using "os" { argv as words, exit as finish }
+using "cod/operators" (==)
+proc inspect(text:const String in T) -> Int32 ∀[const owner T] { return 0 }
+if (words.size == 2) {
+    inspect(words[1])
+    inspect(words[2])
+} else { inspect(words[1]) }
+finish(inspect(words[0]))
+END
 mkdir -p "$work/rates/renamed"
 sed 's/{ rate }/{ rate as amount }/;s/rate()/amount()/' "$work/rates/__main__.cod" > "$work/rates/renamed/__main__.cod"
 echo 'export func rate() -> UInt64 { return 42 }' > "$work/rates/billing/__modu__.cod"

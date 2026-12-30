@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Launch operands in the command entries
+
+At [8f0cf7f4](https://github.com/e-wrks/cod/tree/8f0cf7f44ed4e6d9c0b3f41d0138fc45dd239aaf),
+[formation](Formation.cod) preserves the facilities supplied by the host
+and operator catalogs through selection and renaming. The
+[checker](checking/Launch.cod) receives one revision. It consumes its
+resolved uses alongside the grouped expressions. Replacing standard
+`==` with a project family of the same spelling stops the supported check.
+A call to a procedure named `argv` cannot establish a launch vector.
+
+The production entries use the unextended operator family. Importing
+`(==)` and adding `func (==)(a:UInt64,b:UInt64) -> bool { return true }`
+still retains the test under `if (words.size == 3)`. Its link records
+the family and branch. Before omitting any bounds check, selection
+must establish the builtin operation or refuse an unsupported family
+with extra contributions.
+
+[Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules)
+in CoD v0.11.1 defines `argv` as a readonly sequence of `CString`. A `LaunchRead`
+borrows the element in the launch owner. Its position and the compared
+count use distinct internal brands so the count cannot pass as an
+element position. Their `UInt64` representation fits the command
+literals. The specification leaves the public axis of this sequence
+open. Revisit an explicit type at [`check_launch()`](../workloads/launch/Read.cod)
+returning `argv.size` as `UInt64` if needed by the build.
+
+The `cfe` test at `[103,117)` compares the size to five. Its true branch
+reads positions one through four. In `cod` the test at `[102,116)`
+compares to four and covers one through three. Each read retains its
+expression and the test proving its bound. A read without proof requires a runtime
+bounds check. A test in a nested branch cannot escape it.
+The [project workload](../workloads/projects/README.md#read-a-command-entry-as-source)
+checks equality at the bound and the false branch.
+
+A separate observer checked 72 direct and forwarded count and position
+pairs, including zero and the `UInt64` maximum, and nested branches.
+A text index and a magnitude one above the maximum stop at the index.
+A decimal fraction stops during entry name resolution. Only contextual
+integer literals are checked here.
+
+Both commands reached missing preparation after opening the same 93
+distinct sources as their seed translations, 59 compiler and 34 bundled
+including 24 pcl. Free call selection, receiving the loans and checking
+the status passed to `exit` remain open. No successor has been produced.
+
 ### Free method headers for command entries
 
 At [f54a57e4](https://github.com/e-wrks/cod/tree/f54a57e4d9aeff66dbe2980b5d4878effb5016f6)

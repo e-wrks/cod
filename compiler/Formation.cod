@@ -152,8 +152,12 @@ data Reduction {
     const ref head:const DefinitionKey, const ref family:const DefinitionKey, ptr declaring:const SourceBytes, operator_name:bool,
 }
 
+# Only a defining catalog can introduce these operations. Preserve them
+# through aliases and publication independently of the receiving name.
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality }
+
 data Binding {
-    ptr methods:FreeMethods,
+    facility:Facility, ptr methods:FreeMethods,
     # Operation and member keys include the original declaring head or cap.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
@@ -265,7 +269,7 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
 # export a Binding, permission or path through which the name arrived.
 export enum FreeRole:UInt8 { GlobalValue, FreeFamily, OperatorFamily, ProcedureBinding }
 export data FreeUse {
-    site:ByteSpan, role:FreeRole, const ref key:const DefinitionKey, ptr methods:const FreeMethods, ptr next:FreeUse,
+    site:ByteSpan, role:FreeRole, facility:Facility, const ref key:const DefinitionKey, ptr methods:const FreeMethods, ptr next:FreeUse,
 }
 
 export func resolve_free(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, form:ExpressionKind)
@@ -293,7 +297,7 @@ export func resolve_free(scope:const Bindings in W, source:const SourceBytes in 
                 original = copy_bytes(item.original) where [N -> S]
             }
             return make FreeUse in N {
-                site <- site; role <- role; key = key
+                site <- site; role <- role; facility <- item.facility; key = key
                 methods = copy_methods(item.methods) where [N -> W]; next = null
             }
         }
@@ -572,7 +576,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         ref owner:const SourceBytes in O -> { declaring = copy(dest, owner, 0:ByteOffset, owner.size) }
     }
     const ref item = make Binding in W {
-        methods = copy_methods(origin.methods) where [W -> W]
+        facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
@@ -1971,8 +1975,14 @@ func receive_names(here bundle(site:ByteSpan) -> void, entries:const Bindings in
 # A selector or re-export can change only the receiving spelling.
 func resource_head(entries:Bindings in D, resource:const SourceBytes in D, text:const String in T,
     kind:Head) -> void ∀[owner D, const owner T] {
+    catalog_head(entries, resource, text, kind, Ordinary:Facility)
+}
+
+func catalog_head(entries:Bindings in D, resource:const SourceBytes in D, text:const String in T,
+    kind:Head, facility:Facility) -> void ∀[owner D, const owner T] {
     const ref name = text_bytes(text) where [here -> W]
     const ref head = define_head(entries, resource, Builtin:Package, name, 0:ByteOffset, name.size, kind, true)
+    head.facility <- facility
 }
 
 # Resource catalogs contain no measurement units and have no file route.
@@ -2124,7 +2134,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
-        methods = null
+        facility <- Ordinary:Facility; methods = null
         declaring = null; operator_name <- true; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -2132,6 +2142,9 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null
         local_modes = null; constructor <- NotLocalHandle:HandleConstructor
         published <- role == (OperatorCatalog:SourceRole); extend <- true; next = scope.first
+    }
+    if (role == (OperatorCatalog:SourceRole) && named(source, first, past, "==")) {
+        item.facility <- StandardEquality:Facility
     }
     scope.first = item
 }
@@ -2149,7 +2162,7 @@ data SynonymHead {
 func named_head(file:const SourceBytes in N, package:Package, name:const SourceBytes in N,
     original:const SourceBytes in N, kind:Head, published:bool) -> ref Binding in N ∀[owner N] {
     const ref item = make Binding in N {
-        methods = null
+        facility <- Ordinary:Facility; methods = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -3097,7 +3110,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         package <- actual.package; filename = actual.filename; original = actual.original
     }
     const ref member = make Binding in N {
-        methods = null
+        facility <- Ordinary:Facility; methods = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = key
@@ -6591,8 +6604,8 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
     # argv is an ordinary global. A symbolic variable would require a
     # different selector and an installation that the caller never makes.
     if (role == (HostCatalog:SourceRole)) {
-        resource_head(scope, file, "argv", Global:Head)
-        resource_head(scope, file, "exit", Family:Head)
+        catalog_head(scope, file, "argv", Global:Head, LaunchVector:Facility)
+        catalog_head(scope, file, "exit", Family:Head, ProcessExit:Facility)
     }
     if (role == (LanguageCatalog:SourceRole)) {
         # A helper may select the intrinsic for a default on behalf of its caller.
