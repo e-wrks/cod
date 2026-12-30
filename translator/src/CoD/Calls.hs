@@ -4,7 +4,7 @@ module CoD.Calls
   , condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
-  , initialize, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
+  , initialize, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
@@ -570,6 +570,9 @@ loan _ _ (Literal literal@(Written _ raw))
       Just byte -> (byte:) <$> decode rest
       Nothing -> at literal "unsupported text escape"
     decode (b:rest) = (b:) <$> decode rest
+loan scope _ (Installed cap member field) = do
+  (base, pos) <- installedField scope cap member field
+  pure (scalar Boolean (C.Read C.Logical pos base))
 loan scope _ (Supply name) = do
   (sym, slot, target) <- handleSlot scope name
   pure (Loan (HandleLoan target) (Installation sym) (C.Current slot))
@@ -975,15 +978,35 @@ ownHandle scope locals dest@(Written _ label) ty ctor inputs = do
   link <- linkAt ctor scope m
   pure (Map.insert label file locals, C.OwnHandle n link)
 
+privateValue :: Scope w -> Name -> Name -> Either String (C.Binding, Head w)
+privateValue scope cap member@(Written _ label) = do
+  key <- lookupName scope cap
+  case [(s,t) | PrivateValue field sym t <- contributions scope key, field == label
+              , Just s <- [symbolBinding sym]] of
+    [pair] -> pure pair
+    _ -> at member "unsupported cap member"
+
+installedField :: Scope w -> Name -> Name -> Name -> Either String (C.Value, C.Measure)
+installedField scope cap member field = do
+  (slot, target) <- privateValue scope cap member
+  L.Layout _ _ members <- layoutOf scope target member
+  selected <- fieldAt members field
+  case selected of
+    L.Field _ (Inline (Builtin BooleanType)) (L.Direct C.Logical) pos ->
+      pure (C.Installed slot, pos)
+    _ -> at field "unsupported installed field"
+
+updateInstalled :: Scope w -> Parameters w -> Name -> Name -> Name -> Expr -> Either String C.Statement
+updateInstalled scope locals cap member field rhs = do
+  (base, pos) <- installedField scope cap member field
+  value <- condition scope locals rhs
+  pure (C.Update base (C.Write C.Logical pos value))
+
 -- The installation takes its contract from the declared member. Resolve
 -- the initializer from the target product's entire constructor family.
 initialize :: Scope w -> Parameters w -> Name -> Name -> Written [Expr] -> Either String C.Statement
-initialize scope locals cap member@(Written _ label) inputs@(Written _ args) = do
-  key <- lookupName scope cap
-  (slot, target) <- case [(s,t) | PrivateValue field sym t <- contributions scope key, field == label
-                               , Just s <- [symbolBinding sym]] of
-    [pair] -> pure pair
-    _ -> at member "unsupported cap member"
+initialize scope locals cap member inputs@(Written _ args) = do
+  (slot, target) <- privateValue scope cap member
   actual <- traverse (argument scope locals) args
   selected <- select (methodHeader scope) inputs (familyMethods scope target Nothing) actual
   case selected of

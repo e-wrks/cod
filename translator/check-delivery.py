@@ -255,6 +255,9 @@ with tempfile.TemporaryDirectory() as work:
         assert price(inside, other) == 29:UInt64
         assert price(outside, inside) == 11:UInt64
         assert price(outside, outside) == 29:UInt64
+        assert dependency_failed() == reported_here()
+        note_local()
+        assert reported_here()
         const ref query = make FileRequest in N {
             path = source
             demand <- ReadProject:Demand
@@ -332,8 +335,14 @@ func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X
         count = 1
         if selected == "BundledFile":
             count = 2
-            progress.write_text(provider_body.replace(install, install + "\n    const ref first = read()"),
-                                encoding="utf-8")
+            second = """
+    assert !reported_here()
+    const ref first = read()
+    assert reported_here()
+    assert !dependency_failed()
+    note_dependency_failure()
+    assert dependency_failed()"""
+            progress.write_text(provider_body.replace(install, install + second), encoding="utf-8")
         # Only the second probe changes the entry role.
         index = reader.replace("START", str((base / entry).read_bytes().index(b"\n") + 1))
         project.write_text(index.replace(role, role.replace("ProjectFile", selected)), encoding="utf-8")

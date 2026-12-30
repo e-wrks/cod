@@ -21,6 +21,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | ReturnNull Name | Leave | While Expr [Statement]
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
+               | SetInstalled Name Name Name Expr
                | Initialize Name Name (Written [Expr])
                | Install Name Name (Written [Expr])
                | If Expr [Statement] [Statement] | Return Expr
@@ -39,6 +40,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice
           | Call Name (Written [Expr])
           | Index Name (Written [Expr])
+          | Installed Name Name Name
           | Supply Name
           | Local Name
           | Field Expr Name | Absent Name | Make Name (Maybe Name) [Initial]
@@ -148,6 +150,7 @@ statement =
           field <- punct "." *> ordinary
           Send name field <$> arguments <|> SetField name <$> initial field
     member
+      <|> SetInstalled name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary) <*> (punct "<-" *> expr)
       <|> Rebind name <$> (punct "=" *> expr)
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr)
@@ -209,7 +212,8 @@ expr = chain ["||"] (chain ["&&"] infixes)
     named = do
       name <- ordinary
       choice
-        [ Call name <$> arguments
+        [ Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
+        , Call name <$> arguments
         , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
         , foldl Field (Local name) <$> many (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
         ]

@@ -231,6 +231,8 @@ statement scope locals output (Protect body failure@(Written _ key) ty handler) 
     _ -> at failure "unsupported catch body"
   where
     run = sequenceBody scope locals output
+statement scope locals _ (SetInstalled cap member field rhs) =
+  updateInstalled scope locals cap member field rhs
 statement scope locals _ (Initialize cap member inputs) = initialize scope locals cap member inputs
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
 statement scope locals output (Invoke name inputs (Just supplied)) = do

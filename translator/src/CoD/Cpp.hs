@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Callback (Maybe Int) [Statement]
+           | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | Callback (Maybe Int) [Statement]
            | FullScope [Statement] | ReadHere Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
@@ -226,6 +226,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Acquire n inv ->
         [indent ++ "[[maybe_unused]] Region* " ++ local n ++ ";"] ++
         application indent inv (\rhs -> [local n ++ " = activation.keep(" ++ rhs ++ ").get();"])
+      -- Save the selected descriptor before evaluating the RHS. The
+      -- current binding and backing can change during a nested call.
+      Update dest@Installed{} write -> [indent ++ "{ auto selected = " ++ value dest ++ "; "
+                                        ++ writeAt "selected" write ++ " }"]
       Update dest write -> [indent ++ writeAt (value dest) write]
       Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
@@ -355,6 +359,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value Destination = "destination"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
+    value (Installed i) = "installed(ctx." ++ slot i ++ ")"
     value (Current i) = "current(ctx." ++ slot i ++ ")"
     value (ReadHere reader) = value reader ++ "()"
     value (FullScope body) = "[&]() -> Location {\n" ++

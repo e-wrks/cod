@@ -95,6 +95,11 @@ public:
 // A synchronous supplier remains on the stack through nested calls.
 struct VoidReturn { const Activation *target; };
 
+inline Location installed(const Location *slot) {
+    if (!slot) throw BoundaryFailure{};
+    return *slot;
+}
+
 inline void *current(void *slot) {
     if (!slot) throw BoundaryFailure{};
     return slot;
