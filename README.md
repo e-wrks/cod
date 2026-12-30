@@ -11,6 +11,7 @@ None.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Resolve and check `StringBuilder.append` in `usage` with the receiver's effective methods.
 - **Delivered** `prod-compiler` — [Direct status calls](compiler/Inventory.md#check-a-direct-status-body) retain a checked `Int32` literal or locate the next unsupported statement.
+- **Delivered** `lean-seed` — [Generated C](design/LeanSeed.md#share-dynamic-context) shares one binding table across synchronous calls. The [forwarded callback](workloads/output/Relay.cod) writes `b` to the writer that `during` installs.
 
 ### Proof
 
