@@ -100,6 +100,18 @@ test, body span and links after the parse run ends. The
 [coverage inventory](../../compiler/Inventory.md#groups-in-statement-conditions)
 records the damaged reads.
 
+## Which arrow follows the group?
+
+In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,
+the first `by` names the stop. The second marks the step. The braces
+enclose its value. The arm owns the bar and the arrow before `x`.
+The [observer](Infix.cod) visits the retained step and checks both
+delimiters. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control).
+
+In a later named return item or a fresh exception region, the arrow
+instead introduces a label. The [coverage inventory](../../compiler/Inventory.md#groups-before-an-arrow)
+compares the saved operands at all three sites.
+
 ## Which group advances the index?
 
 In the [bracket examples](__main__.cod), `m[lo .. by { k }, lo .. by by { k }]`
