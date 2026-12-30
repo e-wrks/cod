@@ -198,10 +198,20 @@ func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, va
 
 export func invocation(check:Checking in N, value:const Expression in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
-    if (value.kind != (Call:ExpressionKind) && value.kind != (BehaveCall:ExpressionKind)) return stop(check, value)
-    # Keep the explicit clause for the selected header. A trailing body
-    # still needs separate checking.
     case value.literal of { null -> {}; _ -> { return stop(check, value) } }
+    return invoke(check, value, guard)
+}
+
+# Only the caller checking the supplied body may enter with a literal.
+export func supplied_call(check:Checking in N, value:const Expression in N) -> bool ∀[owner N] {
+    if (value.kind != (Call:ExpressionKind)) return stop(check, value)
+    case value.literal of { null -> { return stop(check, value) }; _ -> {} }
+    return invoke(check, value, null in N)
+}
+
+func invoke(check:Checking in N, value:const Expression in N, ptr guard:const CountTest in N)
+    -> bool ∀[owner N] {
+    if (value.kind != (Call:ExpressionKind) && value.kind != (BehaveCall:ExpressionKind)) return stop(check, value)
     ptr head:const FreeUse in N = check.current
     case head of {
         null -> { return stop(check, value) }
@@ -354,6 +364,20 @@ func bind_lexical(source:const SourceBytes in N, activation:const Application in
 
 func arguments(check:Checking in N, call:Application in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
+    # A trailing body supplies slot one. Its invocation is separate
+    # from evaluating the ordinary operands in written order.
+    case call.expression.literal of {
+        null -> {}
+        _ -> {
+            case check.env of {
+                null -> { return stop(check, call.expression) }
+                ref env:const Environment in N -> {
+                    const ref input = supply(call.inputs, call.expression, SuppliedBody:InputForm)
+                    input.supplier = env.caller
+                }
+            }
+        }
+    }
     if (!positional_inputs(check, call.inputs, call.callee.facility, call.expression, guard)) return false
     check.result.outcome <- select_call(call)
     if (check.result.outcome != (Accepted:CallCheck)) {

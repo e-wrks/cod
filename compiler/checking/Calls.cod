@@ -7,16 +7,17 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, ByteArrayType, ArrayReference, ProductType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, SuppliedBody }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
+    ptr bytes:const ArrayLoan, ptr supplier:const Application,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -130,8 +131,15 @@ export data MatchReturn {
     const ref loan:const ResultLoan, const ref absent:const Application, const ref present:const Application,
 }
 export data LiteralReturn { const ref expression:const Expression, value:Int32 }
+# The supplied call runs only on invocation of the here input.
+# Its lexical bindings belong to the supplier. The active invocation
+# supplies the dynamic destination, including through forwarding.
+export data Delivery {
+    const ref outer:const Application, const ref supplied:const Application,
+    const ref handler:const CatchBinding, const ref failed:const LiteralReturn, const ref normal:const LiteralReturn,
+}
 export data StatusBody {
-    ptr literal:const LiteralReturn, ptr reported:TextReturn,
+    ptr delivery:const Delivery, ptr literal:const LiteralReturn, ptr reported:TextReturn,
     ptr first_member:MemberCall, ptr last_member:MemberCall,
     ptr matched:const MatchReturn,
     ptr status_test:const StatusTest,
@@ -146,7 +154,7 @@ export func supply(inputs:CallInputs in N, value:const Expression in N, form:Inp
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
         expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; acquisition = null; workspace = null; text = null
-        presence = null; returned = null; formal = null; next = null
+        bytes = null; supplier = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
         null -> { inputs.first = item }
@@ -162,6 +170,15 @@ func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[c
     case arg.workspace of {
         null -> {}
         ref workspace:const Workspace in N -> { return workspace.activation }
+    }
+    case arg.bytes of {
+        null -> {}
+        ref loan:const ArrayLoan in N -> {
+            case loan.source.placement of {
+                null -> { return null in N }
+                ref owner_site:const OwnerArgument in N -> { return owner_site.activation }
+            }
+        }
     }
     case arg.text of {
         null -> { return null in N }
@@ -269,9 +286,12 @@ func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
     }
 }
 
-func text_input(header:const MethodHeader in N, inputs:const CallInputs in N,
+func text_input(arg:const CallInput in N) -> bool ∀[const owner N] {
+    return arg.form == (LaunchText:InputForm) || arg.form == (ImageText:InputForm) || arg.form == (LocalText:InputForm)
+}
+
+func loan_owner(header:const MethodHeader in N, inputs:const CallInputs in N,
     slot:const FormalInput in N, arg:const CallInput in N) -> bool ∀[const owner N] {
-    if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm) && arg.form != (LocalText:InputForm)) return false
     case slot.binder of {
         null -> { return false }
         ref binder:const ByteSpan in N -> { return same_owner(header, inputs, binder, arg) }
@@ -323,6 +343,26 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
     }
 }
 
+func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
+    index:const DefinitionKey in N) -> bool ∀[const owner N] {
+    case arg.bytes of {
+        null -> { return false }
+        ref loan:const ArrayLoan in N -> {
+            case selected_result(loan.source) of {
+                null -> { return false }
+                ref result:const MethodType in N -> {
+                    case result of {
+                        ArrayReference { const ref vector = head, const ref position = axis } -> {
+                            return same_key(vector, target) && same_key(position, index)
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
     ptr args:const CallInput in N = inputs.first
@@ -335,16 +375,16 @@ func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) ->
                     ref arg:const CallInput in N -> {
                         case slot.target of {
                             UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
-                            StringType -> { if (!text_input(header, inputs, slot, arg)) return false }
-                            CStringType -> { if (!text_input(header, inputs, slot, arg) || !cstring(arg)) return false }
+                            StringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg)) return false }
+                            CStringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg) || !cstring(arg)) return false }
+                            HereVoid -> { if (arg.form != (SuppliedBody:InputForm)) return false }
+                            ByteArrayType { const ref vector = head, const ref position = axis } -> {
+                                if (!slot.readonly || slot.requires_allocation || !array_input(arg, vector, position)) return false
+                                if (!loan_owner(header, inputs, slot, arg)) return false
+                            }
                             ProductType { const ref target = product } -> {
                                 if (!product_input(arg, target, slot)) return false
-                                case slot.binder of {
-                                    null -> { return false }
-                                    ref binder:const ByteSpan in N -> {
-                                        if (!same_owner(header, inputs, binder, arg)) return false
-                                    }
-                                }
+                                if (!loan_owner(header, inputs, slot, arg)) return false
                             }
                             _ -> { return false }
                         }
@@ -512,7 +552,7 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
             null -> { return NoApplicableMethod:CallCheck }
             ref arg:const CallInput in N -> {
                 case arg.next of { null -> {}; _ -> { return NoApplicableMethod:CallCheck } }
-                if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm) && arg.form != (LocalText:InputForm)) return NoApplicableMethod:CallCheck
+                if (!text_input(arg)) return NoApplicableMethod:CallCheck
             }
         }
         call.form <- TextMeasure:CallForm

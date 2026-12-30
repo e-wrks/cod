@@ -6,7 +6,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_builder, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, CaseItems, CaseArm, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
 export EntryNames
 
 # Keep sites in source order. Evaluation order belongs to preparation.
@@ -120,7 +120,14 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
             if (!lexical_argument(source, clause)) return stop(names, clause.first, clause.past)
         }
     }
-    case value.literal of { null -> { return true }; _ -> { return stop(names, value.first, value.past) } }
+    case value.literal of {
+        null -> { return true }
+        ref supplied:const CallbackLiteral in N -> {
+            if (value.kind != (Call:ExpressionKind)) return stop(names, value.first, value.past)
+            case supplied.head of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
+            return statements(names, scope, source, locals, false, supplied.body.body)
+        }
+    }
 }
 
 # The argument denotes the current full lexical owner. Resolve its
