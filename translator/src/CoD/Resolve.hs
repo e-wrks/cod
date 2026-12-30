@@ -6,7 +6,7 @@ import CoD.Calls
 import qualified CoD.Cpp as C
 import CoD.Declaration
 import CoD.Header
-import CoD.Sources (Source, Revision, Closure, physical)
+import CoD.Sources (Source, Closure, physical)
 import CoD.World
 import Control.DeepSeq (force)
 import Control.Monad (foldM, unless, when)
@@ -26,15 +26,14 @@ translate files = do
   unless (Set.null remaining) (Left "unresolved object link")
   pure output
   where
-    lower (requests', done) unit = withUnit unit $ \source rev scope items routines -> do
+    lower (requests', done) unit = withBodies unit $ \source scope items pending -> do
       let fields = [C.Binding source name | Binding (Written _ name) _ <- items]
           slots = [C.Binding source name | Define (Declaration _ _ (Symbol _ (Written _ name) _)) <- items]
           here (C.ObjectCode file _) = file == source
           (local, rest) = Set.partition here requests'
-      pending <- Map.fromList <$> traverse (\pair@(m,_) -> (,pair) <$> selectedLink scope m) routines
       prefix <- first ((physical "" source ++ ": ") ++)
         (catMaybes <$> traverse (execute source scope) items)
-      (methods, more) <- demand source rev scope pending Map.empty (calls prefix ++ Set.toList local)
+      (methods, more) <- demand source pending Map.empty (calls prefix ++ Set.toList local)
       -- Fully detach the emitted tree before leaving the local borrow.
       let result = force (C.Unit source fields slots (Map.toList methods) prefix)
       result `seq` pure (Set.union rest more, result : done)
@@ -100,22 +99,22 @@ calls = concatMap $ \stmt -> case stmt of
 
 type Methods = Map C.Link C.Procedure
 
-demand :: Source -> Revision -> Scope w -> Map C.Link (Method w, Definition)
+demand :: Source -> Map C.Link (Body w)
        -> Methods -> [C.Link] -> Either String (Methods, Set.Set C.Link)
-demand source rev scope pending = visit Set.empty
+demand source pending = visit Set.empty
   where
     visit other done [] = Right (done, other)
     visit other done (link@(C.ObjectCode file _):rest)
       | file /= source = visit (Set.insert link other) done rest
       | Map.member link done = visit other done rest
-      | Just (m, def) <- Map.lookup link pending = do
-          let locatedHere action = first ((physical "" source ++ ": ") ++) action
+      | Just (Body defining rev scope m def) <- Map.lookup link pending = do
+          let locatedHere action = first ((physical "" defining ++ ": ") ++) action
               name = routineName def
           (sig, output) <- locatedHere (selectedMethod scope m)
           (method, more) <- case implementation def of
             Nothing -> (,[]) <$> locatedHere (external def sig output)
             Just block -> do
-              body <- readBlock source rev block
+              body <- readBlock defining rev block
               unless (output == Scalar C.Void || returns body) (locatedHere (at name "expected a final return"))
               code <- locatedHere (sequenceBody scope (parametersOf sig) output body)
               pure (C.Procedure (outputMode output) (passing sig) code, calls code)

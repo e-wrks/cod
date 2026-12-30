@@ -124,6 +124,66 @@ exit(quote("x", "y"))
 print("independent defining calls, both alias orders and withdrawal passed")
 
 
+# A call in an imported body can select a different method even though
+# the helper's own signature and source have not changed.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    (root / "Base.cod").write_text('''export func price(x:const String in X, y:const String in Y)
+    -> Int32 ∀[const owner X, const owner Y] { return 11 }
+export func direct(s:const String in T) -> Int32 ∀[const owner T] { return price(s,s) }
+func hidden() -> Int32 { return 37 }
+export func private_cost() -> Int32 { return hidden() }
+''')
+    adapter = root / "Adapter.cod"
+    extra = '''export func quote(x:const String in S, y:const String in S)
+    -> Int32 ∀[const owner S] { return 29 }
+func hidden() -> Int32 { return 49 }
+export func check_private() -> Int32 { return private_cost() }
+export func policy() -> Int32 { return invoke("z") }
+'''
+    client = b'''using "./Base.cod" direct as original
+using "./Adapter.cod" { policy, check_private }
+using "os" { argv, exit }
+using "cod/operators" (==)
+if (argv.size == 1) exit(original("z"))
+if (argv.size == 2) exit(policy())
+exit(check_private())
+'''
+    def compare(requests, status, extension=""):
+        adapter.write_text(requests + '\nimport "./Base.cod" private_cost\n' + extra + extension)
+        check(root, client, [([], 11), ([""], status), (["", ""], 37)])
+
+    compare('import "./Base.cod" { price as quote, direct as invoke }', 29)
+    compare('import "./Base.cod" price as quote\nusing "./Base.cod" direct as invoke', 11)
+    compare('import "./Base.cod" direct as invoke', 11,
+            'func price(x:const String in S, y:const String in S) -> Int32 ∀[const owner S] { return 53 }\n')
+    # Only middle is named in the adapter. Its earlier dependency was
+    # fixed by using or kept adaptable by import in the intermediate file.
+    for mode, status in (("using", 11), ("import", 29)):
+        (root / "Middle.cod").write_text(mode + ''' "./Base.cod" direct
+export func middle(s:const String in T) -> Int32 ∀[const owner T] { return direct(s) }
+''')
+        compare('import "./Middle.cod" middle as invoke\nimport "./Base.cod" price as quote', status)
+
+    compare('export import "./Base.cod" { direct as invoke, price as quote }', 29,
+            'export func invoke(n:UInt64) -> Int32 { return 43 }\n')
+    (root / "Relay.cod").write_text('export from "./Adapter.cod" invoke as again\n')
+    check(root, b'''using "./Relay.cod" again
+using "os" { argv, exit }
+using "cod/operators" (==)
+if (argv.size == 1) exit(again("z"))
+exit(again(0))
+''', [([], 29), ([""], 43)])
+    translate(root, client + b'hidden()', b'unknown or unsupported name')
+    for header, call, why in (
+            ("(x:Int32) -> Int32", b"f(1)", b"unsupported invocation"),
+            ("() -> Rune", b"f()", b"unsupported selected result")):
+        adapter.write_text('export func f' + header + ' { return 7 }\n')
+        translate(root, b'import "./Adapter.cod" f\nusing "os" exit\nexit(' + call + b')', why)
+print("imported helper, fixed dependencies and partial signatures passed")
+
+
 def replace_body(command, name, statements):
     # These production declarations close at the left margin.
     start = command.index("{", command.index(f"proc {name}(")) + 1

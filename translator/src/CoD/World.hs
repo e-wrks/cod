@@ -3,7 +3,8 @@
 -- reconnects keys in a fresh scope, including heads inside method headers.
 module CoD.World
   ( Scope, Head, Entity(Builtin), Intrinsic(..), Part(..), Method, SlotType(..)
-  , at, lookupName, infixRank, builtinType, contributions, formClosure, Unit, withUnit, inspectUnit, Definitions
+  , at, lookupName, infixRank, builtinType, contributions, formClosure
+  , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
   , isFamily, symbolBinding, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
@@ -136,7 +137,7 @@ data FamilyKey h = Named h | OnType h ByteString | Acquisition h
   deriving (Eq, Ord, Functor, Generic, NFData)
 data Contributor h = DefinitionKey Source (FamilyKey h) [Pattern h] | Unsupported Source Site
   deriving (Eq, Ord, Functor, Generic, NFData)
-data Established h = Established Site C.Link (Either String (Signature h))
+data Established h = Established Site (Maybe C.Link) (Either String (Signature h))
   deriving (Eq, Functor, Generic, NFData)
 data PublishedMethod = PublishedMethod (Contributor Key) (Established Key)
   deriving (Eq, Generic, NFData)
@@ -152,8 +153,10 @@ methodHeader scope method = do
 
 selectedLink :: Scope w -> Method w -> Either String C.Link
 selectedLink scope method = do
-  Established _ link _ <- established scope method
-  pure link
+  Established site link contract <- established scope method
+  Signature _ resultType <- contract
+  unless (isJust resultType) (at (Written site ()) "unsupported selected result")
+  maybe (at (Written site ()) "unsupported combination of method interpretations") pure link
 
 data Offer = Offer Key (Maybe Source) (Map Key [Key]) (Layouts Key) [Part Key PublishedMethod] deriving (Eq, Generic, NFData)
 type Offers = Map ByteString Offer
@@ -162,9 +165,21 @@ type PublicationMap = Map Source Exports
 
 -- Open one existential for an entire check. A second opening introduces
 -- a distinct rigid parameter even for a second visit to the same source.
-data Unit = forall w. Unit Source Revision (Scope w) (Definitions w) [Item] [(Method w, Definition)]
+-- The same syntax can have different prepared interpretations. The
+-- body always retains its own source positions and lexical spellings.
+data Body w = Body Source Revision (Scope w) (Method w) Definition
+-- Only formation sees which dependencies preserve an earlier choice
+-- and which links carry another receiving interpretation.
+data Plan w = Plan (Set (Head w)) (Set C.Link) (Body w)
+type Plans w = Map C.Link (Plan w)
+data Unit = forall w. Unit Source Revision (Scope w) (Definitions w) [Item] (Plans w)
 withUnit :: Unit -> (forall w. Source -> Revision -> Scope w -> [Item] -> [(Method w, Definition)] -> a) -> a
-withUnit (Unit src rev scope _ items defs) check = check src rev scope items defs
+withUnit (Unit src rev scope _ items code) check =
+  check src rev scope items [(m, def) | Plan _ _ (Body _ _ _ m def) <- Map.elems code]
+
+withBodies :: Unit -> (forall w. Source -> Scope w -> [Item] -> Map C.Link (Body w) -> a) -> a
+withBodies (Unit src _ scope _ items code) check =
+  check src scope items (Map.map (\(Plan _ _ body) -> body) code)
 
 -- Publication provenance is observable at formation. The checker gets
 -- only the resolved contents through withUnit.
@@ -185,7 +200,7 @@ formClosure headerOf files = do
     assemble _ (CyclicSCC _) = Left "unsupported dependency cycle"
     assemble (published, done) (AcyclicSCC (source, rev, items)) = do
       (unit, visible) <- first ((physical "" source ++ ": ") ++)
-        (form headerOf published source rev items)
+        (form headerOf published done source rev items)
       -- No suspended access to this interpretation in the publication.
       let detached = force visible
       detached `seq` pure (Map.insert source detached published, unit : done)
@@ -273,6 +288,7 @@ data Formation w = Formation
   , inputs :: Parents.Inputs (Head w)
   , ordered :: Map (Head w) [Head w]
   , headers :: Headers w, bodies :: [(Method w, Definition)]
+  , imported :: Set (Method w), preserved :: Set (Head w)
   }
 
 -- Preserve the first occurrence of each admitted fact, in particular
@@ -300,8 +316,12 @@ admit site key (Offer _ destination ancestry storage contents) state = do
     register table entry@(PublishedMethod _ checked) =
       let m = restore entry
           local = fmap (fmap Local) checked
-      in case Map.lookup m table of
-        Just earlier | earlier /= local -> Left "conflicting method interpretations"
+      in case (Map.lookup m table, local) of
+        (Just (Established s previous a), Established t next b)
+          | s /= t || a /= b -> Left "conflicting method contracts"
+          -- Do not discard an overload or prefer a path. If the method
+          -- wins, two incompatible body interpretations block emission.
+          | previous /= next -> Right (Map.insert m (Established s Nothing a) table)
         _ -> Right (Map.insert m local table)
 
 -- Selective member lists in the compiler inputs introduce sum modes.
@@ -318,9 +338,11 @@ receive caller published initial (Request (Written _ mode) path selection, sourc
           (Map.lookup text offered)
         let name@(Written _ spelling) = fromMaybe key rename
             headValue = fmap Local raw
-            grant = case mode of
-              Extend -> Set.insert spelling
-              _ -> id
+            adapt = case mode of
+              Extend -> True
+              PublishExtend -> True
+              _ -> False
+            grant = if adapt then Set.insert spelling else id
         let introduce table = do
               bound <- bind table name headValue
               let variant acc element@(Written _ label)
@@ -337,11 +359,19 @@ receive caller published initial (Request (Written _ mode) path selection, sourc
                   | otherwise = Offer (portable identity) Nothing Map.empty Map.empty []
             output <- mergeOffers (forwarded state) (Map.map forward entries)
             pure state {forwarded = output}
-          PublishExtend -> at name "unsupported export import"
           _ -> do
             local <- introduce (names state)
-            admit site headValue entry state
-              {names = local, extensible = grant (extensible state)}
+            output <- case mode of
+              PublishExtend -> introduce (visible state)
+              _ -> pure (visible state)
+            received <- admit site headValue entry state
+              {names = local, visible = output, extensible = grant (extensible state)}
+            let selectedMethods = Set.fromList
+                  [Method (fmap (fmap Local) contributor)
+                  | part <- added, PublishedMethod contributor _ <- foldr (:) [] part]
+            pure $ if adapt
+              then received {imported = Set.union selectedMethods (imported state)}
+              else received {preserved = Set.insert headValue (preserved state)}
       choose _ other = at (selected other) "unsupported selector"
       ordinaryMode Use = True
       ordinaryMode Extend = True
@@ -451,7 +481,7 @@ routine headerOf state (n, Define (Declaration _ written def@Routine{})) = do
         Left _ -> Unsupported file site
         Right sig -> DefinitionKey file family (patterns sig)
       m = Method contributor
-      row = Established site (C.ObjectCode file n) checked
+      row = Established site (Just (C.ObjectCode file n)) checked
   unless (Map.notMember m (headers start)) (at name "duplicate method definition")
   pure (add start key public (part m))
     { headers = Map.insert m row (headers start), bodies = (m,def) : bodies start }
@@ -646,10 +676,90 @@ fresh source h items run = do
     { origin = source, names = heads, visible = heads, extensible = Set.empty
     , facts = bindings, shared = Map.empty, forwarded = Map.empty, direct = Map.empty
     , inputs = Map.empty, ordered = Map.empty, layouts = Map.empty, headers = Map.empty
-    , bodies = [] }
+    , bodies = [], imported = Set.empty, preserved = Set.empty }
 
-form :: ReadHeader -> PublicationMap -> Source -> Revision -> [Item] -> Either String (Unit, Exports)
-form headerOf published source rev items = fresh source (syntax rev) items $ \initial -> do
+-- A selected body authorizes this cross-world read. Reconnect its
+-- lexical environment in isolation. Private names never enter the
+-- receiver's table, even when a later import adapts an intermediate call.
+importPlan :: [Unit] -> C.Link -> Either String (Plan w)
+importPlan [] _ = Left "missing imported implementation"
+importPlan (Unit file _ _ _ _ code : rest) link@(C.ObjectCode home _)
+  | home /= file = importPlan rest link
+  | otherwise = case Map.lookup link code of
+    Nothing -> Left "missing imported body"
+    Just (Plan fixed dependencies (Body source rev earlier m def)) ->
+      Right (Plan (Set.map local fixed) dependencies (Body source rev scope (method m) def))
+      where
+        local = fmap Local . portable
+        method (Method key) = Method (fmap local key)
+        Scope lexical prior previous shapes = earlier
+        scope = Scope (fmap local lexical)
+          (Map.fromList [(local h, map (connect local method) parts) | (h,parts) <- Map.toList prior])
+          (Map.fromList [(method k, fmap local row) | (k,row) <- Map.toList previous])
+          (Map.fromList [(local h, fmap local shape) | (h,shape) <- Map.toList shapes])
+
+-- The earlier name table fixes identity. Only callable contributions to
+-- related heads can change. A local homonym has no such connection. A
+-- source-preserving dependency keeps its entire previous interpretation.
+adaptPlan :: Scope w -> Map C.Link C.Link -> Plan w -> Plan w
+adaptPlan (Scope _ current incoming _) links
+          (Plan fixed dependencies (Body source rev earlier m def)) =
+  Plan fixed active (Body source rev scope m def)
+  where
+    Scope lexical prior previous shapes = earlier
+    additional = Map.map (filter callable)
+      (Map.intersection (Map.withoutKeys current fixed) prior)
+    callable Free{} = True
+    callable Member{} = True
+    callable Constructor{} = True
+    callable _ = False
+    admitted = Set.fromList [k | parts <- Map.elems additional, p <- parts, k <- foldr (:) [] p]
+    redirect (Established site (Just old) contract)
+      | Set.member old dependencies = Established site (Map.lookup old links) contract
+    redirect row = row
+    signatures = Map.union (Map.restrictKeys incoming admitted) (Map.map redirect previous)
+    scope = Scope lexical (Map.unionWith union prior additional) signatures shapes
+    active = Set.intersection (Set.fromList (Map.elems links))
+      (Set.fromList [link | Established _ (Just link) _ <- Map.elems signatures])
+
+-- Follow earlier adaptable links once, including those used by an
+-- imported helper but unnamed here. Allocate every link before resolving
+-- calls, so sibling order and recursion cannot select an interpretation.
+prepareBodies :: [Unit] -> Revision -> Int -> Formation w -> Either String (Formation w, Plans w)
+prepareBodies completed rev start state = do
+  let requested = [link | m <- Set.toList (imported state)
+                    , Just (Established _ (Just link) _) <- [Map.lookup m (headers state)]]
+  prior <- collect Map.empty requested
+  let source = origin state
+      links = Map.fromList (zip (Map.keys prior) (map (C.ObjectCode source) [start..]))
+      replace m (Established site (Just old) contract)
+        | Set.member m (imported state) = Established site (Map.lookup old links) contract
+      replace _ row = row
+      changed = Map.keysSet (Map.filter (any (any (`Set.member` imported state))) (facts state))
+      final = state { headers = Map.mapWithKey replace (headers state)
+                    , direct = Map.withoutKeys (direct state) changed }
+      scope = checking final
+      fixed = Set.difference (preserved state) changed
+      active = Set.fromList [new | old <- requested, Just new <- [Map.lookup old links]]
+      here (m, def) = do
+        Established _ target _ <- established scope m
+        case target of
+          Just link -> pure (link, Plan fixed active (Body source rev scope m def))
+          Nothing -> Left "missing local implementation"
+      imports = Map.fromList [(new, adaptPlan scope links plan)
+                             | (old,new) <- Map.toList links, Just plan <- [Map.lookup old prior]]
+  locals <- traverse here (bodies state)
+  pure (final, Map.union (Map.fromList locals) imports)
+  where
+    collect seen [] = Right seen
+    collect seen (link:rest)
+      | Map.member link seen = collect seen rest
+      | otherwise = do
+          plan@(Plan _ dependencies _) <- importPlan completed link
+          collect (Map.insert link plan seen) (Set.toList dependencies ++ rest)
+
+form :: ReadHeader -> PublicationMap -> [Unit] -> Source -> Revision -> [Item] -> Either String (Unit, Exports)
+form headerOf published completed source rev items = fresh source (syntax rev) items $ \initial -> do
   let numbered = zip [0..] items
   selectedNames <- foldM (receive source published) initial (requests (syntax rev))
   local <- foldM declare selectedNames numbered
@@ -657,7 +767,8 @@ form headerOf published source rev items = fresh source (syntax rev) items $ \in
   shapes <- foldM contribute aliases numbered
   composed <- compose shapes
   complete <- foldM (routine headerOf) composed numbered
-  final <- foldM publish complete numbered
+  marked <- foldM publish complete numbered
+  (final, code) <- prepareBodies completed rev (length items) marked
   let defs = seal final
       scope = checking final
       view = traverse (offer final scope defs)
@@ -668,4 +779,4 @@ form headerOf published source rev items = fresh source (syntax rev) items $ \in
       isLocal _ = False
   offered <- view (visible final) >>= mergeOffers (forwarded final)
   restricted <- view private
-  pure (Unit source rev scope defs items (bodies final), Exports offered restricted)
+  pure (Unit source rev scope defs items code, Exports offered restricted)
