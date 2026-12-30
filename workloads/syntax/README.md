@@ -312,6 +312,18 @@ The [client](__main__.cod) also compares one and two lists after
 the first arrow stays inside the call. See the [retained trees
 and delimiter costs](../../compiler/Inventory.md#parenthesized-case-subjects).
 
+### Where does a literal subject end?
+
+In `case "of { }".size of { _ -> z }` the quoted text is one
+token. The projection belongs to the subject. The arm list starts
+after `size`. In `case 1:UInt8 ..= 2:UInt8 of { _ -> z }` the
+subject is the entire range, with two separate annotations.
+
+The [client](__main__.cod) also checks `case 1.5e+3 of { _ -> z }`.
+The exponent sign stays inside the decimal token. A sign before
+the number is a separate operator. See the [saved subjects and
+failure checks](../../compiler/Inventory.md#literal-case-subjects).
+
 ## Which arrow follows the group?
 
 In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,
