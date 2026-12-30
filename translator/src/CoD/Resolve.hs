@@ -59,7 +59,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Acquire _ inv -> targets inv
   C.OwnHandle _ m -> [m]
   C.Install _ m -> [m]
-  C.Deliver{} -> []
+  C.Deliver _ arg -> maybe [] uses arg
   C.Protect body handler -> calls body ++ calls handler
   C.Match _ _ absent present -> calls absent ++ calls present
   C.ReturnNull -> []
@@ -88,7 +88,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.New _ _ _ writes -> concatMap written writes
       C.AsBytes target -> uses target
       C.Read _ _ target -> uses target
-      C.Callback body -> calls body
+      C.Callback _ body -> calls body
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
@@ -144,6 +144,8 @@ sequenceBody scope locals output (stmt:rest) = do
     Construct label ty inputs (Just owner) -> allocate scope locals output label ty inputs owner
     ReadPointer binding rhs placement ->
       bindPointer scope locals output binding rhs placement
+    SuppliedBinding dest name binder body inputs ->
+      bindSupplied scope locals dest name binder inputs (checkGroup scope output name body)
     PlacedCall label name inputs owner role -> place scope locals output label name inputs owner role
     _ -> (locals,) <$> statement scope locals output stmt
   (code:) <$> sequenceBody scope later output rest
@@ -155,6 +157,7 @@ statement scope locals output (Match subject absent binding present) = do
                 <*> sequenceBody scope inside output present
 statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
+statement scope locals output@ReadView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
 statement scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs
 statement scope locals _ (SetField dest field) = setField scope locals dest field
@@ -189,6 +192,7 @@ statement scope locals output (BuildRegion width option roots) =
   buildRegion scope locals output width option roots
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
 statement _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
+statement _ _ _ (SuppliedBinding label _ _ _ _) = at label "unsupported top-level supply"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
 statement scope locals _ (Send subject name inputs) = do
@@ -208,14 +212,12 @@ statement scope locals output (Protect body failure@(Written _ key) ty handler) 
     run = sequenceBody scope locals output
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
 statement scope locals output (Invoke name inputs (Just supplied)) = do
-  body <- sequenceBody scope locals (Scalar C.Void) supplied
-  when (installs body) (at name "installation in a single-brace callback")
-  unless (output == Scalar C.Void || not (C.leaves body)) (at name "unsupported supplier return")
+  body <- checkGroup scope output name supplied locals
   (call, resultType) <- suppliedCall scope locals name inputs body
   unless (resultType == Scalar C.Void) (at inputs "expected a void call")
   pure (C.Call call)
-statement _ locals _ (Invoke name (Written _ []) Nothing)
-  | Just target <- hereFormal locals name = pure (C.Deliver target)
+statement scope locals _ (Invoke name inputs Nothing)
+  | Just invocationHere <- hereInvocation scope locals name inputs = invocationHere
 statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
   target <- unshadowed scope locals name
   case (target, contributions scope target, args) of
@@ -225,6 +227,13 @@ statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
       (call, resultType) <- invocation scope locals name inputs
       unless (resultType == Scalar C.Void) (at inputs "expected a void call")
       pure (C.Call call)
+
+checkGroup :: Scope w -> Result (Head w) -> Name -> [Statement] -> Parameters w -> Either String [C.Statement]
+checkGroup scope output name supplied locals = do
+  body <- sequenceBody scope locals (Scalar C.Void) supplied
+  when (installs body) (at name "installation in a single-brace callback")
+  unless (output == Scalar C.Void || not (C.leaves body)) (at name "unsupported supplier return")
+  pure body
 
 installs :: [C.Statement] -> Bool
 installs = C.within isInstall

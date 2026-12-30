@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Pass the typed request into [read_module](compiler/Revision.cod#L130-L137) and retain the bundle after its private world closes. Both full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Bind [with_progress](compiler/Revision.cod#L135) to the diagnostic type and owner, then handle its progress installation. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [The read_module comparison](translator/README.md#supply-the-file-request) kept the typed request in the document owner and the returned bundle in the parser owner.
 - **Delivered** `seed-translator` — [An escaping group failure](translator/README.md#an-escaping-supplied-group-failure) now reaches the original supplier through intervening catches. ENOTDIR gives 74.
-- **Delivered** `seed-translator` — [The line index](translator/README.md#index-the-acquired-source) retained the byte position after each LF in the document's owner.
 
 ### Proof
 

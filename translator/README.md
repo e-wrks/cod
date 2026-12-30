@@ -1105,8 +1105,8 @@ comparison changed the nested write failure to 13 at both levels.
 The inner supplying call delivered the error too early. The direct
 ENOTDIR reproduction without the forwarder also gave 74 on the
 corrected translator. This covers the checked IO path of the supported
-single-brace groups. The typed inline input of
-[read_module](../compiler/Revision.cod#L130-L135) still needs translation.
+single-brace groups. At this revision the typed inline input of
+[read_module](../compiler/Revision.cod#L130-L135) still needed translation.
 
 Two clean archives of 5490efc1 built byte-identical translators
 (SHA-256 `5b5cd1dcd6f4f1642319d6a8a8eac63fa39fd091ec594beb9b63f5678e0eb13f`)
@@ -1114,3 +1114,57 @@ and identical RequireOperand C++ trees. Source, meaning, launch and
 delivery checks passed in both, including the two document widths.
 Each complete command still selected 101 files including 24 pcl and
 stopped at Command.cod 117:17 before emitting any C++.
+
+## Supply the file request
+
+At [ff86a9a0](https://github.com/e-wrks/cod/tree/ff86a9a031775db755b176db1f04ca73c94218d7/translator),
+[analyze](../compiler/Project.cod#L74-L83) supplies a group that calls
+`request` on a readonly FileRequest. The ordinary inputs establish
+two owner correspondences at [read_module](../compiler/Revision.cod#L130-L137).
+The query lives with the document in N. The readonly DiagnosticBundle
+must remain available in P alongside the parser session after the
+private ModuleWorld closes. See CoD v0.12.1
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+[Calls](src/CoD/Calls.hs) accepts a single candidate for this inline
+form. It checks the ordinary inputs, binds the query under the actual
+owner corresponding to its formal role and checks the group in the
+supplier's scope. The receiver checks the actual query on invocation.
+Both product loans retain their controller and offset. A competing
+overload, an unsupported signature or a missing owner stops translation.
+
+The [delivery comparison](check-delivery.py) keeps the call, the
+header and [new_world(32)](../compiler/Formation.cod#L220-L224).
+The temporary receiver passes the acquired bytes as the query path
+and constructs a bundle with size 43. The temporary request allocates
+through the captured Reached owner before reading that path. Both
+package probes delivered their exact, different contents for one
+spelling. The caller read 43 after the receiver returned. A directory
+probe inside the request crossed the receiver's catch and produced
+`error: cannot read project` with LF and status 1 through compile.
+
+In a separate disposable comparison the receiver installed the writer
+around invocation. The request used it directly. Moving the backing on
+every allocation, including another allocation in P after constructing
+the bundle, preserved the bytes and size at -O0 and -O2 with cod's
+32-bit test document and cfe's 64-bit one. Switching the query role
+to P, supplying the document as query, constructing the bundle in N,
+returning the session or writing through the result each prevented
+output. These probes leave actual request discovery, the
+[progress installation](../compiler/grammar/Progress.cod#L24-L27)
+and parser execution pending.
+
+The current receiver selects FileRequest and DiagnosticBundle.
+A mini-client importing only a procedure and its input storage
+can lack the query layout at field access when the only mention of
+that type arrived in the procedure signature. This subset refuses
+the access. An unrelated local product with the same spelling
+cannot supply that layout.
+
+Two clean archives of ff86a9a0 produced identical executables
+(SHA-256 `92499630773f1adcb7f1c48a764ab44054fd55df661537416cc50ea19c5d334a`)
+and RequireOperand C++ trees. Both passed source, meaning, launch
+and delivery. Each command selected 101 files including 24 pcl.
+Both complete entries still stopped at Command.cod 117:17 with no
+C++ tree.

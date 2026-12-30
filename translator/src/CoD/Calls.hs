@@ -4,7 +4,7 @@ module CoD.Calls
   , condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
-  , checkIOException, ownHandle, install, hereFormal, suppliedCall, external
+  , checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
@@ -36,6 +36,7 @@ outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied SignedValue) = C.SignedResult
 outputMode (Copied Boolean) = C.BoolResult
 outputMode Copied{} = C.WordResult
+outputMode ReadView{} = C.LinkResult
 outputMode Existing{} = C.LinkResult
 outputMode Owned{} = C.RegionResult
 outputMode (Nullable array _) = C.ArrayResult (elements array)
@@ -119,10 +120,17 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
         Nothing -> ByValue label <$> scalarType scope ty
     supplier = do
       Written _ label <- word "here" *> ordinary
-      ty <- punct "(" *> punct ")" *> punct "->" *> ordinary
+      query <- punct "(" *> optional ((,) <$> (word "ref" *> ordinary *> punct ":" *> word "const" *> ordinary)
+                                         <*> (word "in" *> ordinary))
+      ty <- punct ")" *> punct "->" *> ordinary
       pure $ do
         unless (resultType ty == Just (Scalar C.Void)) (at ty "unsupported here result")
-        pure (Supplier label)
+        case query of
+          Nothing -> pure (Supplier label)
+          Just (productName, Written _ role) -> do
+            h <- lookupName scope productName
+            unless (isJust (L.layout scope h)) (at productName "expected a product")
+            pure (Formal label (HereRecord h) role)
     handle = do
       Written _ label <- word "handle" *> ordinary
       ty <- punct ":" *> ordinary
@@ -159,11 +167,16 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
           _ <- L.layout scope h
           pure (Existing h (Role role))
       | otherwise = do
-          (wrap, name', Written _ role) <- parseMaybe (setOffset start *> reference) key
-          array <- arrayType scope name'
-          pure (wrap array role)
+          (required, name', Written _ role) <- parseMaybe (setOffset start *> reference) key
+          case arrayType scope name' of
+            Just array -> pure ((if required then Reference else Nullable) array role)
+            Nothing | required -> do
+              h <- either (const Nothing) Just (lookupName scope name')
+              _ <- L.layout scope h
+              pure (ReadView h (Role role))
+            _ -> Nothing
     existing = (,) <$> (word "ptr" *> ordinary) <*> (word "in" *> ordinary)
-    reference = (,,) <$> (Reference <$ word "ref" <|> Nullable <$ word "ptr")
+    reference = (,,) <$> (True <$ word "ref" <|> False <$ word "ptr")
                      <*> (word "const" *> ordinary) <*> (word "in" *> ordinary)
 signature _ _ = Left "unsupported callable header"
 
@@ -180,9 +193,12 @@ parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] forma
     parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
     parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
 
-hereFormal :: Parameters w -> Name -> Maybe C.Value
-hereFormal locals (Written _ key) = case Map.lookup key locals of
-  Just (Loan HereBody _ value) -> Just value
+hereInvocation :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe (Either String C.Statement)
+hereInvocation scope locals (Written _ key) inputs@(Written _ args) = case Map.lookup key locals of
+  Just (Loan HereBody _ value) | null args -> Just (pure (C.Deliver value Nothing))
+  Just (Loan (HereRecord target) owner value) -> Just $ case args of
+    [expr] -> C.Deliver value . Just <$> readProduct scope locals target owner expr
+    _ -> at inputs "expected one here argument"
   _ -> Nothing
 
 kindOf :: Formal (Head w) -> Kind (Head w)
@@ -202,6 +218,7 @@ mode IndexValue{} = C.Unsigned
 mode SignedValue = C.Signed
 mode WordValue = C.Unsigned
 mode ProductLoan{} = C.ProductRef
+mode HereRecord{} = C.HereProduct
 mode HereBody = C.Here
 mode HandleLoan{} = C.Handle
 mode Writable{} = C.BuilderRef
@@ -230,9 +247,16 @@ unshadowed scope locals name@(Written _ key)
 
 -- The caller supplies the same launch owner at any position. Two
 -- independent role names in the declaration do not require inequality.
-applicable :: [Loan w] -> Signature (Head w) -> Bool
-applicable args (Signature formals _) =
-  length args == length formals && all accepts pairs &&
+matchInputs :: [Formal (Head w)] -> [Argument w] -> Maybe [Loan w]
+matchInputs formals actual
+  | length formals == length actual
+  , Right values <- sequence (zipWith (contextual . kindOf) formals actual)
+  , applicable values formals = Just values
+  | otherwise = Nothing
+
+applicable :: [Loan w] -> [Formal (Head w)] -> Bool
+applicable args formals =
+  all accepts pairs &&
   and [a /= b || x == y | (Formal _ _ a, Loan _ x _):rest <- tails pairs
                             , (Formal _ _ b, Loan _ y _) <- rest]
   where
@@ -274,7 +298,7 @@ suppliedCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> [C.Statemen
 suppliedCall scope locals name inputs body = do
   methods <- family scope locals name
   -- A trailing supplier occupies slot one. Its body runs only on invocation.
-  apply scope locals name inputs [Loan HereBody Lexical (C.Callback body)] methods Nothing
+  apply scope locals name inputs [Loan HereBody Lexical (C.Callback Nothing body)] methods Nothing
 
 family :: Scope w -> Parameters w -> Name -> Either String [Method w]
 family scope locals name = do
@@ -304,29 +328,66 @@ apply scope locals name inputs@(Written _ args) initial methods placement = do
   actual <- (map Typed initial ++) <$> traverse (argument scope locals) args
   best <- select (methodHeader scope) inputs methods actual
   case best of
-    Just (m, sig, values) -> placed values (m, sig)
+    Just (m, sig, values) -> resolveCall scope name inputs placement values (m, sig)
     Nothing -> at inputs "unsupported invocation"
-  where
-    placed actual (m, Signature formals (Just output)) = do
-      let placedIn role owner label@(Written _ written) = do
-            unless (role == written) (at label "unsupported owner label")
-            let matches (Formal _ _ r, Loan _ source _) = r /= role || source == owner
-                matches _ = True
-            unless (all matches (zip formals actual)) (at label "conflicting input owner")
-          owners role = [source | (Formal _ ProductLoan{} key, Loan _ source _) <- zip formals actual, key == role]
-      resolved <- case (output, placement) of
-        (Existing key (Role role), Nothing) -> case owners role of
-          source:_ -> pure (Existing key source)
-          [] -> at inputs "missing product result owner"
-        (Reference _ role, Just (owner, label)) -> output <$ placedIn role owner label
-        (Nullable _ role, Just (owner, label)) -> output <$ placedIn role owner label
-        (Copied _, Nothing) -> pure output
-        (Scalar _, Nothing) -> pure output
-        (Owned _, Nothing) -> pure output
-        _ -> at inputs "unsupported result placement"
-      link <- linkAt name scope m
-      pure (C.Invoke link [value | Loan _ _ value <- actual], resolved)
-    placed _ (_, Signature _ Nothing) = at name "unsupported selected result"
+
+-- With one supported inline input the ordinary operands establish
+-- the parameter's owner before the group can use it. The group and
+-- result cannot choose an overload.
+bindSupplied :: Scope w -> Parameters w -> Name -> Name -> Name -> Written [Expr]
+             -> (Parameters w -> Either String [C.Statement])
+             -> Either String (Parameters w, C.Statement)
+bindSupplied scope locals dest@(Written _ key) name binder@(Written _ param) inputs@(Written _ args) check = do
+  unless (Map.notMember key locals) (at dest "unsupported shadowing")
+  unless (Map.notMember param locals) (at binder "unsupported shadowing")
+  methods <- family scope locals name
+  method <- case methods of
+    [m] -> pure m
+    _ -> at name "unsupported inline supplier family"
+  sig <- either (const (at name "unsupported supplied call header")) Right (methodHeader scope method)
+  (record, role, others) <- case sig of
+    Signature (Formal _ (HereRecord target) owner : rest) _ -> pure (target, owner, rest)
+    _ -> at name "unsupported here input"
+  actual <- traverse (argument scope locals) args
+  values <- maybe (at inputs "unsupported supplied call") Right (matchInputs others actual)
+  source <- productOwner inputs others values role
+  let slot = Map.size locals
+      query = Loan (ProductLoan record ReadonlyTarget BorrowOnly) source (C.Local slot)
+  group <- check (Map.insert param query locals)
+  let supplied = Loan (HereRecord record) source (C.Callback (Just slot) group)
+  (inv, out) <- resolveCall scope name inputs Nothing (supplied:values) (method, sig)
+  case out of
+    ReadView target owner -> do
+      let view = Loan (ProductLoan target ReadonlyTarget BorrowOnly) owner (C.Local slot)
+      pure (Map.insert key view locals, C.Let slot (C.Called inv))
+    _ -> at name "expected a readonly product result"
+
+productOwner :: Written a -> [Formal (Head w)] -> [Loan w] -> ByteString -> Either String (Owner (Head w))
+productOwner inputs formals actual role =
+  case [source | (Formal _ ProductLoan{} key, Loan _ source _) <- zip formals actual, key == role] of
+    source:_ -> pure source
+    [] -> at inputs "missing product owner"
+
+resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
+            -> [Loan w] -> (Method w, Signature (Head w)) -> Either String (C.Invocation, Result (Head w))
+resolveCall scope name inputs placement actual (m, Signature formals (Just output)) = do
+  let placedIn role owner label@(Written _ written) = do
+        unless (role == written) (at label "unsupported owner label")
+        let matches (Formal _ _ r, Loan _ source _) = r /= role || source == owner
+            matches _ = True
+        unless (all matches (zip formals actual)) (at label "conflicting input owner")
+  resolved <- case (output, placement) of
+    (Existing key (Role role), Nothing) -> Existing key <$> productOwner inputs formals actual role
+    (ReadView key (Role role), Nothing) -> ReadView key <$> productOwner inputs formals actual role
+    (Reference _ role, Just (owner, label)) -> output <$ placedIn role owner label
+    (Nullable _ role, Just (owner, label)) -> output <$ placedIn role owner label
+    (Copied _, Nothing) -> pure output
+    (Scalar _, Nothing) -> pure output
+    (Owned _, Nothing) -> pure output
+    _ -> at inputs "unsupported result placement"
+  link <- linkAt name scope m
+  pure (C.Invoke link [value | Loan _ _ value <- actual], resolved)
+resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
 -- Selection can request only candidate contracts. Body links and result
 -- consumption are downstream of the input comparison.
@@ -335,11 +396,7 @@ select :: (Method w -> Either String (Signature (Head w))) -> Written a
        -> Either String (Maybe (Method w, Signature (Head w), [Loan w]))
 select headerOf inputs methods actual = do
   candidates <- traverse prepare methods
-  let fit (method, sig@(Signature formals _))
-        | length formals == length actual
-        , Right values <- sequence (zipWith (contextual . kindOf) formals actual)
-        , applicable values sig = Just (method, sig, values)
-        | otherwise = Nothing
+  let fit (method, sig@(Signature formals _)) = (method, sig,) <$> matchInputs formals actual
       fits = mapMaybe fit candidates
       best (_, sig, _) = not (any (\(_, other, _) -> stronger other sig) fits)
   case filter best fits of
@@ -766,6 +823,15 @@ store scope locals dest index rhs = do
   unless (kind == elementType array) (at dest "wrong stored element type")
   pure (C.StoreElement target subscript value)
 
+readProduct :: Scope w -> Parameters w -> Head w -> Owner (Head w) -> Expr -> Either String C.Value
+readProduct scope locals target owner expr = do
+  Loan ty source value <- loan scope locals expr
+  case ty of
+    ProductLoan h _ _ | target == h && owner == source -> pure value
+    _ -> case expr of
+      Local name -> at name "wrong readonly product or owner"
+      _ -> Left "wrong readonly product or owner"
+
 returnLoan :: Scope w -> Parameters w -> Result (Head w) -> Expr -> Either String C.Statement
 returnLoan scope locals (Reference array role) expr = do
   Loan ty owner value <- loan scope locals expr
@@ -775,6 +841,8 @@ returnLoan scope locals (Nullable array role) expr = do
   Loan ty owner value <- loan scope locals expr
   unless (owner == Role role && (ty == ArrayTarget array || ty == Pointer array)) (Left "wrong pointer result")
   pure (C.ReturnLoan value)
+returnLoan scope locals (ReadView target owner) expr =
+  C.ReturnLoan <$> readProduct scope locals target owner expr
 returnLoan scope locals (Existing target owner) expr = do
   Loan ty source value <- loan scope locals expr
   case ty of
@@ -815,8 +883,8 @@ handleConstructor scope target ty inputs@(Written _ args) = do
   unless (null args) (at inputs "expected an empty handle argument list")
   case methods of
     [m] -> do
-      (sig, output) <- selectedMethod scope m
-      unless (applicable [] sig && output == Scalar C.HandleResult) (at ty "unsupported acquisition")
+      (Signature fields _, output) <- selectedMethod scope m
+      unless (null fields && output == Scalar C.HandleResult) (at ty "unsupported acquisition")
       pure m
     _ -> at ty "unresolved acquisition"
 

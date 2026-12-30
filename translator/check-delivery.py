@@ -243,9 +243,32 @@ with tempfile.TemporaryDirectory() as work:
                                   capture_output=True, env={}), 1, b"error: cannot read project\n")
         print(width, "exact reads after growth in the document owner passed")
 
-    # Keep the actual load, parser acquisition and line index. Read
-    # the source again after the index allocation in the same owner.
-    reports = original.index("    const ref reports", original.index("proc analyze("))
+    # Keep analyze through the actual read_module call. Exercise the
+    # request in N and observe a result in P after the private world
+    # goes away. Neither replacement below runs the parser.
+    revision = root / "compiler/Revision.cod"
+    module = revision.read_text(encoding="utf-8")
+    start = module.index("    return with_progress()", module.index("proc read_module("))
+    end = module.index("\n}", start)
+    bounded = module[:start] + """    const ref query = make FileRequest in N {
+        path = source
+        demand <- ReadProject:Demand
+    }
+    try { request_file(query) } catch (receiver:const IOException) {}
+    const ref result = make DiagnosticBundle in P { size <- 43; first = null }
+    return result""" + module[end:]
+    bounded = bounded.replace("SourceRole, FileRequest,", "SourceRole, Demand, FileRequest,")
+    revision.write_text(bounded.replace('using "bytes"', 'using "std:exceptions" IOException\nusing "bytes"'),
+                        encoding="utf-8")
+    start = original.index("    const ref text", original.index("proc request("))
+    end = original.index("\n}", start)
+    original = original[:start] + """    const ref extra = text_bytes(root) where [S -> W]
+    assert query.demand == (ReadProject:Demand)
+    if (utf8_size(bundled) == 1) { val present <- file_present(bundled) }
+    with_stderr() { send(query.path) }""" + original[end:]
+    probe = original.index("    const ref sources", original.index("proc read_project("))
+    stop = original.index("\n}", probe)
+    reports = original.index("    val rendered", original.index("proc analyze("))
     after = original.index("\n}", reports)
     link = original.index("    case dest.revision of", probe)
     reader = original[:reports] + '''    assert lines.size == 3
@@ -255,7 +278,7 @@ with tempfile.TemporaryDirectory() as work:
     assert run.session.state.offset == 0
     assert run.session.hints.expected == 0
     assert run.issue.unexpected == (NoUnexpected:UnexpectedKind)
-    with_stderr() { send(source) }
+    assert reports.size == 43
     return true''' + original[after:link] + '''    if (!clean) messages.append("missing")
     return clean''' + original[stop:]
     reader = reader.replace(provider, provider + '\nusing "os/file/StandardError.cod" { with_stderr, send }')
@@ -301,4 +324,9 @@ with tempfile.TemporaryDirectory() as work:
                     expect(result, 1, 2 * entry.encode() + b"missing")
                 else:
                     expect(result, 23, 2 * entry.encode() + (base / entry).read_bytes())
-        print(selected, "load selected the declared root")
+            if selected == "ProjectFile":
+                # "." is occupied by a directory. The checked failure
+                # belongs to analyze even across read_module's catch.
+                expect(subprocess.run([program, directory, entry, ".", *tail], capture_output=True, env={}),
+                       1, 2 * entry.encode() + b"error: cannot read project\n")
+        print(selected, "load and typed request used the declared root")
