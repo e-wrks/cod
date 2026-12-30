@@ -354,6 +354,9 @@ kindOf (Supplier _ r) = HereBody r
 passing :: Signature (Head w) -> [C.Passing]
 passing (Signature formals _) = map (mode . kindOf) formals
 
+operands :: Signature (Head w) -> [Loan w] -> [(C.Passing, C.Value)]
+operands sig actual = zip (passing sig) [v | Loan _ _ v <- actual]
+
 mode :: Kind (Head w) -> C.Passing
 mode ByteValue = C.Code
 mode EnumValue{} = C.Code
@@ -652,7 +655,7 @@ receiveScopes scope locals output dest@(Written _ key) name clause args check = 
       let i = Map.size locals
           local = Loan (ProductLoan h access CanAllocate) (Role role) (C.Local i)
       unless (Map.notMember key locals) (at dest "unsupported shadowing")
-      pure (Map.insert key local locals, C.Let i (C.Called (C.Invoke link values)))
+      pure (Map.insert key local locals, C.Let i (C.Called (C.Invoke link [(C.HereReader,v) | v <- values])))
     _ -> at name "unsupported scoped receipt"
 
 viewOf :: Scope w -> Head w -> [Owner (Head w)] -> Maybe (View (Head w))
@@ -763,7 +766,7 @@ productOwner inputs formals actual role =
 
 resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
             -> [Loan w] -> (Method w, Signature (Head w)) -> Either String (C.Invocation, Result (Head w))
-resolveCall scope name inputs placement actual (m, Signature formals (Just output)) = do
+resolveCall scope name inputs placement actual (m, sig@(Signature formals (Just output))) = do
   let placedIn role owner label@(Written _ written) = do
         unless (role == written) (at label "unsupported owner label")
         let matches (r, source) = r /= role || source == owner
@@ -791,7 +794,7 @@ resolveCall scope name inputs placement actual (m, Signature formals (Just outpu
     (Owned _, Nothing) -> pure output
     _ -> at inputs "unsupported result placement"
   link <- linkAt name scope m
-  pure (C.Invoke link [value | Loan _ _ value <- actual], resolved)
+  pure (C.Invoke link (operands sig actual), resolved)
 resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
 -- Selection can request only candidate contracts. Body links and result
@@ -960,7 +963,7 @@ loan scope locals (PlacedInput name args owner@(Written _ key) label) = do
   (C.Invoke link inputs,result) <- freeCall scope locals name args (Just (role,label))
   case result of
     PlacedRecord h access _ -> pure (Loan (ProductLoan h access CanAllocate) role
-                                         (C.Called (C.Invoke link (storage:inputs))))
+                                         (C.Called (C.Invoke link ((C.BackingRef, storage):inputs))))
     _ -> at name "unsupported placed input"
 loan _ _ (InlineFull body) = at body "unsupported inline body"
 loan _ _ (Absent name) = at name "expected a nullable field"
@@ -986,7 +989,7 @@ forwardPlaced :: Scope w -> Parameters w -> Result (Head w) -> Name -> Written [
               -> Name -> Name -> Either String C.Statement
 forwardPlaced scope locals output name args owner@(Written _ role) label = do
   (C.Invoke link inputs, result') <- freeCall scope locals name args (Just (Role role, label))
-  let deliver = pure (C.ReturnLoan (C.Called (C.Invoke link (C.Destination : inputs))))
+  let deliver = pure (C.ReturnLoan (C.Called (C.Invoke link ((C.BackingRef, C.Destination) : inputs))))
   case (output, result') of
     (PlacedRecord h access r, PlacedRecord k actual _)
       | h == k && role == r && (access == ReadonlyTarget || actual == WritableTarget) -> deliver
@@ -1284,9 +1287,9 @@ binary scope locals op@(Written _ spelling) args@[left, right]
       methods <- traverse free (contributions scope key)
       selected <- select (methodHeader scope) op methods args
       Loan kind owner value <- case selected of
-        Just (m, Signature _ (Just (Copied ty)), values) -> do
+        Just (m, sig@(Signature _ (Just (Copied ty))), values) -> do
           link <- linkAt op scope m
-          pure (scalar ty (C.Called (C.Invoke link [v | Loan _ _ v <- values])))
+          pure (scalar ty (C.Called (C.Invoke link (operands sig values))))
         Just _ -> at op "unsupported operator result"
         Nothing -> intrinsic key
       if spelling == "!="
@@ -1585,9 +1588,9 @@ initialize scope locals cap member inputs@(Written _ args) = do
   actual <- traverse (argument scope locals) args
   selected <- select (methodHeader scope) inputs (familyMethods scope target Nothing) actual
   case selected of
-    Just (m, Signature _ (Just (Initialized h)), values) | h == target -> do
+    Just (m, sig@(Signature _ (Just (Initialized h))), values) | h == target -> do
       link <- linkAt member scope m
-      pure (C.Initialize slot (C.Invoke link (C.LexicalBacking : [v | Loan _ _ v <- values])))
+      pure (C.Initialize slot (C.Invoke link ((C.BackingRef, C.LexicalBacking) : operands sig values)))
     _ -> at inputs "unsupported bits initializer"
 
 -- The arm receives by position. Only a body consisting entirely of

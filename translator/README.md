@@ -527,7 +527,7 @@ signatures and check the result only after choosing a method. A header
 outside the supported set or an unresolved ranking blocks translation.
 See CoD v0.12.1 [Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities).
 
-The [generated C++](src/CoD/Cpp.hs) evaluates the positional arguments
+The [generated C++](src/CoD/Cpp.hs) [prepares positional arguments](#prepare-the-selected-input-in-written-order)
 once each in source order before calling. A readonly launch `CString`
 can supply a `String` with the same owner. Forwarding a parameter uses
 its declared type. A direct NUL-free literal can supply either type.
@@ -2211,3 +2211,43 @@ Two independent clean builds at `7302902f` produced identical executables
 Both passed the four checks, with matching generated `RequireOperand`
 sources and 101 inputs per command including 24 pcl. Both complete entries
 still stop at `Command.cod:123:22` before C++ emission.
+
+## Prepare the selected input in written order
+
+Consider a Rune slot `current` containing A. The decoder reads B from
+`source[0]`, writes B into the slot and returns a width of one.
+
+```cod
+val saved <- before(current, try_decode_utf8(current, 0:ByteOffset, 1:ByteOffset, source))
+```
+
+The first parameter of `before` is a Rune value. The callee must receive A
+even though the slot already holds B when the call begins. See [CoD
+v0.12.1, Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults).
+
+At [`f77a56de`](../design/HaskellSeed.md#prepare-the-value-or-the-loan)
+the expressions ran in order, but `auto&&` kept a reference to the first slot. A private addition to [RuneDecode.cod](../bundled/pcl/RuneDecode.cod)
+returned 66 for the first Rune at both -O0 and -O2. Saving it explicitly
+before the call returned 65. The same error occurred with a placed
+record result, using `where [here -> W]` and a Boolean field recording
+whether the first input was A. The comparison converted that field
+to the same two exit codes.
+
+At `9483632a` all four comparisons gave 65 with and without the explicit
+save. [Call resolution](src/CoD/Calls.hs) retains each selected formal's
+passing mode with its operand. [C++ emission](src/CoD/Cpp.hs) uses the
+same parameter types to prepare ordinary and placed calls. A record
+loan copies the controller and offset so a later write to the selected
+record stays observable. A builder or a destination backing stays a
+reference. A supplied callback retains its captures through the call.
+
+The [meaning check](check-meaning.py) adds its probes to a private copy
+of the bundled decoder. It checks both calls, the changed Rune and
+width, and a record loan whose target changes during the next argument.
+
+Two independent clean builds of `9483632a` gave SHA-256
+`0cdefa6fa1b02d6cda8a4bdbf6d1378e86ce6fa7deae769b8b3b2dcd55242a6b`.
+Both passed the source, meaning, launch and delivery checks. Generated
+`RequireOperand` trees matched, as did the two 101-source inventories
+including 24 pcl inputs per entry. Both complete commands still stop
+at `Command.cod:123:22` before emission.

@@ -1,6 +1,7 @@
 """Observe source-level choices across the C++ boundary."""
 
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,7 @@ extern "C" NativeStatus cod_native_ticket_id(void *p, std::uint64_t *result) {
 def check(source, native=None, gap=None, files=()):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
-        (root / "bundled").symlink_to(ROOT / "bundled")
+        shutil.copytree(ROOT / "bundled", root / "bundled")
         (root / "__main__.cod").write_text('using "os" exit\n' + source)
         for path, text in files:
             (root / path).write_text(text)
@@ -56,6 +57,48 @@ def check(source, native=None, gap=None, files=()):
             run = subprocess.run([program], env={}, capture_output=True)
             if run.returncode != 7 or run.stderr or run.stdout:
                 raise SystemExit(f"{source}\n{level} expected 7, got {run}")
+
+
+# Use the decoder in its bundled scope. Both a plain call and one with
+# a placed result must save the first Rune before the second input
+# changes its slot. A loan must still observe writes to its target.
+decoder = "bundled/pcl/RuneDecode.cod"
+check("""
+using "pcl/RuneDecode.cod" observe_inputs
+observe_inputs()
+exit(7)
+""", files=[(decoder, (ROOT / decoder).read_text() + """
+data Receipt { kept:bool }
+func before(old:Rune, width:UInt64) -> Rune {
+    assert width == 1
+    return old
+}
+func store(old:Rune, width:UInt64) -> ref Receipt in W ∀[owner W] {
+    assert width == 1
+    return make Receipt in W { kept <- old == ("A":Rune) }
+}
+func change(row:Receipt in W) -> bool ∀[const owner W] {
+    row.kept <- false
+    return true
+}
+func observe(row:const Receipt in W, prior:bool) -> void ∀[const owner W] {
+    assert prior && !row.kept
+}
+func sample() -> ref const SourceBytes in W ∀[owner W] {
+    const ref bytes = make SourceBytes(1:ByteOffset, 66:UInt8) in W
+    return bytes
+}
+export proc observe_inputs() -> void {
+    const ref source = sample() where [here -> W]
+    val current <- "A":Rune
+    val saved <- before(current, try_decode_utf8(current, 0:ByteOffset, 1:ByteOffset, source))
+    assert saved == ("A":Rune) && current == ("B":Rune)
+    current <- "A":Rune
+    const ref row = store(current, try_decode_utf8(current, 0:ByteOffset, 1:ByteOffset, source)) where [here -> W]
+    assert row.kept && current == ("B":Rune)
+    observe(row, change(row))
+}
+""")])
 
 
 # The intervening invocation has its own return target. It must pass on

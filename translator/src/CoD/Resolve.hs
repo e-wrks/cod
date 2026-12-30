@@ -94,7 +94,7 @@ calls = concatMap $ \stmt -> case stmt of
   where
     producer (C.Constant _) = []
     producer (C.Result inv) = targets inv
-    targets (C.Invoke m args) = m : concatMap uses args
+    targets (C.Invoke m args) = m : concatMap (uses . snd) args
     written (C.Write _ _ rhs) = uses rhs
     written (C.Embed _ writes) = concatMap written writes
     uses value = case value of
@@ -235,7 +235,7 @@ statement scope locals output (ReturnScope name clause body) = do
   (link, resultType) <- scopeReader scope locals output 1 name clause
   unless (resultType == output) (at name "wrong scoped result type or owner")
   supplied <- fullLoanAt scope locals name resultType body
-  pure (C.ReturnLoan (C.Called (C.Invoke link [supplied])))
+  pure (C.ReturnLoan (C.Called (C.Invoke link [(C.HereReader, supplied)])))
 -- Only a fresh result may initialize the caller's slots. Compare the
 -- selected result after substituting its input owners in this scope.
 statement scope locals output@Delivered{} (Return (Call name inputs)) = do
