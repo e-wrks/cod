@@ -165,6 +165,18 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## Which way does a processor chain group?
+
+The [client](__main__.cod) reads `p1 |> p2 |> p3` as
+`(p1 |> p2) |> p3` and `p3 <| p2 <| p1` as
+`p3 <| (p2 <| p1)`. Exposed directions conflict in either
+order at the second operator. Both `(p |> q) <| r` and
+`p |> (q <| r)` retain the written grouping.
+
+In `A | test |> ready -> g(t) |> p` the single bar introduces
+the guard. Each `|>` is a complete operator. See the [rank and
+spelling checks](../../compiler/Inventory.md#processor-composition).
+
 ## Which group supplies the test?
 
 In `if ({ k }) { work() }; done()`, the first pair of braces belongs
