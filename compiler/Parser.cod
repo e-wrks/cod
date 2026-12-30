@@ -32,7 +32,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { swap_operator, forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, prepend_write, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, projection, array_value, prefer_advance }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, prepend_write, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, operator_name, projection, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -1556,14 +1556,9 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         advance(source, run, token)
         if (operator_call(ExplicitCall:NameSite, source, token)) {
             val spelling <- call_spelling(ExplicitCall:NameSite, source, run, issue, token)
-            const ref label = make ByteSpan in N { first <- spelling.first; past <- spelling.past }
             past <- token.past
             expect(")", source, run, issue, token)
-            return make Expression in N {
-                kind <- OperatorName:ExpressionKind; first <- first; past <- past; label = label
-                placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-                operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
-            }
+            return operator_name(first, past, spelling) where [N -> N]
         }
         view r := current_reader(source, run, issue, token)
         const ref inner = group_value(edge, host, draft, r)
@@ -1749,7 +1744,7 @@ proc not_call(edge:Edge, host:Edge, site:Edge, source:const SourceBytes in I, wo
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, word.past, source.size, next)
-    if (!spells(source, next, "(") || round_operand(source, next) ||
+    if (!spells(source, next, "(") || round_operand(source, next, SuppliedName:PrefixSite) ||
         projection_group(edge, host, source, next)) return false
     if (!past_group(source, next)) return true
     if (!delimited_value(edge)) return needs_call(site, host, source, next)
@@ -1803,14 +1798,18 @@ proc operand(start:ExpressionKind, site:Edge, chain:Chain in N, host:Edge, pendi
     set_operand(chain, atom)
 }
 
-# A callback header and a call of a parenthesized operator start
-# operands. Neither can be a call suffix on the preceding word.
-func round_operand(source:const SourceBytes in I, token:const Lexeme in L)
+# A callback header or symbolic operator call starts an operand.
+# In not(not)(x) or by(not)(x) the first pair can also deliver
+# the name not. Leave that list available to the preceding word.
+func round_operand(source:const SourceBytes in I, token:const Lexeme in L, site:PrefixSite)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "(")) return false
     const ref first = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, first)
-    return operator_call(ExplicitCall:NameSite, source, first) || literal_head(source, token, false)
+    if (site == (Operand:PrefixSite) || first.kind != (Word:TokenKind)) {
+        if (operator_call(ExplicitCall:NameSite, source, first)) return true
+    }
+    return literal_head(source, token, false)
 }
 
 # A range can finish where the enclosing rule takes back its delimiter.
@@ -1840,9 +1839,9 @@ func bare_advance(edge:Edge, source:const SourceBytes in I, next:const Lexeme in
         const ref after = new_lexeme() where [here -> L]
         scan(source, next.past, source.size, after)
         if (range_end(edge, source, after)) return true
-        return continues(source, after, edge) && !spells(source, after, "!") && !round_operand(source, after)
+        return continues(source, after, edge) && !spells(source, after, "!") && !round_operand(source, after, SuppliedName:PrefixSite)
     }
-    return brace_operand(edge, source, next) || spells(source, next, "!") || round_operand(source, next) ||
+    return brace_operand(edge, source, next) || spells(source, next, "!") || round_operand(source, next, SuppliedName:PrefixSite) ||
         atomic_operand(next.kind)
 }
 
@@ -1992,7 +1991,7 @@ func open_stop(edge:Edge, host:Edge, source:const SourceBytes in I, token:const 
             # supply an ungrouped advance to the first range.
             if (step && (spells(source, right, "..") || spells(source, right, "..="))) return true
             if (name_suffix(source, right)) return !step || !spells(source, right, "[")
-            return spells(source, right, "(") && !round_operand(source, right) &&
+            return spells(source, right, "(") && !round_operand(source, right, SuppliedName:PrefixSite) &&
                 !projection_group(edge, host, source, right) && !past_group(source, right)
         }
         return atomic_operand(right.kind) || brace_operand(edge, source, right) || spells(source, right, "!")
@@ -2174,7 +2173,7 @@ proc step_operand(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft
     }
     # A comma can require a call even where no separate statement
     # fits. Read through the close here and keep the enclosing list.
-    if (spells(source, token, "(") && !round_operand(source, token) &&
+    if (spells(source, token, "(") && !round_operand(source, token, Operand:PrefixSite) &&
         !projection_group(chain.edge, host, source, token)) {
         postfix(chain, host, draft, source, run, issue, token)
         return
