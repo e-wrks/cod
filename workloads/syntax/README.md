@@ -188,6 +188,20 @@ In `lo .. by by -1 val n` the step is `by - 1`. Its infix operator
 must be visible in the receiving world. In `lo .. by by -1` before
 the arrow, the step is the name `by` and the next pattern is `-1`.
 
+## Which parentheses start the next arm?
+
+The [retained expressions](__main__.cod) distinguish the two calls in
+`g(1)(2)` from the following slice pattern `(val lo .. by _)`.
+The pattern owns its parentheses. The [observer](Infix.cod) checks
+both delimiter bytes, the enclosed head and the later guard and arrow.
+
+In `A -> lo .. by (k) -> y`, the stop is named `by` and the next
+head is `(k)`. In `A -> lo .. by by (k) -> y` the first `by`
+introduces a step named `by`. With `lo .. by(k) (val n) | ready(n -> candidate) -> y`
+the step is the grouped expression `k`. The second pair starts the
+receiver and the delivery arrow inside `ready` belongs to its argument.
+See the [arm boundary and cost](../../compiler/Inventory.md#an-enclosed-head-after-a-direct-result).
+
 ## Which case owns the arms?
 
 In `case @flag .. by { k } of { _ -> x }` the step is a group.
