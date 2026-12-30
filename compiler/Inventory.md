@@ -683,6 +683,30 @@ the parentheses. An extra pair of parentheses or a full scope lets
 the reader reach a later error. Keep the test and its following body
 distinct.
 
+At [8409484c](https://github.com/e-wrks/cod/tree/8409484c96d7d90e294260321b520759aea284a7)
+the [reader](Parser.cod) admits a group at the existing `ControlTest`
+edge. The closing parenthesis belongs to the control. Only then
+does the reader take its body. The [saved statements](../workloads/syntax/README.md#which-group-supplies-the-test)
+include a field, an infix and a comment with CRLF.
+
+In 108 disposable comparisons the returned expressions, bodies and
+next calls kept their byte positions. All 108 inputs reached just the
+later bad initializer, up from 54 on `f7b64a26`. A further 12 with
+`{ x <- }` kept the missing source and that later finding. These
+are grammar checks. They supply no Boolean or iteration type evidence.
+
+The survey again found 288 clean outlines and 288 project reads
+through EOF. The same four bundled copies had findings.
+
+### Groups before an arrow
+
+At `8409484c`, `return case s of { (_) | { k } -> x; _ -> y }` and
+`return { a -> one, { k } -> two }` stop at the single opening brace
+in the guard and second return item. The same operand boundary
+also serves the capacity in a fresh exception region. The opening
+of a named return list with a braced first item and the start of a
+case subject are separate choices.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
