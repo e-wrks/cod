@@ -4,7 +4,7 @@ module CoD.Calls
   , condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
-  , initialize, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
+  , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
@@ -226,11 +226,7 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
       | Just (tyName, ownerArgs) <- parseMaybe (setOffset start *> viewType) key = do
           h <- either (const Nothing) Just (lookupName scope tyName)
-          [ViewFields binders fields] <- pure [part | part@ViewFields{} <- contributions scope h]
-          unless (length binders == length ownerArgs) Nothing
-          let component (label, access, role, target) =
-                Component label access target . Role <$> lookup role (zip binders ownerArgs)
-          Delivered . View h <$> traverse component fields
+          Delivered <$> viewOf scope h (map Role ownerArgs)
       | Just schema <- parseMaybe (word "own" *> word "region" *> punct ":" *> ordinary) key = do
           target <- either (const Nothing) Just (lookupName scope schema)
           _ <- rootFields scope target
@@ -497,6 +493,14 @@ scopeReader scope locals name clause = do
     inRole key (Loan ProductLoan{} (Role role) _) = key == role
     inRole _ _ = False
 
+viewOf :: Scope w -> Head w -> [Owner (Head w)] -> Maybe (View (Head w))
+viewOf scope h owners = do
+  [ViewFields binders fields] <- pure [part | part@ViewFields{} <- contributions scope h]
+  unless (length binders == length owners) Nothing
+  let component (label, access, role, target) =
+        Component label access target <$> lookup role (zip binders owners)
+  View h <$> traverse component fields
+
 componentAt :: ByteString -> [Component h] -> Maybe (Int, Component h)
 componentAt label fields =
   lookup label [(key,(i,f)) | (i,f@(Component key _ _ _)) <- zip [0..] fields]
@@ -515,10 +519,14 @@ project :: Scope w -> Parameters w -> Name -> Component (Head w) -> C.Value -> E
 project scope locals name slot@(Component _ _ _ owner) value = do
   let grant = if null (allocationSources locals owner) then BorrowOnly else CanAllocate
   kind <- componentKind scope grant name slot
+  pure (projected kind owner value)
+
+projected :: Kind (Head w) -> Owner (Head w) -> C.Value -> Loan w
+projected kind owner value =
   let target = case kind of
         ArrayLoan array -> C.AsArray (elements array) value
         _ -> value
-  pure (Loan kind owner target)
+  in Loan kind owner target
 
 returnView :: Scope w -> Parameters w -> Result (Head w) -> Written [(Expr,Name)]
            -> Either String C.Statement
@@ -546,7 +554,7 @@ receiveView scope locals dest@(Written _ key) name inputs = do
     Delivered view ->
       let n = Map.size locals
           local = Loan (LexicalView view) Lexical (C.Local n)
-      in pure (Map.insert key local locals, C.Let n (C.Called inv))
+      in pure (Map.insert key local locals, C.HoldView n inv)
     _ -> at name "expected a lexical record"
 
 -- No knowledge of the concrete loan layout or permission to allocate
@@ -575,10 +583,17 @@ readHere locals output name@(Written _ key) = case (output, Map.lookup key local
     pure (owner, C.ReadHere value)
   _ -> at name "unsupported here result"
 
+-- A symbol role witnesses equality within the current input list.
+-- Its declaration cannot identify the installation that supplied a
+-- retained target. A nested invocation may see a different owner.
+retainedOwner :: Written a -> Owner h -> Either String (Owner h)
+retainedOwner site SymbolRole{} = at site "unsupported retained symbol owner"
+retainedOwner _ owner = pure owner
+
 productOwner :: Written a -> [Formal (Head w)] -> [Loan w] -> ByteString -> Either String (Owner (Head w))
 productOwner inputs formals actual role =
   case [source | (Formal _ ProductLoan{} key, Loan _ source _) <- zip formals actual, key == role] of
-    source:_ -> pure source
+    source:_ -> retainedOwner inputs source
     [] -> at inputs "missing product owner"
 
 resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
@@ -603,7 +618,7 @@ resolveCall scope name inputs placement actual (m, Signature formals (Just outpu
     (Delivered (View h slots), Nothing) -> do
       let actualSlot (Component label access target (Role role))
             | owner:_ <- [o | (Formal _ _ r, Loan _ o _) <- zip formals actual, r == role] =
-                pure (Component label access target owner)
+                Component label access target <$> retainedOwner inputs owner
           actualSlot _ = at inputs "missing view owner"
       Delivered . View h <$> traverse actualSlot slots
     (Copied _, Nothing) -> pure output
@@ -696,9 +711,17 @@ loan _ _ (Literal literal@(Written _ raw))
       Just byte -> (byte:) <$> decode rest
       Nothing -> at literal "unsupported text escape"
     decode (b:rest) = (b:) <$> decode rest
-loan scope _ (Installed cap member field) = do
-  (base, pos) <- installedField scope cap member field
-  pure (scalar Boolean (C.Read C.Logical pos base))
+loan scope _ (Installed cap member field@(Written _ label)) =
+  case viewSymbol scope cap member of
+    Just (slot, View _ fields, roles)
+      | Just (i,component@(Component _ _ _ owner)) <- componentAt label fields
+      , Just grant <- lookup owner roles -> do
+          kind <- componentKind scope grant field component
+          pure (projected kind owner (C.ViewField (C.ActiveView slot) i))
+    Just _ -> at field "unsupported installed view field"
+    Nothing -> do
+      (base, pos) <- installedField scope cap member field
+      pure (scalar Boolean (C.Read C.Logical pos base))
 loan scope _ (Supply name) = do
   (sym, slot, target) <- handleSlot scope name
   pure (Loan (HandleLoan target) (Installation sym) (C.Current slot))
@@ -1118,6 +1141,34 @@ ownHandle scope locals dest@(Written _ label) ty ctor inputs = do
   link <- linkAt ctor scope m
   pure (Map.insert label file locals, C.OwnHandle n link)
 
+-- Roles belong to the symbol, independent of same-spelled parameters
+-- in a procedure that reads the current record.
+viewSymbol :: Scope w -> Name -> Name
+           -> Maybe (C.Binding, View (Head w), [(Owner (Head w),Authority)])
+viewSymbol scope cap (Written _ label) = do
+  key <- either (const Nothing) Just (lookupName scope cap)
+  [(sym,h,args)] <- pure [(s,t,a) | PrivateView member s t a <- contributions scope key, member == label]
+  slot <- symbolBinding sym
+  let roles = [(SymbolRole sym role, grant) | (role,grant) <- args]
+  view <- viewOf scope h (map fst roles)
+  pure (slot,view,roles)
+
+installView :: Scope w -> Parameters w -> Name -> Name -> Name -> Either String C.Statement
+installView scope locals cap member src = do
+  Loan kind _ value <- loan scope locals (Local src)
+  case (viewSymbol scope cap member,kind) of
+    (Just (slot,View expected fields,roles), LexicalView (View supplied actual))
+      | expected == supplied, length fields == length actual -> do
+          let owners = zipWith pair fields actual
+              pair (Component _ _ _ role) (Component _ _ _ owner) = (role, owner)
+              valid (role, grant) = case [o | (r,o) <- owners, r == role] of
+                o:rest -> all (== o) rest &&
+                          (grant == BorrowOnly || not (null (allocationSources locals o)))
+                [] -> False
+          unless (all valid roles) (at src "incompatible installed view owners")
+          pure (C.BorrowView slot value)
+    _ -> at member "unsupported lexical record installation"
+
 privateValue :: Scope w -> Name -> Name -> Either String (C.Binding, Head w)
 privateValue scope cap member@(Written _ label) = do
   key <- lookupName scope cap
@@ -1368,9 +1419,9 @@ newRecord scope locals owner storage target ty fields = do
   writes <- traverse (writeField scope locals owner storage members True) fields
   pure (C.New storage size alignment writes)
 
-setField :: Scope w -> Parameters w -> Name -> Initial -> Either String C.Statement
-setField scope locals dest field = do
-  Loan kind owner base <- loan scope locals (Local dest)
+setField :: Scope w -> Parameters w -> Expr -> Initial -> Either String C.Statement
+setField scope locals expr field@(Initial dest _ _) = do
+  Loan kind owner base <- loan scope locals expr
   case kind of
     ProductLoan target WritableTarget _ -> do
       L.Layout _ _ members <- layoutOf scope target dest

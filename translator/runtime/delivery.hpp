@@ -4,6 +4,7 @@
 #include <memory>
 #include <list>
 #include <variant>
+#include <vector>
 
 inline NativeInput borrow(RegionalBytes bytes) {
     const auto size = bytes.size();
@@ -67,13 +68,30 @@ public:
     ~BitsInstallation() { slot = previous; }
 };
 
+// These pointers designate fixed lexical slots, never region payloads.
+class ViewInstallation {
+    const Location *&slot;
+    const Location *previous;
+public:
+    ViewInstallation(const Location *&target, const Location *source)
+        : slot(target), previous(target) { slot = source; }
+    ViewInstallation(const ViewInstallation&) = delete;
+    ~ViewInstallation() { slot = previous; }
+};
+
+inline const Location *active_view(const Location *slot) {
+    if (!slot) throw BoundaryFailure{};
+    return slot;
+}
+
 // A routine or double-brace callback with cleanup has its own activation
 // on each invocation. Branches and supplied single-brace groups register
 // in their enclosing full scope. A C++ block only limits the spelling
 // of a local. Deferred writes use activation-owned slots for those locals.
 class Activation {
     using Tree = std::unique_ptr<Region>;
-    using Entry = std::variant<Installation, BitsInstallation, Resource, Tree, std::uint64_t>;
+    using Slots = std::vector<Location>;
+    using Entry = std::variant<Installation, BitsInstallation, ViewInstallation, Slots, Resource, Tree, std::uint64_t>;
     std::list<Entry> live;
     struct DeferredWord {
         Location target;
@@ -97,6 +115,13 @@ public:
     }
     void install(void *&slot, Resource value) {
         live.emplace_back(std::in_place_type<Installation>, slot, std::move(value));
+    }
+    template<class Fields> const Location *hold(const Fields& fields) {
+        return std::get<Slots>(live.emplace_back(std::in_place_type<Slots>,
+                                                fields.begin(), fields.end())).data();
+    }
+    void borrow(const Location *&slot, const Location *source) {
+        live.emplace_back(std::in_place_type<ViewInstallation>, slot, source);
     }
     void publish(Location *&slot, Location ready) {
         live.emplace_back(std::in_place_type<BitsInstallation>, slot, ready);

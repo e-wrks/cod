@@ -1,6 +1,6 @@
 module CoD.Declaration
   ( Declaration(..), Definition(..), Shape(..), Slice
-  , declaration, word, slice, quoted
+  , declaration, quantifier, word, slice, quoted
   ) where
 
 import CoD.Header

@@ -27,13 +27,13 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
                | SetInstalled Name Name Name Expr
                | Initialize Name Name (Written [Expr])
-               | Install Name Name (Written [Expr])
+               | BorrowView Name Name Name | Install Name Name (Written [Expr])
                | If Expr [Statement] [Statement] | Return Expr
                | OwnHandle Name Name Name (Written [Expr])
                | Acquire Name Name Name (Written [Expr])
                | BuildRegion Name Name [Initial]
                | Record Name Name (Maybe Name) [Initial]
-               | SetField Name Initial | Rebind Name Expr
+               | SetField Expr Initial (Maybe Name) | Rebind Name Expr
                | Construct Name Name (Written [Expr]) (Maybe Name)
                | SuppliedBinding Receipt Name [(Name, [Statement])] (Written [Expr])
                | PlacedCall Name Name (Written [Expr]) Name Name
@@ -103,10 +103,15 @@ statement =
   <|> Delay <$> (word "defer" *> punct "{" *> punct "(" *> ordinary)
             <*> (punct "." *> ordinary) <*> (punct "<-" *> ordinary)
             <*> (punct ")" *> punct ":" *> ordinary <* semi <* punct "}")
+  <|> do
+    dest <- Local <$> (punct "(" *> ordinary)
+    field <- punct "." *> ordinary >>= initial
+    SetField dest field . Just <$> (punct ")" *> punct ":" *> ordinary)
   <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
   <|> Assert <$> (word "assert" *> expr)
   <|> word "effect" *> choice
     [ Initialize <$> (word "init" *> ordinary <* punct "::") <*> symbol <*> arguments
+    , BorrowView <$> (ordinary <* punct "::") <*> symbol <*> (punct "=" *> ordinary)
     , Install <$> (symbol <* punct "<-")
               <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
     ]
@@ -153,7 +158,9 @@ statement =
     name <- ordinary
     let member = do
           field <- punct "." *> ordinary
-          Send name field <$> arguments <|> SetField name <$> initial field
+          Send name field <$> arguments <|> assign (Local name) field
+        assign dest field = (punct "." *> ordinary >>= assign (Field dest field))
+                        <|> SetField dest <$> initial field <*> pure Nothing
     member
       <|> SetInstalled name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary) <*> (punct "<-" *> expr)
       <|> Rebind name <$> (punct "=" *> expr)
@@ -237,7 +244,10 @@ expr = chain ["||"] (chain ["&&"] infixes)
     named = do
       name <- ordinary
       choice
-        [ Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
+        [ do
+            member <- punct "::" *> symbol
+            field <- punct "." *> ordinary
+            foldl Field (Installed name member field) <$> many (punct "." *> ordinary)
         , Call name <$> arguments
         , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
         , foldl Field (Local name) <$> many (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)

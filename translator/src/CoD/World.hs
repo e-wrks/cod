@@ -6,7 +6,7 @@ module CoD.World
   , at, lookupName, infixRank, builtinType, contributions, formClosure
   , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
-  , isFamily, symbolBinding, bitsBindings, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
+  , isFamily, symbolBinding, capBindings, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
 
 import CoD.Body (Item(..), readBody, RefBinding(..), refBinding)
@@ -31,7 +31,8 @@ import Data.Set (Set)
 import qualified Data.Set as Set
 import GHC.Generics (Generic)
 import System.FilePath (takeFileName, takeDirectory, addTrailingPathSeparator)
-import Text.Megaparsec (parseMaybe, sepBy1, setOffset)
+import Data.Text.Encoding (encodeUtf8)
+import Text.Megaparsec (between, sepEndBy, parseMaybe, sepBy1, setOffset)
 
 -- A loose-source build has no package UUIDs. These keys last one read.
 -- Aliasing never changes the original filename, category or spelling.
@@ -67,6 +68,7 @@ data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
 data Part h m = Free m | Member ByteString m | Constructor m
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
               | PrivateValue ByteString h h
+              | PrivateView ByteString h h [(ByteString,Authority)]
               | ViewFields [ByteString] [(ByteString, Access, ByteString, h)]
               | RequiredRoots [(ByteString, h)] | ProductFields [(ByteString, SlotType h)]
               | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ArrayStorage h (Elements h)
@@ -85,6 +87,7 @@ connect f g part = case part of
   BuilderStorage -> BuilderStorage
   PrivateValue name symbolKey target -> PrivateValue name (f symbolKey) (f target)
   ViewFields roles fields -> ViewFields roles (map (fmap f) fields)
+  PrivateView name sym ty roles -> PrivateView name (f sym) (f ty) roles
   RequiredRoots roots -> RequiredRoots (map (fmap f) roots)
   ProductFields fields -> ProductFields [(name, fmap f slot) | (name,slot) <- fields]
   ByteEnum names' -> ByteEnum names'
@@ -403,10 +406,14 @@ add state key public value = state
   , shared = if public then include (shared state) else shared state }
   where include = Map.insertWith (flip union) key [value]
 
-bitsBindings :: Scope w -> Name -> [C.Binding]
-bitsBindings scope name = [slot | Right key <- [lookupName scope name]
-                                , PrivateValue _ sym _ <- contributions scope key
-                                , Just slot <- [symbolBinding sym]]
+capBindings :: Scope w -> Name -> [C.Supply]
+capBindings scope name = [slot | Right key <- [lookupName scope name]
+                              , part <- contributions scope key
+                              , Just slot <- [supply part]]
+  where
+    supply (PrivateValue _ sym _) = C.BitsSlot <$> symbolBinding sym
+    supply (PrivateView _ sym _ _) = C.ViewSlot <$> symbolBinding sym
+    supply _ = Nothing
 
 -- Collect type heads first. A forward reference in a method signature
 -- needs no layout or body at this point.
@@ -506,6 +513,12 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     , Right _ <- traverse (localHead state) parent -> do
         let symbolKey = SymbolHead (Local (Origin (origin state) (cap <> "::" <> member)))
         pure (add state key False (PrivateValue member symbolKey target))
+    | Just (Written _ entries) <- parseMaybe (braces viewMember) body
+    , [(Written _ member, ty, args)] <- [entry | Just entry <- entries]
+    , Right key <- localHead state name, Right target <- localHead state ty
+    , Right _ <- traverse (localHead state) parent -> do
+        let symbolKey = SymbolHead (Local (Origin (origin state) (cap <> "::" <> member)))
+        pure (add state key False (PrivateView member symbolKey target args))
   Nominal _ name (Enumeration ty@(Written _ "UInt8") (Written _ body))
     | builtinType local ty, Just (Written _ members@(_:_)) <- parseMaybe (braces ordinary) body
     , length members <= 256 -> do
@@ -582,6 +595,23 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     brand ty
       | Right key <- localHead state ty, WordBrand `elem` contributions local key = Just key
       | otherwise = Nothing
+    -- The public niladic here member has a separate contract. Its use
+    -- remains unsupported even when the private view can be installed.
+    viewMember = Just <$> privateView <|> Nothing <$ (word "export" *> word "here" *> symbol
+                 *> punct "(" *> punct ")" *> punct "->" *> punct (encodeUtf8 "⊥"))
+    privateView = do
+      member <- word "view" *> symbol
+      ty <- punct ":" *> ordinary
+      args <- between (punct "[") (punct "]") (ordinary `sepEndBy` punct ",")
+      let binder = do
+            ro <- optional (word "const")
+            Written _ role <- word "owner" *> ordinary
+            pure (role, if isJust ro then BorrowOnly else CanAllocate)
+      roles <- quantifier *> between (punct "[") (punct "]") (binder `sepEndBy` punct ",")
+      let names' = [r | Written _ r <- args]
+      unless (distinct (map fst roles) && Set.fromList names' == Set.fromList (map fst roles))
+        (fail "unsupported view symbol roles")
+      pure (member, ty, [(r,grant) | r <- names', Just grant <- [lookup r roles]])
     privateValue = (,) <$> (word "val" *> symbol) <*> (punct ":" *> ordinary)
     fieldType = do
       kind <- optional (PointerSlot <$ word "ptr" <|> FixedRef <$ (word "const" *> word "ref"))
@@ -625,6 +655,7 @@ publishedFacts state key = filter included completed
     isConstructor _ = False
     included (Member label _) = Set.member label labels
     included PrivateValue{} = False
+    included PrivateView{} = False
     included Constructor{} = constructors
     included _ = True
 
