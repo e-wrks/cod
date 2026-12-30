@@ -21,6 +21,7 @@ data Kind h
   | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h Access | HereReader | AbstractLoan | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
+  | WordProduct h [(ByteString,h)]
   | LexicalView (View h) | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 
 data Owner h = Constructing | Acquired Int | Installation h | SymbolRole h ByteString | Launch | Image | Lexical | Enclosing Int

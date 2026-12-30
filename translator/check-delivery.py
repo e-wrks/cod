@@ -288,16 +288,17 @@ with tempfile.TemporaryDirectory() as work:
     }
     return selected""" + bounded[end:]
     bounded = bounded.replace("text_bytes, copy_bytes }", "text_bytes, copy_bytes, copy_span }")
-    # Keep look and both Reader factories. Bound scanning at one
-    # stationary token and detect any duplicate read of the scratch.
+    # Keep scan through its damaged-span return. Reverse the labels so
+    # the unequal case also checks the declared order of the two offsets.
     lexer = root / "compiler/Lexer.cod"
     code = lexer.read_text(encoding="utf-8")
-    start = code.index("    val skipped", code.index("export func scan("))
+    start = code.index("    val at", code.index("func skip("))
     end = code.index("\n}", start)
-    lexer.write_text(code[:start] + """    assert token.first == 0
-    assert token.past == 0
-    token.first <- first
-    token.past <- 7:ByteOffset""" + code[end:], encoding="utf-8")
+    code = code[:start] + """    if (first == 0) return make ByteSpan { past <- first; first <- first }
+    return make ByteSpan { past <- 3:ByteOffset; first <- first }""" + code[end:]
+    start = code.index("    case read_rune(", code.index("export func scan("))
+    end = code.index("\n}", start)
+    lexer.write_text(code[:start] + "    token.past <- 7:ByteOffset" + code[end:], encoding="utf-8")
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
@@ -306,7 +307,9 @@ with tempfile.TemporaryDirectory() as work:
     first = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
     start = code.index("            declarations(", first)
     end = code.index("\n}", start)
-    parser.write_text(code[:start] + """            inspect(r.run)
+    parser.write_text(code[:first] + """            assert token.first == 0
+            assert token.past == 0
+""" + code[first:start] + """            inspect(r.run)
             assert r.issue.offset == 33:ByteOffset
             r.issue.offset <- 0:ByteOffset
             assert r.run.cuts == 2:UInt64
@@ -314,6 +317,10 @@ with tempfile.TemporaryDirectory() as work:
             assert r.token.first == 0
             assert r.token.past == 7:ByteOffset
             assert r.token.kind == (End:TokenKind)
+            scan(source, 1:ByteOffset, source.size, token)
+            assert r.token.first == 1:ByteOffset
+            assert r.token.past == 3:ByteOffset
+            assert r.token.kind == (Malformed:TokenKind)
             r.token.past <- 17:ByteOffset
             return;
         }}
