@@ -1127,8 +1127,8 @@ private ModuleWorld closes. See CoD v0.12.1
 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
 
-[Calls](src/CoD/Calls.hs) accepts a single candidate for this inline
-form. It checks the ordinary inputs, binds the query under the actual
+At that revision [Calls](src/CoD/Calls.hs) required a single candidate
+for this inline form. It checks the ordinary inputs, binds the query under the actual
 owner corresponding to its formal role and checks the group in the
 supplier's scope. The receiver checks the actual query on invocation.
 Both product loans retain their controller and offset. A competing
@@ -1155,12 +1155,11 @@ output. These probes leave actual request discovery, the
 [progress installation](../compiler/grammar/Progress.cod#L24-L27)
 and parser execution pending.
 
-The current receiver selects FileRequest and DiagnosticBundle.
-A mini-client importing only a procedure and its input storage
-can lack the query layout at field access when the only mention of
-that type arrived in the procedure signature. This subset refuses
-the access. An unrelated local product with the same spelling
-cannot supply that layout.
+At ff86a9a0 the receiver selected FileRequest and DiagnosticBundle.
+A mini-client selecting only the procedure and its input storage
+lacked the query layout when that type arrived only through the
+procedure signature. Field access stopped there. A later change
+[carries the callback parameter layout](#supply-both-collection-groups).
 
 Two clean archives of ff86a9a0 produced identical executables
 (SHA-256 `92499630773f1adcb7f1c48a764ab44054fd55df661537416cc50ea19c5d334a`)
@@ -1318,4 +1317,55 @@ source, meaning, launch and delivery checks. The unedited commands
 selected 101 sources each including 24 pcl and refused at
 [Command.cod 117:17](../compiler/Command.cod#L117) before emission.
 The [two groups supplied to collect](../compiler/Revision.cod#L187-L208)
-remain the next operation on the bounded path.
+were the next operation at that revision.
+
+## Supply both collection groups
+
+[parse_source](../compiler/Revision.cod#L187-L208) supplies two groups
+to [collect](../compiler/Parser.cod#L4867-L4880). The overload with
+only one group cannot receive these inputs. At
+[a8e019f0](https://github.com/e-wrks/cod/tree/a8e019f067c1c300dfaaa7c82d5c117e2685188c/translator)
+[the translator](src/CoD/Calls.hs) checks the headers and matches the
+leading groups and ordinary inputs before checking the bodies and
+consuming the result. If the ordinary arguments and group count still
+leave competing candidates, this subset refuses the call. It cannot
+choose from the expected cursor or a use inside a callback.
+
+The unit establishes N. The first group can edit the supplied Request.
+The second borrows Statement readonly. Passing a loan on to a procedure
+that allocates requires an independent grant from the supplier.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+Revision selects Request but does not name Statement. During publication
+[world formation](src/CoD/World.hs) includes the storage descriptions
+of checked callback inputs and their inline dependencies. The receiving
+world reconnects their defining keys locally. A pointer still needs only
+its target key and access. No method, spelling or extension grant comes
+with this layout.
+
+- In [the bounded delivery client](check-delivery.py) the first group
+  changed `published` and forwarded the file request. The receiver
+  observed the edit. The second group read 31 and 71 from the statement
+  and left 71 in the captured scratch diagnostic. The receiver returned
+  null in N. Skipping the edit or the second invocation failed an assertion.
+- Reversing the declarations, keeping only the two-group overload or
+  declaring an unrelated local Statement with Boolean fields retained
+  exit 23 and the exact bundled bytes at -O0 and -O2. Removing the
+  two-group overload, naming the hidden type directly, writing through
+  the statement or changing the cursor owner prevented output.
+- A separate client reached a hidden FileRequest through a re-export.
+  A local homonym supplied no extra fields. A writable callback input
+  under a const owner allowed an edit but could not be passed to an
+  allocating helper. Reading an independently hidden result product's
+  fields still stops at the missing layout.
+
+The temporary overload and groups exercise the call boundary. The
+parser still needs its actual collection body, discovery and reporting.
+
+Two clean builds of a8e019f0 agreed on the executable
+(SHA-256 `d28be59e89f37e3a56c639eb49f9eb6f5bc874541140d78394d34f2b7167c95a`),
+RequireOperand C++ tree and source inventories. Source, meaning,
+launch and delivery passed in both. Each unedited entry selected 101
+sources including 24 pcl and stopped at Command.cod 117:17 without
+a generated tree.
