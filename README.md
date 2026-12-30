@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Borrow the live Reader in [declarations](compiler/Parser.cod#L4849-L4864) and forward its request through [collect](compiler/Parser.cod#L4891-L4896). Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Follow [starts_statement](compiler/grammar/heads/publication/Publication.cod#L472-L505) through the [nested delimiters](compiler/grammar/heads/callables/Callables.cod#L84-L136) in its lookahead. Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [Borrowing Reader](translator/README.md#borrow-the-live-reader) let declarations advance collect’s token and session together. The request callback observed a syntax report before forwarding the request.
 - **Delivered** `seed-translator` — [The production scanner](translator/README.md#run-the-production-scanner) used its selected Rune predicates and Unicode tables in both load paths. A malformed byte after a word remained for the next scan.
-- **Delivered** `seed-translator` — [Bounded Rune decoding](translator/README.md#decode-one-rune-and-match-the-result) distinguished a damaged comment from one bad byte. Repeated matches now keep distinct payload slots through delayed writes.
 
 ### Proof
 

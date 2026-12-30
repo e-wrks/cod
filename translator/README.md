@@ -1741,3 +1741,51 @@ Two clean archives agreed on the translator (SHA-256
 RequireOperand C++ and source lists. Both passed the source, meaning,
 launch and delivery checks. Each complete command selected 101 sources
 including 24 pcl and stopped at Command.cod 117:17 before emission.
+
+## Borrow the live Reader
+
+At [2d9a2483](https://github.com/e-wrks/cod/tree/2d9a2483609bf9ac45479245b046829a894a92b9/translator),
+[collect](../compiler/Parser.cod#L4886-L4898) lends its one Reader to
+[declarations](../compiler/Parser.cod#L4849-L4864). The supported slots
+are fixed references. The record stays in its supplying scope while the
+callee borrows its descriptors. Each descriptor retains its own
+controller and offset. The nominal record, access path and owner roles
+are checked before emitting the call. See CoD v0.12.1
+[Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#lexical-records)
+and [Named dotted calls](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#named-dotted-calls).
+
+Reader binds I for the source, P for both session and issue, and L for
+the lexical token. The translator checks repeated roles across view
+and ordinary inputs and ranks aligned methods by
+[owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities).
+In both declaration orders an overload requiring the token's owner
+returned 29 for that token. A scratch allocated in P selected the
+independent overload and gave 11.
+
+[Reader.at](../compiler/grammar/reader/Reader.cod#L36-L39) reads through
+a const receiver. [Reader.advance](../compiler/grammar/reader/Reader.cod#L108-L110)
+uses writable targets under const owners. A separate client advanced
+over a semicolon and three spaces. Its original session reached 4 and
+its token covered the word at [4,8). The session and issue came directly
+from an acquired ParseRun. Its grant let the caller supply P for
+[allocation](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+without an extra local loan. A const-owner relay could still write but
+could not supply that grant. A readonly record path refused both advance
+and a direct issue write. Exchanged roles, a mismatched ordinary input
+and a distinct record with the same fields also refused before output.
+Both session widths passed at -O0 and -O2.
+
+The [delivery check](check-delivery.py) keeps the declaration call and
+its supplied group and bounds the declarations body. It allocates a
+lexeme in P and a request in N, the owner of unit and pending. With a
+failure outcome, [note_syntax](../compiler/grammar/Progress.cod#L39-L44)
+sets the flag before committed forwards the request. The supplier sees
+that flag on entry and changes the same request. The subsequent advance
+reaches the malformed comment at offset 2. The enclosing child records
+ConsumedSuccess after the body restores success and returns.
+
+Two clean archives of 2d9a2483 agreed on the executable (SHA-256
+`65b7dee5c8a91034a8b219a9728f82df1ba66708115382663714e822a8a92c95`),
+RequireOperand C++ and source lists. Both passed source, meaning,
+launch and delivery. Each complete command selected 101 sources
+including 24 pcl and stopped at Command.cod 117:17 before emission.

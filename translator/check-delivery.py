@@ -255,8 +255,6 @@ with tempfile.TemporaryDirectory() as work:
         assert price(inside, other) == 29:UInt64
         assert price(outside, inside) == 11:UInt64
         assert price(outside, outside) == 29:UInt64
-        assert dependency_failed() == reported_here()
-        note_local()
         assert reported_here()
         const ref result = make DiagnosticBundle in P { size <- 43; first = null }
         assert scratch.offset == 71:ByteOffset
@@ -269,7 +267,9 @@ with tempfile.TemporaryDirectory() as work:
     bounded = bounded[:start] + """    assert scratch.unexpected == (NoUnexpected:UnexpectedKind)
     scratch.offset <- 37:ByteOffset
     assert issue.offset == 0
+    assert dependency_failed() == reported_here()
     ptr cursor:Chain in N = collect((request) => {
+        assert reported_here()
         assert !request.published
         request.published <- true
         check_placement(request)
@@ -293,20 +293,39 @@ with tempfile.TemporaryDirectory() as work:
     code = parser.read_text(encoding="utf-8")
     code = code.replace('using "pcl/Parsing.cod" { item,', 'using "pcl/Parsing.cod" { probe_active, inspect, item,')
     code = code.replace("    during(source, lines, run, issue) {{", "    during(source, lines, run, issue) {{\n        probe_active()")
+    # Keep the real relay from declarations to committed. Its note must
+    # be visible on entry to the original supplier, before discovery.
+    body = code.index("    val initial <- true", code.index("proc declarations("))
+    code = code[:body] + """    inspect(r.run)
+    assert r.issue.offset == 33:ByteOffset
+    r.issue.offset <- 0:ByteOffset
+    assert r.run.cuts == 2:UInt64
+    r.run.cuts <- 5:UInt64
+    const ref extra = new_lexeme() where [P -> L]
+    assert extra.past == 0
+    const ref ticket = make Request in N {
+        path <- make ByteSpan { first <- 0:ByteOffset; past <- 1:ByteOffset }
+        extend <- false; published <- false; first = null; last = null; next = null
+    }
+    r.run.outcome <- ConsumedFailure:ParseOutcome
+    committed(ticket)
+    assert ticket.published
+    assert r.token.first == 0
+    assert r.token.past == 1:ByteOffset
+    assert r.token.kind == (Word:TokenKind)
+    assert !r.at(";")
+    assert r.at("p") || r.at("b")
+    r.advance()
+    r.run.outcome <- EmptySuccess:ParseOutcome
+""" + code[code.index("\n}", body):]
     first = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
-    start = code.index("            declarations(", first)
+    start = code.index("\n", code.index("}, r, unit, pending)", first)) + 1
     end = code.index("\n}", start)
     parser.write_text(code[:first] + """            assert token.first == 0
             assert token.past == 0
 """ + code[first:start] + """            inspect(r.run)
-            assert r.issue.offset == 33:ByteOffset
-            r.issue.offset <- 0:ByteOffset
-            assert r.run.cuts == 2:UInt64
-            r.run.cuts <- 5:UInt64
-            assert r.token.first == 0
-            assert r.token.past == 1:ByteOffset
-            assert r.token.kind == (Word:TokenKind)
-            scan(source, 1:ByteOffset, source.size, token)
+            assert issue.offset == 0
+            assert run.cuts == 5:UInt64
             assert r.token.first == 2:ByteOffset
             assert source[r.token.past] == 10
             assert r.token.kind == (Malformed:TokenKind)
@@ -334,7 +353,7 @@ with tempfile.TemporaryDirectory() as work:
             r.token.past <- 17:ByteOffset
             return;
         }}
-        inspect(run)
+        assert run.outcome == (ConsumedSuccess:ParseOutcome)
         assert run.cuts == 5:UInt64
         assert token.past == 17:ByteOffset
         token.past <- 47:ByteOffset
@@ -342,12 +361,6 @@ with tempfile.TemporaryDirectory() as work:
     }}
     assert run.cuts == 0
     assert token.past == 47:ByteOffset
-    const ref ticket = make Request in N {
-        path <- make ByteSpan { first <- 0:ByteOffset; past <- 1:ByteOffset }
-        extend <- false; published <- false; first = null; last = null; next = null
-    }
-    committed(ticket)
-    assert ticket.published
     const ref item = make Statement in N {
         kind <- Assertion:StatementKind; first <- 31:ByteOffset; past <- 71:ByteOffset
         qualification = null; raw = null; binding = null; target = null; value = null
@@ -363,7 +376,7 @@ with tempfile.TemporaryDirectory() as work:
     parsing = root / "bundled/pcl/Parsing.cod"
     code = parsing.read_text(encoding="utf-8")
     # The supplied parser body checks the reset session on entry.
-    # A normal return without advance must keep EmptySuccess.
+    # The actual advance then makes child record ConsumedSuccess.
     code = code.replace('using "./Diagnostics.cod"', 'using "./DiagnosticStorage.cod" ExpectedItem\nusing "./Diagnostics.cod"')
     code += """
 export proc probe_active() -> void {
@@ -375,6 +388,7 @@ proc observe(source:const SourceBytes in I, lines:const SourceLines in I,
     assert lines.size == 3
     assert lines[2] == source.size
     assert run.cuts == 0
+    run.state.offset <- 0:ByteOffset
     run.cuts <- 2:UInt64
     issue.offset <- 33:ByteOffset
     const ref bytes = sample() where [P -> D]
@@ -438,7 +452,7 @@ proc check_placement(request:Request in N) -> void ∀[owner N] {
     assert lines[0] == 0
     assert lines[1] == START
     assert lines[2] == source.size
-    assert run.session.state.offset == 0
+    assert run.session.state.offset == 2:ByteOffset
     assert run.session.hints.expected == 0
     assert run.issue.unexpected == (NoUnexpected:UnexpectedKind)
     assert reports.size == 43

@@ -23,7 +23,8 @@ data Kind h
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
   | WordProduct h [(ByteString,h)]
-  | LexicalView (View h) | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
+  -- Path access limits derived loans. Only the listed owners allow placement.
+  | LexicalView Access (View h) [Owner h] | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 
 data Owner h = Constructing | Acquired Int | Installation h | SymbolRole h ByteString | Launch | Image | Lexical | Enclosing Int
              | SelfOwner | Role ByteString deriving (Eq, Ord, Functor, Generic, NFData)
@@ -38,6 +39,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
               | PlacedRecord h ByteString | WritableView h (Owner h)
               | AbstractResult ByteString ByteString deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ArraySelf (ArrayType h)
+              | ViewInput ByteString Access (View h) [(ByteString,Authority)]
               | Supplier ByteString | ByValue ByteString (Kind h)
               deriving (Eq, Functor, Generic, NFData)
 data Signature h = Signature [Formal h] (Maybe (Result h))
@@ -46,14 +48,19 @@ data Signature h = Signature [Formal h] (Maybe (Result h))
 -- The first formal includes the receiver on a member. Distinguish shared
 -- owner roles from independent ones without depending on binder spelling.
 data Pattern h = LoanPattern (Kind h) Int | Receiver (ArrayType h)
+               | ViewPattern Access h [(Int, Authority)]
                | HerePattern | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
 patterns :: Signature h -> [Pattern h]
 patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
   where
-    describe roles (Formal _ k r) =
+    number roles r =
       let n = Map.findWithDefault (Map.size roles) r roles
-      in (Map.insert r n roles, LoanPattern k n)
+      in (Map.insert r n roles, n)
+    describe roles (Formal _ k r) = LoanPattern k <$> number roles r
+    describe roles (ViewInput _ access (View h _) args) =
+      let role seen (r,grant) = (,grant) <$> number seen r
+      in ViewPattern access h <$> mapAccumL role roles args
     describe roles (ArraySelf a) = (roles, Receiver a)
     describe roles (Supplier _) = (roles, HerePattern)
     describe roles (ByValue _ k) = (roles, ValuePattern k)
