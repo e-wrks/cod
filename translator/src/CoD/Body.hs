@@ -4,7 +4,7 @@ import CoD.Declaration
 import CoD.Header
 import CoD.Sources
 import qualified Data.ByteString as B
-import Control.Applicative (many, optional, (<|>))
+import Control.Applicative (some, many, optional, (<|>))
 import Text.Megaparsec (between, choice, eof, errorBundlePretty, lookAhead, notFollowedBy, try, parse, sepEndBy, takeP)
 import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
@@ -17,6 +17,7 @@ data Initial = Initial Name Transfer Expr deriving Show
 data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
+               | Inspect Name (Written [Expr]) [(Maybe (Name, [Name]), [Statement])]
                | Match Name [Statement] RefBinding [Statement]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
@@ -48,7 +49,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Installed Name Name Name
           | Supply Name
           | Local Name
-          | Field Expr Name | Absent Name | Make Name (Maybe Name) [Initial]
+          | Field Expr Name | Absent Name | Fieldless Name | Make Name (Maybe Name) [Initial]
           | Annotate Expr Name
           | Choose Expr Expr Expr
           | Flag Bool | Negate Expr | Binary Expr Name Expr
@@ -140,6 +141,15 @@ statement =
     supplied (Cursor dest)
       <|> ReadPointer dest <$> (Absent <$> word "null" <|> expr)
           <*> optional ((,) <$> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]"))
+  <|> do
+    name <- try (word "case" *> ordinary <* lookAhead (string "("))
+    inputs <- arguments <* word "of"
+    let bind = word "val" *> ordinary <* punct "<-"
+        tag = (,) <$> ordinary <*> (unpack <$> braces bind)
+        unpack (Written _ fields) = fields
+        arm = (,) <$> (Nothing <$ word "_" <|> Just <$> tag)
+                  <*> (punct "->" *> block <* semi)
+    Inspect name inputs <$> between (punct "{") (punct "}") (some arm)
   <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
             <*> (word "null" *> punct "->" *> block <* semi)
             <*> (word "ref" *> refBinding <* punct "->")
@@ -225,7 +235,10 @@ construction = word "make" *> (region <|> productResult)
       width <- try (word "region" *> punct "(") *> ordinary
       option <- punct "->" *> ordinary <* punct ")"
       BuildRegion width option <$> initializers
-    productResult = Return <$> (Make <$> ordinary <*> optional (word "in" *> ordinary) <*> initializers)
+    productResult = do
+      name <- ordinary
+      Return <$> (Make name <$> optional (word "in" *> ordinary) <*> initializers
+               <|> Fieldless name <$ lookAhead (string ";" <|> string "}"))
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
@@ -241,7 +254,7 @@ expr = chain ["||"] (chain ["&&"] infixes)
     -- available only after forming this body's interpretation.
     infixes = do
       lhs <- prefix
-      let operator = notFollowedBy (string "->") *> op ["==", "!=", "<=", ">", "+", "-"]
+      let operator = notFollowedBy (string "->" <|> string "<-") *> op ["==", "!=", "<=", "<", ">", "+", "-"]
       Chain lhs <$> operator <*> prefix <*> many ((,) <$> operator <*> prefix) <|> pure lhs
     prefix = Negate <$> (punct "!" *> prefix) <|> typed
     typed = do

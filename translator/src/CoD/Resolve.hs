@@ -71,6 +71,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Initialize _ inv -> targets inv
   C.Deliver _ arg -> maybe [] uses arg
   C.Protect body handler -> calls body ++ calls handler
+  C.Inspect inv arms other -> targets inv ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match _ _ absent present -> calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
@@ -109,6 +110,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Binary _ x y -> uses x ++ uses y
       C.ElementAt base i -> uses base ++ uses i
       C.ByteAt base i -> uses base ++ uses i
+      C.Decode _ start limit source -> uses start ++ uses limit ++ uses source
       C.Count base -> uses base
       C.Part base _ -> uses base
       C.Root base _ -> uses base
@@ -150,6 +152,7 @@ returns body = case reverse body of
   Return{}:_ -> True
   BuildRegion{}:_ -> True
   ReturnNull{}:_ -> True
+  Inspect _ _ arms:_ -> all (returns . snd) arms
   Match _ absent _ present:_ -> returns absent && returns present
   _ -> False
 
@@ -183,6 +186,8 @@ sequenceBody scope locals output (stmt:rest) = do
   pure (retained : following)
 
 statement :: Scope w -> Parameters w -> Result (Head w) -> Statement -> Either String C.Statement
+statement scope locals output (Inspect name inputs arms) =
+  inspect scope locals name inputs arms (\inner -> sequenceBody scope inner output)
 statement scope locals output (Match subject absent binding present) = do
   (inside, value, slot) <- matchPointer scope locals subject binding
   C.Match value slot <$> sequenceBody scope locals output absent

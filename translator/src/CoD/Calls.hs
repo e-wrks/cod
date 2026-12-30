@@ -1,7 +1,7 @@
 module CoD.Calls
   ( signature, selectedMethod, Parameters, parametersOf, passing
   , captures, receiveView, returnView, receiveLoan, scopeReader, outputMode, place, allocate, beginLoop, store, returnLoan
-  , condition, scalarReturn, bindValue, assignValue
+  , inspect, condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
   , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
@@ -16,13 +16,16 @@ import CoD.Header
 import CoD.World
 import qualified CoD.Layout as L
 import Control.Applicative (optional, (<|>))
-import Control.Monad (unless)
+import Control.Monad (foldM, unless)
 import Data.Maybe (isJust, mapMaybe)
 import Data.Int (Int64)
 import Data.Word (Word8)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Char8 as Char8
+import qualified Data.Text as T
+import Data.Text.Encoding (decodeUtf8', encodeUtf8)
+import Numeric (readHex)
 import Data.Char (isAscii, isAlphaNum)
 import Data.List (elemIndex, tails)
 import Data.Map.Lazy (Map)
@@ -35,7 +38,9 @@ outputMode (Delivered (View _ slots)) = C.ViewResult (length slots)
 outputMode (Scalar output) = output
 outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied SignedValue) = C.SignedResult
+outputMode (Copied RuneValue) = C.RuneResult
 outputMode (Copied Boolean) = C.BoolResult
+outputMode (Copied (ChoiceValue _ modes)) = C.ChoiceResult (maximum (map (length . snd) modes))
 outputMode (Copied (WordProduct _ fields)) = C.WordsResult (length fields)
 outputMode Copied{} = C.WordResult
 outputMode PlacedRecord{} = C.PlacedLink
@@ -185,6 +190,7 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
         arg <- formal label ro ty bound
         case arg of
           Formal _ ProductLoan{} _ -> pure arg
+          Formal _ ArrayLoan{} _ -> pure arg
           _ -> at ty "unsupported explicit reference"
     supplier = do
       Written _ label <- word "here" *> ordinary
@@ -227,10 +233,17 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
       | Just name' <- parseMaybe (setOffset start *> word "val" *> ordinary) key = do
           h <- either (const Nothing) Just (lookupName scope name')
-          L.Layout _ _ fields@(_:_) <- L.layout scope h
-          let member (L.Field label (Inline target) (L.Direct C.WordCell) _) = Just (label,target)
+          let supported (Builtin RuneType) = True
+              supported (Builtin UInt64) = True
+              supported target = storageOf scope target == Just WordStorage
+              member (L.Field label (Inline target) (L.Direct C.WordCell) _) = Just (label,target)
               member _ = Nothing
-          Copied . WordProduct h <$> traverse member fields
+          case [tags | Choices tags <- contributions scope h] of
+            [tags@(_:_)] | all (all (supported . snd) . snd) tags -> Just (Copied (ChoiceValue h tags))
+            [] -> do
+              L.Layout _ _ fields@(_:_) <- L.layout scope h
+              Copied . WordProduct h <$> traverse member fields
+            _ -> Nothing
       | Just (tyName, ownerArgs) <- parseMaybe (setOffset start *> viewType) key = do
           h <- either (const Nothing) Just (lookupName scope tyName)
           Delivered <$> viewOf scope h (map Role ownerArgs)
@@ -298,6 +311,7 @@ passing (Signature formals _) = map (mode . kindOf) formals
 mode :: Kind (Head w) -> C.Passing
 mode ByteValue = C.Code
 mode EnumValue{} = C.Code
+mode RuneValue = C.Rune
 mode Boolean = C.Boolean
 mode IndexValue{} = C.Unsigned
 mode SignedValue = C.Signed
@@ -702,24 +716,35 @@ textInput scope locals arg = do
   unless (ty == Plain || ty == NulFree) (Left "expected immutable text")
   pure value
 
+literalBytes :: Slice -> Either String ByteString
+literalBytes literal@(Written _ raw)
+  | "\"\"\"" `B.isPrefixOf` raw = at literal "unsupported triple-quoted text"
+  | otherwise = B.pack <$> decode (B.unpack (B.init (B.tail raw)))
+  where
+    decode [] = pure []
+    decode (92:117:123:more) =
+      case break (== 125) more of
+        (digits, _:rest)
+          | [(n,"")] <- readHex (Char8.unpack (B.pack digits)) :: [(Integer, String)]
+          , n <= 0x10ffff, n < 0xd800 || n > 0xdfff ->
+              let encoded = encodeUtf8 (T.singleton (toEnum (fromInteger n)))
+              in (B.unpack encoded ++) <$> decode rest
+        _ -> at literal "invalid Unicode scalar escape"
+    decode (92:b:rest) = case lookup b [(48,0),(110,10),(114,13),(116,9),(34,34),(92,92)] of
+      Just byte -> (byte:) <$> decode rest
+      Nothing -> at literal "unsupported text escape"
+    decode (b:rest) = (b:) <$> decode rest
+
 loan :: Scope w -> Parameters w -> Expr -> Either String (Loan w)
 loan scope locals (Index name indices@(Written _ args)) = do
   target <- unshadowed scope locals name
   case (target, args) of
     (Builtin Arguments, [Numeral n Nothing]) -> Loan NulFree Launch . C.Argument <$> bounded n
     _ -> at indices "unsupported indexed input"
-loan _ _ (Literal literal@(Written _ raw))
-  | "\"\"\"" `B.isPrefixOf` raw = at literal "unsupported triple-quoted text"
-  | otherwise = do
-      bytes <- B.pack <$> decode (B.unpack (B.init (B.tail raw)))
-      let ty = if B.elem 0 bytes then Plain else NulFree
-      pure (Loan ty Image (C.Image bytes))
-  where
-    decode [] = pure []
-    decode (92:b:rest) = case lookup b [(110,10),(114,13),(116,9),(34,34),(92,92)] of
-      Just byte -> (byte:) <$> decode rest
-      Nothing -> at literal "unsupported text escape"
-    decode (b:rest) = (b:) <$> decode rest
+loan _ _ (Literal literal) = do
+  bytes <- literalBytes literal
+  let ty = if B.elem 0 bytes then Plain else NulFree
+  pure (Loan ty Image (C.Image bytes))
 loan scope _ (Installed cap member field@(Written _ label)) =
   case viewSymbol scope cap member of
     Just (slot, View _ fields, roles)
@@ -767,6 +792,7 @@ loan scope locals (Field source name@(Written _ label)) = do
             FixedRef targetMode h -> pure (Loan (ProductLoan h targetMode BorrowOnly) owner readValue)
     _ -> at name "unsupported field access"
 loan _ _ (Absent name) = at name "expected a nullable field"
+loan _ _ (Fieldless ty) = at ty "expected a sum result"
 loan _ _ (Make ty _ _) = at ty "expected a nested record"
 loan _ _ (Annotate _ ty) = at ty "unsupported annotation"
 loan _ _ (Chain _ op _ _) = at op "unsupported binary input"
@@ -834,6 +860,7 @@ arrayLoan scope locals name = do
 
 scalarType :: Scope w -> Name -> Either String (Kind (Head w))
 scalarType scope name@(Written _ key)
+  | key == "Rune" && builtinType scope name = Right RuneValue
   | key == "bool" && builtinType scope name = Right Boolean
   | key == "UInt64" && builtinType scope name = Right WordValue
   | key == "Int64" && builtinType scope name = Right SignedValue
@@ -850,6 +877,7 @@ enumLabels scope key = case [labels | ByteEnum labels <- contributions scope key
   _ -> Nothing
 
 copyable :: Kind (Head w) -> Bool
+copyable RuneValue = True
 copyable Boolean = True
 copyable EnumValue{} = True
 copyable kind = numeric kind
@@ -920,6 +948,16 @@ operand scope locals expr = case expr of
     , Right key <- lookupName scope ty, Just labels <- enumLabels scope key -> do
         code <- maybe (at name "unknown enum member") Right (elemIndex label labels)
         pure (scalar (EnumValue key) (C.EnumCode (fromIntegral code)))
+  Annotate (Literal text) ty@(Written _ "Rune") | builtinType scope ty -> do
+    bytes <- literalBytes text
+    case T.unpack <$> decodeUtf8' bytes of
+      Right [r] -> pure (scalar RuneValue (C.Number C.U32 (fromIntegral (fromEnum r))))
+      _ -> at text "expected one scalar"
+  Annotate (Annotate x code@(Written _ "UInt32")) wordType@(Written _ "UInt64")
+    | builtinType scope code, builtinType scope wordType -> do
+        Loan kind _ value <- readValue x
+        unless (kind == RuneValue) (at code "expected a Rune")
+        pure (scalar WordValue (C.Widen C.U64 value))
   Annotate x ty -> convert ty =<< readValue x
   Choose test yes no -> do
     guardValue <- condition scope locals test
@@ -950,6 +988,17 @@ operand scope locals expr = case expr of
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
     case (target, contributions scope target, args) of
+      (Builtin DecodeUtf8, [], [Local dest@(Written _ slot), first, limit, Local src]) -> do
+        n <- case Map.lookup slot locals of
+          Just (Loan RuneValue _ (C.Local i)) -> pure i
+          _ -> at dest "expected a writable Rune local"
+        (ArrayType _ axis elements', bytes) <- arrayLoan scope locals src
+        unless (elements' == Octets) (at src "expected a byte array")
+        let bound x = do
+              Loan domain _ value <- contextual (axisKind axis) =<< argument scope locals x
+              unless (domain == axisKind axis) (at inputs "wrong decode index type")
+              pure value
+        scalar WordValue <$> (C.Decode n <$> bound first <*> bound limit <*> pure bytes)
       (Builtin Utf8Size, [], [arg]) -> scalar WordValue . C.Count <$> textInput scope locals arg
       (Builtin Utf8Byte, [], [arg, index]) -> do
         text <- textInput scope locals arg
@@ -1034,11 +1083,51 @@ binary scope locals op@(Written _ spelling) args@[left, right]
       case key of
         Builtin Equal | compatible || (a == b && copyable a) -> compareWith C.Equal
         Builtin Greater | compatible -> compareWith C.Greater
+        Builtin Less | compatible -> compareWith C.Less
         Builtin AtMost | compatible -> compareWith C.AtMost
         Builtin Plus -> arithmetic C.Plus
         Builtin Minus -> arithmetic C.Minus
         _ -> at op "unsupported operation"
 binary _ _ op _ = at op "expected two operands"
+
+-- The subject supplies the complete tagged layout. Each written
+-- alternative must independently be in scope for this use.
+inspect :: Scope w -> Parameters w -> Name -> Written [Expr]
+        -> [(Maybe (Name, [Name]), [Statement])]
+        -> (Parameters w -> [Statement] -> Either String [C.Statement])
+        -> Either String C.Statement
+inspect scope locals name inputs arms check = do
+  (call,result') <- invocation scope locals name inputs
+  (parent,modes) <- case result' of
+    Copied (ChoiceValue h tags) -> pure (h,tags)
+    _ -> at name "expected a copied sum result"
+  let branch (Just (tag,binders),body) = do
+        (h,label) <- alternativeOf scope tag
+        unless (h == parent) (at tag "unrelated alternative")
+        (i,fields) <- maybe (at tag "unknown alternative") pure (Map.lookup label (numbered modes))
+        unless (length fields == length binders) (at tag "expected all payload fields")
+        (inner,values) <- foldM (bindField (numbered fields)) (locals,[]) binders
+        code <- check inner body
+        pure (i,values ++ code)
+      branch (Nothing,_) = at name "expected a final fallback"
+      (cases, fallback) = case reverse arms of
+        (Nothing,body):rest -> (reverse rest,Just body)
+        _ -> (arms,Nothing)
+  branches <- traverse branch cases
+  let count = length branches
+  unless (count /= 0 && Set.size (Set.fromList (map fst branches)) == count
+          && (count == length modes || isJust fallback)) (at name "unsupported alternative coverage")
+  C.Inspect call branches <$> traverse (check locals) fallback
+  where
+    bindField fields (env,code) binder@(Written _ label) = do
+      (i,target) <- maybe (at binder "unknown payload field") pure (Map.lookup label fields)
+      unless (Map.notMember label env) (at binder "duplicate or shadowed payload field")
+      let kind = storedScalar target C.WordCell
+          slot = Map.size env
+          width = if kind == RuneValue then C.U32 else C.U64
+          stmt = C.ScalarLocal slot (mode kind) (C.CaseField width i)
+          ref = if kind == WordValue then C.WordSlot slot else C.Local slot
+      pure (Map.insert label (scalar kind ref) env, code ++ [stmt])
 
 condition :: Scope w -> Parameters w -> Expr -> Either String C.Value
 condition scope locals expr = do
@@ -1051,6 +1140,31 @@ scalarReturn :: Scope w -> Parameters w -> Result (Head w) -> Expr -> Either Str
 -- after checking the nominal product and the individual numeric brands.
 scalarReturn scope locals (Copied (WordProduct h fields)) (Make ty Nothing entries) = do
   unless (lookupName scope ty == Right h) (at ty "wrong product result")
+  copiedFields scope locals C.Numbers ty fields entries
+scalarReturn scope locals (Copied (ChoiceValue h modes)) expr = do
+  (ty,entries) <- case expr of
+    Fieldless tag -> do
+      alternative <- lookupName scope tag
+      let constructors key = [m | Constructor m <- contributions scope key]
+      unless (null (constructors h) && null (constructors alternative))
+        (at tag "bare alternative with a constructor")
+      pure (tag,[])
+    Make tag Nothing writes -> pure (tag,writes)
+    _ -> Left "expected a sum alternative"
+  (target,key) <- alternativeOf scope ty
+  unless (target == h) (at ty "wrong sum type")
+  case Map.lookup key (numbered modes) of
+    Just (i,fields) -> copiedFields scope locals (C.Tagged i) ty fields entries
+    _ -> at ty "unknown alternative"
+scalarReturn scope locals expected@(Copied target) expr = do
+  Loan kind _ value <- contextual target =<< argument scope locals expr
+  unless (expected == Copied kind) (Left "wrong scalar result")
+  pure (C.ReturnValue value)
+scalarReturn _ _ _ _ = Left "expected a scalar return"
+
+copiedFields :: Scope w -> Parameters w -> C.Fields -> Name -> [(ByteString,Head w)]
+             -> [Initial] -> Either String C.Statement
+copiedFields scope locals form ty fields entries = do
   onceEach ty (length fields) entries
   let slots = numbered fields
       save (Initial name@(Written _ label) AssignValue rhs)
@@ -1060,12 +1174,7 @@ scalarReturn scope locals (Copied (WordProduct h fields)) (Make ty Nothing entri
             unless (kind == expected) (at name "wrong product field type")
             pure (i,value)
       save (Initial name _ _) = at name "expected a word field"
-  C.ReturnFields C.Numbers <$> traverse save entries
-scalarReturn scope locals expected@(Copied target) expr = do
-  Loan kind _ value <- contextual target =<< argument scope locals expr
-  unless (expected == Copied kind) (Left "wrong scalar result")
-  pure (C.ReturnValue value)
-scalarReturn _ _ _ _ = Left "expected a scalar return"
+  C.ReturnFields form <$> traverse save entries
 
 bindValue :: Scope w -> Parameters w -> Name -> Expr -> Either String (Parameters w, C.Statement)
 bindValue scope locals name@(Written _ key) expr = do
@@ -1285,6 +1394,7 @@ external Routine{routineName = name@(Written _ key), flavor = Written _ kind,
 external def _ _ = at (routineName def) "unsupported native declaration"
 
 storedScalar :: Head w -> C.Cell -> Kind (Head w)
+storedScalar (Builtin RuneType) _ = RuneValue
 storedScalar (Builtin BooleanType) _ = Boolean
 storedScalar (Builtin UInt64) _ = WordValue
 storedScalar (Builtin UInt8) _ = ByteValue
@@ -1296,7 +1406,7 @@ rootFields scope schema = case [roots | RequiredRoots roots <- contributions sco
   [roots] -> Just roots
   _ -> Nothing
 
-numbered :: [(ByteString, Head w)] -> Map ByteString (Int, Head w)
+numbered :: [(ByteString, a)] -> Map ByteString (Int, a)
 numbered entries = Map.fromList [(key, (i,h)) | (i,(key,h)) <- zip [0..] entries]
 
 acquire :: Scope w -> Parameters w -> Name -> Name -> Name -> Written [Expr]

@@ -288,17 +288,15 @@ with tempfile.TemporaryDirectory() as work:
     }
     return selected""" + bounded[end:]
     bounded = bounded.replace("text_bytes, copy_bytes }", "text_bytes, copy_bytes, copy_span }")
-    # Keep scan through its damaged-span return. Reverse the labels so
-    # the unequal case also checks the declared order of the two offsets.
+    # Keep skip, both read_rune calls and the two malformed paths.
+    # Bound classification after the quoted branch.
     lexer = root / "compiler/Lexer.cod"
     code = lexer.read_text(encoding="utf-8")
-    start = code.index("    val at", code.index("func skip("))
+    start = code.index("            if (initial(value))", code.index("export func scan("))
     end = code.index("\n}", start)
-    code = code[:start] + """    if (first == 0) return make ByteSpan { past <- first; first <- first }
-    return make ByteSpan { past <- 3:ByteOffset; first <- first }""" + code[end:]
-    start = code.index("    case read_rune(", code.index("export func scan("))
-    end = code.index("\n}", start)
-    lexer.write_text(code[:start] + "    token.past <- 7:ByteOffset" + code[end:], encoding="utf-8")
+    lexer.write_text(code[:start] + """            token.kind <- Word:TokenKind
+        }
+    }""" + code[end:], encoding="utf-8")
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
@@ -315,12 +313,24 @@ with tempfile.TemporaryDirectory() as work:
             assert r.run.cuts == 2:UInt64
             r.run.cuts <- 5:UInt64
             assert r.token.first == 0
-            assert r.token.past == 7:ByteOffset
-            assert r.token.kind == (End:TokenKind)
+            assert r.token.past == 1:ByteOffset
+            assert r.token.kind == (Word:TokenKind)
             scan(source, 1:ByteOffset, source.size, token)
-            assert r.token.first == 1:ByteOffset
+            assert r.token.first == 2:ByteOffset
+            assert source[r.token.past] == 10
+            assert r.token.kind == (Malformed:TokenKind)
+            scan(source, 1:ByteOffset, 4:ByteOffset, token)
+            assert r.token.first == 2:ByteOffset
+            assert r.token.past == 4:ByteOffset
+            assert r.token.kind == (Malformed:TokenKind)
+            scan(source, 2:ByteOffset, source.size, token)
+            assert r.token.first == 2:ByteOffset
             assert r.token.past == 3:ByteOffset
             assert r.token.kind == (Malformed:TokenKind)
+            scan(source, source.size, source.size, token)
+            assert r.token.first == source.size
+            assert r.token.past == source.size
+            assert r.token.kind == (End:TokenKind)
             r.token.past <- 17:ByteOffset
             return;
         }}
@@ -452,8 +462,8 @@ proc check_placement(request:Request in N) -> void ∀[owner N] {
     entry = "界/__main__.cod"
     directory = root / "source"
     library = root / "library"
-    for base, data in ((directory, b"project\0" + b"x" * 248 + b"\n\n"),
-                       (library, "bundled 界\r\n\n".encode())):
+    for base, data in ((directory, b"p#\xff\0" + b"x" * 252 + b"\n\n"),
+                       (library, b"b#\xc0" + " 界\r\n\n".encode())):
         (base / entry).parent.mkdir(parents=True)
         (base / entry).write_bytes(data)
     role = "ProjectFile:SourceRole, dest, sources"

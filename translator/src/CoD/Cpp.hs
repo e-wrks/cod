@@ -19,19 +19,20 @@ data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
-data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
-data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
+data Width = I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
+data Operation = Equal | Greater | Less | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
-           | Read Cell Measure Value | AsArray Elements Value | SlotAt Value Int | Empty (Maybe Value)
+           | Read Cell Measure Value | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | WordSlot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
            | FullScope Output [Statement] | ReadHere Value
+           | Decode Int Value Value Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
   deriving (Generic, NFData)
@@ -39,13 +40,14 @@ data Invocation = Invoke Link [Value]
   deriving (Generic, NFData)
 data Status = Constant Int32 | Result Invocation
   deriving (Generic, NFData)
-data Fields = Loans | Numbers deriving (Generic, NFData)
+data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value Value
                | Leave | While Value [Statement]
                | Call Invocation | Exit Status | Return Status
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | PassOwner Int (Maybe Value) Invocation
+               | Inspect Invocation [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value Int [Statement] [Statement]
                | Allocate Int Elements Value Value
                | HeldWord Int Value | DeferredWord Int Measure Int
@@ -57,7 +59,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | WordsResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = ChoiceResult Int | RuneResult | Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | WordsResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -82,6 +84,7 @@ within test = any visit
       Let _ (Called inv) -> supplied inv
       If _ yes no -> descend yes || descend no
       Protect body handler -> descend body || descend handler
+      Inspect _ arms other -> any (descend . snd) arms || maybe False descend other
       Match _ _ absent present -> descend absent || descend present
       Loop _ _ _ body -> descend body
       _ -> False
@@ -99,6 +102,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "#include <string>"
       , "#include <string_view>"
       , "#include \"delivery.hpp\""
+      , "template<std::size_t N> struct Choice { std::size_t tag; std::array<std::uint64_t, N> payload; };"
       , "struct ArithmeticOverflow {};"
       , "struct Builder { std::string bytes; };"
       , "struct Context {"
@@ -172,6 +176,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result CodeResult = "std::uint8_t"
     result BoolResult = "bool"
     result SignedResult = width I64
+    result (ChoiceResult n) = "Choice<" ++ show n ++ ">"
+    result RuneResult = width U32
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result PlacedLink = "Location"
@@ -183,8 +189,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result HandleResult = "Resource"
     width I64 = "std::int64_t"
     width U64 = "std::uint64_t"
+    width U32 = "std::uint32_t"
     width U8 = "std::uint8_t"
     passing (FixedWords n) = "std::array<std::uint64_t, " ++ show n ++ ">"
+    passing Rune = width U32
     passing Code = width U8
     passing Boolean = "bool"
     passing Signed = width I64
@@ -286,6 +294,15 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
       PassOwner n owner inv -> place indent n inv (maybe "lexical" value owner)
       ReturnNull -> [indent ++ "return {destination, 0};"]
+      Inspect inv arms other ->
+        let arm (i,body) rest =
+              [indent ++ "  if (choice.tag == " ++ show i ++ ") {"]
+              ++ statements (indent ++ "    ") body ++ [indent ++ "  } else"] ++ rest
+            fallback = [indent ++ "  {"]
+              ++ maybe [indent ++ "    std::abort();"] (statements (indent ++ "    ")) other
+              ++ [indent ++ "  }"]
+        in [indent ++ "{", indent ++ "  const auto choice = " ++ value (Called inv) ++ ";"]
+          ++ foldr arm fallback arms ++ [indent ++ "}"]
       Match scrutinee n absent present ->
         [indent ++ "if (!" ++ value scrutinee ++ ".offset) {"]
         ++ statements (indent ++ "  ") absent ++ [indent ++ "} else {"]
@@ -321,10 +338,15 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         let fieldName i = "field" ++ show i
             saveField (i,rhs) = indent ++ "  const auto " ++ fieldName i ++ " = " ++ value rhs ++ ";"
             deliver i = case form of
+              Tagged _ -> fieldName i
               Numbers -> fieldName i
               Loans -> "Location{" ++ fieldName i ++ ".owner, " ++ fieldName i ++ ".offset}"
+            values = "{" ++ intercalate ", " (map deliver [0..length fields - 1]) ++ "}"
+            aggregate = case form of
+              Tagged tag -> "{" ++ show tag ++ ", " ++ values ++ "}"
+              _ -> values
         in [indent ++ "{"] ++ map saveField fields ++
-           [indent ++ "  return {" ++ intercalate ", " (map deliver [0..length fields - 1]) ++ "};", indent ++ "}"]
+           [indent ++ "  return " ++ aggregate ++ ";", indent ++ "}"]
       ReturnLoan src -> [indent ++ "return " ++ value src ++ ";"]
       Call invocation -> application indent invocation (\rhs -> [rhs ++ ";"])
       Return status -> prepare indent status (\rhs -> ["return " ++ rhs ++ ";"])
@@ -383,6 +405,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Read Logical pos base) = "(" ++ value base ++ access Logical ++ "(" ++ measure pos ++ ") != 0)"
     value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
     value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
+    value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
@@ -413,6 +436,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
                        ++ "\", " ++ show (B.length bytes) ++ "}"
     value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
+    value (Decode n first limit src) =
+      "([&]() { const auto first = " ++ value first ++ "; const auto limit = " ++ value limit
+      ++ "; return try_decode(" ++ local n ++ ", first, limit, " ++ value src ++ "); }())"
     value Argc = "ctx.argc"
     value (ElementAt src i) = value src ++ ".at(" ++ value i ++ ")"
     value (Count arg) = value arg ++ ".size()"
@@ -425,6 +451,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Or -> short "||"
       Equal -> compareWith "=="
       Greater -> compareWith ">"
+      Less -> compareWith "<"
       AtMost -> compareWith "<="
       Plus ty -> arithmetic ty "add"
       Minus ty -> arithmetic ty "sub"
