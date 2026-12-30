@@ -5,7 +5,7 @@ module CoD.Calls
   , bindPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
   , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
-  , invocation, deferredCall, inlineCall, bindInline, construct, appendPiece, textInput, unshadowed, scalarInput
+  , invocation, deferredCall, inlineCall, hasInline, construct, appendPiece, textInput, unshadowed, scalarInput
   ) where
 
 import CoD.Body
@@ -577,17 +577,14 @@ receiverFamily scope locals subject name@(Written _ key) = do
     _ -> at name "unsupported receiver"
   pure (receiverLoan, familyMethods scope target (Just key))
 
--- The trailing callable occupies the first explicit position. Match its
--- arity and the ordinary inputs before checking any supplied body.
-bindInline :: Scope w -> Parameters w -> Name -> Maybe Expr -> Name -> Written [Expr]
-           -> (HereResult -> [Statement] -> Either String C.Value)
-           -> Either String (Parameters w, C.Statement)
-bindInline scope locals dest subject name inputs check = do
-  (inv,result) <- inlineCall scope locals subject name inputs Nothing check
-  case result of
-    Copied ty -> bindScalar locals dest (scalar ty (C.Called inv))
-    _ -> at dest "expected a copied result"
+hasInline :: Written [Expr] -> Bool
+hasInline (Written _ args) = any supplied args
+  where
+    supplied InlineFull{} = True
+    supplied _ = False
 
+-- A trailing callable occupies the first explicit position. Match its
+-- arity and the ordinary inputs before checking any supplied body.
 inlineCall :: Scope w -> Parameters w -> Maybe Expr -> Name -> Written [Expr] -> Maybe [Statement]
            -> (HereResult -> [Statement] -> Either String C.Value)
            -> Either String (C.Invocation, Result (Head w))
@@ -1066,13 +1063,16 @@ loan scope locals (Field source name@(Written site label)) = do
 -- A nested producer uses the caller's grant at this argument or field.
 loan scope locals (PlacedInput receiver name args owner@(Written _ key) label) = do
   let role = Role key
-  storage <- case allocationSources locals role of
-    target:_ -> pure (C.BackingOf target)
-    [] -> at owner "unsupported argument destination"
+  storage <- allocationBacking locals owner
   nestedCall scope locals role storage receiver name args label
 loan _ _ (InlineFull body) = at body "unsupported inline body"
 loan _ _ (Absent name _) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"
+loan scope locals (Make ty (Just name@(Written _ key)) fields) = do
+  let owner = Role key
+  storage <- allocationBacking locals name
+  (h,value) <- makeProduct scope locals owner (Just storage) ty fields
+  pure (Loan (ProductLoan h WritableTarget CanAllocate) owner value)
 loan _ _ (Make ty _ _) = at ty "expected a nested record"
 loan _ _ (Annotate _ ty) = at ty "unsupported annotation"
 loan _ _ (Chain _ op _ _) = at op "unsupported binary input"
@@ -1354,12 +1354,7 @@ operand scope locals expr = case expr of
         unless (kind == RuneValue) (at code "expected a Rune")
         pure (scalar WordValue (C.Widen C.U64 value))
   Annotate x ty -> convert ty =<< readValue x
-  Choose test yes no -> do
-    guardValue <- condition scope locals test
-    Loan a _ lhs <- readValue yes
-    Loan b _ rhs <- readValue no
-    unless (a == b && localValue a) (Left "unsupported conditional result")
-    pure (scalar a (C.Choose guardValue lhs rhs))
+  Choose test yes no -> choose scope locals readValue test yes no
   Field (Local name@(Written _ key)) (Written _ "size") -> case Map.lookup key locals of
     Nothing -> do
       target <- lookupName scope name
@@ -1672,9 +1667,30 @@ retainedScalar kind = case mode kind of
   C.Unsigned -> C.Slot
   _ -> C.Local
 
-bindValue :: Scope w -> Parameters w -> Name -> Expr -> Either String (Parameters w, C.Statement)
-bindValue scope locals name expr =
-  bindScalar locals name =<< snapshot scope name =<< operand scope locals expr
+choose :: Scope w -> Parameters w -> (Expr -> Either String (Loan w))
+       -> Expr -> Expr -> Expr -> Either String (Loan w)
+choose scope locals branch test yes no = do
+  guardValue <- condition scope locals test
+  Loan a _ lhs <- branch yes
+  Loan b _ rhs <- branch no
+  unless (a == b && localValue a) (Left "unsupported conditional result")
+  pure (scalar a (C.Choose guardValue lhs rhs))
+
+bindValue :: Scope w -> Parameters w -> Name -> Expr
+          -> (Name -> HereResult -> [Statement] -> Either String C.Value)
+          -> Either String (Parameters w, C.Statement)
+bindValue scope locals name expr check =
+  bindScalar locals name =<< snapshot scope name =<< value expr
+  where
+    value (Choose test yes no) = choose scope locals value test yes no
+    value (Call f args) | hasInline args = call Nothing f args
+    value (Dotted receiver f args) | hasInline args = call (Just (Local receiver)) f args
+    value other = operand scope locals other
+    call receiver f args = do
+      (inv,result) <- inlineCall scope locals receiver f args Nothing (check f)
+      case result of
+        Copied ty -> pure (scalar ty (C.Called inv))
+        _ -> at name "expected a copied result"
 
 -- Both initialization and replacement of a bits value must copy the
 -- projected words while the source still denotes the selected record.
@@ -1995,7 +2011,11 @@ destinationRole _ = Nothing
 backing :: Parameters w -> Result (Head w) -> Name -> Either String C.Value
 backing locals result' name@(Written _ role)
   | destinationRole result' == Just role = Right C.Destination
-  | otherwise = case allocationSources locals (Role role) of
+  | otherwise = allocationBacking locals name
+
+allocationBacking :: Parameters w -> Name -> Either String C.Value
+allocationBacking locals name@(Written _ role) =
+  case allocationSources locals (Role role) of
       value:_ -> Right (C.BackingOf value)
       [] -> at name "expected an allocation owner"
 
@@ -2013,6 +2033,10 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
     (at roleName "shadowed lexical owner")
   let slot = Map.size locals
       owner = pointerOwner expected
+      -- A pointer local in the result destination keeps its controller
+      -- and the enclosing placement grant even in a nested full scope.
+      placed = destinationRole output == Just expected
+      grant = if placed then CanAllocate else authorityIn locals owner
       bind kind code =
         let ref = case code of
               C.Let{} -> C.Slot slot
@@ -2029,17 +2053,17 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
     (Absent{}, Nothing) -> do
       h <- lookupName scope ty
       unless (storedTarget scope h) (at ty "unsupported pointer target")
-      empty <- if destinationRole output == Just expected
+      empty <- if placed
         then pure (C.Empty (Just C.Destination))
         else absentProduct locals roleName
-      bind (ProductPointer h (targetAccess ro) (authorityIn locals owner)) (C.Let slot empty)
+      bind (ProductPointer h (targetAccess ro) grant) (C.Let slot empty)
     (Call callee inputs, Just (target@(Written _ role), label)) -> do
       unless (expected == role) (at target "wrong result owner")
       dest <- backing locals output target
       (inv, result') <- freeCall scope locals callee inputs (Just (Role role, label))
       case result' of
         PlacedPointer h access _ | isJust ro || access == WritableTarget, lookupName scope ty == Right h ->
-          bind (ProductPointer h (targetAccess ro) (authorityIn locals owner)) (C.PassOwner slot (Just dest) inv)
+          bind (ProductPointer h (targetAccess ro) grant) (C.PassOwner slot (Just dest) inv)
         Nullable array _ | isJust ro, arrayType scope ty == Just array ->
           bind (Pointer array) (C.PassOwner slot (Just dest) inv)
         _ -> at callee "wrong nullable result"
@@ -2048,7 +2072,7 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
       Loan kind source value <- operand scope locals rhs
       unless (source == owner && suppliesPointer h (targetAccess ro) kind)
         (at name "wrong product pointer")
-      bind (ProductPointer h (targetAccess ro) (authorityIn locals owner)) (C.Let slot value)
+      bind (ProductPointer h (targetAccess ro) grant) (C.Let slot value)
     _ -> at name "expected a placed call"
 
 -- A nullable slot can weaken access and accept a required target. Its
@@ -2202,9 +2226,13 @@ newRecord scope locals owner storage target ty fields = do
   pure (C.New storage size alignment writes)
 
 setField :: Scope w -> Parameters w -> Expr -> Initial -> Either String C.Statement
-setField scope locals expr field@(Initial dest _ _) = do
+setField scope locals expr field@(Initial dest transfer rhs) = do
   Loan kind owner base <- loan scope locals expr
   case kind of
+    WordProduct _ fields
+      | AssignValue <- transfer, Local{} <- expr, Written _ label <- dest
+      , Just (i,target) <- Map.lookup label (numbered fields) ->
+          C.Change (C.SlotAt base i) <$> scalarInput scope locals (storedScalar target C.WordCell) rhs
     ProductLoan target WritableTarget _ -> do
       L.Layout _ _ members <- layoutOf scope target dest
       -- The selected location is saved before the RHS. Even a null
