@@ -113,6 +113,22 @@ also reads an expression before a closing brace. The
 [project comparisons](../../compiler/Inventory.md#groups-before-a-closing-brace)
 include the distinct caller form.
 
+## Where does the next arm start?
+
+The [saved cases](__main__.cod) use the same words in different roles.
+In `A -> lo .. by by { k }; Q -> y`, the first `by` names the stop
+and the second introduces the group. In
+`A -> lo .. by by { val x <- field } | active -> y` the first still
+names the stop. The second now begins a [short constructor pattern](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+with a field receipt and guard. In `A -> lo .. by by Some -> y`
+the stop is omitted and the first `by` introduces the name `by` as
+the step. The next head is `Some`.
+
+The [reader](../../compiler/Parser.cod) checks the token after a possible
+field list. The guard bar is a single token. In `a and { k } || r`
+the group supplies the right operand of `and` and the disjunction
+continues that result. See the [coverage and remaining ties](../../compiler/Inventory.md#groups-before-a-short-pattern).
+
 ## Which case owns the arms?
 
 In `case @flag .. by { k } of { _ -> x }` the step is a group.
