@@ -425,9 +425,9 @@ func past_nested(source:const SourceBytes in I, next:Lexeme in L)
     return true
 }
 
-# Start on the opening parenthesis. A grouped subject has one value.
+# Start on the opening parenthesis. A group has one value.
 # Empty, labelled, forwarded and comma-separated inputs need a call.
-func past_subject_group(source:const SourceBytes in I, next:Lexeme in L)
+func past_group(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
     if (spells(source, next, ")")) return false
@@ -476,7 +476,7 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     if (paired || spells(source, next, "{")) {
         if (paired && edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
         if (round) {
-            if (!past_subject_group(source, next)) return false
+            if (!past_group(source, next)) return false
         } else {
             if (!past_nested(source, next)) return false
         }
@@ -1865,6 +1865,25 @@ func open_stop(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L
     # The visible rank must still let the range close first.
     if (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":") &&
         continues(source, token, edge) && prefix(source, token, Operand:PrefixSite) == (Ungrouped:ExpressionKind)) return true
+    # A delimited operand cannot leave a second value after a stop
+    # named and, or or is. Keep actual statements, arms and successive
+    # field writes on their own boundaries.
+    if (token.kind == (Word:TokenKind) && single_value(edge) &&
+        edge != (BracedItem:Edge) && edge != (FirstWrite:Edge) && continues(source, token, edge)) {
+        const ref right = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, right)
+        if (range_end(edge, source, right)) return false
+        if (right.kind == (Word:TokenKind)) {
+            if (!spells(source, right, "by") && !continues(source, right, edge)) return true
+            # In and by k the name and has a step. In and by(k,)
+            # the call supplies the right operand of the connective.
+            scan(source, right.past, source.size, right)
+            if (range_end(edge, source, right)) return true
+            if (name_suffix(source, right)) return !spells(source, right, "[")
+            return spells(source, right, "(") && !round_operand(source, right) && !past_group(source, right)
+        }
+        return atomic_operand(right.kind) || brace_operand(edge, source, right) || spells(source, right, "!")
+    }
     if (edge == (BracedItem:Edge) && range_arm(source, token, false)) return true
     if (!spells(source, token, "by")) return false
     const ref next = new_lexeme() where [here -> L]
