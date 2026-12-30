@@ -365,6 +365,9 @@ rejected_at("func f()->T { return f() where [N](x) }", 25:ByteOffset, 30:ByteOff
 # A case result participates in the enclosing chain at its closing brace.
 mixed("1900", "a ⊗ case b of { _ -> case(x) }(y)", "(a⊗case(b){_->case(x)})(y)")
 mixed("1500", "make bool { false, }", "make bool{false}")
+mixed("1500", "make One { { k }, }", "make One{group { k }}")
+mixed("1500", "make One { lo .. }", "make One{(lo..<open>)}")
+mixed("1500", "make One { lo .. by by { k }, }", "make One{(lo..by by group { k })}")
 rejected_at("func f()->T { return case x of { _ -> ; } }", 38:ByteOffset, 39:ByteOffset)
 rejected_at("func f()->T { return make T { one, two } }", 35:ByteOffset, 38:ByteOffset)
 
