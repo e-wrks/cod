@@ -157,8 +157,8 @@ sequenceBody scope locals output (stmt:rest) = do
     Construct label ty inputs (Just owner) -> allocate scope locals output label ty inputs owner
     ReadPointer binding rhs placement ->
       bindPointer scope locals output binding rhs placement
-    SuppliedBinding dest name binder body inputs ->
-      bindSupplied scope locals dest name binder inputs (checkGroup scope output name body)
+    SuppliedBinding dest name groups inputs ->
+      bindSupplied scope locals dest name groups inputs (checkGroup scope output name)
     PlacedCall label name inputs owner role -> place scope locals output label name inputs owner role
     _ -> (locals,) <$> statement scope locals output stmt
   (code:) <$> sequenceBody scope later output rest
@@ -215,7 +215,7 @@ statement scope locals output (BuildRegion width option roots) =
   buildRegion scope locals output width option roots
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
 statement _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
-statement _ _ _ (SuppliedBinding label _ _ _ _) = at label "unsupported top-level supply"
+statement _ _ _ (SuppliedBinding _ label _ _) = at label "unsupported top-level supply"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
 statement scope locals _ (Send subject name inputs) = do

@@ -19,7 +19,7 @@ data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generi
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
-  | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h | HereReader | AbstractLoan | Pointer (ArrayType h)
+  | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h Access | HereReader | AbstractLoan | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 

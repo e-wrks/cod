@@ -244,7 +244,7 @@ with tempfile.TemporaryDirectory() as work:
         print(width, "exact reads after growth in the document owner passed")
 
     # Keep analyze through read_module and the call of parse_source.
-    # Stop before collect. Return in W before the private world retires,
+    # Exercise collect's two groups, return in W before that world retires,
     # then inspect the result in P after retirement.
     revision = root / "compiler/Revision.cod"
     module = revision.read_text(encoding="utf-8")
@@ -259,7 +259,7 @@ with tempfile.TemporaryDirectory() as work:
         note_local()
         assert reported_here()
         const ref result = make DiagnosticBundle in P { size <- 43; first = null }
-        assert scratch.offset == 37:ByteOffset
+        assert scratch.offset == 71:ByteOffset
         assert issue.offset == 0
         return result""" + module[end:]
     start = bounded.index("    ptr cursor:Chain in N = collect(", bounded.index("proc parse_source("))
@@ -269,15 +269,46 @@ with tempfile.TemporaryDirectory() as work:
     bounded = bounded[:start] + """    assert scratch.unexpected == (NoUnexpected:UnexpectedKind)
     scratch.offset <- 37:ByteOffset
     assert issue.offset == 0
-    const ref bytes = copy_span(source, 0:ByteOffset, source.size) where [N -> S]
-    const ref query = make FileRequest in N { path = bytes; demand <- ReadProject:Demand }
-    try { request_file(query) } catch (receiver:const IOException) {}
+    ptr cursor:Chain in N = collect((request) => {
+        assert !request.published
+        request.published <- true
+        check_placement(request)
+        const ref bytes = copy_span(source, 0:ByteOffset, source.size) where [N -> S]
+        const ref query = make FileRequest in N { path = bytes; demand <- ReadProject:Demand }
+        try { request_file(query) } catch (receiver:const IOException) {}
+    }, (entry) => {
+        assert entry.first == 31:ByteOffset
+        scratch.offset <- entry.past
+    }, unit, source, lines, run, issue)
+    assert scratch.offset == 71:ByteOffset
+    case cursor of { null -> {}; ref link:Chain in N -> { assert false } }
     const ref selected = make Bindings in W {
         bundles = null; first = null; fresh = null; forwarded = null; operators = rows
         rejected = null; blocked = null; denied = null; private_names = null
     }
     return selected""" + bounded[end:]
     bounded = bounded.replace("text_bytes, copy_bytes }", "text_bytes, copy_bytes, copy_span }")
+    # Keep both declarations. Only the selected overload has a bounded body.
+    parser = root / "compiler/Parser.cod"
+    code = parser.read_text(encoding="utf-8")
+    start = code.index("    const ref pending", code.index("here misplaced(", code.index("export proc collect(")))
+    end = code.index("\n}", start)
+    parser.write_text(code[:start] + """    const ref ticket = make Request in N {
+        path <- make ByteSpan { first <- 0:ByteOffset; past <- 1:ByteOffset }
+        extend <- false; published <- false; first = null; last = null; next = null
+    }
+    committed(ticket)
+    assert ticket.published
+    const ref item = make Statement in N {
+        kind <- Assertion:StatementKind; first <- 31:ByteOffset; past <- 71:ByteOffset
+        qualification = null; raw = null; binding = null; target = null; value = null
+        receipt = null; transfer = null; installation = null; placement = null
+        alias = null; borrow = null; holder = null; slots = null; group = null
+        alternative = null; arms = null; handlers = null; cause = null; fresh = null
+        fields = null; next = null
+    }
+    misplaced(item)
+    return null in N""" + code[end:], encoding="utf-8")
     # Snapshots of the same builder can have distinct lexical owners.
     before = bounded.index("    return with_progress()", bounded.index("proc read_module("))
     bounded = bounded[:before] + """    const ref builder = make StringBuilder()
@@ -285,6 +316,10 @@ with tempfile.TemporaryDirectory() as work:
 """ + bounded[before:] + """
 func price(x:const String in X, y:const String in Y) -> UInt64 ∀[const owner X, const owner Y] { return 11 }
 func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X] { return 29 }
+proc check_placement(request:Request in N) -> void ∀[owner N] {
+    const ref extra = make Bodies in N { first = null; last = null }
+    assert request.published
+}
 """
     bounded = bounded.replace('using "bytes"', 'using "pcl" UnexpectedKind\nusing "string/Builder.cod" StringBuilder\nusing "bytes"')
     # Keep with_progress intact for the real entry. In the bundled probe
