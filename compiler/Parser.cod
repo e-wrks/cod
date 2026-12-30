@@ -463,12 +463,17 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
         return past_suffix(Subjects::@input.endings, source, next) &&
             arm_opener(source, next) && !case_as_name(source, next, edge, pending)
     }
-    # A separate item can follow the name case. A round pair may
-    # call it. Look for the arm opener after the subject's suffix.
-    val grouped <- spells(source, next, "(")
-    if (grouped) {
+    # A pair can also call or index the name case. Only round
+    # pairs need a single input to supply the subject directly.
+    val round <- spells(source, next, "(")
+    val paired <- round || spells(source, next, "[")
+    if (paired) {
         if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
-        if (!past_subject_group(source, next)) return false
+        if (round) {
+            if (!past_subject_group(source, next)) return false
+        } else {
+            if (!past_pair(source, next, "[", "]")) return false
+        }
     } else {
         if (!atomic_operand(next.kind)) return false
         val number <- next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind)
@@ -483,7 +488,7 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     }
     if (continues(source, next, CaseSubject:Edge) &&
         !past_suffix(Subjects::@input.endings, source, next)) return false
-    return arm_opener(source, next) && (!grouped || !case_as_name(source, next, edge, pending))
+    return arm_opener(source, next) && (!paired || !case_as_name(source, next, edge, pending))
 }
 
 # The word alone can supply a subject or operand, as in x <- of of {.

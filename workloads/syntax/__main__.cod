@@ -427,6 +427,16 @@ mixed("1500", "case s of { A -> lo .. by by (k) -> y }",
     "case(s){A->(lo..<open> by by);(k)->y}")
 mixed("1500", "case s of { A -> lo .. by(k) (val n) | ready(n -> candidate) -> y }",
     "case(s){A->(lo..<open> by [k]);(val n)|ready(n->candidate) ->y}")
+mixed("1500", "case case[i] of { _ -> u }", "case(case[i]){_->u}")
+mixed("1500", "case case[i] of { _ -> u } of { _ -> v }",
+    "case(case(<array>[i]){_->u}){_->v}")
+mixed("1500", "case case[i] and case(s) of { _ -> u } of { _ -> v }",
+    "case(case((<array>[i]andcase(s))){_->u}){_->v}")
+mixed("1500", "case (case[i]) and case(s) of { _ -> u } of { _ -> v }",
+    "case(([case[i]]andcase([s]){_->u})){_->v}")
+mixed("1500", "case case(s,) and case[i] of { _ -> u } of { _ -> v }",
+    "case((case(s)andcase(<array>[i]){_->u})){_->v}")
+
 mixed("1500", "case -0.0 of { _ -> z }", "case(-0.0){_->z}")
 mixed("1500", "case - 0.0 of { _ -> z }", "case(-{0.0}){_->z}")
 mixed("1500", "case !ready of { _ -> z }", "case(!{ready}){_->z}")
