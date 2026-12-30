@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Translate [end_of_input](bundled/pcl/Choice.cod#L130-L141) with its actual [continuation merge](bundled/pcl/WorkingDiagnostics.cod#L100-L127) on a short read. Complete commands still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Save the [leading doclet](compiler/grammar/reader/Reader.cod#L40-L62) span before advancing the token. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **Delivered** `seed-translator` — [End-of-input diagnostics](translator/README.md#merge-end-of-input-expectations) kept a current hint once, ignored a stale one and cleared the continuation on both failures.
 - **Delivered** `seed-translator` — [The declarations loop](translator/README.md#return-the-last-chain-from-collect) ran with bounded item bodies. The project input delivered its writable chain after both callbacks and the bundled input returned absence.
-- **Delivered** `seed-translator` — [Statement lookahead](translator/README.md#look-ahead-without-moving-the-reader) kept the original token, distinguished outer commas from nested ones and used the computed token length for operator calls.
 
 ### Proof
 
