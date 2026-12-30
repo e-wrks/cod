@@ -43,14 +43,18 @@ public:
 
     // The stored size counts elements. Bounds on the byte extent
     // precede multiplication, including for a narrow graph.
+    std::uint64_t allocate_array(std::uint64_t count, std::uint64_t width) {
+        if (!width || count > (limit - sizeof count) / width) throw RegionFailure{};
+        const auto start = reserve(sizeof count + count * width, alignof(std::uint64_t));
+        std::memcpy(base.get() + start, &count, sizeof count);
+        return start;
+    }
+
     template<class Element>
     std::uint64_t allocate(std::uint64_t count, Element fill) {
-        if (count > (limit - sizeof count) / sizeof(Element)) throw RegionFailure{};
-        const auto bytes = count * sizeof(Element);
-        const auto start = reserve(sizeof count + bytes, alignof(std::uint64_t));
-        std::memcpy(base.get() + start, &count, sizeof count);
+        const auto start = allocate_array(count, sizeof(Element));
         if constexpr (sizeof(Element) == 1) {
-            std::memset(base.get() + start + sizeof count, fill, bytes);
+            std::memset(base.get() + start + sizeof count, fill, count);
         } else {
             for (std::uint64_t i = 0; i < count; ++i)
                 std::memcpy(base.get() + start + sizeof count + i * sizeof(Element), &fill, sizeof fill);
@@ -58,12 +62,11 @@ public:
         return start;
     }
 
-    template<class Element>
-    std::uint64_t length(std::uint64_t start) const {
+    std::uint64_t length(std::uint64_t start, std::uint64_t width) const {
         std::uint64_t count;
         if (!start || start % alignof(std::uint64_t)) throw RegionFailure{};
         std::memcpy(&count, range(start, sizeof count), sizeof count);
-        if (count > (used - start - sizeof count) / sizeof(Element)) throw RegionFailure{};
+        if (!width || count > (used - start - sizeof count) / width) throw RegionFailure{};
         return count;
     }
 
@@ -184,7 +187,7 @@ struct RegionalArray {
     Backing& owner;
     std::uint64_t offset;
 
-    std::uint64_t size() const { return owner.length<Element>(offset); }
+    std::uint64_t size() const { return owner.length(offset, sizeof(Element)); }
     std::uint64_t slot(std::uint64_t i) const {
         if (i >= size()) throw RegionFailure{};
         return offset + sizeof(std::uint64_t) + i * sizeof(Element);
@@ -196,6 +199,20 @@ struct RegionalArray {
         Element value;
         std::memcpy(&value, owner.range(slot(i), sizeof value), sizeof value);
         return value;
+    }
+};
+
+// The layout is resolved in the consuming world. A row remains a
+// location, including while an assignment evaluates its right operand.
+struct RegionalRecords {
+    Backing& owner;
+    std::uint64_t offset;
+
+    std::uint64_t size() const { return owner.length(offset, 1); }
+    Location at(std::uint64_t i, Measure extent) const {
+        const auto width = owner.select(extent);
+        if (i >= owner.length(offset, width)) throw RegionFailure{};
+        return {owner, offset + sizeof(std::uint64_t) + i * width};
     }
 };
 

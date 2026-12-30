@@ -637,7 +637,12 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
       Written _ members <- parseMaybe (braces fieldType) fields
       (tag,) <$> either (const Nothing) Just (traverse resolveField members)
     arrayElements ty@(Written _ "UInt8") | builtinType local ty = Just Octets
-    arrayElements ty = BrandedWords <$> brand ty
+    arrayElements ty
+      | Just h <- brand ty = Just (BrandedWords h)
+      | Right h <- localHead state ty, any record (contributions local h) = Just (Records h)
+      | otherwise = Nothing
+    record ProductFields{} = True
+    record _ = False
     arrayAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)
     arrayAxis ty = brand ty
     brand ty
@@ -770,6 +775,7 @@ requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
     needed (Choices tags) = concatMap (concatMap fieldStorage . snd) tags
     needed (ViewFields _ fields) = [h | (_,_,_,h) <- fields]
+    needed (ArrayStorage _ (Records h)) = [h]
     needed (RequiredRoots roots) = map snd roots
     needed (ProductFields fields) = concatMap fieldStorage fields
     needed part = foldMap signatureStorage part
@@ -787,6 +793,7 @@ requiredStorage scope parts = visit Map.empty (concatMap needed parts)
       | Map.notMember (portable h) seen, Just shape <- storageOf scope h =
           let more = case shape of
                 RecordStorage fields -> concatMap fieldStorage fields
+                ArrayLayout _ (Records item) -> [item]
                 _ -> []
           in visit (Map.insert (portable h) (fmap portable shape) seen) (more ++ rest)
       | otherwise = visit seen rest

@@ -20,7 +20,7 @@ data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Logical | Octet | SignedCell | WordCell deriving (Eq, Generic, NFData)
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
-data Elements = Octets | Words deriving (Eq, Generic, NFData)
+data Elements = Octets | Words | Records deriving (Eq, Generic, NFData)
 data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereInputs Output [Passing] | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | CodeRef | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write] | EmbedWords Measure [Measure] Value
   deriving (Generic, NFData)
@@ -35,7 +35,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | PredicateOf Link | TestRune Value Value
            | AppendSpan Value Value Value Value
            | Decode Int Value Value Value
-           | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
+           | Argc | Count Value | RowAt Value Value Measure | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation | WordFields [(Int,Value)]
   deriving (Generic, NFData)
 -- Cleanup can admit an ordinary invocation only with positive evidence
@@ -45,6 +45,8 @@ data Invocation = Invoke Link Failure [(Passing, Value)]
   deriving (Generic, NFData)
 data Discriminator = EnumCodeValue | SumTag | StoredTag deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
+data Fill = FillOctets Value | FillWords Value | FillRows Measure [(Width,Measure,Value)]
+  deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value (Maybe Value) | Select Value (Maybe Value)
                | Leave | While Value [Statement]
@@ -52,7 +54,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | Inspect Discriminator Value [(Int,[Statement])] (Maybe [Statement])
                | ReturnNull | Match Value (Maybe Int) [Statement] [Statement]
-               | Allocate Int Elements Value Value Value
+               | Allocate Int Value Value Fill
                | Held Int Passing Value | Deferred [Int] [Statement]
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
@@ -195,8 +197,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     decl link TestBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput, std::uint8_t*);"]
     decl link MeasureBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, std::uint64_t*);"]
     decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
-    element Octets = width U8
-    element Words = width U64
+    array Records = "RegionalRecords"
     array Octets = "RegionalBytes"
     array Words = "RegionalWords"
     result Void = "void"
@@ -357,13 +358,31 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ++ [indent ++ "  [[maybe_unused]] const auto " ++ local i ++ " = " ++ target ++ ";"
            | Just i <- [n]]
         ++ statements (indent ++ "  ") present ++ [indent ++ "}"]
-      Allocate n shape store size fill ->
+      Allocate n store size fill ->
         let arena = "storage" ++ show n
             count = "count" ++ show n
+            name = local n
+            repeated shape ty v =
+              [indent ++ array shape ++ " " ++ name ++ "{" ++ arena ++ ", " ++ arena
+               ++ ".allocate<" ++ width ty ++ ">(" ++ count ++ ", " ++ value v ++ ")};"]
+            -- Materialize each field in written order, even for a
+            -- zero count. Only the stores repeat for each row.
+            rows sizeOf fields =
+              let temp i = "fill" ++ show n ++ "_" ++ show i
+                  indexed = zip [0::Int ..] fields
+              in [indent ++ width cell ++ " " ++ temp i ++ " = " ++ value v ++ ";"
+                 | (i,(cell,_,v)) <- indexed] ++
+                 [indent ++ "RegionalRecords " ++ name ++ "{" ++ arena ++ ", " ++ arena
+                  ++ ".allocate_array(" ++ count ++ ", " ++ arena ++ ".select(" ++ measure sizeOf ++ "))};"
+                 ,indent ++ "for (std::uint64_t row = 0; row < " ++ count ++ "; ++row) {"
+                 ,indent ++ "  Location target = " ++ name ++ ".at(row, " ++ measure sizeOf ++ ");"] ++
+                 [indent ++ "  target.put<" ++ width cell ++ ">(" ++ measure pos ++ ", " ++ temp i ++ ");"
+                 | (i,(cell,pos,_)) <- indexed] ++ [indent ++ "}"]
         in [indent ++ "Backing& " ++ arena ++ " = " ++ value store ++ ";"
-           ,indent ++ "const std::uint64_t " ++ count ++ " = " ++ value size ++ ";"
-           ,indent ++ array shape ++ " " ++ local n ++ "{" ++ arena ++ ", " ++ arena
-                   ++ ".allocate<" ++ element shape ++ ">(" ++ count ++ ", " ++ value fill ++ ")};"]
+           ,indent ++ "const std::uint64_t " ++ count ++ " = " ++ value size ++ ";"] ++ case fill of
+             FillRows sizeOf fields -> rows sizeOf fields
+             FillOctets v -> repeated Octets U8 v
+             FillWords v -> repeated Words U64 v
       Held n kind rhs ->
         [indent ++ "auto& " ++ local n ++ " = activation.keep<" ++ passing kind ++ ">(" ++ value rhs ++ ");"]
       Deferred _ body ->
@@ -518,6 +537,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       "([&]() { const auto first = " ++ value first ++ "; const auto limit = " ++ value limit
       ++ "; return try_decode(" ++ local n ++ ", first, limit, " ++ value src ++ "); }())"
     value Argc = "ctx.argc"
+    value (RowAt src i size) = value src ++ ".at(" ++ value i ++ ", " ++ measure size ++ ")"
     value (ElementAt src i) = value src ++ ".at(" ++ value i ++ ")"
     value (Count arg) = value arg ++ ".size()"
     value (Truth yes) = if yes then "true" else "false"

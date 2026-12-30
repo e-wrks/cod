@@ -50,7 +50,7 @@ data Statement = Invoke Name (Written [Expr]) CallTail
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice | PlacedInput (Maybe Name) Name (Written [Expr]) Name Name | InlineFull [Name] (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
-          | Index Name (Written [Expr])
+          | Index Expr (Written [Expr])
           | Installed Name Name Name
           | Supply Name
           | Local Name
@@ -196,7 +196,12 @@ statement =
       <|> Rebind name <$> (punct "=" *> preparedInput) <*> pure Nothing
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
-      <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
+      <|> do
+        subscript@(Written _ args) <- indices
+        (punct "." *> ordinary >>= member (Index (Local name) subscript))
+          <|> case args of
+            [idx] -> Store name idx <$> (punct "<-" *> expr)
+            _ -> fail "expected one index"
       <|> do
         inputs <- arguments
         group Nothing name inputs <|> Invoke name inputs <$> (suppliedBody <|> ordinaryTail)
@@ -335,6 +340,9 @@ preparedInput = do
     Dotted subject name args -> uncurry (PlacedInput (Just subject) name args) <$> ownerClause <|> pure arg
     _ -> pure arg
 
+indices :: Parser (Written [Expr])
+indices = token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
+
 expr :: Parser Expr
 expr = chain ["||"] (chain ["&&"] infixes)
   where
@@ -371,8 +379,8 @@ expr = chain ["||"] (chain ["&&"] infixes)
         [ Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
         , Dotted name <$> try (punct "." *> ordinary <* lookAhead (punct "(")) <*> arguments
         , Call name <$> arguments
-        , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
         , pure (Local name)
         ]
-      foldl Field base <$> many (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
+      let field = flip Field <$> (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
+      foldl (flip ($)) base <$> many (field <|> flip Index <$> indices)
     numeral = Numeral <$> token (located L.decimal) <*> optional (punct ":" *> ordinary)

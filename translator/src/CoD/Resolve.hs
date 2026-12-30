@@ -74,7 +74,10 @@ calls = concatMap $ \stmt -> case stmt of
   C.Inspect _ value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
   C.ReturnNull -> []
-  C.Allocate _ _ storeAt size fill -> uses storeAt ++ uses size ++ uses fill
+  C.Allocate _ storeAt size fill -> uses storeAt ++ uses size ++ case fill of
+    C.FillOctets value -> uses value
+    C.FillWords value -> uses value
+    C.FillRows _ fields -> concatMap (\(_,_,v) -> uses v) fields
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreElement target i value -> uses target ++ uses i ++ uses value
   C.ReturnFields _ fields -> concatMap (uses . snd) fields
@@ -111,6 +114,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.CaseResult _ match -> calls [match]
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
+      C.RowAt base i _ -> uses base ++ uses i
       C.ElementAt base i -> uses base ++ uses i
       C.ByteAt base i -> uses base ++ uses i
       C.PredicateOf link -> [link]
