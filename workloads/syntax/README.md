@@ -81,6 +81,20 @@ a callback with `=>` requires bare names.
 
 See CoD v0.8.8 [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#generator-and-loop-body).
 
+## Which group advances the index?
+
+In the [bracket examples](__main__.cod), `m[lo .. by { k }, lo .. by by { k }]`
+has two group operands. The first selector omits its stop. The second
+names its stop `by`. Only the last word in that pair can introduce the
+step because there is no statement position between the words and the
+group. For `m[lo .. by by { k }]` the stop occupies bytes [8,10), the
+marker [11,13) and the step [14,19). The same grouping applies inside
+an array literal. The [reader comparisons](../../compiler/Inventory.md#groups-inside-brackets)
+also check the next axis and both delimiter widths.
+
+See CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and the [step marker clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+
 ## Which braces supply a callback?
 
 The [calls](__main__.cod) differ by just `() =>` in their first

@@ -593,10 +593,30 @@ The verified seed from `ef06e4a4` ran seven frontend groups including
 220 direct project reads. All 288 outlines were clean, all 288 project
 reads reached EOF and the same four bundled project copies had findings.
 
+### Groups inside brackets
+
+At [6f2989bd](https://github.com/e-wrks/cod/tree/6f2989bddb8ffdc45f624cf920b13e893d7c1cf3)
+the production reader uses the same operand start for single braces
+in round and bracket expression lists. A second statement cannot
+start inside either list. The [saved selectors](../workloads/syntax/README.md#which-group-advances-the-index)
+distinguish an open stop from a stop named `by`.
+
+In 168 disposable reads, 14 items in an array or selector varied
+trivia and the last comma or later axis. All reached only the later
+initializer error, up from 48 on `d590ede0`. After the parse session
+ended, 64 independent comparisons checked the actual spans for
+`..` and `..=`, one and two `by` words, group and full scope, array
+and selector, direct and nested in a call, with spaces or a comment
+and CRLF. The following `j` stayed in the list. With `{ x <- ; k }`
+as an index on a destination or in either list inside a call, the
+missing transfer source and later initializer both failed the read.
+
+All 288 outlines were clean. All 288 project reads reached EOF and
+the same four bundled project copies had findings.
+
 ### Where can a group start an operand?
 
-At `d590ede0`, `a[{ k }]` still stops at the opening brace. A separate
-initializer case reads cleanly but saves the wrong tree. In
+At `6f2989bd` an initializer can still read cleanly and save the wrong tree. In
 `proc f() -> void { val r <- lo .. by { k }; done() }` the initializer
 ends at byte 36 after `by`. The group starts a new statement at 37.
 Under the [step marker clarification](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
