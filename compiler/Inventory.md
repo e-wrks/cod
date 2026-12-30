@@ -1653,6 +1653,43 @@ at `c982b383`. All passed including 220 direct reads. All 288
 outlines were clean and all projects reached EOF. The same four
 bundled copies reported findings.
 
+### Processor composition
+
+At [6de6c758](https://github.com/e-wrks/cod/tree/6de6c7580813aa310917ab3d44e687862308381f)
+the [continuation](Parser.cod) accepts exactly `|>` and `<|`
+for processor composition. The [family reader](Families.cod)
+still reserves those spellings. Each [receiving scope](Formation.cod)
+supplies the two fixed rank-300 entries. The [ordinary grouping
+rule](Grouping.cod) then determines direction and requires
+parentheses at a conflict.
+
+On `c982b383` the [forward and reverse examples](../workloads/syntax/README.md#which-way-does-a-processor-chain-group)
+stopped at the first operator. CoD v0.11.0
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+distinguishes composition from [endpoint attachment](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ProducersAndTransformers.md#processor-composition-and-source-attachment).
+Attaching a source and consumer at rank 200 remains open. Their
+shared middle requires a separate grouping decision. Execution and
+processor eligibility are outside these reads.
+
+A disposable reader checked 210 grouped trees and 42 conflicting
+pairs. Other operators at 299, 300 and 301 in both orders gave
+336 saved trees and 96 conflicts. The 336 comparisons with
+longer spellings included the bundled `monad` selection of `<|>`.
+Removing the selection or declaration gave 336 visibility
+findings. In 24 damaged operands the gap at the delimiter and
+the later initializer both survived.
+
+`pass(lo .. |> p)` still stops at the pipe, while
+`pass((lo ..) |> p)` reads. The mirror already needs attention.
+With a visible rank-1401 `⊗`, `a ⊗ .. q` incorrectly gives the
+omitted start to `⊗`. In `- .. q` it becomes the child of
+negation. A missing endpoint belongs to the range alone.
+
+With the verified `f670317b` seed, `6de6c758` passed all seven
+frontend groups including 220 direct reads. All 288 outlines
+were clean. All projects reached EOF and the same four bundled
+copies reported findings.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
