@@ -857,7 +857,7 @@ required findings. Raise material obstacles early with the actual trusted caller
 required outcome, observed failure, alternatives and cost. A missing translator branch is
 ordinary implementation work.
 
-For example, if those sources use the [inline array fill](Construction.md#an-inline-fill), both rows must start at 17. Moving the `Entry` declaration into the caller's file changes the [defining key](ModuleWorlds.md#reject-global-registration). The same constructor check must still apply. The [engineering prohibitions](../AGENTS.md#prohibitions) apply to both implementations. A trusted input still needs the correct selected type, owner and layout.
+For example, if those sources use the [inline array fill](Construction.md#an-inline-fill), both rows must start at 17. Moving the `Entry` declaration into the caller's file changes the [defining key](ModuleWorlds.md#reject-global-registration). The same constructor check must still apply. The [engineering prohibitions](../AGENTS.md#prohibitions) apply to both implementations. [Review the generated operation](HaskellSeed.md#decide-in-cod-before-generating-c) against an independent expected result. A trusted input still needs the correct selected type, owner and layout.
 
 Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [seed translator decisions](HaskellSeed.md) for trusted translation. Formal verification is optional during CoD¹.
 
