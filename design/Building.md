@@ -82,9 +82,9 @@ and, for `cfe` alone, a required destination. See CoD v0.12.1
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#entry-and-lifetime)
 and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules).
 Both launches reach the final caller returns in `compile`. The separate
-[status demand](../compiler/Inventory.md#check-the-usage-message) follows
-`usage` into `report`. Both commands return 1 at `text_bytes(text)` with
-`compiler/Command.cod:21:23: error: status body checking unavailable here`.
+[status demand](../compiler/Inventory.md#bind-the-diagnostic-byte-array)
+follows `usage` into `report`. Both commands return 1 at the protected write with
+`compiler/Command.cod:22:5: error: status body checking unavailable here`.
 An entry with a checked literal status still reaches the global
 `error: program preparation is not implemented`. No successor exists yet.
 A failed project read delivers the original findings instead. An input
