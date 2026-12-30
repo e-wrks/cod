@@ -1,19 +1,23 @@
-module CoD.Body (readBody, Item(..), Statement(..), Expr(..)) where
+module CoD.Body (readBody, readBlock, Item(..), Statement(..), Expr(..)) where
 
+import CoD.Declaration
 import CoD.Header
 import CoD.Sources
+import qualified Data.ByteString as B
 import Control.Applicative (many, optional, (<|>))
 import Text.Megaparsec (between, choice, eof, errorBundlePretty, parse, sepEndBy, takeP)
 import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
-data Item = Procedure Name [Statement] | Binding Name Expr | Execute Statement
-data Statement = Invoke Name (Written [Expr]) | If Expr [Statement]
+data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
+data Statement = Invoke Name (Written [Expr]) | If Expr [Statement] deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
-          | Compare Name Name Name Expr
+          | Literal Slice
+          | Call Name (Written [Expr])
+          | Index Name (Written [Expr])
+          | Compare Name Name Name Expr deriving Show
 
--- Continue in the same byte coordinates as the header, including for
--- diagnostics. Do not let a successful prefix stand for a whole body.
+-- Continue in the same byte coordinates as the header.
 readBody :: Source -> Revision -> Either String [Item]
 readBody source rev = case parse body (physical "" source) (original rev) of
   Left errors -> Left (errorBundlePretty errors)
@@ -22,27 +26,42 @@ readBody source rev = case parse body (physical "" source) (original rev) of
     ByteOffset start = bodyStart (syntax rev)
     body = takeP Nothing start *> many (item <* semi) <* eof
 
+-- Run the statement reader only on the selected routine's own block.
+readBlock :: Source -> Revision -> Slice -> Either String [Statement]
+readBlock source rev (Written (Site (ByteOffset start) (ByteOffset past)) _) =
+  case parse (takeP Nothing start *> block <* eof) (physical "" source) (B.take past (original rev)) of
+    Left errors -> Left (errorBundlePretty errors)
+    Right statements -> Right statements
+
 semi :: Parser ()
 semi = () <$ optional (punct ";")
 
 item :: Parser Item
 item = choice
-  [ Procedure <$> (word "proc" *> ordinary <* punct "(" <* punct ")" <* punct "->" <* word "void") <*> block
+  [ Define <$> declaration
   , Binding <$> (word "val" *> ordinary <* punct "<-") <*> expr
   , Execute <$> statement
   ]
-  where word = token . keyword
 
 block :: Parser [Statement]
 block = between (punct "{") (punct "}") (many (statement <* semi))
 
 statement :: Parser Statement
 statement =
-  If <$> (token (keyword "if") *> between (punct "(") (punct ")") expr) <*> block
-  <|> Invoke <$> ordinary <*> token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
+  If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> block
+  <|> Invoke <$> ordinary <*> arguments
+
+arguments :: Parser (Written [Expr])
+arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
 
 expr :: Parser Expr
-expr = numeral <|> Compare <$> ordinary <* punct "." <*> ordinary <*> op <*> numeral
+expr = numeral <|> Literal <$> slice quoted <|> do
+  name <- ordinary
+  choice
+    [ Call name <$> arguments
+    , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
+    , Compare name <$> (punct "." *> ordinary) <*> op <*> numeral
+    ]
   where
     op = token (located (choice (map string ["==", "<=", ">"])))
     numeral = Numeral <$> token (located L.decimal) <*> optional (punct ":" *> ordinary)

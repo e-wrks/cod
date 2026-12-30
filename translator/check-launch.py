@@ -56,4 +56,18 @@ with tempfile.TemporaryDirectory() as work:
     translate(root, b'using "os" exit\nexit(2147483648)', b'literal out of range')
     translate(root, operand.replace(b'(>), ', b''), b'unknown or unsupported name')
     translate(root, operand + b'unknown()', b'unknown or unsupported name')
+
+    # The imported proc keeps its own inner and both branches need code.
+    provider = root / "Provider.cod"
+    header = (b'using "os" exit\n'
+              b'proc unused() -> void { val note <- """}])""" } # }\r\n'
+              b'export proc outer() -> void { inner() }\n')
+    provider.write_bytes(header + b'proc inner() -> void { exit(37) }\n')
+    client = (b'using "./Provider.cod" outer as invoke\n'
+              b'using "cod/operators" (==)\nusing "os" { argv, exit }\n'
+              b'proc inner() -> void { exit(23) }\n'
+              b'if (argv.size == 2) { invoke() }\ninner()\n')
+    check(root, client, [([], 23), ([""], 37)])
+    provider.write_bytes(header + b'proc inner() -> void { val message <- "pending" }\n')
+    translate(root, client, b'Provider.cod:4:')
 print("launch and process exit passed")
