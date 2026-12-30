@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### The protected project read
+
+At [ddd8f6a8](https://github.com/e-wrks/cod/tree/ddd8f6a8cae149e67de5e378b0c5c5f7f527959a), both commands check the [call in compile](Command.cod)
+against the [selected definition](Project.cod). The
+[header](formation/Methods.cod) preserves the defining key of
+`IOException` from `std:exceptions` across publication. The [input check](checking/Calls.cod)
+selects before consulting the result or the handler. The chosen method
+must deliver `bool` for the negation. This subset covers the exact I/O
+departure in one typed handler. Other ceilings, subtyping and
+propagation remain open. See CoD v0.11.1
+[Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Calls.md#incoming-bindings-and-checked-departures)
+and [Exception ownership](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/ResultsAndCleanup.md#exception-ownership).
+
+The three readonly inputs still lead to their launch positions. The
+fourth [forwards](checking/Locals.cod) the writable `Document` in the
+caller's acquired tree. The fifth borrows `messages` in the current
+invocation. Their independent formal roles permit distinct owners.
+Requiring the same owner makes this call inapplicable.
+
+The [condition](checking/Regions.cod) and its branch retain the two
+normal continuations. On success the following statement inspects
+`project.texts`. On false the first unchecked operation is
+`make String(messages)` at line 113, column 30. A checked departure
+skips both and returns the handler's `report` status through the
+caller's release. The handler has its own binding and cannot catch its
+own departure. Checking the called bodies and executing these paths
+remain ahead.
+
+After eight reads, a post-session observer checked the condition, selected
+definition, exact handler link, loans and continuation sites across
+renaming and reordered inputs. Eight edited command reads refused a
+non-Boolean result, a checked call in the handler, a shadowed `report`
+or reversed writable inputs. The [command checks](../workloads/launch/commands.py)
+also cover a lookalike product, a foreign exception and an uncovered
+call through an alias. Each production read and seed translation
+selected the same 65 compiler and 34 bundled sources, including 24 pcl.
+
 ### The entry test and diagnostic builder
 
 On the continuing path of [compile](Command.cod), [c5c99e93](https://github.com/e-wrks/cod/tree/c5c99e9316207ad456ef939c7fa28fd643418df0)

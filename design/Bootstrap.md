@@ -708,6 +708,11 @@ remaining checks from the mixed inputs through diagnostic delivery
 passed on a separate replay with the verified seed. Both [command checks](Building.md#run-the-seed-built-readers)
 stopped in the selected private definition before execution.
 
+The uninterrupted rerun of `workloads/verify.sh d1727629 milestone` at
+[d1727629](https://github.com/e-wrks/cod/tree/d17276292006a1be02412e1548ba73990fae352b) passed in 11 minutes 58 seconds. It included both clean builds,
+all 55 C comparisons, 48 direct entries, seven LLVM checks and the
+corrected negative edits through the final retained-byte controls.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at
