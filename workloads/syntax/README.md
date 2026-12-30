@@ -192,6 +192,20 @@ groups left at rank 1200 under CoD v0.11.0
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 These checks inspect syntax after the parse session ends.
 
+## A name inside a group
+
+In `pass((not))` the group has one name. In `pass(not(not))`
+the first `not` negates that group. In `pass((not)(x))` the
+second pair calls the [operator](#explicit-negation-calls).
+The [reader](../../compiler/Inventory.md#a-name-inside-a-group)
+also preserves the name in `pass(k not in (not))`. The
+outer `not` belongs to membership.
+
+See CoD v0.11.0 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
+and [Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#unicode-names-and-operator-characters).
+The [grouped example](https://github.com/e-wrks/cod-lang/blob/9469edcf88e456035807cddcbb9b1a5b3661c5a6/spec/Source.md#naming-unary-negation)
+is a later clarification.
+
 ## Explicit negation calls
 
 CoD v0.11.0 [Unary logical negation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2381)
