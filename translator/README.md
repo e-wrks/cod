@@ -644,3 +644,48 @@ An unknown name in its body stopped at the declaration file.
 
 This checks the comparison used by lookup. Traversing the publication
 list is separate. Unchanged command bodies still stop at `project.texts`.
+
+## Find and update a publication
+
+[Discovery.note_source](../compiler/Discovery.cod#L68-L91) distinguishes
+two packages containing the same path. [find](../compiler/Discovery.cod#L50-L65)
+walks the list by copied offsets and compares the package before calling
+`same`. A matching arm saves the selected location independently of the
+cursor. The result permits an update to the existing record. The
+`const owner D` in `find` withholds allocation even when that record
+is writable. Only the allocating caller extends the list.
+See CoD v0.12.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+The [private layout](src/CoD/Layout.hs) aligns each field in declaration
+order, then rounds the extent up to the strongest alignment. As in
+[the earlier placement algorithm](https://github.com/e-wrks/cod/blob/9bf9628ac8fc7543f678946bfef8bcc8cffc5249/Seed/Code.lean#L196-L227),
+a link needs the target identity and its own width. A self link
+can therefore precede the completed layout of its target.
+
+| Actual link width | Publication field starts in bytes | Extent | FileOrigin.path |
+| --- | --- | --- | --- |
+| 32 bits | 0, 4, 8, 12, 16, 24, 32 | 40 | 4 |
+| 64 bits | 0, 8, 16, 24, 32, 40, 48 | 56 | 8 |
+
+The UInt64 brand for depth requires eight-byte alignment in both.
+Keep the parent offset while reserving and initializing its nested
+`FileOrigin`. Resolve the current base for the store of the completed
+origin. Write `sources.first` after the new node has its previous-head
+link. See [Required base alignment](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#required-base-alignment).
+
+At [bc4a0346](https://github.com/e-wrks/cod/tree/bc4a0346fb31ecbdfcccbbb2a81da41405c9dbd6)
+two clean builds matched `b105016f`. The [direct client](check-launch.py)
+added an observer in a private copy of Discovery. Lookup and insertion
+ran unchanged at both widths and -O0 and -O2. After three probes, two
+reads changed the older entries to reading and absent. The newest path
+remained present. Inserting an allocation into `find` stopped translation.
+
+A disposable C++ observer forced movement on every reservation and
+then allocated another 65,536 bytes. It checked all three records,
+the package and path of each origin, zero depth, absent optional links
+and the final null link. Changing the filename owner or the depth brand
+stopped translation. The [load comparison](check-delivery.py) now keeps
+the entire lookup and insertion after the filename observation. The
+temporary client still replaces analysis and later continuations.
+Both complete commands still stop before emission at `project.texts`.

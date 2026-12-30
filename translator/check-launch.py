@@ -213,3 +213,61 @@ exit(compare())
     storage.write_bytes(altered)
     check(root, compare, [(["path", "path"], 33)])
 print("path comparison, nonzero byte span and changed accessor passed")
+
+# Visit the same logical path in two packages, then put a different
+# same-length path at the head. A read must update the existing node.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    shutil.copytree(ROOT / "compiler", root / "compiler")
+    discovery = root / "compiler/Discovery.cod"
+    observer = '''
+func has_state(sources:Sources in D, name:const String in T, package:Package, expected:Availability)
+    -> bool ∀[const owner D, const owner T] {
+    const ref path = text_bytes(name) where [here -> W]
+    ptr selected:Publication in D = find(sources, path, package)
+    case selected of {
+        null -> { return false }
+        ref item:Publication in D -> { return item.state == expected }
+    }
+}
+
+export proc observe(sources:Sources in D, a:const String in A, b:const String in B)
+    -> Int32 ∀[owner D, const owner A, const owner B] {
+    note_source(sources, a, ProbeProject:Demand, true)
+    note_source(sources, a, ProbeBundled:Demand, true)
+    note_source(sources, b, ProbeProject:Demand, true)
+    note_source(sources, a, ReadProject:Demand, true)
+    note_source(sources, a, ReadBundled:Demand, false)
+    if (!has_state(sources, a, Project:Package, Reading:Availability)) return 1
+    if (!has_state(sources, a, Bundled:Package, Absent:Availability)) return 2
+    if (!has_state(sources, b, Project:Package, Present:Availability)) return 3
+    return 34
+}
+'''.encode()
+    source = discovery.read_bytes() + observer
+    discovery.write_bytes(source)
+    program = '''using "compiler/Discovery.cod" { Sources, observe }
+using "compiler/Revision.cod" { new_tree, SyntaxTree, Document }
+using "os" { argv, exit }
+proc placed(dest:Document in N) -> Int32 ∀[owner N] {
+    const ref sources = make Sources in N { first = null }
+    return observe(sources, argv[1], argv[2])
+}
+proc test() -> Int32 {
+    own region tree:SyntaxTree <- new_tree(WIDTH)
+    return placed(tree.root)
+}
+exit(test())
+'''.encode()
+    for width in (b"32", b"64"):
+        entry = program.replace(b"WIDTH", width)
+        check(root, entry, [(["patha", "pathb"], 34), (["a界", "a畍"], 34)])
+    # A writable target reached through the cursor carries no allocation
+    # authority for D in find.
+    prefix = b"ptr cursor:Publication in D = sources.first"
+    if source.count(prefix) != 1:
+        raise SystemExit("missing publication cursor")
+    discovery.write_bytes(source.replace(prefix, b"const ref added = make Sources in D { first = null }\n    " + prefix))
+    translate(root, entry, b"expected an allocation owner")
+print("publication lookup, update and borrowed owner passed")

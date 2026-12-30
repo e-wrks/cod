@@ -11,6 +11,10 @@
 struct RegionFailure {};
 enum class Edges { Narrow, Wide };
 
+struct Measure {
+    std::uint64_t narrow, wide;
+};
+
 class Backing {
     std::unique_ptr<std::byte[]> base;
     std::uint64_t used = 0, capacity = 0;
@@ -78,8 +82,14 @@ public:
 
     std::uint64_t width() const { return stride; }
 
+    std::uint64_t select(Measure m) const { return stride == 4 ? m.narrow : m.wide; }
+    std::uint64_t product(Measure size, Measure alignment) {
+        return reserve(select(size), select(alignment));
+    }
+
 private:
     friend class Region;
+    friend struct Location;
     void write(std::uint64_t offset, std::uint64_t target) {
         if (target) check(target);
         if (stride == 4) store<std::uint32_t>(offset, target);
@@ -128,14 +138,37 @@ private:
     }
 };
 
+// Only offsets survive a call. Slot offsets are chosen using this
+// backing's link format even for scalar members of mixed records.
 struct Location {
     Backing& owner;
     std::uint64_t offset;
-};
 
-inline Location make_record(Backing& owner, std::initializer_list<std::size_t> fields) {
-    return {owner, owner.allocate_record(fields)};
-}
+    std::uint64_t slot(Measure position) const {
+        auto delta = owner.select(position);
+        if (!offset || delta > UINT64_MAX - offset) throw RegionFailure{};
+        return offset + delta;
+    }
+    Location link(Measure position) const {
+        return {owner, owner.read(slot(position))};
+    }
+    template<class Target> void set_link(Measure position, Target target) const {
+        if (&owner != &target.owner) throw RegionFailure{};
+        owner.write(slot(position), target.offset);
+    }
+    void rebind(Location target) {
+        if (&owner != &target.owner) throw RegionFailure{};
+        offset = target.offset;
+    }
+    template<class T> T get(Measure position) const {
+        T value;
+        std::memcpy(&value, owner.range(slot(position), sizeof value), sizeof value);
+        return value;
+    }
+    template<class T> void put(Measure position, T value) const {
+        std::memcpy(owner.writable(slot(position), sizeof value), &value, sizeof value);
+    }
+};
 
 // This descriptor lives outside the payload. Null has offset zero.
 // Even an empty present array has its own aligned UInt64 length.
@@ -153,6 +186,11 @@ struct RegionalBytes {
         return *owner.range(offset + sizeof(std::uint64_t) + i, 1);
     }
 };
+
+inline RegionalBytes byte_target(Location target) {
+    if (!target.offset) throw RegionFailure{};
+    return {target.owner, target.offset};
+}
 
 class Region {
     Backing storage;

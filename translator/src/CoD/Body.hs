@@ -1,20 +1,22 @@
-module CoD.Body (readBody, readBlock, Item(..), Statement(..), Expr(..), RefBinding(..)) where
+module CoD.Body (readBody, readBlock, Item(..), Statement(..), Expr(..), RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
 import CoD.Sources
 import qualified Data.ByteString as B
 import Control.Applicative (many, optional, (<|>))
-import Text.Megaparsec (between, choice, eof, errorBundlePretty, notFollowedBy, try, parse, sepEndBy, takeP)
+import Text.Megaparsec (between, choice, eof, errorBundlePretty, lookAhead, notFollowedBy, try, parse, sepEndBy, takeP)
 import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
-data RefBinding = RefBinding Name Name Name deriving Show
+data RefBinding = RefBinding Name (Maybe Name) Name Name deriving Show
+data Transfer = AssignValue | AssignLink deriving (Eq, Show)
+data Initial = Initial Name Transfer Expr deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
-               | ReadPointer RefBinding Name (Written [Expr]) Name Name
+               | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Match Name [Statement] RefBinding [Statement]
-               | ReturnNull Name
+               | ReturnNull Name | Leave | While Expr [Statement]
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Assert Expr
                | Install Name Name (Written [Expr])
@@ -22,7 +24,8 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | OwnHandle Name Name Name (Written [Expr])
                | Acquire Name Name Name (Written [Expr])
                | BuildRegion Name Name Name Name [Name]
-               | Record Name Name (Maybe Name) [Name]
+               | Record Name Name (Maybe Name) [Initial]
+               | SetField Name Initial | Rebind Name Expr
                | Construct Name Name (Written [Expr]) (Maybe Name)
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
@@ -34,7 +37,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Index Name (Written [Expr])
           | Supply Name
           | Local Name
-          | Field Name Name
+          | Field Expr Name | Absent Name | Make Name Name [Initial]
           | Annotate Expr Name
           | Choose Expr Expr Expr
           | Flag Bool | Negate Expr | Binary Expr Name Expr deriving Show
@@ -86,9 +89,11 @@ statement =
                 <*> (punct "<-" *> word "make" *> word "own" *> word "handle" *> ordinary)
                 <*> arguments
     ]
-  <|> word "return" *> (regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary) <|> Return <$> expr)
-  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> ordinary <*> arguments
-          <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
+  <|> word "return" *> (regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
+                        <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
+  <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
+  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> expr
+          <*> optional ((,) <$> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]"))
   <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
             <*> (word "null" *> punct "->" *> block <* semi)
             <*> (word "ref" *> refBinding <* punct "->")
@@ -101,19 +106,31 @@ statement =
           ty <- word "make" *> ordinary
           let placement = optional (word "in" *> ordinary)
           Construct dest ty <$> arguments <*> placement
-            <|> Record dest ty <$> placement <*> nullFields
+            <|> Record dest ty <$> placement <*> initializers
     construct <|> PlacedCall dest <$> ordinary <*> arguments
       <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
   <|> do
     name <- ordinary
-    Send name <$> (punct "." *> ordinary) <*> arguments
+    let member = do
+          field <- punct "." *> ordinary
+          Send name field <$> arguments <|> SetField name <$> initial field
+    member
+      <|> Rebind name <$> (punct "=" *> expr)
       <|> Assign name <$> (punct "<-" *> expr)
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional block
 
 refBinding :: Parser RefBinding
-refBinding = RefBinding <$> ordinary <*> (punct ":" *> word "const" *> ordinary)
+refBinding = RefBinding <$> ordinary <*> (punct ":" *> optional (word "const")) <*> ordinary
                         <*> (word "in" *> ordinary)
+
+initializers :: Parser [Initial]
+initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* semi))
+
+initial :: Name -> Parser Initial
+initial field = Initial field <$> (AssignLink <$ punct "=" <|> AssignValue <$ punct "<-")
+  <*> (Absent <$> word "null" <|> Make <$> (word "make" *> ordinary)
+       <*> (word "in" *> ordinary) <*> initializers <|> expr)
 
 regionResult :: Parser Statement
 regionResult = do
@@ -157,7 +174,6 @@ expr = chain ["||"] (chain ["&&"] comparison)
       choice
         [ Call name <$> arguments
         , Index name <$> token (located (between (punct "[") (string "]") (expr `sepEndBy` punct ",")))
-        , Field name <$> (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
-        , pure (Local name)
+        , foldl Field (Local name) <$> many (token (try (string "." <* notFollowedBy (string "."))) *> ordinary)
         ]
     numeral = Numeral <$> token (located L.decimal) <*> optional (punct ":" *> ordinary)
