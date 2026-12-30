@@ -219,6 +219,12 @@ rejected_at("func f()->T { return a ..= b .. c }", 29:ByteOffset, 31:ByteOffset)
 mixed("1400", "m[lo .. by(k .. d by 2),j]", "m[(lo..<open> by [(k..d by 2)]),j]")
 mixed("1400", "f(.., ..= hi, lo .., .. by -1)", "f((<open>..<open>),(<open>..=hi),(lo..<open>),(<open>..<open> by -1))")
 mixed("1400", "(lo ..= by(k))", "[(lo..=<open> by [k])]")
+saved_range("proc f()->void { if ({ k }) { work() }; done() }",
+    "if ({ k }) { work() };|if group { k } then { work() }\ndone()|done()\n")
+saved_range("proc f()->void { while (a and { k }.x) { work() } }",
+    "while (a and { k }.x) { work() }|while (aandgroup { k }.x) then { work() }\n")
+saved_range("proc f()->void { for (i in lo .. by by # 界\r\n { k }) { work() } }",
+    "for (i in lo .. by by # 界\r\n { k }) { work() }|i in (lo..by by group { k }) then { work() }\n")
 saved_range("val odd <- 1 ..= 5 by (2)", "val odd <- 1 ..= 5 by (2)|(1..=5 by [2])\n")
 saved_range("val s <- lo .. hi by(k,) next()", "val s <- lo .. hi|(lo..hi)\nby(k,)|by(k)\nnext()|next()\n")
 saved_range("proc f()->void { val r <- lo .. by(k) by(m,); next() }",

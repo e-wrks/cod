@@ -1592,10 +1592,35 @@ func saved_items(out:StringBuilder in D, text:const String in T, ptr first:const
                             }
                             saved_items(out, text, guard.body, guard.last)
                         } else {
-                            assert item.kind == (Scoped:StatementKind) && item.first == guard.first && guard.past <= item.past
-                            case item.value of { null -> {}; _ -> { assert false } }
-                            if (guard.form == (Group:BlockForm)) { out.append("group ") }
-                            else { assert guard.form == (FullScope:BlockForm); out.append("full ") }
+                            assert guard.past <= item.past
+                            if (item.kind == (Scoped:StatementKind)) {
+                                assert item.first == guard.first
+                                case item.value of { null -> {}; _ -> { assert false } }
+                                if (guard.form == (Group:BlockForm)) { out.append("group ") }
+                                else { assert guard.form == (FullScope:BlockForm); out.append("full ") }
+                            } else {
+                                case item.kind of {
+                                    Branch -> { out.append("if ") }
+                                    Loop -> { out.append("while ") }
+                                    Iteration -> {
+                                        case item.binding of {
+                                            null -> { assert false };
+                                            ref name:const ByteSpan in N -> { append_written(out, text, name.first, name.past) }
+                                        }
+                                        out.append(" in ")
+                                    }
+                                    _ -> { assert false }
+                                }
+                                case item.value of {
+                                    null -> { assert false };
+                                    ref test:const Expression in N -> {
+                                        assert item.first < test.first && test.past < guard.first
+                                        show(out, text, test)
+                                    }
+                                }
+                                assert guard.form == (Group:BlockForm)
+                                out.append(" then ")
+                            }
                             append_written(out, text, guard.first, guard.past)
                             out.append("\n")
                         }

@@ -81,6 +81,25 @@ a callback with `=>` requires bare names.
 
 See CoD v0.8.8 [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#generator-and-loop-body).
 
+## Which group supplies the test?
+
+In `if ({ k }) { work() }; done()`, the first pair of braces belongs
+to the expression between the parentheses. The second pair belongs
+to the branch. The semicolon ends the branch and `done()` follows it.
+See CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
+The [saved examples](__main__.cod) also use a field after a group
+in a `while` test and a step after two `by` words in a parenthesized
+`for` header. There is no following statement slot before the close.
+The first word names the stop. The second marks the step. See
+[Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
+and the [step marker clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+
+The [observer](Infix.cod) reads the statement kind, iteration binding,
+test, body span and links after the parse run ends. The
+[coverage inventory](../../compiler/Inventory.md#groups-in-statement-conditions)
+records the damaged reads.
+
 ## Which group advances the index?
 
 In the [bracket examples](__main__.cod), `m[lo .. by { k }, lo .. by by { k }]`
