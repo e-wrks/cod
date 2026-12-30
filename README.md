@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Select public symbols](compiler/Formation.cod#L5660). Both commands stop at an inline absence handler beside a forwarded callback. Check which member reaches the caller and where an early return goes.
+- **In progress** `seed-translator` — [Record a method](compiler/Formation.cod#L7081). Both commands stop on the type resolver supplied to record_method. Compare a complete header with a method retained only by ordinal and name.
+- **Delivered** `seed-translator` — [Symbol selection](translator/README.md#select-a-public-symbol) visited only the public member. A forwarded alias remained separate from the local vocabulary even when the returned link was discarded.
 - **Delivered** `seed-translator` — [Publication](translator/README.md#copy-a-published-spelling) preserved a renamed spelling, three parameter roles and distinct symbol contracts after the source world closed.
-- **Delivered** `seed-translator` — [Fixity rows](translator/README.md#index-the-fixity-rows) kept distinct ranks, spellings and directions through growth. Lookup respected the published count within a larger array.
 
 ### Proof
 
