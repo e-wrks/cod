@@ -5,7 +5,7 @@
 A maintainer starts from source without a CoD compiler. Build the
 [CoD seed translator](HaskellSeed.md) in `translator/` with Stack and
 its pinned Stackage snapshot. The executable is `cod-seed-translator`.
-Use Megaparsec to read the trusted CoD sources. Resolve their uses in [isolated module worlds](CompilerState.md#one-region-per-module-world),
+Use Megaparsec to read the trusted, correct CoD sources. Resolve their uses in [isolated module worlds](CompilerState.md#one-region-per-module-world),
 [generate a C++ source directory for each module](HaskellSeed.md#generate-a-source-directory-for-each-module)
 and build the first production compiler with the
 [shared Clang++ toolchain](../tools/README.md).
@@ -824,6 +824,12 @@ stop at their recorded sites before emission. This left six checks open on that 
 
 Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. Choose the simplest faithful translation that keeps the build practical. Use C++ facilities where they simplify that caller. For [region storage and access](HaskellSeed.md#region-storage-and-access), consult the former Lean seed's generated C algorithms first and check them against the current contract.
 
+Limit seed type analysis to facts needed to preserve these callers.
+[Check valid inputs by their behavior](../translator/README.md#acceptance-for-trusted-inputs).
+An unsupported valid operation must stop translation explicitly before
+usable output. Invalid-source rejection and diagnostic coverage are
+production responsibilities and never conditions for seed delivery.
+
 For requirements beyond reading, use the feature range actually
 translated by the earlier trusted C++ seed as a reference. An application
 built by its booter gives different evidence. A custom string table
@@ -851,7 +857,7 @@ matching in the seed translator and follow through to the receiving world. Keep
 [grammar authoring](Parsing.md#borrow-the-state-a-grammar-rule-needs)
 and the necessary allocating view support connected in the same way.
 
-Only complex diagnostic analysis may be deferred temporarily. Record
+In production, only complex diagnostic analysis may be deferred temporarily. Record
 the remaining analysis and its next review point while preserving the
 required findings. Raise material obstacles early with the actual trusted caller,
 required outcome, observed failure, alternatives and cost. A missing translator branch is

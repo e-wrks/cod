@@ -8,6 +8,45 @@ program into C++. Run it from the repository root. The
 commands below use x86-64 Linux, Stack 3.11.1 and the [LTS 25.3 lock](stack.yaml.lock).
 Keep the Stack snapshot and LLVM version fixed until a human approves an upgrade.
 
+## Acceptance for trusted inputs
+
+Assume correct CoD. Resolve only the facts needed to translate each real
+caller faithfully. Production owns source validation and diagnostics.
+Never require the translator to reject invalid source for delivery,
+merge or further self-hosting work. Earlier refusal counts below record
+observations at the cited revisions. Incidental refusals may remain.
+
+At [1ccce6e4](https://github.com/e-wrks/cod/tree/1ccce6e45097a1ef063bdb964f5fdbef5ce5e344/translator)
+the comparisons use the following observations.
+
+- [Source discovery](check-sources.py) follows both command roots.
+  Relative and ordinary requests for the same provider must produce one
+  source in the temporary project.
+- [Launch](check-launch.py) passes `r.source.size` to three overloads.
+  The [array axis](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type)
+  selects the `ByteOffset` method, returning 1. For the same numeric
+  value four, `ByteLength` selects 2 and `UInt64` selects 3. This exposes
+  a lost brand even when the byte count is correct.
+- [Meaning](check-meaning.py) and launch check observable calls. Two
+  valid uses that previously ran the wrong method still have known gaps,
+  [mixed helper interpretations](#check-imported-helpers) and retaining
+  an owner from a dynamic installation. Each must stop explicitly at the
+  unsupported operation before creating a tree or run with the correct
+  result once supported.
+- [Delivery](check-delivery.py) includes damaged text as data for a
+  correctly written production parser. Its recovery, diagnostic state
+  and effects remain observable translator obligations.
+
+The four checks passed with the [transfer policy build](#read-transfer-fields-with-a-live-boundary)
+inputs and the same translator digest, `50443e94`. Both entries selected
+101 files each, including 24 pcl files. Both still stopped at the
+[null arm after `check_calls`](../compiler/Command.cod#L122-L124) before
+producing C++.
+
+Follow the [review guidance](../design/HaskellSeed.md#decide-in-cod-before-generating-c)
+when an operation needed for the build is missing. Raise a concrete
+obstacle early and continue work on the actual caller.
+
 <a id="correct-the-shared-tables-before-extending-translation"></a>
 
 ## Historical counterexample at 047b336b
@@ -111,9 +150,11 @@ and the [two paths](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md
 * **Linked execution.** [The price client](check-launch.py) calls both
   defining interpretations. The original call returned 11, the adapter
   returned 29 and both aliases in the combined view returned 29 in
-  either order. Withdrawing the forwarding selection stopped translation
-  before directory creation. Separate project and bundled files both
-  named Both.cod returned 31 and 73. The `command_entry` client matched
+  either order. At 6392aa40 withdrawing the forwarding selection stopped
+  translation before directory creation. The current client selects
+  only the published policy through that relay and the original price
+  separately. These calls must return 29 and 11 respectively.
+  Separate project and bundled files both named Both.cod returned 31 and 73. The `command_entry` client matched
   all 42 source directories. The `usage` client matched 101, linked the
   bundled C provider and had one definition each of `main`, `input_bytes`
   and `output_bytes`. Empty and multibyte forms produced the exact usage
@@ -158,7 +199,7 @@ return across the inner installation. Both disposed the inner ticket once
 before using the restored outer ticket. A stored bare integer selected the
 signed overload. Each of these checks ran at both optimization levels.
 
-**Explicit refusals.** A selected builder shape can use the default
+**Observed at e9028776.** A selected builder shape can use the default
 initializer only within the supported contributions. Both a grouped and
 a plain explicit constructor on the storage example stop at `make`
 before creating the output directory. The translator also refuses an
@@ -227,8 +268,8 @@ through either spelling or a further publication stops at the actual
 use before output. Unused selections still allow an independent call.
 Two `using` aliases gave 11 twice and two `import` aliases gave 29 twice
 in either order. A `Verbatim` path on an incomplete record alone cannot
-establish a callable target. The unsupported `Int32` input and `Rune`
-result probes both stop on demand.
+establish a callable target. The `Int32` input and `Rune` result probes
+both stopped on demand at 6cac8bd2.
 
 Two clean builds of [6cac8bd2](https://github.com/e-wrks/cod/tree/6cac8bd2340f7703a63dfc0bf95ee33c7a6f7732/translator)
 shared the pinned tools and Stack dependency cache. Each translator had SHA-256
@@ -321,7 +362,7 @@ With an empty environment the executable loads GMP from the support prefix.
 Both runs of [check-sources.py](check-sources.py) passed. Each pair of
 source lists matched byte for byte. Each entry reached 67 compiler and
 34 bundled files, including 24 pcl files. Only the entry changed.
-The temporary project checks a relative re-export, a competing ordinary
+That revision checked a relative re-export, a competing ordinary
 request for the same path and a dangling link. A separate compiled
 client recovered the written doclet, request, alias, member, operator
 and symbol sites with Unicode comments and CRLF. The first body token
@@ -2042,6 +2083,8 @@ It distinguished the inserted [25,25) from a written `}` at [24,25).
 The combined client exited 73 at -O0 and -O2 with document and parser widths
 32/64 and 64/32. Nine altered inputs refused before output, including
 a swapped supplier, a missing Boolean return and a ByteLength comparison.
+These were incidental observations. The [current axis comparison](#acceptance-for-trusted-inputs)
+checks the selected method on valid source.
 The list walk, diagnostic for the missing close and qualified fields
 remain separate demands.
 
