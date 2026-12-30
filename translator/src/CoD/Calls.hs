@@ -1643,6 +1643,7 @@ operand scope locals expr = case expr of
           | wordSized dest && wordSized source -> pure (scalar dest value)
           | source == ByteValue && wordSized dest -> pure (scalar dest (C.Widen C.U64 value))
           | source == WordValue && dest == Int32Value -> pure (scalar dest (C.ToInt32 value))
+          | source == Int32Value && dest == WordValue -> pure (scalar dest (C.FromInt32 value))
           | source == ByteValue && dest == SignedValue -> pure (scalar dest (C.Widen C.I64 value))
           | otherwise -> at ty "unsupported conversion"
 

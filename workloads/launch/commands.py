@@ -27,7 +27,7 @@ __main__.cod:1:1: error
 
 
 def check(seed, cmd, work):
-    binary, entry = build_command(Path(seed).resolve(), cmd, work)
+    binary, entry = build_command(Path(seed).resolve(), cmd, work, "-O2")
     output = work / "successor"
     args = [output] if cmd == "cfe" else []
     project = work / "project"
@@ -396,6 +396,22 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
             silent([output], status)
         elif output.read_bytes() != b"#!/bin/sh\necho stale\n":
             raise SystemExit("immediate execution changed a saved image")
+
+    # The checker records a nested application before its outer exit.
+    # Move it across the branch boundary. Count even an empty argument.
+    helper = project / "Helper.cod"
+    helper.write_text('export func answer() -> Int32 { return 83 }\n')
+    use = ('using "./Helper.cod" answer as code\nusing "os" { argv, exit }\n'
+           'using "cod/operators" (==)\n')
+    for count, yes, no, alone, extra in (
+            (2, "code()", "23", 23, 83),
+            (2, "61", "code()", 83, 61),
+            (4294967297, "61", "code()", 83, 83)):
+        main.write_text(use + f'if (argv.size == {count}) {{ exit({yes}) }}\nexit({no})\n')
+        silent([binary, project, main.name, "bundled", *args], 0 if args else alone)
+        if args:
+            silent([output], alone)
+            silent([output, ""], extra)
     if args:
         # Fail the final rename. A directory cannot be replaced by a file.
         directory = work / "directory"

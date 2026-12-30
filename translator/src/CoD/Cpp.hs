@@ -29,7 +29,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | AsArray Elements Value | SlotAt Value Int | CaseTarget | CaseField Width Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
-           | Number Width Word64 | Widen Width Value | ToInt32 Value | Root Value Int | Part Value Measure | RegionStorage
+           | Number Width Word64 | Widen Width Value | ToInt32 Value | FromInt32 Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | UpdateOwner | LexicalBacking | RegionBacking Value | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
            | FullScope Output [(Passing,Int)] [Statement] | ReadHere Value [(Passing,Value)] | CaseResult Output Statement | Unselected | OptionalTarget Value | OrAbsent Value
            | PredicateOf Link | TestRune Value Value
@@ -124,6 +124,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "template<std::size_t N> struct Choice { std::size_t tag; std::array<std::uint64_t, N> payload; };"
       , "struct ArithmeticOverflow {};"
       , "struct InexactError {};"
+      , "inline std::uint64_t from_int32(std::int32_t n) {"
+      , "  if (n < 0) throw InexactError{};"
+      , "  return static_cast<std::uint64_t>(n);"
+      , "}"
       , "inline std::int32_t to_int32(std::uint64_t n) {"
       , "  if (n > INT32_MAX) throw InexactError{};"
       , "  return static_cast<std::int32_t>(n);"
@@ -492,6 +496,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
     value (Number ty n) = width ty ++ "{" ++ show n ++ "ULL}"
     value (ToInt32 x) = "to_int32(" ++ value x ++ ")"
+    value (FromInt32 x) = "from_int32(" ++ value x ++ ")"
     value (Widen ty x) = "static_cast<" ++ width ty ++ ">(" ++ value x ++ ")"
     value RegionStorage = "acquired->backing()"
     value (Part base pos) = value base ++ ".part(" ++ measure pos ++ ")"
