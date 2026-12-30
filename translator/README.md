@@ -2135,3 +2135,41 @@ and the [source, meaning and launch checks](https://github.com/e-wrks/cod/tree/1
 on that candidate. Integration at b88b9cb7 retained the same build
 inputs, clients and scripts. Both complete commands selected 101 sources
 including 24 pcl and stopped at Command.cod 123:22 before C++ emission.
+
+## Keep the consumed span while the reader advances
+
+At [6303ac52](https://github.com/e-wrks/cod/tree/6303ac524d5f391975618c769e0243bc4c72a5f2/translator),
+[defaults](../compiler/grammar/Selections.cod#L249-L259) reads
+`r.expect("default").first` and `r.expect("}").past` directly from the
+copied results. Each call runs once. The second site uses the saved
+group descriptor for the write. Both the intervening `expect("{")`
+and the [comma loop](../compiler/grammar/reader/Reader.cod#L142-L154)
+execute with their results discarded under [CoD v0.12.1, Normal tails
+in a void context](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+In the [delivery client](check-delivery.py) the consumed `using`
+ended at 30 while the new token started at 31.
+
+A separate client kept the [declaration reader](../compiler/Parser.cod#L4337-L4365)
+through [standalone export](../compiler/grammar/Selections.cod#L371-L383).
+It stopped other branches and placed an unreached assertion at
+`member_list`. The parser read the following data.
+
+```cod
+"""界""" default {} export X default {界, (+), var @x, proc @y, #last
+ } ; export (-)
+```
+
+After another 262144 bytes of allocation in the document owner, the
+doclet still covered [0,9). The empty group occupied [10,20) and the
+later group [30,74). The ordinary and operator spellings began at
+39 and 45, the last entry named `@y` at 62, and the exports began
+at 21 and 77. This client and the shorter input ending at `export X`
+both returned 73 at -O0 and -O2 for document/parser widths 32/64
+and 64/32. Nested member selection remains a separate demand.
+
+Two independent clean builds at `6303ac52` produced identical translators
+(SHA-256 `eda5666d72db4cf2985cb4c4658f30f787eb7c2970def2cd01dc19c5ca02e2f0`).
+Both passed the four checks above and agreed on the generated
+`RequireOperand` sources and both 101-source lists including 24 pcl inputs.
+Both complete commands still stop at `Command.cod:123:22` on the nullable
+`check_calls` application before emitting C++.
