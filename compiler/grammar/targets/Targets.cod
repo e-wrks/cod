@@ -115,7 +115,9 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
         const ref fn = function_type(r, position) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
-        if (plain) {
+        # A labelled routine result may still name a later binder.
+        # A positional payload has no such result binder.
+        if (plain || site == (PayloadType:TypeSite)) {
             val result <- output_head(fn)
             check_type_name(r.source, result.first, result.past, r.run, r.issue)
         }
