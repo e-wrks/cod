@@ -64,9 +64,9 @@ calls = concatMap $ \stmt -> case stmt of
   C.Match _ _ absent present -> calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
-  C.Allocate _ size _ -> uses size
+  C.Allocate _ _ size fill -> uses size ++ uses fill
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
-  C.StoreByte target i value -> uses target ++ uses i ++ uses value
+  C.StoreElement target i value -> uses target ++ uses i ++ uses value
   C.ReturnLoan{} -> []
   C.Append{} -> []
   C.Snapshot{} -> []
@@ -94,8 +94,9 @@ calls = concatMap $ \stmt -> case stmt of
       C.Widen _ value' -> uses value'
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
+      C.ElementAt base i -> uses base ++ uses i
       C.ByteAt base i -> uses base ++ uses i
-      C.ByteCount base -> uses base
+      C.Count base -> uses base
       C.Part base _ -> uses base
       C.Root base _ -> uses base
       _ -> []
@@ -172,6 +173,11 @@ statement scope locals output (For name start end body) = do
   loop <$> sequenceBody scope inside output body
 statement scope locals output@Copied{} (Return value) = scalarReturn scope locals output value
 statement scope locals _ (Assign dest value) = assignValue scope locals dest value
+-- This grammar admits only a single local slot as destination. There
+-- is no user expression to replay when reading its previous value.
+statement scope locals _ (Augment dest (Written site "<-:+") rhs) =
+  assignValue scope locals dest (Binary (Local dest) (Written site "+") rhs)
+statement _ _ _ (Augment _ op _) = at op "unsupported augmented transfer"
 statement scope locals _ (Assert test) = C.Assert <$> condition scope locals test
 statement _ _ _ (Let name _) = at name "unsupported top-level value"
 statement scope locals _ (Store dest index rhs) = store scope locals dest index rhs

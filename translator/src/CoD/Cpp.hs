@@ -21,7 +21,8 @@ data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Elements = Octets | Words deriving (Eq, Generic, NFData)
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -30,7 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | BackingOf Value | Payload Int | Current Binding | Callback [Statement]
-           | Argc | ByteCount Value | ByteAt Value Value
+           | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
   deriving (Generic, NFData)
 data Invocation = Invoke Link [Value]
@@ -44,14 +45,14 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | PassOwner Int (Maybe Value) Invocation
                | ReturnNull | Match Value Int [Statement] [Statement]
-               | Allocate Int Value Word64
+               | Allocate Int Elements Value Value
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
-               | Loop Int Value Value [Statement] | StoreByte Value Value Value
+               | Loop Int Value Value [Statement] | StoreElement Value Value Value
                | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -145,6 +146,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     decl link TestBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput, std::uint8_t*);"]
     decl link MeasureBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, std::uint64_t*);"]
     decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
+    element Octets = width U8
+    element Words = width U64
+    array Octets = "RegionalBytes"
+    array Words = "RegionalWords"
     result Void = "void"
     result CodeResult = "std::uint8_t"
     result BoolResult = "bool"
@@ -152,7 +157,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result LinkResult = "Location"
-    result ArrayResult = "RegionalBytes"
+    result (ArrayResult shape) = array shape
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
     width I64 = "std::int64_t"
@@ -168,8 +173,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing TextLoan = "std::string_view"
     passing BuilderRef = "Builder&"
     passing ConstBuilderRef = "const Builder&"
-    passing BytesLoan = "const RegionalBytes"
-    passing ByteTarget = "RegionalBytes"
+    passing (ArrayLoan shape) = "const " ++ array shape
+    passing (ArrayTarget shape) = array shape
     prototype name proc = returnType ++ " " ++ name ++ "("
       ++ intercalate ", " ("[[maybe_unused]] Context& ctx" : args) ++ ")"
       where
@@ -181,7 +186,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
           External _ Unary -> ("void", ["void* handle"])
           External _ WithBytes -> ("void", ["void* handle", "const RegionalBytes bytes"])
           Procedure output formals _ -> (result output,
-            ["Backing& destination" | output == ArrayResult] ++
+            ["Backing& destination" | ArrayResult{} <- [output]] ++
             ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals])
     procedure name proc = [prototype name proc ++ " {"] ++ bodyOf proc ++ ["}"]
     bodyOf (External link shape) = case shape of
@@ -245,9 +250,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ++ statements (indent ++ "  ") absent ++ [indent ++ "} else {"]
         ++ [indent ++ "  [[maybe_unused]] auto " ++ local n ++ " = " ++ value scrutinee ++ ";"]
         ++ statements (indent ++ "  ") present ++ [indent ++ "}"]
-      Allocate n size fill ->
-        [indent ++ "RegionalBytes " ++ local n ++ "{destination, destination.allocate_bytes("
-                ++ value size ++ ", " ++ show fill ++ ")};"]
+      Allocate n shape size fill ->
+        [indent ++ "const std::uint64_t count" ++ show n ++ " = " ++ value size ++ ";"
+        ,indent ++ array shape ++ " " ++ local n ++ "{destination, destination.allocate<" ++ element shape ++ ">(count"
+                ++ show n ++ ", " ++ value fill ++ ")};"]
       ScalarLocal n kind rhs ->
         [indent ++ "[[maybe_unused]] " ++ passing kind ++ " " ++ local n ++ " = " ++ value rhs ++ ";"]
       Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
@@ -261,11 +267,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
            ,indent ++ "  const auto " ++ limit ++ " = " ++ value end ++ ";"
            ,indent ++ "  for (; " ++ i ++ " < " ++ limit ++ "; ++" ++ i ++ ") {"]
            ++ statements ("    " ++ indent) body ++ [indent ++ "  }", indent ++ "}"]
-      StoreByte dest index src -> map (indent ++)
+      StoreElement dest index src -> map (indent ++)
         ["{", "  const auto index = " ++ value index ++ ";"
         ,"  if (index >= " ++ value dest ++ ".size()) std::abort();"
-        ,"  const auto byte = " ++ value src ++ ";"
-        ,"  " ++ value dest ++ ".store(index, byte);", "}"]
+        ,"  const auto element = " ++ value src ++ ";"
+        ,"  " ++ value dest ++ ".store(index, element);", "}"]
       ReturnLoan src -> [indent ++ "return " ++ value src ++ ";"]
       Call invocation -> application indent invocation (\rhs -> [rhs ++ ";"])
       Return status -> prepare indent status (\rhs -> ["return " ++ rhs ++ ";"])
@@ -329,7 +335,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
                        ++ "\", " ++ show (B.length bytes) ++ "}"
     value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
     value Argc = "ctx.argc"
-    value (ByteCount arg) = value arg ++ ".size()"
+    value (ElementAt src i) = value src ++ ".at(" ++ value i ++ ")"
+    value (Count arg) = value arg ++ ".size()"
     value (Truth yes) = if yes then "true" else "false"
     value (Not operand) = "(!" ++ value operand ++ ")"
     value (Called inv) = "([&]() " ++ unwords (application "" inv (\rhs -> ["return " ++ rhs ++ ";"])) ++ "())"

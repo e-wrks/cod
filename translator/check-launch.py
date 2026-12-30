@@ -304,7 +304,42 @@ exit(copy(argv[1]))
     check(root, producer, [([""], 10), (["a界"], 11), (["🙌"], 12), (["abcd"], 13)])
     translate(root, producer.replace(b"0:ByteOffset", b"0:ByteLength"), b"wrong index type")
     translate(root, producer.replace(b"here -> W", b"here -> T"), b"unsupported owner label")
-print("placed byte array and readonly FileBytes passed")
+    # The two arrays share a backing. Filling the index can move the
+    # bytes counted by source_lines before index_lines reads them again.
+    line_index = """using "compiler/SourcePosition.cod" { source_lines, SourceLines }
+using "compiler/Spelling.cod" text_bytes
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "os" { argv, exit }
+proc inspect(lines:const SourceLines in D) -> Int32 ∀[const owner D] {
+    assert lines[0] == 0
+    if (lines.size == 1) return 11
+    if (lines.size == 3) {
+        assert lines[1] == 5
+        assert lines[2] == 6
+        return 12
+    }
+    assert lines[1] == 257
+    return 13
+}
+proc copy(text:const String in T) -> Int32 ∀[const owner T] {
+    const ref source = text_bytes(text) where [here -> W]
+    const ref index = source_lines(source) where [here -> B]
+    return inspect(index)
+}
+exit(copy(argv[1]))
+""".encode()
+    check(root, line_index, [([""], 11), (["no newline"], 11),
+                             (["界\r\n\n"], 12), (["x" * 256 + "\n"], 13)])
+    translate(root, line_index.replace(b"lines[1]", b"lines[1:ByteOffset]"), b"wrong index type")
+    translate(root, line_index.replace(b"here -> B", b"here -> S"), b"unsupported owner label")
+    position = root / "compiler/SourcePosition.cod"
+    before = position.read_bytes()
+    wrong = before.replace(b"lines[0] <- 0:ByteOffset", b"lines[0] <- 0:ByteLength")
+    assert wrong != before
+    position.write_bytes(wrong)
+    translate(root, line_index, b"wrong stored element type")
+print("placed bytes, readonly FileBytes and source line starts passed")
 
 # Exercise the real lookup comparison on two copies in the same backing.
 with tempfile.TemporaryDirectory() as work:

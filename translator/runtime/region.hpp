@@ -40,20 +40,30 @@ public:
         return reserve(count * stride, stride);
     }
 
-    std::uint64_t allocate_bytes(std::uint64_t size, std::uint8_t fill) {
-        if (size > limit - sizeof size) throw RegionFailure{};
-        const auto start = reserve(sizeof size + size, alignof(std::uint64_t));
-        std::memcpy(base.get() + start, &size, sizeof size);
-        if (size) std::memset(base.get() + start + sizeof size, fill, size);
+    // The stored size counts elements. Bounds on the byte extent
+    // precede multiplication, including for a narrow graph.
+    template<class Element>
+    std::uint64_t allocate(std::uint64_t count, Element fill) {
+        if (count > (limit - sizeof count) / sizeof(Element)) throw RegionFailure{};
+        const auto bytes = count * sizeof(Element);
+        const auto start = reserve(sizeof count + bytes, alignof(std::uint64_t));
+        std::memcpy(base.get() + start, &count, sizeof count);
+        if constexpr (sizeof(Element) == 1) {
+            std::memset(base.get() + start + sizeof count, fill, bytes);
+        } else {
+            for (std::uint64_t i = 0; i < count; ++i)
+                std::memcpy(base.get() + start + sizeof count + i * sizeof(Element), &fill, sizeof fill);
+        }
         return start;
     }
 
+    template<class Element>
     std::uint64_t length(std::uint64_t start) const {
-        std::uint64_t size;
+        std::uint64_t count;
         if (!start || start % alignof(std::uint64_t)) throw RegionFailure{};
-        std::memcpy(&size, range(start, sizeof size), sizeof size);
-        if (size > used - start - sizeof size) throw RegionFailure{};
-        return size;
+        std::memcpy(&count, range(start, sizeof count), sizeof count);
+        if (count > (used - start - sizeof count) / sizeof(Element)) throw RegionFailure{};
+        return count;
     }
 
     const unsigned char *range(std::uint64_t start, std::uint64_t size) const {
@@ -168,20 +178,28 @@ struct Location {
 
 // This descriptor lives outside the payload. Null has offset zero.
 // Even an empty present array has its own aligned UInt64 length.
-struct RegionalBytes {
+template<class Element>
+struct RegionalArray {
     Backing& owner;
     std::uint64_t offset;
 
-    std::uint64_t size() const { return owner.length(offset); }
-    void store(std::uint64_t i, std::uint8_t byte) {
+    std::uint64_t size() const { return owner.length<Element>(offset); }
+    std::uint64_t slot(std::uint64_t i) const {
         if (i >= size()) throw RegionFailure{};
-        *owner.writable(offset + sizeof(std::uint64_t) + i, 1) = byte;
+        return offset + sizeof(std::uint64_t) + i * sizeof(Element);
     }
-    std::uint8_t at(std::uint64_t i) const {
-        if (i >= size()) throw RegionFailure{};
-        return *owner.range(offset + sizeof(std::uint64_t) + i, 1);
+    void store(std::uint64_t i, Element value) {
+        std::memcpy(owner.writable(slot(i), sizeof value), &value, sizeof value);
+    }
+    Element at(std::uint64_t i) const {
+        Element value;
+        std::memcpy(&value, owner.range(slot(i), sizeof value), sizeof value);
+        return value;
     }
 };
+
+using RegionalBytes = RegionalArray<std::uint8_t>;
+using RegionalWords = RegionalArray<std::uint64_t>;
 
 inline RegionalBytes byte_target(Location target) {
     if (!target.offset) throw RegionFailure{};

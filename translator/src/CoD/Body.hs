@@ -18,7 +18,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | Match Name [Statement] RefBinding [Statement]
                | ReturnNull Name | Leave | While Expr [Statement]
                | Protect [Statement] Name Name [Statement]
-               | Let Name Expr | Assign Name Expr | Assert Expr
+               | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
                | Install Name Name (Written [Expr])
                | If Expr [Statement] [Statement] | Return Expr
                | OwnHandle Name Name Name (Written [Expr])
@@ -117,6 +117,7 @@ statement =
           Send name field <$> arguments <|> SetField name <$> initial field
     member
       <|> Rebind name <$> (punct "=" *> expr)
+      <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr)
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional block
