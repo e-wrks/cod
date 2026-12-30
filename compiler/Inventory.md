@@ -1725,7 +1725,7 @@ same four bundled copies.
 
 ### Connectives after an open range
 
-At [8ef1630e](https://github.com/e-wrks/cod/tree/8ef1630e512716534d0743dc902bff71b36ee054)
+At [f33fd7d0](https://github.com/e-wrks/cod/tree/f33fd7d09a87382a4b9f6ae0ae15f5b341c1c822)
 the [reader](Parser.cod) takes `and`, `or` or `is` as a connective
 when a stop with that name would strand another operand in a
 delimited expression. It shares the check for a possible group
@@ -1737,10 +1737,23 @@ and the [working step rule](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b60
 
 After session release, 320 comparisons checked operand extents,
 the omitted sites, operators and negation across ten contexts.
-Among 936 further reads, 612 kept an open stop and 324 kept a
+Among 936 further reads, 600 kept an open stop and 336 kept a
 name, including named stops with actual steps. In 576 comparisons
 after a second word, 360 kept an open stop and 216 a name.
 All reached the independent bad initializer.
+
+At `8ef1630e` the arrow in `pass(lo .. and by(k -> site) -> dst)`
+silently became a call label. In this delivery the single pair can
+group an owner projection. The step rule therefore keeps `and`
+as the stop and the outer arrow delivers the range to `dst`.
+The same shape in a guard needs the call. A disposable observer
+checked 120 projections and 720 calls, including constructor
+arguments, named results, guards, indices and call-only suffixes.
+
+The bare `pass(lo .. by(k -> site))` still retains the call as
+stop where the first marker should win. A later `by 2` really
+does require that call. The first marker also needs
+to win in `pass(lo .. by by and(k -> site))`.
 
 The [complete overlaps](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392)
 remain undecided. At this pin `pass(lo .. and(k))` retains a
@@ -1756,7 +1769,7 @@ The call-only list in `pass(x is not(k,))` stops at the outer
 close, as does `pass(x is (not(k,)))`. These are distinct
 from deciding an open stop.
 
-With the verified `f670317b` pair, `8ef1630e` passed the seven
+With the verified `f670317b` pair, `f33fd7d0` passed the seven
 frontend groups including 220 direct project reads. All 288
 outlines were clean and all projects reached EOF. The four
 bundled copies retained their findings.

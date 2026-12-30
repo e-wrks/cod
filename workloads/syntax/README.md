@@ -180,6 +180,13 @@ the word `by` itself supplies the right operand. A prefix sign can
 still begin a step. See the [saved comparisons](../../compiler/Inventory.md#connectives-after-an-open-range)
 and the [open question about complete readings](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392).
 
+In `pass(lo .. and by(k -> site) -> dst)` the step is a group
+containing an [owner projection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+The outer argument still names `dst`. A comma after `site` or
+an index on `k` forces a labelled call. In a case guard the
+arm arrow introduces its result, so the same inner list is a
+call there too.
+
 ## Which operator takes the omitted bound?
 
 In `pass(lo .. |> p)` the pipe receives the complete range.
