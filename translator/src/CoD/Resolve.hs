@@ -116,6 +116,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.ByteAt base i -> uses base ++ uses i
       C.PredicateOf link -> [link]
       C.TestRune predicate input -> uses predicate ++ uses input
+      C.AppendSpan dest src start end -> uses dest ++ uses src ++ uses start ++ uses end
       C.Decode _ start limit source -> uses start ++ uses limit ++ uses source
       C.Count base -> uses base
       C.Part base _ -> uses base

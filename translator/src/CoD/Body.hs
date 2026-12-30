@@ -257,7 +257,7 @@ initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* 
 
 initial :: Name -> Parser Initial
 initial field = Initial field <$> (AssignLink <$ punct "=" <|> AssignValue <$ punct "<-")
-  <*> (recordMake <|> expr)
+  <*> preparedInput
 
 recordMake :: Parser Expr
 recordMake = Make <$> (word "make" *> ordinary) <*> optional (word "in" *> ordinary) <*> initializers
@@ -292,11 +292,16 @@ arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (argument `sepEndBy` punct ",")))
   where
     argument = InlineFull <$> located (try (punct "(" *> punct ")" *> punct "=>") *> fullBody)
-           <|> recordMake <|> do
-             arg <- expr
-             case arg of
-               Call name args -> uncurry (PlacedInput name args) <$> ownerClause <|> pure arg
-               _ -> pure arg
+           <|> preparedInput
+
+-- A nested call can name its destination in either a call argument or
+-- a field initializer. Keep the placement with the call in both forms.
+preparedInput :: Parser Expr
+preparedInput = recordMake <|> do
+  arg <- expr
+  case arg of
+    Call name args -> uncurry (PlacedInput name args) <$> ownerClause <|> pure arg
+    _ -> pure arg
 
 expr :: Parser Expr
 expr = chain ["||"] (chain ["&&"] infixes)
