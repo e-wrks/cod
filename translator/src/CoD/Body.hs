@@ -108,8 +108,8 @@ statement =
     name <- punct "(" *> ordinary
     dest <- Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
         <|> pure (Local name)
-    field <- punct "." *> ordinary >>= initial
-    SetField dest field . Just <$> (punct ")" *> punct ":" *> ordinary)
+    (target, field) <- punct "." *> ordinary >>= assignment dest
+    SetField target field . Just <$> (punct ")" *> punct ":" *> ordinary)
   <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
   <|> Assert <$> (word "assert" *> expr)
   <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
@@ -166,9 +166,9 @@ statement =
     name <- ordinary
     let member = do
           field <- punct "." *> ordinary
-          Send name field <$> arguments <|> assign (Local name) field
-        assign dest field = (punct "." *> ordinary >>= assign (Field dest field))
-                        <|> SetField dest <$> initial field <*> pure Nothing
+          Send name field <$> arguments <|> do
+            (dest, write) <- assignment (Local name) field
+            pure (SetField dest write Nothing)
     member
       <|> SetInstalled name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary) <*> (punct "<-" *> expr)
       <|> Rebind name <$> (punct "=" *> expr)
@@ -176,6 +176,10 @@ statement =
       <|> Assign name <$> (punct "<-" *> expr)
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional (FullBody <$> fullBody <|> SuppliedGroup <$> block)
+
+assignment :: Expr -> Name -> Parser (Expr,Initial)
+assignment dest field =
+  (punct "." *> ordinary >>= assignment (Field dest field)) <|> (dest,) <$> initial field
 
 refBinding :: Parser RefBinding
 refBinding = RefBinding <$> ordinary <*> (punct ":" *> optional (word "const")) <*> ordinary

@@ -395,6 +395,7 @@ memberCall scope locals subject name@(Written _ key) inputs = do
   target <- case ty of
     Writable h -> Right h
     Readonly h -> Right h
+    ProductLoan h _ _ -> Right h
     ArrayLoan (ArrayType h _ _) -> Right h
     Fresh (ArrayType h _ _) -> Right h
     _ -> at subject "unsupported receiver"

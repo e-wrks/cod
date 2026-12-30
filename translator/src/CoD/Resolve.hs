@@ -198,6 +198,14 @@ statement scope locals output (ReturnScope name clause body) = do
   unless (returns body) (at name "expected a full-scope result")
   code <- sequenceBody scope (captures locals) resultType body
   pure (C.ReturnLoan (C.Called (C.Invoke link [C.FullScope C.LinkResult code])))
+-- Only a fresh result may initialize the caller's slots. Compare the
+-- selected result after substituting its input owners in this scope.
+statement scope locals output@Delivered{} (Return (Call name inputs)) = do
+  (call, actual) <- invocation scope locals name inputs
+  unless (actual == output) (at name "incompatible forwarded view")
+  pure (C.ReturnLoan (C.Called call))
+statement _ _ Delivered{} (Return (Local name)) = at name "expected a fresh view result"
+statement _ _ Delivered{} (Return _) = Left "expected a fresh view result"
 statement scope locals output@AbstractResult{} (Return value) = returnLoan scope locals output value
 statement scope locals output@PlacedRecord{} (Return value) = returnLoan scope locals output value
 statement scope locals output@WritableView{} (Return value) = returnLoan scope locals output value
