@@ -2969,3 +2969,44 @@ Both passed the source, meaning, launch and delivery checks. The two
 per command including 24 pcl files. Both complete commands stopped at
 [Parser.cod line 1952](../compiler/Parser.cod#L1952), [100652,100656),
 on a local span update. Neither produced a C++ tree.
+
+### Read exception names and constructor inputs
+
+At [8943c21b](https://github.com/e-wrks/cod/tree/8943c21b623444f7ffeac69617e7349390e0e78d/translator)
+the reader can extend one field of a local `ByteSpan` using its declared
+word index and brand. A record constructed as an argument uses the same
+writer and allocation grant as a nested field. Conditional calls share
+the ordinary supplied-body path. Only the selected arm runs.
+
+Three clients each exited 73 at `-O0` and `-O2` with both document widths.
+
+- A private [make_exception](../compiler/Parser.cod#L1940-L1989) kept
+  positional inputs, omitted causes, fresh regions and field syntax,
+  and trapped any nonempty constructor input. For `BatchError`,
+  `BatchError[UInt64]` and `BatchError[Batch[UInt64]]` after `exception `,
+  the label stayed [10,20) and the target ended at 20, 28 and 35.
+  The [type argument reader](../compiler/grammar/types/Applications.cod#L71-L123)
+  ran unchanged. Its arguments remained separate from the empty positional
+  list after 131072 more bytes in N. The next token was current.
+- The public [quantity](../compiler/grammar/types/Applications.cod#L24-L48)
+  ran without source edits on `(m * <- km <- 界) next`. Each iteration
+  invoked a fresh full scope. The enclosing first and last slots carried
+  the result destination N and its allocation grant through both calls.
+  After another 131072 bytes the arrows were [5,7) and [11,13), the
+  names [8,10) and [14,17), and the second link ended the list.
+  See CoD v0.12.1 [Loop body scope](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Iteration.md#loop-body-scope).
+- The [constructor](../compiler/Parser.cod#L923-L980) used a one-token
+  leaf for the expression in `constructor_value` and a trap in place
+  of `init_inputs`. Both `F(a,b)` and `F(,b)` returned two inputs. The
+  latter registered a gap and returned early only from that element,
+  leaving `b` for the second invocation. `own handle H()` succeeded with
+  no inputs. `own handle H(x)` rejected at `x`, byte 13, without reaching
+  the continuation. See [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+Two clean builds produced SHA-256
+`11c69f69982695d6d01af5791f0890da477bb857723197879bf7d2e734861747`.
+Both passed the source, meaning, launch and delivery checks. The two
+`RequireOperand` trees matched, as did the inventories of 101 sources
+per command including 24 pcl files. Both complete commands stopped at
+[Parser.cod line 2851](../compiler/Parser.cod#L2851), [145664,145668),
+on the absent previous catch clause. Neither produced a C++ tree.

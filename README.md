@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Read exception type arguments](compiler/Parser.cod#L1940-L1953). Both commands stop when the reader extends a local span through the closing bracket.
+- **In progress** `seed-translator` — [Start the catch list](compiler/Parser.cod#L2846-L2855). Both commands stop on the absent previous clause passed with the draft.
+- **Delivered** `seed-translator` — [Exception names and constructor inputs](translator/README.md#read-exception-names-and-constructor-inputs) kept the original name beside the full applied type. The public quantity reader linked both conversion steps. A bounded constructor reader rejected a nonempty handle acquisition.
 - **Delivered** `seed-translator` — [Delayed argument findings](translator/README.md#report-argument-gaps-at-cleanup) preserved the live rejection while recording a separate missing operand. The receipt comparisons kept the selected destination and copied arrow through growth.
-- **Delivered** `seed-translator` — [Expression contexts](translator/README.md#choose-the-expression-context) distinguished absent, incomplete and ordinary last operands. Focused parser clients kept the operator spelling through growth and left an enclosing parenthesis current after a missing bracket.
 
 ### Proof
 
