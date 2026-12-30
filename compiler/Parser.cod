@@ -1060,7 +1060,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         }
         const ref parentheses = make ByteSpan in N { first <- first; past <- close.past }
         args.label = parentheses
-        append_call(chain, first, past, args, trailing, delivered_group(chain.edge, host))
+        append_call(chain, first, past, args, trailing, delivered_group(chain.edge, host), source)
         return
     }
     val kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
@@ -2136,6 +2136,17 @@ proc initial_atom(start:ExpressionKind, edge:Edge, host:Edge, pending:PendingCas
     return primary(edge, host, pending, draft, source, run, issue, token)
 }
 
+# A leading not may have to supply the root call. Read its list once
+# and let the complete chain distinguish a call from a normal value.
+func statement_call(site:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site != (DeferredCall:Edge) && site != (Destination:Edge) &&
+        site != (GroupDestination:Edge) && !admits_tail(site)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    return spells(source, next, "(") && !round_operand(source, next)
+}
+
 # Only the statement's own chain can reconsider a provisional split.
 # A nested call argument can finish a different chain in the meantime.
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -2149,6 +2160,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     # A Behavior statement has already recognized behave and its symbol.
     val position <- if (edge == (DeliveredGroup:Edge)) { GroupStart:PrefixSite } else { operand_site(edge) }
     val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token, position) }
+    if (start == (Not:ExpressionKind) && statement_call(site, source, token)) { start <- Ungrouped:ExpressionKind }
     ptr initial:const Expression in N = initial_atom(start, edge, host, pending, draft, source, run, issue, token)
     case initial of {
         null -> {};
