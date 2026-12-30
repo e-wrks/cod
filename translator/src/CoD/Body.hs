@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), SupplierBody(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
+module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), CasePattern(..), SupplierBody(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -15,10 +15,10 @@ data Receipt = NoResult | FixedLoan Name | Cursor RefBinding deriving Show
 data Transfer = AssignValue | AssignLink deriving (Eq, Show)
 data Initial = Initial Name Transfer Expr deriving Show
 data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Show
+data CasePattern = Fallback | Tag Name [Name] | Null | Bind RefBinding deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
-               | Inspect Name (Written [Expr]) [(Maybe (Name, [Name]), [Statement])]
-               | Match Name [Name] [Statement] (Maybe RefBinding) [Statement]
+               | Case (Written Expr) [(CasePattern, [Statement])]
                | ReceiveScopes Name Name [(Name, Name)] [Expr]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
@@ -51,7 +51,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Installed Name Name Name
           | Supply Name
           | Local Name
-          | Field Expr Name | Absent Name | Fieldless Name | Make Name (Maybe Name) [Initial]
+          | Branch (Written Expr) [(CasePattern, Expr)] | Field Expr Name | Absent Name | Fieldless Name | Make Name (Maybe Name) [Initial]
           | Annotate Expr Name
           | Choose Expr Expr Expr
           | Flag Bool | Negate Expr | Binary Expr Name Expr
@@ -151,20 +151,7 @@ statement =
     supplied (Cursor dest)
       <|> ReadPointer dest <$> (Absent <$> word "null" <|> expr)
           <*> optional ownerClause
-  <|> do
-    name <- try (word "case" *> ordinary <* lookAhead (string "("))
-    inputs <- arguments <* word "of"
-    let bind = word "val" *> ordinary <* punct "<-"
-        tag = (,) <$> ordinary <*> (unpack <$> braces bind)
-        unpack (Written _ fields) = fields
-        arm = (,) <$> (Nothing <$ word "_" <|> Just <$> tag)
-                  <*> (punct "->" *> block <* semi)
-    Inspect name inputs <$> between (punct "{") (punct "}") (some arm)
-  <|> Match <$> (word "case" *> ordinary)
-            <*> (many (punct "." *> ordinary) <* word "of" <* punct "{")
-            <*> (word "null" *> punct "->" *> block <* semi)
-            <*> ((Nothing <$ word "_" <|> Just <$> (word "ref" *> refBinding)) <* punct "->")
-            <*> (block <* semi <* punct "}")
+  <|> cases Case block
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
@@ -205,10 +192,23 @@ ownerClause :: Parser (Name, Name)
 ownerClause = (,) <$> (word "where" *> punct "[" *> ordinary <* punct "->")
                   <*> (ordinary <* punct "]")
 
+-- Parse the subject independently of the form of the arms. Only the
+-- resolved operand says whether a call produces a link or a copied sum.
+cases :: (Written Expr -> [(CasePattern,a)] -> b) -> Parser a -> Parser b
+cases build body = do
+  subject <- word "case" *> located expr <* word "of"
+  let field = word "val" *> ordinary <* punct "<-"
+      pattern' = Null <$ word "null" <|> Fallback <$ word "_"
+             <|> Bind <$> (word "ref" *> refBinding)
+             <|> Tag <$> ordinary <*> ((\(Written _ names) -> names) <$> braces field)
+      arm = (,) <$> pattern' <*> (punct "->" *> body <* semi)
+  build subject <$> between (punct "{") (punct "}") (some arm)
+
 returning :: Parser Statement
 returning = do
   rhs <- expr
   case rhs of
+    Branch subject arms -> pure (Case subject [(pat,[Return answer]) | (pat,answer) <- arms])
     Call name args -> uncurry (ReturnPlaced name args) <$> ownerClause <|> pure (Return rhs)
     _ -> pure (Return rhs)
 
@@ -305,7 +305,7 @@ expr = chain ["||"] (chain ["&&"] infixes)
     conditional = Choose <$> (word "if" *> between (punct "(") (punct ")") expr)
                          <*> between (punct "{") (punct "}") expr
                          <*> (word "else" *> between (punct "{") (punct "}") expr)
-    atom = conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
+    atom = cases Branch expr <|> conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
        <|> Supply <$> symbol <|> Literal <$> slice quoted
        <|> between (punct "(") (punct ")") expr <|> named
     named = do

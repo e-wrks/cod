@@ -71,7 +71,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Initialize _ inv -> targets inv
   C.Deliver _ arg -> maybe [] uses arg
   C.Protect body handler -> calls body ++ calls handler
-  C.Inspect inv arms other -> targets inv ++ concatMap (calls . snd) arms ++ maybe [] calls other
+  C.Inspect value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
   C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
@@ -82,8 +82,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.ReturnLoan value -> uses value
   C.Append{} -> []
   C.Snapshot{} -> []
-  C.Exit value -> producer value
-  C.Return value -> producer value
+  C.Exit value -> uses value
   C.Call inv -> targets inv
   C.If test yes no -> uses test ++ calls yes ++ calls no
   C.Leave -> []
@@ -92,8 +91,6 @@ calls = concatMap $ \stmt -> case stmt of
   C.Update dest write -> uses dest ++ written write
   C.While test body -> uses test ++ calls body
   where
-    producer (C.Constant _) = []
-    producer (C.Result inv) = targets inv
     targets (C.Invoke m args) = m : concatMap (uses . snd) args
     written (C.Write _ _ rhs) = uses rhs
     written (C.Embed _ writes) = concatMap written writes
@@ -108,6 +105,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
+      C.Present subject -> uses subject
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
       C.ElementAt base i -> uses base ++ uses i
@@ -164,8 +162,7 @@ returns body = case reverse body of
   Return{}:_ -> True
   BuildRegion{}:_ -> True
   ReturnNull{}:_ -> True
-  Inspect _ _ arms:_ -> all (returns . snd) arms
-  Match _ _ absent _ present:_ -> returns absent && returns present
+  Case _ arms:_ -> all (returns . snd) arms
   _ -> False
 
 sequenceBody :: Scope w -> Parameters w -> Result (Head w) -> [Statement] -> Either String [C.Statement]
@@ -217,12 +214,8 @@ checkDiscard scope name@(Written _ ty) =
   unless (ty == "void" && builtinType scope name) (at name "expected void")
 
 statement :: Scope w -> Parameters w -> Result (Head w) -> Statement -> Either String C.Statement
-statement scope locals output (Inspect name inputs arms) =
-  inspect scope locals name inputs arms (\inner -> sequenceBody scope inner output)
-statement scope locals output (Match subject path absent binding present) = do
-  (inside, value, slot) <- matchPointer scope locals subject path binding
-  C.Match value slot <$> sequenceBody scope locals output absent
-                <*> sequenceBody scope inside output present
+statement scope locals output (Case subject arms) =
+  inspect scope locals subject arms (\inner -> sequenceBody scope inner output)
 statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported top-level pointer"
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
@@ -292,9 +285,7 @@ statement scope locals _ (Assert test) = C.Assert <$> condition scope locals tes
 statement _ _ _ (Let name _) = at name "unsupported top-level value"
 statement scope locals _ (Store dest index rhs) = store scope locals dest index rhs
 statement scope locals output@Reference{} (Return value) = returnLoan scope locals output value
-statement scope locals output (Return value) = do
-  unless (output == Scalar C.Int32Result) (Left "unexpected status return")
-  C.Return <$> status scope locals value
+statement _ _ _ Return{} = Left "unsupported return"
 statement scope locals output (BuildRegion width option roots) =
   buildRegion scope locals output width option roots
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
@@ -348,7 +339,7 @@ statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
   target <- unshadowed scope locals name
   case (target, contributions scope target, args) of
     (Builtin AppendUtf8, [], _) -> appendPiece scope locals inputs
-    (Builtin ProcessExit, [], [arg]) -> C.Exit <$> status scope locals arg
+    (Builtin ProcessExit, [], [arg]) -> C.Exit <$> scalarInput scope locals Int32Value arg
     _ -> do
       (call, resultType) <- invocation scope locals name inputs
       unless (resultType == Scalar C.Void || resultType == Scalar C.Bottom)
@@ -384,14 +375,6 @@ installs = C.within isInstall
     isInstall C.Install{} = True
     isInstall C.Initialize{} = True
     isInstall _ = False
-
-status :: Scope w -> Parameters w -> Expr -> Either String C.Status
-status scope locals (Call name inputs) = do
-  (call, output) <- invocation scope locals name inputs
-  unless (output == Scalar C.Int32Result) (at name "expected an Int32 status")
-  pure (C.Result call)
-status _ _ (Numeral n Nothing) = C.Constant <$> bounded n
-status _ _ _ = Left "expected an Int32 status"
 
 exitSymbol :: Scope w -> Name -> Name -> Either String C.Binding
 exitSymbol scope cap member@(Written _ label) = do
