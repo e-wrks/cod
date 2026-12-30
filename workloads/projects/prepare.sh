@@ -356,23 +356,24 @@ cp workloads/projects/writers/*.cod "$work/writers/"
     echo 'func later() -> UInt64 { val broken <- ; return 42 }'
 } > "$work/writers/UncheckedName.cod"
 cat > "$work/writers/Steps.cod" <<'END'
-using "cod/operators" { (+), (-), (*) }
-func axis()->T { return m[lo + 1 .. hi - 1 by k * 2, j] }
+using "cod/operators" { (+), (-), (*), (/) }
+func axis()->T { return m[lo + 1 .. hi - 1 /+ k * 2, j] }
 func stop()->T { return m[lo .. (by - 1), j] }
-func reverse()->T { return m[lo .. by -1, j] }
-func gap()->T { return m[lo .. hi by, j] }
+func reverse()->T { return m[lo .. /- 1, j] }
+func gap()->T { return m[lo .. hi /+, j] }
 func later()->UInt64 { val x <- ; return 42 }
-func stopped()->T { return m[lo .. by -1 by 2, j] }
-func signed()->T { return m[lo .. by -1 * 2, j] }
-func grouped()->T { return m[lo .. by(k), lo .. (by(k)), j] }
-func words()->T { return m[lo .. by and -1, lo .. by or +2, lo .. by is -3, lo .. by and x, lo .. by (-)(k,j)] }
+func stopped()->T { return m[lo .. by -1 /+ 2, j] }
+func signed()->T { return m[lo .. /- -1 * 2, j] }
+func grouped()->T { return m[lo .. by(k), lo .. /+ by(k), j] }
+func slash()->T { return m[lo .. hi / -x, lo .. hi /- x] }
+func words()->T { return m[lo .. /+ and -1, lo .. /+ or +2, lo .. /+ is -3, lo .. by and x, lo .. /+ (-)(k,j)] }
 END
 cat > "$work/writers/SavedSteps.cod" <<'END'
 func stop()->T { return f(lo .. by(k,), j) }
-func step()->T { return f(lo .. hi by(k), j) }
-func bad()->T { return f(lo .. hi by(k,), j) }
+func step()->T { return f(lo .. hi /+ (k), j) }
+func bad()->T { return f(lo .. hi /-, j) }
 func later()->T { val x <- ; return 9 }
-proc loop()->void { for (i in 1 ..= 5 by 2) { show(i) } }
+proc loop()->void { for (i in 1 ..= 5 /+ 2) { show(i) } }
 END
 cat > "$work/writers/ReturnNumber.cod" <<'END'
 func direct()->UInt64 { return 10u64; }
@@ -461,9 +462,9 @@ func measure(a:Float64(m), b:Float64(s*), c:Float64(m* <- cm <- mm))->UInt32(Row
 }
 func axis()->T { return case s of {
     (val t:UInt32(Row)) -> one;
-    (val lo:UInt32(Row) .. by _) -> start;
+    (val lo:UInt32(Row) .. /+ _) -> start;
     (.. val hi:UInt32(Col)) -> stop;
-    (.. by val d:UInt32(Step)) -> step;
+    (.. /+ val d:UInt32(Step)) -> step;
     _ -> other
 } }
 END
@@ -487,7 +488,7 @@ func choose()->T { return case s of {
     val x:func(m) -> apply(x);
     val y:func(m)->T in O | ok(y) -> use(y);
     (val z:func(m)) -> z;
-    (.. by val d:func # 界
+    (.. /+ val d:func # 界
         (by)) -> d;
     _ -> fallback
 } }
@@ -551,16 +552,16 @@ cat > "$work/writers/Mirror.cod" <<'END'
 using "cod/operators" { (==) }
 func axis()->T { return case s of {
     (..) -> all;
-    (.. by val d:Int64) | d == -1 -> rev;
-    (val lo .. by _) -> some;
+    (.. /- val d:Int64) | d == -1 -> rev;
+    (val lo .. /+ _) -> some;
     (..= val by) -> last;
-    (.. by val by) -> step;
-    (.. by) -> gap;
+    (.. /+ val by) -> step;
+    (.. /-) -> gap;
     (_ ..= val hi) -> both;
     (val ..) -> name;
-    (val lo: ..= by _) -> ty;
-    (.. by val :T) -> item;
-    (val by .. by val by) -> ok;
+    (val lo: ..= /- _) -> ty;
+    (.. /+ val :T) -> item;
+    (val by .. /+ val by) -> ok;
     (.. _) -> end;
     (_) -> any;
     _ -> other

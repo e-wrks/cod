@@ -1339,10 +1339,10 @@ export proc source_routines(path:const String in T, count:UInt64, first:UInt64, 
 export proc grouping_source(expected:const String in E) -> void ∀[const owner E] {
     own region tree:SyntaxTree <- new_tree(64)
     try { read("types", "compiler/Grouping.cod", tree.root) } catch (failure:const IOException) { assert false }
-    const ref fits = make BodyRange { first <- 50; past <- 51; next = null }
-    const ref rank = make BodyRange { first <- 33; past <- 34; next = fits }
+    const ref fits = make BodyRange { first <- 30; past <- 31; next = null }
+    const ref rank = make BodyRange { first <- 21; past <- 22; next = fits }
     const ref arguments = make BodyRange { first <- 0; past <- 1; next = rank }
-    selected_routines(tree.root, 62, arguments, expected)
+    selected_routines(tree.root, 38, arguments, expected)
 }
 
 export proc installed_sites(path:const String in T, size:ByteOffset, expected:const String in E)
@@ -3019,7 +3019,7 @@ proc quantities() -> void {
     catch (failure:const IOException) { assert false }
     check_declarations(tree.root, "array Rates[UInt32(Neuron)]:Float32(Value)\nbrand Mass:Float32(kg)\ndata Cell row:UInt32(Row) column:UInt32(Col)\nprivate data Grid rows:Rows[Cell[UInt32(Row)],Float64(m)]\n")
     compiler_routines(tree.root, 3, 0, 3,
-        "read rows:Rows[Cell[UInt32(Row)]] -> Cell[UInt32(Col)]\n{\nreturn rows[UInt32(Row)]\n}\nmeasure a:Float64(m) b:Float64(s*) c:Float64(m*<-cm<-mm) -> UInt32(Row)\n{\nval i:UInt32(Row) row()\nreturn i\n}\naxis -> T\n{\nreturn case(s){(val t:UInt32(Row))->one;(val lo:UInt32(Row) .. by _)->start;(.. val hi:UInt32(Col))->stop;(.. by val d:UInt32(Step))->step;_->other}\n}\n")
+        "read rows:Rows[Cell[UInt32(Row)]] -> Cell[UInt32(Col)]\n{\nreturn rows[UInt32(Row)]\n}\nmeasure a:Float64(m) b:Float64(s*) c:Float64(m*<-cm<-mm) -> UInt32(Row)\n{\nval i:UInt32(Row) row()\nreturn i\n}\naxis -> T\n{\nreturn case(s){(val t:UInt32(Row))->one;(val lo:UInt32(Row) .. /+ _)->start;(.. val hi:UInt32(Col))->stop;(.. /+ val d:UInt32(Step))->step;_->other}\n}\n")
 }
 
 proc func_type_name() -> void {
@@ -3028,7 +3028,7 @@ proc func_type_name() -> void {
     catch (failure:const IOException) { assert false }
     check_declarations(tree.root, "private brand func:UInt32\nprivate data Pair owner O amount:func(m) apply:func(A)->B in O\n")
     compiler_routines(tree.root, 2, 0, 2,
-        "scale a:func(m*<-cm) b:func(m)->U in O -> func(m)\n{\nreturn a\n}\nchoose -> T\n{\nreturn case(s){val x:func(m)->apply(x);val y:func(m)->T in O|ok(y) ->use(y);(val z:func(m))->z;(.. by val d:func(by))->d;_->fallback}\n}\n")
+        "scale a:func(m*<-cm) b:func(m)->U in O -> func(m)\n{\nreturn a\n}\nchoose -> T\n{\nreturn case(s){val x:func(m)->apply(x);val y:func(m)->T in O|ok(y) ->use(y);(val z:func(m))->z;(.. /+ val d:func(by))->d;_->fallback}\n}\n")
 }
 
 proc local_applications() -> void {
@@ -3095,41 +3095,41 @@ proc quantity_bases() -> void {
 proc mirrored_heads() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("Mirror.cod:8:11: error\n      (.. by) -> gap;\n  unexpected \")\"\n  expected label \"slice field\"\n")
+    messages.append("Mirror.cod:8:11: error\n      (.. /-) -> gap;\n  unexpected \")\"\n  expected label \"slice field\"\n")
     messages.append("Mirror.cod:9:12: error\n      (_ ..= val hi) -> both;\n  unexpected \"val\"\n  expected label \"omitted slice stop\"\n")
     messages.append("Mirror.cod:10:10: error\n      (val ..) -> name;\n  unexpected \"..\"\n  expected label \"identifier\"\n")
-    messages.append("Mirror.cod:11:14: error\n      (val lo: ..= by _) -> ty;\n  unexpected \"..=\"\n  expected label \"receiver type\"\n")
-    messages.append("Mirror.cod:12:16: error\n      (.. by val :T) -> item;\n  unexpected \":\"\n  expected label \"identifier\"\n")
+    messages.append("Mirror.cod:11:14: error\n      (val lo: ..= /- _) -> ty;\n  unexpected \"..=\"\n  expected label \"receiver type\"\n")
+    messages.append("Mirror.cod:12:16: error\n      (.. /+ val :T) -> item;\n  unexpected \":\"\n  expected label \"identifier\"\n")
     messages.append("Mirror.cod:18:28: error\n  func later()->T { val x <- ; return 9 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("writers", "Mirror.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
-        "axis -> T\n{\nreturn case(s){(..)->all;(.. by val d:Int64)|(d==-1) ->rev;(val lo .. by _)->some;(..= val by)->last;(.. by val by)->step;(.. by ?)->gap;(_ ..= val hi)->both;(val ? ..)->name;(val lo:? ..= by _)->ty;(.. by val ?:T)->item;(val by .. by val by)->ok;(.. _)->end;(_)->any;_->other}\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\n")
+        "axis -> T\n{\nreturn case(s){(..)->all;(.. /- val d:Int64)|(d==-1) ->rev;(val lo .. /+ _)->some;(..= val by)->last;(.. /+ val by)->step;(.. /- ?)->gap;(_ ..= val hi)->both;(val ? ..)->name;(val lo:? ..= /- _)->ty;(.. /+ val ?:T)->item;(val by .. /+ val by)->ok;(.. _)->end;(_)->any;_->other}\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\n")
 }
 
 proc saved_steps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("SavedSteps.cod:3:37: error\n  func bad()->T { return f(lo .. hi by(k,), j) }\n  unexpected \"(k,)\"\n  expected label \"grouped step operand\"\n")
+    messages.append("SavedSteps.cod:3:37: error\n  func bad()->T { return f(lo .. hi /-, j) }\n  unexpected \",\"\n  expected label \"operand\"\n")
     messages.append("SavedSteps.cod:4:28: error\n  func later()->T { val x <- ; return 9 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("writers", "SavedSteps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 5, 0, 5,
-        "stop -> T\n{\nreturn f((lo..by(k)),j)\n}\nstep -> T\n{\nreturn f((lo..hi by [k]),j)\n}\nbad -> T\n{\nreturn f((lo..hi by <ungrouped (k,)>),j)\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\nloop -> void\n{\nfor i (1..=5 by 2)\n{\ncall show(i)\n}\n}\n")
+        "stop -> T\n{\nreturn f((lo..by(k)),j)\n}\nstep -> T\n{\nreturn f((lo..hi /+ [k]),j)\n}\nbad -> T\n{\nreturn f((lo..hi /- <operand>),j)\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\nloop -> void\n{\nfor i (1..=5 /+ 2)\n{\ncall show(i)\n}\n}\n")
 }
 
 proc selector_steps() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("Steps.cod:5:37: error\n  func gap()->T { return m[lo .. hi by, j] }\n  unexpected \",\"\n  expected label \"operand\"\n")
+    messages.append("Steps.cod:5:37: error\n  func gap()->T { return m[lo .. hi /+, j] }\n  unexpected \",\"\n  expected label \"operand\"\n")
     messages.append("Steps.cod:6:33: error\n  func later()->UInt64 { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("writers", "Steps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 9, 0, 9,
-        "axis -> T\n{\nreturn m[((lo+1)..(hi-1) by (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(by-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> by -1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi by <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\nstopped -> T\n{\nreturn m[(lo..(by-1) by 2),j]\n}\nsigned -> T\n{\nreturn m[(lo..<open> by (-1*2)),j]\n}\ngrouped -> T\n{\nreturn m[(lo..<open> by [k]),(lo..[by(k)]),j]\n}\nwords -> T\n{\nreturn m[(lo..<open> by (and-1)),(lo..<open> by (or+2)),(lo..<open> by (is-3)),((lo..by)andx),(lo..<open> by (-)(k,j))]\n}\n")
+        "axis -> T\n{\nreturn m[((lo+1)..(hi-1) /+ (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(by-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> /- 1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi /+ <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\nstopped -> T\n{\nreturn m[(lo..(by-1) /+ 2),j]\n}\nsigned -> T\n{\nreturn m[(lo..<open> /- (-1*2)),j]\n}\ngrouped -> T\n{\nreturn m[(lo..by(k)),(lo..<open> /+ by(k)),j]\n}\nslash -> T\n{\nreturn m[(lo..(hi/-{x})),(lo..hi /- x)]\n}\nwords -> T\n{\nreturn m[(lo..<open> /+ (and-1)),(lo..<open> /+ (or+2)),(lo..<open> /+ (is-3)),((lo..by)andx),(lo..<open> /+ (-)(k,j))]\n}\n")
 }
 
 proc input_close() -> void {

@@ -76,8 +76,9 @@ export data Alternatives {
 }
 
 # An omitted start or stop has kind OmittedBound at its marker edge.
-# A written by retains an operand even when that operand is damaged.
-export data SliceStep { keyword:ByteSpan, const ref value:const Expression }
+# The step keeps the written operand, even when damaged. Construction
+# uses its signed value for /+ and negates it for /-.
+export data SliceStep { marker:ByteSpan, const ref value:const Expression }
 
 # The whole operator includes both words of is not or not in and any
 # intervening trivia. Keep the negation token independently located.
@@ -134,9 +135,10 @@ export data TypeAnnotation { colon:ByteSpan, const ref target:const TypeUse }
 
 # A blank endpoint has no field. A written _ has its own head,
 # while val introduces a binding with an optional type constraint.
-# A missing field after by has an empty head at the insertion site.
+# A missing field after a marker has an empty head at the insertion site.
+# Both patterns bind the stored signed step without transforming it.
 export data SliceField { head:ByteSpan, ptr binding:const ByteSpan, ptr annotation:const TypeAnnotation }
-export data PatternStep { keyword:ByteSpan, const ref field:const SliceField }
+export data PatternStep { marker:ByteSpan, const ref field:const SliceField }
 export data SlicePattern { ptr start:const SliceField, ptr stop:const SliceField, ptr step:const PatternStep }
 
 # Only real arms participate in matching. Misplaced direct items
