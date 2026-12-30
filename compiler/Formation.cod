@@ -274,9 +274,21 @@ export data LocalUse { site:ByteSpan, binder:ByteSpan, ptr next:LocalUse }
 export data RegionLocal {
     const ref declaration:const Statement, const ref schema:const DefinitionKey, ptr next:const RegionLocal,
 }
+# A plain product constructed in the returning routine's own file.
+# Retain each declared slot even when the initializer omits it.
+export data PointerField {
+    const ref declaration:const Member, const ref target:const DefinitionKey, ptr next:PointerField,
+}
+export data RootProduct {
+    const ref key:const DefinitionKey, ptr first:PointerField, ptr last:PointerField,
+}
+export data RegionSource {
+    const ref expression:const Expression, const ref option:const Argument,
+    const ref root:const Argument, const ref product:const RootProduct,
+}
 export data EntryNames {
     ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
-    ptr locals:LocalUse, ptr last_local:LocalUse, ptr regions:const RegionLocal,
+    ptr locals:LocalUse, ptr last_local:LocalUse, ptr regions:const RegionLocal, ptr constructed:const RegionSource,
 }
 export data MethodBody {
     ordinal:BodyOrdinal, const ref routine:const Routine, ptr names:EntryNames, ptr next:MethodBody,
@@ -284,7 +296,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { first = null; last = null; gap = null; locals = null; last_local = null; regions = null }
+    return make EntryNames in N { first = null; last = null; gap = null; locals = null; last_local = null; regions = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -300,6 +312,90 @@ func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody
     }
     bodies.last = body
     return body
+}
+
+func product_key(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan)
+    -> ptr const DefinitionKey in N ∀[owner N, const owner W] {
+    case lookup(scope, source, word.first, word.past) of {
+        null -> { return null in N }
+        ref item:const Binding in W -> {
+            if (item.kind != (Nominal:Head) || item.shape != (Plain:ProductShape)) return null in N
+            case item.declaring of { null -> {}; _ -> { return null in N } }
+            case item.argument of { null -> {}; _ -> { return null in N } }
+            return make DefinitionKey in N {
+                package <- item.package; filename = copy_bytes(item.filename) where [N -> S]
+                original = copy_bytes(item.original) where [N -> S]
+            }
+        }
+    }
+}
+
+func pointer_field(product:RootProduct in N, scope:const Bindings in W, source:const SourceBytes in N,
+    member:const Member in N) -> bool ∀[owner N, const owner W] {
+    if (member.mode != (Nullable:FieldMode)) return false
+    case member.raw of { null -> {}; _ -> { return false } }
+    case member.owner_name of { null -> {}; _ -> { return false } }
+    case member.quantity of { null -> {}; _ -> { return false } }
+    case member.brackets of { null -> {}; _ -> { return false } }
+    case member.function of { null -> {}; _ -> { return false } }
+    case member.field_type of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            case product_key(scope, source, name) of {
+                null -> { return false }
+                ref key:const DefinitionKey in N -> {
+                    const ref field = make PointerField in N { declaration = member; target = key; next = null }
+                    case product.last of {
+                        null -> { product.first = field }
+                        ref last:PointerField in N -> { last.next = field }
+                    }
+                    product.last = field
+                    return true
+                }
+            }
+        }
+    }
+}
+
+# The constructor names a local plain product. Resolve field types in
+# its scope now. Matching writes and checking completeness come later.
+export func resolve_product(scope:const Bindings in W, source:const SourceBytes in N,
+    unit:const Unit in N, site:ByteSpan) -> ptr const RootProduct in N ∀[owner N, const owner W] {
+    ptr cursor:const TypeDeclaration in N = unit.types
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref decl:const TypeDeclaration in N -> {
+                if (decl.form == (Product:TypeForm) &&
+                    same_word(source, decl.name.first, decl.name.past, site.first, site.past)) {
+                    return root_fields(scope, source, decl)
+                }
+                cursor = decl.next
+            }
+        }
+    }
+    return null in N
+}
+
+func root_fields(scope:const Bindings in W, source:const SourceBytes in N, decl:const TypeDeclaration in N)
+    -> ptr const RootProduct in N ∀[owner N, const owner W] {
+    case product_key(scope, source, decl.name) of {
+        null -> { return null in N }
+        ref key:const DefinitionKey in N -> {
+            const ref product = make RootProduct in N { key = key; first = null; last = null }
+            ptr members:const Member in N = decl.members
+            while (true) {
+                case members of {
+                    null -> { return product }
+                    ref member:const Member in N -> {
+                        if (!pointer_field(product, scope, source, member)) return null in N
+                        members = member.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
 }
 
 # Check the written annotation independently of the initializer.

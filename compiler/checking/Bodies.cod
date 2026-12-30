@@ -5,8 +5,9 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement }
 using "./Regions.cod" region_body
+using "./Construction.cod" check_construction
 using "./../Formation.cod" { MethodBody, FreeUse, RegionLocal, EntryNames, DefinitionKey, Package }
-using "./../formation" { FreeMethod, BodyOrdinal }
+using "./../formation" { FreeMethod, BodyOrdinal, MethodHeader, RegionField, MethodType { RegionType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Calls.cod" { Application, CallCheck, RegionCheck }
@@ -33,6 +34,26 @@ export func declared_body(entry:const ReachedText in N, use:const FreeUse in N, 
     return null in N
 }
 
+func check_result(entry:const ReachedText in N, call:Application in N, method:const FreeMethod in N,
+    body:const MethodBody in N) -> bool ∀[owner N] {
+    case method.header of {
+        null -> { return false }
+        ref header:const MethodHeader in N -> {
+            case header.result of {
+                RegionType { const ref field = member } -> {
+                    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+                        null -> { return false }
+                        ref file:const ReachedText in N -> {
+                            return check_construction(file.revision.source, call, body, field)
+                        }
+                    }
+                }
+                _ -> { return true }
+            }
+        }
+    }
+}
+
 func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void ∀[owner N] {
     ptr cursor:Application in N = checks.calls
     while (true) {
@@ -49,7 +70,13 @@ func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void �
                                 checks.outcome <- MissingDefinition:CallCheck
                                 return
                             }
-                            _ -> {}
+                            ref body:const MethodBody in N -> {
+                                if (!check_result(entry, call, method, body)) {
+                                    checks.gap = call.expression
+                                    checks.outcome <- MissingInitializerCheck:CallCheck
+                                    return
+                                }
+                            }
                         }
                     }
                 }

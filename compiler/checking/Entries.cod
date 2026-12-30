@@ -163,9 +163,11 @@ func argument(check:Checking in N, call:Application in N, value:const Expression
             if (!magnitude(value, check.source, n)) return stop(check, value)
             if (n > 2147483647) {
                 if (call.callee.facility == (ProcessExit:Facility)) return stop(check, value)
-                supply(call, value, WideLiteral:InputForm):void
+                const ref wide = supply(call, value, WideLiteral:InputForm)
+                wide.magnitude <- n
             } else {
-                supply(call, value, StatusLiteral:InputForm):void
+                const ref small = supply(call, value, StatusLiteral:InputForm)
+                small.magnitude <- n
             }
         }
         Group -> {
@@ -200,7 +202,7 @@ export func invocation(check:Checking in N, value:const Expression in N, ptr gua
             }
             const ref call = make Application in N {
                 expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; body = null; region_check = null; first = null; last = null; next = null
+                method = null; body = null; region_check = null; construction = null; first = null; last = null; next = null
             }
             return arguments(check, call, guard)
         }

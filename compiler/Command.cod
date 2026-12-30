@@ -66,6 +66,7 @@ proc prepare_calls(inputs:const EntryChecks in N, entry:const ReachedText in N) 
         ref gap:const Expression in N -> {
             val site <- make ByteSpan { first <- gap.first; past <- gap.past }
             case inputs.outcome of {
+                MissingInitializerCheck -> { return unavailable(entry, site, ": error: region initializer checking unavailable here\n") }
                 MissingDefinition -> { return unavailable(entry, site, ": error: missing selected definition\n") }
                 InvalidStatus -> { return unavailable(entry, site, ": error: exit needs one Int32 status\n") }
                 NoApplicableMethod -> { return unavailable(entry, site, ": error: no applicable free method\n") }
@@ -170,6 +171,7 @@ proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, site:cons
         ref file:const ReachedText in N -> {
             val at <- make ByteSpan { first <- site.first; past <- site.past }
             case outcome of {
+                MissingInitializerCheck -> { return unavailable(file, at, ": error: region initializer checking unavailable here\n") }
                 NoApplicableMethod -> { return unavailable(file, at, ": error: no applicable free method\n") }
                 InvalidStatus -> { return unavailable(file, at, ": error: expected an Int32 result\n") }
                 _ -> { return unavailable(file, at, ": error: region body checking unavailable here\n") }
