@@ -22,11 +22,11 @@ data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
-           | Read Cell Measure Value | AsArray Elements Value | ViewField Value Int | Empty (Maybe Value)
+           | Read Cell Measure Value | AsArray Elements Value | SlotAt Value Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | WordSlot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
@@ -39,6 +39,7 @@ data Invocation = Invoke Link [Value]
   deriving (Generic, NFData)
 data Status = Constant Int32 | Result Invocation
   deriving (Generic, NFData)
+data Fields = Loans | Numbers deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value Value
                | Leave | While Value [Statement]
@@ -52,11 +53,11 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
                | InstallExit Binding Bool | Behave Binding
                | BorrowView Binding Value | HoldView Int Invocation
-               | ReturnView [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
+               | ReturnFields Fields [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | WordsResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -174,6 +175,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result PlacedLink = "Location"
+    result (WordsResult n) = passing (FixedWords n)
     result (ViewResult n) = "std::array<Location, " ++ show n ++ ">"
     result LinkResult = "Location"
     result (ArrayResult shape) = array shape
@@ -182,6 +184,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     width I64 = "std::int64_t"
     width U64 = "std::uint64_t"
     width U8 = "std::uint8_t"
+    passing (FixedWords n) = "std::array<std::uint64_t, " ++ show n ++ ">"
     passing Code = width U8
     passing Boolean = "bool"
     passing Signed = width I64
@@ -314,10 +317,12 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ,"  if (index >= " ++ value dest ++ ".size()) std::abort();"
         ,"  const auto element = " ++ value src ++ ";"
         ,"  " ++ value dest ++ ".store(index, element);", "}"]
-      ReturnView fields ->
+      ReturnFields form fields ->
         let fieldName i = "field" ++ show i
             saveField (i,rhs) = indent ++ "  const auto " ++ fieldName i ++ " = " ++ value rhs ++ ";"
-            deliver i = "Location{" ++ fieldName i ++ ".owner, " ++ fieldName i ++ ".offset}"
+            deliver i = case form of
+              Numbers -> fieldName i
+              Loans -> "Location{" ++ fieldName i ++ ".owner, " ++ fieldName i ++ ".offset}"
         in [indent ++ "{"] ++ map saveField fields ++
            [indent ++ "  return {" ++ intercalate ", " (map deliver [0..length fields - 1]) ++ "};", indent ++ "}"]
       ReturnLoan src -> [indent ++ "return " ++ value src ++ ";"]
@@ -378,7 +383,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Read Logical pos base) = "(" ++ value base ++ access Logical ++ "(" ++ measure pos ++ ") != 0)"
     value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
     value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
-    value (ViewField src i) = value src ++ "[" ++ show i ++ "]"
+    value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"

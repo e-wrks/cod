@@ -36,6 +36,7 @@ outputMode (Scalar output) = output
 outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied SignedValue) = C.SignedResult
 outputMode (Copied Boolean) = C.BoolResult
+outputMode (Copied (WordProduct _ fields)) = C.WordsResult (length fields)
 outputMode Copied{} = C.WordResult
 outputMode PlacedRecord{} = C.PlacedLink
 outputMode WritableView{} = C.LinkResult
@@ -224,6 +225,12 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
       | builtinType scope ty, key == "Int32" = Just (Scalar C.Int32Result)
       | builtinType scope ty, key == "void" = Just (Scalar C.Void)
       | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
+      | Just name' <- parseMaybe (setOffset start *> word "val" *> ordinary) key = do
+          h <- either (const Nothing) Just (lookupName scope name')
+          L.Layout _ _ fields@(_:_) <- L.layout scope h
+          let member (L.Field label (Inline target) (L.Direct C.WordCell) _) = Just (label,target)
+              member _ = Nothing
+          Copied . WordProduct h <$> traverse member fields
       | Just (tyName, ownerArgs) <- parseMaybe (setOffset start *> viewType) key = do
           h <- either (const Nothing) Just (lookupName scope tyName)
           Delivered <$> viewOf scope h (map Role ownerArgs)
@@ -294,6 +301,7 @@ mode EnumValue{} = C.Code
 mode Boolean = C.Boolean
 mode IndexValue{} = C.Unsigned
 mode SignedValue = C.Signed
+mode (WordProduct _ fields) = C.FixedWords (length fields)
 mode WordValue = C.Unsigned
 mode ProductLoan{} = C.ProductRef
 mode HereRecord{} = C.HereProduct
@@ -543,7 +551,7 @@ returnView scope locals (Delivered (View _ slots)) result@(Written _ entries) = 
   writes <- traverse prepare entries
   unless (length entries == length slots && Set.size (Set.fromList (map fst writes)) == length slots)
     (at result "expected each view field once")
-  pure (C.ReturnView writes)
+  pure (C.ReturnFields C.Loans writes)
 returnView _ _ _ result = at result "expected a lexical record result"
 
 receiveView :: Scope w -> Parameters w -> Name -> Name -> Written [Expr]
@@ -718,7 +726,7 @@ loan scope _ (Installed cap member field@(Written _ label)) =
       | Just (i,component@(Component _ _ _ owner)) <- componentAt label fields
       , Just grant <- lookup owner roles -> do
           kind <- componentKind scope grant field component
-          pure (projected kind owner (C.ViewField (C.ActiveView slot) i))
+          pure (projected kind owner (C.SlotAt (C.ActiveView slot) i))
     Just _ -> at field "unsupported installed view field"
     Nothing -> do
       (base, pos) <- installedField scope cap member field
@@ -733,9 +741,12 @@ loan _ _ (Numeral n _) = at n "unsupported invocation input"
 loan scope locals (Field source name@(Written _ label)) = do
   Loan kind owner value <- loan scope locals source
   case kind of
+    WordProduct _ fields
+      | Just (i,target) <- Map.lookup label (numbered fields) ->
+          pure (scalar (storedScalar target C.WordCell) (C.SlotAt value i))
     LexicalView (View _ fields)
       | Just (i,slot) <- componentAt label fields ->
-          project scope locals name slot (C.ViewField value i)
+          project scope locals name slot (C.SlotAt value i)
     Region schema | Just roots <- rootFields scope schema
                   , Just (i,target) <- Map.lookup label (numbered roots) ->
       pure (Loan (ProductLoan target WritableTarget CanAllocate) owner (C.Root value i))
@@ -1036,6 +1047,20 @@ condition scope locals expr = do
   pure value
 
 scalarReturn :: Scope w -> Parameters w -> Result (Head w) -> Expr -> Either String C.Statement
+-- Prepare by written order. Map each word to its declared field only
+-- after checking the nominal product and the individual numeric brands.
+scalarReturn scope locals (Copied (WordProduct h fields)) (Make ty Nothing entries) = do
+  unless (lookupName scope ty == Right h) (at ty "wrong product result")
+  onceEach ty (length fields) entries
+  let slots = numbered fields
+      save (Initial name@(Written _ label) AssignValue rhs)
+        | Just (i,target) <- Map.lookup label slots = do
+            let expected = storedScalar target C.WordCell
+            Loan kind _ value <- contextual expected =<< argument scope locals rhs
+            unless (kind == expected) (at name "wrong product field type")
+            pure (i,value)
+      save (Initial name _ _) = at name "expected a word field"
+  C.ReturnFields C.Numbers <$> traverse save entries
 scalarReturn scope locals expected@(Copied target) expr = do
   Loan kind _ value <- contextual target =<< argument scope locals expr
   unless (expected == Copied kind) (Left "wrong scalar result")
@@ -1045,7 +1070,9 @@ scalarReturn _ _ _ _ = Left "expected a scalar return"
 bindValue :: Scope w -> Parameters w -> Name -> Expr -> Either String (Parameters w, C.Statement)
 bindValue scope locals name@(Written _ key) expr = do
   Loan kind _ value <- operand scope locals expr
-  unless (Map.notMember key locals && copyable kind) (at name "unsupported local value")
+  let admissible WordProduct{} = True
+      admissible other = copyable other
+  unless (Map.notMember key locals && admissible kind) (at name "unsupported local value")
   let n = Map.size locals
       slot = if kind == WordValue then C.WordSlot n else C.Local n
   pure (Map.insert key (scalar kind slot) locals, C.ScalarLocal n (mode kind) value)

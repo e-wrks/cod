@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Copy both endpoints from skip into [scan](compiler/Lexer.cod#L136-L146) and distinguish a damaged comment from ordinary trivia. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Follow [read_rune](bundled/pcl/RuneDecode.cod#L6-L17) through a bounded decode and distinguish end of input, malformed bytes and a decoded scalar. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [A copied ByteSpan](translator/README.md#copy-a-byte-span) kept both offsets in scan. A bounded skip supplied equal offsets to continue scanning and unequal offsets to return a malformed token.
 - **Delivered** `seed-translator` — [Forwarding a fresh Reader](translator/README.md#forward-a-fresh-reader) preserved the token across callbacks. With a bounded scanner, look cleared retry state only when the cursor moved.
-- **Delivered** `seed-translator` — [Parser rejection](translator/README.md#return-to-the-installing-parser-call) made the installing call return false across intervening calls and cleanup. A bounded collection ran the actual child outcome logic.
 
 ### Proof
 

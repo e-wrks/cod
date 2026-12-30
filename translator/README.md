@@ -1596,3 +1596,41 @@ Two clean archives agreed on the translator (SHA-256
 RequireOperand C++ and both source inventories. Source, meaning, launch
 and delivery passed twice. The complete commands each selected 101 files
 including 24 pcl and stopped at Command.cod 117:17 before emission.
+
+## Copy a byte span
+
+At [9a2159de](https://github.com/e-wrks/cod/tree/9a2159de8c9b04c21e331ebe2e453b2042ccae99/translator),
+[scan](../compiler/Lexer.cod#L136-L146) receives the
+[ByteSpan](../bundled/pcl/IndexedSource.cod#L12) returned by skip as a
+value. CoD v0.12.1 [Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#nominal-declarations-and-construction)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+apply. For nonempty products of direct UInt64 words and brands, the
+translator checks the declared result head and each field's type. It
+evaluates each initializer once in written order and assembles the
+copied words in declaration order. A copied word has no graph owner.
+
+The [private load comparison](check-delivery.py) keeps the first part
+of scan and bounds skip and the continuation after the early return.
+Both roots continued for equal endpoints. With past written first,
+the second call saved first 1 and past 3 and returned Malformed before
+the continuation could replace past with 7.
+
+A separate client renamed ByteSpan. It observed Malformed for 3/11 and
+continued for 1/1 and 266/266 at -O0 and -O2, exiting 51. A ByteLength
+in place of a ByteOffset, a foreign product with the same fields and
+missing, duplicate or unknown fields each stopped before output. An
+independent comparison made the initializer for first observe an edit
+in the initializer for past. It exited 61 at both levels. Reversing
+just the two evaluations in generated C++ changed both exits to 84.
+
+A second client returned a saved copy after editing the source token.
+That copy kept 1/5 while the next call saw 7/8. The client exited 63
+at both levels. [TokenReader.take](../compiler/TokenReader.cod#L43-L55)
+also constructs a span directly in a local val. That initializer remains
+unsupported until needed.
+
+Two clean archives of 9a2159de agreed on the executable (SHA-256
+`3a629e5c82d920764fa828f7a9d74d46c5d079664218ab9735ad718933814951`),
+RequireOperand C++ and both inventories. Source, meaning, launch and
+delivery passed twice. The complete commands each selected 101 sources
+including 24 pcl and stopped at Command.cod 117:17 before emission.

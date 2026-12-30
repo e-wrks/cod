@@ -77,7 +77,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Allocate _ _ size fill -> uses size ++ uses fill
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreElement target i value -> uses target ++ uses i ++ uses value
-  C.ReturnView fields -> concatMap (uses . snd) fields
+  C.ReturnFields _ fields -> concatMap (uses . snd) fields
   C.ReturnLoan value -> uses value
   C.Append{} -> []
   C.Snapshot{} -> []
@@ -97,7 +97,7 @@ calls = concatMap $ \stmt -> case stmt of
     written (C.Embed _ writes) = concatMap written writes
     uses value = case value of
       C.New _ _ _ writes -> concatMap written writes
-      C.ViewField target _ -> uses target
+      C.SlotAt target _ -> uses target
       C.AsArray _ target -> uses target
       C.Read _ _ target -> uses target
       C.FullScope _ body -> calls body
