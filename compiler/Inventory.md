@@ -1762,7 +1762,7 @@ leaves the call as a separate statement. Grouping the range puts the call on the
 short-circuit path. Statement boundaries, direct arms and the
 first possible field write keep their prior decisions.
 
-Even with an explicit group, `pass((lo ..) and [1])` stops at
+At `f33fd7d0`, even `pass((lo ..) and [1])` stops at
 `and`. With `is not [1]` the reader keeps an indexed name `not`,
 as in `is (not[1])`, while `is not ([1])` keeps a negation.
 The call-only list in `pass(x is not(k,))` stops at the outer
@@ -1773,6 +1773,32 @@ With the verified `f670317b` pair, `f33fd7d0` passed the seven
 frontend groups including 220 direct project reads. All 288
 outlines were clean and all projects reached EOF. The four
 bundled copies retained their findings.
+
+### Array operands after connectives
+
+At [442b22a9](https://github.com/e-wrks/cod/tree/442b22a92869f5d77c7d9b11def3f744767cb155)
+the [reader](Parser.cod) admits an array after `and`, `or` and `is`
+when the left operand is complete and a following statement,
+arm or field write cannot start there. See CoD v0.11.0
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+At `f33fd7d0`, `pass((lo ..) and [1])` stopped on the word, and
+`pass(lo .. by by and [1])` kept the second marker despite a
+complete first-marker reading. The [syntax client](../workloads/syntax/README.md#which-word-takes-the-array)
+distinguishes the two under the [working step rule](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker).
+
+After session release a disposable observer checked 720 array
+operands across ten contexts and 1,152 comparisons with steps,
+stops and explicit grouping. The latter included nested labelled
+calls and stepped ranges inside the brackets. All retained the
+independent initializer finding. The same 288 following indexed
+statements matched `f33fd7d0` with and without separators,
+including transfers and swaps. The [competing stop names](#connectives-after-an-open-range)
+and `is not [1]` keep their prior readings.
+
+All seven frontend groups passed at `442b22a9` with the verified
+`f670317b` pair, including 220 direct reads. All 288 outlines
+were clean and all projects reached EOF with the same four
+bundled-copy failures.
 
 ### A group starting with a full scope
 
