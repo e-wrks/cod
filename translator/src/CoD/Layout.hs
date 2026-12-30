@@ -46,6 +46,7 @@ place scope active start = step (fixed start) (fixed 1) []
     direct cell width = Just (Direct cell, width, width)
     storage _ (Inline (Builtin UInt64)) = direct WordCell (fixed 8)
     storage _ (Inline (Builtin BooleanType)) = direct Logical (fixed 1)
+    storage _ (Inline (Builtin Int32Type)) = direct SignedCell (fixed 4)
     storage _ (Inline (Builtin UInt8)) = direct Octet (fixed 1)
     storage pending (Inline key) = case storageOf scope key of
       Just WordStorage -> direct WordCell (fixed 8)

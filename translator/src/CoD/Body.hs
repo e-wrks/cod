@@ -23,7 +23,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReceiveScopes Name Name [(Name, Name)] [Expr]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
-               | Receive Name (Maybe Name) Name (Written [Expr])
+               | Receive Name Expr
                | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name Name | Leave | While Expr [Statement]
                | ScalarRef Name Name Expr
                | Delay (Written [Statement]) | LocalBlock (Written [Statement])
@@ -163,14 +163,11 @@ statement =
   <|> do
     dest <- word "const" *> word "ref" *> ordinary <* punct "="
     constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
-      callee <- ordinary
-      let direct = do
-            args@(Written _ values) <- arguments
-            case values of
-              InlineFull{}:_ -> ReceiveScopes dest callee <$> scopeClause <*> pure values
-              _ -> uncurry (PlacedCall dest callee args) <$> ownerClause
-                   <|> pure (Receive dest Nothing callee args)
-      Receive dest (Just callee) <$> (punct "." *> ordinary) <*> arguments <|> direct
+      rhs <- expr
+      case rhs of
+        Call callee (Written _ args@(InlineFull{}:_)) -> ReceiveScopes dest callee <$> scopeClause <*> pure args
+        Call callee args -> uncurry (PlacedCall dest callee args) <$> ownerClause <|> pure (Receive dest rhs)
+        _ -> pure (Receive dest rhs)
   <|> supplied NoResult
   <|> do
     name <- ordinary
@@ -302,7 +299,13 @@ expr = chain ["||"] (chain ["&&"] infixes)
     -- available only after forming this body's interpretation.
     infixes = do
       lhs <- prefix
-      let operator = notFollowedBy (string "->" <|> string "<-") *> op ["==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%"]
+      let identity = do
+            name@(Written (Site start _) _) <- word "is"
+            negative <- optional (word "not")
+            pure $ case negative of
+              Just (Written (Site _ end) _) -> Written (Site start end) "is not"
+              Nothing -> name
+          operator = identity <|> notFollowedBy (string "->" <|> string "<-") *> op ["==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%"]
       Chain lhs <$> operator <*> prefix <*> many ((,) <$> operator <*> prefix) <|> pure lhs
     prefix = Negate <$> (punct "!" *> prefix) <|> typed
     typed = do

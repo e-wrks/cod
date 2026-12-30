@@ -616,3 +616,42 @@ proc check() -> Int32 {
 }
 exit(check())
 """)
+
+
+# The second operand changes the field selected by the first. Equal
+# contents on two distinct targets must not hide a second read.
+check("""
+using "cod/operators" { (==), (+) }
+data Key { value:UInt64 }
+data Holder { ptr at:Key, calls:UInt64 }
+func pick(row:Holder in N, first:Key in N) -> ptr const Key in N ∀[const owner N] {
+    assert row.calls == 0
+    row.calls <- row.calls + 1:UInt64
+    row.at = first
+    return first
+}
+func change(row:Holder in N, second:Key in N) -> ptr const Key in N ∀[owner N] {
+    const ref big = make Key in N { value <- 99:UInt64 }
+    assert row.calls == 1
+    row.calls <- row.calls + 1:UInt64
+    row.at = second
+    return second
+}
+proc probe() -> void {
+    const ref first = make Key { value <- 31:UInt64 }
+    const ref second = make Key { value <- 31:UInt64 }
+    const ref row = make Holder { at = null; calls <- 0:UInt64 }
+    ptr absent:const Key in here = null
+    assert absent is row.at
+    assert pick(row, first) is not change(row, second)
+    assert row.calls == 2
+    assert second is row.at && first is not row.at
+    assert row.at is not absent
+    row.at = first
+    row.calls <- 1:UInt64
+    assert row.at is not change(row, second)
+    assert row.at is second
+}
+probe()
+exit(7)
+""")

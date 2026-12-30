@@ -17,9 +17,9 @@ data Link = ObjectCode Source Int deriving (Eq, Ord, Generic, NFData)
 data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
-data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
+data Cell = Link | Logical | Octet | SignedCell | WordCell deriving (Eq, Generic, NFData)
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
-data Operation = Equal | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
+data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
 data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
+           | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
            | FullScope Output [Statement] | ReadHere Value | Present Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | Decode Int Value Value Value
@@ -425,6 +425,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     access Link = ".link"
     access Logical = ".get<std::uint8_t>"
     access Octet = ".get<std::uint8_t>"
+    access SignedCell = ".get<std::int32_t>"
     access WordCell = ".get<std::uint64_t>"
     writeAt base (Embed pos writes) =
       unwords (map (writeAt (base ++ ".part(" ++ measure pos ++ ")")) writes)
@@ -433,6 +434,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
             Link -> ".set_link"
             Logical -> ".put<std::uint8_t>"
             Octet -> ".put<std::uint8_t>"
+            SignedCell -> ".put<std::int32_t>"
             WordCell -> ".put<std::uint64_t>"
           encoded = if cell == Logical then "(" ++ value rhs ++ " ? 1 : 0)" else value rhs
       in base ++ operation ++ "(" ++ measure pos ++ ", " ++ encoded ++ ");"
@@ -464,6 +466,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Root owner i) = value owner ++ "->root(" ++ show i ++ ")"
     value LexicalBacking = "lexical"
     value Destination = "destination"
+    value UpdateOwner = "selected.owner"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
     value (ActiveView i) = "active_view(ctx." ++ slot i ++ ")"
@@ -502,6 +505,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       And -> short "&&"
       Or -> short "||"
       Equal -> compareWith "=="
+      SameTarget -> ordered "return left.offset == right.offset;"
       Greater -> compareWith ">"
       Less -> compareWith "<"
       AtMost -> compareWith "<="
