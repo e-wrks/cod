@@ -165,6 +165,28 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## Where does a connective force an open range?
+
+In `pass(lo .. and q -> slot,z)` a stop named `and` would
+leave `q` before the label. The [client](__main__.cod) checks
+the whole conjunction delivered to `slot` and the next argument.
+In `case .. and case(s) of { _ -> y }` the first `case` has
+the entire conjunction as subject. The second names a call.
+
+In `lo .. and by (k)` the stop is `and` and `by` introduces the
+grouped advance. With `by(k,)` the comma requires a call, so
+`and` combines the open range and the call. In `lo .. and by && p`
+the word `by` itself supplies the right operand. A prefix sign can
+still begin a step. See the [saved comparisons](../../compiler/Inventory.md#connectives-after-an-open-range)
+and the [open question about complete readings](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392).
+
+In `pass(lo .. and by(k -> site) -> dst)` the step is a group
+containing an [owner projection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+The outer argument still names `dst`. A comma after `site` or
+an index on `k` forces a labelled call. In a case guard the
+arm arrow introduces its result, so the same inner list is a
+call there too.
+
 ## Which operator takes the omitted bound?
 
 In `pass(lo .. |> p)` the pipe receives the complete range.

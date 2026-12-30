@@ -425,9 +425,9 @@ func past_nested(source:const SourceBytes in I, next:Lexeme in L)
     return true
 }
 
-# Start on the opening parenthesis. A grouped subject has one value.
+# Start on the opening parenthesis. A group has one value.
 # Empty, labelled, forwarded and comma-separated inputs need a call.
-func past_subject_group(source:const SourceBytes in I, next:Lexeme in L)
+func past_group(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
     if (spells(source, next, ")")) return false
@@ -476,7 +476,7 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     if (paired || spells(source, next, "{")) {
         if (paired && edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
         if (round) {
-            if (!past_subject_group(source, next)) return false
+            if (!past_group(source, next)) return false
         } else {
             if (!past_nested(source, next)) return false
         }
@@ -1461,11 +1461,15 @@ func retired_number(view r:Reader[I,P,L], number:const Expression in N, target:c
     }
 }
 
+func delivered_group(edge:Edge, host:Edge) -> bool {
+    return supplied_item(edge) || edge == (DeliveredGroup:Edge) || (edge == (BeforeArrow:Edge) && host == edge)
+}
+
 # In use((cb -> state) -> arena) the first arrow belongs to the
 # grouped value. Leave the enclosing delivery to its own list.
 proc group_value(edge:Edge, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
-    val delivered <- supplied_item(edge) || edge == (DeliveredGroup:Edge) || (edge == (BeforeArrow:Edge) && host == edge)
+    val delivered <- delivered_group(edge, host)
     val site <- if (delivered) { DeliveredGroup:Edge } else { Parenthesized:Edge }
     const ref inner = expression(draft, r.source, r.run, r.issue, r.token, site)
     if (!delivered || inner.kind != (Name:ExpressionKind) || !r.at("->")) return inner
@@ -1854,17 +1858,66 @@ func range_arm(source:const SourceBytes in I, word:const Lexeme in L, after_by:b
     return (raw || !after_by) && arm_marker(source, next)
 }
 
+# Only an infix can take this position. A sign or bang can instead
+# begin the next operand, and a colon needs a written value.
+func infix_only(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return token.kind == (Symbolic:TokenKind) && !spells(source, token, ":") &&
+        continues(source, token, edge) && prefix(source, token, Operand:PrefixSite) == (Ungrouped:ExpressionKind)
+}
+
+# At an opening parenthesis only a single name -> name can project.
+# A clause or supplied body still needs the call.
+func projection_group(edge:Edge, host:Edge, source:const SourceBytes in I, open:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!delivered_group(edge, host)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, open.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, "->")) return false
+    scan(source, next.past, source.size, next)
+    if (!identifier(source, next)) return false
+    scan(source, next.past, source.size, next)
+    if (!spells(source, next, ")")) return false
+    scan(source, next.past, source.size, next)
+    return !spells(source, next, "where") && !spells(source, next, "{") && !literal_head(source, next, false)
+}
+
 # With no stop yet, by can itself name the stop. In lo .. by by 2
 # only the second word can introduce the advance. Before a short
 # pattern, lo .. by ends with a name, while lo .. by by has an
 # omitted stop and uses the second word as the advance.
-func open_stop(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+func open_stop(edge:Edge, host:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (range_end(edge, source, token)) return true
     # An infix with no prefix reading cannot supply the stop.
     # The visible rank must still let the range close first.
-    if (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":") &&
-        continues(source, token, edge) && prefix(source, token, Operand:PrefixSite) == (Ungrouped:ExpressionKind)) return true
+    if (infix_only(edge, source, token)) return true
+    # A delimited operand cannot leave a second value after a stop
+    # named and, or or is. Keep actual statements, arms and successive
+    # field writes on their own boundaries.
+    if (token.kind == (Word:TokenKind) && single_value(edge) &&
+        edge != (BracedItem:Edge) && edge != (FirstWrite:Edge) && continues(source, token, edge)) {
+        const ref right = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, right)
+        if (range_end(edge, source, right)) return false
+        if (right.kind == (Word:TokenKind)) {
+            val step <- spells(source, right, "by")
+            if (!step && !continues(source, right, edge)) return true
+            # In and by k the name and has a step. In and by(k,)
+            # the call supplies the right operand of the connective.
+            scan(source, right.past, source.size, right)
+            if (range_end(edge, source, right) || infix_only(edge, source, right)) return true
+            # A second range can follow the connective but cannot
+            # supply an ungrouped advance to the first range.
+            if (step && (spells(source, right, "..") || spells(source, right, "..="))) return true
+            if (name_suffix(source, right)) return !spells(source, right, "[")
+            return spells(source, right, "(") && !round_operand(source, right) &&
+                !projection_group(edge, host, source, right) && !past_group(source, right)
+        }
+        return atomic_operand(right.kind) || brace_operand(edge, source, right) || spells(source, right, "!")
+    }
     if (edge == (BracedItem:Edge) && range_arm(source, token, false)) return true
     if (!spells(source, token, "by")) return false
     const ref next = new_lexeme() where [here -> L]
@@ -1896,7 +1949,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         }
         append_operator(chain, Binary:ExpressionKind, first, past, negation)
         if (range) { prefer_advance(chain, source) }
-        if (range && open_stop(chain.edge, source, token)) {
+        if (range && open_stop(chain.edge, host, source, token)) {
             const ref omitted = leaf(OmittedBound:ExpressionKind, past, past) where [N -> N]
             set_operand(chain, omitted)
             return
@@ -1992,7 +2045,8 @@ proc step_operand(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft
     }
     # A comma can require a call even where no separate statement
     # fits. Read through the close here and keep the enclosing list.
-    if (spells(source, token, "(") && !round_operand(source, token)) {
+    if (spells(source, token, "(") && !round_operand(source, token) &&
+        !projection_group(chain.edge, host, source, token)) {
         postfix(chain, host, draft, source, run, issue, token)
         return
     }
