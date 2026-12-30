@@ -38,17 +38,25 @@ outputMode (Copied Boolean) = C.BoolResult
 outputMode Copied{} = C.WordResult
 outputMode Existing{} = C.LinkResult
 outputMode Owned{} = C.RegionResult
-outputMode Nullable{} = C.ArrayResult
-outputMode Reference{} = C.ArrayResult
+outputMode (Nullable array _) = C.ArrayResult (elements array)
+outputMode (Reference array _) = C.ArrayResult (elements array)
 
-byteArray :: Scope w -> Name -> Maybe (ArrayType (Head w))
-byteArray scope name = do
+elements :: ArrayType h -> C.Elements
+elements (ArrayType _ _ Octets) = C.Octets
+elements (ArrayType _ _ BrandedWords{}) = C.Words
+
+elementType :: ArrayType h -> Kind h
+elementType (ArrayType _ _ Octets) = ByteValue
+elementType (ArrayType _ _ (BrandedWords key)) = IndexValue key
+
+arrayType :: Scope w -> Name -> Maybe (ArrayType (Head w))
+arrayType scope name = do
   key <- either (const Nothing) Just (lookupName scope name)
   arrayKey scope key
 
 arrayKey :: Scope w -> Head w -> Maybe (ArrayType (Head w))
-arrayKey scope key = case [axis | ByteArray axis <- contributions scope key] of
-    [axis] -> Just (Bytes key axis)
+arrayKey scope key = case [ArrayType key axis e | ArrayStorage axis e <- contributions scope key] of
+    [array] -> Just array
     _ -> Nothing
 
 data Loan w = Loan (Kind (Head w)) (Owner (Head w)) C.Value
@@ -61,7 +69,7 @@ signature scope (Routine (Just _) (Written _ "func") Nothing (Just receiverType)
                  (Written _ label) (Written _ params) output Nothing Nothing Nothing _)
   | "@" `B.isPrefixOf` label
   , Just _ <- parseMaybe (punct "(" *> punct ")") params
-  , Just array <- byteArray scope receiverType =
+  , Just array <- arrayType scope receiverType =
       let result' = output >>= either (const Nothing) (Just . Copied) . scalarType scope
       in Right (Signature [ArraySelf array] result')
 signature scope (Routine Nothing (Written _ flavorName) abi subject name params
@@ -126,7 +134,7 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
     formal label ro ty@(Written _ key) (Written _ role)
       | ro && builtinType scope ty, key == "String" = Right (Formal label Plain role)
       | ro && builtinType scope ty, key == "CString" = Right (Formal label NulFree role)
-      | Just bytes <- byteArray scope ty = Right (Formal label (if ro then ByteLoan bytes else ArrayTarget bytes) role)
+      | Just array <- arrayType scope ty = Right (Formal label (if ro then ArrayLoan array else ArrayTarget array) role)
       | otherwise = do
           h <- lookupName scope ty
           if isBuilder scope h then pure (Formal label (if ro then Readonly h else Writable h) role)
@@ -152,8 +160,8 @@ signature scope (Routine Nothing (Written _ flavorName) abi subject name params
           pure (Existing h (Role role))
       | otherwise = do
           (wrap, name', Written _ role) <- parseMaybe (setOffset start *> reference) key
-          bytes <- byteArray scope name'
-          pure (wrap bytes role)
+          array <- arrayType scope name'
+          pure (wrap array role)
     existing = (,) <$> (word "ptr" *> ordinary) <*> (word "in" *> ordinary)
     reference = (,,) <$> (Reference <$ word "ref" <|> Nullable <$ word "ptr")
                      <*> (word "const" *> ordinary) <*> (word "in" *> ordinary)
@@ -168,7 +176,7 @@ parametersOf :: Signature (Head w) -> Parameters w
 parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
   where
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
-    parameter i (ArraySelf array) = ("self", Loan (ByteLoan array) SelfOwner (C.Parameter i))
+    parameter i (ArraySelf array) = ("self", Loan (ArrayLoan array) SelfOwner (C.Parameter i))
     parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
     parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
 
@@ -179,7 +187,7 @@ hereFormal locals (Written _ key) = case Map.lookup key locals of
 
 kindOf :: Formal (Head w) -> Kind (Head w)
 kindOf (Formal _ ty _) = ty
-kindOf (ArraySelf array) = ByteLoan array
+kindOf (ArraySelf array) = ArrayLoan array
 kindOf (ByValue _ ty) = ty
 kindOf Supplier{} = HereBody
 
@@ -198,8 +206,8 @@ mode HereBody = C.Here
 mode HandleLoan{} = C.Handle
 mode Writable{} = C.BuilderRef
 mode Readonly{} = C.ConstBuilderRef
-mode ArrayTarget{} = C.ByteTarget
-mode ByteLoan{} = C.BytesLoan
+mode (ArrayTarget a) = C.ArrayTarget (elements a)
+mode (ArrayLoan a) = C.ArrayLoan (elements a)
 mode _ = C.TextLoan
 
 isBuilder :: Scope w -> Head w -> Bool
@@ -237,8 +245,9 @@ applicable args (Signature formals _) =
         (ProductLoan a access need, ProductLoan b offered have) ->
           a == b && (access == ReadonlyTarget || offered == WritableTarget)
                  && (need == BorrowOnly || have == CanAllocate)
-        (ByteLoan a, Fresh b) -> a == b
-        (ByteLoan a, ArrayTarget b) -> a == b
+        (ArrayTarget a, Fresh b) -> a == b
+        (ArrayLoan a, Fresh b) -> a == b
+        (ArrayLoan a, ArrayTarget b) -> a == b
         _ -> False
 
 -- Only compare equalities of otherwise aligned signatures.
@@ -283,8 +292,8 @@ memberCall scope locals subject name@(Written _ key) inputs = do
   target <- case ty of
     Writable h -> Right h
     Readonly h -> Right h
-    ByteLoan (Bytes h _) -> Right h
-    Fresh (Bytes h _) -> Right h
+    ArrayLoan (ArrayType h _ _) -> Right h
+    Fresh (ArrayType h _ _) -> Right h
     _ -> at subject "unsupported receiver"
   let methods = familyMethods scope target (Just key)
   apply scope locals name inputs [receiverLoan] methods Nothing
@@ -430,8 +439,8 @@ loan scope locals (Field source name@(Written _ label)) = do
           case slot of
             Inline h -> pure (scalar (storedScalar h cell) readValue)
             PointerSlot targetMode h -> pure (Loan (ProductPointer h targetMode) owner readValue)
-            FixedRef ReadonlyTarget h | Just array <- arrayKey scope h ->
-              pure (Loan (ByteLoan array) owner (C.AsBytes readValue))
+            FixedRef ReadonlyTarget h | Just array@(ArrayType _ _ Octets) <- arrayKey scope h ->
+              pure (Loan (ArrayLoan array) owner (C.AsBytes readValue))
             FixedRef targetMode h -> pure (Loan (ProductLoan h targetMode BorrowOnly) owner readValue)
     _ -> at name "unsupported field access"
 loan _ _ (Absent name) = at name "expected a nullable field"
@@ -458,7 +467,7 @@ place scope locals result' dest@(Written _ key) callee inputs owner label = do
   case output of
     Reference array _ ->
       let slot = Map.size locals
-          value = Loan (ByteLoan array) target (C.Local slot)
+          value = Loan (ArrayLoan array) target (C.Local slot)
       in Right (Map.insert key value locals, C.PassOwner slot storage call)
     _ -> at callee "expected an array result"
 
@@ -466,22 +475,23 @@ allocate :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Writte
          -> Either String (Parameters w, C.Statement)
 allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) owner@(Written _ role) =
   case (output, args) of
-    (Reference array binder, [size, Numeral fill Nothing]) ->
+    (Reference array binder, [size, fill]) ->
       build array binder size fill Fresh
-    (Nullable array binder, [size, Numeral fill Nothing]) ->
+    (Nullable array binder, [size, fill]) ->
       build array binder size fill ArrayTarget
     _ -> at inputs "unsupported array allocation"
   where
-    build array@(Bytes _ axis) binder size fill access = do
-      unless (byteArray scope ty == Just array) (at ty "wrong array type")
+    build array@(ArrayType _ axis _) binder size fill access = do
+      unless (arrayType scope ty == Just array) (at ty "wrong array type")
       unless (role == binder) (at owner "wrong allocation owner")
       unless (Map.notMember key locals && not (any fresh locals)) (at dest "unsupported second storage")
       Loan kind _ source <- operand scope locals size
       unless (kind == axisKind axis) (at inputs "wrong array count")
-      byte <- bounded fill :: Either String Word8
+      Loan initial _ valueToRepeat <- contextual (elementType array) =<< argument scope locals fill
+      unless (initial == elementType array) (at inputs "wrong array element")
       let slot = Map.size locals
           value = Loan (access array) (Role role) (C.Local slot)
-      pure (Map.insert key value locals, C.Allocate slot source (fromIntegral byte))
+      pure (Map.insert key value locals, C.Allocate slot (elements array) source valueToRepeat)
     fresh (Loan Fresh{} _ _) = True
     fresh _ = False
 
@@ -489,13 +499,14 @@ axisKind :: Head w -> Kind (Head w)
 axisKind (Builtin UInt64) = WordValue
 axisKind key = IndexValue key
 
-arrayLoan :: Scope w -> Parameters w -> Name -> Either String (Head w, C.Value)
+arrayLoan :: Scope w -> Parameters w -> Name -> Either String (ArrayType (Head w), C.Value)
 arrayLoan scope locals name = do
   Loan ty _ value <- loan scope locals (Local name)
   case ty of
-    Fresh (Bytes _ axis) -> Right (axis, value)
-    ByteLoan (Bytes _ axis) -> Right (axis, value)
-    _ -> at name "expected bytes"
+    Fresh a -> Right (a, value)
+    ArrayLoan a -> Right (a, value)
+    ArrayTarget a -> Right (a, value)
+    _ -> at name "expected an array"
 
 scalarType :: Scope w -> Name -> Either String (Kind (Head w))
 scalarType scope name@(Written _ key)
@@ -593,29 +604,29 @@ operand scope locals expr = case expr of
     unless (a == b && copyable a) (Left "unsupported conditional result")
     pure (scalar a (C.Choose guardValue lhs rhs))
   Field (Local name@(Written _ key)) (Written _ "size") -> case Map.lookup key locals of
-    Just (Loan ty _ _) | isBytes ty -> do
-      (axis, value) <- arrayLoan scope locals name
-      pure (scalar (axisKind axis) (C.ByteCount value))
+    Just (Loan ty _ _) | isArray ty -> do
+      (ArrayType _ axis _, value) <- arrayLoan scope locals name
+      pure (scalar (axisKind axis) (C.Count value))
     Nothing -> do
       target <- lookupName scope name
       unless (target == Builtin Arguments) (at name "expected launch arguments")
       pure (scalar WordValue C.Argc)
     _ -> loan scope locals expr
   Field (Local name@(Written _ key)) (Written site member)
-    | Just (Loan ty _ _) <- Map.lookup key locals, isBytes ty -> do
+    | Just (Loan ty _ _) <- Map.lookup key locals, isArray ty -> do
         (inv, result') <- memberCall scope locals name (Written site ("@" <> member)) (Written site [])
         case result' of
           Copied kind -> pure (scalar kind (C.Called inv))
           _ -> at name "expected a scalar accessor result"
   Index name@(Written _ key) indices@(Written _ [idx]) | Map.member key locals -> do
-    (axis, value) <- arrayLoan scope locals name
-    Loan domain _ i <- readValue idx
+    (array@(ArrayType _ axis _), value) <- arrayLoan scope locals name
+    Loan domain _ i <- contextual (axisKind axis) =<< argument scope locals idx
     unless (domain == axisKind axis) (at indices "wrong index type")
-    pure (scalar ByteValue (C.ByteAt value i))
+    pure (scalar (elementType array) (C.ElementAt value i))
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
     case (target, contributions scope target, args) of
-      (Builtin Utf8Size, [], [arg]) -> scalar WordValue . C.ByteCount <$> textInput scope locals arg
+      (Builtin Utf8Size, [], [arg]) -> scalar WordValue . C.Count <$> textInput scope locals arg
       (Builtin Utf8Byte, [], [arg, index]) -> do
         text <- textInput scope locals arg
         Loan ty _ i <- contextual WordValue =<< argument scope locals index
@@ -630,9 +641,10 @@ operand scope locals expr = case expr of
   _ -> loan scope locals expr
   where
     readValue = operand scope locals
-    isBytes ByteLoan{} = True
-    isBytes Fresh{} = True
-    isBytes _ = False
+    isArray ArrayLoan{} = True
+    isArray Fresh{} = True
+    isArray ArrayTarget{} = True
+    isArray _ = False
     convert ty (Loan source _ value) = do
       dest <- scalarType scope ty
       let wordSized WordValue = True
@@ -744,13 +756,15 @@ beginLoop scope locals name@(Written _ key) start end = do
 store :: Scope w -> Parameters w -> Name -> Expr -> Expr -> Either String C.Statement
 store scope locals dest index rhs = do
   Loan access _ target <- loan scope locals (Local dest)
-  Loan domain _ subscript <- operand scope locals index
-  case access of
-    Fresh (Bytes _ axis) | domain == axisKind axis -> pure ()
+  array@(ArrayType _ axis _) <- case access of
+    Fresh a -> pure a
+    ArrayTarget a -> pure a
     _ -> at dest "expected a writable array and its index"
-  Loan kind _ value <- operand scope locals rhs
-  unless (kind == ByteValue) (at dest "expected a byte")
-  pure (C.StoreByte target subscript value)
+  Loan domain _ subscript <- contextual (axisKind axis) =<< argument scope locals index
+  unless (domain == axisKind axis) (at dest "expected a writable array and its index")
+  Loan kind _ value <- contextual (elementType array) =<< argument scope locals rhs
+  unless (kind == elementType array) (at dest "wrong stored element type")
+  pure (C.StoreElement target subscript value)
 
 returnLoan :: Scope w -> Parameters w -> Result (Head w) -> Expr -> Either String C.Statement
 returnLoan scope locals (Reference array role) expr = do
@@ -815,11 +829,11 @@ external Routine{routineName = name@(Written _ key), flavor = Written _ kind,
     case (kind, output, passing sig) of
       ("func", Scalar C.HandleResult, []) -> pure (C.External link (C.Open (isJust throws)))
       _ | not (isJust throws) -> at name "unsupported native departure"
-      ("proc", Copied Boolean, [C.Handle, C.BytesLoan]) -> pure (C.External link C.TestBytes)
+      ("proc", Copied Boolean, [C.Handle, C.ArrayLoan C.Octets]) -> pure (C.External link C.TestBytes)
       ("proc", Copied WordValue, [C.Handle]) -> pure (C.External link C.MeasureBytes)
-      ("proc", Scalar C.Void, [C.Handle, C.ByteTarget]) -> pure (C.External link C.FillBytes)
+      ("proc", Scalar C.Void, [C.Handle, C.ArrayTarget C.Octets]) -> pure (C.External link C.FillBytes)
       ("proc", Scalar C.Void, [C.Handle]) -> pure (C.External link C.Unary)
-      ("proc", Scalar C.Void, [C.Handle, C.BytesLoan]) -> pure (C.External link C.WithBytes)
+      ("proc", Scalar C.Void, [C.Handle, C.ArrayLoan C.Octets]) -> pure (C.External link C.WithBytes)
       _ -> at name "unsupported native signature"
 external def _ _ = at (routineName def) "unsupported native declaration"
 
@@ -895,7 +909,7 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty (Written 
       dest <- backing locals output target
       (inv, result') <- freeCall scope locals callee inputs (Just (Role role, label))
       case result' of
-        Nullable array _ | isJust ro, byteArray scope ty == Just array ->
+        Nullable array _ | isJust ro, arrayType scope ty == Just array ->
           bind (Pointer array) (C.PassOwner slot (Just dest) inv)
         _ -> at callee "wrong nullable result"
     (_, Nothing) -> do
@@ -924,7 +938,7 @@ matchPointer scope locals subject (RefBinding name@(Written _ key) ro ty (Writte
   let slot = Map.size locals
       bind target = pure (Map.insert key (Loan target owner (C.Local slot)) locals, value, slot)
   case kind of
-    Pointer array | isJust ro, byteArray scope ty == Just array -> bind (ByteLoan array)
+    Pointer array | isJust ro, arrayType scope ty == Just array -> bind (ArrayLoan array)
     ProductPointer h access | lookupName scope ty == Right h, access == targetAccess ro ->
       bind (ProductLoan h access BorrowOnly)
     _ -> at subject "wrong presence arm"
@@ -1000,7 +1014,7 @@ writeField scope locals owner storage members initializing (Initial name transfe
             pure value
           links h access kind = case kind of
             ProductLoan k provided _ -> h == k && (access == ReadonlyTarget || access == provided)
-            ByteLoan (Bytes k _) -> h == k && access == ReadonlyTarget
+            ArrayLoan (ArrayType k _ _) -> h == k && access == ReadonlyTarget
             _ -> False
       case (slot, transfer, expr) of
         (Inline h, AssignValue, _) -> do

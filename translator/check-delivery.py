@@ -195,13 +195,16 @@ with tempfile.TemporaryDirectory() as work:
                                   capture_output=True, env={}), 1, b"error: cannot read project\n")
         print(width, "exact reads after growth in the document owner passed")
 
-    # Keep the actual root selection, load and first parser operation.
-    # Observe the input after acquisition instead of reading the module.
-    path.write_text(client.replace("new_tree(64)", "new_tree(32)"), encoding="utf-8")
-    lines = original.index("    const ref lines", original.index("proc analyze("))
-    after = original.index("\n}", lines)
+    # Keep the actual load, parser acquisition and line index. Read
+    # the source again after the index allocation in the same owner.
+    reports = original.index("    const ref reports", original.index("proc analyze("))
+    after = original.index("\n}", reports)
     link = original.index("    case dest.revision of", probe)
-    reader = original[:lines] + '''    assert run.session.state.offset == 0
+    reader = original[:reports] + '''    assert lines.size == 3
+    assert lines[0] == 0
+    assert lines[1] == START
+    assert lines[2] == source.size
+    assert run.session.state.offset == 0
     assert run.session.hints.expected == 0
     assert run.issue.unexpected == (NoUnexpected:UnexpectedKind)
     with_stderr() { send(source) }
@@ -225,7 +228,8 @@ with tempfile.TemporaryDirectory() as work:
     entry = "界/__main__.cod"
     directory = root / "source"
     library = root / "library"
-    for base, data in ((directory, b"project\0"), (library, "bundled 界".encode())):
+    for base, data in ((directory, b"project\0" + b"x" * 248 + b"\n\n"),
+                       (library, "bundled 界\r\n\n".encode())):
         (base / entry).parent.mkdir(parents=True)
         (base / entry).write_bytes(data)
     role = "ProjectFile:SourceRole, dest, sources"
@@ -234,8 +238,11 @@ with tempfile.TemporaryDirectory() as work:
         observed = source[:prior] + observer.replace("EXPECTED", selected.removesuffix("File")) + source[prior:]
         discovery.write_text(observed.replace('using "bytes"', imports + 'using "bytes"'), encoding="utf-8")
         # Only the second probe changes the entry role.
-        project.write_text(reader.replace(role, role.replace("ProjectFile", selected)), encoding="utf-8")
+        index = reader.replace("START", str((base / entry).read_bytes().index(b"\n") + 1))
+        project.write_text(index.replace(role, role.replace("ProjectFile", selected)), encoding="utf-8")
         for name, tail in (("cod", []), ("cfe", ["output"])):
+            width = 32 if name == "cod" else 64
+            path.write_text(client.replace("new_tree(64)", f"new_tree({width})"), encoding="utf-8")
             program = build(root, None, ("bundled/os/file/StandardErrorPosix.c",
                                          "bundled/os/file/InputPosix.c"), "-O2",
                             f"compiler/{name}/__main__.cod")

@@ -67,7 +67,7 @@ data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
 data Part h m = Free m | Member ByteString m | Constructor m
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
               | RequiredRoots [(ByteString, h)] | ProductFields [(ByteString, SlotType h)]
-              | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ByteArray h
+              | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ArrayStorage h (Elements h)
               deriving (Eq, Functor, Foldable, Traversable, Generic, NFData)
 
 -- Explicitly reconnect every head-bearing edge. The second argument maps
@@ -87,7 +87,7 @@ connect f g part = case part of
   NativeHandle -> NativeHandle
   OwnsHandle h -> OwnsHandle (f h)
   WordBrand -> WordBrand
-  ByteArray h -> ByteArray (f h)
+  ArrayStorage h e -> ArrayStorage (f h) (fmap f e)
 
 type Contribution w = Part (Head w) (Method w)
 type Names w = Map ByteString (Head w)
@@ -516,11 +516,11 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
   Nominal _ name (Brand ty@(Written _ "UInt64")) | builtinType local ty -> do
     key <- localHead state name
     pure (add state key True WordBrand)
-  Nominal _ name (Array (Written _ bytes) ty@(Written _ "UInt8"))
-    | builtinType local ty, Just axis <- parseMaybe (punct "[" *> ordinary <* punct "]") bytes
-    , Just index <- byteAxis axis -> do
+  Nominal _ name (Array (Written _ bytes) ty)
+    | Just axis <- parseMaybe (punct "[" *> ordinary <* punct "]") bytes
+    , Just index <- arrayAxis axis, Just elements <- arrayElements ty -> do
         key <- localHead state name
-        pure (add state key True (ByteArray index))
+        pure (add state key True (ArrayStorage index elements))
   Nominal _ name (Extension parent@(Written site _) fields) -> do
     start <- case name of
       Written _ "UInt64" -> intrinsic name UInt64
@@ -543,8 +543,11 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
   _ -> pure state
   where
     local = checking state
-    byteAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)
-    byteAxis ty
+    arrayElements ty@(Written _ "UInt8") | builtinType local ty = Just Octets
+    arrayElements ty = BrandedWords <$> brand ty
+    arrayAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)
+    arrayAxis ty = brand ty
+    brand ty
       | Right key <- localHead state ty, WordBrand `elem` contributions local key = Just key
       | otherwise = Nothing
     fieldType = do

@@ -1005,3 +1005,80 @@ each selected 101 sources including 24 pcl files. Both still refused
 at [Command.cod 117:17](../compiler/Command.cod#L117) before producing
 C++. These checks establish acquisition in the edited load client.
 Running the production parser on this route remains ahead.
+
+## Index the acquired source
+
+At [7e4ec39c](https://github.com/e-wrks/cod/tree/7e4ec39c79f661561f41bdac182cf6165a0b4072/translator),
+[Project.analyze](../compiler/Project.cod#L78-L81) can call the original
+[source_lines and index_lines](../compiler/SourcePosition.cod#L29-L53).
+The first walk starts the count at one and adds one per LF. The second
+stores zero and the byte position after each LF. A final LF therefore
+places an entry at EOF. CR and the individual bytes of a UTF-8 character
+all contribute to the byte position.
+
+| [Array](../bundled/pcl/SourceStorage.cod#L14-L15) | Count and index | Stored element |
+| --- | --- | --- |
+| SourceBytes | ByteOffset | UInt8 |
+| SourceLines | UInt64 | ByteOffset |
+
+The [formed signature](src/CoD/Contract.hs) retains the array key,
+axis and element identity through publication. Only the byte shape
+can supply the supported native byte loans. A fresh index can pass to
+the writable lines parameter under a const owner. The returned loan
+is readonly. See CoD v0.12.1 [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type).
+
+For the local counters, `<-:+` reads one local slot, applies the
+selected addition and transfers the result back to that slot. The
+right side of `lines[next] <- i + 1:ByteLength` calls the
+[declared overload](../bundled/bytes/Storage.cod#L20-L23). Select and
+check the destination index before evaluating that right side. See
+[Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#symbolic-tokens-and-operations).
+
+The [backing](runtime/region.hpp) stores an eight-byte count followed
+by the selected one- or eight-byte elements. It checks the count against
+the remaining byte budget before multiplication and checks the aligned
+reservation before growth. The source and the index can share the
+document's backing. Only their offsets and the stable controller survive
+the allocation between the two walks.
+
+* [Launch](check-launch.py) checked an empty input and a single line
+  without LF, both giving `[0]`. The UTF-8 text `界` followed by CR LF LF
+  gave `[0, 5, 6]`. A 256-byte line followed by LF gave `[0, 257]`.
+  A ByteOffset as a slot index and a ByteLength as an element both
+  stopped translation. A disposable change to the selected addition
+  returned its first input. The latter two results changed to
+  `[0, 4, 5]` and `[0, 256]` at both optimization levels.
+* [Delivery](check-delivery.py) kept acquisition and indexing in the
+  edited load client. It inspected the index and delivered the original
+  bytes before read_module. The cod client requested a 32-bit document,
+  cfe 64 bits. Both ran the project entry and a separate bundled probe.
+* A disposable caller of the generated producer forced movement and
+  checked the raw slots after a further 1 MiB allocation at both
+  widths and optimization levels. A separate backing probe refused
+  overflowing extents and out-of-bounds slots. Changing the native
+  writer's byte formal to SourceLines stopped translation before output.
+
+Two clean archives of 7e4ec39c with shared pinned dependencies produced
+identical executables (SHA-256
+`2681ecb408d8b01230c7c7a99469894f87614adf7224b30ba215a78eaea0915a`),
+RequireOperand trees and per-command source lists. Both passed the four
+translator scripts. Each original entry still selected 101 files including
+24 pcl inputs and refused at [Command.cod 117:17](../compiler/Command.cod#L117)
+before output.
+
+## An escaping supplied group failure
+
+**Known wrong result at 7e4ec39c.** A receiver with
+`try { run() } catch (inside:const IOException) {}` intercepted a failure
+from its `here run() -> void` input. The supplier called
+`around() { val exists <- file_present(path) }` inside a try returning
+74 on IOException. Giving it a path through an ordinary file triggered
+ENOTDIR. Both -O0 and -O2 returned the normal 13 instead of 74.
+The existing delivery comparison has no such intervening catch.
+
+Correct the original call's propagation before extending supplied calls
+to [read_module](../compiler/Revision.cod#L130-L135). A group-local
+handler can handle its own failure. An escaping failure must bypass
+handlers around invocation or forwarding and reach the supplier.
+A failure in the receiver's own work still follows its local path.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
