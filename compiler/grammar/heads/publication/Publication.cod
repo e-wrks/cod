@@ -1,7 +1,7 @@
 """Probe item and selector boundaries on scratch. Leave the actual spelling to its reader."""
 default {}
 
-using "./../../../Spelling.cod" value_transfer
+using "./../../../Spelling.cod" swap_operator
 using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier, past_pair }
@@ -567,12 +567,16 @@ func starts_statement(source:const SourceBytes in I, token:const Lexeme in L)
     return !spells(source, token, "data") || !symbolic_head(source, next, false)
 }
 
-# A contextual selector can precede a transfer to a named place.
-# Start on the name. A transfer inside its arguments or indices does
-# not decide the boundary, nor does an assignment in a following body.
-func followed_by_transfer(source:const SourceBytes in I, next:Lexeme in L)
+# Inspect the operator after the complete named place. A bare
+# name or a declaration binder can still introduce an alias or
+# a sum with =. A projection or a call rules out that head.
+func following_place(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     scan(source, next.past, source.size, next)
+    if (spells(source, next, "[")) {
+        if (!past_pair(source, next, "[", "]")) return false
+    }
+    if (spells(source, next, "=")) return false
     while (spells(source, next, ".") || spells(source, next, "(") || spells(source, next, "[")) {
         if (spells(source, next, ".")) {
             scan(source, next.past, source.size, next)
@@ -586,7 +590,7 @@ func followed_by_transfer(source:const SourceBytes in I, next:Lexeme in L)
             }
         }
     }
-    return value_transfer(source, next.first, next.past)
+    return transfer_marker(source, next) || swap_operator(source, next.first, next.past)
 }
 
 # Leave the following item for its own reader. A contextual name
@@ -623,7 +627,7 @@ func omitted(request:const Request in N, source:const SourceBytes in I, token:co
     if (spells(source, next, "using") || spells(source, next, "behave")) {
         if (following_item(source, next, AfterPath:SelectionBoundary)) return false
     }
-    if (identifier(source, next) && followed_by_transfer(source, next)) return false
+    if (identifier(source, next) && following_place(source, next)) return false
     if (type_start(source, token) || spells(source, token, "func") || spells(source, token, "proc")) {
         return !standalone(source, token)
     }
