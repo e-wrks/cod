@@ -3057,3 +3057,46 @@ Both passed the source, meaning, launch and delivery checks. Their
 command including 24 pcl files. Both commands stopped at
 [Parser.cod 4740:49](../compiler/Parser.cod#L4740) on the inline
 predicate. Neither produced a C++ tree.
+
+### Test the statement suffix
+
+At [fbfb2a78](https://github.com/e-wrks/cod/tree/fbfb2a78e1da5fda0e387154bbd941eabd6c66a6/translator)
+supplied groups and inline calls share selection and parameter binding.
+An inline predicate in a condition receives the selected input type.
+Its double braces start a full scope with a fresh lexical owner and a
+local return. See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+Three private clients exited 73 at `-O0` and `-O2`.
+
+- The [before_statement](../compiler/Parser.cod#L4731-L4752) client
+  added publication marks only. It built chains at both document widths.
+  With a continuation and one unlabelled input,
+  [statement_suffix](../compiler/Grouping.cod#L193-L215) passed the
+  exclusive end of `界` at byte 5 to the predicate. The reader returned
+  the original leading operand for `f(界)()` and `f(界 )()`, and absence
+  for `f(界,)()`. A lone call without a transfer and a call with an
+  extra input also missed. The newer nested chain stayed at the head.
+- A reduced [declaration](../compiler/Parser.cod#L4528-L4543) read the
+  inner method spelling before replacing the local span. `( [] )` and
+  `([]<-)` were indexed, `(())` was not. With two leading spaces, the
+  saved outer spans were [2,8), [2,8) and [2,6). A missing closing
+  parenthesis rejected without returning the span.
+- [factory_continues](../compiler/Parser.cod#L1994-L2014) ran inside
+  `during` with a 32-bit outer parser and its own 64-bit probe.
+  [during_input](../bundled/pcl/Parsing.cod#L53-L56) takes the current
+  source and lines from the enclosing installation. A first attempt
+  without that installation aborted. Each `null in probe` retained the
+  acquired owner and offset zero. A bounded positional factory used
+  `empty_parentheses` for inputs and omitted cause, fresh region and
+  field syntax. The reader discarded the factory result after reading
+  it. Following `throw make exception A()`, `.wrap()` and `()` continued,
+  while `;` did not. An incomplete opening rejected in the probe.
+  Each comparison preserved the original `throw` at [2,7), the outer
+  offset and the registration count.
+
+Two clean builds produced SHA-256
+`a1397d247c3bd1d0654272e11c5d08b6a63735eb8158398f0795b8a1c4070301`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including
+24 pcl files. Both complete commands stopped at
+[Caps.cod line 199](../compiler/grammar/Caps.cod#L199), [8550,8597),
+on the explicit placement of a member. Neither produced a C++ tree.
