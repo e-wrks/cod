@@ -116,6 +116,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Binary _ x y -> uses x ++ uses y
       C.RowAt base i _ -> uses base ++ uses i
       C.ElementAt base i -> uses base ++ uses i
+      C.TextSlice source start past -> uses source ++ uses start ++ uses past
       C.ByteAt base i -> uses base ++ uses i
       C.PredicateOf link -> [link]
       C.TestRune predicate input -> uses predicate ++ uses input
@@ -178,6 +179,7 @@ sequenceBody :: Scope w -> Parameters w -> Result (Head w) -> [Statement] -> Eit
 sequenceBody _ _ _ [] = Right []
 sequenceBody scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
+    ReceiveWords fields name inputs -> receiveWords scope locals fields name inputs
     ReceiveView dest name inputs -> receiveView scope locals dest name inputs
     ReceiveScopes dest name clause args ->
       receiveScopes scope locals output dest name clause args (fullLoanAt scope locals name) (fullWith scope name)
@@ -220,6 +222,7 @@ statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
+statement _ _ _ (ReceiveWords _ name _) = at name "unsupported top-level receipt"
 statement _ _ _ (ReceiveScopes _ name _ _) = at name "unsupported top-level receipt"
 statement _ _ _ (Alias dest _) = at dest "unsupported top-level alias"
 statement _ _ _ (ScalarRef dest _ _) = at dest "unsupported top-level scalar reference"
@@ -384,7 +387,9 @@ statement scope locals _ (Invoke name inputs@(Written _ args) (OrdinaryCall disc
     (Builtin AppendUtf8, [], _) -> appendPiece scope locals inputs
     (Builtin ProcessExit, [], [arg]) -> C.Exit <$> scalarInput scope locals Int32Value arg
     _ -> do
-      (call, resultType) <- invocation scope locals name inputs
+      (call, resultType) <- if hasInline inputs
+        then inlineCall scope locals Nothing name inputs Nothing (fullWith scope name)
+        else invocation scope locals name inputs
       case (discard,resultType) of
         (_,Scalar C.Void) -> pure ()
         (_,Scalar C.Bottom) -> pure ()

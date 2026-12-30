@@ -19,7 +19,7 @@ data Elements h = Octets | Codes h | BrandedWords h | Records h deriving (Eq, Or
 data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
   = ResultBacking | Plain | NulFree | Writable h | Readonly h | EnumValue h | EnumRef h
-  | RunePredicate | RuneValue | WordValue | WordRef | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
+  | RunePredicate | RuneValue | WordValue | IndexRef h | WordRef | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access Authority | HandleLoan h | HereBody (HereResult h) | HereInputs (HereResult h) [Formal h] | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
   | ArrayLoan (ArrayType h) Access Authority | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
@@ -34,7 +34,7 @@ data Owner h = Constructing | Acquired Int | Installation h | SymbolRole h ByteS
 data Component h = Component ByteString Access h (Owner h)
   deriving (Eq, Ord, Functor, Generic, NFData)
 data View h = View h [Component h] deriving (Eq, Ord, Functor, Generic, NFData)
-data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
+data Result h = NamedWords [ByteString] | Delivered (View h) | Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
               | BorrowedArray (ArrayType h) (Owner h)
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
               | Existing h Access (Owner h) | ReadView h (Owner h)

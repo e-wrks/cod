@@ -4,6 +4,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <algorithm>
 
 // Private graphs retain offsets through reserve. Only immediate accesses
@@ -244,8 +245,18 @@ inline std::uint64_t try_decode(std::uint32_t& dest, std::uint64_t first,
     return width;
 }
 
-// A malformed suffix must leave the builder unchanged. Only after the
-// whole span passes do we borrow its bytes for one counted string append.
+// Input text is immutable and valid UTF-8. An empty slice still needs
+// a scalar boundary. The input outlives the immediate text consumer.
+inline std::string_view text_slice(std::string_view text, std::uint64_t first, std::uint64_t past) {
+    auto boundary = [&](std::uint64_t pos) {
+        return pos == text.size() || (static_cast<unsigned char>(text[pos]) & 0xc0) != 0x80;
+    };
+    if (first > past || past > text.size() || !boundary(first) || !boundary(past)) throw RegionFailure{};
+    return text.substr(first, past - first);
+}
+
+// Validate the whole span before appending so a malformed suffix leaves
+// the builder unchanged.
 inline bool append_bytes(std::string& out, RegionalBytes source,
                          std::uint64_t first, std::uint64_t past) {
     if (first > past || past > source.size()) return false;

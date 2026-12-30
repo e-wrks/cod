@@ -18,7 +18,7 @@ data Initial = Initial Name Transfer Expr deriving Show
 data CallTail = OrdinaryCall (Maybe Name) | SuppliedGroup [Statement] | FullBody [Statement] deriving Show
 data PayloadBinding = ValueField Name | LinkField Name Name deriving Show
 data CasePattern = Fallback | Tag Name [PayloadBinding] | Null | Bind RefBinding deriving Show
-data Statement = Invoke Name (Written [Expr]) CallTail
+data Statement = ReceiveWords (Written [Name]) Name (Written [Expr]) | Invoke Name (Written [Expr]) CallTail
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Case (Written Expr) [(CasePattern, [Statement])]
                | ReceiveScopes Receipt Name Clause [Expr]
@@ -107,6 +107,7 @@ statement :: Parser Statement
 statement =
   If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (scopedBody <|> (pure <$> statement))
      <*> (word "else" *> (scopedBody <|> (pure <$> statement)) <|> pure [])
+  <|> ReceiveWords <$> braces (word "val" *> ordinary <* punct "<-") <*> (punct ":=" *> ordinary) <*> arguments
   <|> Protect <$> (word "try" *> block)
               <*> (word "catch" *> punct "(" *> ordinary)
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
@@ -159,7 +160,7 @@ statement =
       _ -> ReadPointer dest rhs <$> optional ownerClause
   <|> cases Case scopedBody
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
-          <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
+          <*> (expr <* punct "..") <*> (expr <* punct ")") <*> scopedBody
   <|> do
     dest <- word "ref" *> ordinary <* punct "="
     constructionAt dest (Just <$> (word "in" *> ordinary)) <|> Receive dest . Local <$> ordinary
