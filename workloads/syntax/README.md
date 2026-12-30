@@ -363,6 +363,21 @@ with `(case[i]) and case(s)` between an outer `case` and two
 lists. Grouping `case[i]` leaves `(s)` as the inner subject.
 See the [saved bracket checks](../../compiler/Inventory.md#bracketed-case-subjects).
 
+### Which word opens the arm list?
+
+The [client](__main__.cod) checks `case .. by by of { _ -> y }`.
+The first `by` marks a step and the second names its value.
+Inserting a second `of` before the opening brace changes all
+three roles. The first `by` names the stop, the second marks
+the step and the first `of` names its value. The final `of {`
+still starts the arms.
+
+A pair followed by `=>` can introduce the subject itself, as in
+`case (a,b,) => { a } of { _ -> y }`. In
+`case case() () => {{ work() }} of { _ -> y }` the subject
+is a call with a supplied body. The [saved syntax checks](../../compiler/Inventory.md#more-case-subjects)
+also distinguish standalone groups, immediate scopes and receipts.
+
 ## Which arrow follows the group?
 
 In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,

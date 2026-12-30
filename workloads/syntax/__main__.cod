@@ -427,6 +427,22 @@ mixed("1500", "case s of { A -> lo .. by by (k) -> y }",
     "case(s){A->(lo..<open> by by);(k)->y}")
 mixed("1500", "case s of { A -> lo .. by(k) (val n) | ready(n -> candidate) -> y }",
     "case(s){A->(lo..<open> by [k]);(val n)|ready(n->candidate) ->y}")
+mixed("1500", "case { k }.field of { _ -> u }", "case(group { k }.field){_->u}")
+mixed("1500", "case case {{ k }} of { _ -> u } of { _ -> v }",
+    "case(case(immediate full {{ k }}){_->u}){_->v}")
+mixed("1500", "case s of { A -> lo .. by case { val x <- field } | active -> y }",
+    "case(s){A->(lo..by);case{val x<-field }|active ->y}")
+
+mixed("1500", "case case ..= of { _ -> u }", "case((case..=<open>)){_->u}")
+mixed("1500", "case case ..= of of { _ -> u } of { _ -> v }",
+    "case(case((<open>..=of)){_->u}){_->v}")
+mixed("1500", "case lo .. by of { _ -> y }", "case((lo..by)){_->y}")
+mixed("1500", "case .. by by of { _ -> y }", "case((<open>..<open> by by)){_->y}")
+mixed("1500", "case .. by by of of { _ -> y }", "case((<open>..by by of)){_->y}")
+mixed("1500", "case (a,b,) => { a } of { _ -> y }", "case((a,b)=> group { a }){_->y}")
+mixed("1500", "case case() () => {{ work() }} of { _ -> y }",
+    "case(case() ()=> full {{ work() }}){_->y}")
+
 mixed("1500", "case case[i] of { _ -> u }", "case(case[i]){_->u}")
 mixed("1500", "case case[i] of { _ -> u } of { _ -> v }",
     "case(case(<array>[i]){_->u}){_->v}")

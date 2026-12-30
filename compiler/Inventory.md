@@ -1598,6 +1598,61 @@ were clean and all projects reached EOF. The same four bundled
 copies reported findings. A braced group or full scope still
 needs enclosing parentheses to start the subject on this pin.
 
+### More case subjects
+
+At [c982b383](https://github.com/e-wrks/cod/tree/c982b383c4eb3383fdb8dff291293ea530de8bd2)
+the [reader](Parser.cod) follows a braced operand or a leading
+range to the arm list. A callback header needs its own `=>`.
+The [examples](../workloads/syntax/README.md#which-word-opens-the-arm-list)
+use CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control),
+[Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
+and the [inline argument distinction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#inline-here-arguments).
+The [working choice of subject](#bracketed-case-subjects) applies
+where both readings complete.
+
+In `return case { k } and case(s) of { _ -> y }` the earlier
+`9189b5ca` reader returned the name `case` and saved a second
+statement. It now returns one match with `case(s)` in the
+subject. A semicolon after the name still forces the split.
+With `.. end` in place of `{ k }` the old reader used `case` as
+the lower bound. The range now has an omitted start. Writing
+`(case)` restores the lower bound. Both brace widths and both
+range markers matched in 48 comparisons and 48 explicit controls.
+
+Separately, `bare_advance` used to accept `of` as an operand
+even at the arm opener. In `case lo .. by of { _ -> y }`
+the stop is named `by`. In `case lo .. hi by of { _ -> y }`
+the written stop leaves the step missing. The gap stays at `of`
+and the independent later initializer still fails.
+
+Disposable observers checked 1,728 braced subjects, 54 scope,
+receipt and supplied body controls and 36 following short heads
+with and without guards. They also checked 1,056 ranges including
+96 missing steps, and 900 callback headers with their parameter,
+arrow, label and body sites. This leaves the [three-opening
+choice](#a-group-starting-with-a-full-scope) separate.
+
+An omitted stop before a weak infix is still a gap. Both
+`case .. and q of { _ -> y }` and `pass(lo .. and q)` stop early.
+In `return case .. and case(s) of { _ -> y }` the reader instead
+keeps `and` as a stop and splits off a second match. A name can
+also be a legitimate stop, as in `return lo .. and; q`.
+Across subjects, returns, arguments and initializers, `&&`,
+`||`, `!=`, a visible rank-1100 `⊗`, `<-` and `=` all stopped
+after an open range in 96 reads. Grouping just the range before
+the operator preserved the later error in all 96.
+
+Processor composition remains open here. In a return,
+`p1 |> p2 |> p3` and `p3 <| p2 <| p1` stop at the first
+operator, including a forward pipe after `g(t)` in a case arm.
+Membership, `isa` and the paired pipeline endpoints need their
+own grammar and grouping checks.
+
+The verified `f670317b` seed built the seven frontend groups
+at `c982b383`. All passed including 220 direct reads. All 288
+outlines were clean and all projects reached EOF. The same four
+bundled copies reported findings.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
