@@ -291,11 +291,12 @@ with tempfile.TemporaryDirectory() as work:
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
-    code = code.replace('using "pcl/Parsing.cod" { item,', 'using "pcl/Parsing.cod" { probe_active, item,')
+    code = code.replace('using "pcl/Parsing.cod" { item,', 'using "pcl/Parsing.cod" { probe_active, inspect, item,')
     code = code.replace("    during(source, lines, run, issue) {{", "    during(source, lines, run, issue) {{\n        probe_active()")
     start = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
     end = code.index("\n}", start)
-    parser.write_text(code[:start] + """            assert issue.offset == 33:ByteOffset
+    parser.write_text(code[:start] + """            inspect(run)
+            assert issue.offset == 33:ByteOffset
             issue.offset <- 0:ByteOffset
             assert run.cuts == 2:UInt64
             run.cuts <- 5:UInt64
@@ -305,6 +306,7 @@ with tempfile.TemporaryDirectory() as work:
             token.past <- 17:ByteOffset
             return;
         }}
+        inspect(run)
         assert run.cuts == 5:UInt64
         assert token.past == 17:ByteOffset
         token.past <- 47:ByteOffset
@@ -332,8 +334,8 @@ with tempfile.TemporaryDirectory() as work:
     # return must let the enclosing caller observe the same token.
     parsing = root / "bundled/pcl/Parsing.cod"
     code = parsing.read_text(encoding="utf-8")
-    # Preserve during and item. Bound child after succeed has reset the
-    # changed session, before implementing the rejection protocol.
+    # The supplied parser body checks the reset session on entry.
+    # A normal return without advance must keep EmptySuccess.
     code = code.replace('using "./Diagnostics.cod"', 'using "./DiagnosticStorage.cod" ExpectedItem\nusing "./Diagnostics.cod"')
     code += """
 export proc probe_active() -> void {
@@ -361,7 +363,7 @@ proc prepare(run:ParseSession in P, bytes:const SourceBytes in P) -> void ∀[ow
     run.error.offset <- 77:ByteOffset
     run.outcome <- ConsumedFailure:ParseOutcome
 }
-proc inspect(run:ParseSession in P) -> void ∀[const owner P] {
+export proc inspect(run:ParseSession in P) -> void ∀[const owner P] {
     ptr cursor:const ExpectedItem in P = run.retry
     case cursor of { null -> {}; ref value:const ExpectedItem in P -> { assert false } }
     assert run.error.recovery == 0
@@ -369,9 +371,6 @@ proc inspect(run:ParseSession in P) -> void ∀[const owner P] {
     assert run.outcome == (EmptySuccess:ParseOutcome)
 }
 """
-    start = code.index("{", code.index("proc child("))
-    end = code.index("\n}", start)
-    code = code[:start] + "{ inspect(Parsing::@active.run); parse()" + code[end:]
     parsing.write_text(code, encoding="utf-8")
     # Snapshots of the same builder can have distinct lexical owners.
     before = bounded.index("    return with_progress()", bounded.index("proc read_module("))

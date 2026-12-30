@@ -29,11 +29,13 @@ extern "C" NativeStatus cod_native_ticket_id(void *p, std::uint64_t *result) {
 }
 '''
 
-def check(source, native=None, refusal=None):
+def check(source, native=None, refusal=None, files=()):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         (root / "bundled").symlink_to(ROOT / "bundled")
         (root / "__main__.cod").write_text('using "os" exit\n' + source)
+        for path, text in files:
+            (root / path).write_text(text)
         tree = root / "out"
         result = subprocess.run([EXE, "cpp", root, "__main__.cod", tree], env={}, capture_output=True)
         if refusal:
@@ -300,3 +302,46 @@ exit(7)
 check(views)
 check(views.replace("snapshot(old.cell)", "snapshot(Env::@active.cell)"),
       refusal=b"unsupported retained symbol owner")
+
+# The nested supplier returns through the same installation site, then
+# its caller invokes the restored outer binding across a unit boundary.
+signals = (("Signals.cod", """
+export cap Control { export here @reject() -> ⊥ }
+export proc delivered(here work() -> void) -> bool {
+    effect Control::@reject = () => { return false }
+    work()
+    return true
+}
+"""), ("Relay.cod", """
+using "./Signals.cod" Control as Gate
+using "std:exceptions" IOException
+export data Marker { number:UInt64 }
+export proc stop(m:Marker in M) -> void ∀[const owner M] {
+    val saved <- 37:UInt64
+    defer { (m.number <- saved):void }
+    try { behave Gate::@reject() } catch (failure:const IOException) {}
+    assert false
+}
+"""))
+check("""
+using "cod/operators" (==)
+using "Signals.cod" delivered
+using "Relay.cod" { Marker, stop }
+proc normal(here work() -> void) -> void { assert delivered(work) }
+proc rejected(here work() -> void) -> void { assert !delivered(work) }
+proc exercise() -> void {
+    const ref m = make Marker { number <- 0:UInt64 }
+    normal() {{ m.number <- 17:UInt64 }}
+    assert m.number == 17
+    rejected() {{
+        rejected() {{ stop(m) assert false }}
+        assert m.number == 37
+        m.number <- 53:UInt64
+        stop(m)
+        exit(6)
+    }}
+    assert m.number == 37
+}
+exercise()
+exit(7)
+""", files=signals)

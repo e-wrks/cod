@@ -68,16 +68,29 @@ public:
     ~BitsInstallation() { slot = previous; }
 };
 
-// These pointers designate fixed lexical slots, never region payloads.
-class ViewInstallation {
-    const Location *&slot;
-    const Location *previous;
+// A bottom-returning here body with a constant Boolean return only
+// needs its live supplier and its checked operand. Invocation transfers
+// to that activation, even through other instances of the same routine.
+class Activation;
+struct BoolReturn { const Activation *target; bool answer; };
+[[noreturn]] inline void behave(BoolReturn current) {
+    if (!current.target) throw BoundaryFailure{};
+    throw current;
+}
+
+template<class T> class ScopedSupply {
+    T& slot;
+    T previous;
 public:
-    ViewInstallation(const Location *&target, const Location *source)
+    ScopedSupply(T& target, T source)
         : slot(target), previous(target) { slot = source; }
-    ViewInstallation(const ViewInstallation&) = delete;
-    ~ViewInstallation() { slot = previous; }
+    ScopedSupply(const ScopedSupply&) = delete;
+    ~ScopedSupply() { slot = previous; }
 };
+
+// These pointers designate fixed lexical slots, never region payloads.
+using ViewInstallation = ScopedSupply<const Location *>;
+using ExitInstallation = ScopedSupply<BoolReturn>;
 
 inline const Location *active_view(const Location *slot) {
     if (!slot) throw BoundaryFailure{};
@@ -91,7 +104,7 @@ inline const Location *active_view(const Location *slot) {
 class Activation {
     using Tree = std::unique_ptr<Region>;
     using Slots = std::vector<Location>;
-    using Entry = std::variant<Installation, BitsInstallation, ViewInstallation, Slots, Resource, Tree, std::uint64_t>;
+    using Entry = std::variant<Installation, BitsInstallation, ViewInstallation, ExitInstallation, Slots, Resource, Tree, std::uint64_t>;
     std::list<Entry> live;
     struct DeferredWord {
         Location target;
@@ -119,6 +132,9 @@ public:
     template<class Fields> const Location *hold(const Fields& fields) {
         return std::get<Slots>(live.emplace_back(std::in_place_type<Slots>,
                                                 fields.begin(), fields.end())).data();
+    }
+    void supply(BoolReturn& slot, bool answer) {
+        live.emplace_back(std::in_place_type<ExitInstallation>, slot, BoolReturn{this, answer});
     }
     void borrow(const Location *&slot, const Location *source) {
         live.emplace_back(std::in_place_type<ViewInstallation>, slot, source);

@@ -27,6 +27,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
                | SetInstalled Name Name Name Expr
                | Initialize Name Name (Written [Expr])
+               | Behave Name Name (Written [Expr]) | InstallHere Name Name [Statement]
                | BorrowView Name Name Name | Install Name Name (Written [Expr])
                | If Expr [Statement] [Statement] | Return Expr
                | OwnHandle Name Name Name (Written [Expr])
@@ -104,14 +105,21 @@ statement =
             <*> (punct "." *> ordinary) <*> (punct "<-" *> ordinary)
             <*> (punct ")" *> punct ":" *> ordinary <* semi <* punct "}")
   <|> do
-    dest <- Local <$> (punct "(" *> ordinary)
+    name <- punct "(" *> ordinary
+    dest <- Installed name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary)
+        <|> pure (Local name)
     field <- punct "." *> ordinary >>= initial
     SetField dest field . Just <$> (punct ")" *> punct ":" *> ordinary)
   <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
   <|> Assert <$> (word "assert" *> expr)
+  <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
   <|> word "effect" *> choice
     [ Initialize <$> (word "init" *> ordinary <* punct "::") <*> symbol <*> arguments
-    , BorrowView <$> (ordinary <* punct "::") <*> symbol <*> (punct "=" *> ordinary)
+    , do
+        cap <- ordinary <* punct "::"
+        member <- symbol <* punct "="
+        BorrowView cap member <$> try ordinary
+          <|> InstallHere cap member <$> (punct "(" *> punct ")" *> punct "=>" *> block)
     , Install <$> (symbol <* punct "<-")
               <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
     ]
