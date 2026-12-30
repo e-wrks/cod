@@ -427,6 +427,15 @@ mixed("1500", "case s of { A -> lo .. by by (k) -> y }",
     "case(s){A->(lo..<open> by by);(k)->y}")
 mixed("1500", "case s of { A -> lo .. by(k) (val n) | ready(n -> candidate) -> y }",
     "case(s){A->(lo..<open> by [k]);(val n)|ready(n->candidate) ->y}")
+mixed("1500", "case -0.0 of { _ -> z }", "case(-0.0){_->z}")
+mixed("1500", "case - 0.0 of { _ -> z }", "case(-{0.0}){_->z}")
+mixed("1500", "case !ready of { _ -> z }", "case(!{ready}){_->z}")
+mixed("1500", "case + - 1 of { _ -> z }", "case(+{-{1}}){_->z}")
+mixed("1500", "case case -f(x -> arg) of { _ -> u } of { _ -> v }",
+    "case(case(-{f(x->arg)}){_->u}){_->v}")
+saved_range("func f()->T { return case case -f(x -> arg) of { _ -> u } } infix left 1500 (-) func (-)(a:T,b:T)->T { return a }",
+    "return case case -f(x -> arg) of { _ -> u }|case((case-f(x->arg))){_->u}\n")
+
 mixed("1500", "case 1:UInt8 ..= 2:UInt8 of { _ -> z }", "case((1:UInt8..=2:UInt8)){_->z}")
 mixed("1500", "case 1.5e+3 of { _ -> z }", "case(1.5e+3){_->z}")
 mixed("1500", "case \"of { }\".size of { _ -> z }", "case(\"of { }\".size){_->z}")
