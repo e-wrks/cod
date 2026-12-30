@@ -106,6 +106,8 @@ mixed("18446744073709551617", "not ! +a ⊗ b()(1, b(a))", "not{!{+{(a⊗b)()(1,
 mixed("1799", "-1 ⊗ - 2", "(-1⊗-{2})")
 mixed("1800", "-1 ⊗ b", "-{(1⊗b)}")
 mixed("1800", "pass(not(),!not(k,),not not(k,j))", "pass(not(),!{not(k)},not{not(k,j)})")
+mixed("1200", "pass((not),k in (not),k not in (not),not(not))",
+    "pass([not],(kin[not]),(k[not] in[not]),not{[not]})")
 mixed("1200", "pass(7:SheetRow in seen,7:SheetRow not in tally -> found)",
     "pass((7:SheetRowinseen),(7:SheetRow[not] intally)->found)")
 mixed("1200", "pass(k not # 界\r\n in not(k,) is not y)",

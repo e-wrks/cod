@@ -1892,7 +1892,7 @@ swaps, call and discard roots, and five refused deferred expressions.
 In a separate 672-input comparison all 358 previously clean results
 agreed and 158 more reached only the later initializer error.
 
-At a free tail `not(not)` still reports a gap and
+At `9ebde132` the free tail `not(not)` still reports a gap and
 `not((k -> site))` stops at the arrow. Both work as actual deferred
 calls. After `f()` or `not(k)` the reader still stops at
 `where[i].run()` without a separator. An indexed transfer or a
@@ -2021,6 +2021,48 @@ and predecessor selection remain open.
 The verified `f670317b` seed passed all seven frontend groups
 including 220 direct reads. All 288 outlines were clean. All
 projects reached EOF, with the same four bundled copies failing.
+
+### A name inside a group
+
+At `7edbf90d` the expression `pass((not))` in
+`func f(not:Seen)->T { val ok <- pass((not)); use(ok) }`
+reported a missing operand at 1:42. A close leaves no operand
+for a prefix. At [119fae24](https://github.com/e-wrks/cod/tree/119fae247c3419a7dada550e819efc90fe5c8cce)
+the [reader](Parser.cod) gives the [prefix rule](grammar/heads/bindings/Bindings.cod)
+the group start at either kind of expression group. The comma
+case still belongs to an actual argument. See the
+[caller and language references](../workloads/syntax/README.md#a-name-inside-a-group).
+
+After the session ended, 144 saved groups retained the name,
+its enclosing pair and the next statement. All reached the
+later initializer error. The previous pin gave an extra error
+in 138 and kept the same six other trees. In 114 controls,
+94 earlier successful reads kept their trees and 20 damaged
+reads kept their diagnostics. These include the distinct
+[bare identity boundary](../design/Parsing.md#an-argument-ending-in-is-not).
+The [explicit call](#explicit-negation-calls) comparisons passed
+again, with `(not)` moved out of the gap controls.
+
+A standalone `(cb -> O)` and a possible separate call in
+`val ok <- k in(not)` are different questions. This change
+leaves them open.
+
+All seven frontend groups passed on the verified `f670317b` seed
+including 220 direct reads. All 288 outlines were clean. Every
+project reached EOF, with the same four copied-library failures.
+
+### Returning an initialized destination
+
+The CoD v0.11.0 [fitted array example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#L719)
+returns `init candi(n, raw)`. See also the
+[scalar and array uses](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/ConstructionAndAcquisition.md#L824-L828).
+At `119fae24` a clean read of
+`func f()->T { return init candi(n, raw) }` still saves
+`return init` over bytes [14,25) and a separate call over [26,39).
+Putting the construction inside `pass(...)` stops at `candi`.
+The existing `InPlaceConstruction` statement covers a different
+position. Compare the [constructor and comparison](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
+before choosing a reading for a destination named `is`.
 
 ### A group starting with a full scope
 
@@ -4663,8 +4705,8 @@ A single grouped operand keeps the infix reading. A lone
 [arrow after a name](../design/Parsing.md#an-owner-projection-or-a-labelled-argument)
 without a comma still stops the read.
 An argument named `not` can end at a comma, `)` or its label arrow.
-The expression `f((not))` still gets a prefix operand finding inside
-the group. See the [identity comparison boundary](../design/Parsing.md#an-argument-ending-in-is-not).
+The [grouped name](#a-name-inside-a-group) in `f((not))` is also
+available. See the separate [identity comparison boundary](../design/Parsing.md#an-argument-ending-in-is-not).
 
 The installed [vector entry](../bundled/containers/vector/__modu__.cod)
 selects five operators privately. The [projects client](../workloads/projects/README.md#select-the-free-bracket-families)
