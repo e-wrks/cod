@@ -6,18 +6,19 @@ module CoD.Contract where
 import qualified CoD.Cpp as C
 import Control.DeepSeq (NFData)
 import Data.ByteString (ByteString)
-import Data.List (elemIndex, nub)
+import qualified Data.Map.Strict as Map
+import Data.List (mapAccumL)
 import GHC.Generics (Generic)
 
-data Access = ReadonlyTarget | WritableTarget deriving (Eq, Generic, NFData)
-data Authority = BorrowOnly | CanAllocate deriving (Eq, Generic, NFData)
-data ArrayType h = Bytes h h deriving (Eq, Functor, Generic, NFData)
+data Access = ReadonlyTarget | WritableTarget deriving (Eq, Ord, Generic, NFData)
+data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
+data ArrayType h = Bytes h h deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | WordValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access | HandleLoan h | HereBody | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ByteLoan (ArrayType h) | Fresh (ArrayType h)
-  | IndexValue h deriving (Eq, Functor, Generic, NFData)
+  | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
 
 data Owner h = Acquired Int | Installation h | Launch | Image | Lexical
              | SelfOwner | Role ByteString deriving (Eq, Functor, Generic, NFData)
@@ -33,14 +34,14 @@ data Signature h = Signature [Formal h] (Maybe (Result h))
 -- The first formal includes the receiver on a member. Distinguish shared
 -- owner roles from independent ones without depending on binder spelling.
 data Pattern h = LoanPattern (Kind h) Int | Receiver (ArrayType h)
-               | HerePattern | ValuePattern (Kind h) deriving (Eq, Functor, Generic, NFData)
+               | HerePattern | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
 patterns :: Signature h -> [Pattern h]
-patterns (Signature formals _) = map describe formals
+patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
   where
-    roles = nub [r | Formal _ _ r <- formals]
-    describe (Formal _ k r) | Just n <- elemIndex r roles = LoanPattern k n
-    describe Formal{} = error "missing formal role"
-    describe (ArraySelf a) = Receiver a
-    describe (Supplier _) = HerePattern
-    describe (ByValue _ k) = ValuePattern k
+    describe roles (Formal _ k r) =
+      let n = Map.findWithDefault (Map.size roles) r roles
+      in (Map.insert r n roles, LoanPattern k n)
+    describe roles (ArraySelf a) = (roles, Receiver a)
+    describe roles (Supplier _) = (roles, HerePattern)
+    describe roles (ByValue _ k) = (roles, ValuePattern k)

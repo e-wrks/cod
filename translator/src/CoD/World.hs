@@ -4,7 +4,7 @@
 module CoD.World
   ( Scope, Head, Entity(Builtin), Intrinsic(..), Part(..), Method, SlotType(..)
   , at, lookupName, builtinType, contributions, formClosure, Unit, withUnit
-  , isFamily, symbolBinding, methodHeader, selectedLink, Interpretation(..), interpretation
+  , isFamily, symbolBinding, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
 
 import CoD.Body (Item(..), readBody)
@@ -12,6 +12,7 @@ import CoD.Contract
 import qualified CoD.Cpp as C
 import CoD.Declaration
 import CoD.Header
+import qualified CoD.Parents as Parents
 import CoD.Sources
 import Control.Applicative (optional, (<|>))
 import Control.DeepSeq (NFData, force)
@@ -49,7 +50,7 @@ type role Local nominal
 data Local w = Local !Origin deriving (Eq, Ord)
 type Head w = Entity (Local w)
 type role Method nominal
-data Method w = Method !C.Link deriving (Eq, Ord)
+data Method w = Method !(Contributor (Head w)) deriving (Eq, Ord)
 
 isFamily :: Head w -> Bool
 isFamily Family{} = True
@@ -59,13 +60,10 @@ symbolBinding :: Head w -> Maybe C.Binding
 symbolBinding (SymbolHead (Local (Origin source name))) = Just (C.Binding source name)
 symbolBinding _ = Nothing
 
-selectedLink :: Method w -> C.Link
-selectedLink (Method link) = link
-
 data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
   deriving (Eq, Functor, Generic, NFData)
 data Part h m = Free m | Member ByteString m | Constructor m
-              | Parent h | ModeName ByteString | BuilderStorage
+              | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
               | RequiredRoot ByteString h | ProductFields [(ByteString, SlotType h)]
               | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ByteArray h
               deriving (Eq, Functor, Foldable, Traversable, Generic, NFData)
@@ -79,6 +77,7 @@ connect f g part = case part of
   Constructor m -> Constructor (g m)
   Parent h -> Parent (f h)
   ModeName n -> ModeName n
+  UnsupportedShape -> UnsupportedShape
   BuilderStorage -> BuilderStorage
   RequiredRoot n h -> RequiredRoot n (f h)
   ProductFields fields -> ProductFields [(name, fmap f slot) | (name,slot) <- fields]
@@ -91,11 +90,11 @@ connect f g part = case part of
 type Contribution w = Part (Head w) (Method w)
 type Names w = Map ByteString (Head w)
 type Facts w = Map (Head w) [Contribution w]
-type Headers w = Map (Method w) (Either String (Signature (Head w)))
+type Headers w = Map (Method w) (Established (Head w))
 
 -- The payload of Verbatim is a resolved local read view. Only formation
 -- knows the direct path. A symbol's contract has no family interpretation.
-data Interpretation a = Elaborated a | Verbatim Source a
+data Interpretation a = Elaborated a | Verbatim Source a deriving Functor
 data Contents w = Defined (Interpretation [Contribution w]) | SymbolContract [Contribution w]
 data Scope w = Scope (Names w) (Map (Head w) (Contents w)) (Headers w)
 
@@ -111,19 +110,47 @@ contributions (Scope _ views _) key = case Map.lookup key views of
   Just (Defined (Verbatim _ fields)) -> fields
   Nothing -> []
 
-methodHeader :: Scope w -> Method w -> Either String (Signature (Head w))
-methodHeader (Scope _ _ table) method =
-  Map.findWithDefault (Left "missing method header") method table
+-- The member and constructor families are projections of the complete
+-- type view. A changed receiver conservatively elaborates them as well.
+memberFamily :: Scope w -> Head w -> Maybe ByteString -> Maybe (Interpretation [Method w])
+memberFamily scope key label = fmap collect <$> interpretation scope key
+  where
+    collect parts = case label of
+      Just name -> [m | Member n m <- parts, n == name]
+      Nothing -> [m | Constructor m <- parts]
 
--- A method's defining key and its body in the declaring interpretation
--- have different jobs. Unsupported headers still travel with the family.
-data FamilyKey = Named Key | OnType Key ByteString | Acquisition Key
+familyMethods :: Scope w -> Head w -> Maybe ByteString -> [Method w]
+familyMethods scope key label = case memberFamily scope key label of
+  Just (Elaborated entries) -> entries
+  Just (Verbatim _ entries) -> entries
+  Nothing -> []
+
+-- Only a supported header can establish a method key. An unhandled
+-- declaration remains a blocking candidate with its actual site.
+data FamilyKey h = Named h | OnType h ByteString | Acquisition h
+  deriving (Eq, Ord, Functor, Generic, NFData)
+data Contributor h = DefinitionKey Source (FamilyKey h) [Pattern h] | Unsupported Source Site
+  deriving (Eq, Ord, Functor, Generic, NFData)
+data Established h = Established Site C.Link (Either String (Signature h))
+  deriving (Eq, Functor, Generic, NFData)
+data PublishedMethod = PublishedMethod (Contributor Key) (Established Key)
   deriving (Eq, Generic, NFData)
-data DefinitionKey = DefinitionKey Source FamilyKey [Pattern Key]
-  deriving (Eq, Generic, NFData)
-data PublishedMethod = PublishedMethod (Maybe DefinitionKey) C.Link (Either String (Signature Key))
-  deriving (Eq, Generic, NFData)
-data Offer = Offer Key (Maybe Source) [Part Key PublishedMethod] deriving (Eq, Generic, NFData)
+
+established :: Scope w -> Method w -> Either String (Established (Head w))
+established (Scope _ _ table) method =
+  maybe (Left "missing method header") Right (Map.lookup method table)
+
+methodHeader :: Scope w -> Method w -> Either String (Signature (Head w))
+methodHeader scope method = do
+  Established _ _ contract <- established scope method
+  contract
+
+selectedLink :: Scope w -> Method w -> Either String C.Link
+selectedLink scope method = do
+  Established _ link _ <- established scope method
+  pure link
+
+data Offer = Offer Key (Maybe Source) (Map Key [Key]) [Part Key PublishedMethod] deriving (Eq, Generic, NFData)
 type Offers = Map ByteString Offer
 data Exports = Exports Offers Offers deriving (Generic, NFData)
 type PublicationMap = Map Source Exports
@@ -175,7 +202,7 @@ bind names name@(Written _ key) value = case Map.lookup key names of
   _ -> Right (Map.insert key value names)
 
 builtins :: [(ByteString, Intrinsic)] -> Exports
-builtins rows = Exports (Map.fromList [(name, Offer (Builtin key) Nothing []) | (name, key) <- rows]) Map.empty
+builtins rows = Exports (Map.fromList [(name, Offer (Builtin key) Nothing Map.empty []) | (name, key) <- rows]) Map.empty
 
 provider :: PublicationMap -> Name -> Provider -> Either String Exports
 provider _ _ (Catalog "std:text-storage") = Right $ builtins
@@ -224,34 +251,45 @@ data Formation w = Formation
   , names :: Names w, visible :: Names w, extensible :: Set ByteString
   , facts :: Facts w, shared :: Facts w, forwarded :: Offers
   , direct :: Map (Head w) (Maybe Source)
-  , received :: Headers w
+  , inputs :: Parents.Inputs (Head w)
+  , ordered :: Map (Head w) [Head w]
+  , headers :: Headers w, bodies :: [(Method w, Definition)]
   }
 
 -- Preserve the first occurrence of each admitted fact, in particular
 -- each parent. A second, different target requires local elaboration.
-admit :: Head w -> Maybe Source -> [Part Key PublishedMethod] -> Formation w -> Formation w
-admit key destination contents state = state
-  { facts = join (facts state), shared = join (shared state)
-  , direct = Map.insertWith unique key destination (direct state)
-  , received = Map.union (received state) (Map.fromList signatures) }
+admit :: Site -> Head w -> Maybe Source -> Map Key [Key] -> [Part Key PublishedMethod] -> Formation w -> Either String (Formation w)
+admit site key destination ancestry contents state = do
+  table <- foldM register (headers state)
+    [method | part <- contents, method <- foldr (:) [] part]
+  pure state
+    { facts = join (facts state), shared = join (shared state)
+    , direct = Map.insertWith unique key destination (direct state)
+    , inputs = Map.foldlWithKey' addList (inputs state) ancestry
+    , headers = table }
   where
+    addList acc child parents = Parents.add site (fmap Local child) (map (fmap Local) parents) acc
     unique a b = if a == b then a else Nothing
     join = Map.insertWith (flip union) key (map (connect (fmap Local) restore) contents)
-    restore (PublishedMethod _ link _) = Method link
-    signatures = [(Method link, fmap (fmap (fmap Local)) sig)
-                 | part <- contents, PublishedMethod _ link sig <- foldr (:) [] part]
+    restore (PublishedMethod contributor _) = Method (fmap (fmap Local) contributor)
+    register table entry@(PublishedMethod _ checked) =
+      let m = restore entry
+          local = fmap (fmap Local) checked
+      in case Map.lookup m table of
+        Just earlier | earlier /= local -> Left "conflicting method interpretations"
+        _ -> Right (Map.insert m local table)
 
 -- Selective member lists in the compiler inputs introduce sum modes.
 -- An ordinary alias of the type also sees its full admitted view.
 receive :: Source -> PublicationMap -> Formation w -> (Request, Provider) -> Either String (Formation w)
 receive caller published initial (Request (Written _ mode) path selection, source) = do
   Exports public private <- provider published path source
-  let choose state (Selector Nothing key@(Written _ text) rename modes) = do
+  let choose state (Selector Nothing key@(Written site text) rename modes) = do
         let offered
               | Map.notMember text public && not ("(" `B.isPrefixOf` text)
               , parentRequest caller path source, ordinaryMode mode = private
               | otherwise = public
-        entry@(Offer raw pathTo added) <- maybe (at key ("unavailable selection " ++ show text)) Right
+        entry@(Offer raw pathTo ancestry added) <- maybe (at key ("unavailable selection " ++ show text)) Right
           (Map.lookup text offered)
         let name@(Written _ spelling) = fromMaybe key rename
             headValue = fmap Local raw
@@ -271,13 +309,13 @@ receive caller published initial (Request (Written _ mode) path selection, sourc
             entries <- introduce Map.empty
             let forward identity
                   | identity == headValue = entry
-                  | otherwise = Offer (portable identity) Nothing []
+                  | otherwise = Offer (portable identity) Nothing Map.empty []
             output <- mergeOffers (forwarded state) (Map.map forward entries)
             pure state {forwarded = output}
           PublishExtend -> at name "unsupported export import"
           _ -> do
             local <- introduce (names state)
-            pure (admit headValue pathTo added state)
+            admit site headValue pathTo ancestry added state
               {names = local, extensible = grant (extensible state)}
       choose _ other = at (selected other) "unsupported selector"
       ordinaryMode Use = True
@@ -296,7 +334,8 @@ introduceLocal :: Formation w -> Name -> Head w -> Bool -> Either String (Format
 introduceLocal state name@(Written _ spelling) key public = do
   local <- bind (names state) name key
   output <- if public then bind (visible state) name key else pure (visible state)
-  pure state { names = local, visible = output, extensible = Set.insert spelling (extensible state) }
+  pure state { names = local, visible = output, extensible = Set.insert spelling (extensible state)
+             , facts = Map.insertWith (++) key [] (facts state) }
 
 add :: Formation w -> Head w -> Bool -> Contribution w -> (Formation w)
 add state key public value = state
@@ -362,20 +401,39 @@ builderStorage state (Written _ bytes) =
     field = punct "{" *> ordinary *> punct ":" *> ordinary
       <* optional (punct ",") <* punct "}"
 
+-- Form the structural heads first. Headers need their actual nominal
+-- receivers, builder storage and array axes even on forward references.
+routine :: ReadHeader -> Formation w -> (Int, Item) -> Either String (Formation w)
+routine headerOf state (n, Define (Declaration _ written def@Routine{})) = do
+  let name@(Written site label) = routineName def
+      public = isJust written
+  (start, key, family, part) <- case receiver def of
+    Just subject -> do
+      ty <- receiverName subject >>= authorized state
+      pure (state, ty, OnType ty label, Member label)
+    Nothing -> do
+      start <- if Map.member label (names state) then pure state
+               else introduceLocal state name (Family (declarationName state name)) False
+      key <- authorized start name
+      output <- if public then bind (visible start) name key else pure (visible start)
+      let acquisition = isJust (foreignAbi def) && not (isJust (result def))
+          (family, part) = if isJust (alternatives def) || acquisition
+                           then (Acquisition key, Constructor) else (Named key, Free)
+      pure (start {visible = output}, key, family, part)
+  let checked = headerOf (seal start) def
+      file = origin state
+      contributor = case checked of
+        Left _ -> Unsupported file site
+        Right sig -> DefinitionKey file family (patterns sig)
+      m = Method contributor
+      row = Established site (C.ObjectCode file n) checked
+  unless (Map.notMember m (headers start)) (at name "duplicate method definition")
+  pure (add start key public (part m))
+    { headers = Map.insert m row (headers start), bodies = (m,def) : bodies start }
+routine _ state _ = Right state
+
 contribute :: Formation w -> (Int, Item) -> Either String (Formation w)
-contribute state (n, Define (Declaration _ written def)) = case def of
-  Routine {receiver = Just subject, routineName = Written _ label} -> do
-    name <- receiverName subject
-    key <- authorized state name
-    pure (add state key public (Member label method))
-  Routine {routineName = name@(Written _ label), alternatives = arms} -> do
-    start <- if Map.member label (names state) then pure state
-             else introduceLocal state name (Family (declarationName state name)) False
-    key <- authorized start name
-    output <- if public then bind (visible start) name key else pure (visible start)
-    let acquisition = isJust (foreignAbi def) && not (isJust (result def))
-        fact = if isJust arms || acquisition then Constructor method else Free method
-    pure (add (start {visible = output}) key public fact)
+contribute state (_, Define (Declaration _ _ def)) = case def of
   Nominal _ name (Enumeration ty@(Written _ "UInt8") (Written _ body))
     | builtinType local ty, Just (Written _ members@(_:_)) <- parseMaybe (braces ordinary) body
     , length members <= 256 -> do
@@ -383,7 +441,7 @@ contribute state (n, Define (Declaration _ written def)) = case def of
         pure (add state key True (ByteEnum [label | Written _ label <- members]))
   -- Link targets by head. No target payload is stored inline here.
   Nominal (Written _ "data") name (Product Nothing (Written _ body))
-    | Just (Written _ members@(_:_)) <- parseMaybe (braces fieldType) body
+    | Just (Written _ members) <- parseMaybe (braces fieldType) body
     , Right targets <- traverse resolveField members -> do
         key <- localHead state name
         pure (add state key True (ProductFields targets))
@@ -408,21 +466,28 @@ contribute state (n, Define (Declaration _ written def)) = case def of
     , Just index <- byteAxis axis -> do
         key <- localHead state name
         pure (add state key True (ByteArray index))
-  Nominal _ name (Extension parent fields) -> do
+  Nominal _ name (Extension parent@(Written site _) fields) -> do
     start <- case name of
       Written _ "UInt64" -> intrinsic name UInt64
       Written _ "String" -> intrinsic name StringType
       _ -> pure state
     key <- authorized start name
     base <- localHead start parent
-    let enriched = add start key True (Parent base)
+    let enriched = (add start key True (Parent base))
+          { inputs = Parents.add site key [base] (inputs start) }
     pure $ case fields of
       Just body | builderStorage start body ->
         add enriched key True BuilderStorage
-      _ -> enriched
+      Just _ -> add enriched key True UnsupportedShape
+      Nothing -> enriched
+  Nominal _ _ Contract -> pure state
+  Nominal _ _ Synonym{} -> pure state
+  Nominal _ name _ -> do
+    key <- localHead state name
+    pure (add state key True UnsupportedShape)
   _ -> pure state
   where
-    local = seal state (received state)
+    local = seal state
     byteAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)
     byteAxis ty
       | Right key <- localHead state ty, WordBrand `elem` contributions local key = Just key
@@ -434,10 +499,10 @@ contribute state (n, Define (Declaration _ written def)) = case def of
         Nothing -> pure Inline
         Just link -> link <$> (ReadonlyTarget <$ word "const" <|> pure WritableTarget)
       (label, slot,) <$> ordinary
+    resolveField (label, slot, ty@(Written _ "UInt64"))
+      | builtinType local ty = pure (label, slot (Builtin UInt64))
     resolveField (label, slot, ty) = (label,) . slot <$> localHead state ty
     root = (,) <$> (word "ref" *> ordinary) <*> (punct ":" *> ordinary)
-    method = Method (C.ObjectCode (origin state) n)
-    public = isJust written
     intrinsic name@(Written _ spelling) key
       | Map.member spelling (names state) = pure state
       | otherwise = introduceLocal state name (Builtin key) False
@@ -473,39 +538,53 @@ declarationName state (Written _ name) = Local (Origin (origin state) name)
 portable :: Head w -> Key
 portable = fmap (\(Local key) -> key)
 
-seal :: Formation w -> Headers w -> Scope w
-seal state = Scope (names state) (Map.mapWithKey finish (facts state))
-  where
-    finish SymbolHead{} = SymbolContract
-    finish key = Defined . case Map.lookup key (direct state) of
-      Just (Just path) -> Verbatim path
-      _ -> Elaborated
+compose :: Formation w -> Either String (Formation w)
+compose state = do
+  graph <- Parents.combine (inputs state)
+  let arrange key parts = map Parent (Map.findWithDefault [] key graph) ++ filter other parts
+      other Parent{} = False
+      other _ = True
+  pure state {ordered = graph, facts = Map.mapWithKey arrange (facts state)}
 
-offer :: Formation w -> Scope w -> Head w -> Offer
-offer state scope key = Offer original path (map describe published)
+seal :: Formation w -> Scope w
+seal state = Scope (names state) (Map.mapWithKey finish (facts state)) (headers state)
   where
-    original = portable key
+    finish SymbolHead{} parts = SymbolContract parts
+    finish key parts = Defined $ case Map.lookup key (direct state) of
+      Just (Just path)
+        | UnsupportedShape `notElem` parts
+        , Set.disjoint (Map.keysSet (facts state)) (Parents.ancestry (ordered state) key) -> Verbatim path parts
+      _ -> Elaborated parts
+
+-- Preserve the order of inherited lists for the next composition without
+-- exporting any new spellings or extension grants. If the receiver also
+-- admits an ancestor independently, conservatively elaborate the child.
+lineage :: Formation w -> Head w -> Map Key [Key]
+lineage state key = Map.fromList
+  [(portable head', map portable parents)
+  | head' <- Set.toList (Set.insert key (Parents.ancestry graph key))
+  , Just parents <- [Map.lookup head' graph]]
+  where graph = ordered state
+
+offer :: Formation w -> Scope w -> Head w -> Either String Offer
+offer state scope key = Offer (portable key) path (lineage state key) <$> traverse describe published
+  where
     published = publishedFacts state key
     path = case interpretation scope key of
-      Just (Verbatim target full) | full == published -> Just target
-      Just (Elaborated full) | full == published -> Just (origin state)
+      Just (Verbatim target full) | full == published, UnsupportedShape `notElem` full -> Just target
+      Just (Elaborated full) | full == published, UnsupportedShape `notElem` full -> Just (origin state)
       _ -> Nothing
-    describe part = connect portable (detach family) part
-      where
-        family = case part of
-          Member label _ -> OnType original label
-          Constructor _ -> Acquisition original
-          _ -> Named original
-    detach family m@(Method link@(C.ObjectCode file _)) =
-      let detached = fmap (fmap portable) (methodHeader scope m)
-          defKey = either (const Nothing) (Just . DefinitionKey file family . patterns) detached
-      in PublishedMethod defKey link detached
+    describe = traverse detach . connect portable id
+    detach m@(Method contributor) = do
+      row <- established scope m
+      pure (PublishedMethod (fmap portable contributor) (fmap portable row))
 
 -- Introduce the rigid stamp before processing even the first selector.
 fresh :: Source -> Header a -> [Item] -> (forall w. Formation w -> Either String b) -> Either String b
 fresh source h items run = do
   heads <- catalog source h items
-  run (Formation source heads heads Set.empty Map.empty Map.empty Map.empty Map.empty Map.empty)
+  let bindings = Map.fromList [(key, []) | key <- Map.elems heads]
+  run (Formation source heads heads Set.empty bindings Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty [])
 
 form :: ReadHeader -> PublicationMap -> Source -> Revision -> [Item] -> Either String (Unit, Exports)
 form headerOf published source rev items = fresh source (syntax rev) items $ \initial -> do
@@ -513,18 +592,17 @@ form headerOf published source rev items = fresh source (syntax rev) items $ \in
   selectedNames <- foldM (receive source published) initial (requests (syntax rev))
   local <- foldM declare selectedNames numbered
   aliases <- foldM synonym local numbered
-  complete <- foldM contribute aliases numbered
+  shapes <- foldM contribute aliases numbered
+  composed <- compose shapes
+  complete <- foldM (routine headerOf) composed numbered
   final <- foldM publish complete numbered
-  let routines = [(Method (C.ObjectCode source n), def)
-                 | (n, Define (Declaration _ _ def@Routine{})) <- numbered]
-      heads = seal final (received final)
-      checked = Map.fromList [(m, headerOf heads def) | (m, def) <- routines]
-      scope = seal final (Map.union checked (received final))
-      view = Map.map (offer final scope)
+  let scope = seal final
+      view = traverse (offer final scope)
       private = Map.filterWithKey eligible (names final)
       eligible name key = Map.notMember name (visible final) && isLocal key
       isLocal (Family (Local (Origin file _))) = file == source
       isLocal (NominalType (Local (Origin file _))) = file == source
       isLocal _ = False
-  offered <- mergeOffers (forwarded final) (view (visible final))
-  pure (Unit source rev scope items routines, Exports offered (view private))
+  offered <- view (visible final) >>= mergeOffers (forwarded final)
+  restricted <- view private
+  pure (Unit source rev scope items (bodies final), Exports offered restricted)

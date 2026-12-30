@@ -7,7 +7,7 @@ build-type: Simple
 executable cod-seed-translator
   hs-source-dirs: app, src
   main-is: Main.hs
-  other-modules: CoD.Header, CoD.Sources, CoD.Declaration, CoD.Body, CoD.World, CoD.Contract, CoD.Layout, CoD.Calls, CoD.Resolve, CoD.Cpp
+  other-modules: CoD.Header, CoD.Sources, CoD.Declaration, CoD.Body, CoD.World, CoD.Parents, CoD.Contract, CoD.Layout, CoD.Calls, CoD.Resolve, CoD.Cpp
   default-language: GHC2021
   default-extensions: OverloadedStrings
   ghc-options: -Wall

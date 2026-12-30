@@ -278,7 +278,7 @@ memberCall scope locals subject name@(Written _ key) inputs = do
     ByteLoan (Bytes h _) -> Right h
     Fresh (Bytes h _) -> Right h
     _ -> at subject "unsupported receiver"
-  let methods = [m | Member label m <- contributions scope target, label == key]
+  let methods = familyMethods scope target (Just key)
   apply scope locals name inputs [receiverLoan] methods Nothing
 
 apply :: Scope w -> Parameters w -> Name -> Written [Expr] -> [Loan w] -> [Method w] -> Maybe (Owner (Head w), Name)
@@ -307,7 +307,8 @@ apply scope locals name inputs@(Written _ args) initial methods placement = do
         (Scalar _, Nothing) -> pure output
         (Owned _, Nothing) -> pure output
         _ -> at inputs "unsupported result placement"
-      pure (C.Invoke (selectedLink m) [value | Loan _ _ value <- actual], resolved)
+      link <- selectedLink scope m
+      pure (C.Invoke link [value | Loan _ _ value <- actual], resolved)
     placed _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
 select :: Scope w -> Written a -> [Method w] -> [Loan w] -> Either String (Maybe (Method w, (Signature (Head w))))
@@ -576,7 +577,9 @@ binary scope locals op@(Written site spelling) args@[Loan a _ x, Loan b _ y]
       methods <- traverse free (contributions scope key)
       selected <- select scope op methods args
       Loan kind owner value <- case selected of
-        Just (m, Signature _ (Just (Copied ty))) -> pure (scalar ty (C.Called (C.Invoke (selectedLink m) [x,y])))
+        Just (m, Signature _ (Just (Copied ty))) -> do
+          link <- selectedLink scope m
+          pure (scalar ty (C.Called (C.Invoke link [x,y])))
         Just _ -> at op "unsupported operator result"
         Nothing -> intrinsic key
       if spelling == "!="
@@ -675,19 +678,21 @@ ownHandle scope locals dest@(Written _ label) ty ctor inputs = do
   unless (Map.notMember label locals) (at dest "unsupported shadowing")
   let n = Map.size locals
       file = Loan (HandleLoan target) Lexical (C.Payload n)
-  pure (Map.insert label file locals, C.OwnHandle n (selectedLink m))
+  link <- selectedLink scope m
+  pure (Map.insert label file locals, C.OwnHandle n link)
 
 install :: Scope w -> Name -> Name -> Written [Expr] -> Either String C.Statement
 install scope symbolName ty inputs = do
   (_, slot, target) <- handleSlot scope symbolName
-  C.Install slot . selectedLink <$> handleConstructor scope target ty inputs
+  m <- handleConstructor scope target ty inputs
+  C.Install slot <$> selectedLink scope m
 
 handleConstructor :: Scope w -> Head w -> Name -> Written [Expr] -> Either String (Method w)
 handleConstructor scope target ty inputs@(Written _ args) = do
   key <- lookupName scope ty
   let facts = contributions scope key
   unless (key == target && NativeHandle `elem` facts) (at ty "wrong handle target")
-  let methods = [m | Constructor m <- facts]
+  let methods = familyMethods scope key Nothing
   unless (null args) (at inputs "expected an empty handle argument list")
   case methods of
     [m] -> do

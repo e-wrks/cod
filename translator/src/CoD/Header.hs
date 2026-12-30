@@ -1,6 +1,9 @@
+{-# LANGUAGE DeriveAnyClass, DerivingStrategies #-}
 -- Source syntax, before a receiving world gives a selection its meaning.
 module CoD.Header where
 
+import Control.DeepSeq (NFData)
+import GHC.Generics (Generic)
 import Control.Applicative (empty, optional, many, (<|>))
 import Control.Monad (void)
 import Data.ByteString (ByteString)
@@ -12,8 +15,8 @@ import Text.Megaparsec (Parsec, between, choice, getOffset, manyTill, notFollowe
 import Text.Megaparsec.Byte (space1, string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
-newtype ByteOffset = ByteOffset Int deriving (Eq, Ord, Show)
-data Site = Site ByteOffset ByteOffset deriving (Eq, Show)
+newtype ByteOffset = ByteOffset Int deriving stock (Eq, Ord, Show, Generic) deriving anyclass NFData
+data Site = Site ByteOffset ByteOffset deriving (Eq, Ord, Show, Generic, NFData)
 data Written a = Written Site a deriving (Eq, Show)
 type Name = Written ByteString
 

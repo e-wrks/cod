@@ -11,7 +11,7 @@ data Layout w = Layout Measure Measure [Field w]
 
 layout :: Scope w -> Head w -> Maybe (Layout w)
 layout scope headType = do
-  [members] <- pure [fs | ProductFields fs <- facts headType]
+  [members@(_:_)] <- pure [fs | ProductFields fs <- facts headType]
   place (Measure 0 0) (fixed 1) [] members
   where
     facts = contributions scope

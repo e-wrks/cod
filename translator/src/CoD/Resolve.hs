@@ -28,9 +28,9 @@ translate files = do
     lower (requests', done) unit = withUnit unit $ \source rev scope items routines -> do
       let fields = [C.Binding source name | Binding (Written _ name) _ <- items]
           slots = [C.Binding source name | Define (Declaration _ _ (Symbol _ (Written _ name) _)) <- items]
-          pending = Map.fromList [(selectedLink m,(m,def)) | (m,def) <- routines]
           here (C.ObjectCode file _) = file == source
           (local, rest) = Set.partition here requests'
+      pending <- Map.fromList <$> traverse (\pair@(m,_) -> (,pair) <$> selectedLink scope m) routines
       prefix <- first ((physical "" source ++ ": ") ++)
         (catMaybes <$> traverse (execute source scope) items)
       (methods, more) <- demand source rev scope pending Map.empty (calls prefix ++ Set.toList local)
