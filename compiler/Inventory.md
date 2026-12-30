@@ -1171,7 +1171,8 @@ On `3dce0a6d` all seven frontend groups passed with the verified
 outlines were clean. All project reads reached EOF, with the same
 four bundled copy findings.
 
-One source boundary remains open on `3dce0a6d`. With `⊗` at rank 99,
+The [source boundary](#the-tail-after-a-transfer-source) was still open
+on `3dce0a6d`. With `⊗` at rank 99,
 `func f()->T { x <- n .. p by(d) ⊗ z }` reports a transfer operand
 error. A semicolon before `by(d)` or a comma after `d` leaves a
 valid final expression after the transfer. With
@@ -1263,6 +1264,51 @@ All seven frontend groups passed on `73ba8ccb` with the verified
 `f670317b` seed pair, including 220 direct project reads. All 288
 outlines were clean. The project survey reached EOF on all inputs,
 with only the four known bundled copies reporting findings.
+
+### The tail after a transfer source
+
+At [720406ad](https://github.com/e-wrks/cod/tree/720406adafb0092e52a1939a3a19940357e192cd)
+the [saved statements](../workloads/syntax/README.md#when-does-the-transfer-end)
+in `x <- n .. p by(d) ⊗ z` depend on the receiving ranks and where
+the statement ends. CoD v0.11.0 gives the transfer
+[rank 100](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and specifies [how ties group](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity).
+At rank 99 the transfer can end at `p` if `by(d) ⊗ z` can supply
+a function result. A swap can stand alone before `done()`. A weaker
+operator at the root of that statement needs the result slot.
+
+[Grouping](Grouping.cod) uses the same `fits` check on the operator
+row during the choice and at the actual transfer boundary. It looks
+along the collected steps up to the next possible call or an operator
+that cannot belong to the source. The remaining expression must fit
+its statement slot. This also applies when the transfer itself can
+follow a [range initializer](#a-call-destination-after-a-range).
+Parentheses around the entire source hide its internal operators.
+
+With `⊗` at 99, the first edit at `b7297add` could end
+`x = n .. p by(d) and a .. by(e) ⊗ z` before `by(d)`. It lost
+the later possible call. Keeping `by(d)` as a step and ending the
+source after `a ..` preserves the
+[earliest complete marker on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+The original argument list stays available even when its one
+expression can group. A call can also use the stop name itself in
+`p .. by(e,)` or the second word in `p .. by by(e)`. The latter
+leaves the first `by` as the stop when a split is required.
+
+A disposable observer checked 2,240 saved choices with open stops
+or two words, including both range spellings, the reference assignment
+and six value transfer markers, four call lists, an optional preceding
+range and comment or space variants. Both swaps and the rank-99 tail
+matched an explicit separator. At right-associative 100 and at 101
+the call or grouped step stayed inside the source. Another 672
+checks covered written stops, indexed and braced destinations,
+guarded returns, grouped sources and later required calls. An attached
+`else` left no sibling slot. This measures syntax only.
+
+All seven frontend groups passed on `720406ad` with the verified
+`f670317b` seed pair, including 220 direct project reads. The survey
+found 288 clean outlines. All 288 project reads reached EOF, with
+findings on the four known bundled copies.
 
 ### A group starting with a full scope
 
