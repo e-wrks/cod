@@ -1,0 +1,164 @@
+"""Check the owning resource installed by a selected here provider."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { ByteSpan, SourceBytes }
+using "./../Spelling.cod" named
+using "./../Syntax.cod" { Routine, Block, Statement, StatementKind, InstallationSite, Expression, ExpressionKind }
+using "./../Formation.cod" { FreeUse, FreeRole, MethodBody, EntryNames, DefinitionKey, same_key }
+using "./../formation" { FreeMethod, MethodType { HandleType } }
+using "./../Revision.cod" { ReachedText, Revision }
+using "./../Project.cod" reached_file
+using "./Calls.cod" { Application, ProviderCheck, InstalledHandle, CallCheck, application, select_call, selected_result, departure }
+using "./Definitions.cod" declared_body
+
+# A provider can propagate its own declared exception. An enclosing
+# catch in the supplier cannot enlarge that declaration.
+func covered(provider:const Application in N, call:const Application in N) -> bool ∀[const owner N] {
+    case departure(call) of {
+        null -> { return true }
+        ref failure:const DefinitionKey in N -> {
+            case departure(provider) of {
+                null -> { return false }
+                ref allowed:const DefinitionKey in N -> { return same_key(allowed, failure) }
+            }
+        }
+    }
+}
+
+func compatible(call:const Application in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
+    case selected_result(call) of {
+        null -> { return false }
+        ref ty:const MethodType in N -> {
+            case ty of {
+                HandleType { const ref key = resource } -> { return same_key(target, key) }
+                _ -> { return false }
+            }
+        }
+    }
+}
+
+func acquire(entry:const ReachedText in N, result:ProviderCheck in N, creation:const FreeUse in N,
+    value:const Expression in N, target:const DefinitionKey in N) -> ptr const Application in N ∀[owner N] {
+    if (value.kind != (HandleAcquisition:ExpressionKind) || creation.role != (HandleCreation:FreeRole)) return null in N
+    case value.label of {
+        null -> { return null in N }
+        ref name:const ByteSpan in N -> {
+            if (name.first != creation.site.first || name.past != creation.site.past) return null in N
+        }
+    }
+    case value.arguments of { null -> {}; _ -> { return null in N } }
+    const ref call = application(value, creation)
+    val selected <- select_call(call)
+    if (selected != (Accepted:CallCheck)) {
+        result.outcome <- selected
+        return null in N
+    }
+    if (!covered(result.invocation, call)) {
+        result.outcome <- UnhandledDeparture:CallCheck
+        return null in N
+    }
+    if (!compatible(call, target)) {
+        result.outcome <- HandleMismatch:CallCheck
+        return null in N
+    }
+    case call.method of {
+        null -> { return null in N }
+        ref method:const FreeMethod in N -> { call.body = declared_body(entry, creation, method) }
+    }
+    case call.body of {
+        null -> { result.outcome <- MissingDefinition:CallCheck; return null in N }
+        _ -> { return call }
+    }
+}
+
+func install(entry:const ReachedText in N, result:ProviderCheck in N, symbol:const FreeUse in N,
+    item:const Statement in N, value:const Expression in N) -> void ∀[owner N] {
+    result.gap = make ByteSpan in N { first <- value.first; past <- value.past }
+    case symbol.owned_handle of {
+        null -> { return }
+        ref target:const DefinitionKey in N -> {
+            case symbol.next of {
+                null -> { return }
+                ref creation:const FreeUse in N -> {
+                    case acquire(entry, result, creation, value, target) of {
+                        null -> { return }
+                        ref call:const Application in N -> {
+                            result.installed = make InstalledHandle in N {
+                                statement = item; symbol = symbol; acquisition = call
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    case item.next of {
+        null -> { result.gap = make ByteSpan in N { first <- item.past; past <- item.past } }
+        ref next:const Statement in N -> { result.gap = make ByteSpan in N { first <- next.first; past <- next.past } }
+    }
+}
+
+func start(entry:const ReachedText in N, result:ProviderCheck in N, source:const SourceBytes in N,
+    names:const EntryNames in N, item:const Statement in N) -> void ∀[owner N] {
+    result.gap = make ByteSpan in N { first <- item.first; past <- item.past }
+    if (item.kind != (Installation:StatementKind)) { return }
+    case item.installation of {
+        null -> { return }
+        ref site:const InstallationSite in N -> {
+            case site.marker of {
+                null -> { return }
+                ref marker:const ByteSpan in N -> { if (!named(source, marker.first, marker.past, "<-")) { return } }
+            }
+        }
+    }
+    case names.first of {
+        null -> { return }
+        ref symbol:const FreeUse in N -> {
+            if (symbol.role != (ResourceBinding:FreeRole)) { return }
+            case item.binding of {
+                null -> { return }
+                ref name:const ByteSpan in N -> {
+                    if (name.first != symbol.site.first || name.past != symbol.site.past) { return }
+                }
+            }
+            case item.value of {
+                null -> { return }
+                ref value:const Expression in N -> { install(entry, result, symbol, item, value) }
+            }
+        }
+    }
+}
+
+func first_statement(body:const MethodBody in N) -> ptr const Statement in N ∀[const owner N] {
+    case body.routine.block of {
+        null -> { return null in N }
+        ref block:const Block in N -> { return block.body }
+    }
+}
+
+# The caller has already linked the selected definition. This check
+# owns its outstanding operation separately from the supplier's status.
+export func check_provider(entry:const ReachedText in N, call:const Application in N,
+    body:const MethodBody in N) -> ref const ProviderCheck in N ∀[owner N] {
+    val name <- body.routine.name
+    const ref result = make ProviderCheck in N {
+        invocation = call; installed = null; outcome <- OutsideSubset:CallCheck
+        gap = make ByteSpan in N { first <- name.first; past <- name.past }
+    }
+    case body.names of {
+        null -> { return result }
+        ref names:const EntryNames in N -> {
+            case first_statement(body) of {
+                null -> { return result }
+                ref item:const Statement in N -> {
+                    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+                        null -> { result.outcome <- MissingDefinition:CallCheck }
+                        ref file:const ReachedText in N -> { start(entry, result, file.revision.source, names, item) }
+                    }
+                }
+            }
+        }
+    }
+    return result
+}

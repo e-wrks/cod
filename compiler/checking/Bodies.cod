@@ -4,45 +4,16 @@ default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement, Routine }
+using "./Definitions.cod" { declared_body, member_body }
 using "./Regions.cod" status_body
+using "./Resources.cod" check_provider
 using "./Construction.cod" check_construction
-using "./../Formation.cod" { MethodBody, FreeUse, EntryNames, DefinitionKey, Package }
-using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, MethodHeader, RegionField, MethodType { RegionType } }
+using "./../Formation.cod" { MethodBody, EntryNames, FreeUse, DefinitionKey }
+using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { RegionType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Application, MemberCall, TextReturn, CallCheck, StatusBody, RegionReturn, returns_status }
+using "./Calls.cod" { Application, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
-
-# The supported free definitions share their family's declaring file.
-# A receiver extension instead keeps its own contributor.
-export func declared_body(entry:const ReachedText in N, use:const FreeUse in N, method:const FreeMethod in N)
-    -> ptr const MethodBody in N ∀[const owner N] {
-    return definition_body(entry, use.key.package, use.key.filename, method.ordinal)
-}
-
-export func member_body(entry:const ReachedText in N, method:const MemberMethod in N)
-    -> ptr const MethodBody in N ∀[const owner N] {
-    return definition_body(entry, method.package, method.filename, method.ordinal)
-}
-
-func definition_body(entry:const ReachedText in N, package:Package, filename:const SourceBytes in N, ordinal:BodyOrdinal)
-    -> ptr const MethodBody in N ∀[const owner N] {
-    ptr cursor:const MethodBody in N = null
-    case reached_file(entry, package, filename) of {
-        null -> { return null in N }
-        ref file:const ReachedText in N -> { cursor = file.revision.bodies }
-    }
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref body:const MethodBody in N -> {
-                if (body.ordinal == ordinal) return body
-                cursor = body.next
-            }
-        }
-    }
-    return null in N
-}
 
 func check_result(entry:const ReachedText in N, call:Application in N, method:const FreeMethod in N,
     body:const MethodBody in N) -> bool ∀[owner N] {
@@ -125,7 +96,7 @@ func request(call:Application in N, body:const MethodBody in N) -> ref StatusBod
     val name <- body.routine.name
     const ref result = make StatusBody in N {
         workspace = null; bytes = null; reported = null; first_member = null; last_member = null; protected = null; presence = null; matched = null; status_test = null
-        early = null; completion = null; delivery = null; literal = null; outcome <- OutsideSubset:CallCheck
+        early = null; completion = null; provider = null; delivery = null; literal = null; outcome <- OutsideSubset:CallCheck
         gap = make ByteSpan in N { first <- name.first; past <- name.past }
     }
     call.status_body = result
@@ -195,6 +166,16 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     case body.names of {
         null -> { return null in N }
         ref names:const EntryNames in N -> { check_status(entry, call, body, names, result) }
+    }
+    case result.delivery of {
+        null -> {}
+        ref delivery:const Delivery in N -> {
+            case delivery.outer.body of {
+                null -> { assert false }
+                ref provider:const MethodBody in N -> { result.provider = check_provider(entry, delivery.outer, provider) }
+            }
+            return null in N
+        }
     }
     case result.reported of {
         null -> {}

@@ -50,12 +50,12 @@ def check(seed, cmd, work):
         b'using "billing" rate\nsymbol from "std:io" @print\nbehave @print(rate())\n'
     )
 
-    def expect(expected, root=project, path="__main__.cod", *, fail_delivery=False):
+    def expect(expected, root=project, path="__main__.cod", *, fail_delivery=False, bundle="bundled"):
         prior = output.stat() if output.exists() else None
         # A read-only descriptor refuses the write even with a valid path.
         with open(os.devnull, "rb") as reader:
             result = subprocess.run(
-                [binary, root, path, "bundled", *args], stdout=subprocess.PIPE,
+                [binary, root, path, bundle, *args], stdout=subprocess.PIPE,
                 stderr=reader if fail_delivery else subprocess.PIPE,
             )
         wanted = (74, b"", None) if fail_delivery else (1, b"", expected)
@@ -84,7 +84,21 @@ def check(seed, cmd, work):
     # The other exit calls usage. Follow its three writes and immutable
     # text into report. The result owner for the bytes is the lexical
     # owner supplied to W. Both delivery statuses must check.
-    expect(PENDING, ".", entry)
+    usage = b"bundled/os/file/StandardError.cod:26:5: error: provider body checking unavailable here\n"
+    expect(usage, ".", entry)
+
+    # The provider must cover constructor failure itself. A matching
+    # catch around the outer call cannot make that declaration valid.
+    library = work / "library"
+    shutil.copytree("bundled", library)
+    stream = library / "os/file/StandardError.cod"
+    source = stream.read_bytes()
+    stream.write_bytes(source.replace(b"void throws IOException {", b"void {"))
+    site = b"bundled/os/file/StandardError.cod:25:28: error: "
+    expect(site + b"checked departure handling unavailable here\n", ".", entry, bundle=library)
+    stream.write_bytes(source.replace(b"@destination:own handle StandardError;", b"@destination:own handle Other;")
+                       + b"\nhandle type Other\n")
+    expect(site + b"installed handle type mismatch\n", ".", entry, bundle=library)
 
     # Both commands give a writable Document to the private compile
     # call. Read the same callers with a changed field or formal.
@@ -106,7 +120,7 @@ def check(seed, cmd, work):
     counted = body.replace(b"with_stderr()", b"counted(7)")
     counted += b"\nproc counted(here deliver() -> void, count:UInt64) -> void throws IOException { deliver() }\n"
     command.write_bytes(counted)
-    expect(PENDING, edited, entry)
+    expect(unsupported(counted, b"deliver()", "provider body checking unavailable here", b"{ deliver()"), edited, entry)
     reversed_slots = counted.replace(b"here deliver() -> void, count:UInt64", b"count:UInt64, here deliver() -> void")
     command.write_bytes(reversed_slots)
     expect(unsupported(reversed_slots, b"counted(7)", "no applicable free method", b"proc report("), edited, entry)
@@ -130,12 +144,12 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
 """
         changed = body[:begin] + probe.encode() + body[end:]
         command.write_bytes(changed)
-        expect(unsupported(changed, b"from_doc(project)") if role == "W" else PENDING, edited, entry)
+        expect(unsupported(changed, b"from_doc(project)") if role == "W" else usage, edited, entry)
     changed = body.replace(b"message.append(form)", b"message.missing(form)")
     command.write_bytes(changed)
     expect(unsupported(changed, b"message.missing", "no applicable receiver method", b"proc usage("), edited, entry)
     command.write_bytes(body.replace(b"message.append(form)", b"message.append(message)"))
-    expect(PENDING, edited, entry)
+    expect(usage, edited, entry)
     command.write_bytes(body)
     at = body.index(b"return compile(", body.index(b"export proc " + (b"save" if cmd == "cfe" else b"run")))
     line = body.count(b"\n", 0, at) + 1
@@ -169,7 +183,7 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     project_api.write_bytes(api.replace(b"texts = ", b"records = "))
     renamed_field = body.replace(b"project.texts", b"project.records")
     command.write_bytes(renamed_field)
-    expect(PENDING, edited, entry)
+    expect(usage, edited, entry)
     revision.write_bytes(declaration)
     project_api.write_bytes(api)
     # The reference from the presence arm cannot satisfy a writable
@@ -248,7 +262,7 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"narrow(text)", "no applicable free method"), edited, entry)
     command.write_bytes(body)
-    expect(PENDING, edited, entry)
+    expect(usage, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")

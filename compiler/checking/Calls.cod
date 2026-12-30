@@ -34,6 +34,14 @@ export data Application {
     const ref inputs:CallInputs,
     ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
 }
+export func application(value:const Expression in N, use:const FreeUse in N)
+    -> ref Application in N ∀[owner N] {
+    return make Application in N {
+        expression = value; callee = use; form <- FreeInvocation:CallForm
+        method = null; body = null; handler = null; placement = null; status_body = null; construction = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+    }
+}
+
 # An explicit argument grants the call its caller's lexical owner.
 # It does not establish how the callee obtains the returned target.
 export data OwnerArgument {
@@ -44,7 +52,7 @@ export data MemberCall {
     const ref expression:const Expression, const ref inputs:CallInputs,
     ptr method:const MemberMethod, ptr body:const MethodBody, ptr next:MemberCall,
 }
-export enum CallCheck:UInt8 { Accepted, NoApplicableMember, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition, UnhandledDeparture }
+export enum CallCheck:UInt8 { Accepted, NoApplicableMember, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition, HandleMismatch, UnhandledDeparture }
 
 # An unsupported width is a departure at the option on execution,
 # before any allocation. Each write belongs to this private instance.
@@ -138,7 +146,17 @@ export data Delivery {
     const ref outer:const Application, const ref supplied:const Application,
     const ref handler:const CatchBinding, const ref failed:const LiteralReturn, const ref normal:const LiteralReturn,
 }
+# Acquisition failure creates neither a binding nor a release.
+# Normal delivery makes one live resource available to this invocation.
+export data InstalledHandle {
+    const ref statement:const Statement, const ref symbol:const FreeUse, const ref acquisition:const Application,
+}
+export data ProviderCheck {
+    const ref invocation:const Application, ptr installed:const InstalledHandle,
+    ptr gap:const ByteSpan, outcome:CallCheck,
+}
 export data StatusBody {
+    ptr provider:const ProviderCheck,
     ptr delivery:const Delivery, ptr literal:const LiteralReturn, ptr reported:TextReturn,
     ptr first_member:MemberCall, ptr last_member:MemberCall,
     ptr matched:const MatchReturn,
@@ -546,7 +564,7 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
         call.form <- PendingSymbol:CallForm
         return Accepted:CallCheck
     }
-    if (call.callee.role != (FreeFamily:FreeRole)) return OutsideSubset:CallCheck
+    if (call.callee.role != (FreeFamily:FreeRole) && call.callee.role != (HandleCreation:FreeRole)) return OutsideSubset:CallCheck
     if (call.callee.facility == (TextSize:Facility)) {
         case call.inputs.first of {
             null -> { return NoApplicableMethod:CallCheck }
