@@ -406,6 +406,10 @@ and [checkSupply](../Seed/Supply.lean) exercise the seed's closed subset.
 Its local links and single-method trials cannot establish production
 fusion or an actor runtime. Keep these checks at the next boundaries.
 
+* [Check the imported helper](ModuleWorlds.md#check-an-imported-helper-before-fusion)
+  while forming and checking the module world. During fusion, explicitly
+  connect each use to its established target. Preserve any required
+  runtime dispatch and its previously determined alternatives.
 * Retain every required interpretation in the fused world. A declaration
   ID alone cannot select a body. At each use subtract definitely supplied
   bindings before taking the family-wide union across methods, calls and
