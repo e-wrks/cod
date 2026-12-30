@@ -290,6 +290,34 @@ call follows the guard in the enclosing sequence. The [observer](Infix.cod)
 checks source extents, payloads, the following sibling and the final
 block link after the parse run has ended.
 
+### Which statement owns the group?
+
+The [saved ranges](__main__.cod) compare a step with a possible
+following statement. In `val r <- lo .. by { k }; done()` the first
+`by` marks an advance. A semicolon immediately after `by` instead
+makes it the stop. A receipt ending in `:= fetch()` needs the braces
+for its destinations, even with a second pair around that list.
+
+With **two** words in `val r <- lo .. by by { k }; done()`, the first
+can introduce the step named `by`. The group becomes a sibling.
+A single guarded return leaves that sibling in the enclosing block.
+An attached `else` prevents the split. Only the second word can then
+introduce the step. See the [decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8197931947)
+and [rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+
+The suffix matters too. A field like `{ k }.x` can supply the final
+value of a function. Before `done()` only the reading with that field
+inside the advance works. A call or explicit discard can stand alone
+there. The [observer](Infix.cod) checks the body, guard and last item.
+See CoD v0.11.0 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+After `lo .. by by`, the separate `{ arr }[i] <- v <- w` has an indexed
+destination and a source `v <- w`. With only one `by` the index stays
+in the advance, with the transfer outside the range in that same
+initializer. The [rank-100 rule](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+also applies to `=` and `<-:+`. See the [read comparisons](../../compiler/Inventory.md#where-can-a-group-start-an-operand)
+for a second range that needs a following call.
+
 ### Two possible step markers
 
 In `val r <- lo .. by(k) by(m)`, the first marker wins. The

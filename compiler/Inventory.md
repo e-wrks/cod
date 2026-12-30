@@ -616,7 +616,7 @@ the same four bundled project copies had findings.
 
 ### Where can a group start an operand?
 
-At `6f2989bd` an initializer can still read cleanly and save the wrong tree. In
+At `6f2989bd` an initializer could read cleanly and save the wrong tree. In
 `proc f() -> void { val r <- lo .. by { k }; done() }` the initializer
 ends at byte 36 after `by`. The group starts a new statement at 37.
 Under the [step marker clarification](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
@@ -624,10 +624,64 @@ the stop should be open and the advance should be the group.
 
 A semicolon before the group or a following receipt
 `{ x <- y } := fetch()` keeps `by` as the stop. A temporary receipt
-`{{ x <- y }} := fetch()` still fails. With `lo .. by by { k }` a
+`{{ x <- y }} := fetch()` failed at that pin. With `lo .. by by { k }` a
 statement slot lets the first marker take the second name as the
 advance before a separate group. Inside `pass(lo .. by by { k })`
 the second marker is needed to finish the argument.
+
+At [f7b64a26](https://github.com/e-wrks/cod/tree/f7b64a26d94495c59e21685b91836925f86847ad)
+the [statement caller](../workloads/syntax/README.md#which-statement-owns-the-group)
+distinguishes the slot after an initializer from the end of a normal
+result. The [parser](Parser.cod) passes on the enclosing block’s tail
+position after a possible `else`. A transfer source retains its own
+rank check there. [Grouping](Grouping.cod) saves the first expression
+at its original link, then puts any sibling after the enclosing
+statement. A new transfer has a source of its own. A final expression
+cannot give away the same statement position twice.
+
+For example, after `val r <- lo .. by by { k } and hi .. hi by(m,)`
+the comma requires a separate call. Splitting before `{ k }` would
+leave no place for it. Without the comma a final function result can
+start at that brace. The reader checks the linked steps still needed
+for that result. With `hi .. t ⊗ u by(m)` it consults the table for
+the later range and intervening operators. This can repeat a row
+lookup. It uses the same rank and associativity comparison as the
+operator stack, without reading the input grammar again. Rank 1399
+leaves the call outside. Rank 1401 admits the step. A nonassociative
+1400 tie reports the operator at 1:56 in both comma variants.
+
+Disposable observers checked 1,536 returned trees for the two widths,
+range markers, trivia, guards, suffixes and tail contexts. A further
+1,440 pairs compared the same sources with space or semicolon before
+the group. They included indexed and field destinations, both
+assignment forms and `<-:+`, nested sources and separate calls.
+A separate replay of 192 damaged reads checked one and two destinations.
+Each retained the earlier initializer, the following call and the
+independent later error. The 48 empty sources had zero-width
+`MissingSource` nodes at the separator. Tied ranges, unknown operators
+and a prefixed first operand with an unknown operator kept the source
+as `Ungrouped` over its own written bytes. For example, in
+`proc f() -> void { val r <- lo .. by by { a }[i] <- x .. y .. z; done() }`
+that span is [52,63).
+
+The provisional expression still reports “operand” at a gap during
+collection. Grouping records the statement role without rewriting
+the saved diagnostic. In `return out <- ;` the operation stays inside
+the return and the missing expression stays `MissingOperand`. A
+destination known during collection keeps its more specific source
+report. This checks syntax. Destination validity and execution
+remain separate.
+
+On that executable all 288 outlines were clean. All 288 project
+reads reached EOF with findings on the same four bundled copies.
+
+### Groups in statement conditions
+
+At `f7b64a26`, `if ({ k }) { work() }` and the corresponding `while`
+and `for (i in { k })` statements stop at the first opening brace in
+the parentheses. An extra pair of parentheses or a full scope lets
+the reader reach a later error. Keep the test and its following body
+distinct.
 
 ### A group starting with a full scope
 
