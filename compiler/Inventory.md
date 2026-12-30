@@ -13,6 +13,38 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Owned result and document input
+
+At [f359a47f](https://github.com/e-wrks/cod/tree/f359a47f56ccb5e9a8a999379710d5e6af4592ec),
+[formation](Formation.cod) resolves the required field of an
+unparameterized region with one ordinary `ref` to a plain product.
+The [method header](formation/Methods.cod) retains the defining keys
+for the region and target, the field name and target access. Each
+publication copies these into the receiving owner. See CoD v0.11.1
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#stored-fields)
+and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Regions.md#root-access-and-owner-roles).
+
+In the two command bodies, `new_tree` takes a `UInt64` value and
+returns an owned `SyntaxTree`. Its required `root` refers to writable
+`Document`. Both keys name `compiler/Revision.cod`. The fourth input
+to `Command.compile` names the same product and requires `owner N` at
+byte 4564. The three text loans retain separate readonly owner sites
+at 4525, 4540 and 4555. After the read, renamed imports kept the same
+keys. Making `root` readonly changed its access. Declaring another
+`Document` in Command changed the formal's key alone.
+
+The [command comparison](../workloads/launch/commands.py) now selects
+both `rate()` and `rate(n:UInt64)` through `amount`. The value input
+accepts 64 and the maximum `UInt64`. Text fails to match. Adding a
+third method with an unsupported `UInt32` header still blocks selection
+even on the nullary call. The revised billing source uses `UInt32` for
+its earlier unsupported definition too.
+
+These facts describe contracts. The checker still needs to establish
+the local tree on successful acquisition, check the loan at the
+private call and keep its status through cleanup. Both commands stop
+at program preparation.
+
 ### Grouped bodies of selected methods
 
 At [42454e77](https://github.com/e-wrks/cod/tree/42454e77b07c7e3cb3e206a3a54a588a670a6850),

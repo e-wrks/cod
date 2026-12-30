@@ -1,19 +1,20 @@
 """Select ordinary fixed-input calls and check the host exit status."""
 default {}
 
+using "pcl" ByteSpan
 using "cod/operators" (==)
 using "./../Syntax.cod" Expression
 using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody }
-using "./../formation" { FreeMethods, FreeMethod, MethodHeader, LoanInput, ScalarOutput }
+using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, MethodType { UInt64Type, Int32Type, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, NestedCall }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall }
 export data CallInput {
     const ref expression:const Expression, form:InputForm,
     ptr read:const LaunchRead, ptr nested:const Application,
-    ptr formal:const LoanInput, ptr next:CallInput,
+    ptr formal:const FormalInput, ptr next:CallInput,
 }
 
 # Termination belongs only to the outer application, after normal
@@ -41,18 +42,23 @@ export func supply(call:Application in N, value:const Expression in N, form:Inpu
 
 # Check every other position using this binder. Both accepted text
 # sources are NUL-free here and can supply either text formal.
-func same_owner(header:const MethodHeader in N, call:const Application in N, slot:const LoanInput in N,
+func same_owner(header:const MethodHeader in N, call:const Application in N, binder:ByteSpan,
     owner_form:InputForm) -> bool ∀[const owner N] {
-    ptr slots:const LoanInput in N = header.first
+    ptr slots:const FormalInput in N = header.first
     ptr args:const CallInput in N = call.first
     while (true) {
         case slots of {
             null -> { return true }
-            ref other:const LoanInput in N -> {
+            ref other:const FormalInput in N -> {
                 case args of {
                     null -> { return false }
                     ref arg:const CallInput in N -> {
-                        if (other.binder.first == slot.binder.first && arg.form != owner_form) return false
+                        case other.binder of {
+                            null -> {}
+                            ref site:const ByteSpan in N -> {
+                                if (site.first == binder.first && arg.form != owner_form) return false
+                            }
+                        }
                         args = arg.next
                     }
                 }
@@ -63,18 +69,31 @@ func same_owner(header:const MethodHeader in N, call:const Application in N, slo
     return false
 }
 
+func text_input(header:const MethodHeader in N, call:const Application in N,
+    slot:const FormalInput in N, arg:const CallInput in N) -> bool ∀[const owner N] {
+    if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm)) return false
+    case slot.binder of {
+        null -> { return false }
+        ref binder:const ByteSpan in N -> { return same_owner(header, call, binder, arg.form) }
+    }
+}
+
 func applicable(header:const MethodHeader in N, call:const Application in N) -> bool ∀[const owner N] {
-    ptr slots:const LoanInput in N = header.first
+    ptr slots:const FormalInput in N = header.first
     ptr args:const CallInput in N = call.first
     while (true) {
         case slots of {
             null -> { return case args of { null -> true; _ -> false } }
-            ref slot:const LoanInput in N -> {
+            ref slot:const FormalInput in N -> {
                 case args of {
                     null -> { return false }
                     ref arg:const CallInput in N -> {
-                        if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm)) return false
-                        if (!same_owner(header, call, slot, arg.form)) return false
+                        case slot.target of {
+                            UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
+                            StringType -> { if (!text_input(header, call, slot, arg)) return false }
+                            CStringType -> { if (!text_input(header, call, slot, arg)) return false }
+                            _ -> { return false }
+                        }
                         args = arg.next
                     }
                 }
@@ -88,7 +107,7 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
 func receive(call:Application in N, method:const FreeMethod in N) -> void ∀[owner N] {
     call.method = method
     ptr args:CallInput in N = call.first
-    ptr slots:const LoanInput in N = null
+    ptr slots:const FormalInput in N = null
     case method.header of {
         null -> { assert false }
         ref header:const MethodHeader in N -> { slots = header.first }
@@ -99,7 +118,7 @@ func receive(call:Application in N, method:const FreeMethod in N) -> void ∀[ow
             ref arg:CallInput in N -> {
                 case slots of {
                     null -> { assert false }
-                    ref slot:const LoanInput in N -> {
+                    ref slot:const FormalInput in N -> {
                         arg.formal = slot
                         slots = slot.next
                     }
@@ -149,7 +168,7 @@ func status(arg:const CallInput in N) -> bool ∀[const owner N] {
                 ref method:const FreeMethod in N -> {
                     case method.header of {
                         null -> { return false }
-                        ref header:const MethodHeader in N -> { return header.result == (Int32Output:ScalarOutput) }
+                        ref header:const MethodHeader in N -> { case header.result of { Int32Type -> { return true }; _ -> { return false } } }
                     }
                 }
             }

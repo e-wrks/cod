@@ -10,6 +10,12 @@ using "./../Spelling.cod" starts_with
 
 enum Package:UInt8 { Project, Bundled, Builtin }
 
+# The use fixes the kind here. A product argument names a nominal
+# type, a fallback prerequisite a knowhow, and an owned procedure its cap.
+export data DefinitionKey {
+    package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
+}
+
 func append(out:StringBuilder in O, bytes:const SourceBytes in B) -> void ∀[owner O, const owner B] {
     val ok <- try_append_utf8_span(out, bytes, 0:ByteOffset, bytes.size)
     assert ok

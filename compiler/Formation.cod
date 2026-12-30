@@ -7,8 +7,8 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./formation" { Package, DefinitionKey, RegionField, copy_field, MethodType { UInt64Type, Int32Type, StringType, CStringType, RegionType, ProductType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -22,6 +22,7 @@ export data Operator {
 
 enum Head:UInt8 { Nominal, Measure, Family, Global, Variable, ProcedureSymbol, HereSymbol, CapSymbol, Capability, Constraint }
 export Package
+export DefinitionKey
 
 # A sum constructor or enum member belongs to its original nominal parent.
 # Defaults belong to one published spelling. Exposure belongs to the
@@ -117,12 +118,6 @@ data LocalModes {
     callable:bool, arity:MemberArity, first:ByteSpan, second:ByteSpan,
     left_declared:bool, right_declared:bool,
 }
-# The use fixes the kind here. A product argument names a nominal
-# type, a fallback prerequisite a knowhow, and an owned procedure its cap.
-export data DefinitionKey {
-    package:Package, const ref filename:const SourceBytes, const ref original:const SourceBytes,
-}
-
 # Each outgoing cap spelling has its own marks. An omitted request
 # records the same keys across all the heads it successfully merged.
 data SymbolDefault {
@@ -157,7 +152,7 @@ data Reduction {
 export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality }
 
 data Binding {
-    facility:Facility, ptr methods:FreeMethods,
+    facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField,
     # Operation and member keys include the original declaring head or cap.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
@@ -607,8 +602,13 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         null -> {};
         ref owner:const SourceBytes in O -> { declaring = copy(dest, owner, 0:ByteOffset, owner.size) }
     }
+    ptr field_copy:const RegionField in W = null
+    case origin.region_field of {
+        null -> {}
+        ref field:const RegionField in O -> { field_copy = copy_field(field) where [W -> W] }
+    }
     const ref item = make Binding in W {
-        facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
+        region_field = field_copy; facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
@@ -2166,7 +2166,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
-        facility <- Ordinary:Facility; methods = null
+        facility <- Ordinary:Facility; methods = null; region_field = null
         declaring = null; operator_name <- true; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -2194,7 +2194,7 @@ data SynonymHead {
 func named_head(file:const SourceBytes in N, package:Package, name:const SourceBytes in N,
     original:const SourceBytes in N, kind:Head, published:bool) -> ref Binding in N ∀[owner N] {
     const ref item = make Binding in N {
-        facility <- Ordinary:Facility; methods = null
+        facility <- Ordinary:Facility; methods = null; region_field = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -3142,7 +3142,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         package <- actual.package; filename = actual.filename; original = actual.original
     }
     const ref member = make Binding in N {
-        facility <- Ordinary:Facility; methods = null
+        facility <- Ordinary:Facility; methods = null; region_field = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = key
@@ -6565,6 +6565,88 @@ func method_list(head:Binding in W) -> ref FreeMethods in W ∀[owner W] {
     }
 }
 
+func identity(item:const Binding in W) -> ref const DefinitionKey in W ∀[owner W] {
+    return make DefinitionKey in W { package <- item.package; filename = item.filename; original = item.original }
+}
+
+# A method names its types in the same interpretation as its body.
+# A shadowing declaration prevents the builtin interpretation even
+# when we cannot yet describe the declared type.
+func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const SourceBytes in I,
+    site:ByteSpan) -> ref const MethodType in W ∀[owner W, const owner I] {
+    case synonym_named(aliases, source, site.first, site.past) of {
+        null -> {}
+        _ -> { return make UnsupportedType in W {} }
+    }
+    case lookup(scope, source, site.first, site.past) of {
+        null -> {
+            if (named(source, site.first, site.past, "UInt64")) return make UInt64Type in W {}
+            if (named(source, site.first, site.past, "Int32")) return make Int32Type in W {}
+            if (named(source, site.first, site.past, "String")) return make StringType in W {}
+            if (named(source, site.first, site.past, "CString")) return make CStringType in W {}
+        }
+        ref item:const Binding in W -> {
+            if (item.kind != (Nominal:Head)) return make UnsupportedType in W {}
+            case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            case item.region_field of {
+                null -> {}
+                ref field:const RegionField in W -> { return make RegionType in W { member = field } }
+            }
+            if (item.shape == (Plain:ProductShape)) {
+                return make ProductType in W { product = identity(item) }
+            }
+        }
+    }
+    return make UnsupportedType in W {}
+}
+
+# Establish the required field after selections. Only one unqualified
+# product reference is supported here. Readonly is a property of the
+# target, independently of whether the field itself can be rebound.
+func region_field(scope:Bindings in W, aliases:Synonyms in W, source:const SourceBytes in I,
+    decl:const TypeDeclaration in N) -> void ∀[owner W, const owner I, const owner N] {
+    case decl.binders of { null -> {}; _ -> { return } }
+    case decl.members of {
+        null -> {}
+        ref field:const Member in N -> {
+            if (field.mode != (Required:FieldMode)) { return }
+            case field.next of { null -> {}; _ -> { return } }
+            case field.raw of { null -> {}; _ -> { return } }
+            case field.owner_name of { null -> {}; _ -> { return } }
+            case field.quantity of { null -> {}; _ -> { return } }
+            case field.brackets of { null -> {}; _ -> { return } }
+            case field.function of { null -> {}; _ -> { return } }
+            case field.field_type of {
+                null -> {}
+                ref site:const ByteSpan in N -> {
+                    const ref ty = method_type(scope, aliases, source, site)
+                    record_field(scope, source, decl.name, field, ty)
+                }
+            }
+        }
+    }
+}
+
+func record_field(scope:Bindings in W, source:const SourceBytes in I, name:ByteSpan,
+    field:const Member in N, ty:const MethodType in W) -> void ∀[owner W, const owner I, const owner N] {
+    case ty of {
+        ProductType { const ref key = product } -> {
+            case local_entry(scope, source, name.first, name.past) of {
+                null -> {}
+                ref item:Binding in W -> {
+                    item.region_field = make RegionField in W {
+                        schema = identity(item)
+                        name = copy(scope, source, field.name.first, field.name.past)
+                        target = key; readonly <- case field.readonly of { null -> false; _ -> true }
+                    }
+                }
+            }
+        }
+        _ -> {}
+    }
+}
+
 # Match ordinary local declarations after selections and synonyms are
 # settled. Extensions need their own declaring key and are outside this
 # path. A later overload contributes even when it made no new binding.
@@ -6590,10 +6672,7 @@ func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBy
             const ref methods = method_list(head)
             const ref body = keep_body(bodies, routine)
             val supported <- record_method((site) => {{
-                case lookup(scope, source, site.first, site.past) of { null -> {}; _ -> { return false } }
-                return case synonym_named(aliases, source, site.first, site.past) of {
-                    null -> true; _ -> false
-                }
+                return method_type(scope, aliases, source, site)
             }}, methods, body.ordinal, routine, source)
             if (supported) { body.names = empty_names() where [N -> N] }
         }
@@ -6785,6 +6864,7 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
         case relations of {
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
+                if (decl.form == (RegionSchema:TypeForm)) { region_field(scope, aliases, source, decl) }
                 if (decl.form == (Abstract:TypeForm) || decl.form == (Product:TypeForm)) {
                     abstract_parent(decl, aliases, scope, source, run, issue)
                 }

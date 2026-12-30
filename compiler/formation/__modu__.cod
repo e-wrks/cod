@@ -2,10 +2,11 @@
 default {}
 
 using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Paths.cod" { Package, append, append_filename }
+using "./Paths.cod" { Package, DefinitionKey, append, append_filename }
 using "./Requests.cod" { resource_request, FailedRequest, blocked_name, blocked_type, blocked_import }
-using "./Methods.cod" { BodyOrdinal, FreeMethod, FreeMethods, MethodHeader, LoanInput, TextLoan, ScalarOutput, copy_methods, record_method, unsupported_method }
+using "./Methods.cod" { BodyOrdinal, FreeMethod, FreeMethods, MethodHeader, FormalInput, RegionField, copy_field, MethodType { UInt64Type, Int32Type, StringType, CStringType, RegionType, ProductType, UnsupportedType }, copy_methods, record_method, unsupported_method }
 export Package
+export DefinitionKey
 export append
 export append_filename
 export FailedRequest
@@ -22,9 +23,10 @@ export BodyOrdinal
 export FreeMethod
 export FreeMethods
 export MethodHeader
-export LoanInput
-export TextLoan
-export ScalarOutput
+export FormalInput
+export RegionField
+export copy_field
+export MethodType
 export copy_methods
 export record_method
 export unsupported_method
