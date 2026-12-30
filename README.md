@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the standard error provider's handle, installed destination and native calls.
-- **Delivered** `prod-compiler` — [Protected diagnostic delivery](compiler/Inventory.md#check-the-protected-diagnostic-delivery) checks the supplied byte loan and both returns in `report`.
+- **In progress** `prod-compiler` — Check acquisition and installation of the standard error destination.
+- **Delivered** `prod-compiler` — [Standard error declarations](compiler/Inventory.md#resolve-the-standard-error-provider) retain the private constructor, resource type and native borrows.
 
 ### Proof
 
