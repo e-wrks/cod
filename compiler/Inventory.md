@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the native delivery
+
+[StandardError.cod](../bundled/os/file/StandardError.cod) uses one
+installation for two calls. In `send`, [argument checking](checking/Entries.cod)
+matches the symbol's defining key to that installation. The handle loan
+keeps both the use and the live instance. The other input forwards
+the byte loan from `report`. Requiring these two inputs to share an
+owner makes the write inapplicable. [Selection](checking/Calls.cod)
+checks the nominal handle, array and axis keys before the
+[native call check](checking/NativeCalls.cod) links the selected definition.
+
+Under CoD v0.12.1 [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#incoming-bindings-and-checked-departures),
+the write must be covered by `send` itself. Its departure through the
+supplied group reaches the handler in `report` and skips the flush.
+Only normal return reaches the provider's flush. Either departure and
+normal completion leave the installation, restore the prior binding and
+dispose of the acquired handle once. Acquisition failure creates no
+such obligation. See [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#installing-a-declared-symbol)
+and [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
+
+At [fc756106](https://github.com/e-wrks/cod/tree/fc75610603d2cc575afaf64cf20b817d90a619f0)
+both command reads retained the write and flush declarations at bytes
+230 and 378. Their symbol reads at 707 and 1116 pointed to the same
+installation as the [normal release](checking/Resources.cod). The
+argument at 721 forwarded the actual bytes. Moving `send` to another
+file with `@destination as @writer` preserved the instance. Declaring
+a second symbol with the same handle type withheld the write. Changing
+just the flush symbol retained the write without a completion.
+The [command checks](../workloads/launch/commands.py) also remove
+`throws IOException` from `send` and require the finding at the write.
+These are checks on the caller and the native declarations. Production
+execution and cleanup still require lowering. The seed-built commands
+stop at [program preparation](../design/Building.md#run-the-seed-built-readers).
+
 ### Follow the supplied body
 
 In [with_stderr](../bundled/os/file/StandardError.cod), `deliver()`
@@ -36,7 +70,7 @@ and its parameter at 979. The first pending statement belongs to
 rename the parameter and call together, substitute a free call,
 and redirect the supplied call to a definition in `Command.cod`.
 The last case locates the pending operation in that definition.
-Checking the actual write, flush and cleanup remains open.
+The [native delivery check](#check-the-native-delivery) continues from there.
 
 ### Check the installed handle
 

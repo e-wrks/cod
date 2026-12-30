@@ -1,0 +1,66 @@
+"""Check the final native procedure call under an active resource binding."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" SourceBytes
+using "./../Syntax.cod" { Statement, StatementKind, Expression, Routine, NativeHead }
+using "./../Formation.cod" { FreeUse, MethodBody }
+using "./../formation" FreeMethod
+using "./../Revision.cod" ReachedText
+using "./Calls.cod" { InstalledHandle, ProviderCheck, Application, CallCheck }
+using "./Definitions.cod" declared_body
+using "./Entries.cod" { Checking, new_checks, invocation, void_call }
+using "./Locals.cod" Environment
+
+# Bind the implementation only after ordinary selection and the
+# enclosing routine's own checked departure test.
+func native(entry:const ReachedText in N, call:Application in N) -> bool ∀[owner N] {
+    case call.method of {
+        null -> { return false }
+        ref method:const FreeMethod in N -> { call.body = declared_body(entry, call.callee, method) }
+    }
+    case call.body of {
+        null -> { return false }
+        ref body:const MethodBody in N -> {
+            case body.routine.native of {
+                null -> { return false }
+                ref head:const NativeHead in N -> { return !head.constructor }
+            }
+        }
+    }
+}
+
+export func terminal(entry:const ReachedText in N, result:ProviderCheck in N, source:const SourceBytes in N,
+    env:Environment in N, live:const InstalledHandle in N, ptr first:const FreeUse in N,
+    item:const Statement in N) -> ptr const Application in N ∀[owner N] {
+    if (item.kind != (ExpressionStatement:StatementKind)) return null in N
+    case item.next of { null -> {}; _ -> { return null in N } }
+    const ref calls = new_checks() where [N -> N]
+    const ref check = make Checking in N {
+        source = source; result = calls; env = env; installed = live; current = first
+        handler = null; last_test = null; last_read = null; last_call = null
+    }
+    case item.value of {
+        null -> { return null in N }
+        ref value:const Expression in N -> {
+            if (!invocation(check, value, null in N)) {
+                result.outcome <- calls.outcome
+                return null in N
+            }
+        }
+    }
+    case check.current of { null -> {}; _ -> { return null in N } }
+    case env.current of { null -> {}; _ -> { return null in N } }
+    case void_call(check) of {
+        null -> { return null in N }
+        ref call:Application in N -> {
+            # A nested call would bring its own body obligations.
+            case calls.calls of {
+                null -> { return null in N }
+                ref start:const Application in N -> { if (start is not call) return null in N }
+            }
+            if (!native(entry, call)) return null in N
+            return call
+        }
+    }
+}

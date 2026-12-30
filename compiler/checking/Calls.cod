@@ -7,17 +7,17 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, ByteArrayType, ArrayReference, ProductType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, SuppliedBody }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
-    ptr bytes:const ArrayLoan, ptr supplier:const Application,
+    ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -151,6 +151,9 @@ export data Delivery {
 export data InstalledHandle {
     const ref statement:const Statement, const ref symbol:const FreeUse, const ref acquisition:const Application,
 }
+# A read through an alias still uses the one installed instance.
+export data HandleBorrow { const ref occurrence:const FreeUse, const ref installed:const InstalledHandle }
+
 # A local occurrence selects the formal. Its input keeps the supplier's
 # activation. Only the invocation has the current resource binding.
 export data HereInvocation {
@@ -158,11 +161,16 @@ export data HereInvocation {
     const ref input:const CallInput, const ref installed:const InstalledHandle, const ref supplied:const Application,
 }
 
+# Flush follows normal return from the supplied call. A departure
+# from either call unwinds the installation without another flush.
+export data ProviderReturn { const ref flush:const Application, const ref release:const InstalledHandle }
+
 # The next operation can belong to a different defining file.
 export data ProviderGap { const ref callee:const FreeUse, site:ByteSpan }
 export data ProviderCheck {
     const ref invocation:const Application, ptr installed:const InstalledHandle,
-    ptr invoked:const HereInvocation, ptr gap:const ProviderGap, outcome:CallCheck,
+    ptr invoked:const HereInvocation, ptr write:const Application, ptr completion:const ProviderReturn,
+    ptr gap:const ProviderGap, outcome:CallCheck,
 }
 export data StatusBody {
     ptr provider:const ProviderCheck,
@@ -181,7 +189,7 @@ export func supply(inputs:CallInputs in N, value:const Expression in N, form:Inp
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
         expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; acquisition = null; workspace = null; text = null
-        bytes = null; supplier = null; presence = null; returned = null; formal = null; next = null
+        bytes = null; borrow = null; supplier = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
         null -> { inputs.first = item }
@@ -249,6 +257,15 @@ export func permits_here(inputs:const CallInputs in N, binder:const ByteSpan in 
 }
 
 func corresponds(left:const CallInput in N, right:const CallInput in N) -> bool ∀[const owner N] {
+    case left.borrow of {
+        null -> {}
+        ref a:const HandleBorrow in N -> {
+            case right.borrow of {
+                null -> { return false }
+                ref b:const HandleBorrow in N -> { return a.installed is b.installed }
+            }
+        }
+    }
     case lexical_owner(left) of {
         null -> {}
         ref a:const Application in N -> {
@@ -390,6 +407,18 @@ func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
     }
 }
 
+func handle_input(arg:const CallInput in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
+    case arg.borrow of {
+        null -> { return false }
+        ref loan:const HandleBorrow in N -> {
+            case loan.installed.symbol.owned_handle of {
+                null -> { return false }
+                ref key:const DefinitionKey in N -> { return same_key(key, target) }
+            }
+        }
+    }
+}
+
 func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
     ptr args:const CallInput in N = inputs.first
@@ -405,6 +434,10 @@ func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) ->
                             StringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg)) return false }
                             CStringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg) || !cstring(arg)) return false }
                             HereVoid -> { if (arg.form != (SuppliedBody:InputForm)) return false }
+                            HandleType { const ref target = resource } -> {
+                                if (slot.requires_allocation || !handle_input(arg, target)) return false
+                                if (!loan_owner(header, inputs, slot, arg)) return false
+                            }
                             ByteArrayType { const ref vector = head, const ref position = axis } -> {
                                 if (!slot.readonly || slot.requires_allocation || !array_input(arg, vector, position)) return false
                                 if (!loan_owner(header, inputs, slot, arg)) return false
@@ -534,6 +567,20 @@ func status(arg:const CallInput in N) -> bool ∀[const owner N] {
 
 # Applicability never depends on the caller's handlers. Only the
 # selected declaration can impose this checked departure.
+# A provider can propagate its own declared exception. An enclosing
+# catch in the supplier cannot enlarge that declaration.
+export func covered(provider:const Application in N, call:const Application in N) -> bool ∀[const owner N] {
+    case departure(call) of {
+        null -> { return true }
+        ref failure:const DefinitionKey in N -> {
+            case departure(provider) of {
+                null -> { return false }
+                ref allowed:const DefinitionKey in N -> { return same_key(allowed, failure) }
+            }
+        }
+    }
+}
+
 export func departure(call:const Application in N) -> ptr const DefinitionKey in N ∀[const owner N] {
     case call.method of {
         null -> { return null in N }
