@@ -1043,7 +1043,7 @@ requires selecting the destination once and applying the arithmetic
 family. These syntax checks establish neither operation. At `e9db43d6` the
 additional single-value contexts above and both swaps were still open.
 
-A separate selector boundary remains. Give `Defs.cod` a default `T`
+A [selector boundary](#a-selector-before-a-named-destination) remained on that pin. Give `Defs.cod` a default `T`
 and an exported product named `type`. With `using "./Defs.cod" type`,
 a following `x <- y` leaves `type` as the selector. Replacing `x` with
 `slot[i]`, `obj.n` or `f()[i]` instead starts a declaration and loses
@@ -1170,6 +1170,56 @@ On `3dce0a6d` all seven frontend groups passed with the verified
 `f670317b` seed pair, including 220 direct project reads. All 288
 outlines were clean. All project reads reached EOF, with the same
 four bundled copy findings.
+
+One source boundary remains open on `3dce0a6d`. With `⊗` at rank 99,
+`func f()->T { x <- n .. p by(d) ⊗ z }` reports a transfer operand
+error. A semicolon before `by(d)` or a comma after `d` leaves a
+valid final expression after the transfer. With
+`val r <- lo .. by(k) by(m)[i] <-` in place of `x <-` the unseparated
+read instead silently loses the indexed transfer. All seven markers
+showed both effects. At 101 the step fits the source already.
+A procedure before `done()` lacks that final expression slot.
+
+### A selector before a named destination
+
+At [7c242de1](https://github.com/e-wrks/cod/tree/7c242de11bc6471572e2c1192ad60652debe597a)
+[Publication](grammar/heads/publication/Publication.cod) checks the
+first token after the destination's fields, calls and indices. In
+`using "./Defs.cod" type slot[i] <- y`, treating `type` as a declaration
+keyword loses both the [selection](../workloads/declarations/README.md#where-does-the-selector-end)
+and the write. The six value transfer spellings end this lookahead.
+Reference assignment keeps its separate treatment because `type Row = T`
+is a synonym. The shared [token reader](TokenReader.cod) skips a
+balanced pair on a scratch lexeme. This can visit a long argument
+list before the ordinary rule reads it. It leaves quoted delimiters
+and comments to the lexer and stops before a following routine body.
+
+Under CoD v0.11.0 [Selecting a module](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-a-module)
+an omitted selection supplies the provider's defaults. A disposable
+observer compared 1,152 pairs through `using` and `import` after
+the parse run ended. Replacing a space by a semicolon after the
+selector preserved its original and local name sites, the statement,
+destination, marker and source. Each unseparated form also reached a
+later broken initializer. Across 144 nominal choices only the selected
+name or its rename succeeded. All 336 earlier [call comparisons](#a-call-after-a-module-path)
+kept their outcomes.
+
+In 20 declaration controls a product, a routine with a write in a
+parameter default and a plain synonym retained an omitted selection.
+A method on `Pair[Cell[T]]` needed `import` for receiver authority.
+`type Row[X] = Cell[X]` still stops at `=` with or without a
+separator before `type`. This observation leaves the coverage of
+parameterized synonyms open.
+
+On the same pin, `using "./Defs.cod" type obj.n = v` still stops
+at the dot. Both swaps in place of `=` also stop there. A semicolon
+after `type` lets each reach the independent error. A further change
+needs to preserve the complete declaration in `using "./Defs.cod" type Row = T`.
+
+With the verified `f670317b` seed pair, `7c242de1` passed all seven
+frontend groups including 220 direct project reads. All 288 outlines
+were clean. All 288 project reads reached EOF, with findings on the
+four known bundled copies.
 
 ### A group starting with a full scope
 

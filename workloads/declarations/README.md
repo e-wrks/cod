@@ -77,6 +77,19 @@ lexical placement through `owner there` and general explicit clauses remain
 outside this slice. See CoD v0.8.5 [call clauses](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#declaration-and-call-clauses)
 and [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#owner-qualified-construction).
 
+## Where does the selector end?
+
+The [outline client](__main__.cod) reads `using "./Defs.cod" type slot[i] <- y`.
+The request selects `type`. The next module statement starts at `slot`.
+In `import "./Defs.cod" func f({ x <- y })[i] <-:+ z` the selection
+is `func`. Only the value transfer after `[i]` settles that boundary.
+The earlier write belongs to the argument.
+
+In `using "./Defs.cod" data Row[X] { x:X }` the request has no
+selector. The outline retains the product declaration and its type
+parameter. The [project comparison](../../compiler/Inventory.md#a-selector-before-a-named-destination)
+also checks which names reach the receiving world.
+
 ## Discover requests before dependency lookup
 
 The [outline client](Check.cod) can inspect the request for `ByteSpan` as
