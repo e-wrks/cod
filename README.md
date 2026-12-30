@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — [Prepare the checked entry](compiler/Command.cod#L145-L160). Preserve the distinction between an unconditional process exit and a guarded call before emitting a program.
-- **Delivered** `seed-translator` — [Both production commands](translator/README.md#build-both-production-readers) read their own 101 files with bundled pcl and delivered located diagnostics. Each still returns 1 on a clean read without publishing or running a program.
-- **Delivered** `seed-translator` — [Method results](translator/README.md#resolve-a-method-result) retained a checked Int32 header and the name and ordinal of a method without a supported header. Grouping kept the stop distinct from the stride.
+- **In progress** `prod-compiler` — [Keep the launch-count test](compiler/cfe/__main__.cod) and both exits in the prepared entry. Then follow the selected status calls into the shared compiler.
+- **Delivered** `prod-compiler` — [Saved and immediate execution](design/Building.md#first-production-publication) both returned 42 for an unconditional checked exit. A failed build preserved the prior executable.
+- **Delivered** `seed-translator` — At [c958a226](https://github.com/e-wrks/cod/tree/c958a226801851c6043c35ef70598879e1806816/translator), [both production commands](translator/README.md#build-both-production-readers) read their own 101 files with bundled pcl and delivered located diagnostics.
 
 ### Proof
 
@@ -25,11 +25,11 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At `c958a226` each read the exact seed inventory, 100 shared sources plus its own entry, including 24 pcl files. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [582f52d6](translator/README.md#place-the-prepared-entry-in-the-caller) each read 103 sources, including 24 pcl files. The earlier 101-source read remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
-| [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) report failed reads and preserve the output. A failed diagnostic write returns 74. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
+| [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile a checked literal exit through LLVM. A failed diagnostic write returns 74. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the protected diagnostic write. | Build the successor with production alone and run it on an independent input. |
 
 ### CoD IR Core pilot

@@ -64,8 +64,9 @@ env -i "$out/bin/cod" . compiler/cod/__main__.cod bundled
 The [build script](../translator/build-commands.py) takes a fresh output
 path. For each entry it runs `"$exe" cpp "$PWD" "compiler/$cmd/__main__.cod" "$out/bin/$cmd.tree"`.
 The [link step](../translator/units.py) compiles the separate C++20 units
-and the C11 providers [InputPosix](../bundled/os/file/InputPosix.c) and
-[StandardErrorPosix](../bundled/os/file/StandardErrorPosix.c) with
+and the C11 providers [InputPosix](../bundled/os/file/InputPosix.c),
+[StandardErrorPosix](../bundled/os/file/StandardErrorPosix.c) and
+[HostPosix](../compiler/HostPosix.c) with
 `tools/llvm`. Omit `-O2` for the default `-O0`. These levels apply to
 building the readers. The target for a program built by production
 remains verified bitcode and Clang at `-O1`.
@@ -86,7 +87,7 @@ Both launches reach the final caller returns in `compile`. The separate
 follows `usage` into `report`, including the checked handler and the
 ordinary return. The [provider check](../compiler/Inventory.md#check-the-native-delivery)
 follows `deliver()` into `send` and checks the native write and flush.
-Both commands return 1 with
+On their own compiler inputs both commands return 1 with
 `error: program preparation is not implemented`. The selected definitions
 still include unchecked bodies, and neither command can emit a successor.
 A failed project read delivers the original findings instead. An input
@@ -95,6 +96,72 @@ delivery returns 74. Each [entry](../compiler/cfe/__main__.cod) calls
 `exit` only after the [shared driver](../compiler/Command.cod) releases
 the read and its diagnostic borrow. Remove the temporary directory after
 the last run.
+
+## Save and run a checked exit
+
+Use the commands and temporary directory above. The input below has a
+single unconditional call to the selected host facility. Only the
+program returns 42. The save operation succeeds with status 0.
+
+```bash
+mkdir "$out/project"
+printf 'using "os" exit as finish\nfinish(42)\n' > "$out/project/__main__.cod"
+env -i "$out/bin/cfe" "$out/project" __main__.cod bundled "$out/image" || exit 1
+saved=0
+env -i "$out/image" || saved=$?
+immediate=0
+env -i "$out/bin/cod" "$out/project" __main__.cod bundled || immediate=$?
+test "$saved" = 42 && test "$immediate" = 42
+```
+
+[Preparation](../compiler/Preparation.cod) takes the selected
+`HostExit` application, its checked nonnegative Int32 magnitude and its
+source site. It requires that exact expression as the only entry
+statement. A single call under an argument-count test also gives one
+application in the checker's list. Unconditionally executing it would
+lose the guard. [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#entry-and-lifetime)
+also requires startup before the entry. A forwarding dependency with
+its own `exit(17)` cannot silently become a direct `exit(23)`. This
+first path requires empty dependency prefixes. Explicit `postpon` blocks
+remain outside the current reader.
+
+[CoD emission](../compiler/Build.cod) sees only the prepared operation.
+It emits the integer operand, a terminal C `exit` call and
+`unreachable` as required by [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules).
+The [native provider](../compiler/HostPosix.c) consumes the counted LLVM
+text synchronously, verifies the module and writes bitcode. The
+[shared tools](../tools/README.md#link-a-production-program) link it at
+`-O1`. The saved path uses a private directory beside its destination
+and renames the linked image only on success. Immediate execution uses a
+private image under `/tmp` and waits for its normal exit. It needs an
+executable temporary filesystem. The current provider reports a spawn
+failure or abnormal termination as a command failure. More precise tool
+diagnostics and signal handling remain open.
+
+### First production publication
+
+At [582f52d6](https://github.com/e-wrks/cod/tree/582f52d69eb462d4b1731dbd7f7b2be5b78dc78c)
+the [command comparisons](../workloads/launch/commands.py) distinguished
+a successful build of a program returning 1 from a failed build.
+The forwarded alias produced 23. Adding the dependency exit, putting the
+call under a guard without a fallback or selecting a local homonym kept
+the previous executable intact. The separate 42 comparison above
+required no seed translator at execution or publication. Traces showed
+the pinned Clang driver, clang-23, linker and packaged startup objects.
+
+An occupied directory forced the final rename to fail. With stderr open
+the command reported the failure and returned 1. With descriptor 2
+closed the first [provider](https://github.com/e-wrks/cod/blob/c24deeddbd73ec636f4c81c93ebe51408c257d18/compiler/HostPosix.c)
+left it bound to the deleted bitcode file and lost the diagnostic.
+The corrected provider writes from an LLVM memory buffer and checks
+both the write and close before invoking Clang. Failed delivery then
+returned 74. Separate native calls failed on malformed IR, invalid SSA
+and a missing external symbol without replacing an earlier file.
+
+Both [compiler entries](../translator/README.md#place-the-prepared-entry-in-the-caller)
+still need the launch-count decision, nested calls and their effects.
+The saved exit program is an independent input result. It cannot
+compile a successor.
 
 ## What establishes readiness
 

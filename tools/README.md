@@ -34,6 +34,17 @@ library directory for this local build. The host supplies the Linux
 loader and glibc. Deployment on another machine needs its own runtime
 check.
 
+## Link a production program
+
+`tools/llvm host-cc` emits the checked C driver and default arguments
+as NUL-separated strings. The [command build](../translator/units.py)
+embeds that argv prefix in the [host provider](../compiler/HostPosix.c)
+and uses the pinned `llvm-config` for the LLVM C headers and libraries.
+Keep the same absolute installation at runtime. The compiler spawns
+that driver directly with an empty environment, `-O1`, the verified
+bitcode and a private output path. No compiler is selected from the
+invoking user's PATH. See [the launch check](../design/Building.md#save-and-run-a-checked-exit).
+
 ## Exercise the C boundary
 
 The [C client](../workloads/native-cxx/client.c) and

@@ -3443,8 +3443,40 @@ at 3:1. [Production comparisons](../workloads/launch/commands.py) also
 exercise dependency edits, failed delivery and preservation of an
 existing destination.
 
-[The driver](../compiler/Command.cod#L131-L160) checks for a nonempty
+[The driver at that revision](https://github.com/e-wrks/cod/blob/c958a226801851c6043c35ef70598879e1806816/compiler/Command.cod#L131-L160) checks for a nonempty
 output path in `save`. Both modes call the same compiler. A clean read
 reaches the explicit stop in `prepare_bodies`. There are still
 unchecked bodies. Neither process ran the input, wrote an executable
 or produced a successor.
+
+## Place the prepared entry in the caller
+
+[Command.prepare_calls](../compiler/Command.cod#L65-L81) matches a
+nullable prepared program placed in `here`. Both a present program and
+an absent result use that invocation's backing. A preliminary translation
+of this case generated a reference to an undeclared C++ variable.
+The old test for whether a procedure used lexical storage recognized
+only particular statement shapes. The [emitter](src/CoD/Cpp.hs) now
+gives each full invocation its own backing before creating cleanup
+state. A single-brace group still uses the supplier's backing. A full
+callback starts fresh on each invocation. See CoD v0.12.1
+[owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+Two clean Stack builds at [c24deedd](https://github.com/e-wrks/cod/tree/c24deeddbd73ec636f4c81c93ebe51408c257d18)
+matched SHA-256
+`e70e96ee9bc724e430baeb6de4668dc5cb4588648a7ff914dd28c95d8e5b1781`.
+The four translator comparisons passed in both archives, with identical
+source inventories, RequireOperand and full generated trees. The
+[correction at 582f52d6](https://github.com/e-wrks/cod/tree/582f52d69eb462d4b1731dbd7f7b2be5b78dc78c)
+changed only the hosted C provider and its launch checks. The two
+verified translators were reused to build the corrected commands.
+The packaged C11 and C++20 comparison also passed.
+
+The two new production sources are [Preparation](../compiler/Preparation.cod)
+and [Build](../compiler/Build.cod). The corrected `-O2` processes
+repeated the [per-file comparison](#independent-reads-and-their-limit)
+on 103 paths each, 102 shared including 24 pcl files. Totals were
+1,333,645 bytes for `cfe` and 1,333,627 for `cod`. Both self-inputs
+still reach the preparation diagnostic. See [first production
+publication](../design/Building.md#first-production-publication) for
+the separate input that now runs.
