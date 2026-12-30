@@ -1832,3 +1832,42 @@ Two clean archives agreed on the translator (SHA-256
 RequireOperand C++ and inventories. Both passed source, meaning, launch
 and delivery. Each complete command selected 101 files including 24 pcl
 and still stopped before output at Command.cod 117:17.
+
+## Return the last chain from collect
+
+[collect](../compiler/Parser.cod#L4876-L4910) returns the link in
+`pending.latest`. It may be absent. At
+[aa6e6e65](https://github.com/e-wrks/cod/tree/aa6e6e659e66f898d6b1f4916ead107df96c0676/translator)
+the translator accepts an existing writable pointer to the declared
+product in the declared owner. The result keeps the owner even for a
+zero offset. Required reference results still require a present loan.
+See CoD v0.12.1 [Declaring the result](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#declaring-the-result)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields).
+
+The [delivery check](check-delivery.py) keeps
+[declarations](../compiler/Parser.cod#L4849-L4864) intact. Private copies
+bound the two routines it chooses. The first word takes the statement
+path. The malformed comment then reaches the declaration path with
+`initial` cleared. The request passes through the syntax relay, and
+the original misplacement walk delivers the recorded statement after
+both full callbacks. Only the project spelling contributes a chain.
+The caller reads its expression span and writes a link. The bundled
+spelling returns absence. The private [end_of_input](../bundled/pcl/Choice.cod#L130-L141)
+keeps its cursor comparison and success arm. An early stop trips an
+assertion in place of the diagnostic suffix.
+
+Separate calls at -O0 and -O2 kept both collect and declarations
+unchanged with bounded inner routines. Empty input gave EmptySuccess.
+Trivia alone gave ConsumedSuccess. A first declaration saw `initial`
+set. A second declaration or one following a statement saw it cleared.
+A trailing semicolon caused no extra dispatch. The present and absent
+cases passed. Changing the target to readonly, changing the nominal
+product, or using a different declared owner even with equal actual
+owners refused before emission. Returning the nullable field as a
+required reference also refused despite a preceding write.
+
+Two clean archives of aa6e6e65 agreed on the translator (SHA-256
+`8cc08e48797abbaf4c3b1048787a265fd9b3dea6fcce65f4b7ddb36ed78007d5`),
+RequireOperand C++ and inventories. Both passed source, meaning, launch
+and delivery checks. Each complete command selected 101 files including
+24 pcl and stopped before emission at Command.cod 117:17.

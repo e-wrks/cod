@@ -1354,11 +1354,12 @@ returnLoan scope locals (PlacedRecord target role) (Make ty (Just (Written _ own
 returnLoan scope locals (PlacedRecord h role) expr =
   returnLoan scope locals (WritableView h (Role role)) expr
 returnLoan scope locals (WritableView h owner) expr =
-  returnLoan scope locals (Existing h owner) expr
+  C.ReturnLoan <$> productInput scope locals h WritableTarget owner expr
 returnLoan scope locals (Existing target owner) expr = do
   Loan ty source value <- loan scope locals expr
   case ty of
     ProductLoan h WritableTarget _ | target == h && owner == source -> pure (C.ReturnLoan value)
+    ProductPointer h WritableTarget | target == h && owner == source -> pure (C.ReturnLoan value)
     _ -> Left "wrong borrowed product result"
 returnLoan _ _ AbstractResult{} (Field _ field) = at field "unsupported access to an abstract loan"
 returnLoan _ _ AbstractResult{} _ = Left "expected the supplied loan"

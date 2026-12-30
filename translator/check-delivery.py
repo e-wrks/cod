@@ -319,22 +319,52 @@ with tempfile.TemporaryDirectory() as work:
         scratch.offset <- entry.past
     }, unit, source, lines, run, issue)
     assert scratch.offset == 71:ByteOffset
-    case cursor of { null -> {}; ref link:Chain in N -> { assert false } }
+    case cursor of {
+        null -> { assert source[0:ByteOffset] == 98 }
+        ref link:Chain in N -> {
+            assert source[0:ByteOffset] == 112
+            assert link.result.past == 1:ByteOffset
+            link.value = link.result
+        }
+    }
     const ref selected = make Bindings in W {
         bundles = null; first = null; fresh = null; forwarded = null; operators = rows
         rejected = null; blocked = null; denied = null; private_names = null
     }
     return selected""" + bounded[end:]
+    bounded = bounded.replace("Unit, Request,", "Unit, Expression, Request,")
     bounded = bounded.replace("text_bytes, copy_bytes }", "text_bytes, copy_bytes, copy_span }")
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
     code = code.replace('using "pcl/Parsing.cod" { item,', 'using "pcl/Parsing.cod" { probe_active, inspect, item,')
     code = code.replace("    during(source, lines, run, issue) {{", "    during(source, lines, run, issue) {{\n        probe_active()")
-    # Keep the real relay from declarations to committed. Its note must
-    # be visible on entry to the original supplier, before discovery.
-    body = code.index("    val initial <- true", code.index("proc declarations("))
-    code = code[:body] + """    inspect(r.run)
+    # Keep the loop intact. Only the project spelling contributes a
+    # chain. Both first words advance to a malformed comment.
+    body = code.index("    const ref draft", code.index("proc module_statement("))
+    code = code[:body] + """    assert token.first == 0
+    assert token.past == 1:ByteOffset
+    assert token.kind == (Word:TokenKind)
+    if (spells(source, token, "p")) {
+        const ref result = make Expression in N {
+            kind <- Ungrouped:ExpressionKind; first <- token.first; past <- token.past
+            label = null; placement = null; manager = null; access = null; child = null
+            arguments = null; clause = null; operation = null; alternatives = null
+            arms = null; made = null; options = null; type_arguments = null
+            qualification = null; literal = null
+        }
+        const ref chain = make Chain in N {
+            edge <- ModuleItem:Edge; split = null; result = result; value = null
+            first = null; last = null; top = null; previous = pending.latest
+        }
+        pending.latest = chain
+    } else { assert spells(source, token, "b") }
+    advance(source, run, token)
+""" + code[code.index("\n}", body):]
+    # The syntax note must precede committed, before discovery.
+    body = code.index("    ptr doclet", code.index("proc declaration("))
+    code = code[:body] + """    assert !initial
+    inspect(r.run)
     assert r.issue.offset == 33:ByteOffset
     r.issue.offset <- 0:ByteOffset
     assert r.run.cuts == 2:UInt64
@@ -345,26 +375,35 @@ with tempfile.TemporaryDirectory() as work:
         path <- make ByteSpan { first <- 0:ByteOffset; past <- 1:ByteOffset }
         extend <- false; published <- false; first = null; last = null; next = null
     }
+    const ref item = make Statement in N {
+        kind <- Assertion:StatementKind; first <- 31:ByteOffset; past <- 71:ByteOffset
+        qualification = null; raw = null; binding = null; target = null; value = null
+        receipt = null; transfer = null; installation = null; placement = null
+        alias = null; borrow = null; holder = null; slots = null; group = null
+        alternative = null; arms = null; handlers = null; cause = null; fresh = null
+        fields = null; next = null
+    }
+    const ref misplaced = make Misplacement in N { item = item; prior = pending.misplaced }
+    pending.misplaced = misplaced
     r.run.outcome <- ConsumedFailure:ParseOutcome
     committed(ticket)
     assert ticket.published
-    assert r.token.first == 0
-    assert r.token.past == 1:ByteOffset
-    assert r.token.kind == (Word:TokenKind)
-    assert starts_statement(r.source, r.token)
+    assert r.token.first == 2:ByteOffset
+    assert r.token.kind == (Malformed:TokenKind)
     assert !r.at(";")
-    assert r.at("p") || r.at("b")
     r.advance()
     r.run.outcome <- EmptySuccess:ParseOutcome
 """ + code[code.index("\n}", body):]
     first = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
     start = code.index("\n", code.index("}, r, unit, pending)", first)) + 1
-    end = code.index("\n}", start)
+    end = code.index("    ptr cursor:const Misplacement", start)
     parser.write_text(code[:first] + """            assert token.first == 0
             assert token.past == 0
 """ + code[first:start] + """            inspect(r.run)
             assert issue.offset == 0
             assert run.cuts == 5:UInt64
+            assert r.token.kind == (End:TokenKind)
+            scan(source, 1:ByteOffset, source.size, token)
             assert r.token.first == 2:ByteOffset
             assert source[r.token.past] == 10
             assert r.token.kind == (Malformed:TokenKind)
@@ -400,16 +439,13 @@ with tempfile.TemporaryDirectory() as work:
     }}
     assert run.cuts == 0
     assert token.past == 47:ByteOffset
-    const ref item = make Statement in N {
-        kind <- Assertion:StatementKind; first <- 31:ByteOffset; past <- 71:ByteOffset
-        qualification = null; raw = null; binding = null; target = null; value = null
-        receipt = null; transfer = null; installation = null; placement = null
-        alias = null; borrow = null; holder = null; slots = null; group = null
-        alternative = null; arms = null; handlers = null; cause = null; fresh = null
-        fields = null; next = null
-    }
-    misplaced(item)
-    return null in N""" + code[end:], encoding="utf-8")
+""" + code[end:], encoding="utf-8")
+    # Preserve the checked end and the success arm. Fail if the loop
+    # stops early until the diagnostic continuation is translated.
+    choice = root / "bundled/pcl/Choice.cod"
+    code = choice.read_text(encoding="utf-8")
+    body = code.index("    diagnostic.expected_failure", code.index("export proc end_of_input("))
+    choice.write_text(code[:body] + "    assert false" + code[code.index("\n}", body):], encoding="utf-8")
     # Keep the actual interfaces and the two full callbacks. Each local
     # return must let the enclosing caller observe the same token.
     parsing = root / "bundled/pcl/Parsing.cod"
@@ -491,7 +527,7 @@ proc check_placement(request:Request in N) -> void ∀[owner N] {
     assert lines[0] == 0
     assert lines[1] == START
     assert lines[2] == source.size
-    assert run.session.state.offset == 2:ByteOffset
+    assert run.session.state.offset == source.size
     assert run.session.hints.expected == 0
     assert run.issue.unexpected == (NoUnexpected:UnexpectedKind)
     assert reports.size == 43
