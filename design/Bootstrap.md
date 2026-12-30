@@ -5,8 +5,9 @@
 A maintainer starts from source without a CoD compiler. Build the
 [CoD seed translator](HaskellSeed.md) in `translator/` with Stack and
 its pinned Stackage snapshot. The executable is `cod-seed-translator`.
-Use Megaparsec to read the trusted CoD sources. Resolve their uses, generate
-C++ and build the first production compiler with the
+Use Megaparsec to read the trusted CoD sources. Resolve their uses in [isolated module worlds](CompilerState.md#one-region-per-module-world),
+[generate a C++ source directory for each module](HaskellSeed.md#generate-a-source-directory-for-each-module)
+and build the first production compiler with the
 [shared Clang++ toolchain](../tools/README.md).
 Lean is now reserved for CoD IR design and proofs.
 

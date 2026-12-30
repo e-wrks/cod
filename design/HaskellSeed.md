@@ -41,10 +41,10 @@ Record host loader and platform dependencies separately.
    and implement the real inputs first.
 2. Resolve the facts needed by each trusted use. Merge authorized
    contributions by identity in each [receiving world](ModuleWorlds.md#one-world-two-aliases)
-   before choosing a C++ unit or namespace. Keep a definition's body in
+   under local references before selection. Keep a definition's body in
    its declaring interpretation. A spelling or file route cannot choose
    an implementation.
-3. Generate a C++ tree and emit standalone source. Choose the simplest
+3. Generate a C++ tree per module and emit its source files. Choose the simplest
    faithful implementation for each caller. Where they save work, consider
    templates for the concrete uses of [HashIndex](../bundled/containers/HashIndex.cod),
    tagged alternatives for sums, explicit receivers for stored functors
@@ -69,6 +69,42 @@ uses the [shared toolchain](../tools/README.md). CoD v0.12.1
 requires C exit for the process operation. Returning a status from
 `main` would let automatic objects run cleanup that CoD skips here.
 Keep pending CoD cleanup off the C exit handler list too.
+
+## Generate a source directory for each module
+
+**Correction required.** [The shared tables and single output](../translator/README.md#correct-the-shared-tables-before-extending-translation)
+at 047b336b fail the engineering requirements. Correct formation and
+checking before extending callers that depend on those tables.
+
+1. Start each module with its own [local references](CompilerState.md#one-region-per-module-world).
+   Check declarations, signatures, fields and demanded bodies in their
+   proper interpretations. Transfer only authorized descriptions and
+   [rebuild the references locally](ModuleWorlds.md#end-the-distinction-at-world-formation).
+2. Use the original [method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#method-definition-keys)
+   to distinguish contributors and overloads. A temporary key for a loose
+   source build stays within that build. Report its limits separately
+   from production UUID support. Resolve selection before lowering. A call carries a checked target in
+   the required interpretation. A build driver may schedule that target
+   by a linkage name. It must have no table of foreign heads, signatures
+   or candidate bodies to consult. Preserve private helper calls and
+   distinct interpretations even when declaration UUIDs coincide.
+3. Generate C++ separately into **one source subdirectory per selected
+   module**, using its package and logical path to keep files apart.
+   Account for modules that only forward selections. Keep equal relative
+   paths in different packages distinct. The directory layout supplies
+   neither declaration identity nor evidence of isolation.
+4. Compile the units separately with [packaged Clang++](../tools/README.md)
+   and link them with their native providers. Give shared C entry points
+   such as `input_bytes` and `output_bytes` one definition each. Preserve
+   initialization order and one active dynamic context across calls
+   between units, including checked exits and restoration.
+
+Verify the boundary with the [Session counterexample](../translator/README.md#correct-the-shared-tables-before-extending-translation)
+and the [two Parcel orders](ModuleWorlds.md#one-world-two-aliases).
+Check the private helper and a withdrawn forwarding path separately.
+Report formation evidence separately from executing a call. Compare the
+source inventory with the generated directories and run an actual linked
+client across units. A successful link cannot establish world isolation.
 
 ## Calls and cleanup
 

@@ -8,6 +8,47 @@ program into C++. Run it from the repository root. The
 commands below use x86-64 Linux, Stack 3.11.1 and the [LTS 25.3 lock](stack.yaml.lock).
 Keep the Stack snapshot and LLVM version fixed until a human approves an upgrade.
 
+## Correct the shared tables before extending translation
+
+At [047b336b](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/World.hs#L29-L76)
+the translator violates [world isolation](../design/CompilerState.md#one-region-per-module-world).
+Each source has a spelling scope, but one counter numbers the whole closure.
+An `Offer` passes comparable heads and methods to another scope. A set
+of parent contributions also loses the order of independent selections.
+[Signatures](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/Calls.hs#L65-L73)
+and [pending bodies](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/Resolve.hs#L17-L31)
+use the same method numbers across worlds. Neither type nor family
+definitions distinguish complete local contents from checked verbatim reuse.
+
+A compiled Haskell observer with the pinned dependencies formed this entry.
+
+```cod
+using "pcl/Session.cod" ParseSession as Raw
+using "pcl/DiagnosticBundles.cod" ParseSession as Extended
+```
+
+Look up `ParseSession` in Session to get `h`. The Haskell expression
+`contributions bundleScope h` compiled even though `bundleScope` belongs
+to DiagnosticBundles. Counting `finish_diagnostics` with that same `h`
+gave zero in Session, one in DiagnosticBundles and one in the client. The head even compared equal to the DiagnosticBundles
+head. The two locally resolved client aliases correctly saw one method
+each. Those correct answers concealed the invalid operation. A corrected
+API must reject the foreign query itself.
+
+The [old output command](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/app/Main.hs#L19-L22)
+also combines every source in one C++ program. A client calling
+[command_entry](../compiler/Discovery.cod#L199-L202) on `argv[1]` selected
+42 files and emitted one 103-line source. It returned the requested 17 for
+`src/__main__.cod` and 19 for `../__main__.cod`. Splitting this output
+requires a linkage change. Two separate C++ files including
+[delivery.hpp](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/runtime/delivery.hpp#L16-L28)
+failed to link under packaged Clang++ 23.1.7 with duplicate definitions
+of `input_bytes` and `output_bytes`. Including the definitions once and
+only the C declarations in the second file linked and returned 42.
+
+Keep these observations as the baseline for the [correction](../design/HaskellSeed.md#generate-a-source-directory-for-each-module).
+The single-file examples below describe that earlier interface.
+
 ## Prepare GHC
 
 First set `LLVM_CONFIG` and, for a separate C++ header prefix, `LLVM_DEVEL`
@@ -178,8 +219,9 @@ refuse it with empty output. Building the actual compiler remains open.
 
 ## Form the command scopes
 
-[Formation](src/CoD/World.hs) assigns read-local identities to
-declarations. An interface offers each public spelling with its
+At [69168f07](https://github.com/e-wrks/cod/tree/69168f07546d81397b1524906bea6b27336e82ff) formation assigned numbers across the source closure.
+That [isolation defect](#correct-the-shared-tables-before-extending-translation) limits what these checks establish.
+An interface offers each public spelling with its
 contributions. A forwarding request keeps the offered view intact.
 A receiving scope joins the selected contributions by identity.
 Permission to extend still belongs to the written binding.
@@ -218,7 +260,7 @@ the resulting scopes.
   equality. Translation stopped at the argument list of the first exit,
   [125,167) for cfe and [124,156) for cod, with no C++.
 
-These results cover declaration identity and visibility. Signature
+These results cover the observed alias and visibility cases. Signature
 applicability, ranking and the demanded bodies still need their own
 checks. The ordinals are valid only during one translation.
 

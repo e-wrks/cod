@@ -26,8 +26,11 @@ Reference proofs leave compiler formation and lowering to verify.
 
 This is a delivery plan for the compiler shared by `cod` and `cfe`.
 The production reader already connects located requests to [formation](../compiler/Formation.cod).
-The Lean seed executes a subset of the calls. Neither supplies a completed
-production semantic graph. The design lead reviews every PR.
+The earlier Lean seed executed a subset of the calls. The Haskell seed
+translator must enforce [world isolation](CompilerState.md#one-region-per-module-world)
+and the [two definition forms](ModuleWorlds.md#end-the-distinction-at-world-formation)
+in its own implementation. Neither translator supplies a completed
+production semantic graph or depends on this reference. The design lead reviews every PR.
 Bring material choices to the lead while alternatives remain open for
 human review, before merge or any dependent implementation.
 
