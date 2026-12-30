@@ -3128,7 +3128,7 @@ proc selector_steps() -> void {
     const ref expected = make String(messages)
     try { observe("writers", "Steps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    compiler_routines(tree.root, 9, 0, 9,
+    compiler_routines(tree.root, 10, 0, 10,
         "axis -> T\n{\nreturn m[((lo+1)..(hi-1) /+ (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(by-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> /- 1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi /+ <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\nstopped -> T\n{\nreturn m[(lo..(by-1) /+ 2),j]\n}\nsigned -> T\n{\nreturn m[(lo..<open> /- (-1*2)),j]\n}\ngrouped -> T\n{\nreturn m[(lo..by(k)),(lo..<open> /+ by(k)),j]\n}\nslash -> T\n{\nreturn m[(lo..(hi/-{x})),(lo..hi /- x)]\n}\nwords -> T\n{\nreturn m[(lo..<open> /+ (and-1)),(lo..<open> /+ (or+2)),(lo..<open> /+ (is-3)),((lo..by)andx),(lo..<open> /+ (-)(k,j))]\n}\n")
 }
 
