@@ -25,6 +25,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name Name | Leave | While Expr [Statement]
                | Delay Name Name Name Name
                | Protect [Statement] Name Name [Statement]
+               | LetMember Name Name Name (Written [Expr]) [Statement]
                | Let Name Expr | Assign Name Expr (Maybe Name) | Augment Name Name Expr | Assert Expr
                | SetInstalled Name Name Name Expr
                | Initialize Name Name (Written [Expr])
@@ -43,7 +44,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | Store Name Expr Expr
                | Send Name Name (Written [Expr]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
-          | Literal Slice
+          | Literal Slice | InlineFull (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
           | Index Name (Written [Expr])
           | Installed Name Name Name
@@ -114,7 +115,12 @@ statement =
           (target, field) <- punct "." *> ordinary >>= assignment dest
           SetField target field <$> discard
     Assign name <$> (punct "<-" *> expr) <*> discard <|> fieldWrite
-  <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> (recordMake <|> expr)
+  <|> do
+    key <- word "val" *> ordinary <* punct "<-"
+    rhs <- recordMake <|> expr
+    case rhs of
+      Dotted receiver name inputs -> LetMember key receiver name inputs <$> fullBody <|> pure (Let key rhs)
+      _ -> pure (Let key rhs)
   <|> Assert <$> (word "assert" *> expr)
   <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
   <|> word "effect" *> choice
@@ -258,7 +264,10 @@ construction = word "make" *> (region <|> productResult)
                <|> Fieldless name <$ lookAhead (string ";" <|> string "}"))
 
 arguments :: Parser (Written [Expr])
-arguments = token (located (between (punct "(") (string ")") ((recordMake <|> expr) `sepEndBy` punct ",")))
+arguments = token (located (between (punct "(") (string ")") (argument `sepEndBy` punct ",")))
+  where
+    argument = InlineFull <$> located (try (punct "(" *> punct ")" *> punct "=>") *> fullBody)
+           <|> recordMake <|> expr
 
 expr :: Parser Expr
 expr = chain ["||"] (chain ["&&"] infixes)

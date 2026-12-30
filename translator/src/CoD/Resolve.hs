@@ -173,6 +173,14 @@ sequenceBody scope locals output (stmt:rest) = do
     ReceiveView dest name inputs -> receiveView scope locals dest name inputs
     Receive dest name inputs -> receiveLoan scope locals output dest name inputs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
+    LetMember dest receiver name args trailing -> do
+      let full result body = do
+            let expected = case result of
+                  ReturnsVoid -> Scalar C.Void
+                  ReturnsBool -> Copied Boolean
+            unless (result == ReturnsVoid || returns body) (at name "expected a Boolean return")
+            C.FullScope (outputMode expected) <$> sequenceBody scope (captures locals) expected body
+      bindMember scope locals dest receiver name args trailing full
     Let label expr -> bindValue scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire scope locals dest ty callee inputs
@@ -271,6 +279,7 @@ statement scope locals output (BuildRegion width option roots) =
 statement _ _ _ (OwnHandle dest _ _ _) = at dest "unsupported top-level handle"
 statement _ _ _ (Acquire dest _ _ _) = at dest "unsupported top-level acquisition"
 statement _ _ _ (SuppliedBinding _ label _ _) = at label "unsupported top-level supply"
+statement _ _ _ (LetMember name _ _ _ _) = at name "unsupported top-level supplied member"
 statement _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
 statement _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
 statement scope locals _ (Send subject name inputs) = do
