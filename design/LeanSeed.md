@@ -1381,20 +1381,27 @@ to the owner early, with the caller and alternatives.
 
 ### Share dynamic context
 
-The [live binding decision](ControlFlow.md#borrow-the-actors-live-bindings)
-addresses a problem with the former C ABI. Copies of `Bindings` relayed a
-writer loan correctly but could not share edits to the bindings themselves.
-[Emit](../Seed/Emit.lean) gives each invocation of `start` one fresh table.
-Procedures, writer calls, actions and observers take its address.
-Functions receiving a `here` parameter pass the same address through
-even a locally authored [wrapper](../workloads/output/Relay.cod).
-An observer receives the current supplies at invocation.
+Both the Lean seed and the first compiler it builds need only
+[single-threaded compilation](Bootstrap.md#what-each-build-establishes).
+For generated C, [Emit](../Seed/Emit.lean) uses one file-local
+`static Bindings *active`. Each `start` initializes its own actor,
+saves the prior pointer and installs the fresh table before calling
+`entry`. The entry frame and all its cleanup run inside that call.
+`start` then restores the pointer and returns the same `Departure`.
+An early return or a failed cleanup in the generated body cannot
+skip the restoration. No OS thread-local storage is needed.
 
-In this seed a function cannot access a cap or writer, invoke an action
-or call a procedure. Without a `here` formal it has no way to obtain a
-procedure-authored callback. It takes no extra parameter and may pass
-`NULL` as the absent procedural context for its own callbacks. Revisit
-this premise if another route for such a callback is admitted.
+[Selection](../Seed/Select.lean) still checks the supplies and effects
+of each invocation. For example, a function can relay a procedural
+`here` argument through a [local wrapper](../workloads/output/Relay.cod)
+without gaining permission to call the writer itself. A synchronous
+callback sees the live supplies at invocation. Its own lexical captures
+and managed owners remain separate. Removing the hidden argument also
+lets both kinds of writer method use the same C function pointer type
+directly. Ordinary parameters and caller-supplied result storage keep
+their existing roles. See CoD v0.12.1
+[Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#installing-a-declared-symbol)
+and [Deferred failures and return state](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-failures-and-return-state).
 
 Only an installation saves a slot. Its automatic byte array preserves
 the complete C row, including controller and offset for a managed loan.
@@ -1403,18 +1410,28 @@ action can be reached before a later installation, so its epilogue checks
 which of those saves actually happened. The [two writer paths](../workloads/output/README.md)
 exercise this distinction. No change to ordinary frame cleanup is needed.
 
-In a disposable C bridge a second `start` ran on the same thread. Re-entering
-the suspended caller with its own pointer wrote to its writer. A C11
-thread-local current pointer required an explicit switch around that
-re-entry to avoid writing to the nested writer. This checks the bridge
-convention only. It supplies no actor launcher or permission to transfer a
-`here` callback across actors.
+At [3fcd4a66](https://github.com/e-wrks/cod/tree/3fcd4a667d4303cd6e637daf8c9c1d0aef6eba75)
+a disposable C bridge called `start` with the outer writer installed.
+At `-O0` and `-O2` the inner invocation had a separate actor. Both
+normal completion and a failing assertion in the detail writer restored
+the outer pointer and its selected target. Clearing the pointer instead
+failed the check immediately on return. The unmodified [output client](../workloads/output/README.md)
+also checks the hidden writer during deferred calls and resumes with
+its own writer after each exit.
 
-The comparison used the same 81-file compiler graph for clean, damaged
+This only covers nesting. The earlier [bridge experiment](https://github.com/e-wrks/cod/blob/abc2a60dc32f671a95891fedb28f11e2d1dea663/design/LeanSeed.md#share-dynamic-context)
+also re-entered the suspended caller **during** the inner start.
+An actual foreign bridge doing that would have to install the suspended
+actor for that call and restore the nested one on return. Waiting for
+the nested start to finish would send output to the wrong writer.
+This bootstrap has no such general bridge. It does not transfer a
+`here` callback to another actor or change CoD concurrency semantics.
+
+The earlier comparison used the same 81-file compiler graph for clean, damaged
 and repaired reads. With GCC at `-O1`, checking for saves in every
 frame's cleanup cost about 45 ms per read in an interleaved comparison.
-Even pure byte arithmetic is frequent here. The separate run with direct
-saves and the signature distinction above measured 163–164 ms beside
+The separate run with direct saves and the then-current signature
+distinction measured 163–164 ms beside
 165–167 ms for the previous seed, with the same backing peaks and
 allocation counts. These are reader CPU observations on one host.
 That comparison covers writers, lexical views and rejection destinations.

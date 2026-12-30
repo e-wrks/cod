@@ -10,7 +10,7 @@ None.
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Check the selected bodies that supply `exit`, including `usage` and its first `StringBuilder.append` call.
-- **Delivered** `prod-compiler` — [Both readers and their callers](compiler/Inventory.md#reserved-words-and-body-openings) use the 41 reserved words and adjacent opening braces of CoD v0.12.1.
+- **Delivered** `lean-seed` — [Generated C](design/LeanSeed.md#share-dynamic-context) shares one active bindings pointer across synchronous calls and restores it after entry cleanup.
 
 ### Proof
 
