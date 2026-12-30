@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the three writes in `usage`, its immutable text and its return through `report`.
-- **Delivered** `prod-compiler` — [Builder methods](compiler/Inventory.md#retain-the-builders-methods) reach each workspace with their declaring bodies and owner requirements.
+- **In progress** `prod-compiler` — Check the selected byte array and the result owner of `text_bytes(text)` in `report`.
+- **Delivered** `prod-compiler` — [The usage message](compiler/Inventory.md#check-the-usage-message) reaches `report` after three selected writes and an immutable copy.
 
 ### Proof
 
@@ -26,7 +26,7 @@ None.
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) report failed reads and preserve the output. A failed diagnostic write returns 74. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
-| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the first `message.append` in `usage`. | Build the successor with production alone and run it on an independent input. |
+| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach `text_bytes(text)` in `report`. | Build the successor with production alone and run it on an independent input. |
 
 ### CoD IR Core pilot
 
