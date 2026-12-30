@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Preserve N when [finish clears the provider gap](compiler/checking/Resources.cod#L257-L277) and [invocation receives an absent guard](compiler/checking/NativeCalls.cod#L41-L50). Both commands stop before emission at the gap write.
+- **In progress** `seed-translator` — Keep the [guard condition](compiler/checking/Regions.cod#L18-L48) and the [expected byte length](compiler/checking/Regions.cod#L75-L94) together in N. Both commands stop at the [condition call](compiler/checking/Regions.cod#L99) before emission.
+- **Delivered** `seed-translator` — [The provider check](translator/README.md#clear-a-provider-gap-in-its-owner) kept the pending site on a failed invocation. Success recorded the selected flush and release and cleared the gap. The comparison used bounded call selection and native recognition.
 - **Delivered** `seed-translator` — [The active path](translator/README.md#compare-method-bodies-and-retain-the-provider-site) distinguished separate bodies for the same routine. With no names available the provider check kept the outer call and its saved site. Separate resource keys matched by package and spelling.
-- **Delivered** `seed-translator` — [Stored method results](translator/README.md#read-a-stored-method-result) kept their selected links across growth. The header search now used a real method result, and the installed status kept an independent span of the original routine name.
 
 ### Proof
 
