@@ -70,4 +70,15 @@ with tempfile.TemporaryDirectory() as work:
     check(root, client, [([], 23), ([""], 37)])
     provider.write_bytes(header + b'proc inner() -> void { val message <- "pending" }\n')
     translate(root, client, b'Provider.cod:4:')
+
+    # A separate mark publishes the completed family in either order.
+    imported = b'using "./Provider.cod" worker as act\nact()'
+    worker = b'proc worker() -> void { exit(31) }\n'
+    mark = b'export worker\n'
+    for body in (mark + worker, worker + mark):
+        provider.write_bytes(b'using "os" exit\n' + body)
+        check(root, imported, [([], 31)])
+    provider.write_bytes(b'using "os" exit\nexport ' + worker
+                         + b'proc worker(n:UInt64) -> void {}\n')
+    translate(root, imported, b"unsupported invocation")
 print("launch and process exit passed")
