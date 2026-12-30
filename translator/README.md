@@ -3331,3 +3331,41 @@ trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands stopped before output at
 [record_method](../compiler/Formation.cod#L7081-L7083) on the supplied
 type resolver's contract.
+
+### Resolve a method result
+
+[Translator ab1cb7b7](https://github.com/e-wrks/cod/tree/ab1cb7b7959a617aeb766d473d95039662578120/translator)
+follows [record_method](../compiler/formation/Methods.cod#L475-L480)
+through method_header and result_type. The resolver takes a copied ByteSpan
+and returns a readonly MethodType in W. The method collection identifies
+W at the call. Inside method_header the unnamed destination supplies
+the backing and allocation grant. The placed [case subject](../compiler/formation/Methods.cod#L419)
+is evaluated once. A missing result skips inputs. In typed_input,
+the colon in `handle:bool` distinguishes a parameter name from the
+mode in a declaration such as `handle key:Ticket in S`.
+
+Three clients exited 73 for both widths at `-O0` and `-O2`. Each
+checked the result after 524288 additional bytes of growth.
+
+* A private copy exposed bindings, Synonyms and
+  [method_type](../compiler/Formation.cod#L6832-L6857) with export marks.
+  Two supplied resolvers each ran once. Int32 at [12,17) gave ordinal 7
+  with an Int32Type header. Rune at [18,22) returned false and kept
+  ordinal 13 and its name with no header.
+* Unchanged [group_chain](../compiler/Grouping.cod#L622-L694) kept the
+  right operand at [5,7) in `1 .. 22` and with ` /+ 333` added. The
+  ByteOffset selected by [reduce](../compiler/Grouping.cod#L223)
+  was 7 without the stride and 14 with it. The marker covered [8,10)
+  and its value [11,14).
+* Unchanged [output_head](../compiler/Syntax.cod#L245-L250) returned
+  [3,27) directly and [12,17) through the detailed result. Both copies
+  survived changes to the original fields. A later call saw the new
+  [3,27) in the detail. This uses the same word copy as a value argument
+  ([v0.12.1 Results and cleanup, Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#scalar-result-reception)).
+
+Two clean builds produced SHA-256
+`ee7aadf5df65d4bc5dce47be976f946db43efb8922c78bd23b907483db1ecbd0`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including
+24 pcl files. Both complete commands stopped before output on the
+[inline close predicate](../bundled/pcl/Parsing.cod#L375).
