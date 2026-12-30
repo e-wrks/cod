@@ -1,6 +1,7 @@
 """Translate CoD, compile the emitted program, observe process results."""
 
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,9 +11,10 @@ ROOT = Path(__file__).resolve().parent.parent
 EXE = Path(sys.argv[1]).resolve(strict=True)
 
 
-def translate(root, source, error=None):
-    (root / "__main__.cod").write_bytes(source)
-    result = subprocess.run([EXE, "cpp", root, "__main__.cod"], env={}, capture_output=True)
+def translate(root, source, error=None, entry="__main__.cod"):
+    if source is not None:
+        (root / entry).write_bytes(source)
+    result = subprocess.run([EXE, "cpp", root, entry], env={}, capture_output=True)
     if error:
         if not result.returncode or result.stdout or error not in result.stderr:
             raise SystemExit(result)
@@ -22,9 +24,9 @@ def translate(root, source, error=None):
     return result.stdout
 
 
-def check(root, source, cases):
+def check(root, source, cases, entry="__main__.cod"):
     cpp = root / "program.cpp"
-    cpp.write_bytes(translate(root, source))
+    cpp.write_bytes(translate(root, source, entry=entry))
     program = root / "program"
     for level in ("-O0", "-O2"):
         subprocess.run([ROOT / "tools/llvm", "c++", "-std=c++20", "-Wall", "-Wextra",
@@ -82,3 +84,41 @@ with tempfile.TemporaryDirectory() as work:
                          + b'proc worker(n:UInt64) -> void {}\n')
     translate(root, imported, b"unsupported invocation")
 print("launch and process exit passed")
+
+
+def replace_body(command, name, statements):
+    # These three production declarations close at the left margin.
+    start = command.index("{", command.index(f"export proc {name}(")) + 1
+    end = command.index("\n}", start)
+    return command[:start] + "\n" + statements + command[end:]
+
+
+# Keep the real command trees, selections and signatures. Only the three
+# bodies change. This distinguishes the entry call from a compiler build.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    shutil.copytree(ROOT / "compiler", root / "compiler")
+    path = root / "compiler/Command.cod"
+    command = path.read_text(encoding="utf-8")
+    lengths = """
+    if (utf8_size(root) == 1) {
+        if (utf8_size(entry) == 3) {
+            if (utf8_size(bundled) == 4) { return 17 }
+        }
+    }
+    return 18"""
+    command = replace_body(command, "run", lengths)
+    command = replace_body(command, "save", "    if (utf8_size(output) == 0) return 22\n" + lengths)
+    command = replace_body(command, "usage", """
+    if (utf8_size(form) == 29) return 41
+    if (utf8_size(form) == 22) return 42
+    return 43""")
+    path.write_text(command, encoding="utf-8")
+    args = ["a", "界", "🙌"]
+    check(root, None, [([], 41), (args, 41), (args + [""], 22),
+                       (args + ["file"], 17), (args[::-1] + ["file"], 18)],
+          "compiler/cfe/__main__.cod")
+    check(root, None, [([], 42), (args, 17), (args[::-1], 18),
+                       (args + [""], 42)], "compiler/cod/__main__.cod")
+print("entry calls with edited provider bodies passed")

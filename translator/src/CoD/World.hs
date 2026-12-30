@@ -2,7 +2,7 @@
 -- selection routes, aliases with extension permission and publication.
 module CoD.World
   ( Scope, Head(..), Intrinsic(..), Contribution(..), Method(..)
-  , at, lookupName, contributions, formClosure, Unit(..)
+  , at, lookupName, builtinType, contributions, formClosure, Unit(..)
   ) where
 
 import CoD.Body
@@ -74,6 +74,15 @@ at (Written site _) message = Left (show site ++ ": " ++ message)
 lookupName :: Scope -> Name -> Either String Head
 lookupName (Scope names _) name@(Written _ key) =
   maybe (at name ("unknown or unsupported name " ++ show key)) Right (Map.lookup key names)
+
+-- A user-defined nominal with a builtin spelling must not acquire
+-- the builtin representation. String can already carry extensions.
+builtinType :: Scope -> Name -> Bool
+builtinType (Scope table _) (Written _ name) = case Map.lookup name table of
+  Nothing -> True
+  Just (Builtin StringType) -> name == "String"
+  Just (Builtin UInt64) -> name == "UInt64"
+  _ -> False
 
 contributions :: Scope -> Head -> Set Contribution
 contributions (Scope _ facts) key = Map.findWithDefault Set.empty key facts
