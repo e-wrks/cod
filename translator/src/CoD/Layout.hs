@@ -27,13 +27,18 @@ record scope active key
 variants :: Scope w -> Head w -> Maybe (Measure, Measure, [(ByteString,[Field w])])
 variants scope key = do
   [tags@(_:_)] <- pure [xs | Choices xs <- contributions scope key]
-  let link (_, FixedRef _ _) = True
-      link _ = False
+  let supported (_, FixedRef _ _) = True
+      supported (_, Inline h) = storageOf scope h == Just WordStorage
+      supported _ = False
       combine (name, Layout size alignment fields) (end,required,arms) =
         (both max end size, both max required alignment, (name,fields):arms)
-  if length tags > 256 || not (all (all link . snd) tags) then Nothing else do
+  if length tags > 256 || not (all (all supported . snd) tags) then Nothing else do
     layouts <- traverse (traverse (place scope Set.empty 1)) tags
-    pure (foldr combine (Measure 1 1, Measure 1 1, []) layouts)
+    let (end,alignment,arms) = foldr combine (Measure 1 1, Measure 1 1, []) layouts
+    pure (both align end alignment,alignment,arms)
+
+align :: Integer -> Integer -> Integer
+align n a = (n + a - 1) `div` a * a
 
 both :: (Integer -> Integer -> Integer) -> Measure -> Measure -> Measure
 both f (Measure a b) (Measure c d) = Measure (f a c) (f b d)
@@ -42,7 +47,6 @@ place :: Scope w -> Set.Set (Head w) -> Integer -> [(ByteString,SlotType (Head w
 place scope active start = step (fixed start) (fixed 1) []
   where
     fixed n = Measure n n
-    align n a = (n + a - 1) `div` a * a
     direct cell width = Just (Direct cell, width, width)
     storage _ (Inline (Builtin UInt64)) = direct WordCell (fixed 8)
     storage _ (Inline (Builtin BooleanType)) = direct Logical (fixed 1)

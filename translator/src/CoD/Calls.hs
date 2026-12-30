@@ -69,8 +69,8 @@ arrayType scope name = do
   arrayKey scope key
 
 arrayKey :: Scope w -> Head w -> Maybe (ArrayType (Head w))
-arrayKey scope key = case [ArrayType key axis e | ArrayStorage axis e <- contributions scope key] of
-    [array] -> Just array
+arrayKey scope key = case storageOf scope key of
+    Just (ArrayLayout axis item) -> Just (ArrayType key axis item)
     _ -> Nothing
 
 data Loan w = Loan (Kind (Head w)) (Owner (Head w)) C.Value
@@ -248,6 +248,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
           Formal _ ArrayLoan{} _ -> pure arg
           Formal _ ArrayTarget{} _ -> pure arg
           Formal _ BooleanRef _ -> pure arg
+          Formal _ WordRef _ -> pure arg
           Formal _ Plain _ -> pure arg
           _ -> at ty "unsupported explicit reference"
     supplier = do
@@ -273,19 +274,21 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
         pure (Formal label (HandleLoan key) role)
     formal label ro ty@(Written _ key) (Written _ role)
       | ro && builtinType scope ty, key == "String" = Right (Formal label Plain role)
+      | not ro && builtinType scope ty, key == "UInt64" = Right (Formal label WordRef role)
       | not ro && builtinType scope ty, key == "bool" = Right (Formal label BooleanRef role)
       | ro && builtinType scope ty, key == "CString" = Right (Formal label NulFree role)
       | Just array <- arrayType scope ty = Right (Formal label (if ro then ArrayLoan array else ArrayTarget array) role)
       | otherwise = do
           h <- lookupName scope ty
           if isBuilder scope h then pure (Formal label (if ro then Readonly h else Writable h) role)
-          else case L.layout scope h of
-            Just _ -> pure (Formal label (ProductLoan h (if ro then ReadonlyTarget else WritableTarget) BorrowOnly) role)
-            _ -> at ty "unsupported product input"
+          else do
+            unless (storedTarget scope h) (at ty "unsupported product input")
+            pure (Formal label (ProductLoan h (if ro then ReadonlyTarget else WritableTarget) BorrowOnly) role)
     -- input_read_exact writes the target under const owner D. The native
     -- loan supplies no allocation authority through that owner.
     allocating (ProductLoan _ _ authority) = authority == CanAllocate
     allocating Writable{} = True
+    allocating WordRef = True
     allocating _ = False
     resultType ty@(Written (Site (ByteOffset start) _) key)
       | key == encodeUtf8 "⊥" = Just (Scalar C.Bottom)
@@ -324,7 +327,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
             Just array -> pure ((if required then Reference else Nullable) array role)
             Nothing -> do
               h <- either (const Nothing) Just (lookupName scope name')
-              guard (isJust (L.layout scope h) || isJust (L.variants scope h))
+              guard (storedTarget scope h)
               pure (if required then ReadView h (Role role) else PlacedPointer h role)
     viewType = do
       name' <- ordinary
@@ -344,6 +347,9 @@ checkIOException scope ty = do
 parametersOf :: Signature (Head w) -> Parameters w
 parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
   where
+    -- A word slot reads and writes like a local in the body. The
+    -- formal retains the passing mode used to deliver that slot.
+    parameter i (Formal key WordRef owner) = (key, Loan WordValue (Role owner) (C.Parameter i))
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
     parameter i arg@(ViewInput key _ _ _) = (key, Loan (kindOf arg) Lexical (C.Parameter i))
     parameter i (ImplicitSelf ty) = ("self", Loan ty SelfOwner (C.Parameter i))
@@ -392,6 +398,7 @@ mode Int32Value = C.Signed32
 mode SignedValue = C.Signed
 mode (WordProduct _ fields) = C.FixedWords (length fields)
 mode WordValue = C.Unsigned
+mode WordRef = C.WordRef
 mode LexicalView{} = C.ViewRef
 mode ProductLoan{} = C.ProductRef
 mode ProductPointer{} = C.ProductRef
@@ -449,7 +456,7 @@ applicable args formals =
   and [a /= b || x == y | (a,x):rest <- tails (correspondences formals args), (b,y) <- rest]
   where
     pairs = zip formals args
-    accepts (formal, Loan supplied _ _) =
+    accepts (formal, Loan supplied _ value) =
       let demand = kindOf formal in
       case (demand, supplied) of
         (LexicalView access (View h slots) grants, LexicalView given (View k fields) have) ->
@@ -458,6 +465,7 @@ applicable args formals =
           && and [a == b && t == u && x == y && (r `notElem` grants || o `elem` have)
                  | (Component a x t r, Component b y u o) <- zip slots fields]
         _ | demand == supplied -> True
+        (WordRef, WordValue) | C.Slot{} <- value -> True
         (Plain, NulFree) -> True
         (Readonly a, Writable b) -> a == b
         (ProductPointer h access, _) -> suppliesPointer h access supplied
@@ -1346,6 +1354,7 @@ operand scope locals expr = case expr of
         _ | dest == source && copyable dest -> pure (scalar dest value)
           | wordSized dest && wordSized source -> pure (scalar dest value)
           | source == ByteValue && wordSized dest -> pure (scalar dest (C.Widen C.U64 value))
+          | source == WordValue && dest == Int32Value -> pure (scalar dest (C.ToInt32 value))
           | source == ByteValue && dest == SignedValue -> pure (scalar dest (C.Widen C.I64 value))
           | otherwise -> at ty "unsupported conversion"
 
@@ -1445,7 +1454,7 @@ inspect scope locals site@(Written _ subject) arms check = do
     ChoiceValue parent modes -> tagged C.SumTag (resolve parent) modes copied value
     ProductLoan parent _ _ -> do
       (_,_,modes) <- storedVariants scope site parent
-      tagged C.StoredTag (resolve parent) modes (links owner) value
+      tagged C.StoredTag (resolve parent) modes (stored owner) value
     EnumValue h -> do
       -- ByteEnum admits only plain, consecutive UInt8 declarations.
       labels <- maybe (at site "unsupported enum domain") pure (enumLabels scope h)
@@ -1480,8 +1489,8 @@ inspect scope locals site@(Written _ subject) arms check = do
       unless (count /= 0 && Set.size (Set.fromList (map fst branches)) == count
               && (count == length modes || isJust fallback)) (at site "unsupported alternative coverage")
       C.Inspect test value branches <$> traverse (check locals) fallback
-    links owner fields = foldM (bindLink owner fields) (locals,[])
-    bindLink owner fields (env,code) (LinkField binder@(Written _ label) member) = do
+    stored owner fields = foldM (bindStored owner fields) (locals,[])
+    bindStored owner fields (env,code) (LinkField binder@(Written _ label) member) = do
       L.Field _ mode' _ pos <- fieldAt fields member
       unless (Map.notMember label env) (at binder "unsupported shadowed link")
       case mode' of
@@ -1491,18 +1500,22 @@ inspect scope locals site@(Written _ subject) arms check = do
               readLink = C.Let slot (C.Read C.Link pos C.CaseTarget)
           pure (Map.insert label loan' env, code ++ [readLink])
         _ -> at member "expected a required link"
-    bindLink _ _ _ _ = at site "expected a stored link"
+    bindStored _ fields (env,code) (ValueField binder) = do
+      L.Field _ slot shape pos <- fieldAt fields binder
+      case (slot,shape) of
+        (Inline h,L.Direct C.WordCell) ->
+          receiveScalar env code binder (storedScalar h C.WordCell) (C.Read C.WordCell pos C.CaseTarget)
+        _ -> at binder "unsupported stored value"
     copied fields = foldM (bindField (numbered fields)) (locals,[])
     bindField fields (env,code) (ValueField binder@(Written _ label)) = do
       (i,target) <- maybe (at binder "unknown payload field") pure (Map.lookup label fields)
-      unless (Map.notMember label env) (at binder "duplicate or shadowed payload field")
       let kind = storedScalar target C.WordCell
-          slot = Map.size env
           width = if kind == RuneValue then C.U32 else C.U64
-          stmt = C.ScalarLocal slot (mode kind) (C.CaseField width i)
-          ref = retainedScalar kind slot
-      pure (Map.insert label (scalar kind ref) env, code ++ [stmt])
+      receiveScalar env code binder kind (C.CaseField width i)
     bindField _ _ _ = at site "expected a copied field"
+    receiveScalar env code binder kind value' = do
+      (inner,stmt) <- bindScalar env binder (scalar kind value')
+      pure (inner,code ++ [stmt])
 
 condition :: Scope w -> Parameters w -> Expr -> Either String C.Value
 condition scope locals expr = do
@@ -1914,7 +1927,7 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
           bind (AbstractPointer label) (C.Let slot C.Unselected)
     (Absent{}, Nothing) -> do
       h <- lookupName scope ty
-      _ <- layoutOf scope h ty
+      unless (storedTarget scope h) (at ty "unsupported pointer target")
       empty <- if destinationRole output == Just expected
         then pure (C.Empty (Just C.Destination))
         else absentProduct locals roleName
@@ -2035,6 +2048,9 @@ fieldAt :: [L.Field w] -> Name -> Either String (L.Field w)
 fieldAt members name@(Written _ label) = case [f | f@(L.Field key _ _ _) <- members, key == label] of
   [field] -> pure field
   _ -> at name "unknown or unsupported field"
+
+storedTarget :: Scope w -> Head w -> Bool
+storedTarget scope h = isJust (L.layout scope h) || isJust (L.variants scope h)
 
 storedVariants :: Scope w -> Written a -> Head w
                -> Either String (C.Measure,C.Measure,[(ByteString,[L.Field w])])

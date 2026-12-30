@@ -114,7 +114,8 @@ newtype Definitions w = Definitions (Map (Head w) (Contents w))
 -- The layout projection intentionally has no methods, parent grants or
 -- enum labels. In particular a hidden enum can size an inline field
 -- without making the enum or any of its values selectable.
-data Storage h = WordStorage | EnumStorage | RecordStorage [(ByteString, SlotType h)]
+data Storage h = WordStorage | EnumStorage | ArrayLayout h (Elements h)
+               | RecordStorage [(ByteString, SlotType h)]
   deriving (Eq, Functor, Generic, NFData)
 type Layouts h = Map h (Storage h)
 data Scope w = Scope (Names w) (Facts w) (Headers w) (Layouts (Head w))
@@ -727,6 +728,7 @@ compose state = do
       stored (ProductFields fields) = [RecordStorage fields]
       stored WordBrand = [WordStorage]
       stored ByteEnum{} = [EnumStorage]
+      stored (ArrayStorage axis elements) = [ArrayLayout axis elements]
       stored _ = []
       local = Map.mapMaybe shape (facts state)
   pure state { ordered = graph, facts = Map.mapWithKey arrange (facts state)
@@ -758,14 +760,14 @@ lineage state key = Map.fromList
 
 -- A supplied group can use its parameter and a caller can receive a
 -- placed record without selecting the product by name. Preserve the
--- storage needed for those operations. Links still carry only a key
--- and access, with no new lookup or extension rights.
+-- storage needed for those operations. An array link needs its axis and
+-- element representation at access. Other links require no traversal.
 requiredStorage :: Scope w -> [Contribution w] -> Layouts Key
 requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
-    needed (Choices tags) = [h | (_,fields) <- tags, (_, Inline h) <- fields]
+    needed (Choices tags) = concatMap (concatMap fieldStorage . snd) tags
     needed (RequiredRoots roots) = map snd roots
-    needed (ProductFields fields) = [h | (_, Inline h) <- fields]
+    needed (ProductFields fields) = concatMap fieldStorage fields
     needed part = foldMap signatureStorage part
     signatureStorage method = case methodHeader scope method of
       Right (Signature inputs output) ->
@@ -773,11 +775,14 @@ requiredStorage scope parts = visit Map.empty (concatMap needed parts)
           Just (PlacedRecord h _ _) -> [h]
           _ -> []
       Left _ -> []
+    fieldStorage (_, Inline h) = [h]
+    fieldStorage (_, FixedRef _ h) | Just ArrayLayout{} <- storageOf scope h = [h]
+    fieldStorage _ = []
     visit seen [] = seen
     visit seen (h:rest)
       | Map.notMember (portable h) seen, Just shape <- storageOf scope h =
           let more = case shape of
-                RecordStorage fields -> [target | (_, Inline target) <- fields]
+                RecordStorage fields -> concatMap fieldStorage fields
                 _ -> []
           in visit (Map.insert (portable h) (fmap portable shape) seen) (more ++ rest)
       | otherwise = visit seen rest
