@@ -13,6 +13,38 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Grouped bodies of selected methods
+
+At [42454e77](https://github.com/e-wrks/cod/tree/42454e77b07c7e3cb3e206a3a54a588a670a6850),
+[formation](Formation.cod) retains each ordinary local free definition
+once in its declaring revision, even when its header needs more work.
+Its ordinal travels with the copied method. The ordinal can change on
+the next read. It has no role in CoD v0.11.1
+[method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#method-definition-keys).
+
+After grouping and the final publication checks, [resolution](Entry.cod)
+records free uses for supported headers while the declaring scope is
+live. A local use points to the site of its parameter or local region.
+A region enters scope after its initializer. An unsupported statement
+stops that body's list at a recorded gap. After selection the
+[checker](checking/Bodies.cod) follows the defining file and ordinal
+to the grouped routine. A missing definition stops linking. A retained
+routine can still need name resolution or checking.
+
+On both commands, renaming the public call to `execute` and declaring
+another `compile` in the entry keeps the private `Command.compile`
+at `[4389,4396)`. `save` and `run` see `Revision.new_tree` and
+the local `tree` in `tree.root`. The entry gains no permission to
+call the private helper. `save` also keeps `utf8_size`, `==` and
+`report` on the path for an empty output name. `usage` reaches a gap
+at its first local reference binding. The [billing comparison](../workloads/projects/README.md#read-a-command-entry-as-source)
+checks the link after a second read changes the definition's position.
+
+The seed and both production readers opened the same 96 files per
+command, 62 compiler and 34 bundled including 24 pcl. Checking the
+owned result of `new_tree(64)` and the writable `Document` loan
+through `compile` remains open. Both commands stop before execution.
+
 ### Calls in the command entries
 
 At [9fbf01c0](https://github.com/e-wrks/cod/tree/9fbf01c071cb7ac7e6c51c10223fb2fccbc20586),

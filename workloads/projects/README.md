@@ -7656,6 +7656,12 @@ retains its own entry tree. A dependency contributes copied formation
 facts. The retained text links also let observers read its syntax.
 Those links confer no access to private names.
 
+In the revised provider a separate method precedes `rate`. The
+[body check](../../compiler/checking/Bodies.cod) follows the selected
+definition to ordinal 1 and byte 58 there. Both the old client and
+the client selecting `rate as amount` still reach ordinal 0 and byte
+12 after the later read.
+
 [Entry resolution](../../compiler/Inventory.md#free-names-in-a-command-entry)
 keeps the procedure symbol at `@print` and the free family at `rate`.
 In `rates/renamed/__main__.cod`, the observer reads `amount` at the
