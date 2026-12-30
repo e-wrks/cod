@@ -11,7 +11,10 @@ import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
 data Statement = Invoke Name (Written [Expr]) | If Expr [Statement] | Return Expr
-               | Construct Name Name (Written [Expr])
+               | Construct Name Name (Written [Expr]) (Maybe Name)
+               | PlacedCall Name Name (Written [Expr]) Name Name
+               | For Name Expr Expr [Statement]
+               | Store Name Expr Expr
                | Send Name Name (Written [Expr]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice
@@ -19,6 +22,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Index Name (Written [Expr])
           | Local Name
           | Field Name Name
+          | Annotate Expr Name
           | Compare Expr Name Expr deriving Show
 
 -- Continue in the same byte coordinates as the header.
@@ -54,21 +58,31 @@ statement :: Parser Statement
 statement =
   If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (block <|> (pure <$> statement))
   <|> Return <$> (word "return" *> expr)
-  <|> Construct <$> (word "const" *> word "ref" *> ordinary)
-                <*> (punct "=" *> word "make" *> ordinary) <*> arguments
+  <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
+          <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
+  <|> do
+    dest <- word "const" *> word "ref" *> ordinary <* punct "="
+    Construct dest <$> (word "make" *> ordinary) <*> arguments <*> optional (word "in" *> ordinary)
+      <|> PlacedCall dest <$> ordinary <*> arguments
+            <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
   <|> do
     name <- ordinary
-    Send name <$> (punct "." *> ordinary) <*> arguments <|> Invoke name <$> arguments
+    Send name <$> (punct "." *> ordinary) <*> arguments
+      <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
+      <|> Invoke name <$> arguments
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
 
 expr :: Parser Expr
 expr = do
-  left <- atom
-  (Compare left <$> op <*> atom) <|> pure left
+  left <- typed
+  (Compare left <$> op <*> typed) <|> pure left
   where
     op = token (located (choice (map string ["==", "<=", ">"])))
+    typed = do
+      value <- atom
+      Annotate value <$> (punct ":" *> ordinary) <|> pure value
     atom = numeral <|> Literal <$> slice quoted <|> do
       name <- ordinary
       choice

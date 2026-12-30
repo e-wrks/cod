@@ -32,7 +32,7 @@ translate files = do
     begin table (Unit source _ scope items) =
       first ((physical "" source ++ ": ") ++) (catMaybes <$> traverse (execute table scope) items)
     execute _ scope (n, Binding _ value) = Just . C.Set (C.Field n) <$> condition scope Map.empty value
-    execute table scope (_, Execute stmt) = Just <$> statement table scope Map.empty C.Void stmt
+    execute table scope (_, Execute stmt) = Just <$> statement table scope Map.empty (Scalar C.Void) stmt
     execute _ _ (_, Define _) = Right Nothing
 
 -- Only selected calls create work. Include both guards and status producers.
@@ -40,6 +40,11 @@ calls :: [C.Statement] -> [C.Method]
 calls = concatMap $ \stmt -> case stmt of
   C.Set{} -> []
   C.Builder{} -> []
+  C.Place _ (C.Invoke m _) -> [m]
+  C.Allocate{} -> []
+  C.Loop _ _ _ body -> calls body
+  C.StoreByte{} -> []
+  C.ReturnLoan{} -> []
   C.Append{} -> []
   C.Snapshot{} -> []
   C.Exit value -> producer value
@@ -61,9 +66,9 @@ demand table pending done (m:rest)
       let locatedHere action = first ((physical "" source ++ ": ") ++) action
       block <- maybe (locatedHere (at name "missing selected body")) Right implementationSite
       body <- readBlock source rev block
-      unless (output == C.Void || returns body) (locatedHere (at name "expected a final return"))
+      unless (output == Scalar C.Void || returns body) (locatedHere (at name "expected a final return"))
       code <- locatedHere (sequenceBody table scope (parametersOf sig) output body)
-      let method = C.Procedure output (passing sig) code
+      let method = C.Procedure (outputMode output) (passing sig) code
       demand table pending (Map.insert m method done) (calls code ++ rest)
   | otherwise = Left "missing selected declaration"
   where
@@ -71,24 +76,32 @@ demand table pending done (m:rest)
       Return{}:_ -> True
       _ -> False
 
-sequenceBody :: Signatures -> Scope -> Parameters -> C.Output -> [Statement] -> Either String [C.Statement]
+sequenceBody :: Signatures -> Scope -> Parameters -> Result -> [Statement] -> Either String [C.Statement]
 sequenceBody _ _ _ _ [] = Right []
 sequenceBody table scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
-    Construct label ty inputs -> construct scope locals label ty inputs
+    Construct label ty inputs Nothing -> construct scope locals label ty inputs
+    Construct label ty inputs (Just owner) -> allocate scope locals output label ty inputs owner
+    PlacedCall label name inputs owner role -> place table scope locals label name inputs owner role
     _ -> (locals,) <$> statement table scope locals output stmt
   (code:) <$> sequenceBody table scope later output rest
 
-statement :: Signatures -> Scope -> Parameters -> C.Output -> Statement -> Either String C.Statement
+statement :: Signatures -> Scope -> Parameters -> Result -> Statement -> Either String C.Statement
 statement table scope locals output (If test body) =
   C.If <$> condition scope locals test <*> sequenceBody table scope locals output body
+statement table scope locals output (For name start end body) = do
+  (inside, loop) <- beginLoop scope locals name start end
+  loop <$> sequenceBody table scope inside output body
+statement _ scope locals _ (Store dest index rhs) = store scope locals dest index rhs
+statement _ scope locals output@Reference{} (Return value) = returnLoan scope locals output value
 statement table scope locals output (Return value) = do
-  unless (output == C.Int32Result) (Left "unexpected status return")
+  unless (output == Scalar C.Int32Result) (Left "unexpected status return")
   C.Return <$> status table scope locals value
-statement _ _ _ _ (Construct label _ _) = at label "unsupported top-level construction"
+statement _ _ _ _ (PlacedCall label _ _ _ _) = at label "unsupported top-level placement"
+statement _ _ _ _ (Construct label _ _ _) = at label "unsupported top-level construction"
 statement table scope locals _ (Send subject name inputs) = do
   (call, resultType) <- memberCall table scope locals subject name inputs
-  unless (resultType == C.Void) (at inputs "expected a void method")
+  unless (resultType == Scalar C.Void) (at inputs "expected a void method")
   pure (C.Call call)
 statement table scope locals _ (Invoke name inputs@(Written _ args)) = do
   target <- unshadowed scope locals name
@@ -97,30 +110,20 @@ statement table scope locals _ (Invoke name inputs@(Written _ args)) = do
     (Builtin ProcessExit, [], [arg]) -> C.Exit <$> status table scope locals arg
     _ -> do
       (call, resultType) <- invocation table scope locals name inputs
-      unless (resultType == C.Void) (at inputs "expected a void call")
+      unless (resultType == Scalar C.Void) (at inputs "expected a void call")
       pure (C.Call call)
 
 status :: Signatures -> Scope -> Parameters -> Expr -> Either String C.Status
 status table scope locals (Call name inputs) = do
   (call, output) <- invocation table scope locals name inputs
-  unless (output == C.Int32Result) (at name "expected an Int32 status")
+  unless (output == Scalar C.Int32Result) (at name "expected an Int32 status")
   pure (C.Result call)
 status _ _ _ (Numeral n Nothing) = C.Constant <$> bounded n
 status _ _ _ _ = Left "expected an Int32 status"
 
 condition :: Scope -> Parameters -> Expr -> Either String C.Condition
 condition scope locals (Compare lhs op@(Written site spelling) rhs) = do
-  count <- case lhs of
-    Field subject field@(Written _ member) -> do
-      receiver <- unshadowed scope locals subject
-      unless (receiver == Builtin Arguments && member == "size") (at field "unsupported member")
-      pure C.Argc
-    Call name (Written _ [arg]) -> do
-      target <- unshadowed scope locals name
-      unless (target == Builtin Utf8Size && Set.null (contributions scope target))
-        (at name "unsupported count operation")
-      C.ByteCount <$> textInput scope locals arg
-    _ -> at op "unsupported count"
+  count <- measure scope locals lhs
   operation <- unshadowed scope locals (Written site ("(" <> spelling <> ")"))
   unless (Set.null (contributions scope operation)) (at op "unsupported comparison overload")
   case (operation, rhs) of
