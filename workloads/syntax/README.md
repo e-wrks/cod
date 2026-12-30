@@ -117,6 +117,27 @@ branch groups as `x = (y <- z)`. The two branches keep separate
 operands. See the [delimiter comparisons](../../compiler/Inventory.md#one-value-before-a-delimiter)
 and CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 
+## Which operation can stand alone?
+
+In `x <=> y; a[i] <-> b[j]; done()` the [client](__main__.cod)
+checks two separate [swap expressions](../../compiler/Inventory.md#swap-expressions)
+and the following call. Both swaps keep the full three-byte operator.
+Neither takes the place of a statement transfer marker.
+
+The root matters. At rank 99 for `⊗`, `a <-> b ⊗ c` groups as
+`(a <-> b) ⊗ c`. The inner swap cannot make this a standalone swap.
+At 101 the same text gives `a <-> (b ⊗ c)`. At 100 both swaps
+require parentheses next to another operation of that rank.
+`a = b <=> c` conflicts on the source side of the assignment.
+`a <-> b = c` conflicts on the destination side. These checks concern
+grouping. They leave destination eligibility to checking.
+
+A swap can also follow a range. In `lo .. by(k) by(m) <=> b .. c by(d)`
+at the end of an initializer, `(k)` supplies the advance and the next
+statement begins with `by(m)`. Change just the last list to `by(d,)`
+and that call needs the next statement itself. The initializer then
+includes the swap, with `by(k)` as its first range's stop.
+
 ## Which group supplies the test?
 
 In `if ({ k }) { work() }; done()`, the first pair of braces belongs
