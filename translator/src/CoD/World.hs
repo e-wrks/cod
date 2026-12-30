@@ -9,7 +9,7 @@ module CoD.World
   , isFamily, symbolBinding, bitsBindings, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
 
-import CoD.Body (Item(..), readBody)
+import CoD.Body (Item(..), readBody, RefBinding(..), refBinding)
 import CoD.Contract
 import qualified CoD.Cpp as C
 import CoD.Declaration
@@ -67,6 +67,7 @@ data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
 data Part h m = Free m | Member ByteString m | Constructor m
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
               | PrivateValue ByteString h h
+              | ViewFields [ByteString] [(ByteString, Access, ByteString, h)]
               | RequiredRoots [(ByteString, h)] | ProductFields [(ByteString, SlotType h)]
               | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ArrayStorage h (Elements h)
               deriving (Eq, Functor, Foldable, Traversable, Generic, NFData)
@@ -83,6 +84,7 @@ connect f g part = case part of
   UnsupportedShape -> UnsupportedShape
   BuilderStorage -> BuilderStorage
   PrivateValue name symbolKey target -> PrivateValue name (f symbolKey) (f target)
+  ViewFields roles fields -> ViewFields roles (map (fmap f) fields)
   RequiredRoots roots -> RequiredRoots (map (fmap f) roots)
   ProductFields fields -> ProductFields [(name, fmap f slot) | (name,slot) <- fields]
   ByteEnum names' -> ByteEnum names'
@@ -509,6 +511,13 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     , length members <= 256 -> do
         key <- localHead state name
         pure (add state key True (ByteEnum [label | Written _ label <- members]))
+  Nominal (Written _ "view") name (Product (Just (Written _ params)) (Written _ body))
+    | Just roles <- parseMaybe viewRoles params
+    , Just (Written _ fields@(_:_)) <- parseMaybe (braces (word "const" *> word "ref" *> refBinding)) body
+    , Right slots <- traverse (viewSlot roles) fields
+    , distinct roles, distinct [label | (label,_,_,_) <- slots] -> do
+        key <- localHead state name
+        pure (add state key True (ViewFields roles slots))
   -- Link targets by head. No target payload is stored inline here.
   Nominal (Written _ "data") name (Product Nothing (Written _ body))
     | Just (Written _ members) <- parseMaybe (braces fieldType) body
@@ -558,6 +567,14 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
   _ -> pure state
   where
     local = checking state
+    distinct xs = Set.size (Set.fromList xs) == length xs
+    viewRoles = do
+      names <- punct "[" *> ((word "owner" *> ordinary) `sepBy1` punct ",") <* punct "]"
+      pure [role | Written _ role <- names]
+    viewSlot roles (RefBinding (Written _ label) ro ty owner@(Written _ role)) = do
+      unless (role `elem` roles) (at owner "undeclared view owner")
+      target <- localHead state ty
+      pure (label, if isJust ro then ReadonlyTarget else WritableTarget, role, target)
     arrayElements ty@(Written _ "UInt8") | builtinType local ty = Just Octets
     arrayElements ty = BrandedWords <$> brand ty
     arrayAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)

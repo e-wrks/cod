@@ -19,6 +19,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Match Name [Statement] RefBinding [Statement]
                | ReturnScope Name [(Name, Name)] [Statement]
+               | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name Name (Written [Expr])
                | ReturnNull Name | Leave | While Expr [Statement]
                | Delay Name Name Name Name
@@ -116,7 +117,9 @@ statement =
                 <*> (punct "<-" *> word "make" *> word "own" *> word "handle" *> ordinary)
                 <*> arguments
     ]
-  <|> word "return" *> (scopeCall <|> construction <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
+  <|> ReceiveView <$> (word "view" *> ordinary) <*> (punct ":=" *> ordinary) <*> arguments
+  <|> word "return" *> (ReturnView <$> braces ((,) <$> expr <*> (punct "->" *> ordinary))
+                        <|> scopeCall <|> construction <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
                         <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
   <|> do
@@ -219,7 +222,7 @@ expr = chain ["||"] (chain ["&&"] infixes)
     -- available only after forming this body's interpretation.
     infixes = do
       lhs <- prefix
-      let operator = op ["==", "!=", "<=", ">", "+", "-"]
+      let operator = notFollowedBy (string "->") *> op ["==", "!=", "<=", ">", "+", "-"]
       Chain lhs <$> operator <*> prefix <*> many ((,) <$> operator <*> prefix) <|> pure lhs
     prefix = Negate <$> (punct "!" *> prefix) <|> typed
     typed = do
