@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), CasePattern(..), SupplierBody(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
+module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), CasePattern(..), PayloadBinding(..), SupplierBody(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -15,7 +15,8 @@ data Receipt = NoResult | FixedLoan Name | Cursor RefBinding deriving Show
 data Transfer = AssignValue | AssignLink deriving (Eq, Show)
 data Initial = Initial Name Transfer Expr deriving Show
 data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Show
-data CasePattern = Fallback | Tag Name [Name] | Null | Bind RefBinding deriving Show
+data PayloadBinding = ValueField Name | LinkField Name Name deriving Show
+data CasePattern = Fallback | Tag Name [PayloadBinding] | Null | Bind RefBinding deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Case (Written Expr) [(CasePattern, [Statement])]
@@ -199,7 +200,8 @@ ownerClause = (,) <$> (word "where" *> punct "[" *> ordinary <* punct "->")
 cases :: (Written Expr -> [(CasePattern,a)] -> b) -> Parser a -> Parser b
 cases build body = do
   subject <- word "case" *> located expr <* word "of"
-  let field = word "val" *> ordinary <* punct "<-"
+  let field = ValueField <$> (word "val" *> ordinary <* punct "<-")
+          <|> LinkField <$> (word "const" *> word "ref" *> ordinary) <*> (punct "=" *> ordinary)
       pattern' = Null <$ word "null" <|> Fallback <$ word "_"
              <|> Bind <$> (word "ref" *> refBinding)
              <|> Tag <$> ordinary <*> (maybe [] (\(Written _ names) -> names) <$> optional (braces field))

@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Read [the selected region field](compiler/checking/Bodies.cod#L22-L34) from a stored method result. Both complete commands stop at that arm before C++ emission.
+- **In progress** `seed-translator` — Distinguish a [method body already on the active path](compiler/checking/Bodies.cod#L143-L161) from another body sharing the same routine. Both complete commands stop at the identity comparison before C++ emission.
+- **Delivered** `seed-translator` — [Stored method results](translator/README.md#read-a-stored-method-result) kept their selected links across growth. The header search now used a real method result, and the installed status kept an independent span of the original routine name.
 - **Delivered** `seed-translator` — [Entry diagnostics](translator/README.md#follow-the-entry-diagnostic) kept a copied span across later writes. Separate clients found the header gap and distinguished packages at the same path. The original call-check decision delivered all seven expected reasons through a bounded reporter.
-- **Delivered** `seed-translator` — [Ordered retry](translator/README.md#retry-with-live-parser-slots) preserved hints across a return through the second supplier. Both member lists used the original choice routines. A counted status guard skipped the nullable call on a nonzero result and evaluated it once on zero.
 
 ### Proof
 

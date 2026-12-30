@@ -274,6 +274,9 @@ test() exit(7)
 """)
 check('using "cod/operators" (==)\n' + cell + """
 data List { ptr selected:Cell }
+data Target = Empty {} | One { const ref member:const Cell }
+    | Pair { const ref left:const Cell, const ref right:const Cell }
+data Header { const ref result:const Target }
 region Schema { ref root:List }
 func fresh(width:UInt64) -> own region:Schema {
     return make region(width -> ptr_bits) { root = make List { selected = null } }
@@ -289,11 +292,31 @@ proc fill(list:List in N) -> void ∀[owner N] {
     }
     exit(9)
 }
+# Keep the last-byte check above intact. In a separate call the arm
+# selects a link by label, even when the initializer reverses the fields.
+proc inspect(list:List in N) -> void ∀[owner N] {
+    const ref a = make Cell in N { mark <- A:Mark }
+    const ref b = make Cell in N { mark <- B:Mark }
+    const ref pair = make Pair in N { right = b; left = a }
+    const ref header = make Header in N { result = pair }
+    case header.result of {
+        Empty -> { exit(10) }
+        Pair { const ref hit = right, const ref prior = left } -> {
+            assert prior.mark == A:Mark
+            assert hit.mark == B:Mark
+            b.mark <- A:Mark
+            assert hit.mark == A:Mark
+        }
+        _ -> { exit(11) }
+    }
+}
 proc test() -> void {
     own region narrow:Schema <- fresh(32)
     fill(narrow.root)
+    inspect(narrow.root)
     own region wide:Schema <- fresh(64)
     fill(wide.root)
+    inspect(wide.root)
 }
 test() exit(7)
 """)

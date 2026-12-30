@@ -66,7 +66,7 @@ symbolBinding _ = Nothing
 data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
   deriving (Eq, Functor, Generic, NFData)
 data Part h m = Free m | Member ByteString m | Constructor m
-              | Choices [(ByteString, [(ByteString, h)])]
+              | Choices [(ByteString, [(ByteString, SlotType h)])]
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
               | PrivateValue ByteString h h
               | BottomHere ByteString h
@@ -85,7 +85,7 @@ connect f g part = case part of
   Constructor m -> Constructor (g m)
   Parent h -> Parent (f h)
   ModeName n -> ModeName n
-  Choices modes -> Choices [(name,map (fmap f) slots) | (name, slots) <- modes]
+  Choices modes -> Choices [(name,map (fmap (fmap f)) slots) | (name, slots) <- modes]
   UnsupportedShape -> UnsupportedShape
   BuilderStorage -> BuilderStorage
   PrivateValue name symbolKey target -> PrivateValue name (f symbolKey) (f target)
@@ -568,7 +568,7 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     , distinct roles, distinct [label | (label,_,_,_) <- slots] -> do
         key <- localHead state name
         pure (add state key True (ViewFields roles slots))
-  -- All alternatives determine the copied shape. Only an explicit
+  -- All alternatives determine the storage shape. Only an explicit
   -- binding in this scope lets a consumer use a particular name.
   Nominal (Written _ "data") name (Sum modes)
     | Just tags <- traverse choice modes -> do
@@ -633,10 +633,7 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
       pure (label, if isJust ro then ReadonlyTarget else WritableTarget, role, target)
     choice (Written _ tag, Written _ fields) = do
       Written _ members <- parseMaybe (braces fieldType) fields
-      let slot (label, mode, ty) = do
-            (field, Inline target) <- either (const Nothing) Just (resolveField (label, mode, ty))
-            pure (field, target)
-      (tag,) <$> traverse slot members
+      (tag,) <$> either (const Nothing) Just (traverse resolveField members)
     arrayElements ty@(Written _ "UInt8") | builtinType local ty = Just Octets
     arrayElements ty = BrandedWords <$> brand ty
     arrayAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)
@@ -763,7 +760,7 @@ lineage state key = Map.fromList
 requiredStorage :: Scope w -> [Contribution w] -> Layouts Key
 requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
-    needed (Choices tags) = [h | (_,fields) <- tags, (_,h) <- fields]
+    needed (Choices tags) = [h | (_,fields) <- tags, (_, Inline h) <- fields]
     needed (RequiredRoots roots) = map snd roots
     needed (ProductFields fields) = [h | (_, Inline h) <- fields]
     needed part = foldMap parameters part

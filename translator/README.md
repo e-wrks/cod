@@ -2366,3 +2366,57 @@ and each passed source, meaning, launch and delivery checks. Generated
 including 24 pcl. Both stop before emission at
 [Bodies.cod line 24](../compiler/checking/Bodies.cod#L19-L35), column
 30, on a stored alternative with a required reference.
+
+### Read a stored method result
+
+At `5492d73d`, [check_result](../compiler/checking/Bodies.cod#L19-L36)
+sees `RegionType` through its selection of
+[MethodType](../compiler/formation/Methods.cod#L19-L44). Its header
+contains a required readonly link. The [local declaration](src/CoD/World.hs)
+retains the fields of all 15 alternatives. Only selected names can
+introduce arms. The [private layout](src/CoD/Layout.hs) supports empty
+arms and required links here. The tag occupies the first byte. The
+largest arm, `ArrayReference`, needs four aligned links. With 32-bit
+edges this gives 20 bytes aligned to 4, and with 64-bit edges it gives
+40 bytes aligned to 8. This layout is internal to the generated build.
+
+Save the location once and read its tag. In the selected arm
+`const ref field = member` binds the declared link `member` to the
+local `field`, retaining its target access, controller and offset.
+The [meaning check](check-meaning.py) reverses two fields in an
+initializer and observes a later write through the original target.
+See [CoD v0.12.1, Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields)
+and [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control).
+
+[application](../compiler/checking/Calls.cod#L37-L44) constructs its
+result in N using the inputs’ owner. While `CallInputs` is allocated
+the unfinished application retains its offset. In
+[request](../compiler/checking/Bodies.cod#L95-L104) the name is a
+[bits value](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#bits-payloads).
+The same operation that prepares a value argument copies its two branded
+offsets at the local receipt, before allocating the status and gap.
+
+Private clients at -O0 and -O2 returned 73.
+
+* The earlier header search now constructed a real `Int32Type` result.
+  The headerless second method retained its own [13,17) name.
+* The original `check_result` returned false for absence and true for
+  `Int32Type` and `ArrayReference`. The region arm called
+  [reached_file](../compiler/Project.cod#L167-L181). A missing file
+  returned false. A temporary `check_construction` grew N and returned
+  the selected field's readonly flag, which changed between calls.
+  The largest alternative retained all four links through reordered
+  initialization, local renaming and further growth.
+* Both document widths exercised the original `application` and
+  `request`. Updating the returned outcome from `OutsideSubset` to
+  `InvalidStatus` was visible through `call.status_body`. Changing
+  the routine name to [17,21) left both a saved local and the separately
+  allocated gap at [1,5).
+
+Two clean builds of `5492d73d` independently produced SHA-256
+`3d51fb9a959f62d5c3478510d13782cf41ecd9fed8f021a83bfb5480bde66291`.
+Each passed source, meaning, launch and delivery checks. The generated
+`RequireOperand` trees and the two 101-source inventories matched,
+including 24 pcl inputs per command. Both complete commands stop before
+emission at [Bodies.cod line 154](../compiler/checking/Bodies.cod#L154),
+column 31, on reference identity in the active path.

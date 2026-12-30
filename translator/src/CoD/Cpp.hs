@@ -26,7 +26,7 @@ data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | CopyWords [Measure] Value
-           | AsArray Elements Value | SlotAt Value Int | CaseField Width Int | Empty (Maybe Value)
+           | AsArray Elements Value | SlotAt Value Int | CaseTarget | CaseField Width Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
@@ -39,7 +39,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
   deriving (Generic, NFData)
 data Invocation = Invoke Link [(Passing, Value)]
   deriving (Generic, NFData)
-data Discriminator = EnumCodeValue | SumTag deriving (Generic, NFData)
+data Discriminator = EnumCodeValue | SumTag | StoredTag deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value Value | Select Value Value
@@ -323,6 +323,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         let tag = case test of
               EnumCodeValue -> "choice"
               SumTag -> "choice.tag"
+              StoredTag -> "code"
+            loadTag = [indent ++ "  const auto code = " ++ value (Read Octet (Measure 0 0) CaseTarget) ++ ";"
+                      | StoredTag <- [test]]
             arm (i,body) rest =
               [indent ++ "  if (" ++ tag ++ " == " ++ show i ++ ") {"]
               ++ statements (indent ++ "    ") body ++ [indent ++ "  } else"] ++ rest
@@ -330,7 +333,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
               ++ maybe [indent ++ "    std::abort();"] (statements (indent ++ "    ")) other
               ++ [indent ++ "  }"]
         in [indent ++ "{", indent ++ "  const auto choice = " ++ value subject ++ ";"]
-          ++ foldr arm fallback arms ++ [indent ++ "}"]
+          ++ loadTag ++ foldr arm fallback arms ++ [indent ++ "}"]
       Match scrutinee n absent present ->
         let (test, target) = case scrutinee of
               OptionalTarget{} -> ("!selected.has_value()", "*selected")
@@ -445,6 +448,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
            ["source" ++ access WordCell ++ "(" ++ measure pos ++ ")" | pos <- positions]
       ++ "}; }())"
     value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
+    value CaseTarget = "choice"
     value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"
     value (Present subject) = "(" ++ value subject ++ ".offset != 0)"

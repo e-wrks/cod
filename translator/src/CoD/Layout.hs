@@ -1,6 +1,6 @@
 -- Only inline storage depends on the target layout. Recursive links
 -- cost one offset regardless of the size of the target.
-module CoD.Layout (Layout(..), Field(..), Shape(..), layout) where
+module CoD.Layout (Layout(..), Field(..), Shape(..), layout, variants) where
 
 import CoD.World
 import CoD.Cpp (Measure(..), Cell(..))
@@ -12,10 +12,36 @@ data Shape w = Direct Cell | Embedded (Layout w)
 data Layout w = Layout Measure Measure [Field w]
 
 layout :: Scope w -> Head w -> Maybe (Layout w)
-layout scope = build Set.empty
+layout scope = record scope Set.empty
+
+record :: Scope w -> Set.Set (Head w) -> Head w -> Maybe (Layout w)
+record scope active key
+  | Set.member key active = Nothing
+  | otherwise = do
+      RecordStorage members@(_:_) <- storageOf scope key
+      place scope (Set.insert key active) 0 members
+
+-- Tag at zero. Each arm starts after the same tag, with the ordinary
+-- field alignment. Reserve enough room for the largest permitted arm,
+-- including arms whose names are not selected by the reading scope.
+variants :: Scope w -> Head w -> Maybe (Measure, Measure, [(ByteString,[Field w])])
+variants scope key = do
+  [tags@(_:_)] <- pure [xs | Choices xs <- contributions scope key]
+  let link (_, FixedRef _ _) = True
+      link _ = False
+      combine (name, Layout size alignment fields) (end,required,arms) =
+        (both max end size, both max required alignment, (name,fields):arms)
+  if length tags > 256 || not (all (all link . snd) tags) then Nothing else do
+    layouts <- traverse (traverse (place scope Set.empty 1)) tags
+    pure (foldr combine (Measure 1 1, Measure 1 1, []) layouts)
+
+both :: (Integer -> Integer -> Integer) -> Measure -> Measure -> Measure
+both f (Measure a b) (Measure c d) = Measure (f a c) (f b d)
+
+place :: Scope w -> Set.Set (Head w) -> Integer -> [(ByteString,SlotType (Head w))] -> Maybe (Layout w)
+place scope active start = step (fixed start) (fixed 1) []
   where
     fixed n = Measure n n
-    both f (Measure a b) (Measure c d) = Measure (f a c) (f b d)
     align n a = (n + a - 1) `div` a * a
     direct cell width = Just (Direct cell, width, width)
     storage _ (Inline (Builtin UInt64)) = direct WordCell (fixed 8)
@@ -25,19 +51,13 @@ layout scope = build Set.empty
       Just WordStorage -> direct WordCell (fixed 8)
       Just EnumStorage -> direct Octet (fixed 1)
       _ -> do
-        child@(Layout size alignment _) <- build pending key
+        child@(Layout size alignment _) <- record scope pending key
         pure (Embedded child, size, alignment)
     storage _ _ = direct Link (Measure 4 8)
-    build active key
-      | Set.member key active = Nothing
-      | otherwise = do
-          RecordStorage members@(_:_) <- storageOf scope key
-          place (Measure 0 0) (fixed 1) [] members
-      where
-        place end alignment fields [] =
-          Just (Layout (both align end alignment) alignment (reverse fields))
-        place end alignment fields ((name, slot):rest) = do
-          (kind, size, required) <- storage (Set.insert key active) slot
-          let start = both align end required
-          place (both (+) start size) (both max alignment required)
-            (Field name slot kind start : fields) rest
+    step end alignment fields [] =
+      Just (Layout (both align end alignment) alignment (reverse fields))
+    step end alignment fields ((name, slot):rest) = do
+      (kind, size, required) <- storage active slot
+      let pos = both align end required
+      step (both (+) pos size) (both max alignment required)
+        (Field name slot kind pos : fields) rest
