@@ -865,6 +865,35 @@ the reader reach a later error. On its own `make Both in r { 3, 9 }`
 stops at `9`. The labeled `make Bounds in r { high <- 9; low <- 3 }`
 already reads.
 
+At [d931faf5](https://github.com/e-wrks/cod/tree/d931faf54b80d754344911bd5b929f50545b3ef5)
+both declarations read. The [outline client](../workloads/declarations/README.md#which-payload-has-a-name)
+walks the positional types after the parse run ends. A separate
+project reader checked 48 combinations of documentation, quantity,
+application, function signature, trailing comma and trivia in the saved
+tree. All 288 outlines were clean. All project reads reached EOF, with
+the same four bundled copies reporting findings.
+
+A missing middle type in `One { UInt64,,T }` leaves an empty type site
+at the second comma and retains `T`. An empty unit, a missing function
+output and a forbidden output name each also keep the later broken
+initializer. In `func(T) -> val`, the reader checks the output name at
+the payload site. A routine result can still refer to a later binder.
+See CoD v0.11.0 [Type names](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#type-names).
+
+Mixed declarations still stop early. `One { UInt64, name:T }` fails
+at the colon and `One { name:T, UInt64 }` at the close. Neither
+publishes a shortened alternative or reaches the later initializer.
+The [callback local](#keep-a-doclet-through-one-list-item) is a separate
+seed requirement.
+
+### Multiple positional inputs
+
+At `d931faf5` the declaration of `Both` reads, but construction still
+stops at the second value in `make Both in r { 3, 9 }`. A comma at
+the outer level belongs to a positional list. A comma inside a call
+in a field write belongs to the call. A single `{ x <- y }` needs the
+selected alternative to determine how to use that syntax.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
@@ -956,6 +985,27 @@ and a lexical function holder. All five stopped with zero C.
 The original and restored input produced identical 534,535-byte
 translations. These edits probe the seed. The shipped byte loop
 already invokes its parameter directly.
+
+### Keep a doclet through one list item
+
+At `d931faf5` [positions](Parser.cod) calls `payload_position` once for
+each [positional field](#positional-sum-payloads). In a disposable copy,
+put the procedure's three operations directly inside the full body
+supplied to `comma_list`, replacing the call with
+
+```cod
+ptr doc:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
+const ref target = named_type(r, PayloadType:TypeSite) where [N -> N]
+const ref entry = make PositionalField in N { doclet = doc; target = target; next = null }
+```
+
+The verified `7affb7fa` seed stops at `ptr` at 3919:9 with zero C,
+including with `null in N` as the initializer. The [reader](../Seed/Read.lean)
+filters the commands admitted in an explicit full scope. This refusal
+precedes selection of the initializer. Restoring the call produced
+3,222,607 bytes of C for the same project observer. The local pointer
+slot belongs to one invocation. Only its selected span in the syntax
+owner can survive in the field.
 
 ### Catch a checked delivery
 
