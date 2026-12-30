@@ -15,7 +15,7 @@ data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
 data ArrayType h = Bytes h h deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
-  | WordValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
+  | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access | HandleLoan h | HereBody | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ByteLoan (ArrayType h) | Fresh (ArrayType h)
   | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)

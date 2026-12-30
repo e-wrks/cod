@@ -51,6 +51,7 @@ calls :: [C.Statement] -> [C.Link]
 calls = concatMap $ \stmt -> case stmt of
   C.Set _ value -> uses value
   C.ReturnValue value -> uses value
+  C.ScalarLocal _ _ value -> uses value
   C.Let _ value -> uses value
   C.Assert value -> uses value
   C.Change dest value -> uses dest ++ uses value
@@ -89,6 +90,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Callback body -> calls body
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
+      C.Widen _ value' -> uses value'
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
       C.ByteAt base i -> uses base ++ uses i

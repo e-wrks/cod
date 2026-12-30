@@ -19,15 +19,16 @@ data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
-data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Generic, NFData)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
+data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | AsBytes Value | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int
            | EnumCode Word8 | Choose Value Value Value
-           | Number Word64 | Root Value
+           | Number Width Word64 | Widen Width Value | Root Value
            | Destination | BackingOf Value | Payload Int | Current Binding | Callback [Statement]
            | Argc | ByteCount Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
@@ -44,13 +45,13 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | PassOwner Int (Maybe Value) Invocation
                | ReturnNull | Match Value Int [Statement] [Statement]
                | Allocate Int Value Word64
-               | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
+               | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreByte Value Value Value
                | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = Void | CodeResult | BoolResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -88,6 +89,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "#include <string>"
       , "#include <string_view>"
       , "#include \"delivery.hpp\""
+      , "struct ArithmeticOverflow {};"
       , "struct Builder { std::string bytes; };"
       , "struct Context {"
       , "  std::uint64_t argc;"
@@ -146,14 +148,19 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result Void = "void"
     result CodeResult = "std::uint8_t"
     result BoolResult = "bool"
+    result SignedResult = width I64
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result LinkResult = "Location"
     result ArrayResult = "RegionalBytes"
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
-    passing Code = "std::uint8_t"
+    width I64 = "std::int64_t"
+    width U64 = "std::uint64_t"
+    width U8 = "std::uint8_t"
+    passing Code = width U8
     passing Boolean = "bool"
+    passing Signed = width I64
     passing Unsigned = "std::uint64_t"
     passing ProductRef = "Location"
     passing Here = "const std::function<void()>&"
@@ -208,8 +215,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
       While test body -> [indent ++ "while (" ++ value test ++ ") {"]
                          ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
-      BuildRegion width order ->
-        [indent ++ "return make_region(" ++ value width ++ ", {"
+      BuildRegion bits order ->
+        [indent ++ "return make_region(" ++ value bits ++ ", {"
          ++ intercalate ", " (map show order) ++ "});"]
       OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
@@ -239,6 +246,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Allocate n size fill ->
         [indent ++ "RegionalBytes " ++ local n ++ "{destination, destination.allocate_bytes("
                 ++ value size ++ ", " ++ show fill ++ ")};"]
+      ScalarLocal n kind rhs ->
+        [indent ++ "[[maybe_unused]] " ++ passing kind ++ " " ++ local n ++ " = " ++ value rhs ++ ";"]
       Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
       Change dest rhs -> [indent ++ value dest ++ " = " ++ value rhs ++ ";"]
       Assert test -> [indent ++ "if (!(" ++ value test ++ ")) std::abort();"]
@@ -299,7 +308,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
-    value (Number n) = show n ++ "ULL"
+    value (Number ty n) = width ty ++ "{" ++ show n ++ "ULL}"
+    value (Widen ty x) = "static_cast<" ++ width ty ++ ">(" ++ value x ++ ")"
     value (Root owner) = value owner ++ "->root()"
     value Destination = "destination"
     value (BackingOf operand) = value operand ++ ".owner"
@@ -318,15 +328,19 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Not operand) = "(!" ++ value operand ++ ")"
     value (Called inv) = "([&]() " ++ unwords (application "" inv (\rhs -> ["return " ++ rhs ++ ";"])) ++ "())"
     -- Only the short-circuit forms can rely on C++ operand order.
-    value (Binary op lhs rhs)
-      | op == And || op == Or = "(" ++ value lhs ++ operator op ++ value rhs ++ ")"
-      | otherwise = "([&]() { const auto left = " ++ value lhs ++ "; const auto right = "
-                 ++ value rhs ++ "; return left " ++ operator op ++ " right; }())"
-    operator Equal = "=="
-    operator Greater = ">"
-    operator AtMost = "<="
-    operator Plus = "+"
-    operator Minus = "-"
-    operator And = " && "
-    operator Or = " || "
+    value (Binary op lhs rhs) = case op of
+      And -> short "&&"
+      Or -> short "||"
+      Equal -> compareWith "=="
+      Greater -> compareWith ">"
+      AtMost -> compareWith "<="
+      Plus ty -> arithmetic ty "add"
+      Minus ty -> arithmetic ty "sub"
+      where
+        short symbol = "(" ++ value lhs ++ " " ++ symbol ++ " " ++ value rhs ++ ")"
+        ordered action = "([&]() { const auto left = " ++ value lhs ++ "; const auto right = "
+                       ++ value rhs ++ "; " ++ action ++ " }())"
+        compareWith symbol = ordered ("return left " ++ symbol ++ " right;")
+        arithmetic ty action = ordered (width ty ++ " result; if (__builtin_" ++ action
+          ++ "_overflow(left, right, &result)) throw ArithmeticOverflow{}; return result;")
     escape b = "\\x" ++ showHex b ""

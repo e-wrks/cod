@@ -145,3 +145,33 @@ data Buffer <: Sink { storage:Utf8BuilderStorage }
 proc launch() -> void { const ref data1 = make Buffer() }
 launch() exit(9)
 """, refusal=b"unsupported default construction")
+
+check("""
+using "cod/operators" { (-), (>) }
+proc test() -> void {
+    val n <- 1
+    if (n - 2 > 0) exit(9)
+}
+test() exit(7)
+""")
+check("""
+using "std:text-storage" utf8_byte
+using "cod/operators" { (+), (==) }
+proc test() -> void {
+    val n <- utf8_byte("A", 0:UInt64):UInt64
+    n <- n + 300:UInt64
+    if (n == 365:UInt64) exit(7)
+    if (n == 109:UInt64) exit(8)
+}
+test() exit(9)
+""")
+
+# The same numeral fits both methods. Defaulting before selection
+# would silently pick one. The upper half of UInt64 fits only one.
+overloads = """
+proc choose(n:Int64) -> void { exit(9) }
+proc choose(n:UInt64) -> void { exit(7) }
+"""
+check(overloads + "choose(1)", refusal=b"unresolved overload")
+check(overloads + "choose(18446744073709551615)")
+check("proc test() -> void { val n <- 9223372036854775808 } test()", refusal=b"literal out of range")
