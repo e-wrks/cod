@@ -486,7 +486,7 @@ data Pair[owner O] { amount:Size(m), apply:func(A)->B in O }
 func scale(a:Size(m* <- cm), b:func(m)->U in O)->Size(m) { return a }
 func choose()->T { return case s of {
     val x:Size(m) -> apply(x);
-    val y:Size(m)->T in O | ok(y) -> use(y);
+    val y:func(m)->T in O | ok(y) -> use(y);
     (val z:Size(m)) -> z;
     (.. /+ val d:Size # 界
         (dy)) -> d;

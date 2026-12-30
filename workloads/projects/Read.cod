@@ -3023,7 +3023,7 @@ proc func_type_name() -> void {
     catch (failure:const IOException) { assert false }
     check_declarations(tree.root, "private brand Size:UInt32\nprivate data Pair owner O amount:Size(m) apply:func(A)->B in O\n")
     compiler_routines(tree.root, 2, 0, 2,
-        "scale a:Size(m*<-cm) b:func(m)->U in O -> Size(m)\n{\nreturn a\n}\nchoose -> T\n{\nreturn case(s){val x:Size(m)->apply(x);val y:Size(m)->T in O|ok(y) ->use(y);(val z:Size(m))->z;(.. /+ val d:Size(dy))->d;_->fallback}\n}\n")
+        "scale a:Size(m*<-cm) b:func(m)->U in O -> Size(m)\n{\nreturn a\n}\nchoose -> T\n{\nreturn case(s){val x:Size(m)->apply(x);val y:func(m)->T in O|ok(y) ->use(y);(val z:Size(m))->z;(.. /+ val d:Size(dy))->d;_->fallback}\n}\n")
 }
 
 proc local_applications() -> void {
