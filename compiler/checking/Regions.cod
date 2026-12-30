@@ -1,0 +1,149 @@
+"""Check a region binding followed by a status return, with an optional early exit."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, Block, Operation }
+using "./../Formation.cod" { MethodBody, FreeUse, RegionLocal, Facility }
+using "./../Entry.cod" EntryNames
+using "./Locals.cod" { Environment, acquire }
+using "./Calls.cod" { Application, CallForm, Acquisition, RegionCheck, EarlyReturn, RegionReturn, CallCheck, returns_status }
+using "./Entries.cod" { Checking, EntryChecks, invocation, take, magnitude }
+
+# Keep the checked condition and the call on its true edge separate
+# from the acquisition on its false edge.
+func guard(check:Checking in N, result:RegionCheck in N, item:const Statement in N,
+    test:const Operation in N) -> bool ∀[owner N] {
+    case item.alternative of { null -> {}; _ -> { return false } }
+    if (!invocation(check, test.left, null in N)) return false
+    case check.last_call of {
+        null -> { return false }
+        ref measure:const Application in N -> {
+            if (measure.form != (TextMeasure:CallForm)) return false
+            case check.current of {
+                null -> { return false }
+                ref equality:const FreeUse in N -> {
+                    if (!take(check, test.first, test.past, StandardEquality:Facility)) return false
+                    val n <- 0:UInt64
+                    if (!magnitude(test.right, check.source, n)) return false
+                    case item.group of {
+                        null -> { return false }
+                        ref yes:const Block in N -> { if (!status_return(check, yes.body)) return false }
+                    }
+                    case check.last_call of {
+                        null -> { return false }
+                        ref status:const Application in N -> {
+                            result.early = make EarlyReturn in N {
+                                test = test; measure = measure; equality = equality; status = status
+                            }
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func status_return(check:Checking in N, ptr tail:const Statement in N) -> bool ∀[owner N] {
+    case tail of {
+        null -> { return false }
+        ref item:const Statement in N -> {
+            if (item.kind != (Return:StatementKind)) return false
+            case item.next of { null -> {}; _ -> { return false } }
+            case item.value of {
+                null -> { return false }
+                ref value:const Expression in N -> {
+                    if (!invocation(check, value, null in N)) return false
+                    case check.last_call of {
+                        null -> { return false }
+                        ref call:const Application in N -> {
+                            if (returns_status(call)) return true
+                            check.result.outcome <- InvalidStatus:CallCheck
+                            check.result.gap = value
+                            return false
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func enter(check:Checking in N, env:Environment in N, local:const RegionLocal in N)
+    -> bool ∀[owner N] {
+    case local.declaration.value of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            if (!invocation(check, value, null in N)) return false
+            case check.last_call of {
+                null -> { return false }
+                ref call:const Application in N -> {
+                    if (acquire(env, local, call)) return true
+                    check.result.gap = value
+                    return false
+                }
+            }
+        }
+    }
+}
+
+func prefix(check:Checking in N, result:RegionCheck in N, ptr first:const Statement in N,
+    local:const RegionLocal in N) -> bool ∀[owner N] {
+    case first of {
+        null -> { return false }
+        ref item:const Statement in N -> {
+            if (item.first == local.declaration.first) return true
+            if (item.kind != (Branch:StatementKind)) return false
+            case item.next of {
+                null -> { return false }
+                ref binding:const Statement in N -> { if (binding.first != local.declaration.first) return false }
+            }
+            case item.value of {
+                null -> { return false }
+                ref condition:const Expression in N -> {
+                    if (condition.kind != (Binary:ExpressionKind)) return false
+                    case condition.operation of {
+                        null -> { return false }
+                        ref test:const Operation in N -> { return guard(check, result, item, test) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# A completion requires the whole path. A successful status selection
+# alone cannot establish that a preceding declaration was checked.
+export func region_body(source:const SourceBytes in N, caller:const Application in N,
+    body:const MethodBody in N, names:const EntryNames in N, local:const RegionLocal in N,
+    result:RegionCheck in N, calls:EntryChecks in N) -> bool ∀[owner N] {
+    if (!returns_status(caller)) return false
+    case local.next of { null -> {}; _ -> { return false } }
+    const ref env = make Environment in N {
+        caller = caller; routine = body.routine; current = names.locals; acquired = null
+    }
+    const ref check = make Checking in N {
+        source = source; result = calls; env = env; current = names.first
+        last_test = null; last_read = null; last_call = null
+    }
+    case body.routine.block of {
+        null -> { return false }
+        ref block:const Block in N -> { if (!prefix(check, result, block.body, local)) return false }
+    }
+    if (!enter(check, env, local) || !status_return(check, local.declaration.next)) return false
+    case env.current of { null -> {}; _ -> { return false } }
+    case check.current of { null -> {}; _ -> { return false } }
+    case env.acquired of {
+        null -> { return false }
+        ref tree:const Acquisition in N -> {
+            case check.last_call of {
+                null -> { return false }
+                ref status:const Application in N -> {
+                    result.completion = make RegionReturn in N { release = tree; status = status }
+                    return true
+                }
+            }
+        }
+    }
+}

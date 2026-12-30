@@ -3,10 +3,10 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free }
+using "./Formation.cod" { Bindings, EntryNames, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region }
 using "./Spelling.cod" same_word
 using "cod/operators" (==)
-using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Syntax.cod" { Routine, Parameter, TypeUse, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
 export EntryNames
 
 # Keep sites in source order. Evaluation order belongs to preparation.
@@ -152,6 +152,12 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 }
                 # A local region enters scope only after its initializer.
                 if (item.kind == (OwnedRegion:StatementKind)) {
+                    case item.target of {
+                        null -> { return stop(names, item.first, item.past) }
+                        ref ty:const TypeUse in N -> {
+                            if (!resolve_region(names, scope, source, item, ty)) return stop(names, ty.type_name.first, ty.past)
+                        }
+                    }
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }
                         ref site:const ByteSpan in N -> {
