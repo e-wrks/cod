@@ -1878,6 +1878,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
+        spells(source, token, "|>") || spells(source, token, "<|") ||
         range || transfer_marker(source, token) || swap_operator(source, token.first, token.past)) {
         val identity <- spells(source, token, "is")
         val first <- token.first
