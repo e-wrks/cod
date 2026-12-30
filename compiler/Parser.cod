@@ -1680,12 +1680,28 @@ func operand_site(edge:Edge) -> PrefixSite {
     return if (supplied_item(edge)) { SuppliedName:PrefixSite } else { Operand:PrefixSite }
 }
 
+# A prefix needs an operand. Empty, forwarded and comma-separated
+# arguments can follow the name not instead. A header on the original
+# pair supplies a literal, while a later header needs the call.
+func not_call(edge:Edge, host:Edge, source:const SourceBytes in I, word:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, word.past, source.size, next)
+    if (!spells(source, next, "(") || round_operand(source, next) ||
+        projection_group(edge, host, source, next)) return false
+    if (!past_group(source, next)) return true
+    if (!delimited_value(edge)) return false
+    if (spells(source, next, "{")) return edge != (BeforeLoop:Edge) && edge != (BeforeFields:Edge)
+    return spells(source, next, "where") || literal_head(source, next, false)
+}
+
 # A destination or a qualified name may start the next statement.
 proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- start
-    while (kind != (Ungrouped:ExpressionKind)) {
+    while (kind != (Ungrouped:ExpressionKind) &&
+        (kind != (Not:ExpressionKind) || !not_call(chain.edge, host, source, token))) {
         append_operator(chain, kind, token.first, token.past, null in N)
         advance(source, run, token)
         kind <- prefix(source, token, operand_site(chain.edge))
@@ -1951,6 +1967,11 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         ptr negation:const ByteSpan in N = null
         # A qualified name such as not::@reject still starts the operand.
         if (identity && spells(source, token, "not") && prefix(source, token, Operand:PrefixSite) == (Not:ExpressionKind)) {
+            if (not_call(chain.edge, host, source, token)) {
+                append_operator(chain, Binary:ExpressionKind, first, past, null in N)
+                operand(Ungrouped:ExpressionKind, chain, host, pending, draft, source, run, issue, token)
+                return
+            }
             negation = make ByteSpan in N { first <- token.first; past <- token.past }
             advance(source, run, token)
         }
