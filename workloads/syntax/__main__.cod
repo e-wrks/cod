@@ -230,6 +230,13 @@ mixed("1400", "case x of { a | lo .. and by(k -> site) -> y }",
 mixed("1400", "pass(lo .. and by(k -> site,),lo .. and by(k[i] -> site))",
     "pass(((lo..<open>)andby(k->site)),((lo..<open>)andby(k[i]->site)))")
 
+mixed("1400", "pass((lo ..) and [1,],x or [k],p is [z])",
+    "pass(([(lo..<open>)]and<array>[1]),(xor<array>[k]),(pis<array>[z]))")
+mixed("1400", "pass(lo .. by by and [1],lo .. (by) by and[1])",
+    "pass(((lo..<open> by by)and<array>[1]),(lo..[by] by and[1]))")
+mixed("1400", "pass(lo .. by and[1],lo .. and by [1])",
+    "pass((lo..<open> by and[1]),(lo..and by <array>[1]))")
+
 mixed("1399", "lo..⊗q", "((lo..<open>)⊗q)")
 mixed("1399", "a⊗..=q", "(a⊗(<open>..=q))")
 mixed("1401", "(lo ..) ⊗ q", "([(lo..<open>)]⊗q)")

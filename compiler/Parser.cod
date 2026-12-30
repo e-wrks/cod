@@ -634,6 +634,11 @@ func single_value(edge:Edge) -> bool {
         edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
 }
 
+# No second statement, short arm or field write can start here.
+func delimited_value(edge:Edge) -> bool {
+    return single_value(edge) && edge != (BracedItem:Edge) && edge != (FirstWrite:Edge)
+}
+
 # A name or the reserved while followed by ( can start the next
 # statement. Keep word operators such as and (enabled) in the expression.
 proc clause_follower(site:Edge, written:bool, source:const SourceBytes in I, next:Lexeme in L)
@@ -1897,8 +1902,7 @@ func open_stop(edge:Edge, host:Edge, source:const SourceBytes in I, token:const 
     # A delimited operand cannot leave a second value after a stop
     # named and, or or is. Keep actual statements, arms and successive
     # field writes on their own boundaries.
-    if (token.kind == (Word:TokenKind) && single_value(edge) &&
-        edge != (BracedItem:Edge) && edge != (FirstWrite:Edge) && continues(source, token, edge)) {
+    if (token.kind == (Word:TokenKind) && delimited_value(edge) && continues(source, token, edge)) {
         const ref right = new_lexeme() where [here -> L]
         scan(source, token.past, source.size, right)
         if (range_end(edge, source, right)) return false
@@ -1912,7 +1916,7 @@ func open_stop(edge:Edge, host:Edge, source:const SourceBytes in I, token:const 
             # A second range can follow the connective but cannot
             # supply an ungrouped advance to the first range.
             if (step && (spells(source, right, "..") || spells(source, right, "..="))) return true
-            if (name_suffix(source, right)) return !spells(source, right, "[")
+            if (name_suffix(source, right)) return !step || !spells(source, right, "[")
             return spells(source, right, "(") && !round_operand(source, right) &&
                 !projection_group(edge, host, source, right) && !past_group(source, right)
         }
@@ -1926,6 +1930,14 @@ func open_stop(edge:Edge, host:Edge, source:const SourceBytes in I, token:const 
     if (spells(source, next, "by")) {
         scan(source, next.past, source.size, next)
         if (edge == (BracedItem:Edge) && range_arm(source, next, false)) return true
+        # In by by and [1] the earlier marker can take the name
+        # by, leaving the array to the connective. A single marker
+        # still gets the complete indexed name as its advance.
+        if (delimited_value(edge) && next.kind == (Word:TokenKind) && continues(source, next, edge)) {
+            const ref after = new_lexeme() where [here -> L]
+            scan(source, next.past, source.size, after)
+            if (spells(source, after, "[")) return true
+        }
         return !bare_advance(edge, source, next)
     }
     return bare_advance(edge, source, next)
@@ -1990,6 +2002,9 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
             if (edge == (BracedItem:Edge)) return !starts_short_arm(source, token)
             return brace_operand(edge, source, next)
         }
+        # With the left operand complete, a bracket after the
+        # connective can open an array in a delimited expression.
+        if (spells(source, next, "[")) return delimited_value(edge)
         return !name_suffix(source, next)
     }
     return spells(source, token, "(") || spells(source, token, "[")
