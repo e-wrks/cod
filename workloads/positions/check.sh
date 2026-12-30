@@ -205,15 +205,13 @@ done
 
 python3 workloads/booter/labels/check.py "$seed" --unit "$work/second-labels.c"
 
-# Both seeds translated all LLVM callers. Each provider run
-# is reported separately so the direct build still needs only the C tools.
-python3 workloads/booter/projection/check.py "$seed" --if-available --unit "$work/second-projection.c"
-python3 workloads/booter/jit/run.py "$seed" --check --if-available --unit "$work/second-jit.c"
-python3 workloads/booter/word/check.py "$seed" --if-available --unit "$work/second-word.c"
-python3 workloads/booter/line/check.py "$seed" --if-available --unit "$work/second-line.c"
-python3 workloads/booter/decimal/check.py "$seed" --if-available --unit "$work/second-decimal.c"
-python3 workloads/booter/header/check.py "$seed" --if-available --unit "$work/second-header.c"
-python3 workloads/booter/payload/check.py "$seed" --if-available --unit "$work/second-payload.c"
+# Both seeds translated all LLVM callers. A configured run must exercise
+# every provider. The direct build also runs on machines without LLVM.
+if [ -n "${LLVM_CONFIG:-}" ] || command -v llvm-config >/dev/null; then
+    workloads/booter/providers.sh "$seed" "$work/second"
+else
+    echo "projection, jit, word, line, decimal, header and payload translated only (no LLVM)"
+fi
 
 # The Rune head cannot hide the nominal distinction at the first input.
 # Only the second input distinguishes that head from both callbacks.
