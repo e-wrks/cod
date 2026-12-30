@@ -2924,3 +2924,48 @@ Both passed the source, meaning, launch and delivery checks. The two
 per command including 24 pcl files. Both complete commands stopped at
 [Parser.cod line 733](../compiler/Parser.cod#L733), [37366,37426),
 on a deferred operand. Neither produced a C++ tree.
+
+### Report argument gaps at cleanup
+
+At [b92aeb70](https://github.com/e-wrks/cod/tree/b92aeb70e06ee23a31b8fd6abbfbfd39b7ccdfda/translator)
+the selected call retains its checked departure contract. The supported
+deferred block can call a nonthrowing producer inside a nonthrowing call.
+It projects the live reader and evaluates the nested call when the
+registering invocation drains, including during rejection. This subset
+does not combine competing failures. See CoD v0.12.1
+[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+Four private clients exited 73 at both `-O0` and `-O2` with 32- and
+64-bit document owners.
+
+- [incomplete_argument](../compiler/Parser.cod#L550-L561) ran unchanged
+  behind a publication mark. On `-> 7` it left the live `identifier`
+  finding at [3,4), skipped the continuation and registered one
+  `operand` at [0,2) using separate scratch and the saved arrow width.
+  On `-> target` the link completed and no finding was registered.
+- A reduced [postfix](../compiler/Parser.cod#L723-L747) kept the
+  registration and [report_gaps](../compiler/Parser.cod#L589-L616).
+  The client appended a missing argument after registration and grew
+  the backing by 131072 bytes. Both normal `(,)` and rejected `(,7`
+  registered one `expression` at [1,2). The latter retained the live
+  issue at 2. Clearing the flag before rejection on `(,=>` or returning
+  before registration on `[` left no extra finding.
+- The [slice field writes](../compiler/Parser.cod#L2650-L2654) kept
+  [1,4) and both original links through two local pointer clears,
+  262144 more bytes and rebinding. This isolated the writes from
+  the rest of pattern recognition.
+- The [receipt and arm](../compiler/Parser.cod#L2694-L2709) each got
+  [17,21). Changing the receipt to [10,12) left the arm intact. In a
+  separate assignment the right side changed the selected receiver
+  and grew the backing by 262144 bytes. The write reached the original
+  receipt and left its adjacent [7,28) intact. The writer saves the
+  destination before preparing the complete value. See
+  [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#bits-payloads).
+
+Two clean builds produced SHA-256
+`0fbfdd9d779bd7f42f3b04887b0c05667b85cda60e836cbd3c1d5300d8df14de`.
+Both passed the source, meaning, launch and delivery checks. The two
+`RequireOperand` trees matched, as did the inventories of 101 sources
+per command including 24 pcl files. Both complete commands stopped at
+[Parser.cod line 1952](../compiler/Parser.cod#L1952), [100652,100656),
+on a local span update. Neither produced a C++ tree.
