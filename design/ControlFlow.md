@@ -51,7 +51,7 @@ write to a slot. Saving the whole table on entry to the installing
 scope loses the same write on restoration. A test editing only a
 writer's borrowed target would miss both errors.
 
-Under [CoD v0.8.9, Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#installing-a-declared-symbol),
+Under [CoD v0.12.1, Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#installing-a-declared-symbol),
 use one live table per actor. Borrow it across ordinary calls, actions,
 writers and synchronous callback invocations that carry dynamic context.
 Keep this choice separate from the incoming requirements above. Save
@@ -61,11 +61,21 @@ run each scope's cleanup with its own supplies, then restore in reverse
 order before releasing storage. Determine an outward return destination
 before restoring its binding.
 
-The [seed's calling convention](LeanSeed.md#share-dynamic-context)
-implements the live table for its synchronous entry. A host thread alone
-cannot identify the right table at a foreign re-entry. Actor launch,
-scheduling and the production mechanism for locating the table remain
-open.
+**The receiver invokes the supplied body.** Track the
+[supplying activation](https://github.com/e-wrks/cod-lang/blob/413e4179803fea45fa2e73b30af448b2f9cdd3ff/design/CallableStorageAndHereAccess.md#an-effect-in-a-here-callback)
+for lexical slots and the applicable control destinations. The call
+leaves the intervening activations live. Resolve symbols under the
+[bindings active at invocation](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#effect-installations-in-here-callbacks).
+On normal completion the invoker continues after the call. An outward
+return follows its lexical destination through intervening cleanup.
+
+In [Relay.cod](../workloads/output/Relay.cod), `forwarded` supplies
+`emit("b")` with no writer installed. Only `during` supplies `@sout`.
+Switching to the supplier's bindings would lose the only writer.
+Calling the body again after `during` finishes would require a new
+supply. The [seed's entry pointer](LeanSeed.md#share-dynamic-context)
+stays unchanged throughout both forwarding and invocation. Production
+scheduling and the physical location of the live table remain open.
 
 ## Tail transfer
 
