@@ -101,6 +101,15 @@ def check(seed, cmd, work):
     wrong = body.replace(b"return 74", b"return 2147483648", 1)
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"2147483648", "expected an Int32 result", b"proc report("), edited, entry)
+    # A trailing body supplies the first slot even when a positional
+    # input is written earlier. Reversing the formals must fail.
+    counted = body.replace(b"with_stderr()", b"counted(7)")
+    counted += b"\nproc counted(here deliver() -> void, count:UInt64) -> void throws IOException { deliver() }\n"
+    command.write_bytes(counted)
+    expect(PENDING, edited, entry)
+    reversed_slots = counted.replace(b"here deliver() -> void, count:UInt64", b"count:UInt64, here deliver() -> void")
+    command.write_bytes(reversed_slots)
+    expect(unsupported(reversed_slots, b"counted(7)", "no applicable free method", b"proc report("), edited, entry)
     # T supplies the incoming text loan. It cannot stand in for W.
     changed = body.replace(b"text_bytes(text) where [here -> W]", b"text_bytes(text) where [here -> T]")
     command.write_bytes(changed)

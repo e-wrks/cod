@@ -364,7 +364,8 @@ func bind_lexical(source:const SourceBytes in N, activation:const Application in
 
 func arguments(check:Checking in N, call:Application in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
-    if (!positional_inputs(check, call.inputs, call.callee.facility, call.expression, guard)) return false
+    # A trailing body supplies slot one. Its invocation is separate
+    # from evaluating the ordinary operands in written order.
     case call.expression.literal of {
         null -> {}
         _ -> {
@@ -377,6 +378,7 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
             }
         }
     }
+    if (!positional_inputs(check, call.inputs, call.callee.facility, call.expression, guard)) return false
     check.result.outcome <- select_call(call)
     if (check.result.outcome != (Accepted:CallCheck)) {
         check.result.gap = call.expression
