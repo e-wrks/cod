@@ -9,8 +9,8 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 ### Dev
 
 - **First priority** `prod-compiler` — [Complete the lexer and parser](design/Parsing.md#complete-the-production-parser) with [bundled pcl](bundled/pcl/Inventory.md). Preserve located syntax and [recover through the whole input](design/Parsing.md#recovery-before-self-hosting).
-- **In progress** `prod-compiler` — Read [groups before an arrow](compiler/Inventory.md#groups-before-an-arrow) in guards, results and exception capacities.
-- **Delivered** `prod-compiler` — [Parenthesized controls](workloads/syntax/README.md#which-group-supplies-the-test) keep the operand and body separate.
+- **In progress** `prod-compiler` — Read [groups within a case subject](compiler/Inventory.md#groups-within-a-case-subject) before `of`.
+- **Delivered** `prod-compiler` — [Groups before `->`](workloads/syntax/README.md#which-arrow-follows-the-group) now work in guards, later named results and exception capacities.
 
 ### Proof
 
@@ -22,7 +22,7 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#groups-in-statement-conditions) | At `8409484c` all 288 outlines were clean. All 288 project reads reached EOF. 284 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
+| [Shared frontend](compiler/Inventory.md#groups-before-an-arrow) | At `0f40cb73` all 288 outlines were clean. All 288 project reads reached EOF. 284 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Launch](workloads/launch/Read.cod) reads two billing projects. [Diagnostic delivery](workloads/delivery/README.md) returns 74 after cleanup on a failed write or flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
@@ -41,6 +41,6 @@ remain open.
 | Check | Verified result |
 | --- | --- |
 | [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ef06e4a4](https://github.com/e-wrks/cod/tree/ef06e4a4d0a47f10a81d3345807d195c70842ba2) | **2/2** Lean builds. **55/55** generated C comparisons matched. **48** direct entries ran. **7** separate LLVM checks passed. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [8409484c](https://github.com/e-wrks/cod/tree/8409484c96d7d90e294260321b520759aea284a7) | **7/7** groups passed, including **220/220** direct project reads. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [0f40cb73](https://github.com/e-wrks/cod/tree/0f40cb732699980064bb8725fe0358fc9e580acd) | **7/7** groups passed, including **220/220** direct project reads. |
 | [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [ef06e4a4](https://github.com/e-wrks/cod/tree/ef06e4a4d0a47f10a81d3345807d195c70842ba2) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |

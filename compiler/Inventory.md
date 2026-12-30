@@ -707,6 +707,34 @@ also serves the capacity in a fresh exception region. The opening
 of a named return list with a braced first item and the start of a
 case subject are separate choices.
 
+At [0f40cb73](https://github.com/e-wrks/cod/tree/0f40cb732699980064bb8725fe0358fc9e580acd)
+the [reader](Parser.cod) admits a group at `BeforeArrow`. The
+[guard](../workloads/syntax/README.md#which-arrow-follows-the-group)
+ends before the arm arrow. In a [named return](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+the next label belongs to the same item. In
+[exception construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#exception-construction-and-propagation)
+`in region ({ k } -> capacity) { job_id <- id; }` keeps the capacity
+separate from the field initializer in both `make exception` and `throw`.
+
+A disposable project client checked 112 saved trees after the run
+ended, including both brace widths, two successive `by` words and
+a comment with CRLF before the arrow. It checked the bar and next
+arm, the next return item or the field transfer as applicable.
+All 112 reached just the later bad initializer, up from 56 on
+`8409484c`. In 112 further reads with `{ x <- ; k }` or its full
+scope counterpart, both errors survived. These observations concern
+syntax only. The project survey again reached EOF on 288 inputs
+with all outlines clean and findings on the same four bundled copies.
+
+### Groups within a case subject
+
+On `0f40cb73`, `return case a and { k } of { _ -> x }` stops at
+`and`, expecting `of`. With `lo .. by { k }` or `lo .. by by { k }`
+as the subject it stops at `{`. All three lose a later error.
+A full scope or a group supplied
+to a call after `and` already works. A subject beginning with braces
+or parentheses still needs a separate choice at the word `case`.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
