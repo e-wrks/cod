@@ -397,6 +397,18 @@ mixed("1500", "case s of { A -> lo .. by by { val x <- field } | active -> y }",
     "case(s){A->(lo..by);by{val x<-field }|active ->y}")
 mixed("1500", "case s of { A -> lo .. by by Some -> y }",
     "case(s){A->(lo..<open> by by);Some->y}")
+mixed("1500", "case s of { 0 -> lo .. val n | ready(n) -> n .. }",
+    "case(s){0->(lo..<open>);val n|ready(n) ->(n..<open>)}")
+mixed("1500", "case s of { 0 -> lo .. val; n | ready(n) -> n .. }",
+    "case(s){0->(lo..val);n|ready(n) ->(n..<open>)}")
+mixed("1500", "case s of { A -> lo .. by val n -> y }",
+    "case(s){A->(lo..<open> by val);n->y}")
+mixed("1500", "case s of { A -> lo .. by val n:UInt8 -> y }",
+    "case(s){A->(lo..by);val n:UInt8->y}")
+mixed("1500", "case s of { A -> lo .. by by ref count -> y }",
+    "case(s){A->(lo..<open> by by);ref count->y}")
+mixed("1500", "case s of { A -> lo .. by -1:Int32 -> y }",
+    "case(s){A->(lo..by);-1:Int32->y}")
 mixed("1500", "case @flag .. by { k } of { _ -> x }", "case((@flag..<open> by group { k })){_->x}")
 mixed("1500", "case case case of { true -> a; _ -> b } and { k } of { _ -> x }",
     "case((case(case){true->a;_->b}andgroup { k })){_->x}")
