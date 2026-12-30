@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Build the [Haskell and Megaparsec seed](design/HaskellSeed.md) and verify its C++ toolchain for the shared compiler.
-- **Delivered** `prod-compiler` — [Native delivery](compiler/Inventory.md#check-the-native-delivery) checks the write and success-only flush against one installed handle.
+- **In progress** `seed-translator` — Build the [CoD seed translator](design/HaskellSeed.md) on Stackage LTS 25.3 and read the production entries with Megaparsec.
+- **Delivered** `toolchain` — [Packaged Clang++](tools/README.md) builds a C++ provider that reports bounds failures through a C interface.
 
 ### Proof
 
