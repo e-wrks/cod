@@ -70,7 +70,18 @@ def check(seed, cmd, work):
                     or output.read_bytes() != b"#!/bin/sh\necho stale\n"):
                 raise SystemExit("a failed command touched the previous executable")
 
-    expect(PENDING, ".", entry)
+    body = Path("compiler/Command.cod").read_bytes()
+
+    def unsupported(text, token):
+        at = text.index(token)
+        row = text.count(b"\n", 0, at) + 1
+        column = at - text.rindex(b"\n", 0, at)
+        return f"compiler/Command.cod:{row}:{column}: error: status body checking unavailable here\n".encode()
+
+    # The first guard returns through the existing owner. Its false
+    # edge reaches the next check in the selected private body.
+    next_check = unsupported(body, b"!command_entry(entry)")
+    expect(next_check, ".", entry)
 
     # Both commands give a writable Document to the private compile
     # call. Read the same callers with a changed field or formal.
@@ -79,7 +90,6 @@ def check(seed, cmd, work):
     revision = edited / "compiler/Revision.cod"
     command = edited / "compiler/Command.cod"
     declaration = revision.read_bytes()
-    body = command.read_bytes()
     at = body.index(b"return compile(", body.index(b"export proc " + (b"save" if cmd == "cfe" else b"run")))
     line = body.count(b"\n", 0, at) + 1
     mismatch = f"compiler/Command.cod:{line}:12: error: no applicable free method\n".encode()
@@ -95,8 +105,12 @@ def check(seed, cmd, work):
     command.write_bytes(body.replace(b", Document, ReachedText", b", ReachedText") +
                         b"\ndata Document { dummy:UInt64 }\n")
     expect(mismatch, edited, entry)
+    # A valid left test cannot hide an invalid right operand.
+    wrong = body.replace(b"utf8_size(bundled)", b"utf8_size(project)")
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"project) == 0"), edited, entry)
     command.write_bytes(body)
-    expect(PENDING, edited, entry)
+    expect(next_check, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")

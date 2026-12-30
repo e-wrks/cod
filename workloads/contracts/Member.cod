@@ -2,7 +2,7 @@
 default {}
 
 using "pcl" SourceBytes
-using "bytes" ByteOffset
+using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
 
 data Borrow { nullable:bool }
@@ -44,9 +44,42 @@ func classify(contract:const Contract in W) -> UInt64 ∀[const owner W] {
     }
 }
 
+# A stored alternative can carry both references and a value.
+# Bind in a different order from construction and grow the owner
+# before following either recursive edge.
+data Names =
+    Spelling { const ref text:const SourceBytes, length:ByteLength }
+  | Joined { const ref left:const Names, const ref right:const Names }
+
+func check_name(name:const Names in W, expected:ByteLength) -> void ∀[const owner W] {
+    case name of {
+        Spelling { val size <- length, const ref text = text } -> {
+            assert size == expected
+            assert text.size:UInt64 == size:UInt64
+        }
+        Joined -> { assert false }
+    }
+}
+
+func names(first:SourceBytes in W, second:const SourceBytes in W) -> void ∀[owner W] {
+    const ref a = make Spelling in W { length <- 1:ByteLength; text = first }
+    const ref b = make Spelling in W { text = second; length <- 3:ByteLength }
+    const ref pair = make Joined in W { right = b; left = a }
+    case pair of {
+        Spelling -> { assert false }
+        Joined { const ref x = left, const ref y = right } -> {
+            const ref grow = make SourceBytes(8192:ByteOffset, 0) in W
+            assert grow.size == 8192:ByteOffset
+            check_name(x, 1:ByteLength)
+            check_name(y, 3:ByteLength)
+        }
+    }
+}
+
 func select(table:Table in W) -> ref Requirement in W ∀[owner W] {
     const ref name = make SourceBytes(1:ByteOffset, 1) in W
     const ref text = make SourceBytes(3:ByteOffset, 9) in W
+    names(name, text)
     const ref loan = make Borrow in W { nullable <- true }
     const ref fn = make FunctionValue in W { output = text }
     const ref view = make ViewContract in W { readonly <- true }

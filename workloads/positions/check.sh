@@ -356,7 +356,11 @@ for boundary in prefix postfix; do
         prefix)  actual=table.count ;;
         postfix) actual=step.first ;;
     esac
-    sed "s/table, ranks\.$boundary)/table, $actual)/" compiler/Grouping.cod > "$work/compiler/Grouping.cod"
+    sed "s/table, ranks\.$boundary/table, $actual/" compiler/Grouping.cod > "$work/compiler/Grouping.cod"
+    if cmp -s compiler/Grouping.cod "$work/compiler/Grouping.cod"; then
+        echo "missing rank substitution for $boundary" >&2
+        exit 1
+    fi
     expect_status 1 "$seed" "$work" "$syntax" > "$work/rejected.c" 2> "$work/actual"
     test ! -s "$work/rejected.c"
     grep -Fq "incompatible value type, found '${actual#*.}'" "$work/actual"

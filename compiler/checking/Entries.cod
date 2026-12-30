@@ -202,7 +202,7 @@ export func invocation(check:Checking in N, value:const Expression in N, ptr gua
             }
             const ref call = make Application in N {
                 expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; body = null; region_check = null; construction = null; first = null; last = null; next = null
+                method = null; body = null; status_body = null; construction = null; first = null; last = null; next = null
             }
             return arguments(check, call, guard)
         }

@@ -1100,15 +1100,24 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   -- their records and arrays are available, including forward references.
   for (name, id, variants) in storedSums.reverse do
     let choices ← ofExcept (variants.mapM fun (ctor, fields) => do
-      if fields.isEmpty then return (ctor.text, none)
-      let [(label, .loan ty)] := fields
-        | throw (ctor.error "expected one readonly reference or an empty alternative")
-      let target ← match ← layout types (direct ty) with
-        | .array link shape => pure (PayloadTarget.array link shape)
-        | .record shape => pure (.record shape)
-        | _ => throw (ty.error "expected a record or array payload")
-      return (ctor.text, some (label.text, target)))
-    let shape := StoredSum.mk id choices
+      unique (fields.map Prod.fst)
+      let payload ← fields.mapM fun (label, field) => do
+        let kind ← match field with
+          | .loan ty => do
+            let t := direct ty
+            if heads.lookup t.text == some id then pure (PayloadKind.loan .enclosing)
+            else match ← layout types t with
+              | .array link shape => pure (.loan (.array link shape))
+              | .record shape => pure (.loan (.record shape))
+              | _ => throw (ty.error "expected a record, array or enclosing sum payload")
+          | .value ty => do
+            match scalarType? types (direct ty) with
+            | some .word => pure (.scalar .word)
+            | some (.brand link) => pure (.scalar (.brand link))
+            | _ => throw (ty.error "expected a UInt64 or branded word payload")
+        return (label, kind)
+      return (ctor.text, payload))
+    let shape := StoredSum.place id choices
     types ← ofExcept (addType types name (.storedSum shape))
     for (ctor, _) in variants, tag in [:variants.length] do
       if (types.lookup ctor.text).isSome then throw (ctor.error "duplicate constructor")

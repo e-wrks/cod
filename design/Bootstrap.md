@@ -691,6 +691,23 @@ found 62/62 compiler sources and 38/68 bundled sources, including all
 25 pcl files. The [outline comparison](../workloads/declarations/README.md#which-payload-has-a-name)
 also checked the selected doclets after storage moved.
 
+At [38a96a82](https://github.com/e-wrks/cod/tree/38a96a82f048c32e39a4b7b543f228a48f78d4fd)
+the production [first guard](../compiler/Inventory.md#the-first-guard-in-compile)
+uses [mixed stored alternatives](LeanSeed.md#stored-conditions).
+The two clean Lean 4.37.1 builds at
+[a3b8375d](https://github.com/e-wrks/cod/tree/a3b8375d18067508be8053f8e1138660674ab6ec)
+had SHA-256 `4f1b6e355d4820d389c07cd773ee656d57478ef243265adf897082173c482e7a`
+and matched on syntax. The caller kept those seed inputs. Its full
+frontend run included 233 direct project reads. Independent builds
+of the caller revision matched all 55 C pairs and exercised 48 direct
+entries and seven LLVM 19.1.7 comparisons. The later negative edits
+stopped at a stale substitution for `ranks.prefix`. The
+[updated check](https://github.com/e-wrks/cod/blob/d17276292006a1be02412e1548ba73990fae352b/workloads/positions/check.sh#L353-L366)
+also fails if either substitution leaves the source unchanged. The
+remaining checks from the mixed inputs through diagnostic delivery
+passed on a separate replay with the verified seed. Both [command checks](Building.md#run-the-seed-built-readers)
+stopped in the selected private definition before execution.
+
 ## Open caller checks
 
 At [#838](https://github.com/e-wrks/cod/pull/838) and again at

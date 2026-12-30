@@ -2,6 +2,7 @@
 default {}
 
 using "pcl" ByteSpan
+using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument }
 using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, PointerField, same_key }
@@ -25,7 +26,7 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody,
     ptr first:CallInput, ptr last:CallInput,
-    ptr region_check:RegionCheck, ptr construction:const RegionBuild, ptr next:Application,
+    ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
 }
 export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus }
 
@@ -50,15 +51,22 @@ export data RegionBuild {
 export data Acquisition {
     const ref local:const RegionLocal, const ref initializer:const Application, const ref field:const RegionField,
 }
-export data EarlyReturn {
-    const ref test:const Operation, const ref measure:const Application,
-    const ref equality:const FreeUse, const ref status:const Application,
-}
+# A disjunction checks both operands, but only a false left operand
+# reaches the right one. The list of selected calls is not a schedule.
+export data Condition =
+    LengthEquals {
+        const ref test:const Operation, const ref measure:const Application,
+        const ref equality:const FreeUse, expected:ByteLength,
+    }
+  | Disjunction {
+        const ref operator:const Operation, const ref left:const Condition, const ref right:const Condition,
+    }
+export data EarlyReturn { const ref condition:const Condition, const ref status:const Application }
 # Keep the scalar on normal return, release the owner even on failure,
 # then deliver the saved status only if cleanup completed normally.
-export data RegionReturn { const ref release:const Acquisition, const ref status:const Application }
-export data RegionCheck {
-    ptr early:const EarlyReturn, ptr completion:const RegionReturn,
+export data RegionReturn { const ref release:const Acquisition, const ref status:Application }
+export data StatusBody {
+    ptr early:const EarlyReturn, ptr completion:RegionReturn,
     outcome:CallCheck, ptr gap:const ByteSpan,
 }
 

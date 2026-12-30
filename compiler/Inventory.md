@@ -13,6 +13,35 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### The first guard in compile
+
+At [38a96a82](https://github.com/e-wrks/cod/tree/38a96a82f048c32e39a4b7b543f228a48f78d4fd),
+the [selected body](checking/Bodies.cod) of `compile` checks both
+`utf8_size` calls in the first guard. Each [length comparison](checking/Regions.cod)
+retains the measure, equality family, site and expected `ByteLength`.
+[Disjunction](../design/LeanSeed.md#stored-conditions) keeps both
+conditions. Only a false left operand reaches the right at execution.
+The order of the collected call sites cannot establish that control flow.
+See CoD v0.11.1 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#symbolic-tokens-and-operations).
+
+`save` checks for an empty output path before acquiring the tree.
+`compile` checks the source roots afterwards. Either missing root
+returns the status of `report` through the existing caller's release.
+The continuing path reaches `!command_entry(entry)` in the private
+definition. Both [production entries](../design/Building.md#run-the-seed-built-readers)
+report the remaining check there at line 108, column 9. The actual
+reporting body, choice of equality method, execution and release still
+need checking or lowering.
+
+After the read, a disposable observer followed both entries to launch
+positions 1 and 3 through the selected parameters. At each graph width,
+ten reads checked the original, a changed right operand, a changed call
+order, reversed tests and `or` comparing against 4294967319 and 47.
+The [command checks](../workloads/launch/commands.py) replace the
+right text with `project`. A valid left test cannot hide that invalid
+operand. Each seed and production read reached the same 65 compiler
+and 34 bundled files, including 24 pcl sources.
+
 ### Constructing the selected syntax tree
 
 At [478dab31](https://github.com/e-wrks/cod/tree/478dab3103911bde3b20f82cbf26b6d8adc81522),
