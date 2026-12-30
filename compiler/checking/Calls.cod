@@ -169,6 +169,41 @@ func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[c
     }
 }
 
+# A label chooses the formal owner. Before binding it to here, require
+# each input already paired with that role to have this same activation.
+# A tree loan cannot supply the caller's lexical storage.
+func permits_input(item:const CallInput in N, binder:const ByteSpan in N,
+    activation:const Application in N) -> bool ∀[const owner N] {
+    case item.formal of {
+        null -> { return false }
+        ref slot:const FormalInput in N -> {
+            case slot.binder of {
+                null -> { return true }
+                ref role:const ByteSpan in N -> { if (role.first != binder.first) return true }
+            }
+        }
+    }
+    case lexical_owner(item) of {
+        null -> { return false }
+        ref prior:const Application in N -> { return prior is activation }
+    }
+}
+
+export func permits_here(inputs:const CallInputs in N, binder:const ByteSpan in N,
+    activation:const Application in N) -> bool ∀[const owner N] {
+    ptr cursor:const CallInput in N = inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref item:const CallInput in N -> {
+                if (!permits_input(item, binder, activation)) return false
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
 func corresponds(left:const CallInput in N, right:const CallInput in N) -> bool ∀[const owner N] {
     case lexical_owner(left) of {
         null -> {}

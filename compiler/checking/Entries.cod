@@ -12,7 +12,7 @@ using "./../Entry.cod" { EntryNames, lexical_argument }
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, OwnerArgument, selected_result, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
+using "./Calls.cod" { Application, OwnerArgument, permits_here, selected_result, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
 
 export data EntryChecks {
     ptr tests:CountTest, ptr reads:LaunchRead, ptr calls:Application,
@@ -339,6 +339,7 @@ func bind_lexical(source:const SourceBytes in N, activation:const Application in
                         null -> { return false }
                         ref name:const ByteSpan in N -> {
                             if (!matches(spelling, source, name.first, name.past)) return false
+                            if (!permits_here(call.inputs, binder, activation)) return false
                             call.placement = make OwnerArgument in N {
                                 written = item; binder = binder; activation = activation
                             }

@@ -98,6 +98,23 @@ def check(seed, cmd, work):
     changed = body.replace(b"text_bytes(text) where [here -> W]", b"text_bytes(text) where [here -> T]")
     command.write_bytes(changed)
     expect(unsupported(changed, b"text_bytes(text)", start=b"proc report("), edited, entry)
+    # A result role can also occur on an input. The acquired document
+    # and compile's own lexical scope cannot both supply one role.
+    begin = body.index(b"    const ref messages", body.index(b"proc compile("))
+    end = body.index(b"export proc save(", begin)
+    for role, binders in (("W", "owner W"), ("P", "owner W, owner P")):
+        probe = f"""    const ref bytes = from_doc(project) where [here -> W]
+    return 1
+}}
+
+func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{binders}] {{
+    return text_bytes("x") where [here -> W]
+}}
+
+"""
+        changed = body[:begin] + probe.encode() + body[end:]
+        command.write_bytes(changed)
+        expect(unsupported(changed, b"from_doc(project)") if role == "W" else usage, edited, entry)
     changed = body.replace(b"message.append(form)", b"message.missing(form)")
     command.write_bytes(changed)
     expect(unsupported(changed, b"message.missing", "no applicable receiver method", b"proc usage("), edited, entry)
