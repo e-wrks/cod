@@ -189,6 +189,10 @@ func argument(check:Checking in N, call:Application in N, value:const Expression
 export func invocation(check:Checking in N, value:const Expression in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
     if (value.kind != (Call:ExpressionKind) && value.kind != (BehaveCall:ExpressionKind)) return stop(check, value)
+    # A partial name list can end at a clause or supplied body after
+    # the argument uses. Never treat the prefix as the complete call.
+    case value.clause of { null -> {}; _ -> { return stop(check, value) } }
+    case value.literal of { null -> {}; _ -> { return stop(check, value) } }
     ptr head:const FreeUse in N = check.current
     case head of {
         null -> { return stop(check, value) }

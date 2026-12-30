@@ -11,11 +11,11 @@ using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
-    ptr forwarded:const CallInput, ptr owner:const Acquisition, ptr workspace:const Workspace,
+    ptr forwarded:const CallInput, ptr owner:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
     ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -75,10 +75,19 @@ export data RegionReturn { const ref release:const Acquisition, const ref status
 export data Workspace {
     const ref local:const BuilderLocal, const ref owner:const Application,
 }
+# Resolve the builder in its actual owner when copying its current
+# contents, even for empty text. Only success publishes the immutable
+# result. No address into the builder survives allocation.
+export data TextCopy {
+    const ref declaration:const Statement, const ref source:const Workspace,
+    const ref owner:const Application,
+}
+export data TextReturn { const ref text:const TextCopy, const ref status:const Application }
+
 # On normal delivery the condition chooses the branch. A checked
 # departure skips both continuations and enters the handler instead.
 export data ProtectedTest {
-    const ref condition:const Condition, const ref branch:const Statement,
+    const ref condition:const Condition, const ref branch:const Statement, const ref taken:const TextReturn,
     const ref handler:const CatchBinding, const ref status:const Application,
     ptr following:const Statement,
 }
@@ -92,7 +101,7 @@ export data StatusBody {
 export func supply(call:Application in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null; workspace = null
+        expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null; workspace = null; text = null
         formal = null; next = null
     }
     case call.last of {
@@ -103,10 +112,42 @@ export func supply(call:Application in N, value:const Expression in N, form:Inpu
     return item
 }
 
-# This subset has one launch owner, one image, one acquired tree
-# and one lexical workspace. Repeated binders must agree across all slots.
+# A builder and its immutable copy can share an owner without sharing
+# a type or access. Compare the activation supplying the lexical owner.
+func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[const owner N] {
+    case arg.workspace of {
+        null -> {}
+        ref workspace:const Workspace in N -> { return workspace.owner }
+    }
+    case arg.text of {
+        null -> { return null in N }
+        ref text:const TextCopy in N -> { return text.owner }
+    }
+}
+
+func corresponds(left:const CallInput in N, right:const CallInput in N) -> bool ∀[const owner N] {
+    case lexical_owner(left) of {
+        null -> {}
+        ref a:const Application in N -> {
+            case lexical_owner(right) of {
+                null -> { return false }
+                ref b:const Application in N -> { return a is b }
+            }
+        }
+    }
+    case left.owner of {
+        null -> { return left.form == right.form }
+        ref a:const Acquisition in N -> {
+            case right.owner of {
+                null -> { return false }
+                ref b:const Acquisition in N -> { return a is b }
+            }
+        }
+    }
+}
+
 func same_owner(header:const MethodHeader in N, call:const Application in N, binder:ByteSpan,
-    owner_form:InputForm) -> bool ∀[const owner N] {
+    actual:const CallInput in N) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
     ptr args:const CallInput in N = call.first
     while (true) {
@@ -119,7 +160,7 @@ func same_owner(header:const MethodHeader in N, call:const Application in N, bin
                         case other.binder of {
                             null -> {}
                             ref site:const ByteSpan in N -> {
-                                if (site.first == binder.first && arg.form != owner_form) return false
+                                if (site.first == binder.first && !corresponds(actual, arg)) return false
                             }
                         }
                         args = arg.next
@@ -135,6 +176,7 @@ func same_owner(header:const MethodHeader in N, call:const Application in N, bin
 # A widened parameter supplies String even when its original input
 # was a CString. Preserve the actual owner independently of this view.
 func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
+    if (arg.form == (LocalText:InputForm)) return false
     case arg.forwarded of {
         null -> { return true }
         ref source:const CallInput in N -> {
@@ -150,10 +192,10 @@ func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
 
 func text_input(header:const MethodHeader in N, call:const Application in N,
     slot:const FormalInput in N, arg:const CallInput in N) -> bool ∀[const owner N] {
-    if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm)) return false
+    if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm) && arg.form != (LocalText:InputForm)) return false
     case slot.binder of {
         null -> { return false }
-        ref binder:const ByteSpan in N -> { return same_owner(header, call, binder, arg.form) }
+        ref binder:const ByteSpan in N -> { return same_owner(header, call, binder, arg) }
     }
 }
 
@@ -192,7 +234,7 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
                                 case slot.binder of {
                                     null -> { return false }
                                     ref binder:const ByteSpan in N -> {
-                                        if (!same_owner(header, call, binder, arg.form)) return false
+                                        if (!same_owner(header, call, binder, arg)) return false
                                     }
                                 }
                             }
@@ -317,7 +359,7 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
             null -> { return NoApplicableMethod:CallCheck }
             ref arg:const CallInput in N -> {
                 case arg.next of { null -> {}; _ -> { return NoApplicableMethod:CallCheck } }
-                if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm)) return NoApplicableMethod:CallCheck
+                if (arg.form != (LaunchText:InputForm) && arg.form != (ImageText:InputForm) && arg.form != (LocalText:InputForm)) return NoApplicableMethod:CallCheck
             }
         }
         call.form <- TextMeasure:CallForm

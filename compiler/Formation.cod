@@ -297,7 +297,7 @@ export data CatchBinding {
     const ref clause:const CatchClause, ptr target:const DefinitionKey, const ref names:const EntryNames,
 }
 export data EntryNames {
-    ptr handler:const CatchBinding,
+    ptr handler:const CatchBinding, ptr text:const Statement,
     ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
     ptr locals:LocalUse, ptr last_local:LocalUse, ptr regions:const RegionLocal, ptr builder:const BuilderLocal, ptr constructed:const RegionSource,
 }
@@ -307,7 +307,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { handler = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -423,6 +423,14 @@ export func handler_type(scope:const Bindings in W, source:const SourceBytes in 
             if (head.facility != (IoException:Facility)) return null in N
             return retained_key(head) where [N -> D]
         }
+    }
+}
+
+export func builtin_string(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan)
+    -> bool ∀[const owner W, const owner N] {
+    case lookup(scope, source, site.first, site.past) of {
+        null -> { return named(source, site.first, site.past, "String") }
+        _ -> { return false }
     }
 }
 

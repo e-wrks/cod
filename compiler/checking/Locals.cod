@@ -7,11 +7,37 @@ using "./../Spelling.cod" matches
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { RegionLocal, BuilderLocal, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, Acquisition, Workspace, InputForm, CallInput, supply }
+using "./Calls.cod" { Application, Acquisition, Workspace, TextCopy, InputForm, CallInput, supply }
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace,
+    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
+}
+
+func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
+    case item.binding of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> { return name.first == site.first && name.past == site.past }
+    }
+}
+
+# Consume the already resolved input. A same-spelled local from another
+# scope cannot supply the builder.
+export func materialize(env:Environment in N, declaration:const Statement in N)
+    -> ptr const TextCopy in N ∀[owner N] {
+    case env.workspace of {
+        null -> { return null in N }
+        ref workspace:const Workspace in N -> {
+            case env.current of {
+                null -> { return null in N }
+                ref use:const LocalUse in N -> {
+                    if (!bound_by(workspace.local.declaration, use.binder)) return null in N
+                    env.current = use.next
+                    return make TextCopy in N { declaration = declaration; source = workspace; owner = env.caller }
+                }
+            }
+        }
+    }
 }
 
 # A local use already identifies its formal by its binding site.
@@ -21,15 +47,20 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
     case env.workspace of {
         null -> {}
         ref workspace:const Workspace in N -> {
-            case workspace.local.declaration.binding of {
-                null -> { return false }
-                ref name:const ByteSpan in N -> {
-                    if (name.first == site.first && name.past == site.past) {
-                        const ref input = supply(call, value, BuilderLoan:InputForm)
-                        input.workspace = workspace
-                        return true
-                    }
-                }
+            if (bound_by(workspace.local.declaration, site)) {
+                const ref input = supply(call, value, BuilderLoan:InputForm)
+                input.workspace = workspace
+                return true
+            }
+        }
+    }
+    case env.text of {
+        null -> {}
+        ref text:const TextCopy in N -> {
+            if (bound_by(text.declaration, site)) {
+                const ref input = supply(call, value, LocalText:InputForm)
+                input.text = text
+                return true
             }
         }
     }
@@ -60,12 +91,14 @@ func relay(call:Application in N, value:const Expression in N, source:const Call
     case source.form of {
         LaunchText -> {}
         ImageText -> {}
+        LocalText -> {}
         RootLoan -> {}
         _ -> { return false }
     }
     const ref arg = supply(call, value, source.form)
     arg.forwarded = source
     arg.owner = source.owner
+    arg.text = source.text
     arg.read = source.read
     return true
 }
