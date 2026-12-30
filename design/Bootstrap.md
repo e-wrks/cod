@@ -22,6 +22,12 @@ the operation is unavailable. Record [peripheral gaps](../compiler/Inventory.md)
 with their triggering inputs and revisit them after self-hosting.
 Preserve the [Core pilot](CorePilot.md) and comparisons for later.
 
+The Lean seed and the first production compiler it translates can
+compile on one thread. The [generated C entry](LeanSeed.md#share-dynamic-context)
+installs a fresh actor through one global pointer, including during
+cleanup. Keep the language's actor and effect rules intact. Revisit
+parallel compilation after independent self-hosting.
+
 ## Maintaining the compiler in CoD
 
 **Optimize for the people and agents who read, write and maintain large CoD

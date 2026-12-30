@@ -239,11 +239,6 @@ private def callback : Callback → String
   | .parameter i => s!"p{i}"
   | .captured i _ => s!"self->callbacks[{i}]"
 
-/-- A function can relay the current supplies to a caller's synchronous body.
-    Selection still forbids the function itself from using a writer. -/
-private def carriesBindings (sig : Signature) : Bool :=
-  sig.kind == .procedure || sig.params.any (· matches .observer _)
-
 -- Graph loads on automatic storage need the same field offsets on both
 -- widths. A slot at zero would look absent after weakening to a pointer.
 private def checkProductSlot (offset : String) (id : Link) (members : List ProductField) : String :=
@@ -315,7 +310,6 @@ private def invoke (spec : Specialization) (pending : Exits) (id : Nat) (sig : S
       let v := pointer src
       s!"(Ref)\{{controller owner}, {v}.image, {v}.offset}"
     | .loan l => operand l.operand
-  let params := if carriesBindings sig then "active" :: params else params
   let params := params ++ destination.toList.map controller
   let (decl, actuals) := match resultType sig with
     | none => ("", params)
@@ -424,10 +418,10 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
         let x := (input.map scalar).getD "0"
         if let some link := productOf spec action.shape.result then
           s!"product{link.index} v{i} = \{0};\n" ++
-          checked pending s!"run_p{link.index}(active, {operand action.operand}, {x}, &v{i})"
+          checked pending s!"run_p{link.index}({operand action.operand}, {x}, &v{i})"
         else
           s!"uint64_t bits{i} = 0;\n" ++
-          checked pending s!"run_action(active, {operand action.operand}, {x}, &bits{i})" ++
+          checked pending s!"run_action({operand action.operand}, {x}, &bits{i})" ++
           s!"{cType action.shape.result} v{i} = bits{i};\n(void)v{i};\n"
       | .binary i site op a b => binary pending i site op a b
       | .cast i k v => s!"{cType k} v{i} = ({cType k}){scalar v};\n"
@@ -594,12 +588,12 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .readScalar i sym kind => s!"{cType kind.valueType} v{i} = active->s{sym.index};\n"
       | .activate sym =>
         let n := sym.index
-        s!"const Handler{n} handler{depth} = capture{n}(active);\nactive->s{n} = &handler{depth};\n"
+        s!"const Handler{n} handler{depth} = capture{n}();\nactive->s{n} = &handler{depth};\n"
       | .handler i mode sym =>
         let entry := match mode with
           | .perform => "perform"
           | .behave => "behave"
-        s!"uint64_t v{i} = 0;\n" ++ checked pending s!"active->s{sym.index}->{entry}(active, &v{i})"
+        s!"uint64_t v{i} = 0;\n" ++ checked pending s!"active->s{sym.index}->{entry}(&v{i})"
       | .installScalar sym source => s!"active->s{sym.index} = {scalar source};\n"
       | .readBits i sym => s!"Ref v{i} = active->s{sym.index};\n"
       | .installBits sym dest => s!"active->s{sym.index} = {operand dest};\n"
@@ -613,12 +607,11 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .install writer loan targets =>
         let dest := s!"active->s{writer.link.index}"
         let methods := targets.map fun (required, target) =>
-          let entry := if target.kind == .function then "adapt" else "call"
-          s!"{dest}.m{required.index} = {entry}{target.link.index};\n"
+          s!"{dest}.m{required.index} = call{target.link.index};\n"
         s!"{dest}.receiver = {operand loan.operand};\n" ++ String.join methods
       | .write writer method input =>
         let dest := s!"active->s{writer.link.index}"
-        let args := s!"active, {dest}.receiver, {operand input.operand}"
+        let args := s!"{dest}.receiver, {operand input.operand}"
         checked pending s!"{dest}.m{method.link.index}({args})"
       | .range i lo hi body =>
         s!"for (uint64_t v{i} = {scalar lo}, stop{i} = {scalar hi}; v{i} < stop{i}; ++v{i}) \{\n" ++
@@ -636,7 +629,7 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
           | .void => ("", "(HereOutput){0}")
           | .boolean i => (s!"bool v{i};\n", s!"(HereOutput)\{.flag = &v{i}}")
           | .borrow i => (s!"Ref v{i};\n", s!"(HereOutput)\{.loan = &v{i}}")
-        let call := s!"{f}.call(&{f}, {args}, active, {out})"
+        let call := s!"{f}.call(&{f}, {args}, {out})"
         decl ++ checked pending call handler
       | .invokeEvidence i source offset =>
         checked pending s!"operation{i}(p{i}, {operand source.operand}, {scalar offset})"
@@ -669,7 +662,6 @@ private def header (spec : Specialization) (sig : Signature) : String :=
     | .pointer .. | .borrow .. | .staticInput _ => s!"Ref p{i}"
     | .predicate input => s!"Departure (*p{i})({cType input}, bool *)"
   let n := sig.link.index
-  let params := if carriesBindings sig then "Bindings *active" :: params else params
   let params := if sig.needsBacking then params ++ ["Frame *destination"] else params
   let params := match spec, resultType sig with
     | some ⟨_, link⟩, _ => params ++ [s!"product{link.index} *out"]
@@ -701,10 +693,6 @@ private def prototype (sig : Signature) : String :=
   let fields := sig.fields.zipIdx.map fun ((_, kind), i) => s!"{cType kind} f{i}; "
   let decl := if fields.isEmpty then "" else
     "typedef struct { " ++ String.join fields ++ s!"} result{sig.link.index};\n"
-  let adapter := if sig.kind == .function && sig.pieceType.isSome then
-      s!"static inline Departure adapt{sig.link.index}(Bindings *b, Ref dest, Ref piece) \{\n" ++
-      s!"    (void)b;\n    return call{sig.link.index}(dest, piece);\n" ++ "}\n"
-    else ""
   -- Only the synchronous view pointer is erased at this boundary.
   -- The adapter itself has exactly the required function pointer type.
   let evidence := match sig.implements with
@@ -712,7 +700,7 @@ private def prototype (sig : Signature) : String :=
     | some op =>
       s!"static inline Departure evidence{sig.link.index}({borrowedView op.writable}q, Ref input, uint64_t offset) \{\n" ++
       s!"    return call{sig.link.index}(q, input, offset);\n}\n"
-  decl ++ header none sig ++ ";\n" ++ adapter ++ evidence
+  decl ++ header none sig ++ ";\n" ++ evidence
 
 private def definition (spec : Specialization) (fn : Definition) : String :=
   let result := if fn.outputs.isEmpty then "" else
@@ -728,8 +716,8 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
         ("    bool *out = result.flag;\n    frame.delivery = (Delivery){.kind = BOOL_RESULT, .flag = out};\n", "")
       | some (.borrow ..) => ("    Ref *out = result.loan;\n    (void)out;\n", "")
       | none => ("", indent success)
-    s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, Bindings *active, HereOutput result) \{\n" ++
-    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)active; (void)result;\n" ++ destination ++ indent (String.join params ++ steps spec body.steps) ++
+    s!"static Departure observe{fn.signature.link.index}_{i}{suffix spec}(const Observer *self, const HereInput *inputs, HereOutput result) \{\n" ++
+    "    Frame frame = {0};\n    (void)self; (void)inputs; (void)result;\n" ++ destination ++ indent (String.join params ++ steps spec body.steps) ++
     tail ++ "}\n\n"
   let params := fn.signature.params.zipIdx.map fun (param, i) =>
     s!"    (void)p{i};\n" ++ (if param matches .constrained _ then s!"    (void)operation{i};\n" else "")
@@ -748,13 +736,8 @@ private def definition (spec : Specialization) (fn : Definition) : String :=
       "    frame.delivery = (Delivery){.kind = WORD_RESULT, .word = out};\n"
     | _, none => if fn.signature.fields.isEmpty then "    frame.delivery.kind = VOID_RESULT;\n" else ""
     | _, _ => ""
-  let context := if carriesBindings fn.signature then "    (void)active;\n"
-    -- Only a here parameter can bring a procedural callback into a
-    -- function. Even a wrapper around that parameter must relay active.
-    -- Without one, locally authored callbacks have no such permissions.
-    else if !fn.observers.isEmpty then "    Bindings *const active = NULL;\n" else ""
   String.join observers ++ header spec fn.signature ++ " {\n    Frame frame = {0};\n" ++
-  receipt ++ destination ++ context ++ String.join params ++ run ++ "}\n\n"
+  receipt ++ destination ++ String.join params ++ run ++ "}\n\n"
 
 private def rowType (id : Link) : CapturedSlot → String
   | .bits _ => "Ref"
@@ -765,8 +748,8 @@ private def rowType (id : Link) : CapturedSlot → String
 
 private def handlerType (id : Link) (plan : Option HandlerPlan) : String :=
   let fields := plan.toList.flatMap (·.captures)
-  s!"typedef struct Handler{id.index} \{\n    Departure (*perform)(Bindings *, uint64_t *);\n" ++
-  "    Departure (*behave)(Bindings *, uint64_t *);\n" ++
+  s!"typedef struct Handler{id.index} \{\n    Departure (*perform)(uint64_t *);\n" ++
+  "    Departure (*behave)(uint64_t *);\n" ++
   String.join (fields.map fun (sym, k) => match k with
     | .bits shape => s!"    unsigned char s{sym.index}[{shape.size.narrow}];\n"
     | _ => s!"    {rowType sym k} s{sym.index};\n") ++
@@ -805,11 +788,11 @@ private def handlerCode (id : Link) (plan : HandlerPlan) : String :=
   let save := fields.map fun (sym, k) => replayField sym k
   let restore := fields.reverse.map fun (sym, _) => s!"    active->s{sym.index} = old{sym.index};\n"
   let capture := fields.map fun (sym, k) => captureField sym k
-  s!"static inline Departure replay{n}(Bindings *active, uint64_t *out) \{\n" ++
+  s!"static inline Departure replay{n}(uint64_t *out) \{\n" ++
   s!"    const Handler{n} *handler = active->s{n};\n" ++ String.join save ++
-  "    Departure result = handler->behave(active, out);\n" ++ String.join restore ++
+  "    Departure result = handler->behave(out);\n" ++ String.join restore ++
   "    return result;\n}\n" ++
-  s!"static inline Handler{n} capture{n}(Bindings *active) \{\n    (void)active;\n" ++
+  s!"static inline Handler{n} capture{n}(void) \{\n" ++
   s!"    Handler{n} saved = \{.perform = replay{n}, .behave = call{plan.method.index}};\n" ++
   String.join capture ++ "    return saved;\n}\n"
 
@@ -828,9 +811,9 @@ private def bindingType (usesArguments : Bool) (writers : List Writer) (slots : 
   let fields := if usesArguments then "    const Ref arguments;\n" :: fields else fields
   let fields := fields ++ fixed ++ handlers.map fun (id, _) => s!"    const Handler{id.index} *s{id.index};\n"
   "typedef struct { Frame *frame; bool value; } ReturnSite;\n" ++
-  "typedef struct Bindings Bindings;\ntypedef Departure (*Write)(Bindings *, Ref, Ref);\n" ++
+  "typedef Departure (*Write)(Ref, Ref);\n" ++
   String.join (handlers.map fun (id, plan) => handlerType id plan) ++
-  "struct Bindings {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "};\n"
+  "typedef struct {\n" ++ (if fields.isEmpty then "    char empty;\n" else String.join fields) ++ "} Bindings;\nstatic Bindings *active;\n"
 
 private def slotTypes := r#"
 /* Only automatic scalar slots have a direct address. A managed scalar
@@ -882,7 +865,7 @@ typedef struct { Ref receiver; uint64_t tag; } Action;
 typedef union { bool *flag; Ref *loan; } HereOutput;
 typedef struct Observer Observer;
 struct Observer {
-    Departure (*call)(const Observer *, const HereInput *, Bindings *, HereOutput);
+    Departure (*call)(const Observer *, const HereInput *, HereOutput);
     const Slot *slots;
     const Ref *refs;
     const Observer *callbacks;
@@ -925,7 +908,7 @@ private def actionPrototype (product : Option Link) : String :=
   let (name, output) := match product with
     | none => ("run_action", "uint64_t")
     | some id => (s!"run_p{id.index}", s!"product{id.index}")
-  s!"static inline Departure {name}(Bindings *active, Action action, uint64_t input, {output} *out)"
+  s!"static inline Departure {name}(Action action, uint64_t input, {output} *out)"
 
 -- Inside this method, the stored target tag identifies the mapper or
 -- bound procedure. Its specialization fixes the typed loads and calls.
@@ -948,13 +931,13 @@ private def emitActionEntry (actions : ActionEntries) (product : Option Link) : 
   let cases := actions.targets.filterMap fun (target, shape) =>
     if shape.product != product then none else
     let spec := specialize shape
-    let receiver := if shape.receiver then ", action.receiver" else ""
-    let input := if shape.input then ", input" else ""
+    let receiver := if shape.receiver then "action.receiver, " else ""
+    let input := if shape.input then "input, " else ""
     some (s!"    case {target.index}: \{\n        {concrete spec shape.result} result = \{0};\n" ++
-      s!"        Departure d = call{target.index}{suffix spec}(active{receiver}{input}, &result);\n" ++
+      s!"        Departure d = call{target.index}{suffix spec}({receiver}{input}&result);\n" ++
       "        if (!d.failed && !d.target) *out = result;\n        return d;\n    }\n")
   actionPrototype product ++ " {\n" ++
-  "    (void)active; (void)input; (void)out;\n    switch (action.tag) {\n" ++
+  "    (void)input; (void)out;\n    switch (action.tag) {\n" ++
   String.join cases ++ receiverCases actions.receivers product ++ "    default: return (Departure){.failed = true};\n    }\n}\n\n"
 
 def program (p : Program) : String :=
@@ -982,11 +965,15 @@ def program (p : Program) : String :=
   emitActionEntry p.actions none ++ String.join (entryProducts.map fun id => emitActionEntry p.actions (some id)) ++
   String.join (p.definitions.map (definition none)) ++
   String.join (extra.map fun (spec, fn) => definition spec fn) ++
+  -- Keep the actor installed while every path out of the entry runs its
+  -- cleanup. A nested start restores the previous actor on return.
+  "static Departure entry(void) {\n    Frame frame = {0};\n" ++
+  indent (steps none p.entry) ++ indent success ++ "}\n\n" ++
   "static Departure start(" ++ (if p.usesArguments then "Ref arguments" else "void") ++
-  ") {\n    Frame frame = {0};\n    Bindings actor = " ++
+  ") {\n    Bindings actor = " ++
   (if p.usesArguments then "{.arguments = arguments}" else "{0}") ++
-  ";\n    Bindings *const active = &actor;\n    (void)active;\n" ++ indent (steps none p.entry) ++
-  indent success ++ "}\n\n" ++
+  ";\n    Bindings *previous = active;\n    active = &actor;\n" ++
+  "    Departure result = entry();\n    active = previous;\n    return result;\n}\n\n" ++
   (if p.usesArguments then launchMain else "int main(void) {\n    Departure d = start();\n") ++
   "    return d.failed || d.target || fflush(stdout) != 0 ? EXIT_FAILURE : EXIT_SUCCESS;\n}\n"
 
