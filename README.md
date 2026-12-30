@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Read a separated list](bundled/pcl/Parsing.cod#L375). Both commands stop at the inline close predicate. Check lookahead after a comma and leave the close to the caller.
+- **In progress** `prod-compiler` — [Prepare the checked entry](compiler/Command.cod#L145-L160). Preserve the distinction between an unconditional process exit and a guarded call before emitting a program.
+- **Delivered** `seed-translator` — [Both production commands](translator/README.md#build-both-production-readers) read their own 101 files with bundled pcl and delivered located diagnostics. Each still returns 1 on a clean read without publishing or running a program.
 - **Delivered** `seed-translator` — [Method results](translator/README.md#resolve-a-method-result) retained a checked Int32 header and the name and ordinal of a method without a supported header. Grouping kept the stop distinct from the stride.
-- **Delivered** `seed-translator` — [Symbol selection](translator/README.md#select-a-public-symbol) visited only the public member. A forwarded alias remained separate from the local vocabulary even when the returned link was discarded.
 
 ### Proof
 
@@ -21,10 +21,11 @@ None.
 
 ### Production compiler
 
-The [CoD seed translator](design/HaskellSeed.md) in `translator/` produces [separate C++ units](translator/README.md#translate-and-run-a-launch) for the [shared Clang++ toolchain](tools/README.md). The [usage client](translator/README.md#check-imported-helpers) linked across 101 sources. The milestone still requires rebuilding both production entries and comparing the sources selected for each. The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
+[Build both readers](design/Building.md#run-the-seed-built-readers) with the [CoD seed translator](design/HaskellSeed.md) and [shared Clang++ toolchain](tools/README.md). The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At `c958a226` each read the exact seed inventory, 100 shared sources plus its own entry, including 24 pcl files. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
