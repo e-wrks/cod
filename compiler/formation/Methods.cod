@@ -6,7 +6,7 @@ default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" DefinitionKey
-using "./../Spelling.cod" { starts_with, same_word, copy_bytes, copy_span }
+using "./../Spelling.cod" { named, starts_with, same_word, copy_bytes, copy_span }
 using "./../Syntax.cod" { Routine, Parameter, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # One required reference in a plain region. Its name selects the
@@ -21,13 +21,14 @@ export data MethodType =
     UInt64Type {} | Int32Type {} | BoolType {} | StringType {} | CStringType {}
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
+  | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan }
   | CheckedType { const ref exception:const DefinitionKey }
   | UnsupportedType {}
 
 # Only a loan has an owner binder. Distinct binders can receive
 # the same actual owner. Repeated uses require equal owners.
 data FormalInput {
-    const ref label:const SourceBytes, const ref target:const MethodType, readonly:bool,
+    const ref label:const SourceBytes, const ref target:const MethodType, readonly:bool, requires_allocation:bool,
     ptr binder:const ByteSpan, ptr next:FormalInput,
 }
 data MethodHeader {
@@ -49,9 +50,12 @@ func add(methods:FreeMethods in W, ordinal:BodyOrdinal, name:ByteSpan, ptr heade
     methods.last = method
 }
 
-func input(header:MethodHeader in W, label:const SourceBytes in W, target:const MethodType in W, readonly:bool, ptr binder:const ByteSpan in W)
-    -> void ∀[owner W] {
-    const ref slot = make FormalInput in W { label = label; target = target; readonly <- readonly; binder = binder; next = null }
+func input(header:MethodHeader in W, label:const SourceBytes in W, target:const MethodType in W,
+    readonly:bool, requires_allocation:bool, ptr binder:const ByteSpan in W) -> void ∀[owner W] {
+    const ref slot = make FormalInput in W {
+        label = label; target = target; readonly <- readonly
+        requires_allocation <- requires_allocation; binder = binder; next = null
+    }
     case header.last of {
         null -> { header.first = slot }
         ref tail:FormalInput in W -> { tail.next = slot }
@@ -73,6 +77,10 @@ func copy_field(field:const RegionField in N) -> ref const RegionField in W ∀[
     }
 }
 
+func copy_role(site:ByteSpan) -> ref const ByteSpan in W ∀[owner W] {
+    return make ByteSpan in W { first <- site.first; past <- site.past }
+}
+
 func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
         UInt64Type -> { return make UInt64Type in W {} }
@@ -86,6 +94,12 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
             }
         }
         ProductType { const ref key = product } -> { return make ProductType in W { product = copy_identity(key) where [W -> W] } }
+        NullableProduct { const ref key = product, const ref site = role } -> {
+            return make NullableProduct in W {
+                product = copy_identity(key) where [W -> W]
+                role = make ByteSpan in W { first <- site.first; past <- site.past }
+            }
+        }
         CheckedType { const ref key = exception } -> { return make CheckedType in W { exception = copy_identity(key) where [W -> W] } }
         UnsupportedType -> { return make UnsupportedType in W {} }
     }
@@ -114,7 +128,7 @@ func copy_header(original:const MethodHeader in N) -> ref const MethodHeader in 
             null -> { more <- false }
             ref slot:const FormalInput in N -> {
                 input(header, copy_bytes(slot.label) where [W -> S], copy_type(slot.target) where [W -> W],
-                    slot.readonly, copy_binder(slot.binder) where [W -> W])
+                    slot.readonly, slot.requires_allocation, copy_binder(slot.binder) where [W -> W])
                 cursor = slot.next
             }
         }
@@ -184,25 +198,24 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
         null -> {
             case ty.readonly of { null -> {}; _ -> { return false } }
             case target of { UInt64Type -> {}; _ -> { return false } }
-            input(header, label, target, false, null in W)
+            input(header, label, target, false, false, null in W)
             return true
         }
         ref written:const ByteSpan in N -> {
             case owner_binder(routine, source, written) of {
                 null -> { return false }
                 ref role:const Binder in N -> {
-                    case ty.readonly of {
-                        null -> {
-                            if (role.kind != (Owner:BinderKind)) return false
-                            case target of { ProductType -> {}; _ -> { return false } }
-                        }
-                        _ -> {
-                            if (role.kind != (ConstOwner:BinderKind)) return false
-                            case target of { StringType -> {}; CStringType -> {}; ProductType -> {}; _ -> { return false } }
-                        }
+                    val allocates <- role.kind == (Owner:BinderKind)
+                    if (!allocates && role.kind != (ConstOwner:BinderKind)) return false
+                    val readonly <- case ty.readonly of { null -> false; _ -> true }
+                    case target of {
+                        ProductType -> {}
+                        StringType -> { if (!readonly || allocates) return false }
+                        CStringType -> { if (!readonly || allocates) return false }
+                        _ -> { return false }
                     }
-                    const ref binder = make ByteSpan in W { first <- role.name.first; past <- role.name.past }
-                    input(header, label, target, role.kind == (ConstOwner:BinderKind), binder)
+                    const ref binder = copy_role(role.name) where [W -> W]
+                    input(header, label, target, readonly, allocates, binder)
                     return true
                 }
             }
@@ -220,7 +233,17 @@ func bound_by_input(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀
             ref slot:const FormalInput in W -> {
                 case slot.binder of {
                     null -> {}
-                    ref site:const ByteSpan in W -> { if (site.first == binder.first) return true }
+                    ref site:const ByteSpan in W -> {
+                        if (site.first == binder.first) {
+                            if (!slot.requires_allocation || !slot.readonly) return true
+                            # A returned target can qualify this owner even
+                            # when every input target in it is readonly.
+                            case header.result of {
+                                NullableProduct { const ref name = role } -> { if (name.first == binder.first) return true }
+                                _ -> {}
+                            }
+                        }
+                    }
                 }
                 cursor = slot.next
             }
@@ -229,12 +252,48 @@ func bound_by_input(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀
     return false
 }
 
+# The result refers to a binder in the declaration, independent of
+# the spelling at any receiving site. Cover ptr const Product in O.
+func nullable_product(routine:const Routine in N, source:const SourceBytes in I,
+    ty:const TypeUse in N, target:const MethodType in W) -> ptr const MethodType in W
+    ∀[const owner N, const owner I, owner W] {
+    if (ty.operator_name || ty.symbolic_owner) return null in W
+    case ty.readonly of { null -> { return null in W }; _ -> {} }
+    case ty.function of { null -> {}; _ -> { return null in W } }
+    case ty.brackets of { null -> {}; _ -> { return null in W } }
+    case ty.quantity of { null -> {}; _ -> { return null in W } }
+    case ty.owner_name of {
+        null -> { return null in W }
+        ref name:const ByteSpan in N -> {
+            case owner_binder(routine, source, name) of {
+                null -> { return null in W }
+                ref binder:const Binder in N -> {
+                    case target of {
+                        ProductType { const ref key = product } -> {
+                            return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W] }
+                        }
+                        _ -> { return null in W }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
     routine:const Routine in N, source:const SourceBytes in I)
-    -> ptr const MethodType in W ∀[const owner N, const owner I, const owner W] {
+    -> ptr const MethodType in W ∀[const owner N, const owner I, owner W] {
     case routine.result_type of {
         null -> { return null in W }
         ref result:const TypeUse in N -> {
+            case routine.result_mode of {
+                null -> {}
+                ref mode:const ByteSpan in N -> {
+                    if (named(source, mode.first, mode.past, "ptr")) {
+                        return nullable_product(routine, source, result, resolve(result.type_name))
+                    }
+                }
+            }
             if (result.type_name.past != routine.result.past || result.operator_name) return null in W
             case result.readonly of { null -> {}; _ -> { return null in W } }
             const ref ty = resolve(result.type_name)

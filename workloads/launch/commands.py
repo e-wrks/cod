@@ -81,8 +81,7 @@ def check(seed, cmd, work):
     # Both early reports return through the caller's owner. Two false
     # guards, the protected read and its diagnostic branch reach
     # the matching field. Only presence supplies the entry reference.
-    next_check = unsupported(body, b"check_calls(entry_text)")
-    expect(next_check, ".", entry)
+    expect(PENDING, ".", entry)
 
     # Both commands give a writable Document to the private compile
     # call. Read the same callers with a changed field or formal.
@@ -123,7 +122,7 @@ def check(seed, cmd, work):
     project_api.write_bytes(api.replace(b"texts = ", b"records = "))
     renamed_field = body.replace(b"project.texts", b"project.records")
     command.write_bytes(renamed_field)
-    expect(unsupported(renamed_field, b"check_calls(entry_text)"), edited, entry)
+    expect(PENDING, edited, entry)
     revision.write_bytes(declaration)
     project_api.write_bytes(api)
     # The reference from the presence arm cannot satisfy a writable
@@ -140,6 +139,22 @@ def check(seed, cmd, work):
     wrong = body.replace(b"!= 0) return status", b"!= 0) return entry_text", 1)
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"status != 0"), edited, entry)
+    # Narrowing both the caller and read_project leaves a valid read
+    # call. The readonly entry still needs allocation authority to
+    # request the checks in the tree from check_calls.
+    role = b"owner B, owner N"
+    restricted = b"owner B, const owner N"
+    wrong = body.replace(role, restricted)
+    command.write_bytes(wrong)
+    project_api.write_bytes(api.replace(role, restricted))
+    expect(unsupported(wrong, b"check_calls(entry_text)", "no applicable free method"), edited, entry)
+    project_api.write_bytes(api)
+    wrong = body.replace(b"inputs:const EntryChecks in N ->", b"inputs:const EntryChecks in B ->")
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"check_calls(entry_text)"), edited, entry)
+    wrong = body.replace(b"prepare_calls(inputs, entry_text)", b"prepare_calls(entry_text, inputs)")
+    command.write_bytes(wrong)
+    expect(unsupported(wrong, b"prepare_calls(entry_text, inputs)", "no applicable free method"), edited, entry)
     # A valid left test cannot hide an invalid right operand.
     wrong = body.replace(b"utf8_size(bundled)", b"utf8_size(project)")
     command.write_bytes(wrong)
@@ -186,7 +201,7 @@ def check(seed, cmd, work):
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"narrow(text)", "no applicable free method"), edited, entry)
     command.write_bytes(body)
-    expect(next_check, edited, entry)
+    expect(PENDING, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")

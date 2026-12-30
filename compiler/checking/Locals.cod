@@ -7,11 +7,11 @@ using "./../Spelling.cod" { matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { RegionLocal, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, Acquisition, Workspace, TextCopy, PresenceTest, InputForm, CallInput, supply }
+using "./Calls.cod" { Application, Acquisition, Workspace, TextCopy, PresenceTest, ResultLoan, InputForm, CallInput, supply }
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr presence:const PresenceTest,
+    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
 func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
@@ -77,6 +77,17 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
             }
         }
     }
+    case env.returned of {
+        null -> {}
+        ref loan:const ResultLoan in N -> {
+            if (loan.binding.name.first == site.first && loan.binding.name.past == site.past) {
+                const ref input = supply(call, value, ReturnedLoan:InputForm)
+                input.returned = loan
+                input.owner = loan.source.owner
+                return true
+            }
+        }
+    }
     case env.presence of {
         null -> {}
         ref present:const PresenceTest in N -> {
@@ -119,7 +130,7 @@ func actual(env:const Environment in N, site:ByteSpan) -> ptr const CallInput in
 
 # The annotated owner name and the selected formal's binder are both
 # written in the checked routine. The argument retains the actual owner.
-func matches_owner(source:const SourceBytes in N, arg:const CallInput in N, role:ByteSpan)
+export func matches_owner(source:const SourceBytes in N, arg:const CallInput in N, role:ByteSpan)
     -> bool ∀[const owner N] {
     case arg.formal of {
         null -> { return false }

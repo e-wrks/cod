@@ -89,7 +89,7 @@ func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void â
 func check_status(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
     names:const EntryNames in N) -> ref StatusBody in N âˆ€[owner N] {
     const ref result = make StatusBody in N {
-        workspace = null; protected = null; presence = null; status_test = null; early = null; completion = null; gap = names.gap; outcome <- OutsideSubset:CallCheck
+        workspace = null; protected = null; presence = null; matched = null; status_test = null; early = null; completion = null; gap = names.gap; outcome <- OutsideSubset:CallCheck
     }
     call.status_body = result
     const ref nested = make EntryChecks in N {
@@ -102,11 +102,13 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
                 link_calls(entry, nested)
                 if (nested.outcome == (Accepted:CallCheck)) {
                     case result.completion of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
+                    case result.matched of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     return result
                 }
             }
         }
     }
+    result.matched = null
     result.status_test = null
     result.presence = null
     result.protected = null

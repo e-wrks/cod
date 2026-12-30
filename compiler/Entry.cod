@@ -197,9 +197,14 @@ func presence(names:EntryNames in N, scope:const Bindings in W, source:const Sou
             case product_key(scope, source, ty.type_name) of {
                 null -> { return false }
                 ref key:const DefinitionKey in N -> {
-                    names.presence = make PresenceBinding in N {
-                        absent = absent; arm = arm; name <- name; target = key; owner_name <- role
+                    const ref binding = make PresenceBinding in N {
+                        absent = absent; arm = arm; name <- name; target = key; owner_name <- role; next = null
                     }
+                    case names.last_presence of {
+                        null -> { names.presence = binding }
+                        ref previous:PresenceBinding in N -> { previous.next = binding }
+                    }
+                    names.last_presence = binding
                     return true
                 }
             }
@@ -250,12 +255,11 @@ func typed_arm(names:EntryNames in N, scope:const Bindings in W, source:const So
 
 func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N) -> bool ∀[owner N, const owner W] {
-    case names.presence of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
     case item.next of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
     case item.value of {
         null -> { return stop(names, item.first, item.past) }
         ref subject:const Expression in N -> {
-            if (subject.kind != (Field:ExpressionKind)) return stop(names, subject.first, subject.past)
+            if (subject.kind != (Field:ExpressionKind) && subject.kind != (Call:ExpressionKind)) return stop(names, subject.first, subject.past)
             if (!operand(names, scope, source, locals, subject)) return false
         }
     }
@@ -272,7 +276,7 @@ func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:con
             }
         }
     }
-    case names.presence of {
+    case names.last_presence of {
         null -> { return stop(names, item.first, item.past) }
         ref binding:const PresenceBinding in N -> {
             case binding.arm.body of {
