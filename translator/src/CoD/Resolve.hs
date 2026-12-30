@@ -325,6 +325,7 @@ statement _ _ _ (Augment _ op _) = at op "unsupported augmented transfer"
 statement scope locals _ (Assert test) = C.Assert <$> condition scope locals test
 statement _ _ _ (Let name _) = at name "unsupported top-level value"
 statement scope locals _ (Store dest index rhs) = store scope locals dest index rhs
+statement scope locals output@BorrowedArray{} (Return value) = returnLoan scope locals output value
 statement scope locals output@Reference{} (Return value) = returnLoan scope locals output value
 statement _ _ _ Return{} = Left "unsupported return"
 statement scope locals output (BuildRegion width option roots) =
