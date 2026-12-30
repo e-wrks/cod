@@ -35,7 +35,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | PredicateOf Link | TestRune Value Value
            | Decode Int Value Value Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
-           | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
+           | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation | WordFields [(Int,Value)]
   deriving (Generic, NFData)
 data Invocation = Invoke Link [Value]
   deriving (Generic, NFData)
@@ -466,6 +466,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Count arg) = value arg ++ ".size()"
     value (Truth yes) = if yes then "true" else "false"
     value (Not operand) = "(!" ++ value operand ++ ")"
+    value (WordFields fields) =
+      "([&]() -> " ++ passing (FixedWords (length fields)) ++ " " ++
+      unwords (emit "" (ReturnFields Numbers fields)) ++ "())"
     value (Called inv) = "([&]() " ++ unwords (application "" inv (\rhs -> ["return " ++ rhs ++ ";"])) ++ "())"
     -- Only the short-circuit forms can rely on C++ operand order.
     value (Binary op lhs rhs) = case op of

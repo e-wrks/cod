@@ -36,7 +36,9 @@ data View h = View h [Component h] deriving (Eq, Ord, Functor, Generic, NFData)
 data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
               | Existing h (Owner h) | ReadView h (Owner h)
-              | PlacedRecord h ByteString | WritableView h (Owner h)
+              | WritableView h (Owner h)
+              -- The nullable placed product currently supports readonly targets.
+              | PlacedRecord h Access ByteString | PlacedPointer h ByteString
               | AbstractResult ByteString ByteString deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]

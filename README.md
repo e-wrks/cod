@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Save the [leading doclet](compiler/grammar/reader/Reader.cod#L40-L62) span before advancing the token. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **In progress** `seed-translator` — Keep the [owned functor head](compiler/Parser.cod#L4199-L4215) across token reuse and check rejection of a bad cap or separator. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **Delivered** `seed-translator` — [The declaration prefix](translator/README.md#save-a-doclet-before-reading-the-publication-prefix) kept the doclet span after advancing. It distinguished a cap named `export` from a publication prefix.
 - **Delivered** `seed-translator` — [End-of-input diagnostics](translator/README.md#merge-end-of-input-expectations) kept a current hint once, ignored a stale one and cleared the continuation on both failures.
-- **Delivered** `seed-translator` — [The declarations loop](translator/README.md#return-the-last-chain-from-collect) ran with bounded item bodies. The project input delivered its writable chain after both callbacks and the bundled input returned absence.
 
 ### Proof
 

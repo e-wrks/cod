@@ -103,6 +103,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Read _ _ target -> uses target
       C.FullScope _ body -> calls body
       C.Callback _ body -> calls body
+      C.WordFields writes -> concatMap (uses . snd) writes
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
@@ -150,6 +151,7 @@ returns :: [Statement] -> Bool
 returns body = case reverse body of
   If _ yes no:_ -> returns yes && returns no
   ReturnView{}:_ -> True
+  ReturnPlaced{}:_ -> True
   ReturnScope{}:_ -> True
   Return{}:_ -> True
   BuildRegion{}:_ -> True
@@ -195,6 +197,8 @@ statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
 statement _ _ _ (Receive dest _ _) = at dest "unsupported top-level receipt"
+statement scope locals output (ReturnPlaced name inputs owner label) =
+  forwardPlaced scope locals output name inputs owner label
 statement scope locals output (ReturnScope name clause body) = do
   (link, resultType) <- scopeReader scope locals name clause
   unless (resultType == output) (at name "wrong scoped result type or owner")
@@ -210,6 +214,7 @@ statement scope locals output@Delivered{} (Return (Call name inputs)) = do
 statement _ _ Delivered{} (Return (Local name)) = at name "expected a fresh view result"
 statement _ _ Delivered{} (Return _) = Left "expected a fresh view result"
 statement scope locals output@AbstractResult{} (Return value) = returnLoan scope locals output value
+statement scope locals output@PlacedPointer{} (Return value) = returnLoan scope locals output value
 statement scope locals output@PlacedRecord{} (Return value) = returnLoan scope locals output value
 statement scope locals output@WritableView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@ReadView{} (Return value) = returnLoan scope locals output value

@@ -22,7 +22,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name Name (Written [Expr])
-               | ReturnNull Name | Leave | While Expr [Statement]
+               | ReturnNull Name | ReturnPlaced Name (Written [Expr]) Name Name | Leave | While Expr [Statement]
                | Delay Name Name Name Name
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr (Maybe Name) | Augment Name Name Expr | Assert Expr
@@ -137,13 +137,13 @@ statement =
   <|> ReceiveView <$> (word "view" *> ordinary) <*> (punct ":=" *> ordinary) <*> arguments
   <|> word "return" *> (ReturnView <$> braces ((,) <$> expr <*> (punct "->" *> ordinary))
                         <|> scopeCall <|> construction <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
-                        <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
+                        <|> Leave <$ lookAhead (string "}" <|> string ";") <|> returning)
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
   <|> do
     dest <- word "ptr" *> refBinding <* punct "="
     supplied (Cursor dest)
       <|> ReadPointer dest <$> (Absent <$> word "null" <|> expr)
-          <*> optional ((,) <$> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]"))
+          <*> optional ownerClause
   <|> do
     name <- try (word "case" *> ordinary <* lookAhead (string "("))
     inputs <- arguments <* word "of"
@@ -168,8 +168,7 @@ statement =
     constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
       callee <- ordinary
       args <- arguments
-      PlacedCall dest callee args <$> (word "where" *> punct "[" *> ordinary <* punct "->")
-        <*> (ordinary <* punct "]")
+      uncurry (PlacedCall dest callee args) <$> ownerClause
         <|> pure (Receive dest callee args)
   <|> supplied NoResult
   <|> do
@@ -186,6 +185,17 @@ statement =
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional (FullBody <$> fullBody <|> SuppliedGroup <$> block)
+
+ownerClause :: Parser (Name, Name)
+ownerClause = (,) <$> (word "where" *> punct "[" *> ordinary <* punct "->")
+                  <*> (ordinary <* punct "]")
+
+returning :: Parser Statement
+returning = do
+  rhs <- expr
+  case rhs of
+    Call name args -> uncurry (ReturnPlaced name args) <$> ownerClause <|> pure (Return rhs)
+    _ -> pure (Return rhs)
 
 constructionAt :: Name -> Parser (Maybe Name) -> Parser Statement
 constructionAt dest placement = do
@@ -248,7 +258,7 @@ construction = word "make" *> (region <|> productResult)
                <|> Fieldless name <$ lookAhead (string ";" <|> string "}"))
 
 arguments :: Parser (Written [Expr])
-arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
+arguments = token (located (between (punct "(") (string ")") ((recordMake <|> expr) `sepEndBy` punct ",")))
 
 expr :: Parser Expr
 expr = chain ["||"] (chain ["&&"] infixes)

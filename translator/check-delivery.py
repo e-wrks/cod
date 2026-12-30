@@ -361,9 +361,51 @@ with tempfile.TemporaryDirectory() as work:
     } else { assert spells(source, token, "b") }
     advance(source, run, token)
 """ + code[code.index("\n}", body):]
+    # Probe positive and negative tokens with their own session and scratch.
+    code = code.replace('using "./Spelling.cod" {', 'using "./Spelling.cod" { text_bytes,')
+    code += """
+proc probe_doclet(session:ParseSession in P, unit:Unit in N, text:const String in T, expected:bool)
+    -> void ∀[owner P, owner N, const owner T] {
+    const ref source = text_bytes(text) where [here -> W]
+    const ref token = new_lexeme() where [here -> L]
+    session.state.offset <- 0:ByteOffset
+    look(source, session, token)
+    val first <- token.first
+    val past <- token.past
+    ptr doclet:const ByteSpan in N = leading_doclet(source, session, token) where [N -> N]
+    const ref moved = make SourceBytes(262144:ByteOffset, 19:UInt8) in N
+    assert moved.size == 262144:ByteOffset
+    case doclet of {
+        null -> {
+            assert !expected
+            assert first == token.first
+            assert past == token.past
+            assert session.state.offset == first
+        }
+        ref item:const ByteSpan in N -> {
+            assert expected
+            assert item.first == 2:ByteOffset
+            assert item.past == 11:ByteOffset
+            assert spells(source, token, "func")
+            assert token.first == 16:ByteOffset
+            assert session.state.offset == token.first
+        }
+    }
+}
+"""
     # The syntax note must precede committed, before discovery.
-    body = code.index("    ptr doclet", code.index("proc declaration("))
-    code = code[:body] + """    assert !initial
+    body = code.index("    ptr rule:const OwnedHead", code.index("proc declaration("))
+    code = code[:body] + r"""    assert !initial
+    case doclet of { null -> {}; _ -> { assert false } }
+    assert first == 2:ByteOffset
+    assert default_past == first
+    assert export_first == first
+    assert export_past == r.token.past
+    assert !published && !forward && !owned && !cap_rule
+    own region scratch:ParseRun <- fresh_run(32)
+    probe_doclet(scratch.session, unit, "  \"\"\"界\"\"\" # x\nfunc f()", true)
+    probe_doclet(scratch.session, unit, "  \"界\" func f()", false)
+    probe_doclet(scratch.session, unit, "  \"\"\"界", false)
     inspect(r.run)
     assert r.issue.offset == 33:ByteOffset
     r.issue.offset <- 0:ByteOffset
