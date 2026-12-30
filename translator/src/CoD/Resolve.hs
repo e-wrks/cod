@@ -175,15 +175,7 @@ sequenceBody scope locals output (stmt:rest) = do
     PlacedCall label name inputs owner role -> place scope locals output label name inputs owner role
     _ -> (locals,) <$> statement scope locals output stmt
   following <- sequenceBody scope later output rest
-  -- A delayed block needs the live lexical slot even after its C++
-  -- declaration block ends. A nested full callback drains its own
-  -- registrations while any captured outer slots are still live.
-  let readsSlot n (C.DeferredWord _ _ i) = n == i
-      readsSlot _ _ = False
-      retained = case code of
-        C.ScalarLocal n C.Unsigned rhs | C.within (readsSlot n) following -> C.HeldWord n rhs
-        _ -> code
-  pure (retained : following)
+  pure (C.prepend code following)
 
 statement :: Scope w -> Parameters w -> Result (Head w) -> Statement -> Either String C.Statement
 statement scope locals output (Inspect name inputs arms) =

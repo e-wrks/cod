@@ -1108,7 +1108,7 @@ inspect scope locals name inputs arms check = do
         unless (length fields == length binders) (at tag "expected all payload fields")
         (inner,values) <- foldM (bindField (numbered fields)) (locals,[]) binders
         code <- check inner body
-        pure (i,values ++ code)
+        pure (i,foldr C.prepend code values)
       branch (Nothing,_) = at name "expected a final fallback"
       (cases, fallback) = case reverse arms of
         (Nothing,body):rest -> (reverse rest,Just body)

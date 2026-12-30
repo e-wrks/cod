@@ -89,6 +89,17 @@ within test = any visit
       Loop _ _ _ body -> descend body
       _ -> False
 
+-- A delayed block reads a live slot, even when its arm or loop
+-- iteration has ended. Each execution needs its own retained slot.
+-- A full callback drains its own registrations before returning.
+prepend :: Statement -> [Statement] -> [Statement]
+prepend (ScalarLocal n Unsigned rhs) rest | within readsSlot rest =
+  HeldWord n rhs : rest
+  where
+    readsSlot (DeferredWord _ _ i) = n == i
+    readsSlot _ = False
+prepend stmt rest = stmt : rest
+
 leaves :: [Statement] -> Bool
 leaves = within (\case Leave -> True; _ -> False)
 
