@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Start the catch list](compiler/Parser.cod#L2846-L2855). Both commands stop on the absent previous clause passed with the draft.
+- **In progress** `seed-translator` — [Test a statement suffix](compiler/Parser.cod#L4731-L4748). Both commands stop on the predicate that looks for the closing parenthesis.
+- **Delivered** `seed-translator` — [Handler and reference lists](translator/README.md#link-handler-and-reference-lists) kept consecutive catches and three reference slots through growth. The parser distinguished a missing handler at a separator from rejection at end of input.
 - **Delivered** `seed-translator` — [Exception names and constructor inputs](translator/README.md#read-exception-names-and-constructor-inputs) kept the original name beside the full applied type. The public quantity reader linked both conversion steps. A bounded constructor reader rejected a nonempty handle acquisition.
-- **Delivered** `seed-translator` — [Delayed argument findings](translator/README.md#report-argument-gaps-at-cleanup) preserved the live rejection while recording a separate missing operand. The receipt comparisons kept the selected destination and copied arrow through growth.
 
 ### Proof
 
