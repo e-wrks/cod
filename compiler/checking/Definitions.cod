@@ -1,0 +1,40 @@
+"""Follow a method's read-local ordinal to its declaring revision."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" SourceBytes
+using "./../Formation.cod" { MethodBody, FreeUse, DefinitionKey, Package }
+using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal }
+using "./../Revision.cod" { Revision, ReachedText }
+using "./../Project.cod" reached_file
+
+# The supported free definitions share their family's declaring file.
+# A receiver extension instead keeps its own contributor.
+export func declared_body(entry:const ReachedText in N, use:const FreeUse in N, method:const FreeMethod in N)
+    -> ptr const MethodBody in N ∀[const owner N] {
+    return definition_body(entry, use.key.package, use.key.filename, method.ordinal)
+}
+
+export func member_body(entry:const ReachedText in N, method:const MemberMethod in N)
+    -> ptr const MethodBody in N ∀[const owner N] {
+    return definition_body(entry, method.package, method.filename, method.ordinal)
+}
+
+func definition_body(entry:const ReachedText in N, package:Package, filename:const SourceBytes in N, ordinal:BodyOrdinal)
+    -> ptr const MethodBody in N ∀[const owner N] {
+    ptr cursor:const MethodBody in N = null
+    case reached_file(entry, package, filename) of {
+        null -> { return null in N }
+        ref file:const ReachedText in N -> { cursor = file.revision.bodies }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref body:const MethodBody in N -> {
+                if (body.ordinal == ordinal) return body
+                cursor = body.next
+            }
+        }
+    }
+    return null in N
+}

@@ -12,7 +12,7 @@ using "./../Entry.cod" { EntryNames, lexical_argument }
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, OwnerArgument, permits_here, selected_result, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
+using "./Calls.cod" { Application, application, OwnerArgument, permits_here, selected_result, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
 
 export data EntryChecks {
     ptr tests:CountTest, ptr reads:LaunchRead, ptr calls:Application,
@@ -223,10 +223,7 @@ func invoke(check:Checking in N, value:const Expression in N, ptr guard:const Co
                     if (!take(check, child.first, child.past, use.facility)) return stop(check, child)
                 }
             }
-            const ref call = make Application in N {
-                expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; body = null; handler = null; placement = null; status_body = null; construction = null; inputs = make CallInputs in N { first = null; last = null }; next = null
-            }
+            const ref call = application(value, use)
             return arguments(check, call, guard)
         }
     }

@@ -13,6 +13,36 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the installed handle
+
+The supplier's completed [report](#check-the-protected-diagnostic-delivery)
+leads to a separate demand on [with_stderr](../bundled/os/file/StandardError.cod).
+[Resource checking](checking/Resources.cod) selects the private constructor
+on its empty input list. It checks the result against the handle declared
+by the actual symbol and the departure against the provider's own
+declaration. The catch in `report` cannot widen the provider's contract.
+[Definition lookup](checking/Definitions.cod) links the selected native
+declaration in the same read as the provider.
+
+Under CoD v0.12.1 [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles)
+and [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#installing-a-declared-symbol),
+only a successful acquisition installs the resource and incurs a disposal
+obligation. Acquisition failure leaves the prior binding in place. The
+checked installation records the statement, symbol and constructor call
+on the success path. Production still has to follow `deliver()` under that
+binding and establish the write, success-only flush, restoration and disposal.
+
+At [e8bc8379](https://github.com/e-wrks/cod/tree/e8bc8379332b7b6d118fab94ef27ceef7f6b346a)
+the provider records for both commands kept the statement, symbol and
+acquisition at bytes 1031, 1038 and 1054, the native declaration at
+185 and the pending invocation at 1090. Renaming the handle and symbol
+kept their correspondence. Changing either the target or the constructor
+alone withheld the installation. Changing both to a second handle found
+its own constructor. Removing `throws IOException` from the provider
+alone left the acquisition uncovered. Removing it from both declarations
+kept the installation. The [command checks](../workloads/launch/commands.py)
+cover the real project, mismatched symbol and uncovered departure.
+
 ### Resolve the standard error provider
 
 The [file provider](../bundled/os/file/StandardError.cod) declares
@@ -46,9 +76,7 @@ requesting writable bytes withheld the affected header. In both reads
 `make own handle StandardError(missing)` stopped at 25:58 in the edited
 provider. The [parser](Parser.cod) requires empty parentheses here.
 
-These facts precede checking the installation against the constructor,
-calling the supplied body under the current writer, and establishing
-success-only flush and release. The [native implementation](../bundled/os/file/StandardErrorPosix.c)
+These facts supply the [installation check](#check-the-installed-handle). The [native implementation](../bundled/os/file/StandardErrorPosix.c)
 runs in the seed-built command. Production still needs its own preparation.
 
 ### Check the protected diagnostic delivery
@@ -88,10 +116,9 @@ declaration still had the checked departure. The
 argument to text and overflow the handler's status.
 
 This checks the caller with one supplied statement and two constant
-returns. Both commands reach the [global preparation refusal](../design/Building.md).
+returns. On this pin both commands reached the global preparation refusal.
 The [provider declarations](#resolve-the-standard-error-provider) are available.
-The bodies still need checked acquisition, installation,
-invocation, write, success-only flush and cleanup.
+The [current command stop](../design/Building.md) follows the provider body.
 
 A separate seed limit on the verified `9bc960d9` pair concerns
 `counted(7 -> count) { ... }`. It rejects the label, while positional
