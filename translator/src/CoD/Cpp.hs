@@ -11,8 +11,9 @@ import Numeric (showHex)
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
 data Relation = Equal | Greater | AtMost deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | Here | Handle
 data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
+           | Current Int | Callback [Statement]
 data Count = Argc | ByteCount Value | ByteAt Value Word64
 data Condition = CompareCount Count Relation Word64
 data Invocation = Invoke Method [Value]
@@ -22,21 +23,24 @@ data Statement = Set Field Condition | If Condition [Statement]
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | Place Int Invocation | Allocate Int Value Word64
                | Loop Int Word64 Value [Statement] | StoreByte Value Value Value Value
-               | ReturnLoan Value
-data Output = Void | Int32Result | ByteResult deriving Eq
-data Procedure = Procedure Output [Passing] [Statement]
-data Program = Program [Field] [(Method, Procedure)] [Statement]
+               | ReturnLoan Value | Install Int Method | Deliver Value
+               | Protect [Statement] [Statement]
+data Output = Void | Int32Result | ByteResult | HandleResult deriving Eq
+data Native = Open | Unary | WithBytes
+data Procedure = Procedure Output [Passing] [Statement] | External String Native
+data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
 
 render :: Program -> String
-render (Program fields methods start) = unlines $
+render (Program fields slots methods start) = unlines $
   [ "#include <cstdint>"
   , "#include <cstdlib>"
+  , "#include <functional>"
   , "#include <string>"
   , "#include <string_view>"
   , "#include <vector>"
   , "struct Builder { std::string bytes; };"
-  , "using Bytes = std::vector<std::uint8_t>;"
-  , ""
+  ] ++ support ++
+  [ ""
   , "struct Program {"
   , "  std::uint64_t argc;"
   , "  char** argv;"
@@ -45,31 +49,58 @@ render (Program fields methods start) = unlines $
   , "    return argv[i];"
   , "  }"
   ] ++ ["  bool " ++ field f ++ "{};" | f <- fields]
+    ++ ["  void* " ++ slot i ++ "{};" | i <- slots]
     ++ concatMap (uncurry (procedure . method)) methods
     ++ procedure "run" (Procedure Void [] start) ++
   [ "};"
   , ""
   , "int main(int argc, char** argv) {"
-  , "  Program{static_cast<std::uint64_t>(argc), argv}.run();"
+  , "  try { Program{static_cast<std::uint64_t>(argc), argv}.run(); }"
+  , "  catch (...) { std::abort(); }"
   , "}"
   ]
   where
+    support = case [decl link shape | (_, External link shape) <- methods] of
+      [] -> ["using Bytes = std::vector<std::uint8_t>;", "struct IOException { int error; };"]
+      native -> "#include \"delivery.hpp\"" : concat native
+    decl link Open =
+      ["extern \"C\" NativeStatus cod_new_" ++ link ++ "(void**);"
+      ,"extern \"C\" void cod_dispose_" ++ link ++ "(void*);"]
+    decl link Unary = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*);"]
+    decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
+    slot i = "slot" ++ show i
     field (Field n) = "v" ++ show n
     method (Method n) = "p" ++ show n
     result Void = "void"
     result Int32Result = "std::int32_t"
     result ByteResult = "const Bytes&"
+    result HandleResult = "Resource"
+    passing Here = "const std::function<void()>&"
+    passing Handle = "void*"
     passing TextLoan = "std::string_view"
     passing BuilderRef = "Builder&"
     passing ConstBuilderRef = "const Builder&"
     passing BytesLoan = "const Bytes&"
+    procedure name (External link shape) = case shape of
+      Open -> ["  Resource " ++ name ++ "() {"
+              ,"    return acquire(cod_new_" ++ link ++ ", cod_dispose_" ++ link ++ ");", "  }"]
+      Unary -> ["  void " ++ name ++ "(void* handle) {"
+               ,"    check_status(cod_native_" ++ link ++ "(handle));", "  }"]
+      WithBytes -> ["  void " ++ name ++ "(void* handle, const Bytes& bytes) {"
+                   ,"    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes)));", "  }"]
     procedure name (Procedure output formals body) =
       let args = ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals]
           dest = ["Bytes& destination" | output == ByteResult]
       in ["  " ++ result output ++ " " ++ name ++ "(" ++ intercalate ", " (dest ++ args) ++ ") {"]
          ++ statements "    " body ++ ["  }"]
-    statements indent = concatMap (emit indent)
-    emit indent stmt = case stmt of
+    statements indent body = concat (zipWith (emit indent) [0::Int ..] body)
+    emit indent position stmt = case stmt of
+      Install n m -> [indent ++ "Installation installed" ++ show position ++ "{" ++ slot n
+                      ++ ", " ++ method m ++ "()};"]
+      Deliver f -> [indent ++ value f ++ "();"]
+      Protect body handler -> [indent ++ "try {"] ++ statements ("  " ++ indent) body
+        ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler
+        ++ [indent ++ "}"]
       Set f val -> [indent ++ field f ++ " = " ++ condition val ++ ";"]
       If test body -> [indent ++ "if (" ++ condition test ++ ") {"]
                     ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
@@ -119,6 +150,8 @@ render (Program fields methods start) = unlines $
     -- Views borrow immutable launch, image or lexical snapshot bytes.
     -- Builder references denote the stable object, never its buffer.
     local n = "l" ++ show n
+    value (Current i) = "current(" ++ slot i ++ ")"
+    value (Callback body) = "[&]() {\n" ++ unlines (statements "          " body) ++ "        }"
     value (Local n) = local n
     value (Argument i) = "argument(" ++ show i ++ "ULL)"
     value (Parameter i) = "x" ++ show i

@@ -36,7 +36,7 @@ data Head = Builtin Intrinsic | Family Int | NominalType Int | Slot Int
           | SymbolHead Int | Variant Head ByteString deriving (Eq, Ord, Show)
 data Contribution = Free Method | Member ByteString Method | Constructor Method
                   | Parent Head | ModeName ByteString | BuilderStorage
-                  | WordBrand | ByteArray Head deriving (Eq, Ord, Show)
+                  | NativeHandle | OwnsHandle Head | WordBrand | ByteArray Head deriving (Eq, Ord, Show)
 
 type Names = Map ByteString Head
 type Facts = Map Head (Set Contribution)
@@ -271,8 +271,17 @@ contribute state (n, Define (Declaration _ written def)) = case def of
              else introduceLocal state name (Family n) False
     key <- authorized start name
     output <- if public then bind (visible start) name key else pure (visible start)
-    let fact = if isJust arms then Constructor method else Free method
+    let acquisition = isJust (foreignAbi def) && not (isJust (result def))
+        fact = if isJust arms || acquisition then Constructor method else Free method
     pure (add (start {visible = output}) key public fact)
+  Nominal _ name Handle -> do
+    key <- localHead state name
+    pure (add state key True NativeHandle)
+  Symbol Nothing name (Written _ bytes)
+    | Just ty <- parseMaybe (word "own" *> word "handle" *> ordinary) bytes -> do
+        key <- localHead state name
+        target <- localHead state ty
+        pure (add state key True (OwnsHandle target))
   Nominal _ name (Brand ty@(Written _ "UInt64")) | builtinType local ty -> do
     key <- localHead state name
     pure (add state key True WordBrand)

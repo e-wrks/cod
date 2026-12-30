@@ -14,20 +14,21 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes)
 import qualified Data.Set as Set
 
-data Pending = Pending Source Revision Scope Name (Maybe Slice)
+data Pending = Pending Source Revision Scope Definition
 
 translate :: Closure -> Either String C.Program
 translate files = do
   units <- formClosure files
   let fields = [C.Field n | Unit _ _ _ items <- units, (n, Binding _ _) <- items]
+      slots = [n | Unit _ _ _ items <- units, (n, Define (Declaration _ _ Symbol{})) <- items]
       table = signatures units
       pending = Map.fromList
-        [(C.Method n, Pending source rev scope name body)
+        [(C.Method n, Pending source rev scope def)
         | Unit source rev scope items <- units
-        , (n, Define (Declaration _ _ Routine{routineName = name, implementation = body})) <- items]
+        , (n, Define (Declaration _ _ def@Routine{})) <- items]
   prefix <- concat <$> traverse (begin table) units
   methods <- demand table pending Map.empty (calls prefix)
-  pure (C.Program fields (Map.toList methods) prefix)
+  pure (C.Program fields slots (Map.toList methods) prefix)
   where
     begin table (Unit source _ scope items) =
       first ((physical "" source ++ ": ") ++) (catMaybes <$> traverse (execute table scope) items)
@@ -40,7 +41,10 @@ calls :: [C.Statement] -> [C.Method]
 calls = concatMap $ \stmt -> case stmt of
   C.Set{} -> []
   C.Builder{} -> []
-  C.Place _ (C.Invoke m _) -> [m]
+  C.Place _ inv -> targets inv
+  C.Install _ m -> [m]
+  C.Deliver{} -> []
+  C.Protect body handler -> calls body ++ calls handler
   C.Allocate{} -> []
   C.Loop _ _ _ body -> calls body
   C.StoreByte{} -> []
@@ -49,11 +53,12 @@ calls = concatMap $ \stmt -> case stmt of
   C.Snapshot{} -> []
   C.Exit value -> producer value
   C.Return value -> producer value
-  C.Call (C.Invoke m _) -> [m]
+  C.Call inv -> targets inv
   C.If _ body -> calls body
   where
     producer (C.Constant _) = []
-    producer (C.Result (C.Invoke m _)) = [m]
+    producer (C.Result inv) = targets inv
+    targets (C.Invoke m args) = m : concat [calls body | C.Callback body <- args]
 
 type Methods = Map C.Method C.Procedure
 
@@ -61,15 +66,18 @@ demand :: Signatures -> Map C.Method Pending -> Methods -> [C.Method] -> Either 
 demand _ _ done [] = Right done
 demand table pending done (m:rest)
   | Map.member m done = demand table pending done rest
-  | Just (Pending source rev scope name implementationSite) <- Map.lookup m pending = do
-      (sig, output) <- selectedMethod table m
+  | Just (Pending source rev scope def) <- Map.lookup m pending = do
       let locatedHere action = first ((physical "" source ++ ": ") ++) action
-      block <- maybe (locatedHere (at name "missing selected body")) Right implementationSite
-      body <- readBlock source rev block
-      unless (output == Scalar C.Void || returns body) (locatedHere (at name "expected a final return"))
-      code <- locatedHere (sequenceBody table scope (parametersOf sig) output body)
-      let method = C.Procedure (outputMode output) (passing sig) code
-      demand table pending (Map.insert m method done) (calls code ++ rest)
+          name = routineName def
+      (sig, output) <- locatedHere (selectedMethod table m)
+      (method, more) <- case implementation def of
+        Nothing -> (,[]) <$> locatedHere (external def sig output)
+        Just block -> do
+          body <- readBlock source rev block
+          unless (output == Scalar C.Void || returns body) (locatedHere (at name "expected a final return"))
+          code <- locatedHere (sequenceBody table scope (parametersOf sig) output body)
+          pure (C.Procedure (outputMode output) (passing sig) code, calls code)
+      demand table pending (Map.insert m method done) (more ++ rest)
   | otherwise = Left "missing selected declaration"
   where
     returns body = case reverse body of
@@ -103,7 +111,24 @@ statement table scope locals _ (Send subject name inputs) = do
   (call, resultType) <- memberCall table scope locals subject name inputs
   unless (resultType == Scalar C.Void) (at inputs "expected a void method")
   pure (C.Call call)
-statement table scope locals _ (Invoke name inputs@(Written _ args)) = do
+statement table scope locals output (Protect body failure ty handler) = do
+  checkIOException scope ty
+  -- The current catch consumes a status without inspecting the exception.
+  case handler of
+    [] -> C.Protect <$> run body <*> pure []
+    [Return Numeral{}] -> C.Protect <$> run body <*> run handler
+    _ -> at failure "unsupported catch body"
+  where
+    run = sequenceBody table scope locals output
+statement table scope _ _ (Install sym ty inputs) = install table scope sym ty inputs
+statement table scope locals _ (Invoke name inputs (Just supplied)) = do
+  body <- sequenceBody table scope locals (Scalar C.Void) supplied
+  (call, resultType) <- suppliedCall table scope locals name inputs body
+  unless (resultType == Scalar C.Void) (at inputs "expected a void call")
+  pure (C.Call call)
+statement _ _ locals _ (Invoke name (Written _ []) Nothing)
+  | Just target <- hereFormal locals name = pure (C.Deliver target)
+statement table scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
   target <- unshadowed scope locals name
   case (target, Set.toList (contributions scope target), args) of
     (Builtin AppendUtf8, [], _) -> appendPiece scope locals inputs
