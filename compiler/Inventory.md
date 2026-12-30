@@ -832,6 +832,9 @@ The first marker lets the second word supply the step and keeps
 `val n` together. With one `by`, the marker can already take
 `val` and leave `n`. Typed bindings, `raw ptr candi` and
 `1:UInt8` also expose missing boundaries after a range.
+The [short receiver decision](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8205605250)
+keeps the receiver in `lo .. val n -> y` after settling any step
+marker choice. This part is still pending in the reader.
 
 ### Positional initializers
 
@@ -842,6 +845,25 @@ Separately, `data Choice = One { UInt64 } | Both { UInt64, UInt64 }`
 stops at the first close expecting a colon. See CoD v0.11.0
 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
 and [Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).
+
+At [67ba39ba](https://github.com/e-wrks/cod/tree/67ba39ba7e9c3d0d00d648857a6b4ba77c740c00)
+the [single positional input](../workloads/syntax/README.md#how-does-a-positional-initializer-end)
+can start with a group. The comma and close both end the expression.
+The project reader retained 52 intact constructions with and without
+the comma, up from 24 that reached the later error on `2f352d5a`.
+Sixteen damaged inputs kept both errors. The project survey again
+reached EOF with 288 clean outlines and findings in the same four
+bundled copies.
+
+### Positional sum payloads
+
+At `67ba39ba` the [released examples](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#positional-and-labeled-sum-payloads)
+expose two independent gaps. In `Just { E }` and
+`Both { Int64, Int64 }` the declaration reader expects a colon at
+the close or comma. Replacing the payloads with labeled fields lets
+the reader reach a later error. On its own `make Both in r { 3, 9 }`
+stops at `9`. The labeled `make Bounds in r { high <- 9; low <- 3 }`
+already reads.
 
 ### A group starting with a full scope
 

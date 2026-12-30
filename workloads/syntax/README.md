@@ -113,6 +113,20 @@ also reads an expression before a closing brace. The
 [project comparisons](../../compiler/Inventory.md#groups-before-a-closing-brace)
 include the distinct caller form.
 
+## How does a positional initializer end?
+
+The [examples](__main__.cod) read `make One { { k }, }`,
+`make One { lo .. }` and a stepped range with a group.
+The construction owns the outer braces and any trailing comma.
+The operand keeps its own end. In `lo ..` the omitted stop sits
+at the end of the dots. In `a and` a missing operand belongs at
+the following comma or closing brace and the read fails.
+
+See CoD v0.11.0 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists).
+These observations cover [one positional input](../../compiler/Inventory.md#positional-initializers).
+The [declaration and longer list](../../compiler/Inventory.md#positional-sum-payloads)
+need separate checks.
+
 ## Where does the next arm start?
 
 The [saved cases](__main__.cod) use the same words in different roles.
