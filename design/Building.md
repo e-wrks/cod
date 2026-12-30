@@ -84,12 +84,11 @@ and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinM
 Both launches reach the final caller returns in `compile`. The separate
 [status demand](../compiler/Inventory.md#check-the-protected-diagnostic-delivery)
 follows `usage` into `report`, including the checked handler and the
-ordinary return. The [provider check](../compiler/Inventory.md#follow-the-supplied-body)
-follows `deliver()` into `send` after checking the acquisition and installation.
-Both commands return 1 at `error_write` with
-`bundled/os/file/StandardError.cod:18:5: error: provider body checking unavailable here`.
-A client with only a checked literal status still reaches
-`error: program preparation is not implemented`. No successor exists yet.
+ordinary return. The [provider check](../compiler/Inventory.md#check-the-native-delivery)
+follows `deliver()` into `send` and checks the native write and flush.
+Both commands return 1 with
+`error: program preparation is not implemented`. The selected definitions
+still include unchecked bodies, and neither command can emit a successor.
 A failed project read delivers the original findings instead. An input
 exception reports `error: cannot read project`. A failed diagnostic
 delivery returns 74. Each [entry](../compiler/cfe/__main__.cod) calls

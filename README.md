@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the native write and success-only flush under the installed destination.
-- **Delivered** `prod-compiler` — [The supplied body](compiler/Inventory.md#follow-the-supplied-body) keeps its lexical byte loan and the writer active at invocation.
+- **In progress** `prod-compiler` — Check the byte array built by `text_bytes` in the owner supplied by `report`.
+- **Delivered** `prod-compiler` — [Native delivery](compiler/Inventory.md#check-the-native-delivery) checks the write and success-only flush against one installed handle.
 
 ### Proof
 
