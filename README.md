@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Translate [publication lookup and insertion](compiler/Discovery.cod#L39-L91) through the source list's stored links.
+- **In progress** `seed-translator` — Follow [project analysis](compiler/Project.cod#L74-L82) into the two roots of a fresh bundled pcl run.
+- **Delivered** `seed-translator` — [Publication lookup and insertion](translator/README.md#find-and-update-a-publication) kept different packages separate across backing growth.
 - **Delivered** `seed-translator` — [Path comparison](translator/README.md#compare-paths-through-the-byte-array-accessor) ran the selected accessor and compared the indexed bytes.
-- **Delivered** `seed-translator` — [Placed byte copies](translator/README.md#copy-a-filename-in-the-source-list-owner) used the requested backing through growth and supplied groups.
 
 ### Proof
 
