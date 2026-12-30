@@ -3,13 +3,23 @@ default {}
 
 using "cod/operators" (==)
 using "./Revision.cod" { ReachedText, Revision }
-using "./Syntax.cod" { Unit, Statement, StatementKind, Expression }
-using "./checking" { EntryChecks, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck }
-using "pcl" ByteSpan
+using "./Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, Routine }
+using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn }
+using "pcl" { ByteSpan, SourceBytes }
+using "./Formation.cod" { Package, MethodBody, FreeUse, DefinitionKey }
+using "./Spelling.cod" copy_bytes
 
 # The status literal has already fit the nonnegative Int32 range.
 export type StatusMagnitude =: UInt64
-export data ExitProgram { site:ByteSpan, status:StatusMagnitude }
+
+# The call belongs to the entry. A returned literal belongs to the file
+# defining the selected method, independently of its spelling at the call.
+export data ReturnSite { package:Package, const ref file:const SourceBytes, site:ByteSpan }
+export data ExitStep { site:ByteSpan, status:StatusMagnitude, ptr origin:const ReturnSite }
+export data CountGuard {
+    site:ByteSpan, expected:LaunchCount, const ref matched:const ExitStep,
+}
+export data ExitProgram { ptr guard:const CountGuard, const ref fallback:const ExitStep }
 
 # An absent entry resolution on a dependency does not imply an empty prefix.
 func empty_startup(entry:const ReachedText in N) -> bool ∀[const owner N] {
@@ -26,40 +36,195 @@ func empty_startup(entry:const ReachedText in N) -> bool ∀[const owner N] {
     return false
 }
 
-# The selected calls alone lose control flow. In particular, a branch
-# with one exit has the same call count as an unconditional exit.
-func sole_statement(unit:const Unit in N, expression:const Expression in N) -> bool ∀[const owner N] {
-    case unit.statements of {
+func sole_expression(stmt:const Statement in N, kind:StatementKind, value:const Expression in N)
+    -> bool ∀[const owner N] {
+    if (stmt.kind != kind) return false
+    case stmt.next of { null -> {}; _ -> { return false } }
+    case stmt.value of {
         null -> { return false }
-        ref stmt:const Statement in N -> {
-            if (stmt.kind != (ExpressionStatement:StatementKind)) return false
-            case stmt.next of { null -> {}; _ -> { return false } }
-            case stmt.value of {
+        ref found:const Expression in N -> { return found is value }
+    }
+}
+
+# An accepted literal can follow an early return or live locals.
+# Only a whole body consisting of the literal return can disappear.
+func sole_return(routine:const Routine in N, literal:const LiteralReturn in N)
+    -> bool ∀[const owner N] {
+    case routine.block of {
+        null -> { return false }
+        ref block:const Block in N -> {
+            case block.body of {
                 null -> { return false }
-                ref value:const Expression in N -> { return value is expression }
+                ref stmt:const Statement in N -> {
+                    return sole_expression(stmt, Return:StatementKind, literal.expression)
+                }
             }
         }
     }
 }
 
+func literal_result(call:const Application in N) -> ptr const LiteralReturn in N ∀[const owner N] {
+    if (call.form != (FreeInvocation:CallForm)) return null in N
+    case call.inputs.first of { null -> {}; _ -> { return null in N } }
+    case call.placement of { null -> {}; _ -> { return null in N } }
+    case call.status_body of {
+        null -> { return null in N }
+        ref status:const StatusBody in N -> {
+            if (status.outcome != (Accepted:CallCheck)) return null in N
+            case status.gap of { null -> {}; _ -> { return null in N } }
+            case status.literal of {
+                null -> { return null in N }
+                ref literal:const LiteralReturn in N -> {
+                    case call.body of {
+                        null -> { return null in N }
+                        ref body:const MethodBody in N -> {
+                            if (!sole_return(body.routine, literal)) return null in N
+                            return literal
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Selection appends applications in evaluation order. Consume an inner
+# call only when it supplies this exact outer operation.
+func outer(first:const Application in N) -> ptr const Application in N ∀[const owner N] {
+    if (first.form == (HostExit:CallForm)) return first
+    return first.next
+}
+
+func terminal(stmt:const Statement in N, first:const Application in N, call:const Application in N)
+    -> ptr const ExitStep in G ∀[const owner N, owner G] {
+    if (!sole_expression(stmt, ExpressionStatement:StatementKind, call.expression)) return null in G
+    if (call.form != (HostExit:CallForm)) return null in G
+    val site <- make ByteSpan { first <- call.expression.first; past <- call.expression.past }
+    case call.inputs.first of {
+        null -> { return null in G }
+        ref input:const CallInput in N -> {
+            if (first is call) {
+                if (input.form != (StatusLiteral:InputForm)) return null in G
+                return make ExitStep in G { site <- site; status <- input.magnitude:StatusMagnitude; origin = null }
+            }
+            if (input.form != (NestedCall:InputForm)) return null in G
+            case input.nested of {
+                null -> { return null in G }
+                ref actual:const Application in N -> {
+                    if (actual is not first) return null in G
+                    if (actual.expression is not input.expression) return null in G
+                }
+            }
+            case literal_result(first) of {
+                null -> { return null in G }
+                ref result:const LiteralReturn in N -> {
+                    const ref file = copy_bytes(first.callee.key.filename) where [G -> S]
+                    const ref source = make ReturnSite in G {
+                        package <- first.callee.key.package; file = file
+                        site <- make ByteSpan { first <- result.expression.first; past <- result.expression.past }
+                    }
+                    val value <- result.value:UInt64
+                    return make ExitStep in G { site <- site; status <- value:StatusMagnitude; origin = source }
+                }
+            }
+        }
+    }
+}
+
+# The fallback is always the final statement. Reject a leftover operation
+# even if the entry's first statement selected a terminal call.
+func finish(stmt:const Statement in N, first:const Application in N, ptr guard:const CountGuard in G)
+    -> ptr const ExitProgram in G ∀[const owner N, owner G] {
+    case outer(first) of {
+        null -> { return null in G }
+        ref call:const Application in N -> {
+            case call.next of { null -> {}; _ -> { return null in G } }
+            case terminal(stmt, first, call) where [G -> G] of {
+                null -> { return null in G }
+                ref last:const ExitStep in G -> {
+                    return make ExitProgram in G { guard = guard; fallback = last }
+                }
+            }
+        }
+    }
+}
+
+func tested_body(stmt:const Statement in N, test:const CountTest in N)
+    -> ptr const Statement in N ∀[const owner N] {
+    if (stmt.kind != (Branch:StatementKind)) return null in N
+    case test.next of { null -> {}; _ -> { return null in N } }
+    case stmt.alternative of { null -> {}; _ -> { return null in N } }
+    case stmt.value of {
+        null -> { return null in N }
+        ref value:const Expression in N -> {
+            if (value is not test.expression) return null in N
+        }
+    }
+    case stmt.group of {
+        null -> { return null in N }
+        ref yes:const Block in N -> { return yes.body }
+    }
+}
+
+func following(stmt:const Statement in N, call:const Application in N, guard:const CountGuard in G)
+    -> ptr const ExitProgram in G ∀[const owner N, owner G] {
+    case stmt.next of {
+        null -> { return null in G }
+        ref last:const Statement in N -> {
+            case call.next of {
+                null -> { return null in G }
+                ref after:const Application in N -> { return finish(last, after, guard) }
+            }
+        }
+    }
+}
+
+func guarded(stmt:const Statement in N, first:const Application in N, test:const CountTest in N)
+    -> ptr const ExitProgram in G ∀[const owner N, owner G] {
+    case tested_body(stmt, test) of {
+        null -> { return null in G }
+        ref body:const Statement in N -> {
+            case outer(first) of {
+                null -> { return null in G }
+                ref call:const Application in N -> {
+                    ptr selected:const ExitStep in G = terminal(body, first, call) where [G -> G]
+                    case selected of {
+                        null -> { return null in G }
+                        ref matched:const ExitStep in G -> {
+                            const ref guard = make CountGuard in G {
+                                site <- make ByteSpan { first <- test.expression.first; past <- test.expression.past }
+                                expected <- test.count; matched = matched
+                            }
+                            return following(stmt, call, guard)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# The selected calls alone lose control flow. In particular, a branch
+# with one exit has the same call count as an unconditional exit.
 export func prepare_exit(entry:const ReachedText in N, checks:const EntryChecks in N)
     -> ptr const ExitProgram in G ∀[const owner N, owner G] {
     if (checks.outcome != (Accepted:CallCheck)) return null in G
     case checks.gap of { null -> {}; _ -> { return null in G } }
-    case checks.calls of {
+    if (!empty_startup(entry)) return null in G
+    case entry.revision.syntax.statements of {
         null -> { return null in G }
-        ref call:const Application in N -> {
-            if (call.form != (HostExit:CallForm)) return null in G
-            case call.next of { null -> {}; _ -> { return null in G } }
-            if (!sole_statement(entry.revision.syntax, call.expression)) return null in G
-            if (!empty_startup(entry)) return null in G
-            case call.inputs.first of {
+        ref first:const Statement in N -> {
+            case checks.calls of {
                 null -> { return null in G }
-                ref input:const CallInput in N -> {
-                    if (input.form != (StatusLiteral:InputForm)) return null in G
-                    return make ExitProgram in G {
-                        site <- make ByteSpan { first <- call.expression.first; past <- call.expression.past }
-                        status <- input.magnitude:StatusMagnitude
+                ref call:const Application in N -> {
+                    case checks.tests of {
+                        null -> {
+                            ptr absent:const CountGuard in G = null
+                            return finish(first, call, absent)
+                        }
+                        ref test:const CountTest in N -> {
+                            return guarded(first, call, test) where [G -> G]
+                        }
                     }
                 }
             }

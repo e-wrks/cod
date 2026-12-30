@@ -111,6 +111,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
       C.ToInt32 value' -> uses value'
+      C.FromInt32 value' -> uses value'
       C.CaseResult _ match -> calls [match]
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y

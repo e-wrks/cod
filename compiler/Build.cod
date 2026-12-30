@@ -7,7 +7,9 @@ using "cod/operators" { (==), (>=), (+), (/), (%) }
 using "string/Builder.cod" StringBuilder
 using "pcl" SourceBytes
 using "./Spelling.cod" text_bytes
-using "./Preparation.cod" { ExitProgram, StatusMagnitude }
+using "./Preparation.cod" { ExitProgram, CountGuard, ExitStep, StatusMagnitude }
+
+using "./checking" LaunchCount
 
 handle type HostModule
 func "C" HostModule() throws IOException;
@@ -24,13 +26,29 @@ func decimal(out:StringBuilder in O, value:UInt64) -> void ∀[owner O] {
     out.append(utf8_slice("0123456789", digit, digit + 1:UInt64))
 }
 
+func terminate(out:StringBuilder in O, step:const ExitStep in G) -> void ∀[owner O, const owner G] {
+    out.append("  call void @exit(i32 ")
+    decimal(out, step.status:UInt64)
+    out.append(")\n  unreachable\n")
+}
+
 # Process exit does not return through the entry's cleanup.
 func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[owner O, const owner G] {
     out.append("target triple = \"x86_64-conda-linux-gnu\"\n")
     out.append("declare void @exit(i32) noreturn\n")
-    out.append("define i32 @main() {\n  call void @exit(i32 ")
-    decimal(out, program.status:UInt64)
-    out.append(")\n  unreachable\n}\n")
+    out.append("define i32 @main(i32 %argc, ptr %argv) {\n")
+    case program.guard of {
+        null -> {}
+        ref test:const CountGuard in G -> {
+            out.append("  %count = zext i32 %argc to i64\n  %ok = icmp eq i64 %count, ")
+            decimal(out, test.expected:UInt64)
+            out.append("\n  br i1 %ok, label %yes, label %no\nyes:\n")
+            terminate(out, test.matched)
+            out.append("no:\n")
+        }
+    }
+    terminate(out, program.fallback)
+    out.append("}\n")
 }
 
 # save rejects empty destinations. Only run supplies the empty path.
