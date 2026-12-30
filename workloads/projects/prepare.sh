@@ -412,10 +412,10 @@ unit(x)
 unit <- value
 END
 cat > "$work/writers/PublishUnit.cod" <<'END'
-unit unit; export unit unit func;
+unit unit; export unit unit length;
 END
 cat > "$work/writers/SelectUnit.cod" <<'END'
-using "./PublishUnit.cod" unit unit proc;
+using "./PublishUnit.cod" unit unit elapsed;
 export unit ;
 END
 cat > "$work/writers/MeasureGaps.cod" <<'END'

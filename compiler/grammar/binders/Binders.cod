@@ -127,8 +127,7 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
     }
     val signature <- routine || site == (OperationClause:BinderSite)
     if (signature && kind == (TypeParameter:BinderKind) &&
-        (r.at("view") || r.at("bits") || r.at("cap")) &&
-        followed_by_name(r.source, r.token)) {
+        (r.at("view") || r.at("cap") || (r.at("bits") && followed_by_name(r.source, r.token)))) {
         if (r.at("cap")) { kind <- CapParameter:BinderKind }
         else { kind <- if (r.at("view")) { ViewParameter:BinderKind } else { BitsParameter:BinderKind } }
         const ref mark = make ByteSpan in N { first <- r.token.first; past <- r.token.past }
@@ -164,8 +163,7 @@ proc binder(view r:Reader[I,P,L], site:BinderSite, list:Binders in N)
             r.advance()
         }
     }
-    # A symbol’s
-    # owner clause commits to the prefix even without a following name.
+    # A symbol's owner clause commits to the prefix even without a following name.
     val committed <- ((routine || site == (ViewHead:BinderSite)) && kind == (ConstOwner:BinderKind)) ||
         (routine && kind == (ModeParameter:BinderKind)) ||
         (symbol && (kind == (Owner:BinderKind) || kind == (ConstOwner:BinderKind)))

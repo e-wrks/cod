@@ -100,7 +100,9 @@ proc type_argument(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N)
     }
     if (applied) {
         const ref inner = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        val extent <- type_arguments(r, site, inner)
+        # The nested head was read by name. Only its own syntax can admit a callable kind.
+        val nested <- if (site == (InParentheses:ArgumentSite)) { site } else { NestedArgument:ArgumentSite }
+        val extent <- type_arguments(r, nested, inner)
         const ref item = type_operand(AppliedType:ExpressionKind, head, extent, inner.first)
         args.append(make Argument in N { mode = mode; value = item; quantity = null; ellipsis = null; label = null; marker = null; next = null })
         return
