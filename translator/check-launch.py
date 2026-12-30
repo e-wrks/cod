@@ -141,4 +141,42 @@ with tempfile.TemporaryDirectory() as work:
     path.write_text(changed, encoding="utf-8")
     check(root, 'using "compiler/Command.cod" usage\nusing "os" exit\nexit(usage("界"))'.encode(),
           [([], 53)])
-print("usage and immutable snapshot with temporary report passed")
+    print("usage and immutable snapshot with temporary report passed")
+
+    # Use the real producer in its own scope. Both inputs below require
+    # exactly four bytes despite their different scalar counts.
+    producer = '''using "compiler/Spelling.cod" text_bytes
+using "bytes" { ByteOffset, ByteLength }
+using "os/file/Storage.cod" FileBytes
+using "cod/operators" (==)
+using "os" { argv, exit }
+proc inspect(data:const FileBytes in D) -> Int32 ∀[const owner D] {
+    if (data.size == 0) return 10
+    if (data.size == 4) {
+        if (data[0:ByteOffset] == 97) {
+            if (data[1:ByteOffset] == 231) {
+                if (data[2:ByteOffset] == 149) {
+                    if (data[3:ByteOffset] == 140) return 11
+                }
+            }
+        }
+        if (data[0:ByteOffset] == 240) {
+            if (data[1:ByteOffset] == 159) {
+                if (data[2:ByteOffset] == 153) {
+                    if (data[3:ByteOffset] == 140) return 12
+                }
+            }
+        }
+    }
+    return 13
+}
+proc copy(text:const String in T) -> Int32 ∀[const owner T] {
+    const ref bytes = text_bytes(text) where [here -> W]
+    return inspect(bytes)
+}
+exit(copy(argv[1]))
+'''.encode()
+    check(root, producer, [([""], 10), (["a界"], 11), (["🙌"], 12), (["abcd"], 13)])
+    translate(root, producer.replace(b"0:ByteOffset", b"0:ByteLength"), b"wrong index type")
+    translate(root, producer.replace(b"here -> W", b"here -> T"), b"unsupported owner label")
+print("placed byte array and readonly FileBytes passed")

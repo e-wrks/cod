@@ -299,3 +299,33 @@ A missing append target, another backing type and a readonly receiver
 stopped translation. With unmodified providers a direct call of `usage`
 still stopped on the `text_bytes` binding at Command.cod line 21.
 Standard error delivery remains untested through this route.
+
+## Copy the report bytes
+
+[Spelling.text_bytes](../compiler/Spelling.cod) allocates in the
+destination supplied by its caller. In [report](../compiler/Command.cod),
+`here -> W` supplies the lexical owner. The input loan can have a different
+owner. If an input also requires W, check that correspondence before
+granting the placement. See CoD v0.12.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+The caller keeps a vector alive across the call and the later use.
+The fixed binding in the loop permits writes to its target. Fill the
+array at its encoded byte count, check the destination index before the
+right operand and copy each byte. Return readonly access to that same
+object. `SourceBytes` and `FileBytes` denote the same declared array.
+Its `ByteOffset` axis excludes a `ByteLength` even with identical backing.
+See [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type).
+This covers a fixed lexical result. It establishes no general region
+allocation support.
+
+At [68db6670](https://github.com/e-wrks/cod/tree/68db667033454c30a6452b71ef5c68136e4138d4),
+two clean builds produced the same translator (`cc0377c3`). The
+[launch check](check-launch.py) selected the real producer and read
+each of the four bytes of both `a界` and `🙌` at -O0 and -O2. Empty text
+gave zero bytes. No terminator was included. Separate comparisons
+covered a long input, reordered owner declarations, agreement and
+conflict with the destination, a different axis and a second array of
+the same layout. A direct usage client with unchanged providers stopped
+at the protected delivery on Command.cod line 22. The full commands
+still refused the tree acquisitions on lines 133 and 139 with no C++.

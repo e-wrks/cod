@@ -35,7 +35,8 @@ data Intrinsic = ProcessExit | Arguments | Equal | Greater | AtMost
 data Head = Builtin Intrinsic | Family Int | NominalType Int | Slot Int
           | SymbolHead Int | Variant Head ByteString deriving (Eq, Ord, Show)
 data Contribution = Free Method | Member ByteString Method | Constructor Method
-                  | Parent Head | ModeName ByteString | BuilderStorage deriving (Eq, Ord, Show)
+                  | Parent Head | ModeName ByteString | BuilderStorage
+                  | WordBrand | ByteArray Head deriving (Eq, Ord, Show)
 
 type Names = Map ByteString Head
 type Facts = Map Head (Set Contribution)
@@ -272,6 +273,14 @@ contribute state (n, Define (Declaration _ written def)) = case def of
     output <- if public then bind (visible start) name key else pure (visible start)
     let fact = if isJust arms then Constructor method else Free method
     pure (add (start {visible = output}) key public fact)
+  Nominal _ name (Brand ty@(Written _ "UInt64")) | builtinType local ty -> do
+    key <- localHead state name
+    pure (add state key True WordBrand)
+  Nominal _ name (Array (Written _ bytes) ty@(Written _ "UInt8"))
+    | builtinType local ty, Just axis <- parseMaybe (punct "[" *> ordinary <* punct "]") bytes
+    , Right index <- localHead state axis, Set.member WordBrand (contributions local index) -> do
+        key <- localHead state name
+        pure (add state key True (ByteArray index))
   Nominal _ name (Extension parent fields) -> do
     start <- case name of
       Written _ "UInt64" -> intrinsic name UInt64
@@ -286,6 +295,7 @@ contribute state (n, Define (Declaration _ written def)) = case def of
       _ -> enriched
   _ -> pure state
   where
+    local = Scope (names state) (facts state)
     method = Method n
     public = isJust written
     intrinsic name@(Written _ spelling) key

@@ -11,16 +11,19 @@ import Numeric (showHex)
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
 data Relation = Equal | Greater | AtMost deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan
 data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
-data Count = Argc | ByteCount Value
+data Count = Argc | ByteCount Value | ByteAt Value Word64
 data Condition = CompareCount Count Relation Word64
 data Invocation = Invoke Method [Value]
 data Status = Constant Int32 | Result Invocation
 data Statement = Set Field Condition | If Condition [Statement]
                | Call Invocation | Exit Status | Return Status
                | Builder Int | Snapshot Int Value | Append Value Value Passing
-data Output = Void | Int32Result deriving Eq
+               | Place Int Invocation | Allocate Int Value Word64
+               | Loop Int Word64 Value [Statement] | StoreByte Value Value Value Value
+               | ReturnLoan Value
+data Output = Void | Int32Result | ByteResult deriving Eq
 data Procedure = Procedure Output [Passing] [Statement]
 data Program = Program [Field] [(Method, Procedure)] [Statement]
 
@@ -30,7 +33,9 @@ render (Program fields methods start) = unlines $
   , "#include <cstdlib>"
   , "#include <string>"
   , "#include <string_view>"
+  , "#include <vector>"
   , "struct Builder { std::string bytes; };"
+  , "using Bytes = std::vector<std::uint8_t>;"
   , ""
   , "struct Program {"
   , "  std::uint64_t argc;"
@@ -53,12 +58,15 @@ render (Program fields methods start) = unlines $
     method (Method n) = "p" ++ show n
     result Void = "void"
     result Int32Result = "std::int32_t"
+    result ByteResult = "const Bytes&"
     passing TextLoan = "std::string_view"
     passing BuilderRef = "Builder&"
     passing ConstBuilderRef = "const Builder&"
+    passing BytesLoan = "const Bytes&"
     procedure name (Procedure output formals body) =
       let args = ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals]
-      in ["  " ++ result output ++ " " ++ name ++ "(" ++ intercalate ", " args ++ ") {"]
+          dest = ["Bytes& destination" | output == ByteResult]
+      in ["  " ++ result output ++ " " ++ name ++ "(" ++ intercalate ", " (dest ++ args) ++ ") {"]
          ++ statements "    " body ++ ["  }"]
     statements indent = concatMap (emit indent)
     emit indent stmt = case stmt of
@@ -72,6 +80,27 @@ render (Program fields methods start) = unlines $
               TextLoan -> ""
               _ -> ".bytes"
         in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
+      Place n (Invoke m args) ->
+        let dest = "b" ++ show n
+            inputs = zipWith (\i arg -> ("a" ++ show n ++ "_" ++ show i, value arg)) [0::Int ..] args
+            bindings = ["auto&& " ++ key ++ " = " ++ rhs ++ ";" | (key,rhs) <- inputs]
+            code = "[[maybe_unused]] const Bytes& " ++ local n ++ " = " ++ method m ++ "("
+                    ++ intercalate ", " (dest : map fst inputs) ++ ");"
+        in map (indent ++) (bindings ++ ["Bytes " ++ dest ++ ";", code])
+      Allocate n src fill -> map (indent ++)
+        ["auto& " ++ local n ++ " = destination;"
+        ,local n ++ ".assign(" ++ value src ++ ".size(), " ++ show fill ++ ");"]
+      Loop n lower end body ->
+        let i = local n; limit = "limit" ++ show n
+        in [indent ++ "const auto " ++ limit ++ " = " ++ value end ++ ".size();"
+           ,indent ++ "for (std::uint64_t " ++ i ++ " = " ++ show lower ++ "ULL; " ++ i ++ " < " ++ limit ++ "; ++" ++ i ++ ") {"]
+           ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
+      StoreByte dest index src pos -> map (indent ++)
+        ["{", "  const auto index = " ++ value index ++ ";"
+        ,"  if (index >= " ++ value dest ++ ".size()) std::abort();"
+        ,"  const auto byte = static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value pos ++ "));"
+        ,"  " ++ value dest ++ "[index] = byte;", "}"]
+      ReturnLoan src -> [indent ++ "return " ++ value src ++ ";"]
       Call invocation -> application indent invocation (\rhs -> [rhs ++ ";"])
       Return status -> prepare indent status (\rhs -> ["return " ++ rhs ++ ";"])
       -- C exit skips automatic objects, including full-scope cleanup.
@@ -81,8 +110,9 @@ render (Program fields methods start) = unlines $
       map ((indent ++ "  ") ++) (finish (show n)) ++ [indent ++ "}"]
     prepare indent (Result invocation) finish = application indent invocation finish
     -- C++ argument evaluation order cannot supply CoD source order.
+    arguments = zipWith (\i arg -> ("a" ++ show i, value arg)) [0::Int ..]
     application indent (Invoke m args) finish =
-      let inputs = zipWith (\i arg -> ("a" ++ show i, value arg)) [0::Int ..] args
+      let inputs = arguments args
           bindings = ["auto&& " ++ name ++ " = " ++ operand ++ ";" | (name,operand) <- inputs]
           rhs = method m ++ "(" ++ intercalate ", " (map fst inputs) ++ ")"
       in [indent ++ "{"] ++ map ((indent ++ "  ") ++) (bindings ++ finish rhs) ++ [indent ++ "}"]
@@ -95,6 +125,7 @@ render (Program fields methods start) = unlines $
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
                        ++ "\", " ++ show (B.length bytes) ++ "}"
     escape b = "\\x" ++ showHex b ""
+    count (ByteAt src i) = value src ++ ".at(" ++ show i ++ "ULL)"
     count Argc = "argc"
     count (ByteCount arg) = value arg ++ ".size()"
     condition (CompareCount lhs relation n) = count lhs ++ " " ++ operator relation ++ " " ++ show n ++ "ULL"
