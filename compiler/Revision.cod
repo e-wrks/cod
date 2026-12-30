@@ -7,12 +7,12 @@ using "pcl" { ByteSpan, ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request, unresolved_selection }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, DeniedAccess, ModuleWorld, Operators, new_world, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
+using "./Formation.cod" { Bindings, Bodies, MethodBody, DeniedAccess, ModuleWorld, Operators, new_world, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, FileRoute, Resolutions, discover, deliver, report_dependency, record_source, command_entry }
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
 using "./Spelling.cod" { text_bytes, copy_bytes }
-using "./Entry.cod" { EntryNames, resolve_entry }
+using "./Entry.cod" { EntryNames, resolve_entry, resolve_bodies }
 using "./formation" FailedRequest
 using "./Grouping.cod" { Chain, Ranks, RankOrdinal, group_chain }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -21,7 +21,7 @@ export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
     # Present only on a clean project command. An unresolved use lives
     # on this result and leaves parsing diagnostics unchanged.
-    ptr entry:const EntryNames,
+    ptr entry:const EntryNames, ptr bodies:const MethodBody,
     const ref syntax:const Unit, errors:UInt64, cursor:ByteOffset, complete:bool, ptr denied:const DeniedAccess,
 }
 
@@ -114,10 +114,10 @@ func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in
 
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
     lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64, ptr denied:const DeniedAccess in N,
-    ptr entry:const EntryNames in N)
+    ptr entry:const EntryNames in N, ptr bodies:const MethodBody in N)
     -> bool ∀[owner N, const owner P] {
     const ref revision = make Revision in N {
-        source = source; lines = lines; syntax = unit; entry = entry
+        source = source; lines = lines; syntax = unit; entry = entry; bodies = bodies
         errors <- errors; cursor <- run.state.offset
         complete <- complete(run, source); denied = denied
     }
@@ -137,7 +137,8 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         # Keep a terminal syntax failure intact through grouping and publication.
         const ref scratch = diagnostic_scratch(issue)
         const ref pending = make Resolutions in D { first = null; last = null; current = null; via = null }
-        const ref scope = parse_source(request_file, unit, source, lines, run, issue, scratch, pending, sources, path, role, world.operators)
+        const ref bodies = make Bodies in N { first = null; last = null }
+        const ref scope = parse_source(request_file, bodies, unit, source, lines, run, issue, scratch, pending, sources, path, role, world.operators)
         val usable <- !dependency_failed() && complete(run, source) && run.state.registered == 0
         const ref entries = public_bindings(scope, usable, unit, source, run, scratch) where [D -> B]
         # No propagation note has entered this run yet. All registrations
@@ -148,10 +149,15 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         # Defaults and failed dependencies can still invalidate the read
         # after the initial publication check.
         ptr entry:const EntryNames in N = null
-        if (usable && bundle.size == 0 && role == (ProjectFile:SourceRole) && command_entry(path)) {
-            entry = resolve_entry(scope, source, unit.statements)
+        ptr definitions:const MethodBody in N = null
+        if (usable && bundle.size == 0) {
+            resolve_bodies(scope, source, bodies)
+            definitions = bodies.first
+            if (role == (ProjectFile:SourceRole) && command_entry(path)) {
+                entry = resolve_entry(scope, source, unit.statements)
+            }
         }
-        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S], entry)
+        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S], entry, definitions)
         record_source(sources, path, role, entries, clean, pending, reported_here())
         return bundle
     }}
@@ -167,11 +173,11 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     index_lines(source, lines)
     const ref unit = new_unit() where [N -> N]
     const ref bundle = parse_unit(unit, source, lines, run, issue)
-    val clean <- retain(dest, unit, source, lines, run, bundle.size, null in N, null in N)
+    val clean <- retain(dest, unit, source, lines, run, bundle.size, null in N, null in N, null in N)
     return bundle
 }
 
-proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
+proc parse_source(here request_file(ref query:const FileRequest in N) -> void, bodies:Bodies in N,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P, scratch:Diagnostic in P,
     pending:Resolutions in D, sources:Sources in D, path:const String in T, role:SourceRole, rows:Operators in W)
@@ -208,7 +214,7 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void,
                 select_group(entries, dest, source, request, parent, origin.package, origin.path, run, scratch)
             }
         }, pending, source, request, run, scratch)
-    }, failed, file, role, rows, unit, source, run, scratch)
+    }, bodies, failed, file, role, rows, unit, source, run, scratch)
     assert case pending.current of { null -> true; _ -> false }
     case cursor of { null -> { return scope }; _ -> {} }
     const ref ranks = make Ranks {
@@ -240,7 +246,8 @@ export proc parse_unit(unit:Unit in N, source:const SourceBytes in I, lines:cons
     own region world:ModuleWorld <- new_world(32)
     return with_progress() where [DiagnosticBundle -> T, P -> O] {{
         const ref scratch = diagnostic_scratch(issue)
-        const ref scope = parse_source((path) => {}, unit, source, lines, run, issue, scratch, pending, empty, "", ProjectFile:SourceRole, world.operators)
+        const ref bodies = make Bodies in N { first = null; last = null }
+        const ref scope = parse_source((path) => {}, bodies, unit, source, lines, run, issue, scratch, pending, empty, "", ProjectFile:SourceRole, world.operators)
         if (has_defaults(unit)) {
             const ref entries = public_bindings(scope, false, unit, source, run, scratch) where [here -> B]
         }

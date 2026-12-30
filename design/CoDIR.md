@@ -273,6 +273,13 @@ checked operations for the same declaration ID. Exercise both in one run,
 including the helper after a second client selection. Do not add a second
 Parcel identity to the receiving world to distinguish these calls.
 
+The [command calls](../compiler/Inventory.md#grouped-bodies-of-selected-methods)
+currently use a defining file and a read-local ordinal to reach the
+retained routine after selection. This works for ordinary free methods
+contributed in the family's defining file. An extension would need its
+own declaring context. Moving a declaration or inserting an unsupported
+sibling can change the ordinal. Keep that link confined to one read.
+
 **First representation review.** Exercise the complete `Elaborated` case
 for a type and a family first. The other case, `Verbatim`, must reach
 one validated unchanged meaning. Compare local elaboration with this

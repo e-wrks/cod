@@ -20,12 +20,14 @@ data LoanInput {
 data MethodHeader {
     procedure:bool, result:ScalarOutput, ptr first:LoanInput, ptr last:LoanInput,
 }
-data FreeMethod { name:ByteSpan, ptr header:const MethodHeader, ptr next:FreeMethod }
+# The ordinal has meaning only within the declaring revision of this read.
+export type BodyOrdinal =: UInt64
+data FreeMethod { ordinal:BodyOrdinal, name:ByteSpan, ptr header:const MethodHeader, ptr next:FreeMethod }
 data FreeMethods { ptr first:FreeMethod, ptr last:FreeMethod }
 
-func add(methods:FreeMethods in W, name:ByteSpan, ptr header:const MethodHeader in W)
+func add(methods:FreeMethods in W, ordinal:BodyOrdinal, name:ByteSpan, ptr header:const MethodHeader in W)
     -> void ∀[owner W] {
-    const ref method = make FreeMethod in W { name <- name; header = header; next = null }
+    const ref method = make FreeMethod in W { ordinal <- ordinal; name <- name; header = header; next = null }
     case methods.last of {
         null -> { methods.first = method }
         ref tail:FreeMethod in W -> { tail.next = method }
@@ -74,8 +76,8 @@ func copy_methods(ptr original:const FreeMethods in N) -> ptr FreeMethods in W �
             null -> { more <- false }
             ref method:const FreeMethod in N -> {
                 case method.header of {
-                    null -> { add(methods, method.name, null in W) }
-                    ref header:const MethodHeader in N -> { add(methods, method.name, copy_header(header) where [W -> W]) }
+                    null -> { add(methods, method.ordinal, method.name, null in W) }
+                    ref header:const MethodHeader in N -> { add(methods, method.ordinal, method.name, copy_header(header) where [W -> W]) }
                 }
                 cursor = method.next
             }
@@ -206,9 +208,11 @@ func method_header(here unbound(name:ByteSpan) -> bool, routine:const Routine in
     return header
 }
 
-func record_method(here unbound(name:ByteSpan) -> bool, methods:FreeMethods in W,
-    routine:const Routine in N, source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
-    add(methods, routine.name, method_header(unbound, routine, source) where [W -> W])
+func record_method(here unbound(name:ByteSpan) -> bool, methods:FreeMethods in W, ordinal:BodyOrdinal,
+    routine:const Routine in N, source:const SourceBytes in I) -> bool ∀[owner W, const owner N, const owner I] {
+    ptr header:const MethodHeader in W = method_header(unbound, routine, source) where [W -> W]
+    add(methods, ordinal, routine.name, header)
+    return case header of { null -> false; _ -> true }
 }
 
 func unsupported_method(ptr methods:const FreeMethods in N) -> ptr const FreeMethod in N ∀[const owner N] {

@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -270,6 +270,38 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
 export enum FreeRole:UInt8 { GlobalValue, FreeFamily, OperatorFamily, ProcedureBinding }
 export data FreeUse {
     site:ByteSpan, role:FreeRole, facility:Facility, const ref key:const DefinitionKey, ptr methods:const FreeMethods, ptr next:FreeUse,
+}
+
+# Retain a routine once, in the read owner. Only the ordinal travels
+# through publication. Even a method without a supported header owns
+# a position in this revision's list.
+export data LocalUse { site:ByteSpan, binder:ByteSpan, ptr next:LocalUse }
+export data EntryNames {
+    ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
+    ptr locals:LocalUse, ptr last_local:LocalUse,
+}
+export data MethodBody {
+    ordinal:BodyOrdinal, const ref routine:const Routine, ptr names:EntryNames, ptr next:MethodBody,
+}
+export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
+
+export func empty_names() -> ref EntryNames in N ∀[owner N] {
+    return make EntryNames in N { first = null; last = null; gap = null; locals = null; last_local = null }
+}
+
+func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
+    const ref body = make MethodBody in N {
+        ordinal <- 0:BodyOrdinal; routine = routine; names = null; next = null
+    }
+    case bodies.last of {
+        null -> { bodies.first = body }
+        ref previous:MethodBody in N -> {
+            body.ordinal <- previous.ordinal + 1:BodyOrdinal
+            previous.next = body
+        }
+    }
+    bodies.last = body
+    return body
 }
 
 export func resolve_free(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, form:ExpressionKind)
@@ -6537,7 +6569,8 @@ func method_list(head:Binding in W) -> ref FreeMethods in W ∀[owner W] {
 # settled. Extensions need their own declaring key and are outside this
 # path. A later overload contributes even when it made no new binding.
 func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBytes in W, package:Package,
-    routine:const Routine in N, source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
+    routine:const Routine in N, bodies:Bodies in N, source:const SourceBytes in I)
+    -> void ∀[owner W, owner N, const owner I] {
     if (routine.symbol_method || routine.operator_name) { return }
     case routine.owned of { null -> {}; _ -> { return } }
     case routine.methods of { null -> {}; _ -> { return } }
@@ -6555,12 +6588,14 @@ func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBy
                 !matches(head.original, source, first, past)) { return }
             case head.declaring of { null -> {}; _ -> { return } }
             const ref methods = method_list(head)
-            record_method((site) => {{
+            const ref body = keep_body(bodies, routine)
+            val supported <- record_method((site) => {{
                 case lookup(scope, source, site.first, site.past) of { null -> {}; _ -> { return false } }
                 return case synonym_named(aliases, source, site.first, site.past) of {
                     null -> true; _ -> false
                 }
-            }}, methods, routine, source)
+            }}, methods, body.ordinal, routine, source)
+            if (supported) { body.names = empty_names() where [N -> N] }
         }
     }
 }
@@ -6595,7 +6630,7 @@ func routine_demands(aliases:Synonyms in W, scope:Bindings in W, routine:const R
     }
 }
 
-export func form(here from_file(ref dest:Bindings in W, ref request:Request in N) -> void,
+export func form(here from_file(ref dest:Bindings in W, ref request:Request in N) -> void, bodies:Bodies in N,
     ptr failed:const FailedRequest in N, file:const SourceBytes in W, role:SourceRole, rows:Operators in W,
     unit:Unit in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const Bindings in W ∀[owner W, owner N, const owner I, owner P] {
@@ -6805,7 +6840,7 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
                 routine_demands(aliases, scope, routine, source, run, issue)
                 case routine.receiver of {
                     null -> {
-                        free_method(scope, aliases, file, package, routine, source)
+                        free_method(scope, aliases, file, package, routine, bodies, source)
                         if (routine.symbol_method) { symbol_body(scope, routine, source, run, issue) }
                         if (routine.operator_name) { operator_body(scope, file, package, routine, source, run, issue) }
                     };

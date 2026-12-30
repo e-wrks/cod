@@ -836,7 +836,7 @@ lookup.append("row.next=dest.operators.first\ndest.operators.first=row\n}\nretur
 lookup.append("fixed scope:Bindings in W spelling:const String in T rank:const String in R direction:Associativity -> void owner W const owner T const owner R\n")
 lookup.append("{\nconst ref name text_bytes(spelling) where [W->W]\nconst ref digits text_bytes(rank) where [W->W]\n")
 lookup.append("const ref row operator_row(true,scope,name,digits,direction)\n}\n")
-lookup.append("form here from_file(ref dest:Bindings in W,ref request:Request in N)->void ptr failed:const FailedRequest in N file:const SourceBytes in W role:SourceRole rows:Operators in W unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in W owner W owner N const owner I owner P\n")
+lookup.append("form here from_file(ref dest:Bindings in W,ref request:Request in N)->void bodies:Bodies in N ptr failed:const FailedRequest in N file:const SourceBytes in W role:SourceRole rows:Operators in W unit:Unit in N source:const SourceBytes in I run:ParseSession in P issue:Diagnostic in P -> ref const Bindings in W owner W owner N const owner I owner P\n")
 const ref formation_text = make String(lookup)
 fixture_source(FormationSource:Fixture, "compiler/Formation.cod", formation_text)
 in_roots("original-reader", "PrivateInputs.cod", "bundled", false,

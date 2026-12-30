@@ -1,15 +1,45 @@
-"""Resolve the executable entry's free names while its receiving world is live."""
+"""Resolve uses in the command entry and free bodies while its receiving world is live."""
 default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, FreeUse, resolve_free }
-using "./Syntax.cod" { Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Formation.cod" { Bindings, EntryNames, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free }
+using "./Spelling.cod" same_word
+using "cod/operators" (==)
+using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
+export EntryNames
 
 # Keep sites in source order. Evaluation order belongs to preparation.
 # The first gap stops resolution before any unhandled binder can shadow
 # a free name. Only a complete result can supply the next operation.
-export data EntryNames { ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan }
+data Local { name:ByteSpan, ptr previous:const Local }
+
+func remember(names:EntryNames in N, site:ByteSpan, binder:ByteSpan) -> void ∀[owner N] {
+    const ref use = make LocalUse in N { site <- site; binder <- binder; next = null }
+    case names.last_local of {
+        null -> { names.locals = use }
+        ref last:LocalUse in N -> { last.next = use }
+    }
+    names.last_local = use
+}
+
+func local_use(names:EntryNames in N, source:const SourceBytes in N,
+    ptr locals:const Local in N, site:ByteSpan) -> bool ∀[owner N] {
+    ptr cursor:const Local in N = locals
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref item:const Local in N -> {
+                if (same_word(source, site.first, site.past, item.name.first, item.name.past)) {
+                    remember(names, site, item.name)
+                    return true
+                }
+                cursor = item.previous
+            }
+        }
+    }
+    return false
+}
 
 func stop(names:EntryNames in N, first:ByteOffset, past:ByteOffset) -> bool ∀[owner N] {
     names.gap = make ByteSpan in N { first <- first; past <- past }
@@ -32,21 +62,24 @@ func bind(names:EntryNames in N, scope:const Bindings in W, source:const SourceB
     }
 }
 
-func operand(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+func operand(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N, ptr locals:const Local in N,
     value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case value.kind of {
         Integer -> { return true }
         Text -> { return true }
-        Name -> { return bind(names, scope, source, value.kind, value.first, value.past) }
+        Name -> {
+            val site <- make ByteSpan { first <- value.first; past <- value.past }
+            return local_use(names, source, locals, site) || bind(names, scope, source, value.kind, value.first, value.past)
+        }
         SymbolRead -> { return bind(names, scope, source, value.kind, value.first, value.past) }
         Binary -> {
             case value.operation of {
                 null -> { return stop(names, value.first, value.past) }
                 ref op:const Operation in N -> {
                     case op.stride of { null -> {}; _ -> { return stop(names, op.first, op.past) } }
-                    return operand(names, scope, source, op.left) &&
+                    return operand(names, scope, source, locals, op.left) &&
                         bind(names, scope, source, value.kind, op.first, op.past) &&
-                        operand(names, scope, source, op.right)
+                        operand(names, scope, source, locals, op.right)
                 }
             }
         }
@@ -61,7 +94,7 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     case value.child of {
         null -> { return stop(names, value.first, value.past) }
         ref child:const Expression in N -> {
-            if (!operand(names, scope, source, child)) return false
+            if (!operand(names, scope, source, locals, child)) return false
         }
     }
     ptr cursor:const Argument in N = value.arguments
@@ -70,7 +103,7 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
         case cursor of {
             null -> { more <- false }
             ref arg:const Argument in N -> {
-                if (!operand(names, scope, source, arg.value)) return false
+                if (!operand(names, scope, source, locals, arg.value)) return false
                 cursor = arg.next
             }
         }
@@ -83,7 +116,8 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
 }
 
 func statements(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    ptr first:const Statement in N) -> bool ∀[owner N, const owner W] {
+    ptr outer:const Local in N, body_scope:bool, ptr first:const Statement in N) -> bool ∀[owner N, const owner W] {
+    ptr locals:const Local in N = outer
     ptr cursor:const Statement in N = first
     val more <- true
     while (more) {
@@ -91,6 +125,8 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
             null -> { more <- false }
             ref item:const Statement in N -> {
                 case item.kind of {
+                    Return -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    OwnedRegion -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Branch -> {}
                     ExpressionStatement -> {}
                     Behavior -> {}
@@ -99,19 +135,28 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 case item.value of {
                     null -> { return stop(names, item.first, item.past) }
                     ref value:const Expression in N -> {
-                        if (!operand(names, scope, source, value)) return false
+                        if (!operand(names, scope, source, locals, value)) return false
                     }
                 }
                 case item.group of {
                     null -> {}
                     ref body:const Block in N -> {
-                        if (!statements(names, scope, source, body.body)) return false
+                        if (!statements(names, scope, source, locals, body_scope, body.body)) return false
                     }
                 }
                 case item.alternative of {
                     null -> {}
                     ref other:const Block in N -> {
-                        if (!statements(names, scope, source, other.body)) return false
+                        if (!statements(names, scope, source, locals, body_scope, other.body)) return false
+                    }
+                }
+                # A local region enters scope only after its initializer.
+                if (item.kind == (OwnedRegion:StatementKind)) {
+                    case item.binding of {
+                        null -> { return stop(names, item.first, item.past) }
+                        ref site:const ByteSpan in N -> {
+                            locals = make Local in N { name <- site; previous = locals }
+                        }
                     }
                 }
                 cursor = item.next
@@ -123,9 +168,48 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
 
 export func resolve_entry(scope:const Bindings in W, source:const SourceBytes in N, ptr first:const Statement in N)
     -> ref const EntryNames in N ∀[const owner W, owner N] {
-    const ref names = make EntryNames in N { first = null; last = null; gap = null }
-    if (!statements(names, scope, source, first)) {
+    const ref names = empty_names() where [N -> N]
+    if (!statements(names, scope, source, null in N, false, first)) {
         assert case names.gap of { null -> false; _ -> true }
     }
     return names
+}
+
+# Only ordinary headers with supported inputs reach this walk. A gap in
+# one body does not stop name resolution for any other definition.
+func body_names(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    routine:const Routine in N) -> void ∀[owner N, const owner W] {
+    ptr locals:const Local in N = null
+    ptr cursor:const Parameter in N = routine.parameters
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref param:const Parameter in N -> {
+                locals = make Local in N { name <- param.name; previous = locals }
+                cursor = param.next
+            }
+        }
+    }
+    case routine.block of {
+        null -> { stop(names, routine.name.first, routine.name.past):void }
+        ref block:const Block in N -> { statements(names, scope, source, locals, true, block.body):void }
+    }
+}
+
+export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes in N, bodies:Bodies in N)
+    -> void ∀[const owner W, owner N] {
+    ptr cursor:MethodBody in N = bodies.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref body:MethodBody in N -> {
+                case body.names of {
+                    null -> {}
+                    ref names:EntryNames in N -> { body_names(names, scope, source, body.routine) }
+                }
+                cursor = body.next
+            }
+        }
+    }
 }
