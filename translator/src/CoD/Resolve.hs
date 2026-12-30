@@ -39,6 +39,9 @@ translate files = do
 calls :: [C.Statement] -> [C.Method]
 calls = concatMap $ \stmt -> case stmt of
   C.Set{} -> []
+  C.Builder{} -> []
+  C.Append{} -> []
+  C.Snapshot{} -> []
   C.Exit value -> producer value
   C.Return value -> producer value
   C.Call (C.Invoke m _) -> [m]
@@ -59,8 +62,8 @@ demand table pending done (m:rest)
       block <- maybe (locatedHere (at name "missing selected body")) Right implementationSite
       body <- readBlock source rev block
       unless (output == C.Void || returns body) (locatedHere (at name "expected a final return"))
-      code <- locatedHere (traverse (statement table scope (parametersOf sig) output) body)
-      let method = C.Procedure output (arity sig) code
+      code <- locatedHere (sequenceBody table scope (parametersOf sig) output body)
+      let method = C.Procedure output (passing sig) code
       demand table pending (Map.insert m method done) (calls code ++ rest)
   | otherwise = Left "missing selected declaration"
   where
@@ -68,15 +71,29 @@ demand table pending done (m:rest)
       Return{}:_ -> True
       _ -> False
 
+sequenceBody :: Signatures -> Scope -> Parameters -> C.Output -> [Statement] -> Either String [C.Statement]
+sequenceBody _ _ _ _ [] = Right []
+sequenceBody table scope locals output (stmt:rest) = do
+  (later, code) <- case stmt of
+    Construct label ty inputs -> construct scope locals label ty inputs
+    _ -> (locals,) <$> statement table scope locals output stmt
+  (code:) <$> sequenceBody table scope later output rest
+
 statement :: Signatures -> Scope -> Parameters -> C.Output -> Statement -> Either String C.Statement
 statement table scope locals output (If test body) =
-  C.If <$> condition scope locals test <*> traverse (statement table scope locals output) body
+  C.If <$> condition scope locals test <*> sequenceBody table scope locals output body
 statement table scope locals output (Return value) = do
   unless (output == C.Int32Result) (Left "unexpected status return")
   C.Return <$> status table scope locals value
+statement _ _ _ _ (Construct label _ _) = at label "unsupported top-level construction"
+statement table scope locals _ (Send subject name inputs) = do
+  (call, resultType) <- memberCall table scope locals subject name inputs
+  unless (resultType == C.Void) (at inputs "expected a void method")
+  pure (C.Call call)
 statement table scope locals _ (Invoke name inputs@(Written _ args)) = do
   target <- unshadowed scope locals name
   case (target, Set.toList (contributions scope target), args) of
+    (Builtin AppendUtf8, [], _) -> appendPiece scope locals inputs
     (Builtin ProcessExit, [], [arg]) -> C.Exit <$> status table scope locals arg
     _ -> do
       (call, resultType) <- invocation table scope locals name inputs

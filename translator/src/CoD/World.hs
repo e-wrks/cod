@@ -35,7 +35,7 @@ data Intrinsic = ProcessExit | Arguments | Equal | Greater | AtMost
 data Head = Builtin Intrinsic | Family Int | NominalType Int | Slot Int
           | SymbolHead Int | Variant Head ByteString deriving (Eq, Ord, Show)
 data Contribution = Free Method | Member ByteString Method | Constructor Method
-                  | Parent Head | ModeName ByteString deriving (Eq, Ord, Show)
+                  | Parent Head | ModeName ByteString | BuilderStorage deriving (Eq, Ord, Show)
 
 type Names = Map ByteString Head
 type Facts = Map Head (Set Contribution)
@@ -248,6 +248,17 @@ authorized state name@(Written _ key) = do
   unless (Set.member key (extensible state)) (at name "missing extension permission")
   pure target
 
+-- This representation only covers a single field of the selected
+-- bootstrap storage. It does not equate products with the same layout.
+builderStorage :: Formation -> Slice -> Bool
+builderStorage state (Written _ bytes) =
+  case parseMaybe field bytes of
+    Just ty -> localHead state ty == Right (Builtin Utf8Storage)
+    _ -> False
+  where
+    field = punct "{" *> ordinary *> punct ":" *> ordinary
+      <* optional (punct ",") <* punct "}"
+
 contribute :: Formation -> (Int, Item) -> Either String Formation
 contribute state (n, Define (Declaration _ written def)) = case def of
   Routine {receiver = Just subject, routineName = Written _ label} -> do
@@ -261,14 +272,18 @@ contribute state (n, Define (Declaration _ written def)) = case def of
     output <- if public then bind (visible start) name key else pure (visible start)
     let fact = if isJust arms then Constructor method else Free method
     pure (add (start {visible = output}) key public fact)
-  Nominal _ name (Extension parent _) -> do
+  Nominal _ name (Extension parent fields) -> do
     start <- case name of
       Written _ "UInt64" -> intrinsic name UInt64
       Written _ "String" -> intrinsic name StringType
       _ -> pure state
     key <- authorized start name
     base <- localHead start parent
-    pure (add start key True (Parent base))
+    let enriched = add start key True (Parent base)
+    pure $ case fields of
+      Just body | builderStorage start body ->
+        add enriched key True BuilderStorage
+      _ -> enriched
   _ -> pure state
   where
     method = Method n

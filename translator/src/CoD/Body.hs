@@ -10,7 +10,9 @@ import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
-data Statement = Invoke Name (Written [Expr]) | If Expr [Statement] | Return Expr deriving Show
+data Statement = Invoke Name (Written [Expr]) | If Expr [Statement] | Return Expr
+               | Construct Name Name (Written [Expr])
+               | Send Name Name (Written [Expr]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice
           | Call Name (Written [Expr])
@@ -52,7 +54,11 @@ statement :: Parser Statement
 statement =
   If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (block <|> (pure <$> statement))
   <|> Return <$> (word "return" *> expr)
-  <|> Invoke <$> ordinary <*> arguments
+  <|> Construct <$> (word "const" *> word "ref" *> ordinary)
+                <*> (punct "=" *> word "make" *> ordinary) <*> arguments
+  <|> do
+    name <- ordinary
+    Send name <$> (punct "." *> ordinary) <*> arguments <|> Invoke name <$> arguments
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))

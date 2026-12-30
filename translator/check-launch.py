@@ -87,8 +87,8 @@ print("launch and process exit passed")
 
 
 def replace_body(command, name, statements):
-    # These three production declarations close at the left margin.
-    start = command.index("{", command.index(f"export proc {name}(")) + 1
+    # These production declarations close at the left margin.
+    start = command.index("{", command.index(f"proc {name}(")) + 1
     end = command.index("\n}", start)
     return command[:start] + "\n" + statements + command[end:]
 
@@ -110,6 +110,7 @@ with tempfile.TemporaryDirectory() as work:
     return 18"""
     command = replace_body(command, "run", lengths)
     command = replace_body(command, "save", "    if (utf8_size(output) == 0) return 22\n" + lengths)
+    original_usage = command
     command = replace_body(command, "usage", """
     if (utf8_size(form) == 29) return 41
     if (utf8_size(form) == 22) return 42
@@ -121,4 +122,23 @@ with tempfile.TemporaryDirectory() as work:
           "compiler/cfe/__main__.cod")
     check(root, None, [([], 42), (args, 17), (args[::-1], 18),
                        (args + [""], 42)], "compiler/cod/__main__.cod")
-print("entry calls with edited provider bodies passed")
+    print("entry calls with edited provider bodies passed")
+
+    # Exercise the actual usage and both append declarations. A temporary
+    # report can observe the size before delivery is implemented.
+    command = replace_body(original_usage, "report", """
+    if (utf8_size(text) == 37) return 51
+    if (utf8_size(text) == 30) return 52
+    if (utf8_size(text) == 11) return 53
+    return 54""")
+    path.write_text(command, encoding="utf-8")
+    check(root, None, [([], 51)], "compiler/cfe/__main__.cod")
+    check(root, None, [([], 52)], "compiler/cod/__main__.cod")
+    mutation = 'message.append(message)\n    message.append("after copy")\n    return report(text)'
+    changed = command.replace("return report(text)", mutation, 1)
+    if changed == command:
+        raise SystemExit("missing usage snapshot consumer")
+    path.write_text(changed, encoding="utf-8")
+    check(root, 'using "compiler/Command.cod" usage\nusing "os" exit\nexit(usage("界"))'.encode(),
+          [([], 53)])
+print("usage and immutable snapshot with temporary report passed")
