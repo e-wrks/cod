@@ -129,6 +129,67 @@ and exact reads at both owner widths. Each full compiler entry selected
 [the field selection](../compiler/Command.cod#L117) before creating the
 output directory. The production compiler has yet to build by this route.
 
+## Preserve CoD decisions
+
+The [six counterexamples](../design/HaskellSeed.md#cases-that-passed-translation-with-the-wrong-meaning)
+at 6392aa40 compiled and linked successfully. Their wrong answers exposed
+decisions that the translator had left to C++. See the
+[owner decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8226145183),
+[language guidance](https://github.com/e-wrks/cod-lang/pull/301) and
+[engineering guidance](https://github.com/e-wrks/cod/pull/1016).
+
+**Corrected at [e9028776](https://github.com/e-wrks/cod/tree/e90287761296265d975bab134196d6f1401637b3).**
+[Run the comparisons](check-meaning.py) with the other
+[launch checks](#translate-and-run-a-launch). The six corrected programs
+must each exit 7 with empty stdout and stderr. Each checks a different
+decision before the process exit.
+
+| Decision under CoD v0.12.1 | Implementation and distinguishing observation |
+| --- | --- |
+| [Return destination](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access) | A single-brace body captures the supplying activation. Its void return carries that target through the intervening invocation, which has a different target. A local lambda return would continue to the wrong exit. |
+| [Dynamic installation](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#symbolic-storage-categories) | The [full activation](runtime/delivery.hpp) retains reached installations, handles and regions in registration order. Leaving an ordinary branch keeps ticket 2 active. Leaving its routine restores ticket 1. Cleanup takes the entries in reverse. C process exit skips it. |
+| [Graph edges](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement) | [The backing](runtime/region.hpp) checks width and alignment at the offset slot. Allocation checks the target's own size and alignment. The second one-byte Cell fits at an odd offset. A lexical link and a regional link work, including a target at the last used byte under both regional widths. |
+| [Grouping](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#selecting-user-defined-infix-operators) | Group supported infixes by verified family rank inside each written group before selecting on inputs. With subtraction renamed to `>`, `9 > 4 + 1` gives 6. An explicit right group gives 4. |
+| [Integer inference](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals) | Keep a bare numeral available to each candidate. A standalone `val n <- 1` gets Int64, so `n - 2` is negative. At a call accepting either Int64 or UInt64, 1 fits both and the largest UInt64 fits only one. |
+| [Conversion](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-conversions) | [Check the source and destination](src/CoD/Calls.hs) and [emit the conversion and scalar slot](src/CoD/Cpp.hs). After conversion to UInt64, adding 300 to the first byte of `"A"` stores 365. A byte slot would store 109. Addition and subtraction check overflow at the selected width. |
+
+Additional disposable clients exercised checked I/O failure and a supplied
+return across the inner installation. Both disposed the inner ticket once
+before using the restored outer ticket. A stored bare integer selected the
+signed overload. Each of these checks ran at both optimization levels.
+
+**Explicit refusals.** A selected builder shape can use the default
+initializer only within the supported contributions. Both a grouped and
+a plain explicit constructor on the storage example stop at `make`
+before creating the output directory. The translator also refuses an
+ambiguous numerical call and a standalone integer exceeding Int64. It
+does not implement general checked narrowing, value-carrying returns
+from supplied groups, deferred code or general exception handling.
+An unhandled arithmetic failure terminates this trusted build.
+
+**Unverified.** The constructor probes do not establish whether that
+client is entitled to the privileged text storage. They establish no
+execution of a user constructor. The checks cover the admitted operations
+on these callers. They cannot establish full grammar or numeric coverage.
+
+**Replay.** Two clean archives of e9028776 shared the pinned Stack
+dependency cache. They built identical translators with SHA-256
+`738308f14bbc2baed6e9be737793489c76beacb156440bf293d92399ca198b17`
+and identical RequireOperand trees. Both passed the source, meaning,
+launch and delivery scripts with packaged Clang++ 23.1.7. Each command
+selected 101 sources including 24 pcl files and refused at
+`Command.cod:117:17` without creating the output directory. The separate
+world probes again rejected the twelve foreign operations and retained
+the changed parent order and hidden layouts. The 42-source path client
+and the two-package client linked and ran at both optimization levels.
+
+On 6392aa40 the nested return and conditional installation gave 9,
+both one-byte link programs aborted, the operator gave 4 and the bare
+integer gave 9. A strict build diagnosed the comparison against 365
+on the former byte slot. Comparing only against 109 exposed the
+truncation at runtime. Neither of the two explicit constructor probes
+was refused on that earlier revision.
+
 ## Prepare GHC
 
 First set `LLVM_CONFIG` and, for a separate C++ header prefix, `LLVM_DEVEL`
@@ -214,8 +275,8 @@ started at byte 149. Use compiled clients for this setup. A separate
 
 ## Translate and run a launch
 
-With the same setup and executable, run the [launch checks](check-launch.py)
-and [delivery checks](check-delivery.py). The invocation
+With the same setup and executable, run the [semantic comparisons](check-meaning.py),
+[launch checks](check-launch.py) and [delivery checks](check-delivery.py). The invocation
 `cpp PROJECT ENTRY NEW_DIRECTORY` requires an absent output directory.
 Each selected source, including a pure forwarder, has a `unit.cpp` under
 `project/<logical path>/` or `bundled/<logical path>/`. The common
@@ -227,6 +288,7 @@ For [RequireOperand.cod](../workloads/projects/types/RequireOperand.cod)
 one Clang++ invocation can compile and link all the separate sources.
 
 ```bash
+python3 -EB translator/check-meaning.py "$exe"
 python3 -EB translator/check-launch.py "$exe"
 python3 -EB translator/check-delivery.py "$exe"
 (
