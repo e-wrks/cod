@@ -1912,7 +1912,7 @@ func begin_chain(draft:Draft in N, first:ByteOffset, edge:Edge, ptr initial:cons
         label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null; operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null; literal = null
     }
     const ref chain = make Chain in N {
-        edge <- edge; split = null; item = null; block = null; guard = null; result = result; value = initial; first = null; last = null; stop = null; following = null; top = null; previous = draft.latest
+        edge <- edge; split = null; item = null; block = null; guard = null; result = result; value = initial; first = null; last = null; stop = null; top = null; previous = draft.latest
     }
     draft.latest = chain
     return chain

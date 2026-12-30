@@ -441,3 +441,9 @@ saved_range("proc f()->void { x <=> y; a[i] <-> b[j]; done() }",
 rejected_at("proc f()->void { a <-> b <=> c; done() }", 25:ByteOffset, 28:ByteOffset)
 rejected_at("proc f()->void { a = b <=> c; done() }", 23:ByteOffset, 26:ByteOffset)
 rejected_at("proc f()->void { a <-> b = c; done() }", 19:ByteOffset, 22:ByteOffset)
+saved_range("proc f()->void { val r <- lo .. by by { a }[i] <-> b; done() }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ a }[i] <-> b;|(group { a }[i]<->b)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d); done() }",
+    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m) <=> b .. c by(d);|(by(m)<=>(b..c by [d]))\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d,); done() }",
+    "val r <- lo .. by(k) by(m) <=> b .. c|((lo..by(k) by [m])<=>(b..c))\nby(d,);|by(d)\ndone()|done()\n")
