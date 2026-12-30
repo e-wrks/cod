@@ -73,9 +73,9 @@ done
 ```
 
 These internal arguments give the project root, logical entry, bundled root
-and, for `cfe` alone, a required destination. See CoD v0.11.1
-[Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#entry-and-lifetime)
-and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
+and, for `cfe` alone, a required destination. See CoD v0.12.1
+[Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#entry-and-lifetime)
+and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules).
 Both launches reach the final caller returns in `compile` and report
 `error: program preparation is not implemented` after a clean read.
 They return 1. Checking the caller leaves the selected definitions to

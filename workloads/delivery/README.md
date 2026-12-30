@@ -104,6 +104,10 @@ A host unable to coordinate its stream this way needs a separate provider.
 ## Which invocation retries?
 
 [Retry.cod](Retry.cod) supplies the same write through `middle` twice.
+By [CoD v0.12.1 Source](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#adjacent-opening-braces),
+`middle() {{{ … } }}` starts a full callback containing a group.
+`middle() { {{ … }} }` starts a group containing a full invocation.
+The leading pair fixes the callback before either close is read.
 The receiver catches a failed full invocation, prints 2 and tries once
 more. With a group, the failure reaches the handler around `middle`
 instead. A third group escapes through `relay`, which has no checked

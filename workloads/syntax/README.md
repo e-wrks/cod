@@ -1,6 +1,6 @@
 # Read a damaged routine
 
-[Run the workloads](../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md#recover-in-the-expected-role) · [CoD v0.8.5 source](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals) · [pcl bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
+[Run the workloads](../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md#recover-in-the-expected-role) · [CoD v0.12.1 source](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#delimiters-and-literals) · [pcl bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
 
 The [client](__main__.cod) supplies these UTF-8 bytes with LF after each line.
 
@@ -66,7 +66,7 @@ argument gets a [located missing node](../projects/README.md#keep-the-missing-ar
 A missing outer parenthesis stops at the closing brace and leaves the
 unfinished routine unpublished, even after a missing argument.
 See CoD v0.8.5 [call matching](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md)
-and [grouping](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity).
+and [grouping](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#user-defined-infix-fixity).
 
 ## Keep labels on ordinary call arguments
 
@@ -75,8 +75,8 @@ The first [zip overload](../../bundled/containers/Zip.cod) calls
 The [expression observer](Infix.cod) reads each actual, arrow and
 label in source order. A positional argument can precede a labeled
 nested call or a callback literal. The optional final comma adds
-no argument. In an expression, `if(a -> first)` is a call. A following
-branch block requires a single unlabeled condition. A list introducing
+no argument. A conditional needs one unlabeled condition. In
+`if(a -> first){x}else{y}` the arrow gets the finding. A list introducing
 a callback with `=>` requires bare names.
 
 See CoD v0.8.8 [Generator and loop body](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Iteration.md#generator-and-loop-body).
@@ -132,140 +132,62 @@ require parentheses next to another operation of that rank.
 `a <-> b = c` conflicts on the destination side. These checks concern
 grouping. They leave destination eligibility to checking.
 
-A swap can also follow a range. In `lo .. by(k) by(m) <=> b .. c /- (d)`
-the first call supplies the stop. The swap begins at `by(m)` and its
-right operand is a range with a grouped step input.
+A swap can also follow a range. In `lo .. stride(k) stride(m) <=> b .. c /- (d)`
+the first call supplies the stop. The second call supplies the left side of the swap.
 
 ## When does a call start the next transfer?
 
-In `val r <- lo .. by(k) by(m)[i] <- v <- w; done()` the first
-call supplies the stop. The [next statement](../../compiler/Inventory.md#a-call-destination-after-a-range)
-writes `v <- w` to `by(m)[i]`. With `by(m,).n = lo .. hi by(d,)` the
-assignment ends at `hi` and the call `by(d,)` follows.
+In `val r <- lo .. stride(k) stride(m)[i] <- v <- w` the transfer
+to the indexed destination has its own source, `v <- w`. The two
+ordinary callees can have the same spelling.
 
 ## When does the transfer end?
 
-With `⊗` at rank 99, `func f()->T { x <- n .. p by(d) ⊗ z }`
-has two statements. The transfer ends at `p` and `by(d) ⊗ z` supplies
-the final value. In `proc f()->void { x <- p .. by by(e,) <=> z; done() }`
-the stop is the name `by`. The swap can stand alone before `done()`.
-See the [source comparison](../../compiler/Inventory.md#the-tail-after-a-transfer-source).
+A following independent call can supply a final value. The [saved
+statements](__main__.cod) also keep a standalone swap before `done()`.
+The enclosing statement still needs the appropriate root.
 
 ## A collection in a statement value
 
-The [client](__main__.cod) now binds the result of
-`7:SheetRow in seen`, calls a routine named `in` and returns the
-result of `k not in tally()`. The first semicolon ends the
-initializer. The second ends the independent call. The last
-parentheses belong to the collection expression.
-
-See [the statement boundaries](../../compiler/Inventory.md#membership-in-statement-values)
-and the [delimited controls](#which-operand-supplies-the-key)
-for the separate case of parentheses just after the operator.
+In `val found <- 7:SheetRow in seen` the binding takes the membership
+result. `in` cannot start a separate ordinary invocation.
 
 ## Which operand supplies the key?
 
-The [client](__main__.cod) passes `7:SheetRow in seen` and
-`7:SheetRow not in tally -> found`. The annotated numeral stays
-on the left. The label receives the complete membership expression.
-See the [released SheetRow example](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/CollectionsAndBuiltinContainers.md#L269)
-and [Collection operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Collections.md#collection-operations).
-
-In `k not in not(k,) is not y`, [Infix](Infix.cod) displays the
-first and last `not` in square brackets at opposite ends of their
-operators. The middle `not` names a call. The [reader](../../compiler/Inventory.md#membership-in-delimited-expressions)
-groups left at rank 1200 under CoD v0.11.0
-[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
-These checks inspect syntax after the parse session ends.
+The key stays on the left of `in` and `not in`. Preserve each word's
+site even across comments. In `x is not other` the negation follows
+the identity operator. In `f(x is not)` the missing operand is at `)`.
 
 ## A name inside a group
 
-In `pass((not))` the group has one name. In `pass(not(not))`
-the first `not` negates that group. In `pass((not)(x))` the
-second pair calls the [operator](#explicit-negation-calls).
-The [reader](../../compiler/Inventory.md#a-name-inside-a-group)
-also preserves the name in `pass(k not in (not))`. The
-outer `not` belongs to membership.
-
-See CoD v0.11.0 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#delimiters-and-literals)
-and [Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#unicode-names-and-operator-characters).
-The [grouped example](https://github.com/e-wrks/cod-lang/blob/9469edcf88e456035807cddcbb9b1a5b3661c5a6/spec/Source.md#naming-unary-negation)
-is a later clarification.
+`(flag)` encloses a name. CoD v0.12.1 [Reserved words](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words)
+exclude `not` and `by` even as ordinary names inside groups, or as aliases.
 
 ## Explicit negation calls
 
-CoD v0.11.0 [Unary logical negation](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L2381)
-names `(not)` and `(!)` for explicit calls. The
-[v0.11.1 rule](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#naming-unary-negation)
-preserves the [postfix rank](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
-At rank 1899 the [client](__main__.cod) sees `(!)(q)` on the
-right of `⊗`. At 1900 and 1901 the call takes the binary result
-as its callee. Each operator name keeps its written spelling.
-
-In `in(not)(x)` the first pair delivers the name `not`.
-In `f(!)(x)` the prefix still lacks an operand. The
-[saved reader](../../compiler/Inventory.md#explicit-negation-calls)
-also contrasts `lo .. /+ (not)(x)` with `lo .. by(not)(x) /- 2`.
-The first step calls `(not)`. The second range needs both
-calls in its stop before the final step input `2`.
-
-## When a statement needs a call
-
-In `defer not(k)()` the [client](__main__.cod) checks both
-calls. The semicolon belongs to the deferred statement.
-Before `done()`, `not(k).n()` has to be a call. The same
-text at a function's normal tail can negate `(k).n()`,
-even with a final semicolon.
-
-The [reader](../../compiler/Inventory.md#calls-required-at-statement-roots)
-chooses the role before it reads the input. In
-`defer not(x is not(k -> site))`, delivery permits an owner
-projection. In the same function's final negated group
-`not(k -> site)` is a labelled call. A comma in
-`not(k,):void` leaves only the call reading.
-See CoD v0.11.0 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
-and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
-
-## Is this a call of not?
-
-`pass(x is not(k,))` tests identity with the result of a call.
-The comma cannot occur in a group. Removing it leaves `is not`
-and the group `(k)`. The [client](__main__.cod) also checks the
-ordinary call after a prefix in `!not(k,)` and `not not(k,j)`.
-
-In `pass(x is not(k -> site) -> dst)` an owner projection
-can still supply the grouped operand. The outer arrow delivers
-the identity result. In a guard the same inner arrow needs a
-labelled call. The [coverage notes](../../compiler/Inventory.md#calls-named-not)
-separate these cases from statement roots and record nested costs.
+`(not)(q)` and `(!)(q)` retain an explicit operator and a call.
+The call participates in the postfix precedence tests. In `a ⊗ (not)(q)`
+a higher or tied rank can change which expression supplies the callee.
+Neither spelling declares an infix family.
 
 ## When does a label become a projection?
 
-In `pass(lo .. and /+ (k -> site) -> dst)`, `and` names the stop.
-The step is a group containing an owner projection. The enclosing
-argument still names `dst`. In `pass(lo .. by(k -> site) -> dst)`
-the stop calls `by` with a labelled input. See [the retained sites](../../compiler/Inventory.md#projected-steps-in-a-delivery).
+`f(cb -> O)` delivers a labelled argument. `f((cb -> O))` delivers
+a grouped projection. The extra parentheses also admit a projection
+in an ordinary expression. A named result list retains its own arrow.
 
 ## Which word takes the array?
 
-In `pass((lo ..) and [1,])` the group ends before the connective.
-The [client](__main__.cod) checks the array on its right. In
-`lo .. by[1][0]` both indices belong to the stop. Adding `/- 2`
-after the first index gives a step on the range.
+After an established operand `and`, `or` and `is` can take an array
+on the right. [The observer](Infix.cod) distinguishes an array
+from an indexed name on the left of an assignment.
 
 ## Where does a connective force an open range?
 
-In `pass(lo .. and q -> slot,z)` a stop named `and` would
-leave `q` before the label. The [client](__main__.cod) checks
-the whole conjunction delivered to `slot` and the next argument.
-In `case .. and case(s) of { _ -> y }` the first `case` has
-the entire conjunction as subject. The second names a call.
-
-In `lo .. and by (k)` a stop named `and` would strand the call to `by`.
-The connective combines the open range and the call, including when
-a comma follows `k`. In `lo .. and by && p` the name `by` supplies
-the right operand. See the [saved comparisons](../../compiler/Inventory.md#connectives-after-an-open-range)
-and the [open question about complete readings](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392).
+`x == lo .. and q()` groups as `(x == (lo ..)) and q()`.
+The comparison is the left operand. Taking `and` as a coordinate
+would unconditionally execute the next call. The [client](__main__.cod)
+also checks `..= or check()`. Neither choice depends on lookup.
 
 ## Which operator takes the omitted bound?
 
@@ -359,134 +281,27 @@ even with the comma.
 
 ## Where does the next arm start?
 
-In `A -> lo .. by /- { k }; Q -> y` the name `by` supplies the stop
-and the group supplies the step operand. In
-`A -> lo .. by by { val x <- field } | active -> y` the first name
-still supplies the stop. The next head is a constructor called `by`
-with a field receipt and guard. In `A -> lo .. /+ by Some -> y`
-the stop is omitted and the step input is `by`.
-
-The [reader](../../compiler/Parser.cod) checks the token after a possible
-field list. The guard bar is a single token. In `a and { k } || r`
-the group supplies the right operand of `and` and the disjunction
-continues that result. See the [coverage and remaining ties](../../compiler/Inventory.md#groups-before-a-short-pattern).
+In `A -> lo .. stride /- { k }; Q -> y` the ordinary name supplies
+the stop. An arm may follow an open range without an explicit separator.
 
 ## Which word belongs to the receiver?
 
 In `0 -> lo .. val n | ready(n) -> n ..` the second head binds
-`n` for its guard and body. A semicolon after the dots keeps this
-boundary. In `lo .. val; n` the stop is `val` and the bare head is
-`n`. See the [coverage](../../compiler/Inventory.md#short-receivers-after-a-range)
-and the [v0.11.1 case rule](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#case-heads-and-control).
-
-The [saved arms](__main__.cod) also distinguish a stop named `by`
-before `val n:UInt8` from a step named `by` before `ref count`.
-An adjacent sign can belong to the next integer head, as in
-`lo .. by -1:Int32 -> y`.
+`n` for its guard and body. `val` cannot serve as the stop.
+See the [saved arms](__main__.cod).
 
 ## Which parentheses start the next arm?
 
-The [retained expressions](__main__.cod) distinguish the two calls in
-`g(1)(2)` from the following slice pattern `(val lo .. /+ _)`.
-The pattern owns its parentheses. The [observer](Infix.cod) checks
-both delimiter bytes, the enclosed head and the later guard and arrow.
-
-In `A -> lo .. by (k) -> y`, the stop is named `by` and the next
-head is `(k)`. In `A -> lo .. /+ by (k) -> y` the step is named
-`by`. With `lo .. /+ (k) (val n) | ready(n -> candidate) -> y`
-the step is the grouped expression `k`. The second pair starts the
-receiver and the delivery arrow inside `ready` belongs to its argument.
-See the [arm boundary and cost](../../compiler/Inventory.md#an-enclosed-head-after-a-direct-result).
+In `A -> lo .. stride (k) -> y` the stop is named `stride` and the
+enclosed head is `(k)`. A preceding `/+` makes `stride` the step input.
 
 ## Which case owns the arms?
 
-In `case @flag .. /+ { k } of { _ -> x }` the step is a group.
-The subject ends before `of`. The [reader](../../compiler/Parser.cod)
-also needs that same boundary to decide whether the symbol after
-`case` belongs to a subject.
-
-The [second example](__main__.cod) uses `case case case of { … } and { k } of { … }`.
-The innermost `case` is a name. The first list belongs to the inner
-case and the second to the outer one. Removing the name leaves
-[a missing subject](../projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results).
-Both lists stay in place. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
-and the [project comparisons](../../compiler/Inventory.md#groups-within-a-case-subject).
-
-### Is the subject grouped or called?
-
-In `case case(s).field of { _ -> u }` the single arm list belongs
-to the outer case. Its subject is a field of the call `case(s)`.
-Append `of { _ -> v }` and the inner `case` can take the first
-list. Its subject is now a field of the grouped expression `(s)`.
-
-The [client](__main__.cod) also compares one and two lists after
-`case (s) and case(t)`. In `case (f(x -> arg)) of { _ -> z }`
-the first arrow stays inside the call. See the [retained trees
-and delimiter costs](../../compiler/Inventory.md#parenthesized-case-subjects).
-
-### Where does a literal subject end?
-
-In `case "of { }".size of { _ -> z }` the quoted text is one
-token. The projection belongs to the subject. The arm list starts
-after `size`. In `case 1:UInt8 ..= 2:UInt8 of { _ -> z }` the
-subject is the entire range, with two separate annotations.
-
-The [client](__main__.cod) also checks `case 1.5e+3 of { _ -> z }`.
-The exponent sign stays inside the decimal token. A sign before
-the number is a separate operator. See the [saved subjects and
-failure checks](../../compiler/Inventory.md#literal-case-subjects).
-
-### Which pair has to be a call?
-
-In `case case(s,) and case(t) of { _ -> u } of { _ -> v }`
-the comma belongs to the first pair. Only the second pair can
-group a subject. The outer case tests the result of `case(s,)`
-combined with the case on `(t)`. Remove the second arm list and
-both pairs supply calls.
-
-The [client](__main__.cod) substitutes `case(args...)` and
-`case(-> site)` for the first call. Both keep their argument sites.
-Inside `case (f(s,t)) of { _ -> u }` the comma is local to `f`,
-so the outer pair still groups its result. See the [competing
-list checks](../../compiler/Inventory.md#competing-case-lists).
-
-### Is the minus part of the subject?
-
-The [client](__main__.cod) gives `case case -f(x -> arg)` one
-arm list and an infix minus. The subject subtracts the result of
-`f` from a value named `case`. With two arm lists the second
-`case` takes a subject starting with prefix minus. The call keeps
-the label `arg` in both readings.
-
-In `case -0.0 of { _ -> z }` the decimal starts at the minus.
-In `case - 0.0 of { _ -> z }` the decimal starts at the first
-digit and supplies the operand of negation. See the [signed
-subject checks](../../compiler/Inventory.md#signed-case-subjects).
-
-### Is the bracket group a subject?
-
-In `case case[i] of { _ -> u }` the arm list belongs to the outer
-case. The subject retains brackets on the name `case`. Append
-`of { _ -> v }` and the inner case gets its own list. Its subject
-is the array literal `[i]`.
-
-The [client](__main__.cod) also compares `case[i] and case(s)`
-with `(case[i]) and case(s)` between an outer `case` and two
-lists. Grouping `case[i]` leaves `(s)` as the inner subject.
-See the [saved bracket checks](../../compiler/Inventory.md#bracketed-case-subjects).
-
-### Which word opens the arm list?
-
-The [client](__main__.cod) checks `case .. /+ by of { _ -> y }`.
-Here `by` supplies the step. In `case .. by /- of of { _ -> y }`
-the stop is named `by` and the first `of` names the step operand.
-The final `of {` still starts the arms.
-
-A pair followed by `=>` can introduce the subject itself, as in
-`case (a,b,) => { a } of { _ -> y }`. In
-`case case() () => {{ work() }} of { _ -> y }` the subject
-is a call with a supplied body. The [saved syntax checks](../../compiler/Inventory.md#more-case-subjects)
-also distinguish standalone groups, immediate scopes and receipts.
+Under [CoD v0.12.1](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words)
+each `case` introduces a match. A call is written with an ordinary
+callee. The [client](__main__.cod) keeps each enclosed subject and
+its own arm list. Compare a grouped operand, a labelled argument
+in a nested call and an omitted subject before `of`.
 
 ## Which arrow follows the group?
 
@@ -510,25 +325,14 @@ nested indices as well.
 
 ## Which braces supply a callback?
 
-The [calls](__main__.cod) differ by just `() =>` in their first
-argument. CoD v0.11.0 [Inline here arguments](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#inline-here-arguments)
-requires that head even for a callback without parameters.
-[Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#effect-installations-in-here-callbacks)
-gives a checker a reason to distinguish these roles.
-
-- In `pass({ work() } -> slot, z -> last)` the first value is a group.
-  In `pass(() => { work() } -> slot, z -> last)` it is a callback.
-  The same argument still owns the arrow and label `slot`.
-- In `pass({ x <- y }, z) { report() }` the transfer stays inside
-  the first operand. The trailing supplier belongs to the call.
-- In `pass(lo .. /+ { k }, lo .. by /- { k })` both step inputs are
-  groups. The first range has an open stop. The second stop is
-  named `by`. In `pass(lo .. by(k) { work() })` the call with its
-  supplier is the stop.
-
-The [visitor](Infix.cod) follows the saved values and prints the
-markers from the actual argument sites. The [coverage inventory](../../compiler/Inventory.md#groups-in-round-lists)
-keeps the separate bracket and control-body limits.
+In `retry_once() {{{ send() } } }` the [adjacent pair](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#adjacent-opening-braces)
+supplies the full callback and the third opening starts its first
+group. In `retry_once() { {{ send() }} }` the callback is a group
+containing an immediate full scope. See [the two observed departures](../delivery/README.md#which-invocation-retries).
+`pass({ work() })` supplies a group operand. An explicit `() =>`
+introduces the inline callback. Structural lists followed by `:=`
+remain receipts. The fixed opening of a named result list is not
+available to an enclosed body.
 
 ## Visit the operands around a default request
 
@@ -594,7 +398,7 @@ The [infix observer](Infix.cod) supplies a routine containing `a ⊗ b ⊕ c`
 before either local family or its fixity declaration. It prints the root
 operator's first byte. With `⊗` ranked one below `⊕`, the root is `⊗`
 at 58. Moving it one above makes `⊕` at 64 the root. All three written
-ranks exceed UInt64. See [CoD v0.8.5 user-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#user-defined-infix-fixity).
+ranks exceed UInt64. See [CoD v0.8.5 user-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#user-defined-infix-fixity).
 
 The reader saves operands and complete operator spans. Each group or call
 argument has its own expression boundary. Only a closed routine contributes
@@ -643,9 +447,9 @@ even if they still parse.** The following trees have different operands.
 
 | Written selector | Stop | Marker | Input |
 | --- | --- | --- | --- |
-| `lo .. by(k)` | Call `by(k)` | Absent | Absent |
-| `lo .. /+ by(k)` | Omitted | `/+` | Call `by(k)` |
-| `lo .. by(k) /- 2` | Call `by(k)` | `/-` | `2` |
+| `lo .. stride(k)` | Call `stride(k)` | Absent | Absent |
+| `lo .. /+ stride(k)` | Omitted | `/+` | Call `stride(k)` |
+| `lo .. stride(k) /- 2` | Call `stride(k)` | `/-` | `2` |
 | `..= /- -1` | Omitted | `/-` | Signed literal `-1` |
 | `lo .. hi /+ 0` | `hi` | `/+` | Literal `0` |
 
@@ -708,7 +512,7 @@ the first two rows below even at equality.
 In `a ⊗ -b(1)` at 1901 the call belongs to `b`. The prefix needs its operand
 before the earlier infix can reduce. The observer also checks explicit
 parentheses, successive calls, argument order and the difference between
-`-1` and `- 1` under [numeric inference](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#numeric-inference-and-text-literals).
+`-1` and `- 1` under [numeric inference](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals).
 Only an adjacent minus with a complete integer operand joins its span.
 One immediate annotation still types that literal. In `-128:Int8`, the
 integer covers `-128` and the annotation covers the whole expression.
@@ -721,9 +525,9 @@ leaves range checks such as rejecting `-1:UInt8` to semantic analysis.
 It prints annotation arguments in angle brackets and explicit expression
 groups in square brackets in its comparisons. Thus `x:T[i]` gives `x:T<i>`,
 while `(x:T)[i]` gives `[x:T][i]`. The former has one type argument and
-the latter has a bracket operation on a group. [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#delimiters-and-literals)
+the latter has a bracket operation on a group. [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#delimiters-and-literals)
 specifies this distinction. A bracket operation retains its head and
-contents until [name resolution](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#type-literals)
+contents until [name resolution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#type-literals)
 can distinguish indexing, a static array literal and type application.
 
 ## Read the fields of a mirrored pattern

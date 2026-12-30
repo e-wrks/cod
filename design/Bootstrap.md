@@ -807,6 +807,20 @@ stop at their recorded sites before emission. This left six checks open on that 
 
 Write the seed from scratch. Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. A smaller translator still has to preserve the meaning of every admitted use.
 
+For requirements beyond reading, use the feature range actually
+translated by the earlier trusted C++ seed as a reference. An application
+built by its booter gives different evidence. A custom string table
+does not establish `dict[String,V]` support. A list of native commands
+does not establish support for a recursive typed IR or its live owners.
+Adapt useful algorithms independently in Lean when current CoD callers
+require them. Keep historical code out of the build.
+
+The open engineering question is how much more the Lean seed must
+support for idiomatic diagnostic analysis and emission. Keep LLVM
+lowering in production CoD. Bring a concrete engineering obstacle
+to the owner early with the caller, expected result, observed failure,
+cost and alternatives. No parity survey is required before proceeding.
+
 [The first real need decides implementation](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-lean-4).
 Start with the idiomatic CoD the author would write under the settled
 contract. Include any required seed and pcl work immediately. A workaround

@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Migrate both readers, bundled code and active clients to the [41 reserved words](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words) and [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#adjacent-opening-braces) together. Recheck both command inputs, then resume `usage` and its first receiver call.
-- **Delivered** `prod-compiler` — [Both commands](compiler/Inventory.md#a-nullable-result-in-the-tree) check the nullable result of `check_calls` and both final returns in `compile`.
+- **In progress** `prod-compiler` — Check the selected bodies that supply `exit`, including `usage` and its first `StringBuilder.append` call.
+- **Delivered** `prod-compiler` — [Both readers and their callers](compiler/Inventory.md#reserved-words-and-body-openings) use the 41 reserved words and adjacent opening braces of CoD v0.12.1.
 
 ### Proof
 
@@ -22,8 +22,8 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production reader built by the Lean seed](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) | At `ac4545c9` each command's production reader with bundled pcl opened the same 99 sources as its seed translation. | Repeat the comparison after migration. Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
-| [Shared frontend](compiler/Inventory.md#a-nullable-result-in-the-tree) | At `ac4545c9` all 301 outlines were clean. All 301 project reads reached EOF. 297 were clean and four bundled files failed as project copies. | Check the selected bodies in their declaring interpretations. |
+| [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
+| [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) report failed reads and preserve the output. A failed diagnostic write returns 74. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the explicit program preparation refusal. | Build the successor with production alone and run it on an independent input. |

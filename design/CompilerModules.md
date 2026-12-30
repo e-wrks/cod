@@ -142,7 +142,6 @@ second column keep their helpers private.
 | `grammar/binders` | [Binders.cod](../compiler/grammar/binders/Binders.cod) reads the list and its modes using reader, heads, types and the knowhow entry | `BinderSite`, `Binders`, `binder_list` and `three_modes` for the enclosing declaration |
 | `grammar/qualifications` | [Qualifications.cod](../compiler/grammar/qualifications/Qualifications.cod) reads the qualifier, separator and suffix using Families, reader and heads | `QualificationSite` and `qualified_name` for the ordinary use chain and detached cap inclusions |
 | `grammar/signatures/actions` | [Action.cod](../compiler/grammar/signatures/actions/Action.cod) reads nested action inputs and results together, using targets and types | `action_contract` takes the enclosing `ClauseSite` from types |
-| `grammar/signatures/names` | [Names.cod](../compiler/grammar/signatures/names/Names.cod) checks delayed spellings against the actual binders, using the targets entry | Checks for method inputs, action fields, knowhow operations and routine signatures |
 | `grammar/signatures` | [Parameters.cod](../compiler/grammar/signatures/Parameters.cod) reads formals, nested callbacks and type-oriented exits | `Parameters`, `parameter`, `parameter_list`, `exit_inputs` and `method_inputs` |
 | `grammar` | [Caps.cod](../compiler/grammar/Caps.cod) completes a detached declaration. [Selections.cod](../compiler/grammar/Selections.cod) reads requests, defaults and standalone marks. [Progress.cod](../compiler/grammar/Progress.cod) owns the private grammar state | `cap_declaration`, `read_request`, `defaults`, `export_name`, shared reader operations and [module progress](Parsing.md#keep-progress-for-one-module) |
 | `formation/contracts` | `Inputs.cod` checks completeness of written input shapes and `Owners.cod` checks use and binder sites | Facts over syntax and spelling shared by formation and collection where needed |
@@ -181,10 +180,11 @@ makes the draft at four declaration sites. [Caps](../compiler/grammar/Caps.cod)
 makes it for a callable member. The sixth construction, for a nested
 callback, stays beside the two links to `Parameter` and their append
 operation. An ordinary routine needs the current input back to
-attach its own default. For a list with no binder clause, `method_inputs` calls the
-[names entry](../compiler/grammar/signatures/names/__modu__.cod) as
-soon as it has the closing parenthesis. Parser still owns the following
-body and the three other delayed checks.
+attach its own default. [TokenReader](../compiler/TokenReader.cod)
+rejects a reserved word at an ordinary name in the signature. No
+later binder can change that result. The former walk over completed
+signatures and its namespace are retired. Grammar still owns the
+callable mode of `(·)[proc, I, A, B, X1, X2, F1, F2]`.
 
 An ordinary file cannot reach the private bindings of its neighbor or
 load the entry that selects it. For two consumers of a private operation
