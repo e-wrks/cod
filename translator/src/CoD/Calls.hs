@@ -487,6 +487,7 @@ receiveLoan scope locals output dest@(Written _ key) name@(Written _ spelling) i
       (inv, resultType) <- invocation scope locals name inputs
       case resultType of
         WritableView h owner -> bind (ProductLoan h WritableTarget CanAllocate) owner (C.Called inv)
+        ReadView h owner -> bind (ProductLoan h ReadonlyTarget BorrowOnly) owner (C.Called inv)
         _ -> at name "unsupported reference result"
 
 readHere :: Parameters w -> Result (Head w) -> Name -> Either String (Owner (Head w), C.Value)
@@ -1174,11 +1175,16 @@ destination locals result' name@(Written _ role)
 
 bindPointer :: Scope w -> Parameters w -> Result (Head w) -> RefBinding -> Expr -> Maybe (Name, Name)
             -> Either String (Parameters w, C.Statement)
-bindPointer scope locals output (RefBinding name@(Written _ key) ro ty (Written _ expected)) rhs placement = do
+bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@(Written _ expected)) rhs placement = do
   unless (Map.notMember key locals) (at name "unsupported shadowing")
   let slot = Map.size locals
       bind kind code = pure (Map.insert key (Loan kind (Role expected) (C.Local slot)) locals, code)
   case (rhs, placement) of
+    (Absent _, Nothing) -> do
+      h <- lookupName scope ty
+      _ <- layoutOf scope h ty
+      empty <- absentProduct locals roleName
+      bind (ProductPointer h (targetAccess ro)) (C.Let slot empty)
     (Call callee inputs, Just (target@(Written _ role), label)) -> do
       unless (expected == role) (at target "wrong result owner")
       dest <- backing locals output target
@@ -1221,10 +1227,15 @@ matchPointer scope locals subject (RefBinding name@(Written _ key) ro ty (Writte
 returnNull :: Parameters w -> Result (Head w) -> Name -> Either String C.Statement
 returnNull _ (Nullable _ key) (Written _ role) | key == role = pure C.ReturnNull
 returnNull locals (Existing _ owner) name@(Written _ role)
-  | owner == Role role = case [v | Loan ProductLoan{} source v <- Map.elems locals, owner == source] of
-      value:_ -> pure (C.ReturnLoan (C.Empty (Just (C.BackingOf value))))
-      [] -> at name "expected a borrowed owner"
+  | owner == Role role = C.ReturnLoan <$> absentProduct locals name
 returnNull _ _ name = at name "wrong absent result owner"
+
+-- A null link retains its controller but needs no allocation permission.
+absentProduct :: Parameters w -> Name -> Either String C.Value
+absentProduct locals name@(Written _ role) =
+  case [v | Loan ProductLoan{} source v <- Map.elems locals, Role role == source] of
+    value:_ -> pure (C.Empty (Just (C.BackingOf value)))
+    [] -> at name "expected a borrowed owner"
 
 onceEach :: Name -> Int -> [Initial] -> Either String ()
 onceEach ty count fields = do

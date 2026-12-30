@@ -113,7 +113,7 @@ statement =
   <|> word "return" *> (scopeCall <|> regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
                         <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
-  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> expr
+  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> (Absent <$> word "null" <|> expr)
           <*> optional ((,) <$> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]"))
   <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
             <*> (word "null" *> punct "->" *> block <* semi)

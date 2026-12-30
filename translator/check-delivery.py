@@ -243,17 +243,14 @@ with tempfile.TemporaryDirectory() as work:
                                   capture_output=True, env={}), 1, b"error: cannot read project\n")
         print(width, "exact reads after growth in the document owner passed")
 
-    # Keep analyze through the actual read_module call. Exercise the
-    # request in N and observe a result in P after the private world
-    # goes away. The edited providers below do not run the parser.
+    # Keep analyze through read_module and the call of parse_source.
+    # Stop before collect. Return in W before the private world retires,
+    # then inspect the result in P after retirement.
     revision = root / "compiler/Revision.cod"
     module = revision.read_text(encoding="utf-8")
-    start = module.index("        const ref scope = parse_source(", module.index("proc read_module("))
+    start = module.index("        val usable", module.index("proc read_module("))
     end = module.index("\n    }}", start)
-    bounded = module[:start] + """        scratch.offset <- 37:ByteOffset
-        assert issue.offset == 0
-        assert scratch.unexpected == (NoUnexpected:UnexpectedKind)
-        const ref inside = make String(builder)
+    bounded = module[:start] + """        const ref inside = make String(builder)
         const ref other = make String(builder)
         assert price(inside, other) == 29:UInt64
         assert price(outside, inside) == 11:UInt64
@@ -261,15 +258,26 @@ with tempfile.TemporaryDirectory() as work:
         assert dependency_failed() == reported_here()
         note_local()
         assert reported_here()
-        const ref query = make FileRequest in N {
-            path = source
-            demand <- ReadProject:Demand
-        }
-        try { request_file(query) } catch (receiver:const IOException) {}
         const ref result = make DiagnosticBundle in P { size <- 43; first = null }
         assert scratch.offset == 37:ByteOffset
         assert issue.offset == 0
         return result""" + module[end:]
+    start = bounded.index("    ptr cursor:Chain in N = collect(", bounded.index("proc parse_source("))
+    end = bounded.index("\n}", start)
+    # The request needs bytes in N. Neither source in I nor file in W
+    # supplies that link. Forward the original group through both calls.
+    bounded = bounded[:start] + """    assert scratch.unexpected == (NoUnexpected:UnexpectedKind)
+    scratch.offset <- 37:ByteOffset
+    assert issue.offset == 0
+    const ref bytes = copy_span(source, 0:ByteOffset, source.size) where [N -> S]
+    const ref query = make FileRequest in N { path = bytes; demand <- ReadProject:Demand }
+    try { request_file(query) } catch (receiver:const IOException) {}
+    const ref selected = make Bindings in W {
+        bundles = null; first = null; fresh = null; forwarded = null; operators = rows
+        rejected = null; blocked = null; denied = null; private_names = null
+    }
+    return selected""" + bounded[end:]
+    bounded = bounded.replace("text_bytes, copy_bytes }", "text_bytes, copy_bytes, copy_span }")
     # Snapshots of the same builder can have distinct lexical owners.
     before = bounded.index("    return with_progress()", bounded.index("proc read_module("))
     bounded = bounded[:before] + """    const ref builder = make StringBuilder()
@@ -366,7 +374,7 @@ func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X
                     expect(result, 23, 2 * entry.encode() + count * (base / entry).read_bytes())
             if selected == "ProjectFile":
                 # "." is occupied by a directory. The checked failure
-                # belongs to analyze even across read_module's catch.
+                # belongs to analyze even across parse_source's catch.
                 expect(subprocess.run([program, directory, entry, ".", *tail], capture_output=True, env={}),
                        1, 2 * entry.encode() + b"error: cannot read project\n")
         print(selected, "load and typed request used the declared root")
