@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "./Discovery.cod" command_entry
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
-using "./checking" { check_calls, EntryChecks, CallCheck, Application, RegionCheck }
+using "./checking" { check_calls, EntryChecks, CallCheck, Application, StatusBody, RegionReturn }
 using "./Syntax.cod" Expression
 using "./Project.cod" { reached_file, write_location }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package }
@@ -144,24 +144,34 @@ export proc run(root:const String in R, entry:const String in E, bundled:const S
 proc prepare_bodies(entry:const ReachedText in N, ptr first:const Application in N)
     -> Int32 ∀[const owner N] {
     ptr cursor:const Application in N = first
+    val status <- 0:Int32
     while (true) {
         case cursor of {
             null -> { return report("error: program preparation is not implemented\n") }
             ref call:const Application in N -> {
-                case call.region_check of {
-                    null -> {}
-                    ref region:const RegionCheck in N -> {
-                        case region.gap of {
-                            null -> {}
-                            ref gap:const ByteSpan in N -> { return body_gap(entry, call.callee, gap, region.outcome) }
-                        }
-                    }
-                }
+                status <- body_status(entry, call)
+                if (status != 0) return status
                 cursor = call.next
             }
         }
     }
     return 1
+}
+
+proc body_status(entry:const ReachedText in N, call:const Application in N) -> Int32 ∀[const owner N] {
+    case call.status_body of {
+        null -> { return 0 }
+        ref checked:const StatusBody in N -> {
+            case checked.gap of {
+                null -> {}
+                ref gap:const ByteSpan in N -> { return body_gap(entry, call.callee, gap, checked.outcome) }
+            }
+            case checked.completion of {
+                null -> { return 0 }
+                ref finish:const RegionReturn in N -> { return body_status(entry, finish.status) }
+            }
+        }
+    }
 }
 
 proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, site:const ByteSpan in N,
@@ -174,7 +184,7 @@ proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, site:cons
                 MissingInitializerCheck -> { return unavailable(file, at, ": error: region initializer checking unavailable here\n") }
                 NoApplicableMethod -> { return unavailable(file, at, ": error: no applicable free method\n") }
                 InvalidStatus -> { return unavailable(file, at, ": error: expected an Int32 result\n") }
-                _ -> { return unavailable(file, at, ": error: region body checking unavailable here\n") }
+                _ -> { return unavailable(file, at, ": error: status body checking unavailable here\n") }
             }
         }
     }

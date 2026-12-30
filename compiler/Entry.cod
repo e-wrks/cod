@@ -78,7 +78,8 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
                 ref op:const Operation in N -> {
                     case op.stride of { null -> {}; _ -> { return stop(names, op.first, op.past) } }
                     return operand(names, scope, source, locals, op.left) &&
-                        bind(names, scope, source, value.kind, op.first, op.past) &&
+                        (named(source, op.first, op.past, "||") || named(source, op.first, op.past, "or") ||
+                            bind(names, scope, source, value.kind, op.first, op.past)) &&
                         operand(names, scope, source, locals, op.right)
                 }
             }

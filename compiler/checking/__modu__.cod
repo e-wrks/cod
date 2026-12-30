@@ -2,7 +2,7 @@
 default {}
 
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, EarlyReturn, RegionReturn, RegionCheck, CallInput, InputForm, CallForm, CallCheck }
+using "./Calls.cod" { Application, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, StatusBody, CallInput, InputForm, CallForm, CallCheck }
 using "./Entries.cod" EntryChecks
 using "./Bodies.cod" { check_calls, declared_body }
 export declared_body
@@ -12,9 +12,10 @@ export RegionStart
 export GraphFormat
 export NullWrite
 export Acquisition
+export Condition
 export EarlyReturn
 export RegionReturn
-export RegionCheck
+export StatusBody
 export CallInput
 export InputForm
 export CallForm

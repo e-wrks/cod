@@ -4,13 +4,13 @@ default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement }
-using "./Regions.cod" region_body
+using "./Regions.cod" status_body
 using "./Construction.cod" check_construction
-using "./../Formation.cod" { MethodBody, FreeUse, RegionLocal, EntryNames, DefinitionKey, Package }
+using "./../Formation.cod" { MethodBody, FreeUse, EntryNames, DefinitionKey, Package }
 using "./../formation" { FreeMethod, BodyOrdinal, MethodHeader, RegionField, MethodType { RegionType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Application, CallCheck, RegionCheck }
+using "./Calls.cod" { Application, CallCheck, StatusBody, RegionReturn }
 using "./Entries.cod" { EntryChecks, select_calls }
 
 # The family has already been selected. Ordinary local contributions
@@ -86,36 +86,53 @@ func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void �
     }
 }
 
-# Follow the selected entry methods once. Inner calls keep their
-# definitions for the next check. No recursive descent into unchecked
-# bodies and no new selection of the caller.
-func check_region(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
-    names:const EntryNames in N, local:const RegionLocal in N) -> void ∀[owner N] {
-    const ref result = make RegionCheck in N {
+func check_status(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
+    names:const EntryNames in N) -> ref StatusBody in N ∀[owner N] {
+    const ref result = make StatusBody in N {
         early = null; completion = null; gap = names.gap; outcome <- OutsideSubset:CallCheck
     }
-    call.region_check = result
-    case names.gap of { null -> {}; _ -> { return } }
+    call.status_body = result
     const ref nested = make EntryChecks in N {
         tests = null; reads = null; calls = null; gap = null; outcome <- OutsideSubset:CallCheck
     }
     case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
         null -> { assert false }
         ref file:const ReachedText in N -> {
-            if (region_body(file.revision.source, call, body, names, local, result, nested)) {
+            if (status_body(file.revision.source, call, body, names, result, nested)) {
                 link_calls(entry, nested)
                 if (nested.outcome == (Accepted:CallCheck)) {
-                    result.outcome <- Accepted:CallCheck
-                    return
+                    case result.completion of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
+                    return result
                 }
-                result.completion = null
             }
         }
     }
+    result.completion = null
+    result.early = null
     if (nested.outcome != (Accepted:CallCheck)) { result.outcome <- nested.outcome }
     case nested.gap of {
-        null -> { result.gap = make ByteSpan in N { first <- local.declaration.first; past <- local.declaration.past } }
+        null -> {}
         ref value:const Expression in N -> { result.gap = make ByteSpan in N { first <- value.first; past <- value.past } }
+    }
+    return result
+}
+
+# Follow the selected call inside the local region once. Its early
+# status still returns through the caller's release.
+func returned(entry:const ReachedText in N, result:StatusBody in N) -> void ∀[owner N] {
+    case result.completion of {
+        null -> {}
+        ref finish:RegionReturn in N -> {
+            case finish.status.body of {
+                null -> {}
+                ref body:const MethodBody in N -> {
+                    case body.names of {
+                        null -> {}
+                        ref names:const EntryNames in N -> { check_status(entry, finish.status, body, names):void }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -133,7 +150,7 @@ func check_selected(entry:const ReachedText in N, ptr first:Application in N) ->
                             ref names:const EntryNames in N -> {
                                 case names.regions of {
                                     null -> {}
-                                    ref local:const RegionLocal in N -> { check_region(entry, call, body, names, local) }
+                                    _ -> { returned(entry, check_status(entry, call, body, names)) }
                                 }
                             }
                         }
