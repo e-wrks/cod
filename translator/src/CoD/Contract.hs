@@ -21,7 +21,7 @@ data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | RunePredicate | RuneValue | WordValue | WordRef | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
   | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereRecord h Access | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
-  | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
+  | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) Authority | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
   | WordProduct h [(ByteString,h)]
   -- Path access limits derived loans. Only the listed owners allow placement.
@@ -38,8 +38,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
               | Existing h Access (Owner h) | ReadView h (Owner h)
               | WritableView h (Owner h)
-              -- The nullable placed product currently supports readonly targets.
-              | PlacedRecord h Access ByteString | PlacedPointer h ByteString
+              | PlacedRecord h Access ByteString | PlacedPointer h Access ByteString
               | AbstractResult ByteString ByteString Access deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
