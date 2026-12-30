@@ -262,3 +262,41 @@ proc outer() -> void throws IOException {
 }
 try { outer() } catch (failure:const IOException) {}
 """, TICKET.replace(b"*result = *", b"if (live == 2) return {COD_NATIVE_IO, 5}; *result = *"))
+
+# Inside the callback the same declaration now designates different
+# slots in another owner. Two current reads still share a role.
+views = """
+using "cod/operators" (==)
+data Cell { marked:UInt64 }
+view Record[owner S] { const ref cell:const Cell in S }
+cap Env { view @active:Record[P] ∀[const owner P] }
+func snapshot(row:const Cell in T) -> Record[T] ∀[const owner T] {
+    return { row -> cell }
+}
+func route(a:const Cell in A, b:const Cell in B) -> UInt64 ∀[const owner A, const owner B] { return 11 }
+func route(a:const Cell in A, b:const Cell in A) -> UInt64 ∀[const owner A] { return 29 }
+proc nested(here check() -> void) -> void {
+    const ref other = make Cell { marked <- 7:UInt64 }
+    view fresh := snapshot(other)
+    effect Env::@active = fresh
+    check()
+}
+proc outer() -> void {
+    const ref original = make Cell { marked <- 5:UInt64 }
+    view old := snapshot(original)
+    effect Env::@active = old
+    view captured := snapshot(old.cell)
+    nested() {{
+        assert captured.cell.marked == 5
+        assert Env::@active.cell.marked == 7
+        assert route(Env::@active.cell, Env::@active.cell) == 29
+        assert route(captured.cell, Env::@active.cell) == 11
+    }}
+    assert Env::@active.cell.marked == 5
+}
+outer()
+exit(7)
+"""
+check(views)
+check(views.replace("snapshot(old.cell)", "snapshot(Env::@active.cell)"),
+      refusal=b"unsupported retained symbol owner")

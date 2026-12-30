@@ -583,10 +583,17 @@ readHere locals output name@(Written _ key) = case (output, Map.lookup key local
     pure (owner, C.ReadHere value)
   _ -> at name "unsupported here result"
 
+-- A symbol role witnesses equality within the current input list.
+-- Its declaration cannot identify the installation that supplied a
+-- retained target. A nested invocation may see a different owner.
+retainedOwner :: Written a -> Owner h -> Either String (Owner h)
+retainedOwner site SymbolRole{} = at site "unsupported retained symbol owner"
+retainedOwner _ owner = pure owner
+
 productOwner :: Written a -> [Formal (Head w)] -> [Loan w] -> ByteString -> Either String (Owner (Head w))
 productOwner inputs formals actual role =
   case [source | (Formal _ ProductLoan{} key, Loan _ source _) <- zip formals actual, key == role] of
-    source:_ -> pure source
+    source:_ -> retainedOwner inputs source
     [] -> at inputs "missing product owner"
 
 resolveCall :: Scope w -> Name -> Written [Expr] -> Maybe (Owner (Head w), Name)
@@ -611,7 +618,7 @@ resolveCall scope name inputs placement actual (m, Signature formals (Just outpu
     (Delivered (View h slots), Nothing) -> do
       let actualSlot (Component label access target (Role role))
             | owner:_ <- [o | (Formal _ _ r, Loan _ o _) <- zip formals actual, r == role] =
-                pure (Component label access target owner)
+                Component label access target <$> retainedOwner inputs owner
           actualSlot _ = at inputs "missing view owner"
       Delivered . View h <$> traverse actualSlot slots
     (Copied _, Nothing) -> pure output
