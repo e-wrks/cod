@@ -9,9 +9,9 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, 
 using "./../Formation.cod" { MethodBody, FreeUse, LocalUse, PresenceBinding, PointerField, same_key, CatchBinding, BuilderLocal, RegionLocal, Facility }
 using "./../Entry.cod" EntryNames
 using "./../formation" MethodType { BoolType }
-using "./Locals.cod" { Environment, acquire, materialize, field_receiver }
+using "./Locals.cod" { Environment, acquire, materialize, field_receiver, bound_value }
 using "./Construction.cod" pointer_member
-using "./Calls.cod" { Application, CallForm, CallInput, Acquisition, RegionBuild, PresenceTest, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
+using "./Calls.cod" { Application, CallForm, CallInput, Acquisition, RegionBuild, PresenceTest, StatusTest, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
 using "./Entries.cod" { Checking, EntryChecks, invocation, take, magnitude }
 
 func condition(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
@@ -72,7 +72,7 @@ func predicate(check:Checking in N, value:const Expression in N) -> ptr const Co
 }
 
 func length_test(check:Checking in N, test:const Operation in N) -> ptr const Condition in N ∀[owner N] {
-    if (!invocation(check, test.left, null in N)) return null in N
+    if (!named(check.source, test.first, test.past, "==") || !invocation(check, test.left, null in N)) return null in N
     case check.last_call of {
         null -> { return null in N }
         ref measure:const Application in N -> {
@@ -112,6 +112,19 @@ func guard(check:Checking in N, item:const Statement in N,
     }
 }
 
+func status_call(check:Checking in N, value:const Expression in N) -> bool ∀[owner N] {
+    if (!invocation(check, value, null in N)) return false
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            if (returns_status(call)) return true
+            check.result.outcome <- InvalidStatus:CallCheck
+            check.result.gap = value
+            return false
+        }
+    }
+}
+
 func status_return(check:Checking in N, ptr tail:const Statement in N) -> bool ∀[owner N] {
     case tail of {
         null -> { return false }
@@ -121,16 +134,7 @@ func status_return(check:Checking in N, ptr tail:const Statement in N) -> bool �
             case item.value of {
                 null -> { return false }
                 ref value:const Expression in N -> {
-                    if (!invocation(check, value, null in N)) return false
-                    case check.last_call of {
-                        null -> { return false }
-                        ref call:const Application in N -> {
-                            if (returns_status(call)) return true
-                            check.result.outcome <- InvalidStatus:CallCheck
-                            check.result.gap = value
-                            return false
-                        }
-                    }
+                    return status_call(check, value)
                 }
             }
         }
@@ -301,6 +305,106 @@ func handle_read(check:Checking in N, env:Environment in N, result:StatusBody in
     return true
 }
 
+# A return on the nonzero edge must use the very value compared.
+func returned_value(env:Environment in N, declaration:const Statement in N, block:const Block in N)
+    -> ptr const Expression in N ∀[owner N] {
+    case block.body of {
+        null -> { return null in N }
+        ref item:const Statement in N -> {
+            if (item.kind != (Return:StatementKind)) return null in N
+            case item.next of { null -> {}; _ -> { return null in N } }
+            case item.value of {
+                null -> { return null in N }
+                ref value:const Expression in N -> {
+                    if (!bound_value(env, declaration, value)) return null in N
+                    return value
+                }
+            }
+        }
+    }
+}
+
+func nonzero(check:Checking in N, env:Environment in N, declaration:const Statement in N,
+    branch:const Statement in N) -> ptr const Operation in N ∀[owner N] {
+    if (branch.kind != (Branch:StatementKind)) return null in N
+    case branch.alternative of { null -> {}; _ -> { return null in N } }
+    case branch.value of {
+        null -> { return null in N }
+        ref value:const Expression in N -> {
+            if (value.kind != (Binary:ExpressionKind)) return null in N
+            case value.operation of {
+                null -> { return null in N }
+                ref op:const Operation in N -> {
+                    if (!named(check.source, op.first, op.past, "!=") ||
+                        !bound_value(env, declaration, op.left) ||
+                        !take(check, op.first, op.past, StandardEquality:Facility)) return null in N
+                    val n <- 0:UInt64
+                    if (!magnitude(op.right, check.source, n) || n != 0) return null in N
+                    return op
+                }
+            }
+        }
+    }
+}
+
+func status_guard(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    declaration:const Statement in N, call:const Application in N, branch:const Statement in N) -> bool ∀[owner N] {
+    pending(result, branch)
+    ptr returned:const Expression in N = null
+    case check.current of {
+        null -> { return false }
+        ref equality:const FreeUse in N -> {
+            case nonzero(check, env, declaration, branch) of {
+                null -> { return false }
+                ref op:const Operation in N -> {
+                    case branch.group of {
+                        null -> { return false }
+                        ref block:const Block in N -> { returned = returned_value(env, declaration, block) }
+                    }
+                    case returned of {
+                        null -> { return false }
+                        ref value:const Expression in N -> {
+                            result.status_test = make StatusTest in N {
+                                declaration = declaration; call = call; comparison = op
+                                equality = equality; returned = value; following = branch.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    case branch.next of {
+        null -> { return false }
+        ref next:const Statement in N -> { pending(result, next); return true }
+    }
+}
+
+func present_status(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    item:const Statement in N) -> bool ∀[owner N] {
+    pending(result, item)
+    if (item.kind != (ValueBinding:StatementKind)) return true
+    case item.target of { null -> {}; _ -> { return true } }
+    case item.value of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            env.presence = result.presence
+            val selected <- status_call(check, value)
+            env.presence = null
+            if (!selected) return false
+        }
+    }
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            case item.next of {
+                null -> { return false }
+                ref branch:const Statement in N -> { return status_guard(check, env, result, item, call, branch) }
+            }
+        }
+    }
+}
+
 # Select a member in the checked product, independently of the
 # producer's field writes. The intervening call can rebind the slot.
 func member(source:const SourceBytes in N, receiver:const CallInput in N, site:ByteSpan)
@@ -316,7 +420,7 @@ func member(source:const SourceBytes in N, receiver:const CallInput in N, site:B
     }
 }
 
-func match_field(check:Checking in N, result:StatusBody in N, binding:const PresenceBinding in N,
+func match_field(check:Checking in N, env:Environment in N, result:StatusBody in N, binding:const PresenceBinding in N,
     subject:const Expression in N, receiver:const CallInput in N, site:ByteSpan) -> bool ∀[owner N] {
     case member(check.source, receiver, site) of {
         null -> { return false }
@@ -339,7 +443,7 @@ func match_field(check:Checking in N, result:StatusBody in N, binding:const Pres
         ref present:const Block in N -> {
             case present.body of {
                 null -> { return false }
-                ref first:const Statement in N -> { pending(result, first); return true }
+                ref first:const Statement in N -> { return present_status(check, env, result, first) }
             }
         }
     }
@@ -355,7 +459,7 @@ func match_result(check:Checking in N, env:Environment in N, result:StatusBody i
                 ref receiver:const CallInput in N -> {
                     case subject.label of {
                         null -> { return false }
-                        ref site:const ByteSpan in N -> { return match_field(check, result, binding, subject, receiver, site) }
+                        ref site:const ByteSpan in N -> { return match_field(check, env, result, binding, subject, receiver, site) }
                     }
                 }
             }

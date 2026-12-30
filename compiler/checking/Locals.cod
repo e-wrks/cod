@@ -21,6 +21,19 @@ func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner 
     }
 }
 
+export func bound_value(env:Environment in N, item:const Statement in N, value:const Expression in N)
+    -> bool ∀[owner N] {
+    if (value.kind != (Name:ExpressionKind)) return false
+    case env.current of {
+        null -> { return false }
+        ref use:const LocalUse in N -> {
+            if (value.first != use.site.first || value.past != use.site.past || !bound_by(item, use.binder)) return false
+            env.current = use.next
+            return true
+        }
+    }
+}
+
 # Consume the already resolved input. A same-spelled local from another
 # scope cannot supply the builder.
 export func materialize(env:Environment in N, declaration:const Statement in N)
