@@ -383,6 +383,14 @@ mixed("1500", "case ne of { OldRejected -> 1; FormUnsupported -> 2; _ -> throw; 
 mixed("1500", "case r of { (_) | bad() -> throw; () | -> throw # 界\r\n ; }", "case(r){(_)|bad() ->throw;()| -><throw>;}")
 mixed("1500", "case r of { _ -> throw(); (_) -> throw }", "case(r){_->throw();(_)->throw}")
 mixed("1500", "case e of { () -> { throw; } }", "case(e){()->{throw;}}")
+mixed("1500", "case s of { A -> a and { k } || r; Q -> y }",
+    "case(s){A->((aandgroup { k })||r);Q->y}")
+mixed("1500", "case s of { A -> lo .. by by { k }; Q -> y }",
+    "case(s){A->(lo..by by group { k });Q->y}")
+mixed("1500", "case s of { A -> lo .. by by { val x <- field } | active -> y }",
+    "case(s){A->(lo..by);by{val x<-field }|active ->y}")
+mixed("1500", "case s of { A -> lo .. by by Some -> y }",
+    "case(s){A->(lo..<open> by by);Some->y}")
 mixed("1500", "case @flag .. by { k } of { _ -> x }", "case((@flag..<open> by group { k })){_->x}")
 mixed("1500", "case case case of { true -> a; _ -> b } and { k } of { _ -> x }",
     "case((case(case){true->a;_->b}andgroup { k })){_->x}")
