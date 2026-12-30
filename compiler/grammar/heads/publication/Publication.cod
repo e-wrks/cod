@@ -1,6 +1,7 @@
 """Probe item and selector boundaries on scratch. Leave the actual spelling to its reader."""
 default {}
 
+using "./../../../Spelling.cod" value_transfer
 using "pcl" SourceBytes
 using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier }
@@ -602,7 +603,7 @@ func omitted(request:const Request in N, source:const SourceBytes in I, token:co
     }
     if (identifier(source, next)) {
         scan(source, next.past, source.size, next)
-        if (spells(source, next, "<-") || spells(source, next, "<-:+")) return false
+        if (value_transfer(source, next.first, next.past)) return false
     }
     if (type_start(source, token) || spells(source, token, "func") || spells(source, token, "proc")) {
         return !standalone(source, token)

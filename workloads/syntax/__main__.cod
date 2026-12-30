@@ -245,6 +245,8 @@ saved_range("func f()->T { val r <- lo .. by by { k } and hi .. hi by(m,) }",
     "val r <- lo .. by by { k } and hi .. hi|((lo..by by group { k })and(hi..hi))\nby(m,)|by(m)\n")
 saved_range("proc f()->void { val r <- lo .. by by { arr }[i] <- v <- w; done() }",
     "val r <- lo .. by by|(lo..<open> by by)\n{ arr }[i] <- v <- w;|(v<-w)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by by { a }[i] <-:* y; done() }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ a }[i] <-:* y;|y\ndone()|done()\n")
 saved_range("proc f()->void { val r <- lo .. by { arr }[i] = v; done() }",
     "val r <- lo .. by { arr }[i] = v;|((lo..<open> by group { arr }[i])=v)\ndone()|done()\n")
 saved_range("proc f()->void { val r <- x = y <- z; done() }",
@@ -330,6 +332,8 @@ mixed("1500", "f(x = y -> slot, z <-:+ w)", "f((x=y)->slot,(z<-:+w))")
 mixed("1500", "f(x = y, z <-:+ w)", "f((x=y),(z<-:+w))")
 mixed("1500", "f(x = y <- z -> slot, w)", "f((x=(y<-z))->slot,w)")
 mixed("1500", "a[x = y]", "a[(x=y)]")
+mixed("1500", "f(x <-:- y -> slot, z <-:* w)", "f((x<-:-y)->slot,(z<-:*w))")
+mixed("1500", "a[i] <-:/ b <-:% c <-:+ d", "(a[i]<-:/(b<-:%(c<-:+d)))")
 mixed("1500", "outer(a, f(b -> x) -> right, (p) => { q(p) } -> visit,)", "outer(a,f(b->x)->right,(p)=> group { q(p) }->visit)")
 mixed("1500", "pass({ work() } -> slot, z -> last)", "pass(group { work() }->slot,z->last)")
 mixed("1500", "pass(() => { work() } -> slot, z -> last)", "pass(()=> group { work() }->slot,z->last)")

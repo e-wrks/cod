@@ -6748,6 +6748,10 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
         const ref transfer = text_bytes("<-") where [W -> W]
         transfer_rank(true, scope, transfer):void
         fixed(scope, "<-:+", "100", Rightward:Associativity)
+        fixed(scope, "<-:-", "100", Rightward:Associativity)
+        fixed(scope, "<-:*", "100", Rightward:Associativity)
+        fixed(scope, "<-:/", "100", Rightward:Associativity)
+        fixed(scope, "<-:%", "100", Rightward:Associativity)
         fixed(scope, "||", "1000", Leftward:Associativity)
         fixed(scope, "or", "1000", Leftward:Associativity)
         fixed(scope, "and", "1100", Leftward:Associativity)

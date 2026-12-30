@@ -1,6 +1,7 @@
 """Distinguish local bindings, qualified calls, rules and symbol uses without consuming the head."""
 default {}
 
+using "./../../Spelling.cod" value_transfer
 using "pcl" SourceBytes
 using "./../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
@@ -30,7 +31,7 @@ func action_head(source:const SourceBytes in I, token:const Lexeme in L)
 
 func transfer_marker(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "=") || spells(source, token, "<-") || spells(source, token, "<-:+")
+    return spells(source, token, "=") || value_transfer(source, token.first, token.past)
 }
 
 enum NameForm:UInt8 { Neither, Dotted, Bracketed, WrittenDestination, SymbolUse, CallHead, LocalAction, LocalFunction, FunctionRule, ProcedureRule }

@@ -23,6 +23,16 @@ export func starts_with(source:const SourceBytes in I, first:ByteOffset, past:By
     return named(source, first, first + size, text)
 }
 
+# Value transfers accept the complete token. A reference assignment
+# also separates a destination from its source, but can begin a definition.
+export func value_transfer(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
+    -> bool ∀[const owner I] {
+    if (byte_distance(first, past) != 4:ByteLength) return named(source, first, past, "<-")
+    return named(source, first, past, "<-:+") || named(source, first, past, "<-:-") ||
+        named(source, first, past, "<-:*") || named(source, first, past, "<-:/") ||
+        named(source, first, past, "<-:%")
+}
+
 export func indexed_family(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset)
     -> bool ∀[const owner I] {
     return named(source, first, past, "[]") || named(source, first, past, "[]<-") ||
