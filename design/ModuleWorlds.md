@@ -44,7 +44,16 @@ Preserve the separate [member type rules](https://github.com/e-wrks/cod-lang/blo
 
 ## End the distinction at world formation
 
-Only world formation may distinguish local and imported declarations. `using` and `import` incorporate published contributions into the receiving world by declaration identity. The CoD compiler uses [that world's own region](CompilerState.md#one-region-per-module-world). The Lean seed uses [a separate local reference type](LeanSeed.md#interleave-work-on-isolated-module-worlds). Even during formation, never compare the internal objects of two worlds or put them in one candidate set.
+Only world formation may distinguish local and imported declarations. The production compiler uses [one region per world](CompilerState.md#one-region-per-module-world). The Haskell translator must confine references **starting at formation**. The [earlier Lean seed](LeanSeed.md#interleave-work-on-isolated-module-worlds) used a separate local reference type.
+
+Carry the [defining identity](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#declaration-identities) through an authorized publication. Rebuild the type, family, member and signature references in the receiver, including nested fields whose types have no local spelling. Preserve required layout facts without introducing names, extension rights or private methods. Merge ordered parent lists under the [receiving rules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#a-type-in-the-receiving-module-world). A set can discard the difference between Handling first and Peak first.
+
+For each type and family record one explicit [definition](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#one-identity-one-effective-definition).
+
+* **Elaborated** holds the complete effective contents linked in this world. Use it when a contribution or dependency changes the required meaning. Never dispatch against a base plus local patches.
+* **Verbatim** names one checked direct interpretation with exactly the required meaning. Keep the [access route](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#two-paths-to-keep) separately. If B extends A and C forwards B, the direct target can be B. Withdrawal at C still removes that route. If the target is ambiguous, elaborate.
+
+Both forms supply uniform local facts to selection. Preserve the defining interpretation of each method body and its private helpers. Keep a symbol's own identity and contract separate from the family it may name. The symbol has no definition choice of this kind.
 
 Both `using` and `import` contribute published parents. Adding a new conformance to a foreign type requires `import` permission on the name used. All aliases see the addition in this world. The supplying world stays unchanged.
 
