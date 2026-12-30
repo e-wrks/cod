@@ -566,12 +566,12 @@ func clause_end(site:Edge, source:const SourceBytes in I, token:const Lexeme in 
     return ends_statement(GroupItem:StatementSite, source, token)
 }
 
-# A direct arm can be followed by another head, but a statement
-# destination cannot start in any of these expression slots.
 func initializer_input(edge:Edge) -> bool {
     return edge == (SingleExpression:Edge) || edge == (FirstWrite:Edge)
 }
 
+# A direct arm can be followed by another head, but a statement
+# destination cannot start in any of these expression slots.
 func single_value(edge:Edge) -> bool {
     return expression_list(edge) || edge == (ControlTest:Edge) ||
         initializer_input(edge) || edge == (CaseSubject:Edge) || edge == (BeforeArrow:Edge) ||
@@ -1375,6 +1375,7 @@ func number_end(edge:Edge, host:Edge, source:const SourceBytes in I, word:const 
         edge == (CaseSubject:Edge) || edge == (BeforeArrow:Edge)) return true
     const ref next = new_lexeme() where [here -> L]
     scan(source, word.past, source.size, next)
+    if (initializer_input(edge) && spells(source, next, ",")) return true
     if (!clause_end(edge, source, next)) return false
     if (host == (FunctionItem:Edge) || (edge == (TailValue:Edge) && host == edge) || edge == (Source:Edge)) {
         return !final_item(source, next)
@@ -1625,6 +1626,13 @@ proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingC
         append_operator(chain, kind, token.first, token.past, null in N)
         advance(source, run, token)
         kind <- prefix(source, token, operand_site(chain.edge))
+    }
+    # An open range starts the same way after an operator as at the
+    # start of an expression. Leave the dots for ordinary grouping,
+    # including the nonassociative check against a preceding range.
+    if (spells(source, token, "..") || spells(source, token, "..=")) {
+        set_operand(chain, leaf(OmittedBound:ExpressionKind, token.first, token.first) where [N -> N])
+        return
     }
     # An operator already owns this position. Leave the separator or
     # close to its enclosing production, even when the operand is absent.
