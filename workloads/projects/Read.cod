@@ -9,7 +9,8 @@ using "string/Builder.cod" StringBuilder
 using "compiler" { parsed_cleanly, SyntaxTree, new_tree, Document, Revision, Unit, read_project, render_findings, ProjectFinding, DeclarationNote, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
 
 # The file and syntax observers below also inspect individual compiler stages.
-using "compiler/Formation.cod" Package
+using "compiler/Formation.cod" { Package, FreeRole, FreeUse, DefinitionKey }
+using "compiler/Entry.cod" EntryNames
 using "compiler/Spelling.cod" named
 using "compiler/Files.cod" read_file
 using "compiler/Discovery.cod" { Sources, SourceRole }
@@ -3861,6 +3862,34 @@ proc receive_position() -> void {
         "val row<-line val column<-byte_column := locate(1,6:ByteOffset,13:ByteOffset)\n", 0, true)
 }
 
+func billing_uses(rev:const Revision in N, spelling:const String in T) -> void ∀[const owner N, const owner T] {
+    case rev.entry of {
+        null -> { assert false }
+        ref names:const EntryNames in N -> {
+            assert case names.gap of { null -> true; _ -> false }
+            case names.first of {
+                null -> { assert false }
+                ref call:const FreeUse in N -> {
+                    assert call.role == (ProcedureBinding:FreeRole) && call.key.package == (Builtin:Package)
+                    assert named(rev.source, call.site.first, call.site.past, "@print")
+                    assert named(call.key.filename, 0:ByteOffset, call.key.filename.size, "std:io")
+                    assert named(call.key.original, 0:ByteOffset, call.key.original.size, "@print")
+                    case call.next of {
+                        null -> { assert false }
+                        ref input:const FreeUse in N -> {
+                            assert input.role == (FreeFamily:FreeRole) && input.key.package == (Project:Package)
+                            assert named(rev.source, input.site.first, input.site.past, spelling)
+                            assert named(input.key.filename, 0:ByteOffset, input.key.filename.size, "billing/__modu__.cod")
+                            assert named(input.key.original, 0:ByteOffset, input.key.original.size, "rate")
+                            assert case input.next of { null -> true; _ -> false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
     empty_actual()
     receive_position()
@@ -3869,6 +3898,7 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
     own region old:SyntaxTree <- new_tree(32)
     own region revised:SyntaxTree <- new_tree(64)
     own region command:SyntaxTree <- new_tree(64)
+    own region renamed_entry:SyntaxTree <- new_tree(32)
     own region changed:SyntaxTree <- new_tree(32)
     own region edited:SyntaxTree <- new_tree(64)
     own region opened:SyntaxTree <- new_tree(32)
@@ -3882,6 +3912,7 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
             "OldRate.cod:3:17: error\n  effect @rate <- 10u64;\n  Numeric type suffixes are retired. Write 10:UInt64.\nOldRate.cod:9:14: error\n  val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", legacy.root)
         observe("writers", "CurrentRate.cod", "bundled", true, "", rate.root)
         observe("rates", entry, "bundled", true, "", command.root)
+        observe("rates", "renamed/__main__.cod", "bundled", true, "", renamed_entry.root)
         observe("rates", "billing/__modu__.cod", "bundled", true, "", old.root)
         observe("revised", entry, "bundled", true, "", changed.root)
         observe("revised", "billing/__modu__.cod", "bundled", true, "", revised.root)
@@ -3905,6 +3936,14 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
         "effect @rate <- 10\neffect @quote() -> UInt64\n{\nreturn @rate\n}\n;\neffect @rate <- 20\nval replayed perform @quote()\nval current behave @quote()\n", 0, true)
     executable_prefix(changed.root, "behave @print(rate())\n", 0, true)
     executable_prefix(command.root, "behave @print(rate())\n", 0, true)
+    case command.root.revision of {
+        null -> { assert false }
+        ref rev:const Revision in command -> { billing_uses(rev, "rate") }
+    }
+    case renamed_entry.root.revision of {
+        null -> { assert false }
+        ref rev:const Revision in renamed_entry -> { billing_uses(rev, "amount") }
+    }
     executable_prefix(edited.root, "val charge ?\nbehave @print(charge)\n", 1, true)
     executable_prefix(opened.root, "val charge ?\nbehave @print(charge)\n", 2, true)
     case unfinished.root.revision of {

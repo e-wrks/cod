@@ -1151,6 +1151,8 @@ symbol from "std:io" @print
 behave @print(rate())
 COD
 done
+mkdir -p "$work/rates/renamed"
+sed 's/{ rate }/{ rate as amount }/;s/rate()/amount()/' "$work/rates/__main__.cod" > "$work/rates/renamed/__main__.cod"
 echo 'export func rate() -> UInt64 { return 42 }' > "$work/rates/billing/__modu__.cod"
 echo 'export func rate() -> UInt64 { return 43 }' > "$work/revised/billing/__modu__.cod"
 echo 'export func charge() -> UInt64 { return 13 }' > "$work/rates/billing/__main__.cod"

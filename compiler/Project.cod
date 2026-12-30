@@ -242,7 +242,7 @@ func reported(session:const ParseSession in P, error:const Diagnostic in P, acce
     return false
 }
 
-func write_location(messages:StringBuilder in M, text:const ReachedText in S, first:ByteOffset)
+export func write_location(messages:StringBuilder in M, text:const ReachedText in S, first:ByteOffset)
     -> void ∀[owner M, const owner S] {
     append_filename(messages, text.path, file_package(text.role))
     messages.append(":")

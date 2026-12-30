@@ -99,3 +99,9 @@ export func matches(a:const SourceBytes in A, b:const SourceBytes in B, first:By
 export func same(a:const SourceBytes in A, b:const SourceBytes in B) -> bool ∀[const owner A, const owner B] {
     return matches(a, b, 0:ByteOffset, b.size)
 }
+
+export func copy_bytes(source:const SourceBytes in N) -> ref const SourceBytes in S ∀[const owner N, owner S] {
+    const ref bytes = make SourceBytes(source.size, 0) in S
+    for (i in 0:ByteOffset .. source.size) { bytes[i] <- source[i] }
+    return bytes
+}
