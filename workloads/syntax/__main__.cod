@@ -433,3 +433,17 @@ mixed("1500", "case case case of { true -> a; _ -> b } and { k } of { _ -> x }",
 mixed("1500", "case @transfer.lookup(child) of { null -> false; _ -> true }", "case(@transfer.lookup(child)){null->false;_->true}")
 mixed("1500", "case a of { (_) | lo .. by by { k } -> x; _ -> y }", "case(a){(_)|(lo..by by group { k }) ->x;_->y}")
 mixed("1500", "case a of { _ | p || q -> a; _ -> b }", "case(a){_|(p||q) ->a;_->b}")
+mixed("99", "a <-> b ⊗ c", "((a<->b)⊗c)")
+mixed("101", "a <-> b ⊗ c", "(a<->(b⊗c))")
+mixed("100", "a <=> (b ⊗ c)", "(a<=>[(b⊗c)])")
+saved_range("proc f()->void { x <=> y; a[i] <-> b[j]; done() }",
+    "x <=> y;|(x<=>y)\na[i] <-> b[j];|(a[i]<->b[j])\ndone()|done()\n")
+rejected_at("proc f()->void { a <-> b <=> c; done() }", 25:ByteOffset, 28:ByteOffset)
+rejected_at("proc f()->void { a = b <=> c; done() }", 23:ByteOffset, 26:ByteOffset)
+rejected_at("proc f()->void { a <-> b = c; done() }", 19:ByteOffset, 22:ByteOffset)
+saved_range("proc f()->void { val r <- lo .. by by { a }[i] <-> b; done() }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ a }[i] <-> b;|(group { a }[i]<->b)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d); done() }",
+    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m) <=> b .. c by(d);|(by(m)<=>(b..c by [d]))\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d,); done() }",
+    "val r <- lo .. by(k) by(m) <=> b .. c|((lo..by(k) by [m])<=>(b..c))\nby(d,);|by(d)\ndone()|done()\n")

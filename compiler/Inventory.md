@@ -998,8 +998,8 @@ site at the comma or arrow and both errors survived with a later
 damaged initializer. Another 72 statements kept the outer destination,
 its marker, the source call and its labeled input. Across 297 placements
 in calls, construction, groups and brackets, every read reached the
-later initializer with just that finding. Other augmented spellings and
-swaps remain separate work.
+later initializer with just that finding. For the remaining forms see [augmented transfers](#augmented-transfer-spellings)
+and [swap expressions](#swap-expressions).
 
 The expression test in `return if (x = y) { ok } else { err }`
 also uses a round list. Statement `if` and `while` tests, a `for` input,
@@ -1040,8 +1040,8 @@ All five needed a visible operator and grouped with a supplied fixity.
 
 CoD v0.11.0 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#symbolic-tokens-and-operations)
 requires selecting the destination once and applying the arithmetic
-family. These syntax checks establish neither operation. The additional
-single-value contexts above and the swap spellings remain open.
+family. These syntax checks establish neither operation. At `e9db43d6` the
+additional single-value contexts above and both swaps were still open.
 
 A separate selector boundary remains. Give `Defs.cod` a default `T`
 and an exported product named `type`. With `using "./Defs.cod" type`,
@@ -1060,8 +1060,8 @@ four bundled copy findings.
 ### One value before a delimiter
 
 At [92b58372](https://github.com/e-wrks/cod/tree/92b5837245f17d4ad48d2cb84a6226f97deeca36)
-[continues](Parser.cod) now gives all seven transfer markers the
-same test. A statement destination stops before its marker. A required
+[continues](Parser.cod) applies the same test to the reference assignment
+and six value transfer markers. A statement destination stops before its marker. A required
 value can contain the operation. This covers the [earlier ten gaps](#transfer-operands-in-argument-lists)
 without changing delivery arrows or the [rank checks](../workloads/syntax/README.md#how-do-augmented-transfers-group)
 on either side of a statement marker.
@@ -1082,6 +1082,59 @@ With the `f670317b` seed pair, `92b58372` passed all seven frontend
 groups including 220 direct project reads. All 288 outlines were clean
 and all project reads reached EOF. The four bundled copies still had
 findings.
+
+### Swap expressions
+
+At [87ac00c5](https://github.com/e-wrks/cod/tree/87ac00c5fb468a14c1b59221204d327c053558dc)
+[Formation](Formation.cod) gives `<=>` and `<->` fixed nonassociative
+rank 100. [Grouping](Grouping.cod) keeps each written binary operation.
+Only a [swap at the root](../workloads/syntax/README.md#which-operation-can-stand-alone)
+can make a chain stand alone on that basis. See CoD v0.11.0
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and [User-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity).
+
+A disposable client paired each swap with all nine rank-100 spellings
+in both orders, as a return value and as a statement, with spaces
+or a UTF-8 comment and CRLF. All 144 ungrouped ties gave the local
+finding and reached a later broken initializer. Grouping one neighboring
+operation explicitly gave 288 retained controls. Another 72 cases
+varied the side, associativity and rank of `⊗` across 99, 100 and 101.
+
+The [step rule on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker)
+also affects statements. At `8193fec7` a reader could silently take
+`by(m)` as a step after `lo .. by(k)` even when `by(m) <=> b`
+could occupy the next statement. Each range step now keeps its own
+link to the following candidate. This costs one pointer per step in
+place of one per chain. A later range can no longer erase that link
+before grouping has the receiving ranks. For a standalone swap the
+remaining chain must have exactly one exposed infix at or below 100,
+the swap itself. A later call that needs its own statement can still
+prevent this split. The ordinary stack checks the chosen grouping.
+
+Of 400 saved cases across both spellings and five call or group
+starts, 160 kept the same swap as with a written separator. The
+others had an attached `else`, a weaker outer operator or a later
+`by(d,)` needing the statement. The earlier call destination gap
+remains. In `val r <- lo .. by(k) by(m)[i] <- b; done()` the
+unseparated transfer still joins the initializer. A semicolon
+after `by(k)` keeps the indexed transfer separate.
+
+`h() where[i] <-> b` still stops at `where`. `h(); where[i] <-> b`
+keeps a separate indexed swap and `(h() where[i]) <-> b` keeps
+the clause on the call. Both spellings show this limit. A standalone
+`(a <-> b)` also stops, while `(a <-> b):void` reads. A swap cannot
+supply a deferred call. The parenthesized operator calls discussed
+in [D-14](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/RegionalOwnership.md#reference-and-bits-swap-operators)
+remain outside this infix coverage. The
+[storage contract](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#reference-assignment-and-swap)
+also requires eligible pointer bindings or writable bits, left-to-right
+selection once per destination and a void result. Reading syntax
+does not establish those properties.
+
+The verified `f670317b` seed pair ran all seven frontend groups on
+`87ac00c5`, including 220 direct project reads. All 288 outlines were
+clean. All 288 project reads reached EOF, with only the four known
+bundled copy findings.
 
 ### A group starting with a full scope
 
