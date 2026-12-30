@@ -79,8 +79,9 @@ def check(seed, cmd, work):
         return f"compiler/Command.cod:{row}:{column}: error: {reason}\n".encode()
 
     # Both early reports return through the caller's owner. Two false
-    # guards and the local builder reach the protected read.
-    next_check = unsupported(body, b"try {")
+    # guards and the builder reach the protected read. A false result
+    # needs the diagnostic text before control can return.
+    next_check = unsupported(body, b"make String(messages)")
     expect(next_check, ".", entry)
 
     # Both commands give a writable Document to the private compile
@@ -108,7 +109,7 @@ def check(seed, cmd, work):
     # A valid left test cannot hide an invalid right operand.
     wrong = body.replace(b"utf8_size(bundled)", b"utf8_size(project)")
     command.write_bytes(wrong)
-    expect(unsupported(wrong, b"project) == 0"), edited, entry)
+    expect(unsupported(wrong, b"utf8_size(project)", "no applicable free method"), edited, entry)
     command.write_bytes(body)
     discovery = edited / "compiler/Discovery.cod"
     provider_text = discovery.read_bytes()
@@ -120,7 +121,27 @@ def check(seed, cmd, work):
     other = body.replace(b'using "string/Builder.cod" StringBuilder', b'data StringBuilder { storage:UInt64 }')
     command.write_bytes(other)
     expect(unsupported(other, b"make StringBuilder()"), edited, entry)
+    # The product and field keys are independent. Same storage cannot
+    # satisfy the builder parameter of another product.
+    lookalike = body.replace(b'using "string/Builder.cod" StringBuilder',
+                             b'using "std:text-storage" Utf8BuilderStorage\ndata StringBuilder { storage:Utf8BuilderStorage }')
+    read = b"read_project(root"
+    command.write_bytes(lookalike)
+    expect(unsupported(lookalike, read, "no applicable free method"), edited, entry)
+    # A lookalike exception cannot cover the selected read's departure.
+    foreign = body.replace(b'using "std:exceptions" IOException', b'data IOException { code:UInt64 }')
+    command.write_bytes(foreign)
+    expect(unsupported(foreign, read, "checked departure handling unavailable here"), edited, entry)
     command.write_bytes(body)
+    # The tree and workspace have different owners. Requiring one
+    # shared owner makes this particular call inapplicable.
+    project_api = edited / "compiler/Project.cod"
+    api = project_api.read_bytes()
+    distinct = "messages:StringBuilder in M)\n    -> bool throws IOException ∀[const owner R, const owner T, const owner B, owner N, owner M]"
+    common = distinct.replace("in M)", "in N)").replace(", owner M]", "]")
+    project_api.write_bytes(api.replace(distinct.encode(), common.encode()))
+    expect(unsupported(body, read, "no applicable free method"), edited, entry)
+    project_api.write_bytes(api)
     expect(next_check, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
@@ -153,7 +174,7 @@ def check(seed, cmd, work):
     plain = provider.read_bytes()
     provider.write_bytes(b'using "std:exceptions" IOException as Trouble\n' +
                          plain.replace(b"rate() -> UInt64", b"rate() -> UInt64 throws Trouble"))
-    expect(b"__main__.cod:3:15: error: checked departure needs a handler here\n")
+    expect(b"__main__.cod:3:15: error: checked departure handling unavailable here\n")
     provider.write_bytes(plain)
     renamed = main.read_bytes()
     for number in (b"64", b"18446744073709551615"):

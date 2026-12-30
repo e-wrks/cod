@@ -4,18 +4,18 @@ default {}
 using "pcl" ByteSpan
 using "bytes" ByteLength
 using "cod/operators" (==)
-using "./../Syntax.cod" { Expression, Operation, Argument }
-using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, PointerField, same_key }
+using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
+using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, BoolType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
-    ptr forwarded:const CallInput, ptr owner:const Acquisition,
+    ptr forwarded:const CallInput, ptr owner:const Acquisition, ptr workspace:const Workspace,
     ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -24,7 +24,7 @@ export data CallInput {
 export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol, TextMeasure }
 export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
-    form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody,
+    form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     ptr first:CallInput, ptr last:CallInput,
     ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
 }
@@ -75,7 +75,15 @@ export data RegionReturn { const ref release:const Acquisition, const ref status
 export data Workspace {
     const ref local:const BuilderLocal, const ref owner:const Application,
 }
+# On normal delivery the condition chooses the branch. A checked
+# departure skips both continuations and enters the handler instead.
+export data ProtectedTest {
+    const ref condition:const Condition, const ref branch:const Statement,
+    const ref handler:const CatchBinding, const ref status:const Application,
+    ptr following:const Statement,
+}
 export data StatusBody {
+    ptr protected:const ProtectedTest,
     ptr workspace:const Workspace,
     ptr early:const EarlyReturn, ptr completion:RegionReturn,
     outcome:CallCheck, ptr gap:const ByteSpan,
@@ -84,7 +92,7 @@ export data StatusBody {
 export func supply(call:Application in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null
+        expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null; workspace = null
         formal = null; next = null
     }
     case call.last of {
@@ -95,8 +103,8 @@ export func supply(call:Application in N, value:const Expression in N, form:Inpu
     return item
 }
 
-# Launch and image each have one owner. The only other loan comes
-# from the single local acquisition in this scope.
+# This subset has one launch owner, one image, one acquired tree
+# and one lexical workspace. Repeated binders must agree across all slots.
 func same_owner(header:const MethodHeader in N, call:const Application in N, binder:ByteSpan,
     owner_form:InputForm) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
@@ -150,6 +158,12 @@ func text_input(header:const MethodHeader in N, call:const Application in N,
 }
 
 func writable(arg:const CallInput in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
+    if (arg.form == (BuilderLoan:InputForm)) {
+        case arg.workspace of {
+            null -> { return false }
+            ref local:const Workspace in N -> { return same_key(local.local.product, target) }
+        }
+    }
     if (arg.form != (RootLoan:InputForm)) return false
     case arg.owner of {
         null -> { return false }
@@ -173,7 +187,15 @@ func applicable(header:const MethodHeader in N, call:const Application in N) -> 
                             UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
                             StringType -> { if (!text_input(header, call, slot, arg)) return false }
                             CStringType -> { if (!text_input(header, call, slot, arg) || !cstring(arg)) return false }
-                            ProductType { const ref target = product } -> { if (!writable(arg, target)) return false }
+                            ProductType { const ref target = product } -> {
+                                if (!writable(arg, target)) return false
+                                case slot.binder of {
+                                    null -> { return false }
+                                    ref binder:const ByteSpan in N -> {
+                                        if (!same_owner(header, call, binder, arg.form)) return false
+                                    }
+                                }
+                            }
                             _ -> { return false }
                         }
                         args = arg.next
@@ -248,7 +270,6 @@ func status(arg:const CallInput in N) -> bool ∀[const owner N] {
     }
 }
 
-# Consumers check the result only after selection on the inputs.
 # Applicability never depends on the caller's handlers. Only the
 # selected declaration can impose this checked departure.
 export func departure(call:const Application in N) -> ptr const DefinitionKey in N ∀[const owner N] {
@@ -263,6 +284,7 @@ export func departure(call:const Application in N) -> ptr const DefinitionKey in
     }
 }
 
+# Consumers check the result only after selection on the inputs.
 export func selected_result(call:const Application in N) -> ptr const MethodType in N ∀[const owner N] {
     case call.method of {
         null -> { return null in N }

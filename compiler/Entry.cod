@@ -3,10 +3,10 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_builder, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, CatchBinding, handler_type, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_builder, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
 export EntryNames
 
 # Keep sites in source order. Evaluation order belongs to preparation.
@@ -132,6 +132,40 @@ func builder(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     }
 }
 
+# One protected block and one typed handler. Neither block exports
+# its locals. The catch parameter shadows outer names only in its body.
+func protected_block(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, item:const Statement in N) -> bool ∀[owner N, const owner W] {
+    case names.handler of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+    case item.handlers of {
+        null -> { return stop(names, item.first, item.past) }
+        ref list:const HandlerList in N -> {
+            case list.finalizer of { null -> {}; _ -> { return stop(names, list.span.first, list.span.past) } }
+            case list.first of {
+                null -> { return stop(names, list.span.first, list.span.past) }
+                ref clause:const CatchClause in N -> {
+                    case clause.next of { null -> {}; _ -> { return stop(names, list.span.first, list.span.past) } }
+                    case clause.annotation of {
+                        null -> { return stop(names, clause.input.first, clause.input.past) }
+                        ref annotation:const TypeAnnotation in N -> {
+                            const ref handled = empty_names() where [N -> N]
+                            const ref binding = make Local in N { name <- clause.name; previous = locals }
+                            statements(handled, scope, source, binding, true, clause.body.body):void
+                            names.handler = make CatchBinding in N {
+                                clause = clause; target = handler_type(scope, source, annotation.target); names = handled
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    case item.group of {
+        null -> { return stop(names, item.first, item.past) }
+        ref block:const Block in N -> { return statements(names, scope, source, locals, true, block.body) }
+    }
+}
+
 func statements(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr outer:const Local in N, body_scope:bool, ptr first:const Statement in N) -> bool ∀[owner N, const owner W] {
     ptr locals:const Local in N = outer
@@ -141,6 +175,10 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
         case cursor of {
             null -> { more <- false }
             ref item:const Statement in N -> {
+                if (body_scope && item.kind == (Try:StatementKind)) {
+                    return protected_block(names, scope, source, locals, item) &&
+                        statements(names, scope, source, locals, true, item.next)
+                }
                 case item.kind of {
                     Return -> { if (!body_scope) return stop(names, item.first, item.past) }
                     OwnedRegion -> { if (!body_scope) return stop(names, item.first, item.past) }

@@ -5,12 +5,12 @@ using "cod/operators" (==)
 using "bytes" ByteLength
 using "./../Spelling.cod" named
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, Block, Operation }
-using "./../Formation.cod" { MethodBody, FreeUse, BuilderLocal, RegionLocal, Facility }
+using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, CatchClause, Block, Operation }
+using "./../Formation.cod" { MethodBody, FreeUse, CatchBinding, BuilderLocal, RegionLocal, Facility }
 using "./../Entry.cod" EntryNames
 using "./../formation" MethodType { BoolType }
 using "./Locals.cod" { Environment, acquire }
-using "./Calls.cod" { Application, CallForm, Acquisition, Workspace, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
+using "./Calls.cod" { Application, CallForm, Acquisition, Workspace, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
 using "./Entries.cod" { Checking, EntryChecks, invocation, take, magnitude }
 
 func condition(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
@@ -197,6 +197,78 @@ func leading(check:Checking in N, result:StatusBody in N, first:const Statement 
     return null in N
 }
 
+# The condition runs with the handler installed. Its handler body
+# uses its own bindings and cannot catch its own checked departure.
+func protected_test(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    handler:const CatchBinding in N, item:const Statement in N, branch:const Statement in N)
+    -> bool ∀[owner N] {
+    if (branch.kind != (Branch:StatementKind)) return false
+    case branch.next of { null -> {}; _ -> { return false } }
+    case branch.alternative of { null -> {}; _ -> { return false } }
+    pending(result, branch)
+    ptr test:const Condition in N = null
+    case branch.value of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            check.handler = handler
+            test = condition(check, value)
+            check.handler = null
+        }
+    }
+    case test of {
+        null -> { return false }
+        ref selected:const Condition in N -> {
+            val clause <- handler.clause.keyword
+            result.gap = make ByteSpan in N { first <- clause.first; past <- clause.past }
+            case handler.target of { null -> { return false }; _ -> {} }
+            case handler.names.gap of { null -> {}; _ -> { result.gap = handler.names.gap; return false } }
+            check.current = handler.names.first
+            env.current = handler.names.locals
+            if (!status_return(check, handler.clause.body.body)) return false
+            case check.last_call of {
+                null -> { return false }
+                ref status:const Application in N -> {
+                    result.protected = make ProtectedTest in N {
+                        condition = selected; branch = branch; handler = handler; status = status; following = item.next
+                    }
+                }
+            }
+        }
+    }
+    # The branch body is still pending. Keep the continuation past
+    # the try distinct from the status returned by the handler.
+    pending(result, branch)
+    case branch.group of {
+        null -> {}
+        ref body:const Block in N -> {
+            case body.body of { null -> {}; ref next:const Statement in N -> { pending(result, next) } }
+        }
+    }
+    return true
+}
+
+func after_builder(check:Checking in N, env:Environment in N, result:StatusBody in N,
+    names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
+    pending(result, item)
+    if (item.kind != (Try:StatementKind)) return true
+    case names.handler of {
+        null -> { return true }
+        ref handler:const CatchBinding in N -> {
+            case item.group of {
+                null -> { return true }
+                ref block:const Block in N -> {
+                    case block.body of {
+                        null -> { return true }
+                        ref branch:const Statement in N -> {
+                            return protected_test(check, env, result, handler, item, branch)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # A completion requires the whole local scope. The caller links
 # the calls already checked even if a later statement needs work.
 export func status_body(source:const SourceBytes in N, caller:const Application in N,
@@ -204,10 +276,10 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
     result:StatusBody in N, calls:EntryChecks in N) -> bool ∀[owner N] {
     if (!returns_status(caller)) return false
     const ref env = make Environment in N {
-        caller = caller; routine = body.routine; current = names.locals; acquired = null
+        caller = caller; routine = body.routine; current = names.locals; acquired = null; workspace = null
     }
     const ref check = make Checking in N {
-        source = source; result = calls; env = env; current = names.first
+        source = source; result = calls; env = env; handler = null; current = names.first
         last_test = null; last_read = null; last_call = null
     }
     ptr rest:const Statement in N = null
@@ -229,12 +301,13 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
                     null -> { return true }
                     ref local:const BuilderLocal in N -> {
                         if (local.declaration.first != item.first) return true
-                        result.workspace = make Workspace in N { local = local; owner = caller }
+                        const ref workspace = make Workspace in N { local = local; owner = caller }
+                        result.workspace = workspace
+                        env.workspace = workspace
                         case item.next of {
-                            null -> {}
-                            ref next:const Statement in N -> { pending(result, next) }
+                            null -> { return true }
+                            ref next:const Statement in N -> { return after_builder(check, env, result, names, next) }
                         }
-                        return true
                     }
                 }
             }

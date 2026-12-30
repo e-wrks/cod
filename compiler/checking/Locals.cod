@@ -5,19 +5,34 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" matches
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
-using "./../Formation.cod" { RegionLocal, LocalUse, same_key }
+using "./../Formation.cod" { RegionLocal, BuilderLocal, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, Acquisition, InputForm, CallInput, supply }
+using "./Calls.cod" { Application, Acquisition, Workspace, InputForm, CallInput, supply }
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr current:const LocalUse, ptr acquired:const Acquisition,
+    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace,
 }
 
 # A local use already identifies its formal by its binding site.
 # These positional calls pair each formal with its actual on selection.
 func forward(env:Environment in N, call:Application in N, value:const Expression in N, site:ByteSpan)
     -> bool ∀[owner N] {
+    case env.workspace of {
+        null -> {}
+        ref workspace:const Workspace in N -> {
+            case workspace.local.declaration.binding of {
+                null -> { return false }
+                ref name:const ByteSpan in N -> {
+                    if (name.first == site.first && name.past == site.past) {
+                        const ref input = supply(call, value, BuilderLoan:InputForm)
+                        input.workspace = workspace
+                        return true
+                    }
+                }
+            }
+        }
+    }
     ptr params:const Parameter in N = env.routine.parameters
     ptr inputs:const CallInput in N = env.caller.first
     while (true) {
@@ -28,7 +43,7 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
                     null -> { return false }
                     ref arg:const CallInput in N -> {
                         if (param.name.first == site.first && param.name.past == site.past) {
-                            return send_text(call, value, arg)
+                            return relay(call, value, arg)
                         }
                         inputs = arg.next
                     }
@@ -40,11 +55,17 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
     return false
 }
 
-func send_text(call:Application in N, value:const Expression in N, source:const CallInput in N)
+func relay(call:Application in N, value:const Expression in N, source:const CallInput in N)
     -> bool ∀[owner N] {
-    if (source.form != (LaunchText:InputForm) && source.form != (ImageText:InputForm)) return false
+    case source.form of {
+        LaunchText -> {}
+        ImageText -> {}
+        RootLoan -> {}
+        _ -> { return false }
+    }
     const ref arg = supply(call, value, source.form)
     arg.forwarded = source
+    arg.owner = source.owner
     arg.read = source.read
     return true
 }
