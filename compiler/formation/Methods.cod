@@ -27,7 +27,7 @@ export data MethodType =
 # Only a loan has an owner binder. Distinct binders can receive
 # the same actual owner. Repeated uses require equal owners.
 data FormalInput {
-    const ref label:const SourceBytes, const ref target:const MethodType,
+    const ref label:const SourceBytes, const ref target:const MethodType, readonly:bool,
     ptr binder:const ByteSpan, ptr next:FormalInput,
 }
 data MethodHeader {
@@ -49,9 +49,9 @@ func add(methods:FreeMethods in W, ordinal:BodyOrdinal, name:ByteSpan, ptr heade
     methods.last = method
 }
 
-func input(header:MethodHeader in W, label:const SourceBytes in W, target:const MethodType in W, ptr binder:const ByteSpan in W)
+func input(header:MethodHeader in W, label:const SourceBytes in W, target:const MethodType in W, readonly:bool, ptr binder:const ByteSpan in W)
     -> void ∀[owner W] {
-    const ref slot = make FormalInput in W { label = label; target = target; binder = binder; next = null }
+    const ref slot = make FormalInput in W { label = label; target = target; readonly <- readonly; binder = binder; next = null }
     case header.last of {
         null -> { header.first = slot }
         ref tail:FormalInput in W -> { tail.next = slot }
@@ -114,7 +114,7 @@ func copy_header(original:const MethodHeader in N) -> ref const MethodHeader in 
             null -> { more <- false }
             ref slot:const FormalInput in N -> {
                 input(header, copy_bytes(slot.label) where [W -> S], copy_type(slot.target) where [W -> W],
-                    copy_binder(slot.binder) where [W -> W])
+                    slot.readonly, copy_binder(slot.binder) where [W -> W])
                 cursor = slot.next
             }
         }
@@ -184,7 +184,7 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
         null -> {
             case ty.readonly of { null -> {}; _ -> { return false } }
             case target of { UInt64Type -> {}; _ -> { return false } }
-            input(header, label, target, null in W)
+            input(header, label, target, false, null in W)
             return true
         }
         ref written:const ByteSpan in N -> {
@@ -198,11 +198,11 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
                         }
                         _ -> {
                             if (role.kind != (ConstOwner:BinderKind)) return false
-                            case target of { StringType -> {}; CStringType -> {}; _ -> { return false } }
+                            case target of { StringType -> {}; CStringType -> {}; ProductType -> {}; _ -> { return false } }
                         }
                     }
                     const ref binder = make ByteSpan in W { first <- role.name.first; past <- role.name.past }
-                    input(header, label, target, binder)
+                    input(header, label, target, role.kind == (ConstOwner:BinderKind), binder)
                     return true
                 }
             }

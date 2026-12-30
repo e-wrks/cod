@@ -487,9 +487,20 @@ export func resolve_region(names:EntryNames in N, scope:const Bindings in W, sou
     }
 }
 
+# Inequality uses the corresponding equality family in this scope.
+# Its use site still covers the written != token.
+func free_head(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, form:ExpressionKind)
+    -> ptr const Binding in W ∀[const owner W, const owner N] {
+    if (form == (Binary:ExpressionKind) && named(source, site.first, site.past, "!=")) {
+        const ref equality = text_bytes("==") where [here -> W]
+        return lookup(scope, equality, 0:ByteOffset, equality.size)
+    }
+    return lookup(scope, source, site.first, site.past)
+}
+
 export func resolve_free(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, form:ExpressionKind)
     -> ptr FreeUse in N ∀[const owner W, owner N] {
-    case lookup(scope, source, site.first, site.past) of {
+    case free_head(scope, source, site, form) of {
         null -> { return null in N }
         ref item:const Binding in W -> {
             # A member or applied head needs more than a top-level key.

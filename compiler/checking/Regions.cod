@@ -407,7 +407,7 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
     result:StatusBody in N, calls:EntryChecks in N) -> bool ∀[owner N] {
     if (!returns_status(caller)) return false
     const ref env = make Environment in N {
-        caller = caller; routine = body.routine; current = names.locals; acquired = null; workspace = null; text = null
+        caller = caller; routine = body.routine; current = names.locals; acquired = null; workspace = null; text = null; presence = null
     }
     const ref check = make Checking in N {
         source = source; result = calls; env = env; handler = null; current = names.first
