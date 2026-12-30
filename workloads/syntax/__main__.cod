@@ -431,6 +431,13 @@ mixed("1500", "case 1:UInt8 ..= 2:UInt8 of { _ -> z }", "case((1:UInt8..=2:UInt8
 mixed("1500", "case 1.5e+3 of { _ -> z }", "case(1.5e+3){_->z}")
 mixed("1500", "case \"of { }\".size of { _ -> z }", "case(\"of { }\".size){_->z}")
 mixed("1500", "case (f(x -> arg)) of { _ -> z }", "case([f(x->arg)]){_->z}")
+mixed("1500", "case case(s,) and case(t) of { _ -> u } of { _ -> v }",
+    "case((case(s)andcase([t]){_->u})){_->v}")
+mixed("1500", "case case(args...) and case(t) of { _ -> u } of { _ -> v }",
+    "case((case(args...)andcase([t]){_->u})){_->v}")
+mixed("1500", "case case(-> site) and case(t) of { _ -> u } of { _ -> v }",
+    "case((case(->site)andcase([t]){_->u})){_->v}")
+
 mixed("1500", "case case(s).field of { _ -> u }", "case(case(s).field){_->u}")
 mixed("1500", "case case(s).field of { _ -> u } of { _ -> v }",
     "case(case([s].field){_->u}){_->v}")

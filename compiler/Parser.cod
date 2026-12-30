@@ -414,6 +414,32 @@ func atomic_operand(kind:TokenKind) -> bool {
         kind == (SymbolName:TokenKind) || kind == (Quoted:TokenKind) || kind == (TripleQuoted:TokenKind)
 }
 
+# Leave the token after one nested pair or one ordinary token.
+# The enclosing rule decides which separators matter at its depth.
+func past_nested(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (spells(source, next, "{")) return past_pair(source, next, "{", "}")
+    if (spells(source, next, "(")) return past_pair(source, next, "(", ")")
+    if (spells(source, next, "[")) return past_pair(source, next, "[", "]")
+    scan(source, next.past, source.size, next)
+    return true
+}
+
+# Start on the opening parenthesis. A grouped subject has one value.
+# Empty, labelled, forwarded and comma-separated inputs need a call.
+func past_subject_group(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    scan(source, next.past, source.size, next)
+    if (spells(source, next, ")")) return false
+    while (!spells(source, next, ")")) {
+        if (next.kind == (End:TokenKind) || spells(source, next, ",")) return false
+        if (spells(source, next, "->") || spells(source, next, "...")) return false
+        if (!past_nested(source, next)) return false
+    }
+    scan(source, next.past, source.size, next)
+    return true
+}
+
 # A following statement owes no arm lists to a surrounding subject.
 proc case_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
@@ -431,7 +457,7 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     val grouped <- spells(source, next, "(")
     if (grouped) {
         if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
-        if (!past_pair(source, next, "(", ")")) return false
+        if (!past_subject_group(source, next)) return false
     } else {
         if (!atomic_operand(next.kind)) return false
         val number <- next.kind == (Digits:TokenKind) || next.kind == (Decimal:TokenKind)
@@ -2621,19 +2647,7 @@ func outer_delivery(source:const SourceBytes in I, next:Lexeme in L)
     while (next.kind != (End:TokenKind)) {
         if (spells(source, next, "->")) return true
         if (spells(source, next, "}") || spells(source, next, ";") || spells(source, next, ",")) return false
-        if (spells(source, next, "{")) {
-            if (!past_pair(source, next, "{", "}")) return false
-        } else {
-            if (spells(source, next, "(")) {
-                if (!past_pair(source, next, "(", ")")) return false
-            } else {
-                if (spells(source, next, "[")) {
-                    if (!past_pair(source, next, "[", "]")) return false
-                } else {
-                    scan(source, next.past, source.size, next)
-                }
-            }
-        }
+        if (!past_nested(source, next)) return false
     }
     return false
 }
