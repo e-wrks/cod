@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Translate the selected host exit to C++ and run it through the shared driver.
+- **In progress** `seed-translator` — Follow the real [command](compiler/Command.cod) calls through argument selection and usage reporting.
+- **Delivered** `seed-translator` — [Generated C++](translator/README.md#translate-and-run-a-launch) ran the operand check and returned the expected process statuses.
 - **Delivered** `seed-translator` — [Source discovery](translator/README.md#build-and-read-the-compiler-inputs) found 101 paths per command, including 24 pcl files.
-- **Delivered** `toolchain` — [Packaged Clang++](tools/README.md) builds a C++ provider that reports bounds failures through a C interface.
 
 ### Proof
 

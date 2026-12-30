@@ -63,6 +63,13 @@ without reproducing production diagnostics or the entire exception model.
 Keep the initial compiler practical and simple. Its compilation speed can
 be lower than the successor's.
 
+[The first generated program](../translator/README.md#translate-and-run-a-launch)
+uses the [shared toolchain](../tools/README.md). CoD v0.12.1
+[Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules)
+requires C exit for the process operation. Returning a status from
+`main` would let automatic objects run cleanup that CoD skips here.
+Keep pending CoD cleanup off the C exit handler list too.
+
 ## Calls and cleanup
 
 Keep compilation single-threaded through self-hosting. A lambda can
