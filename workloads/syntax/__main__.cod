@@ -451,6 +451,10 @@ saved_range("proc f()->void { val r <- lo .. by(k) by(m)[i] <- v <- w; done() }"
     "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)[i] <- v <- w;|(v<-w)\ndone()|done()\n")
 saved_range("func f()->T { val r <- lo .. by(k) by(m,).n = lo .. hi by(d,) }",
     "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m,).n = lo .. hi|(lo..hi)\nby(d,)|by(d)\n")
+saved_range("func f()->T { x = n .. p by(d) and a .. by(e) ⊗ z } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
+    "x = n .. p by(d) and a ..|((n..p by [d])and(a..<open>))\nby(e) ⊗ z|(by(e)⊗z)\n")
+saved_range("proc f()->void { x <- p .. by by(e,) <=> z; done() }",
+    "x <- p .. by|(p..by)\nby(e,) <=> z;|(by(e)<=>z)\ndone()|done()\n")
 saved_range("func f()->T { x <- n .. p by(d) ⊗ z } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
     "x <- n .. p|(n..p)\nby(d) ⊗ z|(by(d)⊗z)\n")
 saved_range("func f()->T { val r <- lo .. by(k) by(m)[i] <- n .. p by(d) ⊗ z } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",

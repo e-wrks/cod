@@ -274,10 +274,15 @@ func right_operand(left:Step in N, word:const Expression in N, next:Step in N,
                 }
             }
         }
+        # A grouped advance may still need the original call when
+        # the receiving transfer cannot contain the rest of the chain.
+        val keep <- case stride of { null -> false; _ -> next.kind == (Call:ExpressionKind) }
+        if (!keep) {
+            next.past <- word.past
+            next.suffix = null
+        }
         next.kind <- Binary:ExpressionKind
         next.first <- word.first
-        next.past <- word.past
-        next.suffix = null
         next.stride = stride
     } else {
         if (next.kind != (Binary:ExpressionKind)) { return false }
@@ -538,6 +543,14 @@ func tail_fits(edge:Edge, step:const Step in N, table:const InfixTable in G,
                                 }
                             }
                             if (named(source, next.first, next.past, "..") || named(source, next.first, next.past, "..=")) {
+                                if (transfer) {
+                                    case stop_call(next, source) of {
+                                        null -> {};
+                                        ref call:const Step in N -> {
+                                            if (ends_source(edge, call, table, ranks, source)) return true
+                                        }
+                                    }
+                                }
                                 range <- next.first
                                 active <- row
                             } else {
@@ -883,6 +896,7 @@ func ends_source(edge:Edge, step:const Step in N, table:const InfixTable in G,
                 if (next.kind == (Binary:ExpressionKind)) {
                     case next.stride of {
                         null -> {
+                            case stop_call(next, source) of { null -> {}; _ -> { return false } }
                             row <- table.infix_at(source, next.first, next.past)
                             if (row != table.count && !fits(Source:Edge, row, table, ranks)) {
                                 return tail_fits(edge, step, table, ranks, source)
@@ -896,6 +910,75 @@ func ends_source(edge:Edge, step:const Step in N, table:const InfixTable in G,
         }
     }
     return false
+}
+
+# A call on the name by can be in the stop itself (.. by(e,))
+# or in the advance after an omitted stop (.. by by(e)). Only
+# those two shapes can leave a range behind without that call.
+func stop_call(marker:const Step in N, source:const SourceBytes in I)
+    -> ptr const Step in N ∀[const owner N, const owner I] {
+    if (!named(source, marker.first, marker.past, "..") && !named(source, marker.first, marker.past, "..=")) return null in N
+    ptr left:const Step in N = marker
+    case marker.operand of {
+        null -> { return null in N };
+        ref stop:const Expression in N -> {
+            if (stop.kind == (OmittedBound:ExpressionKind)) {
+                case marker.next of {
+                    null -> { return null in N };
+                    ref step:const Step in N -> {
+                        case step.stride of { null -> { return null in N }; _ -> { left = step } }
+                    }
+                }
+            }
+        }
+    }
+    case left of {
+        null -> {};
+        ref part:const Step in N -> {
+            case part.operand of {
+                null -> {};
+                ref word:const Expression in N -> {
+                    if (word.kind != (Name:ExpressionKind) || !named(source, word.first, word.past, "by")) return null in N
+                    case part.next of {
+                        null -> {};
+                        ref call:const Step in N -> { if (call.kind == (Call:ExpressionKind)) return call }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+# Keep the call's own list and closing site. In the two-word
+# case the first by now supplies the stop instead of the advance.
+func release_call(marker:Step in N, call:const Step in N) -> void ∀[owner N] {
+    ptr name:const Expression in N = marker.operand
+    case marker.next of {
+        null -> { assert false };
+        ref step:Step in N -> {
+            if (step is call) {
+                marker.operand = leaf(OmittedBound:ExpressionKind, marker.past, marker.past) where [N -> N]
+            } else {
+                name = step.operand
+                marker.operand = leaf(Name:ExpressionKind, step.first, step.past) where [N -> N]
+                marker.next = step.next
+            }
+        }
+    }
+    case marker.next of {
+        null -> { assert false };
+        ref list:Step in N -> {
+            case name of {
+                null -> { assert false };
+                ref word:const Expression in N -> {
+                    list.stride = make PossibleStep in N { range <- marker.first; first <- word.first; past <- word.past }
+                    list.kind <- Binary:ExpressionKind
+                    list.first <- word.first
+                }
+            }
+        }
+    }
 }
 
 # Rank lookup takes just the first word. The operation and any
@@ -1117,6 +1200,19 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                     !(grouping && sibling_transfer(chain, sibling, step, source, past))) {
                     case step.stride of {
                         null -> {
+                            if (grouping && (chain.edge == (Source:Edge) || chain.edge == (TailSource:Edge))) {
+                                case chain.item of {
+                                    null -> {};
+                                    _ -> {
+                                        case stop_call(step, source) of {
+                                            null -> {};
+                                            ref call:const Step in N -> {
+                                                if (ends_source(chain.edge, call, table, ranks, source)) { release_call(step, call) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             step.row <- operator_row(blocked, step.first, step.past, table, source, run, issue)
                             if (step.row == table.count) { grouping <- false }
                         }
