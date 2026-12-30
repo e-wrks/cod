@@ -288,22 +288,33 @@ with tempfile.TemporaryDirectory() as work:
     }
     return selected""" + bounded[end:]
     bounded = bounded.replace("text_bytes, copy_bytes }", "text_bytes, copy_bytes, copy_span }")
+    # Keep look and both Reader factories. Bound scanning at one
+    # stationary token and detect any duplicate read of the scratch.
+    lexer = root / "compiler/Lexer.cod"
+    code = lexer.read_text(encoding="utf-8")
+    start = code.index("    val skipped", code.index("export func scan("))
+    end = code.index("\n}", start)
+    lexer.write_text(code[:start] + """    assert token.first == 0
+    assert token.past == 0
+    token.first <- first
+    token.past <- 7:ByteOffset""" + code[end:], encoding="utf-8")
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
     code = code.replace('using "pcl/Parsing.cod" { item,', 'using "pcl/Parsing.cod" { probe_active, inspect, item,')
     code = code.replace("    during(source, lines, run, issue) {{", "    during(source, lines, run, issue) {{\n        probe_active()")
-    start = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
+    first = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
+    start = code.index("            declarations(", first)
     end = code.index("\n}", start)
-    parser.write_text(code[:start] + """            inspect(run)
-            assert issue.offset == 33:ByteOffset
-            issue.offset <- 0:ByteOffset
-            assert run.cuts == 2:UInt64
-            run.cuts <- 5:UInt64
-            assert token.first == 0
-            assert token.past == 0
-            assert token.kind == (End:TokenKind)
-            token.past <- 17:ByteOffset
+    parser.write_text(code[:start] + """            inspect(r.run)
+            assert r.issue.offset == 33:ByteOffset
+            r.issue.offset <- 0:ByteOffset
+            assert r.run.cuts == 2:UInt64
+            r.run.cuts <- 5:UInt64
+            assert r.token.first == 0
+            assert r.token.past == 7:ByteOffset
+            assert r.token.kind == (End:TokenKind)
+            r.token.past <- 17:ByteOffset
             return;
         }}
         inspect(run)
