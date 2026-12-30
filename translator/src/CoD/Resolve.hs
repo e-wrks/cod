@@ -204,12 +204,9 @@ fullLoanAt scope locals name result body = do
   unless (returns body) (at name "expected a full-scope result")
   C.FullScope C.LinkResult [] <$> sequenceBody scope (captures locals) result body
 
-fullWith :: Scope w -> Name -> Parameters w -> [(C.Passing,Int)] -> HereResult -> [Statement] -> Either String C.Value
-fullWith scope name locals slots result body = do
-  let expected = case result of
-        ReturnsVoid -> Scalar C.Void
-        ReturnsBool -> Copied Boolean
-  unless (result == ReturnsVoid || returns body) (at name "expected a Boolean return")
+fullWith :: Scope w -> Name -> Parameters w -> [(C.Passing,Int)] -> Result (Head w) -> [Statement] -> Either String C.Value
+fullWith scope name locals slots expected body = do
+  unless (expected == Scalar C.Void || returns body) (at name "expected a callback return")
   C.FullScope (outputMode expected) slots <$> sequenceBody scope (captures locals) expected body
 
 checkDiscard :: Scope w -> Name -> Either String ()

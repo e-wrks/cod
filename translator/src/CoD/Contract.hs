@@ -10,7 +10,7 @@ import qualified Data.Map.Strict as Map
 import Data.List (mapAccumL)
 import GHC.Generics (Generic)
 
-data HereResult = ReturnsVoid | ReturnsBool deriving (Eq, Ord, Generic, NFData)
+data HereResult h = ReturnsVoid | ReturnsBool | ReturnsLoan h deriving (Eq, Ord, Functor, Generic, NFData)
 data Access = ReadonlyTarget | WritableTarget deriving (Eq, Ord, Generic, NFData)
 data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
 -- The declared array, its index domain and its elements play separate
@@ -18,9 +18,9 @@ data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
 data Elements h = Octets | Codes h | BrandedWords h | Records h deriving (Eq, Ord, Functor, Generic, NFData)
 data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
-  = Plain | NulFree | Writable h | Readonly h | EnumValue h | EnumRef h
+  = ResultBacking | Plain | NulFree | Writable h | Readonly h | EnumValue h | EnumRef h
   | RunePredicate | RuneValue | WordValue | WordRef | SignedValue | Int32Value | Boolean | BooleanRef | ByteValue | Region h | ProductLoan h Access Authority
-  | ProductPointer h Access Authority | HandleLoan h | HereBody HereResult | HereInputs HereResult [Formal h] | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
+  | ProductPointer h Access Authority | HandleLoan h | HereBody (HereResult h) | HereInputs (HereResult h) [Formal h] | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
   | ArrayLoan (ArrayType h) Access Authority | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
   | WordProduct h [(ByteString,h)]
@@ -43,7 +43,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
               | AbstractResult ByteString ByteString Access | AbstractNullable ByteString ByteString Access deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
-              | Supplier ByteString HereResult | ByValue ByteString (Kind h)
+              | Supplier ByteString (HereResult h) | ByValue ByteString (Kind h)
               deriving (Eq, Ord, Functor, Generic, NFData)
 -- Binder order belongs to the original declaration, independently of
 -- which roles occur in its inputs or can be inferred at a call.
@@ -55,7 +55,7 @@ data Signature h = Signature [Binder] [Formal h] (Maybe (Result h))
 -- owner roles from independent ones without depending on binder spelling.
 data Pattern h = LoanPattern (Kind h) Int | Receiver (Kind h)
                | ViewPattern Access h [(Int, Authority)]
-               | GroupPattern HereResult [Pattern h] | HerePattern HereResult | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
+               | GroupPattern (HereResult h) [Pattern h] | HerePattern (HereResult h) | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
 patterns :: Signature h -> [Pattern h]
 patterns (Signature _ formals _) = snd (mapAccumL describe Map.empty formals)

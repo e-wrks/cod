@@ -214,7 +214,7 @@ ownerClause = (,) <$> (word "where" *> punct "[" *> ordinary <* punct "->")
 -- resolved operand says whether to test presence, an enum code or a sum tag.
 cases :: (Written Expr -> [(CasePattern,a)] -> b) -> Parser a -> Parser b
 cases build body = do
-  subject <- word "case" *> located expr <* word "of"
+  subject <- word "case" *> located preparedInput <* word "of"
   let field = ValueField <$> (word "val" *> ordinary <* punct "<-")
           <|> LinkField <$> (word "const" *> word "ref" *> ordinary) <*> (punct "=" *> ordinary)
       pattern' = Null <$ word "null" <|> Fallback <$ word "_"

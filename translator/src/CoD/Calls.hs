@@ -149,7 +149,9 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
         authorize other = other
         formals = map authorize raw
         borrowed = Map.fromListWith (||) $
-          [(key, allocating ty) | Formal _ ty key <- formals] ++
+          -- A callback returning in W ties its answer to W but supplies
+          -- no backing or allocation authority to the receiver.
+          [(key, allocating ty) | Formal _ ty key <- formals, carriesRole ty] ++
           [(r,grant == CanAllocate) | ViewInput _ _ _ args <- formals, (r,grant) <- args]
         result' = case (generic,abi,output) of
           (Just (_,_,_,result),_,_) -> Just result
@@ -267,7 +269,10 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
     supplier = do
       Written _ label <- word "here" *> ordinary
       args <- between (punct "(") (punct ")") ((referenceInput <|> valueInput) `sepEndBy` punct ",")
-      ty <- punct "->" *> ordinary
+      punct "->"
+      placed <- optional (word "ref" *> word "const")
+      ty <- ordinary
+      role <- traverse (const (word "in" *> ordinary)) placed
       pure $ do
         params' <- sequence args
         let supported (Formal _ ProductLoan{} _) = True
@@ -275,16 +280,24 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
             supported (ByValue _ IndexValue{}) = True
             supported (ByValue _ WordProduct{}) = True
             supported _ = False
-        case (params', resultType ty) of
-          ([], Just (Scalar C.Void)) -> pure (Supplier label ReturnsVoid)
-          ([], Just (Copied Boolean)) -> pure (Supplier label ReturnsBool)
-          (_, Just (Scalar C.Void)) | all supported params' ->
-            pure (ByValue label (HereInputs ReturnsVoid params'))
-          (_, Just (Copied Boolean)) | all supported params' ->
-            pure (ByValue label (HereInputs ReturnsBool params'))
-          _ -> at ty "unsupported here signature"
+        case role of
+          Just (Written _ outputRole) -> do
+            h <- lookupName scope ty
+            unless (storedTarget scope h && all copied params') (at ty "unsupported here loan")
+            pure (Formal label (HereInputs (ReturnsLoan h) params') outputRole)
+          Nothing -> case (params', resultType ty) of
+            ([], Just (Scalar C.Void)) -> pure (Supplier label ReturnsVoid)
+            ([], Just (Copied Boolean)) -> pure (Supplier label ReturnsBool)
+            (_, Just (Scalar C.Void)) | all supported params' ->
+              pure (ByValue label (HereInputs ReturnsVoid params'))
+            (_, Just (Copied Boolean)) | all supported params' ->
+              pure (ByValue label (HereInputs ReturnsBool params'))
+            _ -> at ty "unsupported here signature"
+      where
+        copied (ByValue _ WordProduct{}) = True
+        copied _ = False
     handle = do
-      Written _ label <- word "handle" *> ordinary
+      Written _ label <- try (word "handle" *> ordinary)
       ty <- punct ":" *> ordinary
       Written _ role <- word "in" *> ordinary
       pure $ do
@@ -306,6 +319,8 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
             pure (Formal label (ProductLoan h (if ro then ReadonlyTarget else WritableTarget) BorrowOnly) role)
     -- input_read_exact writes the target under const owner D. The native
     -- loan supplies no allocation authority through that owner.
+    carriesRole HereInputs{} = False
+    carriesRole _ = True
     allocating (ProductLoan _ _ authority) = authority == CanAllocate
     allocating (ProductPointer _ _ grant) = grant == CanAllocate
     allocating (ArrayLoan _ _ grant) = grant == CanAllocate
@@ -368,7 +383,13 @@ checkIOException scope ty = do
   unless (target == Builtin IOException) (at ty "unsupported exception")
 
 parametersOf :: Signature (Head w) -> Parameters w
-parametersOf (Signature _ formals _) = Map.fromList (zipWith parameter [0..] formals)
+parametersOf (Signature _ formals result) =
+  -- The explicit destination is an unnamed backing parameter. Its role
+  -- also authorizes calls through loans obtained inside this body.
+  let inputs = Map.fromList (zipWith parameter [0..] formals)
+  in case result >>= destinationRole of
+    Just role -> Map.insert "" (Loan ResultBacking (Role role) C.Destination) inputs
+    Nothing -> inputs
   where
     -- A word slot reads and writes like a local in the body. The
     -- formal retains the passing mode used to deliver that slot.
@@ -380,7 +401,7 @@ parametersOf (Signature _ formals _) = Map.fromList (zipWith parameter [0..] for
     parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
     parameter i (Supplier key r) = (key, Loan (HereBody r) Lexical (C.Parameter i))
 
-hereInvocation :: Scope w -> Parameters w -> HereResult -> Name -> Written [Expr] -> Maybe (Either String C.Value)
+hereInvocation :: Scope w -> Parameters w -> HereResult (Head w) -> Name -> Written [Expr] -> Maybe (Either String C.Value)
 hereInvocation scope locals result name@(Written _ key) inputs@(Written _ args) = case Map.lookup key locals of
   Just (Loan (HereBody r) _ value) | null args, r == result -> Just (pure (C.ReadHere value []))
   Just (Loan (HereInputs r formals) _ value) | r == result -> Just $ do
@@ -443,9 +464,11 @@ mode (HereInputs result args) = C.HereInputs output (map (mode . kindOf) args)
     output = case result of
       ReturnsVoid -> C.Void
       ReturnsBool -> C.BoolResult
+      ReturnsLoan{} -> C.LinkResult
 mode HereReader{} = C.HereReader
 mode (HereBody ReturnsVoid) = C.Here
 mode (HereBody ReturnsBool) = C.HereTest
+mode (HereBody ReturnsLoan{}) = C.HereInputs C.LinkResult []
 mode HandleLoan{} = C.Handle
 mode Writable{} = C.BuilderRef
 mode Readonly{} = C.ConstBuilderRef
@@ -617,7 +640,13 @@ bindInput locals sourceOf env (formal, binder@(Written _ param)) = do
     _ -> at binder "unsupported here parameter"
   pure (Map.insert param arg env)
 
-type Full w = Parameters w -> [(C.Passing,Int)] -> HereResult -> [Statement] -> Either String C.Value
+type Full w = Parameters w -> [(C.Passing,Int)] -> Result (Head w) -> [Statement] -> Either String C.Value
+
+callbackOutput :: HereResult h -> Owner h -> Result h
+callbackOutput ReturnsVoid _ = Scalar C.Void
+callbackOutput ReturnsBool _ = Copied Boolean
+callbackOutput (ReturnsLoan h) owner = ReadView h owner
+
 type Group w = [Statement] -> Parameters w -> Either String [C.Statement]
 
 -- The receiver precedes all explicit inputs. A trailing body occupies
@@ -654,20 +683,23 @@ callWithBodies scope locals subject name groups inputs@(Written _ args) check fu
           HereInputs r ps -> Just (r,ps)
           _ -> Nothing
         guard (length names == length params)
-        pure (Left (kind,result,zip params names,body))
+        pure (Left (formal,kind,result,zip params names,body))
       pair formal (Right arg) = either (const Nothing) (Just . Right) (contextual (kindOf formal) arg)
   selected <- selectWith (methodHeader scope) inputs methods fit
   (m,sig,(pairs,(others,values))) <- maybe (at inputs "unsupported supplied call") pure selected
   let supply (Right value) = pure value
-      supply (Left (kind,result,params,body)) = do
+      supply (Left (formal,kind,result,params,body)) = do
+        owner <- case formal of
+          Formal _ _ role -> productOwner inputs others values role
+          _ -> pure Lexical
         inner <- foldM (bindInput locals (productOwner inputs others values)) locals params
         let bindings = zip (map (mode . kindOf . fst) params) [Map.size locals ..]
         callback <- case body of
-          FullBody stmts -> full inner bindings result stmts
+          FullBody stmts -> full inner bindings (callbackOutput result owner) stmts
           SuppliedGroup stmts | result == ReturnsVoid, Just group <- check ->
             C.Callback bindings <$> group stmts inner
           _ -> at name "unsupported supplied body"
-        pure (Loan kind Lexical callback)
+        pure (Loan kind owner callback)
   actual <- traverse supply pairs
   resolveCall scope name inputs Nothing actual (m,sig)
 
@@ -685,7 +717,7 @@ deferredCall scope locals name inputs = do
   unless (result == Scalar C.Void) (at name "unsupported delayed call")
   pure (C.Call call)
 
--- Only the leading groups and ordinary inputs participate in the match.
+-- Match each supplied body in its written slot together with ordinary inputs.
 -- An untyped group cannot break a tie by what its body happens to do.
 bindSupplied :: Scope w -> Parameters w -> Receipt -> Maybe Expr -> Name -> [([Name], CallTail)] -> Written [Expr]
              -> Group w -> Full w
@@ -776,7 +808,9 @@ receiveScopes scope locals output receipt name clause args check full = do
       prepare _ (HereInputs answer ps) (InlineBody names (Written _ (FullBody body)))
         | length ps == length names = do
           inner <- foldM (bindInput locals (const (at name "unsupported nested loan"))) locals (zip ps names)
-          full inner (zip (map (mode . kindOf) ps) [i..]) answer body
+          case answer of
+            ReturnsLoan{} -> at name "unsupported nested result role"
+            _ -> full inner (zip (map (mode . kindOf) ps) [i..]) (callbackOutput answer Lexical) body
       prepare _ _ _ = at name "expected a full supplier"
   case receipt of
     FixedLoan dest -> do
@@ -1454,6 +1488,7 @@ operand scope locals expr = case expr of
           Loan kind _ value <- operand scope env branch
           result <- case kind of
             EnumValue{} -> pure kind
+            IndexValue{} -> pure kind
             Boolean -> pure Boolean
             BooleanRef -> pure Boolean
             _ -> at site "unsupported case result"
@@ -1491,7 +1526,10 @@ operand scope locals expr = case expr of
       unless (target == Builtin Arguments) (at name "expected launch arguments")
       pure (scalar WordValue C.Argc)
     _ -> loan scope locals expr
-  Call name inputs
+  Call name@(Written _ key) inputs
+    | Just (Loan (HereInputs result@(ReturnsLoan h) _) owner _) <- Map.lookup key locals
+    , Just invoke <- hereInvocation scope locals result name inputs ->
+        Loan (ProductLoan h ReadonlyTarget (authorityIn locals owner)) owner <$> invoke
     | Just invocationHere <- hereInvocation scope locals ReturnsBool name inputs ->
         scalar Boolean <$> invocationHere
   Call (Written _ key) inputs@(Written _ [arg])
@@ -1758,6 +1796,8 @@ scalarReturn scope locals (Copied (ChoiceValue h modes)) expr = do
   case Map.lookup key (numbered modes) of
     Just (i,fields) -> C.ReturnFields (C.Tagged i) <$> copiedFields scope locals ty fields entries
     _ -> at ty "unknown alternative"
+scalarReturn scope locals (Copied (WordProduct h fields)) expr@(Field _ name) =
+  C.ReturnValue <$> (wordSnapshot scope name h fields =<< operand scope locals expr)
 scalarReturn scope locals (Copied target) expr =
   C.ReturnValue <$> scalarInput scope locals target expr
 scalarReturn _ _ _ _ = Left "expected a scalar return"
@@ -2154,11 +2194,15 @@ authorityIn locals owner
 
 allocationSources :: Parameters w -> Owner (Head w) -> [C.Value]
 allocationSources locals owner =
-  [v | Loan (ProductLoan _ _ CanAllocate) source v <- Map.elems locals, owner == source] ++
-  [v | Loan (ProductPointer _ _ CanAllocate) source v <- Map.elems locals, owner == source] ++
-  [v | Loan (ArrayLoan _ _ CanAllocate) source v <- Map.elems locals, owner == source] ++
-  [C.SlotAt v i | Loan (LexicalView _ (View _ fields) grants) _ v <- Map.elems locals
-                , owner `elem` grants, (i,Component _ _ _ o) <- zip [0..] fields, o == owner]
+  [v | Loan ResultBacking source v <- Map.elems locals, owner == source] ++
+  map C.BackingOf descriptors
+  where
+    descriptors =
+      [v | Loan (ProductLoan _ _ CanAllocate) source v <- Map.elems locals, owner == source] ++
+      [v | Loan (ProductPointer _ _ CanAllocate) source v <- Map.elems locals, owner == source] ++
+      [v | Loan (ArrayLoan _ _ CanAllocate) source v <- Map.elems locals, owner == source] ++
+      [C.SlotAt v i | Loan (LexicalView _ (View _ fields) grants) _ v <- Map.elems locals
+                    , owner `elem` grants, (i,Component _ _ _ o) <- zip [0..] fields, o == owner]
 
 -- A result-only owner arrives as the caller's explicit destination.
 -- Otherwise a record, array or view in that role supplies the controller.
@@ -2177,7 +2221,7 @@ backing locals result' name@(Written _ role)
 allocationBacking :: Parameters w -> Name -> Either String C.Value
 allocationBacking locals name@(Written _ role) =
   case allocationSources locals (Role role) of
-      value:_ -> Right (C.BackingOf value)
+      value:_ -> Right value
       [] -> at name "expected an allocation owner"
 
 -- The same named role must drive both applicability and actual placement.
