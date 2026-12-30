@@ -913,6 +913,17 @@ printf '%s\r\n' \
     '    {{ x <- y }} := fetch();' \
     '    { return; }; done()' \
     '}' > "$work/types/Standalone.cod"
+cat > "$work/types/NormalTails.cod" <<'END'
+func select(flag:bool) -> void {
+    case flag of {
+        true -> { if (flag) { fallthrough } else { true } };
+        _ -> { try { x } catch (e:const E) { 17:UInt64 } finally { close() } }
+    }
+}
+proc visit() -> void {
+    consume() { try { ready } catch (e) { missing } }
+}
+END
 cat > "$work/types/DeferredGroup.cod" <<'END'
 proc attempt() {
     defer { body(); } catch (e:const E) { recover(e); } finally { cleanup(); }
