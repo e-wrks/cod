@@ -911,8 +911,26 @@ resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selecte
 select :: (Method w -> Either String (Signature (Head w))) -> Written a
        -> [Method w] -> [Argument w]
        -> Either String (Maybe (Method w, Signature (Head w), [Loan w]))
-select headerOf inputs methods actual =
-  selectWith headerOf inputs methods (\formals -> matchInputs formals actual)
+select headerOf inputs methods actual
+  | any bare actual, length methods /= 1 = at inputs "unsupported overloaded null input"
+  | otherwise = selectWith headerOf inputs methods match
+  where
+    bare BareNull{} = True
+    bare _ = False
+    match formals
+      | not (any bare actual) = matchInputs formals actual
+      | length formals == length actual = matchInputs formals (zipWith (supply formals) formals actual)
+      | otherwise = Nothing
+    -- A bare null takes its target and access from the formal. Reuse
+    -- only a stable descriptor for the same role, so no later argument
+    -- expression runs early or twice. Absence grants no authority.
+    supply formals (Formal _ (ProductPointer h access _) role) arg@BareNull{} =
+      case [(owner,v) | (Formal _ _ other, Typed (Loan kind owner v@C.Parameter{})) <- zip formals actual
+                      , role == other, ownerDescriptor kind] of
+        (owner,v):_ -> Typed (Loan (ProductPointer h access BorrowOnly) owner
+                                   (C.Empty (Just (C.BackingOf v))))
+        [] -> arg
+    supply _ _ arg = arg
 
 selectWith :: (Method w -> Either String (Signature (Head w))) -> Written a
            -> [Method w] -> ([Formal (Head w)] -> Maybe b)
@@ -1272,13 +1290,14 @@ groupOperators scope locals first rest = do
 -- Keep the mathematical value until the selected formal or another
 -- established context supplies a representation. A bare integer cannot
 -- independently name a brand.
-data Argument w = Typed (Loan w) | Bare (Written Integer) | AbsentIn Name C.Value
+data Argument w = Typed (Loan w) | Bare (Written Integer) | AbsentIn Name C.Value | BareNull Name
 
 argument :: Scope w -> Parameters w -> Expr -> Either String (Argument w)
 argument _ _ (Numeral n Nothing) = Right (Bare n)
 -- The written role supplies only a backing. Each candidate supplies
 -- its own target and access before checking role correspondence.
 argument _ _ (Absent name (Just (Written _ "here"))) = at name "unsupported lexical null input"
+argument _ _ (Absent site Nothing) = pure (BareNull site)
 argument _ locals (Absent _ (Just role)) = AbsentIn role <$> absentProduct locals role
 -- The only supported function input is func(Rune) -> bool. Match
 -- the family on the input first. The result cannot break a tie.
@@ -1296,6 +1315,7 @@ argument scope locals expr = Typed <$> operand scope locals expr
 
 contextual :: Kind (Head w) -> Argument w -> Either String (Loan w)
 contextual _ (Typed value) = Right value
+contextual _ (BareNull site) = at site "unsupported null without a known owner"
 contextual kind@ProductPointer{} (AbsentIn (Written _ role) value) = pure (Loan kind (Role role) value)
 contextual _ (AbsentIn role _) = at role "expected a nullable record input"
 contextual IndexValue{} (Bare n) = at n "expected a written numeric brand"
@@ -2105,6 +2125,8 @@ rebind scope locals output name expr = do
     (AbstractPointer _, Call (Written _ key) (Written _ []))
       | Just (Loan (HereReader WritableTarget) role producer) <- Map.lookup key locals
       , role == owner -> pure (C.Select dest (C.ReadHere producer []))
+    (ProductLoan h access _, _) | C.Slot{} <- dest ->
+      C.Rebind dest . Just <$> productInput scope locals h access owner expr
     (ProductPointer{}, Absent _ role) -> do
       checkAbsentOwner owner role
       pure (C.Rebind dest Nothing)

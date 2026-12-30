@@ -158,7 +158,7 @@ statement =
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
     dest <- word "ref" *> ordinary <* punct "="
-    constructionAt dest (Just <$> (word "in" *> ordinary))
+    constructionAt dest (Just <$> (word "in" *> ordinary)) <|> Receive dest . Local <$> ordinary
   <|> do
     dest <- word "const" *> word "ref" *> ordinary <* punct "="
     constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
@@ -344,7 +344,7 @@ expr = chain ["||"] (chain ["&&"] infixes)
       Annotate value <$> (punct ":" *> ordinary) <|> pure value
     conditional = Choose <$> (word "if" *> between (punct "(") (punct ")") expr)
                          <*> valueBranch <*> (word "else" *> valueBranch)
-    valueBranch = between (punct "{") (punct "}") (expr >>= withTrailingBody)
+    valueBranch = between (punct "{") (punct "}") (recordMake <|> (expr >>= withTrailingBody))
     atom = cases Branch expr <|> conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
        <|> Absent <$> word "null" <*> optional (word "in" *> ordinary)
        <|> Supply <$> symbol <|> Literal <$> slice quoted

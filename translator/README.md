@@ -1624,7 +1624,9 @@ An unrelated view with identical fields, exchanged owner roles and
 returning an existing named view all stopped before C++ output.
 In a separate client, two Readers observed later edits to the same
 token and diagnostic. Omitting the Lexeme and TokenKind selections in
-that client still stops at the token slot with an unsupported view target.
+that client stopped at the token slot at 089e6579. The later
+[handler reader](#link-handler-and-reference-lists) carries storage
+descriptions for the selected view's components.
 
 [Look](../compiler/TokenReader.cod#L30-L34) selects move_cursor from the
 effective session definition. Its [private helper](../bundled/pcl/Session.cod#L34-L43)
@@ -3010,3 +3012,48 @@ Both passed the source, meaning, launch and delivery checks. The two
 per command including 24 pcl files. Both complete commands stopped at
 [Parser.cod line 2851](../compiler/Parser.cod#L2851), [145664,145668),
 on the absent previous catch clause. Neither produced a C++ tree.
+
+### Link handler and reference lists
+
+At [094a9a06](https://github.com/e-wrks/cod/tree/094a9a06af980b67994d3b2b87bd77b519ed584d/translator)
+the first [catch_clause](../compiler/Parser.cod#L2802-L2835) receives
+an absent previous clause in the draft's N. The pointer formal supplies
+the product and access. For this unambiguous call, a stable parameter
+with that same role supplies the controller at offset zero. This adds
+no allocation authority and evaluates no later argument expression.
+Overloaded bare null and roles without such a parameter remain outside
+this comparison. See CoD v0.12.1
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses).
+
+The [type reader](../compiler/grammar/targets/Targets.cod#L90) selects
+`Reader`. Each receiving world gets the storage descriptions needed to
+project its four slots even without selecting the targets by name.
+This adds no visible spelling, method or extension grant. A local
+`ref last = first` copies the descriptor into a separate rebindable
+slot. See [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement).
+
+Two private clients ran with empty groups, trapping any statement
+inside them. Each exited 73 at `-O0` and `-O2` with both document widths.
+Successful receipts were inspected after 262144 more bytes in N.
+
+- A reduced try path used [read_handlers](../compiler/Parser.cod#L2836-L2871)
+  and the original clause reader. The two catches in
+  `try {} catch (e) {} catch (f) {} finally {} next` kept names at
+  14 and 27 and the handler list ended at 43. A typed catch kept
+  `Error` at [16,21). A finalizer alone ended at 17. For `try {};`
+  the parser returned a missing list at [6,6) with one registration.
+  At end of input after `try {}` it rejected at 6 instead.
+- A caller read the first header and passed it to the original
+  [reference_group](../compiler/Parser.cod#L3019-L3049). For
+  `ref a:A, bb:B, 界:C, {} next` the names started at 4, 9 and 15.
+  Each callback linked the new target before moving the tail.
+  The final comma occupied [20,21). Omitting it gave [21,21) with one
+  registration. Both left `next` current.
+
+Two independent clean builds produced SHA-256
+`502b03e267cbb919309a5fd8b988fd41fb3980812c9ed571753dfb094985c592`.
+Both passed the source, meaning, launch and delivery checks. Their
+`RequireOperand` trees and inventories matched, with 101 sources per
+command including 24 pcl files. Both commands stopped at
+[Parser.cod 4740:49](../compiler/Parser.cod#L4740) on the inline
+predicate. Neither produced a C++ tree.
