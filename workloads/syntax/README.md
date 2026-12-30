@@ -100,6 +100,20 @@ test, body span and links after the parse run ends. The
 [coverage inventory](../../compiler/Inventory.md#groups-in-statement-conditions)
 records the damaged reads.
 
+## Which case owns the arms?
+
+In `case @flag .. by { k } of { _ -> x }` the step is a group.
+The subject ends before `of`. The [reader](../../compiler/Parser.cod)
+also needs that same boundary to decide whether the symbol after
+`case` belongs to a subject.
+
+The [second example](__main__.cod) uses `case case case of { … } and { k } of { … }`.
+The innermost `case` is a name. The first list belongs to the inner
+case and the second to the outer one. Removing the name leaves
+[a missing subject](../projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results).
+Both lists stay in place. See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+and the [project comparisons](../../compiler/Inventory.md#groups-within-a-case-subject).
+
 ## Which arrow follows the group?
 
 In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,
