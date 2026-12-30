@@ -282,9 +282,9 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                         append(out, source, contract.signature.first, contract.signature.past)
                         case contract.capability of {
                             null -> {};
-                            ref cap:const ByteSpan in N -> {
+                            ref capability:const ByteSpan in N -> {
                                 out.append(" with ")
-                                append(out, source, cap.first, cap.past)
+                                append(out, source, capability.first, capability.past)
                             }
                         }
                         case contract.exits of {

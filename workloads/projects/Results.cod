@@ -208,7 +208,7 @@ func target(out:StringBuilder in D, text:const String in S, ty:const TypeUse in 
                     show_types(out, text, first, span.past)
                     case ty.owner_name of {
                         null -> { assert span.past == ty.past };
-                        ref owner:const ByteSpan in N -> { assert span.past < owner.first }
+                        ref owner_name:const ByteSpan in N -> { assert span.past < owner_name.first }
                     }
                 }
             }
@@ -586,10 +586,10 @@ func parameter(out:StringBuilder in D, text:const String in S, item:const Parame
             } else {
                 case ty.owner_name of {
                     null -> {};
-                    ref owner:const ByteSpan in N -> {
-                        if (owner.first == owner.past) {
-                            assert owner.past == ty.past
-                            assert byte_at(text, owner.first) == 44 || byte_at(text, owner.first) == 41
+                    ref owner_name:const ByteSpan in N -> {
+                        if (owner_name.first == owner_name.past) {
+                            assert owner_name.past == ty.past
+                            assert byte_at(text, owner_name.first) == 44 || byte_at(text, owner_name.first) == 41
                         }
                     }
                 }
@@ -1765,7 +1765,7 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
         }
         if (expr.kind == (Discard:ExpressionKind)) { out.append("discard ") }
         else {
-            if (call_kind(expr.kind)) { out.append("call ") }
+            if (call_kind(expr.kind)) { if (expr.kind != (Initialization:ExpressionKind)) { out.append("call ") } }
             else {
                 if (expr.kind == (Binary:ExpressionKind)) {
                     case expr.operation of {
@@ -2157,21 +2157,17 @@ func show_construction_or_installation(out:StringBuilder in D, text:const String
     val local <- item.kind == (MethodInstallation:StatementKind)
     val direct <- item.kind == (DirectInstallation:StatementKind)
     val body <- false
-    val in_place <- item.kind == (InPlaceConstruction:StatementKind)
-    val past <- item.first
-    if (!in_place) {
-        assert local || direct || item.kind == (ProcedureInstallation:StatementKind)
-        past <- item.first + 6:ByteLength
-        append_written(out, text, item.first, past)
-    }
+    assert local || direct || item.kind == (ProcedureInstallation:StatementKind)
+    val past <- item.first + 6:ByteLength
+    append_written(out, text, item.first, past)
     case item.installation of {
         null -> { assert false };
         ref site:const InstallationSite in N -> {
             case site.marker of {
                 null -> { assert local };
                 ref word:const ByteSpan in N -> {
-                    if (in_place) { assert past == word.first }
-                    else { assert past < word.first; out.append(" ") }
+                    assert past < word.first
+                    out.append(" ")
                     append_written(out, text, word.first, word.past)
                     past <- word.past
                 }
@@ -2198,9 +2194,9 @@ func show_construction_or_installation(out:StringBuilder in D, text:const String
                 }
             }
             case site.inputs of {
-                null -> { assert !in_place; body <- local || direct };
+                null -> { body <- local || direct };
                 ref inputs:const InstallationInputs in N -> {
-                    assert (direct || in_place) && past <= inputs.parentheses.first
+                    assert direct && past <= inputs.parentheses.first
                     show_installation_inputs(out, text, inputs)
                     past <- inputs.parentheses.past
                 }
@@ -2657,11 +2653,11 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 ref fn:const FunctionType in N -> {
                     case symbol.target.owner_name of {
                         null -> {};
-                        ref owner:const ByteSpan in N -> {
-                            if (owner.first == owner.past) {
+                        ref owner_name:const ByteSpan in N -> {
+                            if (owner_name.first == owner_name.past) {
                                 assert symbol.form == (ByType:SymbolForm)
                                 check_introducer(text, symbol.target.past - 2:ByteLength, "in")
-                                assert symbol.target.past <= owner.first && owner.first < symbol.past
+                                assert symbol.target.past <= owner_name.first && owner_name.first < symbol.past
                             }
                         }
                     }
@@ -2673,8 +2669,8 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                                 assert head.first == symbol.target.past && byte_at(text, head.first) == 59
                                 assert head.first + 1:ByteLength == symbol.past
                             }
-                            ref owner:const ByteSpan in N -> {
-                                assert !leading && head.first < owner.first && owner.past == symbol.target.past
+                            ref owner_name:const ByteSpan in N -> {
+                                assert !leading && head.first < owner_name.first && owner_name.past == symbol.target.past
                                 assert byte_at(text, head.first) == 105 && byte_at(text, symbol.past - 1:ByteLength) == 59
                             }
                         }

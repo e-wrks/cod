@@ -46,7 +46,7 @@ export func materialize(env:Environment in N, declaration:const Statement in N)
                 ref use:const LocalUse in N -> {
                     if (!bound_by(workspace.local.declaration, use.binder)) return null in N
                     env.current = use.next
-                    return make TextCopy in N { declaration = declaration; source = workspace; owner = env.caller }
+                    return make TextCopy in N { declaration = declaration; source = workspace; activation = env.caller }
                 }
             }
         }
@@ -83,7 +83,7 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
             if (loan.binding.name.first == site.first && loan.binding.name.past == site.past) {
                 const ref input = supply(call, value, ReturnedLoan:InputForm)
                 input.returned = loan
-                input.owner = loan.source.owner
+                input.acquisition = loan.source.acquisition
                 return true
             }
         }
@@ -94,7 +94,7 @@ func forward(env:Environment in N, call:Application in N, value:const Expression
             if (present.binding.name.first == site.first && present.binding.name.past == site.past) {
                 const ref input = supply(call, value, PresentLoan:InputForm)
                 input.presence = present
-                input.owner = present.receiver.owner
+                input.acquisition = present.receiver.acquisition
                 return true
             }
         }
@@ -180,15 +180,15 @@ func relay(call:Application in N, value:const Expression in N, source:const Call
     }
     const ref arg = supply(call, value, source.form)
     arg.forwarded = source
-    arg.owner = source.owner
+    arg.acquisition = source.acquisition
     arg.text = source.text
     arg.read = source.read
     return true
 }
 
-func root(source:const SourceBytes in N, owner:const Acquisition in N, call:Application in N,
+func root(source:const SourceBytes in N, acquisition:const Acquisition in N, call:Application in N,
     value:const Expression in N, site:ByteSpan) -> bool ∀[owner N] {
-    case owner.local.declaration.binding of {
+    case acquisition.local.declaration.binding of {
         null -> { return false }
         ref name:const ByteSpan in N -> {
             if (name.first != site.first || name.past != site.past) return false
@@ -197,11 +197,11 @@ func root(source:const SourceBytes in N, owner:const Acquisition in N, call:Appl
     case value.label of {
         null -> { return false }
         ref field:const ByteSpan in N -> {
-            if (!matches(owner.field.name, source, field.first, field.past)) return false
+            if (!matches(acquisition.field.name, source, field.first, field.past)) return false
         }
     }
     const ref arg = supply(call, value, RootLoan:InputForm)
-    arg.owner = owner
+    arg.acquisition = acquisition
     return true
 }
 
@@ -224,7 +224,7 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
             }
             case env.acquired of {
                 null -> { return false }
-                ref owner:const Acquisition in N -> { return root(source, owner, call, value, use.binder) }
+                ref acquisition:const Acquisition in N -> { return root(source, acquisition, call, value, use.binder) }
             }
         }
     }

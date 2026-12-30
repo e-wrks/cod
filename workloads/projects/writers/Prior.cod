@@ -12,8 +12,8 @@ func write(ref low:UInt64 in O, ref high:UInt64 in O) -> void ∀[const owner O]
     high <- 35
 }
 
-func run(here action() -> void) -> void { action() }
-func forward(here action() -> void) -> void { run(action) }
+func run(here work() -> void) -> void { work() }
+func forward(here work() -> void) -> void { run(work) }
 
 proc temporary() -> UInt64 {
     effect init @pair { low <- 10; high <- 20 }

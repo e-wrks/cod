@@ -141,6 +141,7 @@ inductive Command where
   | onExit (site : Token) (body : List Command)
   | discardCall (name : Token) (args : List Actual) (clause : Option CallClause)
   | returnNull (site owner : Token)
+  | group (body : List Command)
   | scope (body : List Command)
   | ownHandle (name ty ctor : Token)
   | installHandle (symbol ctor : Token)

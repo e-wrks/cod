@@ -23,18 +23,18 @@ proc stock() -> void {
     ref var selected -> current
     selected = reserved
     selected <- 4
-    ref var if -> current
-    if = available
-    ref return = current
-    return <- 6
-    ref assert = current
-    assert <- 7
+    ref var id -> current
+    id = available
+    ref answer = current
+    answer <- 6
+    ref verify = current
+    verify <- 7
     return
 }
 proc slots(ref p:Node in O, box:Box in O) -> void ∀[const owner O] {
     var a in O -> p
     const ref var item:const Node in O -> box.item
-    var in:const in O -> box.item
+    var id:const Type in O -> box.item
     val var count:const throws in -> box.count
     var local: -> p
     val later <- ;
@@ -47,10 +47,10 @@ proc update(flag:bool) -> void {
 proc pending(flag:bool) -> void {
     val available <- 10:UInt64
     ref current = available
-    ref var if -> current
-    ref assert = current
-    case flag of { if; true -> accept(); _ -> skip() }
-    val score <- case flag of { true -> 1; false -> 0; assert }
+    ref var id -> current
+    ref verify = current
+    case flag of { id; true -> accept(); _ -> skip() }
+    val score <- case flag of { true -> 1; false -> 0; verify }
     val next <- case flag of { 42 }
     val later <- ;
 }

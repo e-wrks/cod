@@ -9,7 +9,6 @@ using "./../../Syntax.cod" { ContractSet, FunctionType, FunctionOutput, TypeUse 
 using "./Applications.cod" symbol_output
 using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start, quantifier, NameRun, target_follows }
 using "./../reader" { Reader, saved }
-using "./../../Spelling.cod" check_type_name
 
 enum ClauseSite:UInt8 {
     ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField,
@@ -47,9 +46,9 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
         if (site == (FunctionParameter:ClauseSite) && formal_delimiter(source, token)) return true
         return owner_tail(site, source, token)
     }
-    val action <- site == (ActionFormal:ClauseSite) || site == (ActionField:ClauseSite) ||
+    val is_action <- site == (ActionFormal:ClauseSite) || site == (ActionField:ClauseSite) ||
         site == (ActionOperation:ClauseSite) || site == (NestedInput:ClauseSite) || site == (NestedOutput:ClauseSite)
-    if (action) {
+    if (is_action) {
         if (owner_tail(site, source, token)) return true
     } else {
         if (site != (DeclarationTerms:ClauseSite) && spells(source, token, "{")) return true
@@ -65,10 +64,10 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
     # A bar can follow a first term named from. After the second
     # slot it belongs to a new incoming clause with a missing term.
     if (spells(source, next, "|")) return !first
-    if (!term_name(source, next) || (action && owner_tail(site, source, next))) return false
+    if (!term_name(source, next) || (is_action && owner_tail(site, source, next))) return false
     if (!spells(source, next, "from")) return true
     scan(source, next.past, source.size, next)
-    return !term_name(source, next) || (action && owner_tail(site, source, next))
+    return !term_name(source, next) || (is_action && owner_tail(site, source, next))
 }
 
 # Only the first slot can leave a written bar for the list.
@@ -83,7 +82,7 @@ proc contract_term(view r:Reader[I,P,L], site:ClauseSite, ceiling:bool, first:bo
 proc contract_set(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const ContractSet in N ∀[const owner I, owner P, const owner L, owner N] {
     val ceiling <- r.at("throwing")
-    val keyword <- r.name()
+    val keyword <- r.take()
     val first <- contract_term(r, site, ceiling, true)
     const ref exits = make ContractSet in N {
         keyword <- keyword; first <- first
@@ -164,7 +163,6 @@ proc function_type(view r:Reader[I,P,L], site:ClauseSite)
     if (!r.at(")")) {
         val ty <- if (lone_input_gap(r.source, r.token)) { r.missing("function input type") }
             else { r.name() }
-        check_type_name(r.source, ty.first, ty.past, r.run, r.issue)
         input = saved(ty) where [N -> N]
         r.accept(",")
     }
@@ -191,9 +189,6 @@ proc function_type(view r:Reader[I,P,L], site:ClauseSite)
         const ref detail = symbol_output(r, mode, qualifier, name)
         result = detail
         output.past <- detail.target.past
-    }
-    if (site == (FunctionField:ClauseSite)) {
-        check_type_name(r.source, output.first, output.past, r.run, r.issue)
     }
     const ref fn = make FunctionType in N {
         inputs <- make ByteSpan { first <- opening.first; past <- closing.past }

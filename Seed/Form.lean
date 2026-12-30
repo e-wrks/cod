@@ -1674,7 +1674,7 @@ private def merge (output : SymbolRef) (earlier : Array (Publication × Bindings
         | .type ty _ => pure (namedType ty)
         | _ => pure false
       if named then
-        unless item.binding.isTypeName do throw (item.binding.error "expected a type name")
+        unless item.binding.isIdentifier do throw (item.binding.error "expected a type name")
       else if fact matches .cap .. then
         -- The public member table travels with the original ceiling.
         -- Changing the receiving spelling introduces no new symbols.

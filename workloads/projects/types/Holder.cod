@@ -1,9 +1,9 @@
 using "cod/operators" (==)
 
 func use(test:func(UInt64)->bool) -> bool {
-    { func action = callback } := carry(test)
-    { action <- callback } := carry(test)
-    return action(42)
+    { func predicate = callback } := carry(test)
+    { predicate <- callback } := carry(test)
+    return predicate(42)
 }
 
 functor isEmpty(n:UInt64) -> bool {

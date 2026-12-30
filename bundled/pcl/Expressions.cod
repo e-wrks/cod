@@ -538,7 +538,7 @@ enum ExpressionAction:UInt8 {
 # An atom publishes a node or consumes a named opener and sets call
 # and name_past. The group and call spans exclude trailing trivia.
 export data ExpressionStep {
-    action:ExpressionAction,
+    operation:ExpressionAction,
     first:ByteOffset, past:ByteOffset, name_past:ByteOffset,
     call:bool, ready:bool, trailing_comma:bool,
 }
@@ -546,7 +546,7 @@ export data ExpressionStep {
 # Offer a missing slot only after a real term miss. The grammar can
 # supply a node in its existing result slot, or leave the miss intact.
 export func missing_argument(ref step:const ExpressionStep in P) -> bool ∀[const owner P] {
-    return step.action == (MissingArgument:ExpressionAction)
+    return step.operation == (MissingArgument:ExpressionAction)
 }
 
 func argument_delimiter(ref source:const SourceBytes in S, first:ByteOffset, can_close:bool)
@@ -679,7 +679,7 @@ proc expression_loop(
     const ref root = root_level(session);
     ptr current:Level in P = root;
     const ref step = make ExpressionStep in P {
-        action <- ReadAtom:ExpressionAction; first <- 0:ByteOffset; past <- 0:ByteOffset;
+        operation <- ReadAtom:ExpressionAction; first <- 0:ByteOffset; past <- 0:ByteOffset;
         name_past <- 0:ByteOffset; call <- false; ready <- false; trailing_comma <- false
     };
     val want_term <- true;
@@ -699,7 +699,7 @@ proc expression_loop(
                         current = descend(level, Grouped:Boundary, step.first, step.first);
                         trivia()
                     } else {
-                        step.action <- ReadAtom:ExpressionAction;
+                        step.operation <- ReadAtom:ExpressionAction;
                         step.name_past <- 0:ByteOffset;
                         step.call <- false;
                         step.trailing_comma <- false;
@@ -712,7 +712,7 @@ proc expression_loop(
                             (case issue.custom of { null -> true; _ -> false }) &&
                             (case issue.expected of { null -> false; _ -> true }) &&
                             argument_delimiter(source, step.first, level.can_close)) {
-                            step.action <- MissingArgument:ExpressionAction;
+                            step.operation <- MissingArgument:ExpressionAction;
                             step.past <- step.first;
                             build(step);
                             if (step.ready) {
@@ -752,7 +752,7 @@ proc expression_loop(
                                     null -> {};
                                     ref args:Level in P -> { (args.trailing_comma <- step.trailing_comma):void }
                                 };
-                                step.action <- BeginCall:ExpressionAction;
+                                step.operation <- BeginCall:ExpressionAction;
                                 step.ready <- false;
                                 build(step);
                                 if (!step.ready) { missing_result(session, issue); commit(session); return };
@@ -785,7 +785,7 @@ proc expression_loop(
                                     (rhs.mode <- operator_mode(token)):void
                                 }
                             };
-                            step.action <- SaveLeft:ExpressionAction;
+                            step.operation <- SaveLeft:ExpressionAction;
                             build(step);
                             consume_operator(session, token);
                             (want_term <- true):void
@@ -807,17 +807,17 @@ proc expression_loop(
                         if (level.boundary == (Outer:Boundary)) return;
                         if (level.boundary == (Operand:Boundary)) {
                             restore_operator(token, level.first, level.past, level.next, level.row, level.rank, level.mode);
-                            (step.action <- BuildBinary:ExpressionAction):void
+                            (step.operation <- BuildBinary:ExpressionAction):void
                         } else {
                             if (level.boundary == (Grouped:Boundary)) {
                                 if (!close_parenthesis(source, session, issue, exit, "closing parenthesis")) { commit(session); return };
-                                (step.action <- BuildGroup:ExpressionAction):void
+                                (step.operation <- BuildGroup:ExpressionAction):void
                             } else {
                                 if (!closed_without_item) {
                                     # Only a supplied hole can be empty. The delimiter
                                     # must still be consumed before another iteration.
                                     if (!missing_argument(step) && !require_argument_progress(session, issue, level.next, source.size)) return;
-                                    step.action <- AddArgument:ExpressionAction;
+                                    step.operation <- AddArgument:ExpressionAction;
                                     step.ready <- false;
                                     build(step);
                                     if (!step.ready) { missing_result(session, issue); commit(session); return };
@@ -832,7 +832,7 @@ proc expression_loop(
                                     }
                                 };
                                 closed_without_item <- false;
-                                (step.action <- BuildCall:ExpressionAction):void
+                                (step.operation <- BuildCall:ExpressionAction):void
                             };
                             if (!want_term) {
                                 delimiters <- delimiters - 1:UInt64;
@@ -912,13 +912,13 @@ proc save(ref slots:ExpressionDrafts[T,D] in N, ref output:ResultSlot[T] in N)
 }
 
 # Named tests keep the action discriminator out of the generic recipes.
-func is_read_atom(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.action == (ReadAtom:ExpressionAction) }
-func is_save_left(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.action == (SaveLeft:ExpressionAction) }
-func is_build_group(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.action == (BuildGroup:ExpressionAction) }
-func is_build_binary(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.action == (BuildBinary:ExpressionAction) }
-func is_begin_call(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.action == (BeginCall:ExpressionAction) }
-func is_build_call(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.action == (BuildCall:ExpressionAction) }
-func is_add_argument(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.action == (AddArgument:ExpressionAction) }
+func is_read_atom(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.operation == (ReadAtom:ExpressionAction) }
+func is_save_left(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.operation == (SaveLeft:ExpressionAction) }
+func is_build_group(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.operation == (BuildGroup:ExpressionAction) }
+func is_build_binary(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.operation == (BuildBinary:ExpressionAction) }
+func is_begin_call(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.operation == (BeginCall:ExpressionAction) }
+func is_build_call(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.operation == (BuildCall:ExpressionAction) }
+func is_add_argument(ref step:const ExpressionStep in P) -> bool ∀[const owner P] { return step.operation == (AddArgument:ExpressionAction) }
 proc signal_empty(ref step:ExpressionStep in P) -> void ∀[owner P] {
     (step.ready <- false):void
 }

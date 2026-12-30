@@ -733,10 +733,6 @@ func vector_bounds(body:StringBuilder in D) -> void ∀[owner D] {
 proc vector_returns() -> void {
     own region pair:SyntaxTree <- new_tree(64)
     const ref messages = make StringBuilder()
-    messages.append("Pair.cod:6:37: error\n  func broken() -> T { return x : ref val in O }\n  unexpected \"val\"\n  expected label \"type name\"\n")
-    messages.append("Pair.cod:7:31: error\n  func keep() -> T { return f(x:ref, y:ptr and z) }\n  unexpected \"ref\"\n  expected label \"type name\"\n")
-    messages.append("Pair.cod:7:38: error\n  func keep() -> T { return f(x:ref, y:ptr and z) }\n  unexpected \"ptr\"\n  expected label \"type name\"\n")
-    messages.append("Pair.cod:8:27: error\n  func bad() -> T ∀[(ptr) ref, I, owner O] { return 1 }\n  unexpected \"ref\"\n  expected label \"type name\"\n")
     messages.append("Pair.cod:9:30: error\n  proc later() -> T { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref report = make String(messages)
     try { observe("vector", "Pair.cod", "bundled", false, report, pair.root) }
@@ -744,9 +740,9 @@ proc vector_returns() -> void {
     const ref body = make StringBuilder()
     body.append("element table:const vector[E,I] in O id:I -> const E in O (val|ref) E I const owner O\n{\nreturn access{table.cells[id]}:ref const E in O\n}\n")
     body.append("link table:const vector[E,I] in O id:I -> ptr const E in O (ptr) E I const owner O\n{\nreturn access{table.cells[id]}:ptr const E in O\n}\n")
-    body.append("broken -> T\n{\nreturn access{x}:ref val in O\n}\n")
-    body.append("keep -> T\n{\nreturn f(x:ref,(y:ptrandz))\n}\n")
-    body.append("bad -> T (ptr) ref I owner O\n{\nreturn 1\n}\n")
+    body.append("broken -> T\n{\nreturn access{x}:ref Val in O\n}\n")
+    body.append("keep -> T\n{\nreturn f(x:Ref,(y:Ptrandz))\n}\n")
+    body.append("bad -> T (ptr) Ref I owner O\n{\nreturn 1\n}\n")
     body.append("later -> T\n{\nval x ?\nreturn 42\n}\n")
     const ref expected = make String(body)
     compiler_routines(pair.root, 6, 0, 6, expected)
@@ -757,10 +753,9 @@ export proc vector_edits() -> void {
     vector_returns()
     try {
         observe("vector", "BadIndex.cod", "bundled", false,
-            "BadIndex.cod:2:16: error\n  const func V[E,forall].size() -> UInt64 ∀[E,I] { return self.length }\n  unexpected \"forall\"\n  expected label \"type name\"\nBadIndex.cod:3:32: error\n  proc later() -> T { val bad <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n", edited.root)
+            "BadIndex.cod:2:16: error\n  const func V[E,forall].size() -> UInt64 ∀[E,I] { return self.length }\n  unexpected \"forall\"\n  expected label \"identifier\"\n", edited.root)
     }
     catch (failure:const IOException) { assert false }
-    compiler_routines(edited.root, 2, 0, 2, "const (V[E,forall]).size -> UInt64 E I\n{\nreturn self.length\n}\nlater -> T\n{\nval bad ?\nreturn 42\n}\n")
 }
 
 func vector_source(doc:const Document in N) -> void ∀[const owner N] {
@@ -1374,7 +1369,7 @@ func token_tree(rev:const Revision in N, errors:UInt64, inherited:bool, symbol:c
     -> void ∀[const owner N, const owner S] {
     assert rev.complete && rev.errors == errors
     const ref expected = make StringBuilder()
-    if (inherited) { expected.append("pcl Parsing not\ncap Grammar extends not\n") }
+    if (inherited) { expected.append("pcl Parsing Cap\ncap Grammar extends Cap\n") }
     else { expected.append("pcl Parsing Parsing\n") }
     expected.append("fail_at run:ParseSession in P issue:Diagnostic in P at:ByteOffset message:const String in T -> ⊥ owner P const owner T\n{\n")
     expected.append("call issue.custom_failure(at,message)\nrun.error.offset<-at\nrun.outcome<-EmptyFailure:ParseOutcome\nbehave ")
@@ -1393,7 +1388,7 @@ func check_parser(doc:const Document in N, errors:UInt64) -> void ∀[const owne
 
 func check_selections(doc:const Document in N, errors:UInt64, inherited:bool) -> void ∀[const owner N] {
     const ref expected = make StringBuilder()
-    if (inherited) { expected.append("pcl Parsing not\npcl/Parsing.cod offset offset\ncap Grammar extends not\n") }
+    if (inherited) { expected.append("pcl Parsing Cap\npcl/Parsing.cod offset offset\ncap Grammar extends Cap\n") }
     if (inherited) {
         expected.append("Grammar::functor cursor -> ByteOffset\n{\nreturn offset()\n}\n")
         expected.append("(r.token.first!=cursor())\n")
@@ -1403,8 +1398,8 @@ func check_selections(doc:const Document in N, errors:UInt64, inherited:bool) ->
 }
 
 func token_findings(failures:StringBuilder in D) -> void ∀[owner D] {
-    failures.append("compiler/TokenReader.cod:21:17: error\n      behave not::@active()\n")
-    failures.append("  no visible member not::@active from bundled/pcl/Parsing.cod Parsing\n")
+    failures.append("compiler/TokenReader.cod:21:17: error\n      behave Cap::@active()\n")
+    failures.append("  no visible member Cap::@active from bundled/pcl/Parsing.cod Parsing\n")
     failures.append("  Parsing::@active defined at bundled/pcl/Parsing.cod:33:10.\n")
     failures.append("compiler/TokenReader.cod:65:25: error\n")
     failures.append("          behave Grammar::@active()\n  no visible member Grammar::@active from compiler/TokenReader.cod Grammar\n")
@@ -1448,8 +1443,6 @@ func failed_tokens(failures:StringBuilder in D) -> void ∀[owner D] {
     failures.append("compiler/grammar/targets/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Read named types and build plain targets for signatures, bindings and symbols.\\\"\\\"\\\"\n  Dependency failed through compiler/grammar/targets/Targets.cod -> compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/signatures/actions/Action.cod:1:1: error\n  \\\"\\\"\\\"Read one action contract from its opening bracket through its owner.\n  Dependency failed through compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/signatures/actions/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Read the action contract at a known enclosing site.\\\"\\\"\\\"\n  Dependency failed through compiler/grammar/signatures/actions/Action.cod -> compiler/TokenReader.cod\n")
-    failures.append("compiler/grammar/signatures/names/Names.cod:1:1: error\n  \\\"\\\"\\\"Check delayed spellings in their declared scope. Keep the input walk\n  Dependency failed through compiler/grammar/targets/__modu__.cod -> compiler/grammar/targets/Targets.cod -> compiler/TokenReader.cod\n")
-    failures.append("compiler/grammar/signatures/names/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Check type and contract names when the enclosing signature has its binders.\\\"\\\"\\\"\n  Dependency failed through compiler/grammar/signatures/names/Names.cod -> compiler/grammar/targets/__modu__.cod -> compiler/grammar/targets/Targets.cod -> compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/signatures/Parameters.cod:1:1: error\n  \\\"\\\"\\\"Read one parameter at a time into the caller's list. Nested here inputs\n  Dependency failed through compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/signatures/__modu__.cod:1:1: error\n  \\\"\\\"\\\"Read formal lists and individual parameters for declarations and symbols.\\\"\\\"\\\"\n  Dependency failed through compiler/grammar/signatures/Parameters.cod -> compiler/TokenReader.cod\n")
     failures.append("compiler/grammar/qualifications/Qualifications.cod:1:1: error\n  \\\"\\\"\\\"Read one detached qualification. Its caller owns the ordinary use\n  Dependency failed through compiler/Families.cod -> compiler/TokenReader.cod\n")
@@ -1508,8 +1501,8 @@ export proc reader_source() -> void {
     check_selections(repaired_list.root, 0, true)
     check_selections(damaged_list.root, 1, true)
     check_selections(original_list.root, 0, false)
-    check_tokens(repaired_tokens.root, 0, true, "not::@reject")
-    check_tokens(damaged_tokens.root, 3, true, "not::@active")
+    check_tokens(repaired_tokens.root, 0, true, "Cap::@reject")
+    check_tokens(damaged_tokens.root, 3, true, "Cap::@active")
     check_tokens(tokens.root, 0, false, "Parsing::@reject")
 }
 
@@ -1609,8 +1602,8 @@ export proc input_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     reached_reader(project.root, 0, false, "Parsing::@reject")
-    reached_reader(repaired.root, 0, true, "not::@reject")
-    reached_reader(changed.root, 3, true, "not::@active")
+    reached_reader(repaired.root, 0, true, "Cap::@reject")
+    reached_reader(changed.root, 3, true, "Cap::@active")
     check_declarations(input.root, "private handle type InputFile\n")
     const ref shared = make StringBuilder()
     shared.append("func \"C\" InputFile()\n;\n")
@@ -1684,7 +1677,7 @@ export proc expression_sources() -> void {
     types.append("private enum Boundary:UInt8 Outer Operand Grouped Arguments\n")
     types.append("private data Level ptr parent:Level ptr child:Level boundary:Boundary first:ByteOffset past:ByteOffset next:ByteOffset row:UInt64 rank:UInt64 mode:UInt64 last_rank:UInt64 last_mode:UInt64 can_close:bool trailing_comma:bool\n")
     types.append("private enum ExpressionAction:UInt8 ReadAtom SaveLeft BuildBinary BuildGroup BeginCall AddArgument BuildCall MissingArgument\n")
-    types.append("data ExpressionStep action:ExpressionAction first:ByteOffset past:ByteOffset name_past:ByteOffset call:bool ready:bool trailing_comma:bool\n")
+    types.append("data ExpressionStep operation:ExpressionAction first:ByteOffset past:ByteOffset name_past:ByteOffset call:bool ready:bool trailing_comma:bool\n")
     types.append("private data Pending type T type D ptr outer:Pending[T,D] ptr spare:Pending[T,D] ptr left:const T ptr draft:D\n")
     types.append("data ExpressionDrafts type T type D=T ptr first:Pending[T,D] ptr active:Pending[T,D] ptr draft:D\n")
     const ref heads = make String(types)
@@ -1884,9 +1877,9 @@ proc direct_items() -> void {
     messages.append(placement)
     messages.append("DirectItems.cod:44:62: error\n      val next <- case flag of { slots[choose(mid <- input)] = ; ; _ -> 0 }\n  unexpected \";\"\n  expected label \"assignment source\"\n")
     messages.append("DirectItems.cod:45:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n")
-    messages.append("DirectItems.cod:52:20: error\n      case flag of { if; true -> accept(); _ -> skip() }\n")
+    messages.append("DirectItems.cod:52:20: error\n      case flag of { id; true -> accept(); _ -> skip() }\n")
     messages.append(placement)
-    messages.append("DirectItems.cod:53:56: error\n      val score <- case flag of { true -> 1; false -> 0; assert }\n")
+    messages.append("DirectItems.cod:53:56: error\n      val score <- case flag of { true -> 1; false -> 0; verify }\n")
     messages.append(placement)
     messages.append("DirectItems.cod:54:32: error\n      val next <- case flag of { 42 }\n")
     messages.append(placement)
@@ -1895,7 +1888,7 @@ proc direct_items() -> void {
     try { observe("types", "DirectItems.cod", "installed", false, findings, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 7, 0, 7,
-        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\ncase flag\nref item:const Node in O = source;\nref var ->\nhandle(var)\nval level case(flag){val n:UInt8 <- ;\nval n:UInt8->n}\ncase flag\nref var selected -> current;\nref var ->\nhandle(var)\nvar cuts -> <operand>\ncuts<-:+1\nval later ?\n}\nstock -> void\n{\nval available:UInt64 10\nval reserved:UInt64 3\nval before available\nref current available\ncurrent<-8\nref retained current\nref var selected -> current\nselected=reserved\nselected<-4\nref var if -> current\nif=available\nref return current\nreturn<-6\nref assert current\nassert<-7\nreturn\n}\nslots ref p:Node in O box:Box in O -> void const owner O\n{\nvar a in O -> p\nconst ref var item:const Node in O -> box.item\nvar in:const in O -> box.item\nval var count:const throws in ? -> box.count\nvar local:? -> p\nval later ?\n}\nupdate flag:bool -> void\n{\ncase flag\nselected = reserved;\ntrue ->\naccept()\nselected <- 4;\n_ ->\nskip()\nval next case(flag){slots[choose(mid <- input)] = ;\n;_->0}\nval later ?\n}\npending flag:bool -> void\n{\nval available 10:UInt64\nref current available\nref var if -> current\nref assert current\ncase flag\nif;\ntrue ->\naccept()\n_ ->\nskip()\nval score case(flag){true->1;false->0;assert\n}\nval next case(flag){42\n}\nval later ?\n}\n")
+        "classify flag:bool -> UInt64\n{\nreturn case(flag){audit();\ntrue->1;false->0}\n}\nscore flag:bool -> UInt64\n{\nreturn case(flag){audit();\n;true->1;false->0}\n}\nvisit flag:bool -> void\n{\ncase flag\ntrue ->\naccept()\naudit(flag -> item);\nfalse ->\nskip()\ncase flag\nref item:const Node in O = source;\nref var ->\nhandle(var)\nval level case(flag){val n:UInt8 <- ;\nval n:UInt8->n}\ncase flag\nref var selected -> current;\nref var ->\nhandle(var)\nvar cuts -> <operand>\ncuts<-:+1\nval later ?\n}\nstock -> void\n{\nval available:UInt64 10\nval reserved:UInt64 3\nval before available\nref current available\ncurrent<-8\nref retained current\nref var selected -> current\nselected=reserved\nselected<-4\nref var id -> current\nid=available\nref answer current\nanswer<-6\nref verify current\nverify<-7\nreturn\n}\nslots ref p:Node in O box:Box in O -> void const owner O\n{\nvar a in O -> p\nconst ref var item:const Node in O -> box.item\nvar id:const Type in O -> box.item\nval var count:const throws in ? -> box.count\nvar local:? -> p\nval later ?\n}\nupdate flag:bool -> void\n{\ncase flag\nselected = reserved;\ntrue ->\naccept()\nselected <- 4;\n_ ->\nskip()\nval next case(flag){slots[choose(mid <- input)] = ;\n;_->0}\nval later ?\n}\npending flag:bool -> void\n{\nval available 10:UInt64\nref current available\nref var id -> current\nref verify current\ncase flag\nid;\ntrue ->\naccept()\n_ ->\nskip()\nval score case(flag){true->1;false->0;verify\n}\nval next case(flag){42\n}\nval later ?\n}\n")
 }
 
 export proc missing_arms() -> void {
@@ -1908,9 +1901,9 @@ export proc missing_arms() -> void {
         observe("types", "WholeArms.cod", "installed", true, "", repaired.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(repaired.root, 9, 0, 9,
-        "is_custom ref diagnostic:const Diagnostic in P -> bool const owner P\n{\nreturn case(diagnostic.custom){null->false;_->true}\n}\ncheck -> T\n{\nreturn case(x){null|(ready&&ok) ->a;_|test ->!{b}}\n}\nupdate ref active:bool in O of:bool -> UInt64 const owner O\n{\nreturn case((active<-of)){true->1;false->0}\n}\ndecide case:bool paid:bool stock:bool locked:bool -> UInt64\n{\nreturn case((case(case){true->paid;_->false}and[case((case(case){true->stock;_->true}andnot{locked})){true->true;_->false}])){true->1;_->0}\n}\nlater -> T\n{\nval x 1\nreturn 42\n}\nadd_sheet -> void\n{\ncase tally.lookup(sheet)\n_ ->\n{\ncall audit_lookup(sheet)\nresume fallthrough\n}\nnull ->\n{\ncall tally.put(sheet,1)\n}\nref count ->\n{\ncount<-:+1\n}\n}\nlevel x:UInt8 -> UInt8\n{\nreturn case(x){val n:UInt8->n;_->0}\n}\nmerge_custom_messages ref selected:Diagnostic in P ref left:const Diagnostic in P -> void owner P\n{\ncase selected.custom\nnull ->\n{\n}\nref head:const CustomMessage in P ->\n{\ncase left.custom\nnull ->\n{\n}\nref messages:const CustomMessage in P ->\n{\ndiscard [(selected.custom=union_messages(head,messages))]:void\n}\n}\n}\ninspect -> void\n{\ncase result\nDecoded {val value<- val end<-past }|(following(value)&&ready) ->\n{\ncall accept(end)\n}\n_ ->\n{\n}\nval level case(code){val n:UInt8| ->n;_->0}\nval later 1\n}\n")
+        "is_custom ref diagnostic:const Diagnostic in P -> bool const owner P\n{\nreturn case(diagnostic.custom){null->false;_->true}\n}\ncheck -> T\n{\nreturn case(x){null|(ready&&ok) ->a;_|test ->!{b}}\n}\nupdate ref active:bool in O on:bool -> UInt64 const owner O\n{\nreturn case((active<-on)){true->1;false->0}\n}\ndecide flag:bool paid:bool stock:bool locked:bool -> UInt64\n{\nreturn case((case(flag){true->paid;_->false}and[case((case(flag){true->stock;_->true}andnot{locked})){true->true;_->false}])){true->1;_->0}\n}\nlater -> T\n{\nval x 1\nreturn 42\n}\nadd_sheet -> void\n{\ncase tally.lookup(sheet)\n_ ->\n{\ncall audit_lookup(sheet)\nresume fallthrough\n}\nnull ->\n{\ncall tally.put(sheet,1)\n}\nref count ->\n{\ncount<-:+1\n}\n}\nlevel x:UInt8 -> UInt8\n{\nreturn case(x){val n:UInt8->n;_->0}\n}\nmerge_custom_messages ref selected:Diagnostic in P ref left:const Diagnostic in P -> void owner P\n{\ncase selected.custom\nnull ->\n{\n}\nref head:const CustomMessage in P ->\n{\ncase left.custom\nnull ->\n{\n}\nref messages:const CustomMessage in P ->\n{\ndiscard [(selected.custom=union_messages(head,messages))]:void\n}\n}\n}\ninspect -> void\n{\ncase result\nDecoded {val value<- val end<-past }|(following(value)&&ready) ->\n{\ncall accept(end)\n}\n_ ->\n{\n}\nval level case(code){val n:UInt8| ->n;_->0}\nval later 1\n}\n")
     compiler_routines(damaged.root, 9, 0, 9,
-        "is_custom ref diagnostic:const Diagnostic in P -> bool const owner P\n{\nreturn case(<subject>){<pattern>->false;_-><case result>}\n}\ncheck -> T\n{\nreturn case(x){null|(ready&&<operand>) -><case result>;_| ->!{<operand>}}\n}\nupdate ref active:bool in O of:bool -> UInt64 const owner O\n{\nreturn case((active<-<operand>)){true->1;false->0}\n}\ndecide case:bool paid:bool stock:bool locked:bool -> UInt64\n{\nreturn case((case(<subject>){true->paid;_->false}and[case((case(<subject>){true->stock;_->true}andnot{locked})){true->true;_->false}])){true->1;_->0}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\nadd_sheet -> void\n{\ncase tally.lookup(sheet)\n_ ->\n{\ncall audit_lookup(sheet)\nresume fallthrough\n}\nnull ->\n{\ncall tally.put(sheet,1)\n}\nref count ->\n{\ncount<-:+1\n}\n}\nlevel x:UInt8 -> UInt8\n{\nreturn case(x){val n:?->n;_->0}\n}\nmerge_custom_messages ref selected:Diagnostic in P ref left:const Diagnostic in P -> void owner P\n{\ncase selected.custom\nnull ->\n{\n}\nref head:const CustomMessage in P ->\n{\ncase left.custom\nnull ->\n{\n}\nref messages:const CustomMessage in ? ->\n{\ndiscard [(selected.custom=union_messages(head,messages))]:void\n}\n}\n}\ninspect -> void\n{\ncase result\nDecoded {val value<- val end<-past }|(following(value)&&<operand>) <arrow>\n<arm body>\n_ ->\n{\n}\nval level case(code){val n:UInt8| <arrow><case result>;_->0}\nval later ?\n}\n")
+        "is_custom ref diagnostic:const Diagnostic in P -> bool const owner P\n{\nreturn case(<subject>){<pattern>->false;_-><case result>}\n}\ncheck -> T\n{\nreturn case(x){null|(ready&&<operand>) -><case result>;_| ->!{<operand>}}\n}\nupdate ref active:bool in O on:bool -> UInt64 const owner O\n{\nreturn case((active<-<operand>)){true->1;false->0}\n}\ndecide flag:bool paid:bool stock:bool locked:bool -> UInt64\n{\nreturn case((case(<subject>){true->paid;_->false}and[case((case(<subject>){true->stock;_->true}andnot{locked})){true->true;_->false}])){true->1;_->0}\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\nadd_sheet -> void\n{\ncase tally.lookup(sheet)\n_ ->\n{\ncall audit_lookup(sheet)\nresume fallthrough\n}\nnull ->\n{\ncall tally.put(sheet,1)\n}\nref count ->\n{\ncount<-:+1\n}\n}\nlevel x:UInt8 -> UInt8\n{\nreturn case(x){val n:?->n;_->0}\n}\nmerge_custom_messages ref selected:Diagnostic in P ref left:const Diagnostic in P -> void owner P\n{\ncase selected.custom\nnull ->\n{\n}\nref head:const CustomMessage in P ->\n{\ncase left.custom\nnull ->\n{\n}\nref messages:const CustomMessage in ? ->\n{\ndiscard [(selected.custom=union_messages(head,messages))]:void\n}\n}\n}\ninspect -> void\n{\ncase result\nDecoded {val value<- val end<-past }|(following(value)&&<operand>) <arrow>\n<arm body>\n_ ->\n{\n}\nval level case(code){val n:UInt8| <arrow><case result>;_->0}\nval later ?\n}\n")
 }
 
 export proc missing_installations() -> void {
@@ -1988,7 +1981,7 @@ export proc missing_operands() -> void {
         observe("types", "Guarded.cod", "installed", false,
             "Guarded.cod:4:43: error\n          'unless (opt \\\"inner\\\") {' val x <- '}' # 界\n  unexpected \"'\"\n  expected label \"initializer\"\nGuarded.cod:6:43: error\n          'unless (opt \\\"inner\\\") {' x <- a + '}'\n  unexpected \"'\"\n  expected label \"operand\"\nGuarded.cod:12:41: error\n      'unless (opt \\\"outer\\\") {' val z <- - '}'\n  unexpected \"'\"\n  expected label \"operand\"\nGuarded.cod:13:14: error\n      val y <- ;\n  unexpected \";\"\n  expected label \"initializer\"\nGuarded.cod:17:40: error\n      'unless (opt \\\"inner\\\") {' init a(f( '}'\n  unexpected \"'\"\n  expected \")\"\nGuarded.cod:17:40: error\n      'unless (opt \\\"inner\\\") {' init a(f( '}'\n  unexpected \"'\"\n  expected \")\"\nGuarded.cod:18:43: error\n      'unless (opt \\\"inner\\\") {' x <- cache[i '}'\n  unexpected \"'\"\n  expected \"]\"\nGuarded.cod:19:42: error\n      'unless (opt \\\"inner\\\") {' x <- cache[ '}'\n  unexpected \"'\"\n  expected \"]\"\nGuarded.cod:20:23: error\n      x <- cache[other[];\n  unexpected \";\"\n  expected \"]\"\nGuarded.cod:21:18: error\n      val later <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", guarded.root)
         observe("types", "Braces.cod", "installed", false,
-            "Braces.cod:1:29: error\n  proc init() -> T { val v <- }\n  unexpected \"}\"\n  expected label \"initializer\"\nBraces.cod:2:29: error\n  proc transfer() -> T { x <- }\n  unexpected \"}\"\n  expected label \"transfer source\"\nBraces.cod:3:26: error\n  proc assign() -> T { x = }\n  unexpected \"}\"\n  expected label \"assignment source\"\n", braces.root)
+            "Braces.cod:1:29: error\n  proc open() -> T { val v <- }\n  unexpected \"}\"\n  expected label \"initializer\"\nBraces.cod:2:29: error\n  proc transfer() -> T { x <- }\n  unexpected \"}\"\n  expected label \"transfer source\"\nBraces.cod:3:26: error\n  proc assign() -> T { x = }\n  unexpected \"}\"\n  expected label \"assignment source\"\n", braces.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(outer.root, 1, 0, 1,
         "test -> T\n{\nval v f(a,?,g(x,y),?,z)\nreturn 42\n}\n")
@@ -2017,7 +2010,7 @@ export proc missing_operands() -> void {
     compiler_routines(guarded.root, 3, 0, 3,
         "first -> T\n{\n'unless \"outer\" {'\n'unless \"inner\" {'\nval x ?\n'}';\n'unless \"inner\" {'\nx<-(a+<operand>)\n'}'\nreturn 42\n'}'\nreturn 17\n}\nlater -> T\n{\n'unless \"outer\" {'\nval z -{<operand>}\n'}'\nval y ?\nreturn 42\n}\nretry -> T\n{\n'unless \"inner\" {'\ninit a(f(<missing )><missing )>\n'}'\n'unless \"inner\" {'\nx<-cache[i<missing ]>\n'}'\n'unless \"inner\" {'\nx<-cache[<missing ]>\n'}'\nx<-cache[other[]<missing ]>\nval later ?\nreturn 42\n}\n")
     compiler_routines(braces.root, 4, 0, 4,
-        "init -> T\n{\nval v ?\n}\ntransfer -> T\n{\nx<-?\n}\nassign -> T\n{\nx=?\n}\nlater -> T\n{\nreturn 42\n}\n")
+        "open -> T\n{\nval v ?\n}\ntransfer -> T\n{\nx<-?\n}\nassign -> T\n{\nx=?\n}\nlater -> T\n{\nreturn 42\n}\n")
 }
 
 func check_gap(doc:const Document in N, both:bool, second:ByteOffset) -> void ∀[const owner N] {
@@ -2238,13 +2231,12 @@ proc nested_arguments() -> void {
 proc standalone_default() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("StandaloneDefault.cod:3:1: error\n  default\n  unexpected \"default\"\n  expected label \"default export on a definition\"\n")
     messages.append("StandaloneDefault.cod:5:35: error\n  func later() -> UInt64 { val x <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("types", "StandaloneDefault.cod", "installed", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root, "data X\ndefault X\n", 2)
-    results(tree.root, "export [view]\nview -> UInt64\n{\nreturn 1\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
+    results(tree.root, "export [peek]\npeek -> UInt64\n{\nreturn 1\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
 }
 
 func export_sites(doc:const Document in N) -> void ∀[const owner N] {
@@ -2464,7 +2456,7 @@ proc projected_owner() -> void {
     } catch (failure:const IOException) { assert false }
     executable_prefix(original.root, "call use([cb->state])\ncall use([cb->state]->arena)\ncall use(cb->state)\n", 0, true)
     executable_prefix(edited.root, "call use([cb->state])\ncall use([cb->?]->arena)\ncall use(cb->state)\nval later ?\n", 2, true)
-    executable_prefix(grouped.root, "call use([cb->state])\ncall use([[not->state]]->arena)\ncall use(cb->state)\n", 0, true)
+    executable_prefix(grouped.root, "call use([cb->state])\ncall use([[key->state]]->arena)\ncall use(cb->state)\n", 0, true)
     results(grouped.root, "func describe\n{\n[[callback->O]] -> owner_field\n}\n")
     const ref expected = "func describe\n{\n[callback->O] -> owner_field\n}\n"
     results(original.root, expected)
@@ -2776,7 +2768,7 @@ proc result_types() -> void {
             "ResultUnitGap.cod:1:44: error\n  func position() -> { line:Rows[Cell[UInt32()]], byte_column:UInt64 } {\n  unexpected \")\"\n  expected label \"unit name\"\nResultUnitGap.cod:4:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
-        "position -> { line:Rows[Cell[UInt32(Row)]] byte_column:func(m) apply:func(A)->val } view val\n{\nrows -> line\ncolumn -> byte_column\nf -> apply\n}\n")
+        "position -> { line:Rows[Cell[UInt32(Row)]] byte_column:Size(m) apply:func(A)->R } view R\n{\nrows -> line\ncolumn -> byte_column\nf -> apply\n}\n")
     compiler_routines(damaged.root, 2, 0, 2,
         "position -> { line:Rows[Cell[UInt32(?)]] byte_column:UInt64 }\n{\nrows -> line\ncolumn -> byte_column\n}\nlater -> T\n{\nval bad ?\nreturn 1\n}\n")
 }
@@ -3029,9 +3021,9 @@ proc func_type_name() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     try { observe("writers", "FuncType.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
-    check_declarations(tree.root, "private brand func:UInt32\nprivate data Pair owner O amount:func(m) apply:func(A)->B in O\n")
+    check_declarations(tree.root, "private brand Size:UInt32\nprivate data Pair owner O amount:Size(m) apply:func(A)->B in O\n")
     compiler_routines(tree.root, 2, 0, 2,
-        "scale a:func(m*<-cm) b:func(m)->U in O -> func(m)\n{\nreturn a\n}\nchoose -> T\n{\nreturn case(s){val x:func(m)->apply(x);val y:func(m)->T in O|ok(y) ->use(y);(val z:func(m))->z;(.. /+ val d:func(by))->d;_->fallback}\n}\n")
+        "scale a:Size(m*<-cm) b:func(m)->U in O -> Size(m)\n{\nreturn a\n}\nchoose -> T\n{\nreturn case(s){val x:Size(m)->apply(x);val y:Size(m)->T in O|ok(y) ->use(y);(val z:Size(m))->z;(.. /+ val d:Size(dy))->d;_->fallback}\n}\n")
 }
 
 proc local_applications() -> void {
@@ -3043,7 +3035,7 @@ proc local_applications() -> void {
             "BetweenArms.cod:1:34: error\n  func f()->T { return case s of { val x:Rows[UInt32(Row)] <- m; _ -> z } }\n  A direct case item must be an arm. Move this statement into an arm.\nBetweenArms.cod:2:30: error\n  func later()->T { val bad <- ; return 1 }\n  unexpected \";\"\n  expected label \"initializer\"\n", damaged.root)
     } catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 6, 0, 6,
-        "typed -> T\n{\nval x:Rows[UInt32] rows\nconst val y:Rows[Cell[UInt32(Row)]] pass(make Rows[Cell[UInt32(Row)]]())\nreturn y\n}\npick following:func(UInt8)->bool -> T\n{\nval accepts:func(UInt8)->bool following\nconst val amount:func(m) n\nreturn accepts(b)\n}\ndirect -> T\n{\nreturn make Rows[UInt32(Row)]()\n}\nsplit -> T\n{\nreturn make\ncall Rows[UInt32(Row)]()\n}\nindexed -> T\n{\nval x make\ntable[UInt32(Row)]<-x\nreturn x\n}\narm -> T\n{\nreturn case(s){val x:Rows[UInt32(Row)]->x;_->y}\n}\n")
+        "typed -> T\n{\nval x:Rows[UInt32] rows\nconst val y:Rows[Cell[UInt32(Row)]] pass(make Rows[Cell[UInt32(Row)]]())\nreturn y\n}\npick following:func(UInt8)->bool -> T\n{\nval accepts:func(UInt8)->bool following\nconst val amount:Size(m) n\nreturn accepts(b)\n}\ndirect -> T\n{\nreturn make Rows[UInt32(Row)]()\n}\nsplit -> T\n{\nreturn item\ncall Rows[UInt32(Row)]()\n}\nindexed -> T\n{\nval x item\ntable[UInt32(Row)]<-x\nreturn x\n}\narm -> T\n{\nreturn case(s){val x:Rows[UInt32(Row)]->x;_->y}\n}\n")
     compiler_routines(damaged.root, 2, 0, 2,
         "f -> T\n{\nreturn case(s){val x:Rows[UInt32(Row)] <- m;\n_->z}\n}\nlater -> T\n{\nval bad ?\nreturn 1\n}\n")
 }
@@ -3108,7 +3100,7 @@ proc mirrored_heads() -> void {
     try { observe("writers", "Mirror.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
-        "axis -> T\n{\nreturn case(s){(..)->all;(.. /- val d:Int64)|(d==-1) ->rev;(val lo .. /+ _)->some;(..= val by)->last;(.. /+ val by)->step;(.. /- ?)->gap;(_ ..= val hi)->both;(val ? ..)->name;(val lo:? ..= /- _)->ty;(.. /+ val ?:T)->item;(val by .. /+ val by)->ok;(.. _)->end;(_)->any;_->other}\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\n")
+        "axis -> T\n{\nreturn case(s){(..)->all;(.. /- val d:Int64)|(d==-1) ->rev;(val lo .. /+ _)->some;(..= val dy)->last;(.. /+ val dy)->step;(.. /- ?)->gap;(_ ..= val hi)->both;(val ? ..)->name;(val lo:? ..= /- _)->ty;(.. /+ val ?:T)->item;(val dy .. /+ val dy)->ok;(.. _)->end;(_)->any;_->other}\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\n")
 }
 
 proc saved_steps() -> void {
@@ -3120,7 +3112,7 @@ proc saved_steps() -> void {
     try { observe("writers", "SavedSteps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 5, 0, 5,
-        "stop -> T\n{\nreturn f((lo..by(k)),j)\n}\nstep -> T\n{\nreturn f((lo..hi /+ [k]),j)\n}\nbad -> T\n{\nreturn f((lo..hi /- <operand>),j)\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\nloop -> void\n{\nfor i (1..=5 /+ 2)\n{\ncall show(i)\n}\n}\n")
+        "stop -> T\n{\nreturn f((lo..dy(k)),j)\n}\nstep -> T\n{\nreturn f((lo..hi /+ [k]),j)\n}\nbad -> T\n{\nreturn f((lo..hi /- <operand>),j)\n}\nlater -> T\n{\nval x ?\nreturn 9\n}\nloop -> void\n{\nfor i (1..=5 /+ 2)\n{\ncall show(i)\n}\n}\n")
 }
 
 proc selector_steps() -> void {
@@ -3132,7 +3124,7 @@ proc selector_steps() -> void {
     try { observe("writers", "Steps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 10, 0, 10,
-        "axis -> T\n{\nreturn m[((lo+1)..(hi-1) /+ (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(by-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> /- 1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi /+ <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\nstopped -> T\n{\nreturn m[(lo..(by-1) /+ 2),j]\n}\nsigned -> T\n{\nreturn m[(lo..<open> /- (-1*2)),j]\n}\ngrouped -> T\n{\nreturn m[(lo..by(k)),(lo..<open> /+ by(k)),j]\n}\nslash -> T\n{\nreturn m[(lo..(hi/-{x})),(lo..hi /- x)]\n}\nwords -> T\n{\nreturn m[(lo..<open> /+ (and-1)),(lo..<open> /+ (or+2)),(lo..<open> /+ (is-3)),((lo..by)andx),(lo..<open> /+ (-)(k,j))]\n}\n")
+        "axis -> T\n{\nreturn m[((lo+1)..(hi-1) /+ (k*2)),j]\n}\nstop -> T\n{\nreturn m[(lo..[(dy-1)]),j]\n}\nreverse -> T\n{\nreturn m[(lo..<open> /- 1),j]\n}\ngap -> T\n{\nreturn m[(lo..hi /+ <operand>),j]\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\nstopped -> T\n{\nreturn m[(lo..(dy-1) /+ 2),j]\n}\nsigned -> T\n{\nreturn m[(lo..<open> /- (-1*2)),j]\n}\ngrouped -> T\n{\nreturn m[(lo..dy(k)),(lo..<open> /+ dy(k)),j]\n}\nslash -> T\n{\nreturn m[(lo..(hi/-{x})),(lo..hi /- x)]\n}\nwords -> T\n{\nreturn m[(lo..<open> /+ (add-1)),(lo..<open> /+ (up+2)),(lo..<open> /+ (at-3)),((lo..dy)andx),(lo..<open> /+ (-)(k,j))]\n}\n")
 }
 
 proc input_close() -> void {
@@ -3614,21 +3606,21 @@ proc tie_nodes() -> void {
     } catch (failure:const IOException) { assert false }
     results(ready.root, "func Link k:UInt64 not init ref peer:Node in O owner O\n{\nassert (k!=0:UInt64)\nkey<-k\nnext=peer\n}\n")
     executable_prefix(labels.root,
-        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(b->?<missing )><missing )>;\ninit b(->?<missing )>\n}\nval later ?\n", 6, true)
+        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(b->?<missing )><missing )>\ninit b(->?<missing )>\n}\nval later ?\n", 6, true)
     executable_prefix(unclosed.root,
-        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(<missing )><missing )>;\ninit b(2:UInt64,a)\n}\nval later ?\n", 3, true)
+        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(f(<missing )><missing )>\ninit b(2:UInt64,a)\n}\nval later ?\n", 3, true)
     results(requested.root, "func Link k:UInt64{1:UInt64}\n{\nkey<-k\n}\n")
     executable_prefix(requested.root,
-        "ref and:Node, is:Node,\n{\nand=make Link in graph\nis=make Link in graph\ninit and(->k);\ninit is(2:UInt64->k)\n}\n", 0, true)
+        "ref one:Node, to:Node,\n{\none=make Link in graph\nto=make Link in graph\ninit one(->k)\ninit to(2:UInt64->k)\n}\n", 0, true)
     executable_prefix(peer.root,
-        "ref not:Node, b:Node,\n{\nnot=make Link in graph\nb=make Link in graph\ninit not(1:UInt64,b);\ninit b(2:UInt64,not)\n}\n", 0, true)
+        "ref two:Node, b:Node,\n{\ntwo=make Link in graph\nb=make Link in graph\ninit two(1:UInt64,b)\ninit b(2:UInt64,two)\n}\n", 0, true)
     executable_prefix(renamed.root,
-        "ref and:Node, b:Node,\n{\nand=make Link in graph\nb=make Link in graph\ninit and(1:UInt64,b);\ninit b(2:UInt64,and)\n}\n", 0, true)
-    const ref cycle = "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,b);\ninit b(2:UInt64,a)\n}\n"
+        "ref one:Node, b:Node,\n{\none=make Link in graph\nb=make Link in graph\ninit one(1:UInt64,b)\ninit b(2:UInt64,one)\n}\n", 0, true)
+    const ref cycle = "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,b)\ninit b(2:UInt64,a)\n}\n"
     executable_prefix(ready.root, cycle, 0, true)
     executable_prefix(adjacent.root, cycle, 0, true)
     executable_prefix(damaged.root,
-        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,?,b);\ninit b(2:UInt64,a)\n}\nval later ?\n", 2, true)
+        "ref a:Node, b:Node,\n{\na=make Link in graph\nb=make Link in graph\ninit a(1:UInt64,?,b)\ninit b(2:UInt64,a)\n}\nval later ?\n", 2, true)
 }
 
 proc create_node() -> void {
@@ -3850,8 +3842,8 @@ proc empty_actual() -> void {
         observe("types", "EmptyActual.cod", "installed", false,
             "EmptyActual.cod:4:12: error\n  val end <- ;\n  unexpected \";\"\n  expected label \"initializer\"\n", tree.root)
     } catch (failure:const IOException) { assert false }
-    check_request(tree.root, 78:ByteLength, 1, "using ./BracketMark.cod func as proc\n")
-    executable_prefix(tree.root, "call [<array>[][i]].visit(x)\ncall proc(<array>[])\nval end ?\n", 1, true)
+    check_request(tree.root, 84:ByteLength, 1, "using ./BracketMark.cod map_item as visit\n")
+    executable_prefix(tree.root, "call [<array>[][i]].visit(x)\ncall visit(<array>[])\nval end ?\n", 1, true)
 }
 
 proc receive_position() -> void {
@@ -4075,10 +4067,10 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
         }
     }
     executable_prefix(stopped.root, "behave Log::@stop()\nLog::@stop\n", 1, false)
-    executable_prefix(chained.root, "val n 4\ncall proc(n).mark()\ncall func(n).mark()\ncall proc(n).mark(n:UInt64)\ncall func(n).mark(4)\ndiscard proc(n).value:void\nconst ref box make Box{value<-n}\nfunc(box).value<-2\nval observed box.value\n", 0, true)
+    executable_prefix(chained.root, "val n 4\ncall left(n).mark()\ncall next(n).mark()\ncall left(n).mark(n:UInt64)\ncall next(n).mark(4)\ndiscard left(n).value:void\nconst ref box make Box{value<-n}\nnext(box).value<-2\nval observed box.value\n", 0, true)
     compiler_routines(chained.root, 5, 0, 5,
-        "proc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nfunc box:Box in O -> ref Box in O const owner O\n{\nreturn box\n}\n(Box).mark x:UInt64 -> void\n{\n}\n(Box).mark -> void\n{\n}\n")
-    executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\ncall proc(3)\nval n 4\ncall func(n)\ncall export()\nbehave Log::@abort()\nval order not::cmp(\"a\":Rune,\"b\":Rune)\nLog::@stop\nLog::@abort\nnot::cmp\n", 0, true)
+        "left n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nnext n:UInt64 -> val Box\n{\nreturn make Box{value<-n}\n}\nnext box:Box in O -> ref Box in O const owner O\n{\nreturn box\n}\n(Box).mark x:UInt64 -> void\n{\n}\n(Box).mark -> void\n{\n}\n")
+    executable_prefix(names.root, "call data(1)\nbehave Log::@stop()\ncall data(2)\ncall left(3)\nval n 4\ncall next(n)\ncall export()\nbehave Log::@abort()\nval order Cap::cmp(\"a\":Rune,\"b\":Rune)\nLog::@stop\nLog::@abort\nCap::cmp\n", 0, true)
     const ref out = make StringBuilder()
     out.append("call requests()\ncall names()\ncall paths()\nval empty quota(UInt8[111,102,102,61,10],0,false,true,32)\n")
     out.append("val full quota(UInt8[111,110,61,10],42,false,true,64)\n")
@@ -4211,12 +4203,12 @@ proc nameless() -> void {
     messages.append("Nameless.cod:3:26: error\n      \\\"\\\"\\\"Lost spelling.\\\"\\\"\\\" = ,\n  unexpected \"=\"\n  expected label \"identifier\"\n")
     messages.append("Nameless.cod:3:28: error\n      \\\"\\\"\\\"Lost spelling.\\\"\\\"\\\" = ,\n  unexpected \",\"\n  expected label \"enum code or alias\"\n")
     messages.append("Nameless.cod:5:5: error\n      = Ready,\n  unexpected \"=\"\n  expected label \"identifier\"\n")
-    messages.append("Nameless.cod:7:14: error\n  data Flags { :UInt64, val:UInt64 }\n  unexpected \":\"\n  expected label \"identifier\"\n")
+    messages.append("Nameless.cod:7:14: error\n  data Flags { :UInt64, key:UInt64 }\n  unexpected \":\"\n  expected label \"identifier\"\n")
     const ref expected = make String(messages)
     try { observe("clients", "Nameless.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root,
-        "enum Status:UInt8 \"\"\"Lost spelling.\"\"\" <name>=? \"\"\"Work can start.\"\"\" Ready=1 <name>=alias Ready\nprivate data Flags <name>:UInt64 val:UInt64\ndefault Status { Ready }\n", 4)
+        "enum Status:UInt8 \"\"\"Lost spelling.\"\"\" <name>=? \"\"\"Work can start.\"\"\" Ready=1 <name>=alias Ready\nprivate data Flags <name>:UInt64 key:UInt64\ndefault Status { Ready }\n", 4)
 }
 
 export proc enum_sources() -> void {

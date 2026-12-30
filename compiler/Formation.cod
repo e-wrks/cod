@@ -6,7 +6,7 @@ using "cod/operators" { (<), (<=), (==) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
-using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
+using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
 using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
@@ -92,7 +92,7 @@ data Contract =
     PlainValue { const ref spelling:const SourceBytes }
   | Borrowed { const ref target:const BorrowedTarget }
   | FunctionHolder { const ref value:const FunctionValue }
-  | LexicalView { const ref view:const ViewContract }
+  | LexicalView { const ref contract_view:const ViewContract }
   | Callable { const ref signature:const SymbolSignature }
   | EmptyExit {}
 
@@ -699,10 +699,10 @@ func same_head(a:const Binding in A, b:const Binding in B) -> bool ∀[const own
         !same(a.filename, b.filename) || !same(a.original, b.original)) return false
     case a.declaring of {
         null -> { case b.declaring of { null -> {}; _ -> { return false } } };
-        ref owner:const SourceBytes in A -> {
+        ref declaring_name:const SourceBytes in A -> {
             case b.declaring of {
                 null -> { return false };
-                ref other:const SourceBytes in B -> { return same(owner, other) }
+                ref other:const SourceBytes in B -> { return same(declaring_name, other) }
             }
         }
     }
@@ -769,7 +769,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     ptr rule_cap:const DefinitionKey in W = null
     case origin.rule_cap of {
         null -> {};
-        ref cap:const DefinitionKey in O -> { rule_cap = copy_key(dest, cap) }
+        ref capability:const DefinitionKey in O -> { rule_cap = copy_key(dest, capability) }
     }
     ptr prerequisite:const DefinitionKey in W = null
     case origin.prerequisite of {
@@ -795,7 +795,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     ptr declaring:const SourceBytes in W = null
     case origin.declaring of {
         null -> {};
-        ref owner:const SourceBytes in O -> { declaring = copy(dest, owner, 0:ByteOffset, owner.size) }
+        ref declaring_name:const SourceBytes in O -> { declaring = copy(dest, declaring_name, 0:ByteOffset, declaring_name.size) }
     }
     ptr storage:const DefinitionKey in W = null
     case origin.builder_storage of {
@@ -1063,8 +1063,8 @@ func identify(out:StringBuilder in O, family:const Binding in W) -> void ∀[own
     out.append(" ")
     case family.declaring of {
         null -> {};
-        ref owner:const SourceBytes in W -> {
-            append(out, owner)
+        ref declaring_name:const SourceBytes in W -> {
+            append(out, declaring_name)
             out.append("::")
         }
     }
@@ -1839,9 +1839,6 @@ func select_entry(entries:const Bindings in D, scope:Admission in W, source:cons
                     run.register_diagnostic(issue)
                     return
                 }
-            }
-            if (item.kind == (Nominal:Head)) {
-                check_type_name(source, select.local.first, select.local.past, run, issue)
             }
             if (!symbol_kind(item, select.kind, false, source, select.original.first, select.original.past, run, issue)) return;
             if (publication_only(request) && item.kind != (Constraint:Head) && item.kind != (Capability:Head)) {
@@ -3425,7 +3422,6 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
     val past <- head.base.past
     # Syntax already diagnosed an invalid head. A plain argument becomes
     # a type name here once we know the family takes a type parameter.
-    if (forbidden_type(source, first, past)) return null in N
     # A nominal binding for the representation would erase the unit.
     case head.quantity of {
         null -> {};
@@ -3454,10 +3450,6 @@ func resolve(head:SynonymHead in N, aliases:Synonyms in N, scope:Bindings in N,
                     if (!plain_argument(argument, "one product argument", source, run, issue)) return null in N;
                     first <- argument.site.first
                     past <- argument.site.past
-                    if (forbidden_type(source, first, past)) {
-                        check_type_name(source, first, past, run, issue)
-                        return null in N
-                    }
                     ptr target:const Binding in N = nominal(aliases, scope, source, first, past, run, issue)
                     case target of {
                         null -> {};
@@ -3557,10 +3549,6 @@ func iterable_parent(aliases:Synonyms in W, scope:Bindings in W, target:Binding 
     val past <- argument.value.past
     const ref input = unary_input(argument) where [here -> W]
     if (!plain_argument(input, "one traversal argument", source, run, issue)) return;
-    if (forbidden_type(source, first, past)) {
-        check_type_name(source, first, past, run, issue)
-        return
-    }
     ptr shadow:const Binding in W = nominal(aliases, scope, source, first, past, run, issue)
     case shadow of {
         null -> {};
@@ -3798,9 +3786,6 @@ func check_argument(role:SlotRole, arg:const Argument in N, source:const SourceB
                 issue.expected_failure(source, first, byte_distance(first, arg.value.past), Label:Expectation, "owner name")
                 run.register_diagnostic(issue)
             }
-            if (role == (TypeSlot:SlotRole) && arg.value.kind == (Name:ExpressionKind)) {
-                check_type_name(source, arg.value.first, arg.value.past, run, issue)
-            }
         };
         ref mode:const ByteSpan in N -> {
             if (role == (ViewOwner:SlotRole)) {
@@ -3913,7 +3898,6 @@ func check_receiver(aliases:Synonyms in W, scope:const Bindings in W, receiver:c
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner W, const owner N, const owner I, owner P] {
     val first <- receiver.type_name.first
     val past <- receiver.type_name.past
-    if (forbidden_type(source, first, past)) return;
     ptr head:const Binding in W = lookup(scope, source, first, past)
     case head of {
         null -> {};
@@ -4546,8 +4530,8 @@ func copy_contract(dest:Bindings in W, source:const Contract in O)
             }
             return make FunctionHolder in W { value = value }
         };
-        LexicalView { const ref ty = view } -> {
-            return make LexicalView in W { view = copy_view(dest, ty) }
+        LexicalView { const ref ty = contract_view } -> {
+            return make LexicalView in W { contract_view = copy_view(dest, ty) }
         };
         Callable { const ref signature = signature } -> {
             return make Callable in W { signature = copy_signature(dest, signature) }
@@ -4967,7 +4951,7 @@ func view_contract(here accept(ref contract:const Contract in W) -> void, here i
     const ref contract = make ViewContract in W {
         original = name; record_readonly <- record_readonly; roles = roles; readonly = readonly
     }
-    const ref completed = make LexicalView in W { view = contract }
+    const ref completed = make LexicalView in W { contract_view = contract }
     accept(completed)
 }
 
@@ -6225,16 +6209,6 @@ func has_second(list:const KnowhowNames in N) -> bool ∀[const owner N] {
     return true
 }
 
-func invalid_names(list:const KnowhowNames in N, source:const SourceBytes in I)
-    -> bool ∀[const owner N, const owner I] {
-    if (forbidden_type(source, list.first.first, list.first.past)) return true
-    case list.second of {
-        null -> {};
-        ref other:const ByteSpan in N -> { return forbidden_type(source, other.first, other.past) }
-    }
-    return false
-}
-
 func second_is(list:const KnowhowNames in N, source:const SourceBytes in I, start:ByteOffset, end:ByteOffset)
     -> bool ∀[const owner N, const owner I] {
     case list.second of {
@@ -6356,10 +6330,6 @@ func relate(ptr failed:const FailedRequest in N, scope:Bindings in W, head:Bindi
         return false
     }
     if (head.binary != has_second(decl.arguments) || !rule_arguments(decl.arguments, rule.arguments, rule.binders, diagonal, source)) {
-        # The reader has already diagnosed forbidden type names at
-        # their own sites. A pattern mismatch here would blame a binder.
-        if (invalid_names(decl.arguments, source) || invalid_names(rule.arguments, source) ||
-            invalid_names(rule.binders, source)) return false
         val first <- rule.binders.first.first
         val length <- byte_distance(first, rule.binders.first.past)
         if (diagonal) {
@@ -6438,10 +6408,6 @@ func actual_argument(scope:Bindings in W, head:const Binding in W, decl:const Kn
             }
         };
         ref pattern:const KnowhowApplication in N -> {
-            if (!head.cap_parameter && forbidden_type(source, first, past)) {
-                check_type_name(source, first, past, run, issue)
-                return false
-            }
             case actual of {
                 null -> {};
                 ref item:const Binding in W -> {
@@ -6636,7 +6602,6 @@ func routine_demand(scope:const Bindings in W, role:const Binder in N, args:cons
         null -> {};
         ref head:const Binding in W -> {
             if (head.kind == (Constraint:Head) && !head.cap_parameter && !head.binary) {
-                check_type_name(source, args.first.first, args.first.past, run, issue)
                 case args.second of {
                     null -> {};
                     ref extra:const ByteSpan in N -> {

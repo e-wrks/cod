@@ -4,4 +4,4 @@ export enum Status:UInt8 {
     """Work can start.""" Ready = 1,
     = Ready,
 }
-data Flags { :UInt64, val:UInt64 }
+data Flags { :UInt64, key:UInt64 }

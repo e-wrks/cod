@@ -2,7 +2,7 @@ import Seed.Syntax
 
 namespace Seed
 
-private def wordPart (c : Char) : Bool := wordStart c || c.isDigit
+private def wordPart (c : Char) : Bool := let k := characterClass c; k == 1 || k == 2
 
 private def symbolic (c : Char) : Bool := "!$%&*+-/:<=>\\|".contains c
 
@@ -74,7 +74,7 @@ private def scan (file : String) (bytes : ByteArray) (loose : Option String) : E
         else "."
       tokens := tokens.push ⟨here, "." ++ tail⟩
       pos := { pos with offset := pos.offset + tail.utf8ByteSize }
-    else if wordPart c || symbolic c || c == '"' then
+    else if wordStart c || c.isDigit || symbolic c || c == '"' then
       beginAt := here
       quoted := c == '"'
       buf := String.singleton c
@@ -121,19 +121,26 @@ private def accept (s : String) : Parser Bool := do
 private def expect (s : String) : Parser Unit := do
   unless ← accept s do throw ((← peek).error s!"expected '{s}'")
 
-private def name : Parser Token := do
+-- Only openings are paired lexically. Each close is read at its own depth.
+private def fullOpening : Parser Bool := do
+  let first ← peek
+  let s ← get
+  return first.text == "{" && s.tokens[s.next + 1]?.any fun next =>
+    next.text == "{" && next.site.offset == first.site.offset + 1
+
+private def word : Parser Token := do
   let t ← pop
-  unless t.isName do throw (t.error "expected an ASCII name")
+  unless t.isName do throw (t.error "expected a name")
+  return t
+
+private def name : Parser Token := do
+  let t ← word
+  unless t.isIdentifier do throw (t.error "expected an identifier")
   return t
 
 private def typeName : Parser Token := do
-  let t ← name
-  unless t.isTypeName do throw (t.error "expected a type name")
-  return t
-
-private def identifier : Parser Token := do
-  let t ← name
-  unless t.isIdentifier do throw (t.error "expected an identifier")
+  let t ← word
+  unless t.isIdentifier do throw (t.error "expected a type name")
   return t
 
 private def commaList (left right : String) (item : Parser α) (nonempty := false) : Parser (List α) := do
@@ -222,7 +229,7 @@ private def vocabulary : Parser Vocabulary := do
   return ops
 
 private def symbolAfter (site : Token) : Parser Token := do
-  let label ← name
+  let label ← word
   unless label.site.offset == site.site.offset + 1 do throw (site.error "expected an adjacent symbol name")
   return { site with text := "@" ++ label.text }
 
@@ -236,7 +243,7 @@ private def symbolSelector (kind : Option SymbolKind) : Parser Selector := do
   let rename ← if ← accept "as" then pure (some (← symbolName)) else pure none
   return { name := n, rename, kind }
 
--- Either marker may itself be an ordinary name.
+-- Only the variable marker can also name an ordinary selection.
 private def symbolMarker : Parser (Option SymbolKind) := do
   let c ← get
   unless c.tokens[c.next+1]?.any (·.text == "@") do return none
@@ -394,19 +401,18 @@ private def actionParameter? : Parser (Option (Token × ParamType)) := do
 
 private def parameter : Parser (Token × ParamType) := do
   let cursor ← get
-  -- In both lists of a constructor, ref: and here: introduce ordinary
-  -- parameters. A marker needs a following name.
+  -- Contextual handle and here need a following name.
   let marked := cursor.tokens[cursor.next+1]?.any (·.isName)
   if (← peek).text == "handle" && marked then
     discard pop
-    let n ← identifier
+    let n ← name
     expect ":"
     let ty ← name
     expect "in"
     return (n, .handle ty (← name))
   if (← peek).text == "view" && marked then
     discard pop
-    let n ← identifier
+    let n ← name
     expect ":"
     let readonly ← accept "const"
     let ty ← name
@@ -414,7 +420,7 @@ private def parameter : Parser (Token × ParamType) := do
   if let some p ← actionParameter? then return p
   if (← peek).text == "here" && marked then
     discard pop
-    let n ← identifier
+    let n ← name
     let inputs ← commaList "(" ")" do
       if ← accept "ref" then return Sum.inr (← pointerPattern)
       let input ← name
@@ -437,7 +443,7 @@ private def parameter : Parser (Token × ParamType) := do
     let p ← pointerPattern
     return (p.name, .pointer p fixed)
   let byRef ← if marked then accept "ref" else pure false
-  let n ← identifier
+  let n ← name
   expect ":"
   if !byRef then
     if ← accept "func" then
@@ -462,8 +468,10 @@ private def parameter : Parser (Token × ParamType) := do
   if !byRef && !readonly && args.isEmpty && (← peek).text != "in" then return (n, .named ty)
   expect "in"
   let owner ← name
-  if readonly && !byRef && args.isEmpty && owner.text == "static" && (← accept "{") then
-    let caller ← accept "{"
+  if readonly && !byRef && args.isEmpty && owner.text == "static" && (← peek).text == "{" then
+    let caller ← fullOpening
+    expect "{"
+    if caller then expect "{"
     if caller then expect "return"
     let intrinsic ← name
     expect "("
@@ -517,33 +525,15 @@ private partial def restrictedStatement (scope : Scope) : Command → Bool
   | .bindView _ (.invocation ..) => (scope matches .observer)
   | cmd => (scope matches .observer | .loop) && placedRecord cmd
 
--- A label belongs to a clause. Without one, leave a following
--- where[i] transfer to the statement reader, including through a field.
-private def callClause (inList : Bool) : Parser (Option CallClause) := do
+private def callClause : Parser (Option CallClause) := do
   let keyword ← peek
   if keyword.text != "where" then return none
-  let s ← get
-  unless s.tokens[s.next+1]?.any (·.text == "[") do return none
-  let mut i := s.next + 2
-  while s.tokens[i]?.any (·.isName) do
-    i := i + 1
-    unless s.tokens[i]?.any (·.text == ",") do break
-    i := i + 1
-  unless s.tokens[i]?.any (·.text == "->") do
-    unless s.tokens[i]?.any (·.text == "]") do return none
-    if !inList && s.tokens[i+1]?.any (fun t => ["=", "<-", "<-:+", ".", "["].contains t.text) then
-      return none
   discard pop
   let actuals ← commaList "[" "]" (nonempty := true) do
-    let actual ← identifier
-    let label ← if ← accept "->" then do pure (some (← identifier)) else pure none
+    let actual ← name
+    let label ← if ← accept "->" then do pure (some (← name)) else pure none
     return (actual, label)
   return some ⟨keyword, actuals⟩
-
--- These tokens continue a name or destination and cannot start the
--- right operand of a word operator. A newline alone decides neither.
-private def nameSuffix (t : Token) : Bool :=
-  [".", "::", ":", "[", "=", "<-", "<-:+"].contains t.text
 
 private def handlerMode (verb : Token) (next : Option Token) : Option HandlerCall := do
   guard (next.any (·.text == "@"))
@@ -569,11 +559,11 @@ private def acquisition : Parser Token := do
 
 mutual
 private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
-    (adjacent : Option (Nat × Bool) := none) (inList := false) : Parser Expr := do
+    (adjacent : Option (Nat × Bool) := none) : Parser Expr := do
   let mut prior : Option (Nat × Bool) := none
   let mut lhs ← if (← peek).text == "(" then do
       let opening ← pop
-      let inner ← expression ops (inList := true)
+      let inner ← expression ops
       expect ")"
       pure (.group opening inner)
     else do
@@ -584,8 +574,8 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       if t.text == "-" && following.site.offset == t.site.offset + 1 && following.text.toNat?.isSome then
         discard pop
         pure (.atom { t with text := "-" ++ following.text })
-      else if t.text == "!" || (t.text == "not" && !nameSuffix following) then
-        pure (Expr.negate t (← expression ops 1800 (inList := inList)))
+      else if t.text == "!" || t.text == "not" then
+        pure (Expr.negate t (← expression ops 1800))
       else if t.text == "case" then
         let subject ← expression ops 0
         expect "of"
@@ -612,7 +602,7 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
           pure (Expr.enumCase t subject arms.reverse)
       else if t.text == "if" then
         expect "("
-        let cond ← expression ops (inList := true)
+        let cond ← expression ops
         expect ")"
         expect "{"
         let yes ← expression ops 0
@@ -645,14 +635,15 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
         pure (.handler mode (← handlerTarget))
       else if t.text == "@" then do
         let sym ← symbolAfter t
-        if (← peek).text == "(" then invocation ops none sym inList
+        if (← peek).text == "(" then invocation ops none sym
         else pure (.active none sym)
-      else if !t.isName && t.text.toNat?.isNone then
+      else if ["true", "false", "null"].contains t.text then pure (.atom t)
+      else if !t.isIdentifier && t.text.toNat?.isNone then
         throw (t.error "expected a name or decimal integer")
       else if ← accept "::" then
         pure (Expr.active (some t) (← symbolName))
       else if (← peek).text == "(" then
-        invocation ops none t inList
+        invocation ops none t
       else if ← accept "..." then pure (Expr.spread t)
       else if t.text == "UInt8" && (← peek).text == "[" then
         pure (Expr.bytes t (← commaList "[" "]" pop))
@@ -661,24 +652,20 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
   repeat
     let t ← peek
     if ← accept "[" then
-      let index ← expression ops (inList := true)
+      let index ← expression ops
       expect "]"
       lhs := .index lhs index
       continue
     if ← accept "." then
       let label ← name
       if (← peek).text == "(" then
-        lhs ← invocation ops (some lhs) label inList
+        lhs ← invocation ops (some lhs) label
       else lhs := .field lhs label
       continue
     if ← accept ":" then
       lhs := .cast (← name) lhs
       continue
     let identity := t.text == "is"
-    if identity || t.text == "and" || t.text == "or" then
-      let cursor ← get
-      -- A direct case arm can be followed by another label without a separator.
-      if cursor.tokens[cursor.next + 1]?.any (fun next => nameSuffix next || next.text == "->") then break
     let conjunction := t.text == "&&" || t.text == "and"
     let logical := conjunction || t.text == "||" || t.text == "or"
     let family := if t.text == "!=" then "==" else t.text
@@ -693,14 +680,8 @@ private partial def expression (ops : Vocabulary) (minRank : Nat := 0)
       throw (t.error "opposite associativity at equal precedence needs parentheses")
     prior := some (op.rank, op.right)
     discard pop
-    -- In a qualified operand like not::@reject, not is the cap name.
-    let mut negate := t.text == "!="
-    if identity && (← peek).text == "not" then
-      let cursor ← get
-      unless cursor.tokens[cursor.next + 1]?.any nameSuffix do
-        discard pop
-        negate := true
-    let rhs ← expression ops (if op.right then op.rank else op.rank + 1) prior inList
+    let negate ← if identity then accept "not" else pure (t.text == "!=")
+    let rhs ← expression ops (if op.right then op.rank else op.rank + 1) prior
     lhs := if identity then .identity t lhs rhs
            else if logical then .logical t conjunction lhs rhs
            else match op.family with
@@ -716,8 +697,8 @@ private partial def recordFields (ops : Vocabulary) : Parser (List (Token × Ini
     return Initializer.transfer (← expression ops)
 
 private partial def suppliedInput (ops : Vocabulary) : Parser (Expr × Option Token) := do
-  let arg ← expression ops (inList := true)
-  let label ← if ← accept "->" then pure (some (← identifier)) else pure none
+  let arg ← expression ops
+  let label ← if ← accept "->" then pure (some (← name)) else pure none
   return (arg, label)
 
 private partial def ctorInputs (ops : Vocabulary) : Parser (List (Expr × Option Token)) :=
@@ -765,9 +746,9 @@ private partial def inlineArguments (ops : Vocabulary) (block : Scope → Parser
       | some n => .labelled arg n
 
 -- A clause belongs to this argument list, before any trailing callback.
-private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (callee : Token) (inList : Bool) :
+private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (callee : Token) :
     Parser Expr := do
-  let (args, clause) ← arguments ops (block ops) false inList
+  let (args, clause) ← arguments ops (block ops) false
   if receiver.isNone && clause.isNone then
     let ordinary := args.filterMap fun
       | .expression e => some e
@@ -776,17 +757,16 @@ private partial def invocation (ops : Vocabulary) (receiver : Option Expr) (call
   return .invocation receiver callee args clause
 
 private partial def arguments (ops : Vocabulary) (block : Scope → Parser (List Command))
-    (statementCall : Bool) (inList := false) : Parser (List Actual × Option CallClause) := do
+    (statementCall : Bool) : Parser (List Actual × Option CallClause) := do
   let inlineArgs ← inlineArguments ops block
-  let clause ← callClause inList
+  let clause ← callClause
   return (← trailingArguments block inlineArgs statementCall, clause)
 
 private partial def trailingArguments (block : Scope → Parser (List Command))
     (args : List Actual) (statementCall : Bool) : Parser (List Actual) := do
   if ← callbackAhead then return (← callbackArgument block) :: args
   if ← receiptAhead then return args
-  let cursor ← get
-  if (← peek).text == "{" && (statementCall || cursor.tokens[cursor.next + 1]?.any (·.text == "{")) then
+  if (← peek).text == "{" && (statementCall || (← fullOpening)) then
     return .callback [] (← block .observer) :: args
   return args
 
@@ -861,18 +841,16 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .exit cap member
   if ← accept "effect" then
     if (← peek).isName then
-      let cap ← name
-      if cap.text == "proc" && (← peek).text == "@" then
-        return .activate (← symbolName)
-      -- In effect init::@s the first word names the cap.
-      if cap.text == "init" && (← peek).text != "::" then
+      if ← accept "proc" then return .activate (← symbolName)
+      if ← accept "init" then
         let target ← if (← peek).text == "@" then pure none else do
-          let qualifier ← identifier
+          let qualifier ← name
           expect "::"
           pure (some qualifier)
         let sym ← symbolName
         if (← peek).text == "(" then return .installBits target sym (.ctor (← ctorInputs ops))
         return .installBits target sym (.fields (← recordFields ops))
+      let cap ← name
       expect "::"
       let member ← symbolName
       if ← accept "<-" then return .installBits (some cap) member (.transfer (← expression ops))
@@ -915,10 +893,8 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let piece ← expression ops
     expect ")"
     return .send symbol method piece
-  if t.text == "{" && next.any (·.text == "{") then
-    let [cmd@(.scope _)] ← block scope | throw (t.error "expected an explicit full scope")
-    return cmd
   if t.text == "{" then
+    unless ← receiptAhead do return .group (← block scope)
     let bindings ← commaList "{" "}" (binding scope)
     expect ":="
     let fn ← name
@@ -959,7 +935,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     let schema ← name
     expect "<-"
     let callee ← name
-    return .ownRegion n schema callee (← commaList "(" ")" (expression ops (inList := true)))
+    return .ownRegion n schema callee (← commaList "(" ")" (expression ops))
   if ← accept "ptr" then
     checkDeclaration scope t
     let binding ← pointerPattern
@@ -979,8 +955,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
       unless placedRecord cmd || (cmd matches .receiveRef ..) do
         throw (t.error "expected a call or explicitly placed record in a here body")
     return cmd
-  if t.text == "val" && !start.tokens[start.next+1]?.any (·.text == "(") then
-    discard pop
+  if ← accept "val" then
     checkDeclaration scope t
     let n ← name
     expect "<-"
@@ -988,7 +963,7 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .localVal n e
   if ← accept "return" then
     let cursor ← get
-    if (← peek).text == "{" && cursor.tokens[cursor.next + 1]?.any (·.text == "{") then
+    if ← fullOpening then
       expect "{"
       expect "{"
       let mut setup := []
@@ -1058,12 +1033,12 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
     return .range index start stop (← block .loop)
   if ← accept "while" then
     expect "("
-    let test ← expression ops (inList := true)
+    let test ← expression ops
     expect ")"
     return .loop test (← block .loop)
   if ← accept "if" then
     expect "("
-    let test ← expression ops (inList := true)
+    let test ← expression ops
     expect ")"
     let yes ← if (← peek).text == "return" then do
         let site ← pop
@@ -1127,8 +1102,10 @@ private partial def statement (ops : Vocabulary) (block : Scope → Parser (List
 
 -- A group can start with a labelled receipt, as in { { val n <- } := f() }.
 private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Command) := do
+  let adjacent ← fullOpening
   expect "{"
-  let full ← if ← receiptAhead then pure false else accept "{"
+  let full := adjacent && !(← receiptAhead)
+  if full then expect "{"
   let loopScope := scope matches .loop
   let restricted := scope matches .observer | .deferred
   let bodyScope := if (full && (loopScope || restricted)) || (scope matches .ordinary) then Scope.group else scope
@@ -1140,7 +1117,7 @@ private partial def block (ops : Vocabulary) (scope : Scope) : Parser (List Comm
       let simple := cmd matches .localVal .. | .store .. | .check ..
       let borrowed := cmd matches .installBits .. | .bindMember .. | .installExit .. | .exit .. | .receiveRef ..
         | .activate .. | .handler ..
-        | .invoke .. | .discardCall .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope ..
+        | .invoke .. | .discardCall .. | .qualifiedCall .. | .rebind .. | .install .. | .send .. | .scope .. | .group ..
       unless (!restricted && (cmd matches .ownRegion ..)) || (if loopScope then restrictedStatement scope cmd else
           simple || borrowed || (restricted && restrictedStatement scope cmd)) do
         throw (site.error "unsupported statement in an explicit full scope")
@@ -1157,16 +1134,14 @@ private def binders : Parser (List Binder) := do
   unless ← accept "∀" do
     unless ← accept "forall" do return []
   commaList "[" "]" (nonempty := true) do
-    let n ← identifier
+    if ← accept "const" then
+      expect "owner"
+      return .owner (← name) false
+    if ← accept "owner" then return .owner (← name) true
+    let n ← name
     if (← peek).text == "[" then
       let [arg] ← typeArguments | throw (n.error "expected a unary knowhow demand")
       return .demand n arg
-    if n.text == "const" then
-      expect "owner"
-      return .owner (← identifier) false
-    if n.text == "owner" && (← peek).isIdentifier then
-      return .owner (← identifier) true
-    unless n.isTypeName do throw (n.error "expected a type name")
     return .parameter n
 
 private def function (ops : Vocabulary) (kind : CallableKind) (shortReadonly : Option Bool := none)
@@ -1311,7 +1286,7 @@ private def actionField : Parser (Token × ActionSpec) := do
   return (n, ← actionSpec)
 
 private def knowhow (ops : Vocabulary) : Parser Item := do
-  let head ← identifier
+  let head ← name
   expect "["
   let abstractCap ← accept "cap"
   let arg ← name
@@ -1421,9 +1396,13 @@ private def typePattern : Parser TypePattern := do
   unless (← peek).text == "[" do return []
   commaList "[" "]" do
     if ← accept "(" then
-      let a ← name
+      let mode := do
+        let t ← word
+        unless ["val", "ref", "ptr"].contains t.text do throw (t.error "expected an element mode")
+        pure t
+      let a ← mode
       expect "|"
-      let b ← name
+      let b ← mode
       expect ")"
       return (← name, .choice [a,b])
     if ← accept "bits" then return (← name, .bits)
@@ -1431,8 +1410,10 @@ private def typePattern : Parser TypePattern := do
     if ← accept "const" then
       expect "owner"
       return (← name, .owner true)
+    if ["ref", "val"].contains (← peek).text then
+      let mode ← pop
+      return (← name, .selected mode)
     let t ← name
-    if ["ref", "val"].contains t.text then return (← name, .selected t)
     return (t, if ← accept "..." then .pack else .plain)
 
 private def unionNames (keyword : String) : Parser (List Token) := do
@@ -1522,7 +1503,7 @@ private def templateMethod (ops : Vocabulary) (kind : CallableKind) (short := fa
       let ty ← familyName
       let applied ← typePattern
       let actuals ← if (← peek).text == "(" then do
-          pure (some (← commaList "(" ")" (expression ops (inList := true))))
+          pure (some (← commaList "(" ")" (expression ops)))
         else pure none
       expect "in"
       let role ← name
@@ -1573,7 +1554,7 @@ private def templateData (ty : Token) : Parser Item := do
 -- and immediately after a standalone publication such as "export func".
 private def functorHead? (tokens : Array Token) (start : Nat) : Option (FunctorHead Token) := do
   let first ← tokens[start]?
-  let qualified := first.isName && tokens[start+1]?.any (·.text == "::")
+  let qualified := first.isIdentifier && tokens[start+1]?.any (·.text == "::")
   let keyword := start + (if qualified then 2 else 0)
   guard (tokens[keyword]?.any (·.text == "functor") &&
          tokens[keyword+1]?.any Token.isName &&
@@ -1599,18 +1580,16 @@ private def namedReceiver (c : Cursor) : Bool := Id.run do
 
 -- Before a colon, even ref, ptr and const are field names.
 private def storedField : Parser (Token × FieldMode) := do
-  let first ← identifier
-  let fixed := first.text == "const" && (← peek).text != ":"
-  let marker ← if fixed then identifier else pure first
-  if marker.text == "val" || (← peek).text == ":" then
-    let label ← if (← peek).text == ":" then pure marker else identifier
+  let fixed ← accept "const"
+  let marker ← peek
+  unless marker.text == "ref" || marker.text == "ptr" do
+    discard (accept "val")
+    let label ← name
     expect ":"
     let readonly ← accept "const"
-    -- An inline field has only one payload. Either qualifier restricts it.
     return (label, .bits (!fixed && !readonly))
-  unless marker.text == "ref" || marker.text == "ptr" do
-    throw (marker.error "expected ref or ptr")
-  let label ← identifier
+  discard pop
+  let label ← name
   expect ":"
   let readonly ← accept "const"
   return (label, .edge { fixed, nullable := marker.text == "ptr", writable := !readonly })
@@ -1620,7 +1599,7 @@ private def referenceContract : Parser ReferenceContract := do
   let readonly ← accept "const"
   let ty ← typeName
   expect "in"
-  let role ← identifier
+  let role ← name
   let [.owner binder allocates] ← binders | throw (role.error "expected one owner binder")
   unless role.text == binder.text do throw (role.error "unbound reference owner")
   return ⟨ty, !readonly, allocates⟩
@@ -1642,7 +1621,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
         pure .procedure
     expect "functor"
     let ty ← peek
-    unless ty.isTypeName do
+    unless ty.isIdentifier do
       throw (ty.error "expected a type name")
     let fn ← function ops kind
     if fn.requirement then throw (fn.name.error "seed expects a stateless rule with a body")
@@ -1663,10 +1642,10 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     return .handleType (← name)
   if ← accept "knowhow" then return ← knowhow ops
   if ← accept "cap" then
-    let n ← identifier
+    let n ← name
     if (← peek).text == ";" then return .cap n none []
     let parent ← if ← accept "extends" then do
-      let p ← identifier
+      let p ← name
       if (← accept ",") && (← peek).text != "{" then
         throw ((← peek).error "seed supports one super-cap")
       pure (some p)
@@ -1805,7 +1784,7 @@ private def declaration (ops : Vocabulary) (published : Bool) : Parser Item := d
     let n ← typeName
     expect ":"
     expect "UInt8"
-    return .enumeration n (← commaList "{" "}" identifier)
+    return .enumeration n (← commaList "{" "}" name)
   if ← accept "type" then
     let n ← typeName
     if (← peek).text == ";" then return .contract n none

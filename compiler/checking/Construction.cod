@@ -110,8 +110,7 @@ func initialized(build:const RegionBuild in N, field:const PointerField in N) ->
 
 func initialize(source:const SourceBytes in N, build:RegionBuild in N, product:const RootProduct in N,
     arg:const Argument in N) -> bool ∀[owner N] {
-    if (!marked(source, arg, "=") || arg.value.kind != (Name:ExpressionKind) ||
-        !named(source, arg.value.first, arg.value.past, "null")) return false
+    if (!marked(source, arg, "=") || arg.value.kind != (NullLiteral:ExpressionKind)) return false
     case arg.label of {
         null -> { return false }
         ref label:const ByteSpan in N -> {
@@ -119,7 +118,7 @@ func initialize(source:const SourceBytes in N, build:RegionBuild in N, product:c
                 null -> { return false }
                 ref field:const PointerField in N -> {
                     if (initialized(build, field)) return false
-                    const ref write = make NullWrite in N { owner = build.start; field = field; input = arg; next = null }
+                    const ref write = make NullWrite in N { region_start = build.start; field = field; input = arg; next = null }
                     case build.last of {
                         null -> { build.first = write }
                         ref prior:NullWrite in N -> { prior.next = write }

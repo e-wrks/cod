@@ -1,31 +1,31 @@
 proc place() -> void {
     const ref first = make Y(1)
-    in(1)
-    const ref second = make Y() in[1] <- 42
+    go(1)
+    const ref second = make Y() go[1] <- 42
     const ref third = make Y(3) in here
-    in(3)
+    go(3)
     ref buckets = make VectorCells[ptr Entry[K,V], UInt64](capacity, null in O) in O
-    val mark <- make
+    val mark <- factory
     table[slots[i]].n <- mark
     const ref placed = outer(inner() where [here -> W, S -> T,]) where # named actual
         [N -> D]
-    where(placed)
+    visit(placed)
     const ref next = outer(placed) where [N]
-    where(next);
-    where[i] <- first
-    if[i] <- first
-    if (ok) {} else[i] = placed
+    visit(next);
+    table[i] <- first
+    ok[i] <- first
+    if (ok) {} data[i] = placed
     outer(next) where [N]
-    init::@module.changed <- true
+    Setup::@module.changed <- true
     outer(next) where [N]
-    behave init::@reject()
-    build(); where[i](placed)
-    val forall <- table
-    build() forall[i](placed)
+    behave Setup::@reject()
+    build(); table[i](placed)
+    val limits <- table
+    build() limits[i](placed)
     build() where [N]
     { val total:UInt64 <- count } := inspect()
-    build() where [N] where[i,j].p <- first
-    build(); where[i].p <- second;
+    build() where [N] table[i,j].p <- first
+    build(); table[i].p <- second;
     (build() where [N]).p <- third
     ptr branch:Request in B = maybe(() => {{
         return make Request in B {
@@ -56,8 +56,8 @@ func guarded(x:T) -> { first:T, second:T } {
 }
 
 func choose(x:T { first() where [T] }, y:T {{ return second() where [U]; }}) -> T {
-    case x of { A -> visit(x) where [T]; where -> {} }
-    return case x of { A -> next() where [T] forall | ok -> y; _ -> x }
+    case x of { A -> visit(x) where [T]; Other -> {} }
+    return case x of { A -> next() where [T] limits | ok -> y; _ -> x }
 }
 
-cap init { val @module:Progress, here @reject() -> ⊥ }
+cap Setup { val @module:Progress, here @reject() -> ⊥ }

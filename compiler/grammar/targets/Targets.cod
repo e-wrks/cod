@@ -6,12 +6,11 @@ using "pcl" ByteSpan
 using "./../../Lexer.cod" TokenKind
 using "./../../TokenReader.cod" require
 using "./../../Families.cod" { NameSite, family_name }
-using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType, output_head }
+using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType }
 using "./../../Grouping.cod" Arguments
-using "./../../Spelling.cod" check_type_name
 using "./../heads" { NameRun, target_follows, reference_target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
 using "./../reader" { Reader, saved }
-using "./../types" { TypeSite, unit_after_func, quantity, ClauseSite, function_type, ArgumentSite, type_arguments }
+using "./../types" { TypeSite, quantity, ClauseSite, function_type, ArgumentSite, type_arguments }
 
 # A default and a delayed contract both distinguish a bare spelling
 # from an application, a qualified target or a function signature.
@@ -83,17 +82,11 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     ptr qualifier:const ByteSpan in N = null
     val view_contract <- site == (ViewAnnotation:TypeSite)
     if (!view_contract && !alias && !bits && !field && r.at("const")) {
-        val form <- if (nested) { NestedTypes:NameRun } else { FlatTypes:NameRun }
-        val qualified <- case site of {
-            ReferenceAnnotation -> reference_target_follows(r.source, r.token);
-            _ -> if (borrowed) { borrow_target_follows(member, r.source, r.token) }
-                else { target_follows(form, r.source, r.token) }
-        }
-        if (qualified) { qualifier = saved(r.take()) where [N -> N] }
+        qualifier = saved(r.take()) where [N -> N]
     }
-    val maybe_func <- r.at("func")
+    val function <- !view_contract && r.at("func")
     val symbolic <- r.at("(")
-    val head <- type_head(r, site)
+    val head <- if (function) { r.take() } else { type_head(r, site) }
     if (symbolic) { require("[", r.source, r.run, r.issue, r.token) }
     const ref current = plain_type_use(head) where [N -> N]
     current.operator_name <- symbolic
@@ -101,11 +94,6 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     # A bare view contract can name a result parameter. An application
     # names a nominal view. Its argument roles depend on the declaration.
     if (view_contract && !r.at("[")) return current
-    val plain <- bits || alias || explicit || site == (PlainType:TypeSite) || site == (SymbolType:TypeSite) || borrowed ||
-        arm_type(site) || handler || site == (LocalAnnotation:TypeSite) ||
-        site == (ReferenceAnnotation:TypeSite) || site == (HolderAnnotation:TypeSite)
-    if (field || plain || view_contract || site == (ShortReceiver:TypeSite)) { check_type_name(r.source, head.first, head.past, r.run, r.issue) }
-    val function <- maybe_func && r.at("(") && !(allows_unit && unit_after_func(r, site))
     if (function) {
         val position <- PlainFunction:ClauseSite
         if (site == (DirectResult:TypeSite)) { position <- ResultType:ClauseSite }
@@ -115,12 +103,6 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
         const ref fn = function_type(r, position) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
-        # A labelled routine result may still name a later binder.
-        # A positional payload has no such result binder.
-        if (plain || site == (PayloadType:TypeSite)) {
-            val result <- output_head(fn)
-            check_type_name(r.source, result.first, result.past, r.run, r.issue)
-        }
         case fn.exits of {
             null -> {};
             ref ceiling:const ContractSet in N -> {
@@ -137,6 +119,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
         const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
         val list <- if (nested) { NestedArgument:ArgumentSite } else { FlatArgument:ArgumentSite }
         if (formal || handler) { list <- InParentheses:ArgumentSite }
+        if (symbolic) { list <- OperatorArgument:ArgumentSite }
         const ref extent = saved(type_arguments(r, list, args)) where [N -> N]
         current.brackets = extent
         current.arguments = args.first

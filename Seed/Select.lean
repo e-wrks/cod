@@ -1524,7 +1524,7 @@ private def prepareCall (view : View X) (env : Env)
   -- bodies. Naming an owner does not supply an allocation grant.
   let explicit ← explicitArguments sig clause
   for (name, slot, actual) in explicit do
-    if !(slot matches .owner) && !actual.isTypeName then
+    if !(slot matches .owner) && !actual.isIdentifier then
       throw (actual.error "expected a type name")
     match slot with
     | .parameter key =>
@@ -2897,6 +2897,7 @@ private partial def commands (view : View X) (initial : Env) (cmds : List Comman
       let piece ← reference view env arg input
       unless acceptsInput input piece.layout do throw (name.error "wrong writer input")
       emit (.write writer head { piece with writable := false })
+    | .group body => discard (commands view env body result site)
     | .scope body => fullScope view (pure env) body none
     | .receive bindings callee args =>
       let (id, sig) ← call view env callee args

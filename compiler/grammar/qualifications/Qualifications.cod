@@ -25,7 +25,7 @@ proc qualified_name(view r:Reader[I,P,L], site:QualificationSite, kind:Qualifica
             r.missing("symbol name")
         } else {
             if (kind == (SymbolAccess:QualificationKind)) { r.symbol_name() }
-            else { r.name() }
+            else { if (kind == (CapAssertion:QualificationKind)) { r.expect("action") } else { r.name() } }
         }
     }
     return make Qualification in N {

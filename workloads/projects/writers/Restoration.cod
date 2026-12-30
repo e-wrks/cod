@@ -13,7 +13,7 @@ func Progress(changed:bool, closed:bool) of {
     }
 }
 
-cap init extends Parent {
+cap ProgressScope extends Parent {
     val @module:Progress,
     val @item:Progress,
     val @outside:Progress,
@@ -28,72 +28,72 @@ proc attempt(here read() -> void) -> bool {
 }
 
 proc change() -> void {
-    init::@module.changed <- true
+    ProgressScope::@module.changed <- true
     @checkpoint.changed <- true
 }
 
 proc close_item() -> void {
-    assert init::@item.changed
-    assert init::@module.changed
+    assert ProgressScope::@item.changed
+    assert ProgressScope::@module.changed
     assert @checkpoint.changed
-    init::@module.closed <- true
+    ProgressScope::@module.closed <- true
     @checkpoint.closed <- true
 }
 
 proc item(reject:bool) -> val Progress {
-    effect init init::@item { closed <- false; changed <- true }
+    effect init ProgressScope::@item { closed <- false; changed <- true }
     defer { close_item() }
     change()
-    if (reject) { behave init::@reject() }
-    return init::@module
+    if (reject) { behave ProgressScope::@reject() }
+    return ProgressScope::@module
 }
 
 proc check_item(reject:bool) -> void {
-    effect init init::@module(false, false)
+    effect init ProgressScope::@module(false, false)
     effect init @checkpoint { changed <- false; closed <- false }
     val accepted <- attempt(() => {
         const val saved <- item(reject)
         assert !reject && saved.changed && !saved.closed
-        assert init::@module.closed
+        assert ProgressScope::@module.closed
     })
     assert accepted != reject
-    assert init::@module.changed && init::@module.closed
+    assert ProgressScope::@module.changed && ProgressScope::@module.closed
     assert @checkpoint.changed && @checkpoint.closed
-    assert !init::@item.changed && init::@item.closed
-    assert init::@outside.changed && !init::@outside.closed
+    assert !ProgressScope::@item.changed && ProgressScope::@item.closed
+    assert ProgressScope::@outside.changed && !ProgressScope::@outside.closed
 }
 
 proc prepare() -> bool {
-    assert !init::@item.changed
-    init::@item.changed <- true
+    assert !ProgressScope::@item.changed
+    ProgressScope::@item.changed <- true
     return false
 }
 
 proc stop() -> bool {
-    assert init::@item.changed
-    behave init::@reject()
+    assert ProgressScope::@item.changed
+    behave ProgressScope::@reject()
 }
 
 proc interrupted() -> void {
-    effect init init::@item(prepare() -> closed, stop() -> changed)
+    effect init ProgressScope::@item(prepare() -> closed, stop() -> changed)
 }
 
 export proc restoration() -> void {
-    effect init init::@outside(true, false)
+    effect init ProgressScope::@outside(true, false)
     effect init @checkpoint(true, false)
-    effect init init::@item(false, true)
+    effect init ProgressScope::@item(false, true)
     check_item(false)
     check_item(true)
     assert @checkpoint.changed && !@checkpoint.closed
     assert !attempt(() => { interrupted() })
-    assert init::@item.changed && init::@item.closed
-    const val prior <- init::@item
-    init::@item.closed <- false
+    assert ProgressScope::@item.changed && ProgressScope::@item.closed
+    const val prior <- ProgressScope::@item
+    ProgressScope::@item.closed <- false
     {{
-        effect init::@item <- prior
-        assert init::@item.changed && init::@item.closed
-        init::@item.changed <- false
+        effect ProgressScope::@item <- prior
+        assert ProgressScope::@item.changed && ProgressScope::@item.closed
+        ProgressScope::@item.changed <- false
         assert prior.changed
     }}
-    assert init::@item.changed && !init::@item.closed
+    assert ProgressScope::@item.changed && !ProgressScope::@item.closed
 }

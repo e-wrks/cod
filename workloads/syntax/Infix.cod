@@ -123,7 +123,7 @@ export func show_quantity(out:StringBuilder in D, text:const String in T, ty:con
     -> void ∀[owner D, const owner T, const owner N] {
     case ty.owner_name of {
         null -> { assert unit.parentheses.past == ty.past }
-        ref owner:const ByteSpan in N -> { assert unit.parentheses.past < owner.first }
+        ref owner_name:const ByteSpan in N -> { assert unit.parentheses.past < owner_name.first }
     }
     show_unit(out, text, ty.type_name, unit)
 }
@@ -176,8 +176,8 @@ func annotated(out:StringBuilder in D, text:const String in T, mark:const TypeAn
             assert byte_at(text, fn.arrow.first) == 45 && byte_at(text, fn.arrow.past - 1:ByteLength) == 62
             case mark.target.owner_name of {
                 null -> { assert fn.output.past == mark.target.past }
-                ref owner:const ByteSpan in N -> {
-                    assert fn.output.past < owner.first && owner.past == mark.target.past
+                ref owner_name:const ByteSpan in N -> {
+                    assert fn.output.past < owner_name.first && owner_name.past == mark.target.past
                 }
             }
         }
@@ -771,7 +771,8 @@ func show_placement(out:StringBuilder in D, text:const String in T, value:const 
 }
 
 export func call_kind(kind:ExpressionKind) -> bool {
-    return kind == (Call:ExpressionKind) || kind == (PerformCall:ExpressionKind) || kind == (BehaveCall:ExpressionKind)
+    return kind == (Call:ExpressionKind) || kind == (Initialization:ExpressionKind) ||
+        kind == (PerformCall:ExpressionKind) || kind == (BehaveCall:ExpressionKind)
 }
 
 func statement_boundary(text:const String in T, at:ByteOffset) -> bool ∀[const owner T] {
@@ -894,7 +895,7 @@ func show_brackets(out:StringBuilder in D, text:const String in T, value:const E
 func call_closed(value:const Expression in N, text:const String in T, last:ByteOffset, suffix:ByteOffset)
     -> bool ∀[const owner N, const owner T] {
     val end <- suffix
-    if (value.kind != (Call:ExpressionKind)) {
+    if (value.kind != (Call:ExpressionKind) && value.kind != (Initialization:ExpressionKind)) {
         case value.clause of { null -> {}; _ -> { return true } }
         case value.literal of { null -> {}; _ -> { return true } }
         end <- value.past
@@ -1097,6 +1098,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
         return
     }
     if (kind == (Integer:ExpressionKind) || kind == (Decimal:ExpressionKind) ||
+        kind == (BooleanLiteral:ExpressionKind) || kind == (NullLiteral:ExpressionKind) ||
         kind == (Name:ExpressionKind) || kind == (Text:ExpressionKind)) {
         append_written(out, text, value.first, value.past)
         return
@@ -1424,8 +1426,8 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     ref site:const AccessSite in N -> {
                         assert value.first == child.first && child.past <= site.colon.first
                         assert site.colon.past <= site.mode.first && site.mode.past < site.target.first
-                        assert site.target.past < site.keyword.first && site.keyword.past < site.owner.first
-                        assert site.owner.past == value.past
+                        assert site.target.past < site.keyword.first && site.keyword.past < site.owner_name.first
+                        assert site.owner_name.past == value.past
                         if (kind == (Erasure:ExpressionKind)) { out.append("erase{") }
                         else { out.append("access{") }
                         show(out, text, child)
@@ -1455,7 +1457,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         out.append(" ")
                         append_written(out, text, site.keyword.first, site.keyword.past)
                         out.append(" ")
-                        append_written(out, text, site.owner.first, site.owner.past)
+                        append_written(out, text, site.owner_name.first, site.owner_name.past)
                     }
                 }
                 return
@@ -1476,7 +1478,17 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     }
                     show(out, text, child)
                 } else {
-                    assert value.first == child.first && child.past <= value.past
+                    if (kind == (Initialization:ExpressionKind)) {
+                        case value.placement of {
+                            null -> { assert false }
+                            ref keyword:const ByteSpan in N -> {
+                                assert keyword.first == value.first && keyword.past < child.first
+                                assert child.kind == (Name:ExpressionKind)
+                                append_written(out, text, keyword.first, keyword.past)
+                                out.append(" ")
+                            }
+                        }
+                    } else { assert value.first == child.first && child.past <= value.past }
                     show(out, text, child)
                 }
                 if (!call_kind(kind)) {
@@ -1506,7 +1518,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                 }
                 assert call_kind(kind)
                 val suffix <- child.past
-                if (kind == (Call:ExpressionKind)) {
+                if (kind == (Call:ExpressionKind) || kind == (Initialization:ExpressionKind)) {
                     case value.label of {
                         null -> { assert false };
                         ref inputs:const ByteSpan in N -> {

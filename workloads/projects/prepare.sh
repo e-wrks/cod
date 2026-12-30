@@ -133,9 +133,9 @@ rename_peer() {
     sed "s/ref a:Node/ref $1:Node/; s/^    a =/    $1 =/; s/init a(/init $1(/; s/2:UInt64, a)/2:UInt64, $1)/" \
         "$work/types/Peer.cod"
 }
-rename_peer and > "$work/types/WordPeer.cod"
-rename_peer not > "$work/types/NotPeer.cod"
-sed '2s/(cb -> state)/((not -> state))/; s/(callback -> O)/((callback -> O))/' \
+rename_peer one > "$work/types/WordPeer.cod"
+rename_peer two > "$work/types/NotPeer.cod"
+sed '2s/(cb -> state)/((key -> state))/; s/(callback -> O)/((callback -> O))/' \
     "$work/types/Projection.cod" > "$work/types/GroupedOwner.cod"
 {
     sed '2s/-> state/-> /' "$work/types/Projection.cod"
@@ -237,7 +237,7 @@ sed 's/infix left 1400/infix left 1600/' "$work/types/Adjust.cod" > "$work/types
 # Keep the initialized output and body while the routine name can also
 # start a new declaration after a standalone publication.
 sed -n '/^func (<-)(init val var /,/^}/ {
-    s/^func (<-)/export func func/
+    s/^func (<-)/export func copy/
     p
 }' bundled/os/path/PathComponents.cod > "$work/types/Initialize.cod"
 # Keep the relative path to the exception product. Repair only the member
@@ -358,18 +358,18 @@ cp workloads/projects/writers/*.cod "$work/writers/"
 cat > "$work/writers/Steps.cod" <<'END'
 using "cod/operators" { (+), (-), (*), (/) }
 func axis()->T { return m[lo + 1 .. hi - 1 /+ k * 2, j] }
-func stop()->T { return m[lo .. (by - 1), j] }
+func stop()->T { return m[lo .. (dy - 1), j] }
 func reverse()->T { return m[lo .. /- 1, j] }
 func gap()->T { return m[lo .. hi /+, j] }
 func later()->UInt64 { val x <- ; return 42 }
-func stopped()->T { return m[lo .. by -1 /+ 2, j] }
+func stopped()->T { return m[lo .. dy -1 /+ 2, j] }
 func signed()->T { return m[lo .. /- -1 * 2, j] }
-func grouped()->T { return m[lo .. by(k), lo .. /+ by(k), j] }
+func grouped()->T { return m[lo .. dy(k), lo .. /+ dy(k), j] }
 func slash()->T { return m[lo .. hi / -x, lo .. hi /- x] }
-func words()->T { return m[lo .. /+ and -1, lo .. /+ or +2, lo .. /+ is -3, lo .. by and x, lo .. /+ (-)(k,j)] }
+func words()->T { return m[lo .. /+ add -1, lo .. /+ up +2, lo .. /+ at -3, lo .. dy and x, lo .. /+ (-)(k,j)] }
 END
 cat > "$work/writers/SavedSteps.cod" <<'END'
-func stop()->T { return f(lo .. by(k,), j) }
+func stop()->T { return f(lo .. dy(k,), j) }
 func step()->T { return f(lo .. hi /+ (k), j) }
 func bad()->T { return f(lo .. hi /-, j) }
 func later()->T { val x <- ; return 9 }
@@ -469,7 +469,7 @@ func axis()->T { return case s of {
 } }
 END
 cat > "$work/writers/ResultTypes.cod" <<'END'
-func position() -> { line:Rows[Cell[UInt32(Row)]], byte_column:func(m), apply:func(A)->val } ∀[view val] {
+func position() -> { line:Rows[Cell[UInt32(Row)]], byte_column:Size(m), apply:func(A)->R } ∀[view R] {
     return { rows -> line, column -> byte_column, f -> apply }
 }
 END
@@ -480,16 +480,16 @@ func position() -> { line:Rows[Cell[UInt32()]], byte_column:UInt64 } {
 func later()->T { val bad <- ; return 1 }
 END
 cat > "$work/writers/FuncType.cod" <<'END'
-type func =: UInt32
+type Size =: UInt32
 unit m;
-data Pair[owner O] { amount:func(m), apply:func(A)->B in O }
-func scale(a:func(m* <- cm), b:func(m)->U in O)->func(m) { return a }
+data Pair[owner O] { amount:Size(m), apply:func(A)->B in O }
+func scale(a:Size(m* <- cm), b:func(m)->U in O)->Size(m) { return a }
 func choose()->T { return case s of {
-    val x:func(m) -> apply(x);
-    val y:func(m)->T in O | ok(y) -> use(y);
-    (val z:func(m)) -> z;
-    (.. /+ val d:func # 界
-        (by)) -> d;
+    val x:Size(m) -> apply(x);
+    val y:Size(m)->T in O | ok(y) -> use(y);
+    (val z:Size(m)) -> z;
+    (.. /+ val d:Size # 界
+        (dy)) -> d;
     _ -> fallback
 } }
 END
@@ -501,12 +501,12 @@ func typed()->T {
 }
 func pick(following:func(UInt8)->bool)->T {
     val accepts:func(UInt8)->bool <- following
-    const val amount:func(m) <- n
+    const val amount:Size(m) <- n
     return accepts(b)
 }
 func direct()->T { return make Rows[UInt32(Row)]() }
-func split()->T { return make; Rows[UInt32(Row)]() }
-func indexed()->T { val x <- make table[UInt32(Row)] <- x return x }
+func split()->T { return item; Rows[UInt32(Row)]() }
+func indexed()->T { val x <- item table[UInt32(Row)] <- x return x }
 func arm()->T { return case s of { val x:Rows[UInt32(Row)] -> x; _ -> y } }
 END
 cat > "$work/writers/BetweenArms.cod" <<'END'
@@ -554,14 +554,14 @@ func axis()->T { return case s of {
     (..) -> all;
     (.. /- val d:Int64) | d == -1 -> rev;
     (val lo .. /+ _) -> some;
-    (..= val by) -> last;
-    (.. /+ val by) -> step;
+    (..= val dy) -> last;
+    (.. /+ val dy) -> step;
     (.. /-) -> gap;
     (_ ..= val hi) -> both;
     (val ..) -> name;
     (val lo: ..= /- _) -> ty;
     (.. /+ val :T) -> item;
-    (val by .. /+ val by) -> ok;
+    (val dy .. /+ val dy) -> ok;
     (.. _) -> end;
     (_) -> any;
     _ -> other
@@ -692,10 +692,10 @@ cp compiler/TokenReader.cod "$work/original-reader/compiler/"
 # Each edited module has its own Grammar. The edited Selections file selects
 # the parent and calls its local child rule before a member list.
 sed '
-    s/Expectation, cut,/Expectation, Parsing as not, cut,/
+    s/Expectation, cut,/Expectation, Parsing as Cap, cut,/
     s|^using "pcl/Parsing\.cod" { recover_committed,|using "pcl/Parsing.cod" { offset, recover_committed,|
     /^proc member_list(/i\
-cap Grammar extends not {}\
+cap Grammar extends Cap {}\
 Grammar::functor cursor() -> ByteOffset { return offset() }
     /^proc member_list(/,/^}/s/r\.run\.state\.offset/cursor()/
 ' compiler/grammar/Selections.cod > "$work/repaired-reader/compiler/grammar/Selections.cod"
@@ -703,10 +703,10 @@ cp "$work/repaired-reader/compiler/grammar/Selections.cod" "$work/damaged-reader
 # Only the dependency changes between damage and repair. Its first
 # rejection uses the parent alias and the next two use the local child.
 sed '
-    s/Expectation, Parsing, reject_token/Expectation, Parsing as not, reject_token/
-    /^export proc fail_at(/,/^}/s/Parsing::/not::/
+    s/Expectation, Parsing, reject_token/Expectation, Parsing as Cap, reject_token/
+    /^export proc fail_at(/,/^}/s/Parsing::/Cap::/
     /^export proc reject(/i\
-cap Grammar extends not {}
+cap Grammar extends Cap {}
     /^export proc reject(/,/^}/s/Parsing::/Grammar::/
 ' compiler/TokenReader.cod > "$work/repaired-reader/compiler/TokenReader.cod"
 sed 's/@reject/@active/g' "$work/repaired-reader/compiler/TokenReader.cod" > "$work/damaged-reader/compiler/TokenReader.cod"
@@ -833,8 +833,8 @@ proc submit(id:u64) {
     throw d;
 }
 
-proc retry(make:UInt64) {
-    val id <- make
+proc retry(seed:UInt64) {
+    val id <- seed
     exception d:SaveError <- diagnostic(id);
     inspect(d);
     throw d;
@@ -879,15 +879,15 @@ proc recover_batch(id:UInt64) {
     catch (exception:const BatchError[Batch[UInt64]]) { report(exception) }
 }
 END
-printf '%s\n%s\r\n%s\n%s\n%s\n%s\n' 'proc release() {' '    defer init(res_var)( # ) 界' \
+printf '%s\n%s\r\n%s\n%s\n%s\n%s\n' 'proc release() {' '    defer open(res_var)( # ) 界' \
     '        ;' '    defer f(g(;' '}' 'val later <- ;' > "$work/types/EmptyCalls.cod"
 cat > "$work/types/DeferredCalls.cod" <<'END'
 proc release() {
-    defer init(res_var) # 界
+    defer open(res_var) # 界
         ();
     defer factory(a())(b());
     defer device.close();
-    defer catch(e);
+    defer visit(e);
 }
 END
 cat > "$work/types/DeferredVisit.cod" <<'END'
@@ -988,7 +988,7 @@ var other -> current
 var()
 END
 cat > "$work/types/ThrowReceiver.cod" <<'END'
-using "./Actions.cod" log as throw
+using "./Actions.cod" log as abort
 make exception SaveError from make exception WriteException(id) { job_id <- id; }.report();
 
 using "./Actions.cod"
@@ -1003,8 +1003,8 @@ proc retry(exception original:WriteException) throws SaveException {
 }
 END
 cat > "$work/types/Save.cod" <<'END'
-proc wrap(exception from:SaveException) throws SaveException {
-    throw SaveException from from { code <- 7:UInt64; };
+proc wrap(exception prev:SaveException) throws SaveException {
+    throw SaveException from prev { code <- 7:UInt64; };
 }
 proc retry() -> void {
     throw RetryError from take_failure() {
@@ -1057,12 +1057,12 @@ END
 sed -n '/^func is_custom(/,/^}/p' bundled/pcl/WorkingDiagnostics.cod > "$work/types/WholeArms.cod"
 cat >> "$work/types/WholeArms.cod" <<'END'
 proc check() -> T { return case x of { null | ready && ok -> a; _ | test -> !b } }
-func update(ref active:bool in O, of:bool) -> UInt64 ∀[const owner O] {
-    return case active <- of of { true -> 1; false -> 0 }
+func update(ref active:bool in O, on:bool) -> UInt64 ∀[const owner O] {
+    return case active <- on of { true -> 1; false -> 0 }
 }
-func decide(case:bool, paid:bool, stock:bool, locked:bool) -> UInt64 {
-    return case case case of { true -> paid; _ -> false } and
-        (case case case of { true -> stock; _ -> true } and not locked of { true -> true; _ -> false })
+func decide(flag:bool, paid:bool, stock:bool, locked:bool) -> UInt64 {
+    return case case flag of { true -> paid; _ -> false } and
+        (case case flag of { true -> stock; _ -> true } and not locked of { true -> true; _ -> false })
     of { true -> 1; _ -> 0 }
 }
 proc later() -> T { val x <- 1; return 42 }
@@ -1087,7 +1087,7 @@ proc inspect() -> void {
 }
 END
 sed '/case diagnostic.custom of/ { s/case diagnostic.custom of/case of/; s/null -> false/-> false/; s/_ -> true }/_ -> }/; }
-     s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- of of/<- of/; s/case case case of/case case of/; s/<- 1;/<- ;/; s/val n:UInt8 ->/val n: ->/;
+     s/&& ok -> a;/\&\& -> ;/; s/| test -> !b/| -> !/; s/<- on of/<- of/; s/case case flag of/case case of/; s/<- 1;/<- ;/; s/val n:UInt8 ->/val n: ->/;
      s/ ready -> { accept(end) }//; s/| -> n;/|;/
      s/ref messages:const CustomMessage in P ->/ref messages:const CustomMessage in ->/' "$work/types/WholeArms.cod" > "$work/types/Arms.cod"
 cat > "$work/types/Operators.cod" <<'END'
@@ -1135,7 +1135,7 @@ proc tests() -> void { if (! ) return; else {} while (x + ) {} for (n in - ) {} 
 proc later() -> T { val x <- ; return 42 }
 END
 cat > "$work/types/Braces.cod" <<'END'
-proc init() -> T { val v <- }
+proc open() -> T { val v <- }
 proc transfer() -> T { x <- }
 proc assign() -> T { x = }
 proc later() -> T { return 42 }
@@ -1193,16 +1193,16 @@ cap Log { export here @stop() -> ⊥, export here @abort() -> ⊥ }
 behave Log::@stop()
 data(2) # 終
 ;
-proc proc(x:UInt64) -> void {}
-proc func(x:UInt64) -> void {}
+proc left(x:UInt64) -> void {}
+proc next(x:UInt64) -> void {}
 proc export() -> void {}
-proc(3)
+left(3)
 val n <- 4
-func(n);
+next(n);
 export()
 behave Log::@abort()
-using "ordering" Comparable as not
-val order <- not::cmp("a":Rune, "b":Rune)
+using "ordering" Comparable as Cap
+val order <- Cap::cmp("a":Rune, "b":Rune)
 COD
 echo 'symbol from "std:io" @prnt' > "$work/rates/Typo.cod"
 echo 'using "std:io" var @print' > "$work/rates/Variable.cod"

@@ -173,10 +173,10 @@ func checked(text:const SourceBytes in N, expr:const Expression in N, selected:A
     case expr.operation of {
         null -> {};
         ref op:const Operation in N -> {
-            val action <- selected
-            if (named(text, op.first, op.past, "+")) { action <- Add:Arithmetic }
+            val operation <- selected
+            if (named(text, op.first, op.past, "+")) { operation <- Add:Arithmetic }
             else {
-                if (subtraction && named(text, op.first, op.past, "-")) { action <- Subtract:Arithmetic }
+                if (subtraction && named(text, op.first, op.past, "-")) { operation <- Subtract:Arithmetic }
                 else { if (!named(text, op.first, op.past, "⊗")) { return null in V } }
             }
             case checked(text, op.left, selected, subtraction) where [V -> V] of {
@@ -185,7 +185,7 @@ func checked(text:const SourceBytes in N, expr:const Expression in N, selected:A
                     case checked(text, op.right, selected, subtraction) where [V -> V] of {
                         null -> {};
                         ref b:const Value in V -> {
-                            const ref calc = make Calculation in V { op <- action; left = a; right = b }
+                            const ref calc = make Calculation in V { op <- operation; left = a; right = b }
                             return make Value in V { literal <- 0; calculation = calc }
                         }
                     }

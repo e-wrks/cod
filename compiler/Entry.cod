@@ -381,8 +381,7 @@ func null_fields(source:const SourceBytes in N, target:const Expression in N) ->
         case cursor of {
             null -> { return true }
             ref arg:const Argument in N -> {
-                if (arg.value.kind != (Name:ExpressionKind) ||
-                    !named(source, arg.value.first, arg.value.past, "null")) return false
+                if (arg.value.kind != (NullLiteral:ExpressionKind)) return false
                 cursor = arg.next
             }
         }

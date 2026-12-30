@@ -3,8 +3,8 @@ proc (<-)(init dst:Link in D, src:const Link in S) -> void
     dst.key <- src.key
 }
 
-export proc proc(init ref var dst:Link in D, init:UInt64) ∀[owner D] {
-    dst = make Link in D { key <- init }
+export proc connect_link(init ref var dst:Link in D, seed:UInt64) ∀[owner D] {
+    dst = make Link in D { key <- seed }
 }
 
 proc clear(init ptr var output:Link in O) ∀[owner O] {

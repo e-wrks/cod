@@ -4,7 +4,7 @@ restoring a different cursor. Use take only after accepting the token.
 """
 default {}
 
-using "bytes" ByteOffset
+using "bytes" { ByteOffset, ByteLength, byte_distance }
 using "cod/operators" { (==), (+), (-) }
 using "./Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./Spelling.cod" named
@@ -81,7 +81,42 @@ export proc expect(text:const String in T, source:const SourceBytes in I, run:Pa
 }
 
 export func reserved(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset) -> bool ∀[const owner I] {
-    return named(source, first, past, "while") || named(source, first, past, "knowhow")
+    val width <- byte_distance(first, past)
+    if (width == 2:ByteLength) {
+        return named(source, first, past, "as") || named(source, first, past, "by") ||
+            named(source, first, past, "if") || named(source, first, past, "in") ||
+            named(source, first, past, "is") || named(source, first, past, "of") ||
+            named(source, first, past, "or")
+    }
+    if (width == 3:ByteLength) {
+        return named(source, first, past, "and") || named(source, first, past, "cap") ||
+            named(source, first, past, "for") || named(source, first, past, "isa") ||
+            named(source, first, past, "not") || named(source, first, past, "ptr") ||
+            named(source, first, past, "ref") || named(source, first, past, "try") ||
+            named(source, first, past, "val")
+    }
+    if (width == 4:ByteLength) {
+        return named(source, first, past, "case") || named(source, first, past, "else") ||
+            named(source, first, past, "from") || named(source, first, past, "func") ||
+            named(source, first, past, "init") || named(source, first, past, "make") ||
+            named(source, first, past, "null") || named(source, first, past, "proc") ||
+            named(source, first, past, "true") || named(source, first, past, "view")
+    }
+    if (width == 5:ByteLength) {
+        return named(source, first, past, "catch") || named(source, first, past, "const") ||
+            named(source, first, past, "defer") || named(source, first, past, "false") ||
+            named(source, first, past, "owner") || named(source, first, past, "throw") ||
+            named(source, first, past, "where") || named(source, first, past, "while")
+    }
+    if (width == 6:ByteLength) {
+        return named(source, first, past, "action") || named(source, first, past, "assert") ||
+            named(source, first, past, "forall") || named(source, first, past, "return")
+    }
+    if (width == 7:ByteLength) {
+        return named(source, first, past, "finally") || named(source, first, past, "knowhow") ||
+            named(source, first, past, "rethrow")
+    }
+    return false
 }
 
 export func identifier(source:const SourceBytes in I, token:const Lexeme in L) -> bool

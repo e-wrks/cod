@@ -135,12 +135,11 @@ func name_run(form:NameRun, source:const SourceBytes in I, start:ByteOffset, wor
                 scan(source, word.first, source.size, after)
                 return true
             }
+            if (modes && (element_mode(source, word) || (nested && spells(source, word, "ptr")))) {
+                scan(source, word.past, source.size, word)
+            }
             if (!identifier(source, word)) return false
             scan(source, word.past, source.size, after)
-            if (modes && identifier(source, after) &&
-                (element_mode(source, word) || (nested && spells(source, word, "ptr")))) {
-                scan(source, after.past, source.size, after)
-            }
             if (modes && spells(source, after, "(")) {
                 if (!past_unit(source, after.past, after)) return false
             } else {

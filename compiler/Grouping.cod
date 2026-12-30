@@ -51,7 +51,7 @@ data Step {
 }
 
 export enum Edge:UInt8 {
-    Free, Parenthesized, DeliveredGroup, CallItem, SuppliedItem, BracketItem, BeforeArrow, BeforeBrace, BracedItem, CodeItem, ModuleItem,
+    Free, Parenthesized, CallItem, SuppliedItem, BracketItem, BeforeArrow, BeforeBrace, BracedItem, CodeItem, ModuleItem,
     Destination, Source, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
     GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound,
     ConstructorArgument, SingleExpression, FirstWrite, CaseSubject, BeforeFields, BeforeLoop, DeferredCall, CaseItem, CallerReturn,
@@ -589,7 +589,7 @@ func complete(here transfers(first:ByteOffset, past:ByteOffset) -> bool,
                 issue.expected_failure(source, done.first, byte_distance(done.first, done.past), Label:Expectation, "deferred call")
                 run.register_diagnostic(issue)
             }
-            if (chain.edge == (Standalone:Edge) && done.kind != (Call:ExpressionKind) &&
+            if (chain.edge == (Standalone:Edge) && done.kind != (Call:ExpressionKind) && done.kind != (Initialization:ExpressionKind) &&
                 !handler_call(done.kind) && done.kind != (Discard:ExpressionKind)) {
                 # Only the grouped root can supply a swap or a transfer alias.
                 val standalone <- case done.operation of {
