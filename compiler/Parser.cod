@@ -1648,7 +1648,6 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
         range || transfer_marker(source, token)) {
         val identity <- spells(source, token, "is")
-        val write <- statement_payload(chain.edge) && transfer_marker(source, token)
         val first <- token.first
         val past <- token.past
         advance(source, run, token)
@@ -1659,14 +1658,6 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
             advance(source, run, token)
         }
         append_operator(chain, Binary:ExpressionKind, first, past, negation)
-        if (write && operand_boundary(chain.edge, source, token)) {
-            if (named(source, first, past, "=")) {
-                set_operand(chain, missing_expression(MissingSource:ExpressionKind, "assignment source", source, run, issue, token) where [N -> N])
-            } else {
-                set_operand(chain, missing_expression(MissingSource:ExpressionKind, "transfer source", source, run, issue, token) where [N -> N])
-            }
-            return
-        }
         if (range) { prefer_advance(chain, source) }
         if (range && open_stop(chain.edge, source, token)) {
             const ref omitted = leaf(OmittedBound:ExpressionKind, past, past) where [N -> N]
