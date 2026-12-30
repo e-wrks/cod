@@ -24,6 +24,20 @@ byte spans to reconstruct the brand, products and enum with their names,
 bases and members in written order. It also checks the module doclet,
 empty default group, publication marks and declaration boundaries.
 
+## Which payload has a name?
+
+In `data Limits = Both { Int64, Int64 } | Bounds { low:Int64, high:Int64 }`
+the two `Both` fields have distinct positions and no labels. The
+[observer](Check.cod) walks their types in order and checks that
+`Bounds` still has named fields. An empty alternative has neither list.
+In `Scaled` the first and third positions carry different doclets.
+The middle position has none. The client also distinguishes the arrow
+and output in `func(UInt8) -> bool` from the unit in `func(m)`.
+
+These are [declaration checks](../../compiler/Inventory.md#positional-sum-payloads).
+For the construction rules see CoD v0.11.0
+[Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).
+
 ## Supply the byte offset definition
 
 Run the [POSIX command](../README.md#run-the-first-caller) from the

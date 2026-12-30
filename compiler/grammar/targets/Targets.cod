@@ -56,6 +56,7 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
         return r.name()
     }
     if (arm_boundary(r, site)) return r.missing("receiver type")
+    if (site == (PayloadType:TypeSite) && (r.at(",") || r.at("}"))) return r.missing("payload type")
     if (site == (FieldResult:TypeSite) && (r.at(",") || r.at("}"))) return r.missing("result field type")
     if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
     if (site == (CatchTarget:TypeSite) && r.at(")")) return r.missing("catch type")
@@ -73,7 +74,7 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
     val explicit <- site == (ExplicitReceiver:TypeSite)
     val alias <- site == (AliasTarget:TypeSite)
     val bits <- site == (ValueAnnotation:TypeSite)
-    val field <- site == (FieldResult:TypeSite)
+    val field <- site == (FieldResult:TypeSite) || site == (PayloadType:TypeSite)
     val allows_unit <- bits || field || formal || arm_type(site) || site == (DirectResult:TypeSite)
     val nested <- allows_unit || alias || site == (HolderAnnotation:TypeSite) ||
         handler || explicit || site == (ShortReceiver:TypeSite)
@@ -114,7 +115,9 @@ proc named_type(view r:Reader[I,P,L], site:TypeSite)
         const ref fn = function_type(r, position) where [N -> N]
         current.function = fn
         current.past <- fn.output.past
-        if (plain) {
+        # A labelled routine result may still name a later binder.
+        # A positional payload has no such result binder.
+        if (plain || site == (PayloadType:TypeSite)) {
             val result <- output_head(fn)
             check_type_name(r.source, result.first, result.past, r.run, r.issue)
         }

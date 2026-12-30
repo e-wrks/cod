@@ -14,7 +14,7 @@ using "compiler/grammar" { with_progress, reported_here, dependency_failed }
 using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole, note_source }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
-using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TypeUse, Quantity, TransferPolicy, TransferFieldKind, TransferField, DefaultGroup, Member, Variant, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TypeUse, Quantity, TransferPolicy, TransferFieldKind, TransferField, DefaultGroup, Member, Variant, PositionalField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
 using "pcl" { SourcePosition, locate_source_position, ParseOutcome, ExpectedItem, Expectation, CustomMessage, UnexpectedKind }
 using "pcl" { ByteSpan, SourceBytes, SourceLines, Diagnostic, DiagnosticBundle, ParseSession, ParseRun, fresh_run }
 
@@ -120,6 +120,89 @@ func arguments(out:StringBuilder in D, source:const SourceBytes in S, first:cons
         }
     }
     out.append("]")
+}
+
+func signature(out:StringBuilder in D, source:const SourceBytes in N, fn:const FunctionType in N)
+    -> void ∀[owner D, const owner N] {
+    out.append("(")
+    assert source[fn.inputs.first] == 40 && source[fn.inputs.past - 1:ByteLength] == 41
+    case fn.input of {
+        null -> {};
+        ref ty:const ByteSpan in N -> {
+            assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
+            if (ty.first == ty.past) {
+                assert source[ty.first] == 44
+                out.append("?")
+            } else { append(out, source, ty.first, ty.past) }
+        }
+    }
+    out.append(")")
+    append(out, source, fn.arrow.first, fn.arrow.past)
+    if (fn.output.first == fn.output.past) {
+        case fn.exits of {
+            null -> { assert starts_with(source, fn.output.first, source.size, "in") };
+            ref exits:const ContractSet in N -> { assert fn.output.first == exits.keyword.first }
+        }
+        out.append("?")
+    } else { append(out, source, fn.output.first, fn.output.past) }
+    case fn.exits of {
+        null -> {};
+        ref exits:const ContractSet in N -> {
+            out.append(" ")
+            append(out, source, exits.keyword.first, exits.first.past)
+            case exits.second of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+func position(out:StringBuilder in D, source:const SourceBytes in N, arm:const Variant in N,
+    item:const PositionalField in N, previous:ByteOffset) -> void ∀[owner D, const owner N] {
+    case arm.fields of { null -> {}; _ -> { assert false } }
+    const ref target = item.target
+    case item.doclet of {
+        null -> {};
+        ref doc:const ByteSpan in N -> {
+            assert previous < doc.first && doc.past <= target.type_name.first
+            out.append(" ")
+            append(out, source, doc.first, doc.past)
+        }
+    }
+    assert previous < target.type_name.first && target.past < arm.past
+    out.append(" ")
+    append(out, source, target.type_name.first, target.type_name.past)
+    val past <- exact_unit(out, source, target.type_name, target.quantity)
+    case target.function of {
+        null -> {};
+        ref fn:const FunctionType in N -> {
+            assert past == target.type_name.past && past <= fn.inputs.first
+            assert fn.inputs.past <= fn.arrow.first && fn.arrow.past <= fn.output.first
+            signature(out, source, fn)
+            past <- fn.output.past
+        }
+    }
+    case target.arguments of {
+        null -> { assert past == target.past }
+        ref first:const Argument in N -> {
+            assert past < first.value.first && first.value.past < target.past
+            arguments(out, source, first)
+        }
+    }
+}
+
+func positions(out:StringBuilder in D, source:const SourceBytes in N, arm:const Variant in N)
+    -> void ∀[owner D, const owner N] {
+    ptr cursor:const PositionalField in N = arm.positions
+    val previous <- arm.name.past
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const PositionalField in N -> {
+                position(out, source, arm, item, previous)
+                previous <- item.target.past
+                cursor = item.next
+            }
+        }
+    }
 }
 
 func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const Member in N, enumeration:bool)
@@ -267,35 +350,7 @@ func fields(out:StringBuilder in D, source:const SourceBytes in N, first:const M
                     null -> {};
                     ref fn:const FunctionType in N -> {
                         assert entry.mode == (Plain:FieldMode)
-                        out.append("(")
-                        assert source[fn.inputs.first] == 40 && source[fn.inputs.past - 1:ByteLength] == 41
-                        case fn.input of {
-                            null -> {};
-                            ref ty:const ByteSpan in N -> {
-                                assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
-                                if (ty.first == ty.past) {
-                                    assert source[ty.first] == 44
-                                    out.append("?")
-                                } else { append(out, source, ty.first, ty.past) }
-                            }
-                        }
-                        out.append(")")
-                        append(out, source, fn.arrow.first, fn.arrow.past)
-                        if (fn.output.first == fn.output.past) {
-                            case fn.exits of {
-                                null -> { assert starts_with(source, fn.output.first, source.size, "in") };
-                                ref exits:const ContractSet in N -> { assert fn.output.first == exits.keyword.first }
-                            }
-                            out.append("?")
-                        } else { append(out, source, fn.output.first, fn.output.past) }
-                        case fn.exits of {
-                            null -> {};
-                            ref exits:const ContractSet in N -> {
-                                out.append(" ")
-                                append(out, source, exits.keyword.first, exits.first.past)
-                                case exits.second of { null -> {}; _ -> { assert false } }
-                            }
-                        }
+                        signature(out, source, fn)
                     }
                 }
                 case entry.owner_name of {
@@ -528,6 +583,7 @@ func show(out:StringBuilder in D, source:const SourceBytes in N, decl:const Type
                 }
                 append(out, source, arm.name.first, arm.name.past)
                 previous <- arm.past
+                positions(out, source, arm)
                 case arm.fields of {
                     null -> {};
                     ref first:const Member in N -> { fields(out, source, first, false) }

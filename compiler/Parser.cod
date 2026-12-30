@@ -30,7 +30,7 @@ using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
-using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
+using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -3875,10 +3875,9 @@ proc member(list:Members in N, source:const SourceBytes in I, run:ParseSession i
     list.last = entry
 }
 
-proc fields(list:Members in N, source:const SourceBytes in I,
+proc field_items(list:Members in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
-    expect("{", source, run, issue, token)
     val first <- if (list.form == (Enumeration:TypeForm)) { RequireFirst:FirstItem } else { AllowEmpty:FirstItem }
     comma_list(first, "}":Rune, source, run, token) {{
         if (spells(source, token, "}")) { reject(source, run, issue, token, Label:Expectation, "enum member") }
@@ -3889,18 +3888,63 @@ proc fields(list:Members in N, source:const SourceBytes in I,
     return past
 }
 
+# Choose the list once. A contextual word before a colon still names
+# a field. A type on its own may end here or continue into its suffix.
+func positional_payload(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, token.past, source.size, next)
+    if (token.kind == (TripleQuoted:TokenKind)) {
+        if (spells(source, next, "(")) return true
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+    } else {
+        if (spells(source, token, "(")) return true
+        if (!identifier(source, token)) return false
+    }
+    return member_delimiter(source, next) || spells(source, next, "[") || spells(source, next, "(")
+}
+
+proc payload_position(view r:Reader[I,P,L]) -> ref PositionalField in N
+    ∀[owner N, const owner I, owner P, const owner L] {
+    ptr doc:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
+    const ref target = named_type(r, PayloadType:TypeSite) where [N -> N]
+    return make PositionalField in N { doclet = doc; target = target; next = null }
+}
+
+proc positions(arm:Variant in N, view r:Reader[I,P,L])
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    ptr last:PositionalField in N = null
+    comma_list(RequireFirst:FirstItem, "}":Rune, r.source, r.run, r.token) {{
+        const ref entry = payload_position(r) where [N -> N]
+        case last of {
+            null -> { arm.positions = entry };
+            ref prior:PositionalField in N -> { prior.next = entry }
+        }
+        last = entry
+    }}
+    arm.past <- r.expect("}").past
+}
+
 proc variant(decl:TypeDeclaration in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ref Variant in N ∀[owner N, const owner I, owner P, const owner L] {
     ptr doclet:const ByteSpan in N = leading_doclet(source, run, token) where [N -> N]
     val label <- name(source, run, issue, token)
-    const ref payload = make Members in N { form <- Sum:TypeForm; binders = null; first = null; last = null }
-    val past <- fields(payload, source, run, issue, token)
+    expect("{", source, run, issue, token)
     const ref arm = make Variant in N {
         doclet = doclet
         name <- make ByteSpan { first <- label.first; past <- label.past }
-        past <- past; fields = payload.first; next = null
+        past <- label.past; fields = null; positions = null; next = null
     }
-    decl.past <- past
+    if (positional_payload(source, token)) {
+        view r := current_reader(source, run, issue, token)
+        positions(arm, r)
+    } else {
+        const ref payload = make Members in N { form <- Sum:TypeForm; binders = null; first = null; last = null }
+        arm.past <- field_items(payload, source, run, issue, token)
+        arm.fields = payload.first
+    }
+    decl.past <- arm.past
     return arm
 }
 
@@ -4079,7 +4123,8 @@ proc type_declaration(source:const SourceBytes in I,
         }
         if (decl.form == (Product:TypeForm) || lexical || schema || enumeration) {
             const ref list = make Members in N { form <- decl.form; binders = decl.binders; first = null; last = null }
-            decl.past <- fields(list, source, run, issue, token)
+            expect("{", source, run, issue, token)
+            decl.past <- field_items(list, source, run, issue, token)
             decl.members = list.first
         }
     }
