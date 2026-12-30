@@ -451,3 +451,7 @@ saved_range("proc f()->void { val r <- lo .. by(k) by(m)[i] <- v <- w; done() }"
     "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)[i] <- v <- w;|(v<-w)\ndone()|done()\n")
 saved_range("func f()->T { val r <- lo .. by(k) by(m,).n = lo .. hi by(d,) }",
     "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m,).n = lo .. hi|(lo..hi)\nby(d,)|by(d)\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m)[i] <- b ⊗ c; done() } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
+    "val r <- lo .. by(k) by(m)[i] <- b ⊗ c;|(((lo..by(k) by [m][i])<-b)⊗c)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by by { a }[i] = (b ⊗ c); done() } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
+    "val r <- lo .. by by|(lo..<open> by by)\n{ a }[i] = (b ⊗ c);|[(b⊗c)]\ndone()|done()\n")
