@@ -1367,8 +1367,8 @@ can pass a `Frame *destination` when backing is required. A managed
 `Ref` carries the stable controller and selected offset. After the
 call, form `base.frame->data + base.offset + delta` at the actual store.
 Never retain the earlier payload address or subtract addresses to recover
-the offset. Reentry and a rebind can change the live slot independently
-of the selected target. Use the actual owner's 32- or 64-bit width for a
+the offset. A nested call can rebind the slot without changing the
+selected target. Use the actual owner's 32- or 64-bit width for a
 stored edge. Keep lexical slots, immutable images and native handles in
 their own representations. Equal physical bases establish neither CoD
 identity nor access.
@@ -1384,8 +1384,8 @@ to the owner early, with the caller and alternatives.
 Both the Lean seed and the first compiler it builds need only
 [single-threaded compilation](Bootstrap.md#what-each-build-establishes).
 For generated C, [Emit](../Seed/Emit.lean) uses one file-local
-`static Bindings *active`. Each `start` initializes its own actor,
-saves the prior pointer and installs the fresh table before calling
+`static Bindings *active`. Each C call to `start` initializes a fresh
+table, saves the prior pointer and installs the table before calling
 `entry`. The entry frame and all its cleanup run inside that call.
 `start` then restores the pointer and returns the same `Departure`.
 An early return or a failed cleanup in the generated body cannot
@@ -1394,9 +1394,12 @@ skip the restoration. No OS thread-local storage is needed.
 [Selection](../Seed/Select.lean) still checks the supplies and effects
 of each invocation. For example, a function can relay a procedural
 `here` argument through a [local wrapper](../workloads/output/Relay.cod)
-without gaining permission to call the writer itself. A synchronous
-callback sees the live supplies at invocation. Its own lexical captures
-and managed owners remain separate. Removing the hidden argument also
+without gaining permission to call the writer itself. In that example
+`during` installs the only writer. The forwarded body emits `b` there.
+Its observer carries lexical access and control destinations. Invoking
+it leaves the `active` pointer unchanged. Restoring an earlier table would lose
+the writer. [Calls and scope exits](ControlFlow.md#borrow-the-actors-live-bindings)
+explain which bindings actually change. Removing the hidden argument also
 lets both kinds of writer method use the same C function pointer type
 directly. Ordinary parameters and caller-supplied result storage keep
 their existing roles. See CoD v0.12.1
@@ -1410,22 +1413,16 @@ action can be reached before a later installation, so its epilogue checks
 which of those saves actually happened. The [two writer paths](../workloads/output/README.md)
 exercise this distinction. No change to ordinary frame cleanup is needed.
 
-At [3fcd4a66](https://github.com/e-wrks/cod/tree/3fcd4a667d4303cd6e637daf8c9c1d0aef6eba75)
-a disposable C bridge called `start` with the outer writer installed.
-At `-O0` and `-O2` the inner invocation had a separate actor. Both
-normal completion and a failing assertion in the detail writer restored
-the outer pointer and its selected target. Clearing the pointer instead
-failed the check immediately on return. The unmodified [output client](../workloads/output/README.md)
-also checks the hidden writer during deferred calls and resumes with
-its own writer after each exit.
-
-This only covers nesting. The earlier [bridge experiment](https://github.com/e-wrks/cod/blob/abc2a60dc32f671a95891fedb28f11e2d1dea663/design/LeanSeed.md#share-dynamic-context)
-also re-entered the suspended caller **during** the inner start.
-An actual foreign bridge doing that would have to install the suspended
-actor for that call and restore the nested one on return. Waiting for
-the nested start to finish would send output to the wrong writer.
-This bootstrap has no such general bridge. It does not transfer a
-`here` callback to another actor or change CoD concurrency semantics.
+**What the C harness measured.** At
+[3fcd4a66](https://github.com/e-wrks/cod/tree/3fcd4a667d4303cd6e637daf8c9c1d0aef6eba75)
+the harness called `start` a second time with the outer writer installed.
+At `-O0` and `-O2`, both normal completion and a failing assertion in the
+inner detail writer restored the previous pointer and target. Clearing
+the pointer failed that check. In an [earlier experiment](https://github.com/e-wrks/cod/blob/abc2a60dc32f671a95891fedb28f11e2d1dea663/design/LeanSeed.md#share-dynamic-context)
+the host explicitly requested work on the first table while its second
+run was live. That choice belonged to the harness. Neither experiment
+defines a CoD control transfer, authorizes a callback between Actors or
+requires a host bridge for bootstrap.
 
 The earlier comparison used the same 81-file compiler graph for clean, damaged
 and repaired reads. With GCC at `-O1`, checking for saves in every

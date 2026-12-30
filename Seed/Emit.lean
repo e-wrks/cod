@@ -363,8 +363,9 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
   let mut restore := ""
   let mut depth := path.depth
   for op in ops do
-    -- Save at publication, after preparation. Keep the complete row,
-    -- including any owner-relative references, in this lexical C block.
+    -- Only an installation saves a row, including its owner-relative loans.
+    -- Save it after preparation. Restoring the whole table on scope exit
+    -- would erase writes through other active symbols.
     if let some sym := installedSlot op then
       let slot := s!"active->s{sym.index}"
       let saved := s!"saved{depth}"
@@ -619,6 +620,9 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
       | .loop test cond body =>
         "for (;;) {\n" ++ indent (steps test pending ++ s!"if (!{scalar cond}) break;\n" ++ steps body pending) ++ "}\n"
       | .observe cb inputs answer handler =>
+        -- The observer identifies the supplier's lexical slots and exits.
+        -- Call it under the current bindings. In Relay.forwarded the
+        -- supplier has no @sout. The body needs the writer from during.
         let f := callback cb
         let cells := inputs.map fun
           | .bits v => s!"\{ .as_{cType v.kind} = {scalar v} }"
@@ -965,8 +969,9 @@ def program (p : Program) : String :=
   emitActionEntry p.actions none ++ String.join (entryProducts.map fun id => emitActionEntry p.actions (some id)) ++
   String.join (p.definitions.map (definition none)) ++
   String.join (extra.map fun (spec, fn) => definition spec fn) ++
-  -- Keep the actor installed while every path out of the entry runs its
-  -- cleanup. A nested start restores the previous actor on return.
+  -- Only the C host starts a fresh execution. Keep its table through entry
+  -- cleanup, then restore the host's previous pointer. Calls and callbacks
+  -- within this execution share the table, including during recursion.
   "static Departure entry(void) {\n    Frame frame = {0};\n" ++
   indent (steps none p.entry) ++ indent success ++ "}\n\n" ++
   "static Departure start(" ++ (if p.usesArguments then "Ref arguments" else "void") ++

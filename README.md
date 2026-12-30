@@ -10,7 +10,7 @@ None.
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Check the selected bodies that supply `exit`, including `usage` and its first `StringBuilder.append` call.
-- **Delivered** `lean-seed` — [Generated C](design/LeanSeed.md#share-dynamic-context) shares one active bindings pointer across synchronous calls and restores it after entry cleanup.
+- **Delivered** `lean-seed` — [Generated C](design/LeanSeed.md#share-dynamic-context) shares one binding table across synchronous calls. The [forwarded callback](workloads/output/Relay.cod) writes `b` to the writer that `during` installs.
 
 ### Proof
 
