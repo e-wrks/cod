@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Keep the [owned functor head](compiler/Parser.cod#L4199-L4215) across token reuse and check rejection of a bad cap or separator. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **In progress** `seed-translator` — Follow [transfer_policy](compiler/Parser.cod#L3482-L3510) through the element and closing boundary callbacks. Complete commands stop at [the null arm after check_calls](compiler/Command.cod#L122-L124) before C++ emission.
+- **Delivered** `seed-translator` — [Functor heads and fixity declarations](translator/README.md#read-the-functor-head-and-check-doclet-eligibility) retained distinct token spans. Bad separators reached the active rejection handler. The operator file delivered all ten syntax rows in order.
 - **Delivered** `seed-translator` — [The declaration prefix](translator/README.md#save-a-doclet-before-reading-the-publication-prefix) kept the doclet span after advancing. It distinguished a cap named `export` from a publication prefix.
-- **Delivered** `seed-translator` — [End-of-input diagnostics](translator/README.md#merge-end-of-input-expectations) kept a current hint once, ignored a stale one and cleared the continuation on both failures.
 
 ### Proof
 

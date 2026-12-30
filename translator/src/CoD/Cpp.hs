@@ -60,7 +60,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = ChoiceResult Int | RuneResult | Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | WordsResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = ChoiceResult Int | RuneResult | Void | Bottom | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | WordsResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -187,6 +187,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     array Octets = "RegionalBytes"
     array Words = "RegionalWords"
     result Void = "void"
+    result Bottom = "[[noreturn]] void"
     result CodeResult = "std::uint8_t"
     result BoolResult = "bool"
     result SignedResult = width I64

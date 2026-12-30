@@ -171,12 +171,9 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
                 Just (PlacedRecord h ReadonlyTarget role)
               PlacedPointer _ role | Map.member role borrowed -> Nothing
               _ -> Just resultKind
-        demands = case result' of
-          Just (PlacedPointer _ role) -> Map.insert role True borrowed
-          Just (PlacedRecord _ _ role) -> Map.insert role True borrowed
-          Just (Nullable _ role) -> Map.insert role True borrowed
-          Just (Reference _ role) -> Map.insert role True borrowed
-          _ -> borrowed
+        demands = case result' >>= destinationRole of
+          Just role -> Map.insert role True borrowed
+          Nothing -> borrowed
     unless (declared == demands && Map.size declared == length owners)
       (at name "unsupported owner roles")
     pure (Signature formals result')
@@ -277,6 +274,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
     allocating _ = False
     resultType ty@(Written (Site (ByteOffset start) _) key)
       | builtinType scope ty, key == "Int32" = Just (Scalar C.Int32Result)
+      | key == encodeUtf8 "⊥" = Just (Scalar C.Bottom)
       | builtinType scope ty, key == "void" = Just (Scalar C.Void)
       | Right tyKind <- scalarType scope ty = Just (Copied tyKind)
       | Just name' <- parseMaybe (setOffset start *> word "val" *> ordinary) key = do
@@ -965,7 +963,10 @@ arrayLoan scope locals name = do
 wordFields :: Scope w -> Name -> Head w -> Maybe [(ByteString, Head w)]
 wordFields scope ty h = do
   L.Layout _ _ fields@(_:_) <- either (const Nothing) Just (layoutOf scope h ty)
-  traverse member fields
+  wordMembers fields
+
+wordMembers :: [L.Field w] -> Maybe [(ByteString, Head w)]
+wordMembers = traverse member
   where
     member (L.Field label (Inline target) (L.Direct C.WordCell) _) = Just (label,target)
     member _ = Nothing
@@ -1607,15 +1608,19 @@ allocationSources locals owner =
 
 -- A result-only owner arrives as the caller's explicit destination.
 -- Otherwise a product or view slot in that role supplies the controller.
+destinationRole :: Result h -> Maybe ByteString
+destinationRole (PlacedPointer _ output) = Just output
+destinationRole (PlacedRecord _ _ output) = Just output
+destinationRole (Nullable _ output) = Just output
+destinationRole (Reference _ output) = Just output
+destinationRole _ = Nothing
+
 backing :: Parameters w -> Result (Head w) -> Name -> Either String C.Value
-backing locals result' name@(Written _ role) = case result' of
-  PlacedPointer _ output | output == role -> Right C.Destination
-  PlacedRecord _ _ output | output == role -> Right C.Destination
-  Nullable _ output | output == role -> Right C.Destination
-  Reference _ output | output == role -> Right C.Destination
-  _ -> case allocationSources locals (Role role) of
-    value:_ -> Right (C.BackingOf value)
-    [] -> at name "expected an allocation owner"
+backing locals result' name@(Written _ role)
+  | destinationRole result' == Just role = Right C.Destination
+  | otherwise = case allocationSources locals (Role role) of
+      value:_ -> Right (C.BackingOf value)
+      [] -> at name "expected an allocation owner"
 
 -- The same named role must drive both applicability and actual placement.
 destination :: Parameters w -> Result (Head w) -> Name -> Either String (Owner (Head w), Maybe C.Value)
@@ -1636,7 +1641,9 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
     (Absent _, Nothing) -> do
       h <- lookupName scope ty
       _ <- layoutOf scope h ty
-      empty <- absentProduct locals roleName
+      empty <- if destinationRole output == Just expected
+        then pure (C.Empty (Just C.Destination))
+        else absentProduct locals roleName
       bind (ProductPointer h (targetAccess ro)) (C.Let slot empty)
     (Call callee inputs, Just (target@(Written _ role), label)) -> do
       unless (expected == role) (at target "wrong result owner")
@@ -1772,6 +1779,14 @@ writeField scope locals owner storage members initializing (Initial name transfe
       , lookupName scope ty == Right h -> do
           onceEach ty (length child) fields
           C.Embed pos <$> traverse (writeField scope locals owner storage child True) fields
+      -- A named value is already a snapshot. Copy its words in the
+      -- product's declared order to their own embedded field offsets.
+      | initializing, Inline h <- slot, AssignValue <- transfer, Local source <- expr -> do
+          Loan kind _ saved <- loan scope locals expr
+          fields <- maybe (at source "unsupported inline value") pure (wordMembers child)
+          unless (kind == WordProduct h fields) (at source "wrong inline product")
+          let copy i (L.Field _ _ _ atField) = C.Write C.WordCell atField (C.SlotAt saved i)
+          pure (C.Embed pos (zipWith copy [0..] child))
       | otherwise -> at name "expected embedded initialization"
     L.Direct cell -> C.Write cell pos <$> direct slot cell
   where
@@ -1784,6 +1799,7 @@ writeField scope locals owner storage members initializing (Initial name transfe
           links h access kind = case kind of
             ProductLoan k provided _ -> h == k && (access == ReadonlyTarget || access == provided)
             ArrayLoan (ArrayType k _ _) -> h == k && access == ReadonlyTarget
+            ArrayTarget (ArrayType k _ _) -> h == k && access == ReadonlyTarget
             _ -> False
       case (slot, transfer, expr) of
         (Inline h, AssignValue, _) -> do
