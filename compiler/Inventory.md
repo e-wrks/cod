@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Retain the builder's methods
+
+[Command.usage](Command.cod) needs the effective methods of the builder
+it actually constructs. A single field of type `Utf8BuilderStorage` can
+establish the shape of the workspace. Another product with the same
+storage has a different head and can have no `append` at all.
+
+Following CoD v0.12.1 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#visibility-and-family-identity),
+[formation](Formation.cod) checks extension permission on the written
+receiver and joins contributions to the same nominal head before
+publication or capture of the builder. An adapter selected under a
+second spelling already contributed its extra method in the first
+draft. Selecting it under the existing spelling lost that method.
+Prepare the additional view with the other changes to an existing
+binding. A rejected group cannot commit it. Only public contributions
+travel with a published view.
+
+The product and member spelling identify the family here. Each
+[contribution](formation/Methods.cod) retains its own file, package and
+ordinal to find the [body](checking/Bodies.cod) in this read. Reaching
+it twice adds one candidate. These references expire with the read.
+[Method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#method-definition-keys)
+for separate builds and general conflict checking remain open.
+An unsupported header keeps its definition site.
+
+At [f0fa80da](https://github.com/e-wrks/cod/tree/f0fa80da419f4869f8a39e025e984ebea33f5479),
+a post-read observer at both owner widths followed both commands to
+the two `append` and two `writeUtf8` declarations in
+[Builder.cod](../bundled/string/Builder.cod). The first input is the
+writable receiver with allocation authority in `D`. The second borrows
+a readonly `String` or `StringBuilder` in `S`. The two `append` bodies
+bind `self` at their own receiver sites. Further controls covered
+aliases in both orders, repeated selections, public and private
+extensions, denied permission, a rejected selector group and a
+lookalike product. The first write still needs method selection.
+Checking the selected body and rendering are separate work.
+
 ### Check a direct status body
 
 In [the two entries](../design/Building.md#run-the-seed-built-readers),
