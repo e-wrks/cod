@@ -1,6 +1,6 @@
 # Build and verify the Lean seed and its clients
 
-> Historical Lean seed material. Use the [Haskell bootstrap](../design/HaskellSeed.md) for new compiler builds. Keep these results with their original revisions.
+> Historical Lean seed material. Use the [CoD seed translator](../design/HaskellSeed.md) for new compiler builds. Keep these results with their original revisions.
 
 The [Lean seed](../design/LeanSeed.md) translates trusted CoD to C.
 [Run the workloads](#run-the-first-caller) to try it locally or

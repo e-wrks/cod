@@ -10,15 +10,15 @@ Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-co
 
 For the [CoD IR Core pilot](design/CorePilot.md#keep-construction-boring), keep the booter DCG construction program boring. Agents must write every node allocation, operand and edge explicitly in `.cod`, including repetitive wiring, forward references, sharing and cycles. Never generate this program or use helpers, a DSL, combinators or implicit wiring to construct it. Keep ergonomic helpers in the production compiler. Write reusable Core operations and emission in idiomatic CoD.
 
-Prefer [numeric brands for compiler quantities](design/Bootstrap.md#give-compiler-quantities-distinct-types). Use a nominal integer brand for each distinct role, reuse it across callers and keep raw `UInt64` at boundaries that require that representation. Show the mistake the type distinction prevents. Extend the seed when needed to preserve the intended CoD interface.
+Prefer [numeric brands for compiler quantities](design/Bootstrap.md#give-compiler-quantities-distinct-types). Use a nominal integer brand for each distinct role, reuse it across callers and keep raw `UInt64` at boundaries that require that representation. Show the mistake the type distinction prevents. Extend the seed translator when needed to preserve the intended CoD interface.
 
 When a real caller needs a settled CoD feature, [implement it](design/Bootstrap.md#what-the-seed-needs) in the component that owns it. Include the necessary trusted translation and pcl support. Bring concrete obstacles to Design and the human user early with the caller, result, cost and alternatives. Record peripheral gaps for after self-hosting.
 
 Split large CoD implementations [by responsibility](design/CompilerModules.md). Assemble a narrow interface in `__modu__.cod` at each namespace level. Keep helpers private in ordinary files. Use named relative parent selections and publish only the chosen interface there. Preserve intentional direct child APIs. Check both readers on the private path, ordinary callers on the public path, and [defining identities before moving code](design/CompilerModules.md#account-for-identity-before-moving-code).
 
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.
-- Follow the [bootstrap decision](design/Bootstrap.md). Write the [trusted seed](design/HaskellSeed.md) in Haskell with Megaparsec. Resolve trusted CoD source trees and generate C++ for the Clang++ in the approved LLVM distribution. Use pinned Stackage LTS dependencies. Normally follow the latest LTS. Upgrading the snapshot or LLVM requires explicit human confirmation. Verify the packaged linker, headers, libraries and GHC tools without falling back to a system compiler.
-- Prioritize the real `cfe` build shared with `cod` and its selected dependencies. Keep production checking, diagnostics, preparation, CoD IR and LLVM lowering in idiomatic CoD. Limit the seed to what trusted callers need. Preserve observable results, control flow and cleanup. Record gaps in exception support. Full language coverage and legacy fixture parity can follow self-hosting.
+- Follow the [bootstrap decision](design/Bootstrap.md). Write the [CoD seed translator](design/HaskellSeed.md) in Haskell with Megaparsec under `translator/`. Use **seed translator** for short and `cod-seed-translator` for the executable, build targets and invocation examples. Resolve trusted CoD source trees and generate C++ for [the shared Clang++ toolchain](tools/README.md). Use pinned Stackage LTS dependencies. Normally follow the latest LTS. Upgrading the snapshot or LLVM requires explicit human confirmation. Verify the packaged linker, headers, libraries and GHC tools without falling back to a system compiler.
+- Prioritize the real `cfe` build shared with `cod` and its selected dependencies. Keep production checking, diagnostics, preparation, CoD IR and LLVM lowering in idiomatic CoD. Limit the seed translator to what trusted callers need. Preserve observable results, control flow and cleanup. Record gaps in exception support. Full language coverage and legacy fixture parity can follow self-hosting.
 - Use earlier implementations as algorithm references on demand. Establish the intended result independently. Keep `cod-seed/design/` for coverage questions. Keep the booter, prior seeds, Lean and production IR out of the bootstrap dependency graph.
 - Development owns routine fixes and verification. Bring material choices of algorithm or representation to design before dependent implementation. Reserve new design decisions and conflicts for the human user. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Get human confirmation before creating an issue.
 
@@ -32,7 +32,7 @@ Write the [intended CoD rule](design/GrammarRules.md) with its caller, result, s
 
 ## Enforce invariants at the operation that needs them
 
-For both compilers, [make the invalid operation impossible](design/CompilerState.md#enforce-invariants-at-the-use) where its prerequisites must hold. Preserve legal intermediate states and the full product semantics when limiting seed coverage.
+For the seed translator and production compiler, [make the invalid operation impossible](design/CompilerState.md#enforce-invariants-at-the-use) where its prerequisites must hold. Preserve legal intermediate states and the full product semantics when limiting seed translator coverage.
 
 1. Remove an unnecessary representation and reuse the ordinary operation.
 2. Limit each consumer to the facts and operations it needs. Keep producer state private.
@@ -78,18 +78,18 @@ Verify the actual candidate. Identify the revision and what ran. Combine the fol
 
 | Change | Evidence |
 | --- | --- |
-| Local grammar, recovery or diagnostic change | Translate and run affected real clients and focused regressions with the corresponding seed where available. Identify any client still blocked. |
+| Local grammar, recovery or diagnostic change | Translate and run affected real clients and focused regressions with the seed translator where available. Identify any client still blocked. |
 | Representation, ownership or formation across module worlds | Run the full frontend regression and check the affected layouts, lifetimes, failure and cleanup paths. |
-| Seed implementation, toolchain or build configuration | Establish the changed build with two independent clean builds and compare their results on the same candidate. |
+| Seed translator implementation, toolchain or build configuration | Establish the changed build with two independent clean builds and compare their results on the same candidate. |
 | Stage milestone or release | Run the [independent stage checks](design/HaskellSeed.md#evidence-for-each-stage) and the stage's end-to-end callers. |
 
-Reuse a verified seed only when its build inputs, configuration, recipe and toolchain match and its executable can be checked against the recorded result. Identify the evidence reused. On missing or inconsistent evidence, rebuild cleanly and verify before reuse. Prepare inputs from the candidate and rebuild its affected clients. An earlier result cannot establish the outcome of a changed caller. Report any remaining gap.
+Reuse a verified seed translator only when its build inputs, configuration, recipe and toolchain match and its executable can be checked against the recorded result. Identify the evidence reused. On missing or inconsistent evidence, rebuild cleanly and verify before reuse. Prepare inputs from the candidate and rebuild its affected clients. An earlier result cannot establish the outcome of a changed caller. Report any remaining gap.
 
 ## Before handing off
 
 Include the [project board](README.md) update in each PR before merge. Describe the result a caller can observe, the current work and the next unmet check. Keep **Needs human decision** first with only unresolved decisions. Put **Current work** second, split into **Dev** and **Proof**. Keep at most two recent completions across the whole board. Replace older entries and keep history in the owning issue, PR or guide. Update affected **Milestones** below current work. Link each item to its source. Keep build instructions in the [workloads guide](workloads/README.md) and temporary worklogs outside the repository.
 
-Label each current work item after its status with the component that changes, such as `lean-seed`, `prod-compiler`, `pcl` or `cod-ir`. Keep [seed acceptance](design/Bootstrap.md#lean-seed-acceptance-evidence) tied to the verified revision and the callers that ran. Refresh affected counts and the [estimate](design/Bootstrap.md#remaining-lean-seed-work) when coverage or assumptions change.
+Label each current work item after its status with the component that changes. Use `seed-translator` for the CoD seed translator. Other components include `toolchain`, `prod-compiler`, `pcl` and `cod-ir`. Link [evidence for each stage](design/HaskellSeed.md#evidence-for-each-stage) to its verified revision and actual callers. Update affected counts and outstanding work when coverage changes. Preserve earlier Lean and C++ seed estimates, names and commands with their original revisions.
 
 Check affected callers against independent expectations. Reuse relevant evidence. Add a case only for an observable failure. Formal verification is optional during CoD¹. Keep CoD¹ design counterexamples with the affected rule as candidates for CoD² proof work. Report the revision, what ran, results and remaining gaps. Keep intended behavior separate from delivery.
 

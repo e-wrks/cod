@@ -1,6 +1,6 @@
 # Translating the production compiler with the Lean seed
 
-> Historical Lean seed material. Use the [Haskell bootstrap](HaskellSeed.md) for new compiler builds. Keep these results with their original revisions.
+> Historical Lean seed material. Use the [CoD seed translator](HaskellSeed.md) for new compiler builds. Keep these results with their original revisions.
 
 [Decision index](README.md) · [Adopted decisions](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8042522405) · [Build stages](Bootstrap.md)
 

@@ -1,6 +1,6 @@
 # Production engineering decisions
 
-Start with the operation you are changing. Each chapter gives a caller, the governing decision and evidence that can expose a mistake. Start with [the Haskell seed](HaskellSeed.md) for the current build.
+Start with the operation you are changing. Each chapter gives a caller, the governing decision and evidence that can expose a mistake. For the current build see the [CoD seed translator](HaskellSeed.md) and [shared C and C++ tools](../tools/README.md).
 
 Before introducing a representation, pass or proof, check [where the invariant must hold](CompilerState.md#enforce-invariants-at-the-use) and the [prohibitions](../AGENTS.md#prohibitions).
 

@@ -20,7 +20,7 @@ None.
 
 ### Production compiler
 
-The [new bootstrap](design/Bootstrap.md) starts with Haskell and emits C++ for the packaged Clang++. The results below used the former Lean seed. Rebuild both entries and compare their selected inputs on the new route.
+The [CoD seed translator](design/HaskellSeed.md) in `translator/` will produce C++ for the [shared Clang++ toolchain](tools/README.md). Build `cod-seed-translator`, then use it to rebuild both production entries and compare the sources selected for each. The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
