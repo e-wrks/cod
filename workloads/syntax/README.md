@@ -165,6 +165,20 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## When does a label become a projection?
+
+In `pass(lo .. by(k -> site) -> dst)` the first `by` can take a
+grouped owner projection. The [client](__main__.cod) checks the
+group, the projected name and the outer delivery. Appending
+`by 2` before the outer arrow forces `by(k -> site)` to remain a
+labelled call supplying the stop.
+
+In `pass(lo .. by by and(not -> site))` the first marker takes
+the second `by` as its value. The projection supplies the right
+operand of `and`. A comma after `site` instead forces a call
+of `and` and the second marker. See [how grouping preserves
+the call](../../compiler/Inventory.md#projected-steps-in-a-delivery).
+
 ## Which word takes the array?
 
 In `pass((lo ..) and [1,])` the group has closed and the
