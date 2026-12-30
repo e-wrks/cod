@@ -21,7 +21,7 @@ data Cell = Link | Logical | Octet | SignedCell | WordCell deriving (Eq, Generic
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
+data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -29,7 +29,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | AsArray Elements Value | SlotAt Value Int | CaseTarget | CaseField Width Int | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
-           | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
+           | Number Width Word64 | Widen Width Value | ToInt32 Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
            | FullScope Output [Statement] | ReadHere Value | Present Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
@@ -118,6 +118,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "#include \"delivery.hpp\""
       , "template<std::size_t N> struct Choice { std::size_t tag; std::array<std::uint64_t, N> payload; };"
       , "struct ArithmeticOverflow {};"
+      , "struct InexactError {};"
+      , "inline std::int32_t to_int32(std::uint64_t n) {"
+      , "  if (n > INT32_MAX) throw InexactError{};"
+      , "  return static_cast<std::int32_t>(n);"
+      , "}"
       , "struct Builder { std::string bytes; };"
       , "struct Context {"
       , "  std::uint64_t argc;"
@@ -217,6 +222,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing BooleanRef = "bool&"
     passing Signed32 = width I32
     passing Signed = width I64
+    passing WordRef = "std::uint64_t&"
     passing Unsigned = "std::uint64_t"
     passing BackingRef = "Backing&"
     passing ViewRef = "const Location*"
@@ -460,6 +466,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
     value (Number ty n) = width ty ++ "{" ++ show n ++ "ULL}"
+    value (ToInt32 x) = "to_int32(" ++ value x ++ ")"
     value (Widen ty x) = "static_cast<" ++ width ty ++ ">(" ++ value x ++ ")"
     value RegionStorage = "acquired->backing()"
     value (Part base pos) = value base ++ ".part(" ++ measure pos ++ ")"

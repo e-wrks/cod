@@ -107,6 +107,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Widen _ value' -> uses value'
+      C.ToInt32 value' -> uses value'
       C.Present subject -> uses subject
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
