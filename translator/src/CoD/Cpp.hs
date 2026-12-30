@@ -31,7 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | Callback (Maybe Int) [Statement]
-           | FullScope [Statement] | ReadHere Value
+           | FullScope Output [Statement] | ReadHere Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
   deriving (Generic, NFData)
@@ -362,8 +362,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (Installed i) = "installed(ctx." ++ slot i ++ ")"
     value (Current i) = "current(ctx." ++ slot i ++ ")"
     value (ReadHere reader) = value reader ++ "()"
-    value (FullScope body) = "[&]() -> Location {\n" ++
-      unlines (bodyOf (Procedure LinkResult [] body)) ++ "}"
+    value (FullScope output body) = "[&]() -> " ++ result output ++ " {\n" ++
+      unlines (bodyOf (Procedure output [] body)) ++ "}"
     value (Callback parameter body) = "[&](" ++
       maybe "" (("[[maybe_unused]] Location " ++) . local) parameter ++ ") {\n          try {\n" ++
       unlines (statements "            " body) ++

@@ -364,12 +364,12 @@ freeCall scope locals name inputs placement = do
   methods <- family scope locals name
   apply scope locals name inputs [] methods placement
 
-suppliedCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> [C.Statement]
+suppliedCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> C.Value
              -> Either String (C.Invocation, Result (Head w))
 suppliedCall scope locals name inputs body = do
   methods <- family scope locals name
   -- A trailing supplier occupies slot one. Its body runs only on invocation.
-  apply scope locals name inputs [Loan HereBody Lexical (C.Callback Nothing body)] methods Nothing
+  apply scope locals name inputs [Loan HereBody Lexical body] methods Nothing
 
 family :: Scope w -> Parameters w -> Name -> Either String [Method w]
 family scope locals name = do
@@ -1005,6 +1005,10 @@ returnLoan _ locals (AbstractResult _ role) (Local name@(Written _ key)) =
     _ -> at name "expected the supplied loan"
 returnLoan scope locals (ReadView target owner) expr =
   C.ReturnLoan <$> productInput scope locals target ReadonlyTarget owner expr
+returnLoan scope locals (PlacedRecord target role) (Make ty (Just (Written _ owner)) fields) = do
+  actual <- lookupName scope ty
+  unless (target == actual && role == owner) (at ty "wrong constructed result or owner")
+  C.ReturnLoan <$> newRecord scope locals (Role role) (Just C.Destination) target ty fields
 returnLoan scope locals (PlacedRecord h role) expr =
   returnLoan scope locals (WritableView h (Role role)) expr
 returnLoan scope locals (WritableView h owner) expr =

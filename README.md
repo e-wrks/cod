@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow [collect’s pending links and lexical token](compiler/Parser.cod#L4881-L4898) through the nested parser callbacks. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Restore [the parser’s cut count](bundled/pcl/Parsing.cod#L43-L50) on scope exit, including checked departures. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [Nested full callbacks](translator/README.md#keep-the-token-through-nested-calls) returned locally and updated the same lexical token in a bounded collection run.
 - **Delivered** `seed-translator` — [Two supplied groups](translator/README.md#supply-both-collection-groups) reached the selected collect overload in a bounded run. One edited the request. The other read a statement without importing its type name.
-- **Delivered** `seed-translator` — [The read through parse_source](translator/README.md#place-the-records-before-collection) keeps the diagnostic scratch separate from the original. A temporary request before collection reached its supplier through both calls.
 
 ### Proof
 

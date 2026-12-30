@@ -148,7 +148,7 @@ with tempfile.TemporaryDirectory() as work:
 # Replace the subsequent project match with two observable continuations.
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
-    (root / "bundled").symlink_to(ROOT / "bundled")
+    shutil.copytree(ROOT / "bundled", root / "bundled")
     shutil.copytree(ROOT / "compiler", root / "compiler")
     path = root / "compiler/Command.cod"
     command = path.read_text(encoding="utf-8")
@@ -291,9 +291,20 @@ with tempfile.TemporaryDirectory() as work:
     # Keep both declarations. Only the selected overload has a bounded body.
     parser = root / "compiler/Parser.cod"
     code = parser.read_text(encoding="utf-8")
-    start = code.index("    const ref pending", code.index("here misplaced(", code.index("export proc collect(")))
+    start = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
     end = code.index("\n}", start)
-    parser.write_text(code[:start] + """    const ref ticket = make Request in N {
+    parser.write_text(code[:start] + """            assert token.first == 0
+            assert token.past == 0
+            assert token.kind == (End:TokenKind)
+            token.past <- 17:ByteOffset
+            return;
+        }}
+        assert token.past == 17:ByteOffset
+        token.past <- 47:ByteOffset
+        return;
+    }}
+    assert token.past == 47:ByteOffset
+    const ref ticket = make Request in N {
         path <- make ByteSpan { first <- 0:ByteOffset; past <- 1:ByteOffset }
         extend <- false; published <- false; first = null; last = null; next = null
     }
@@ -309,6 +320,15 @@ with tempfile.TemporaryDirectory() as work:
     }
     misplaced(item)
     return null in N""" + code[end:], encoding="utf-8")
+    # Keep the actual interfaces and the two full callbacks. Each local
+    # return must let the enclosing caller observe the same token.
+    parsing = root / "bundled/pcl/Parsing.cod"
+    code = parsing.read_text(encoding="utf-8")
+    for name in ("during", "item"):
+        start = code.index("{", code.index("export proc " + name + "("))
+        end = code.index("\n}", start)
+        code = code[:start] + "{ parse()" + code[end:]
+    parsing.write_text(code, encoding="utf-8")
     # Snapshots of the same builder can have distinct lexical owners.
     before = bounded.index("    return with_progress()", bounded.index("proc read_module("))
     bounded = bounded[:before] + """    const ref builder = make StringBuilder()
