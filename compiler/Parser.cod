@@ -4039,18 +4039,13 @@ func positional_payload(source:const SourceBytes in I, token:const Lexeme in L)
     return member_delimiter(source, next) || spells(source, next, "[") || spells(source, next, "(")
 }
 
-proc payload_position(view r:Reader[I,P,L]) -> ref PositionalField in N
-    ∀[owner N, const owner I, owner P, const owner L] {
-    ptr doc:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
-    const ref target = named_type(r, PayloadType:TypeSite) where [N -> N]
-    return make PositionalField in N { doclet = doc; target = target; next = null }
-}
-
 proc positions(arm:Variant in N, view r:Reader[I,P,L])
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     ptr last:PositionalField in N = null
     comma_list(RequireFirst:FirstItem, "}":Rune, r.source, r.run, r.token) {{
-        const ref entry = payload_position(r) where [N -> N]
+        ptr doc:const ByteSpan in N = leading_doclet(r.source, r.run, r.token) where [N -> N]
+        const ref target = named_type(r, PayloadType:TypeSite) where [N -> N]
+        const ref entry = make PositionalField in N { doclet = doc; target = target; next = null }
         case last of {
             null -> { arm.positions = entry };
             ref prior:PositionalField in N -> { prior.next = entry }
