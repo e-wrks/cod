@@ -70,9 +70,9 @@ export func build() -> ref const Program in G ∀[owner G] {
         opcode <- Count:Opcode; output = past; inputs = counted; field = null; target = null; next = null
     }
     origin.next = limit
-    const ref origin = make Operand in G { position <- 0:InputIndex; source = first; formal = null; next = null }
+    const ref start_operand = make Operand in G { position <- 0:InputIndex; source = first; formal = null; next = null }
     const ref start = make Instruction in G {
-        opcode <- Local:Opcode; output = cursor; inputs = origin; field = null; target = null; next = null
+        opcode <- Local:Opcode; output = cursor; inputs = start_operand; field = null; target = null; next = null
     }
     limit.next = start
     const ref slot = make Operand in G { position <- 0:InputIndex; source = cursor; formal = null; next = null }
