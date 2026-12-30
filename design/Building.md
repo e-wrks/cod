@@ -27,6 +27,17 @@ Plan for the [production distribution](https://github.com/e-wrks/cod-lang/blob/m
 
 Start both entries with [verified LLVM bitcode and matching Clang at `-O1`](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#two-commands-from-the-first-milestone). Distinguish the [charter's targets](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则). Measure host edit-to-entry time for `cod`. For `cfe` weigh build cost, executable size and repeated execution time. Compare cold and cached production runs on the actual application before tuning either path.
 
+## LLVM version policy
+
+For this repository, normally target the latest stable LLVM release
+with binary packages on conda-forge. **Every version upgrade requires
+explicit human confirmation.** A newer package becoming available
+leaves the current toolchain in place until that confirmation.
+
+The [recorded milestone](Bootstrap.md#lean-seed-acceptance-evidence)
+used LLVM and Clang 19.1.7 for the [provider checks](../workloads/README.md#verify-a-committed-frontend-change).
+That version identifies the verified environment for those results.
+
 ## Run the seed-built readers
 
 From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)

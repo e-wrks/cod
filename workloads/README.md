@@ -144,7 +144,9 @@ workloads/verify.sh HEAD milestone
   [diagnostic renderer](booter/header/README.md) and
   [payload copy](booter/payload/README.md) always participate
   in the translation comparison. Without LLVM the script reports those
-  entries as translated only. Set `LLVM_CONFIG` for the provider runs. Run the stage's end-to-end callers too.
+  entries as translated only. Set `LLVM_CONFIG` for the provider runs and follow the
+  [LLVM version policy](../design/Building.md#llvm-version-policy).
+  Run the stage's end-to-end callers too.
 
 For a revision from before the move, run its own launcher. It expects
 the scripts inside that revision at their original paths. For example,
