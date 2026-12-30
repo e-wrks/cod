@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Initialize and install [the progress state](compiler/grammar/Progress.cod#L24-L27) for the parser. The full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Place [the unit, scratch diagnostic and pending records](compiler/Revision.cod#L136-L141) in their declared owners. The full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [The parser's progress flags](translator/README.md#install-the-parser-progress-state) are visible to the supplied body. Nested installations restore the prior state on normal and checked exits.
 - **Delivered** `seed-translator` — [The full callback](translator/README.md#return-to-the-progress-provider) returned to a temporary progress provider with the selected result type and owner.
-- **Delivered** `seed-translator` — [The read_module comparison](translator/README.md#supply-the-file-request) kept the typed request in the document owner and the returned bundle in the parser owner.
 
 ### Proof
 

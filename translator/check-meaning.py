@@ -84,6 +84,45 @@ proc outer() -> void throws IOException {
 try { outer() } catch (failure:const IOException) {}
 """, TICKET)
 
+# The arm receives inputs in order, then writes the fields in reverse
+# declaration order. Its fresh installation must hide the outer one
+# through the whole call, including a failure in the native operation.
+state = """
+using "std:exceptions" IOException
+data State { failed:bool, local:bool }
+func State(a:bool, b:bool) of {
+    (first:bool, second:bool) => { local <- second; failed <- first }
+}
+cap Reader { val @state:State }
+handle type Ticket
+func "C" Ticket() throws IOException;
+proc inner(stop:bool) -> void throws IOException {
+    if (stop) { effect init Reader::@state(!Reader::@state.failed, false) }
+    else { effect init Reader::@state(true, false) }
+    assert Reader::@state.failed
+    assert !Reader::@state.local
+    if (stop) { own handle key:Ticket <- make own handle Ticket() }
+}
+proc outer() -> void throws IOException {
+    effect init Reader::@state(false, false)
+    Reader::@state.local <- true
+    inner(false)
+    assert Reader::@state.local
+    assert !Reader::@state.failed
+    try { inner(true) exit(9) } catch (failure:const IOException) {}
+    assert Reader::@state.local
+    assert !Reader::@state.failed
+}
+try { outer() exit(7) } catch (failure:const IOException) {}
+"""
+check(state, b'''
+#include "cod_native.h"
+extern "C" NativeStatus cod_new_Ticket(void **) { return {COD_NATIVE_IO, 5}; }
+extern "C" void cod_dispose_Ticket(void *) {}
+''')
+check(state.replace("Reader::@state.local <- true", "Reader::@other.local <- true"),
+      refusal=b"unsupported cap member")
+
 # A present target can occupy a single unaligned byte at the very end.
 cell = """
 enum Mark:UInt8 { A, B }

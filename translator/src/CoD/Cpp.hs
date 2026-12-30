@@ -18,7 +18,7 @@ data Link = ObjectCode Source Int deriving (Eq, Ord, Generic, NFData)
 data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
 data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
-data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
+data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | BackingOf Value | Payload Int | Current Binding | Callback (Maybe Int) [Statement]
+           | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | Callback (Maybe Int) [Statement]
            | FullScope [Statement] | ReadHere Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
@@ -49,16 +49,17 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Allocate Int Elements Value Value
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
-               | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value (Maybe Value)
+               | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | LinkResult | BitsResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
   deriving (Generic, NFData)
-data Unit = Unit Source [Binding] [Binding] [(Link, Procedure)] [Statement]
+data Supply = HandleSlot Binding | BitsSlot Binding deriving (Generic, NFData)
+data Unit = Unit Source [Binding] [Supply] [(Link, Procedure)] [Statement]
   deriving (Generic, NFData)
 
 -- Path routing belongs to generated files and linkage, never to dispatch.
@@ -103,7 +104,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "    return argv[i];"
       , "  }"
       ] ++ ["  bool " ++ field f ++ "{};" | Unit _ fields _ _ _ <- units, f <- fields]
-        ++ ["  void* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, i <- slots]
+        ++ ["  void* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, HandleSlot i <- slots]
+        ++ ["  Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, BitsSlot i <- slots]
         ++ ["};"]
         ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
         ++ ["void " ++ initName src ++ "(Context&);" | src <- initialized]
@@ -133,6 +135,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     slot (Binding src name) = "s_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
     method (ObjectCode src n) = "p_" ++ unitName src ++ show n
     lexical = within $ \stmt -> case stmt of
+      Initialize{} -> True
       Let _ (New Nothing _ _ _) -> True
       PassOwner _ Nothing _ -> True
       _ -> False
@@ -140,6 +143,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Acquire{} -> True
       OwnHandle{} -> True
       Install{} -> True
+      Initialize{} -> True
       _ -> False
     decl link (Open _) =
       ["extern \"C\" NativeStatus cod_new_" ++ link ++ "(void**);"
@@ -159,6 +163,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result SignedResult = width I64
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
+    result BitsResult = "Location"
     result LinkResult = "Location"
     result (ArrayResult shape) = array shape
     result RegionResult = "std::unique_ptr<Region>"
@@ -192,6 +197,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
           External _ WithBytes -> ("void", ["void* handle", "const RegionalBytes bytes"])
           Procedure output formals _ -> (result output,
             ["Backing& destination" | ArrayResult{} <- [output]] ++
+            ["Backing& destination" | output == BitsResult] ++
             ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals])
     procedure name proc = [prototype name proc ++ " {"] ++ bodyOf proc ++ ["}"]
     bodyOf (External link shape) = case shape of
@@ -220,6 +226,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Acquire n inv ->
         [indent ++ "[[maybe_unused]] Region* " ++ local n ++ ";"] ++
         application indent inv (\rhs -> [local n ++ " = activation.keep(" ++ rhs ++ ").get();"])
+      -- Save the selected descriptor before evaluating the RHS. The
+      -- current binding and backing can change during a nested call.
+      Update dest@Installed{} write -> [indent ++ "{ auto selected = " ++ value dest ++ "; "
+                                        ++ writeAt "selected" write ++ " }"]
       Update dest write -> [indent ++ writeAt (value dest) write]
       Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
@@ -232,6 +242,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ++ [indent ++ "return acquired;"]
       OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
+      Initialize n inv -> application indent inv (\rhs ->
+        ["activation.publish(ctx." ++ slot n ++ ", " ++ rhs ++ ");"])
       Deliver f input -> [indent ++ value f ++ "(" ++ maybe "" value input ++ ");"]
       Protect body handler -> [indent ++ "try {"] ++ statements ("  " ++ indent) body
         ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler
@@ -315,6 +327,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     local n = "l" ++ show n
     measure (Measure a b) = "{" ++ show a ++ ", " ++ show b ++ "}"
     access Link = ".link"
+    access Logical = ".get<std::uint8_t>"
     access Octet = ".get<std::uint8_t>"
     access WordCell = ".get<std::uint64_t>"
     writeAt base (Embed pos writes) =
@@ -322,13 +335,16 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     writeAt base (Write cell pos rhs) =
       let operation = case cell of
             Link -> ".set_link"
+            Logical -> ".put<std::uint8_t>"
             Octet -> ".put<std::uint8_t>"
             WordCell -> ".put<std::uint64_t>"
-      in base ++ operation ++ "(" ++ measure pos ++ ", " ++ value rhs ++ ");"
+          encoded = if cell == Logical then "(" ++ value rhs ++ " ? 1 : 0)" else value rhs
+      in base ++ operation ++ "(" ++ measure pos ++ ", " ++ encoded ++ ");"
     value (New storage extent alignment writes) =
       "([&]() { auto& arena = " ++ maybe "lexical" value storage
       ++ "; Location target{arena, arena.product(" ++ measure extent ++ ", " ++ measure alignment
       ++ ")}; " ++ unwords (map (writeAt "target") writes) ++ " return target; }())"
+    value (Read Logical pos base) = "(" ++ value base ++ access Logical ++ "(" ++ measure pos ++ ") != 0)"
     value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
     value (AsBytes target) = "byte_target(" ++ value target ++ ")"
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
@@ -339,9 +355,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value RegionStorage = "acquired->backing()"
     value (Part base pos) = value base ++ ".part(" ++ measure pos ++ ")"
     value (Root owner i) = value owner ++ "->root(" ++ show i ++ ")"
+    value LexicalBacking = "lexical"
     value Destination = "destination"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
+    value (Installed i) = "installed(ctx." ++ slot i ++ ")"
     value (Current i) = "current(ctx." ++ slot i ++ ")"
     value (ReadHere reader) = value reader ++ "()"
     value (FullScope body) = "[&]() -> Location {\n" ++

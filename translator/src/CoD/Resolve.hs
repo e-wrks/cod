@@ -28,7 +28,10 @@ translate files = do
   where
     lower (requests', done) unit = withBodies unit $ \source scope items pending -> do
       let fields = [C.Binding source name | Binding (Written _ name) _ <- items]
-          slots = [C.Binding source name | Define (Declaration _ _ (Symbol _ (Written _ name) _)) <- items]
+          slots = [C.HandleSlot (C.Binding source name)
+                  | Define (Declaration _ _ (Symbol _ (Written _ name) _)) <- items] ++
+                  [C.BitsSlot slot | Define (Declaration _ _ (Nominal _ name Capability{})) <- items
+                                   , slot <- bitsBindings scope name]
           here (C.ObjectCode file _) = file == source
           (local, rest) = Set.partition here requests'
       prefix <- first ((physical "" source ++ ": ") ++)
@@ -59,6 +62,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Acquire _ inv -> targets inv
   C.OwnHandle _ m -> [m]
   C.Install _ m -> [m]
+  C.Initialize _ inv -> targets inv
   C.Deliver _ arg -> maybe [] uses arg
   C.Protect body handler -> calls body ++ calls handler
   C.Match _ _ absent present -> calls absent ++ calls present
@@ -118,6 +122,10 @@ demand source pending = visit Set.empty
           (sig, output) <- locatedHere (selectedMethod scope m)
           (method, more) <- case implementation def of
             Nothing -> (,[]) <$> locatedHere (external def sig output)
+            Just block | Initialized{} <- output -> do
+              (params, fields) <- readArm defining rev block
+              code <- locatedHere (initializerBody scope name sig params fields)
+              pure (C.Procedure C.BitsResult (passing sig) [code], calls [code])
             Just block -> do
               body <- readBlock defining rev block
               unless (output == Scalar C.Void || returns body) (locatedHere (at name "expected a final return"))
@@ -223,6 +231,9 @@ statement scope locals output (Protect body failure@(Written _ key) ty handler) 
     _ -> at failure "unsupported catch body"
   where
     run = sequenceBody scope locals output
+statement scope locals _ (SetInstalled cap member field rhs) =
+  updateInstalled scope locals cap member field rhs
+statement scope locals _ (Initialize cap member inputs) = initialize scope locals cap member inputs
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
 statement scope locals output (Invoke name inputs (Just supplied)) = do
   body <- checkGroup scope output name supplied locals
@@ -252,6 +263,7 @@ installs :: [C.Statement] -> Bool
 installs = C.within isInstall
   where
     isInstall C.Install{} = True
+    isInstall C.Initialize{} = True
     isInstall _ = False
 
 status :: Scope w -> Parameters w -> Expr -> Either String C.Status

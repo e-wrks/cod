@@ -1221,3 +1221,55 @@ Two clean archives of dbf16dc3 agreed on the executable
 the RequireOperand C++ tree and both inventories. Source, meaning,
 launch and delivery passed twice. Each full command selected 101
 files including 24 pcl and stopped before C++ at Command.cod 117:17.
+
+## Install the parser progress state
+
+[Progress.cod](../compiler/grammar/Progress.cod#L8-L35) installs a fresh
+DiagnosticProgress for the duration of `with_progress`. The two fields
+start false. Recording a local finding must leave the dependency flag
+alone. After a nested read the caller needs its own edited state again.
+See CoD v0.12.1 [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#selecting-cap-members),
+[Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#initializing-a-bits-symbol)
+and [Writing a field of an installed bits value](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#writing-a-field-of-an-installed-bits-value).
+
+At [1a8f328f](https://github.com/e-wrks/cod/tree/1a8f328f4e4c007789b41167e0c5ffd408dbc9e2/translator)
+the [formed cap](src/CoD/World.hs) identifies the declaring cap's private
+member and the declared payload type. The cap has no runtime instance.
+[Selection](src/CoD/Calls.hs) uses the product's constructor family.
+The supported grouped constructor has a single arm with Boolean inputs
+and explicit writes to every Boolean field. Arm parameters receive
+arguments by position. The field names determine the destination offsets.
+The generated constructor returns the initialized descriptor before the
+[activation](runtime/delivery.hpp) publishes it. Until then a symbolic
+read still sees the preceding binding.
+
+At [48476f64](https://github.com/e-wrks/cod/tree/48476f6432b62f25e90a6916df7f52f0d12ddd4f/translator)
+the [emitter](src/CoD/Cpp.hs) reads the current binding at use and
+saves the selected controller and offset before evaluating a field
+assignment. The activation restores installations in reverse order
+while their lexical backing is live. The translator currently accepts
+one directly declared private `val` through its qualified name.
+Inherited lookup and short member selections remain unsupported.
+
+- [Delivery](check-delivery.py) keeps Progress.cod unchanged for the
+  project probe. The supplied callback calls the actual progress helpers.
+  The bundled probe inserts a first invocation, checks the edited local
+  flag and marks dependency failure before invoking the callback again.
+  The surrounding read and request bodies still use the bounded
+  [comparison](#supply-the-file-request).
+- [The nested comparison](check-meaning.py) receives asymmetric inputs
+  and writes in reverse field order. A branch installs the inner value
+  using the previous binding. The edited outer flags survive both normal
+  return and checked native failure. At -O0 and -O2 the original and a
+  consistent rename exited 7. Feeding the second input to both fields
+  or removing the outer edit failed the assertion. An unknown member,
+  a repeated destination and an unhandled arm statement each prevented
+  output.
+
+Two independent clean archives of 48476f64 agreed on the executable
+(SHA-256 `1220b6acf322af196c0b3d43c7c86fd119bd3c45453fcbda2198abe86a7f8f46`),
+the RequireOperand C++ tree and the two source inventories. Both passed
+source, meaning, launch and delivery checks. Both complete command
+entries still select 101 sources including 24 pcl and stop before
+emission at Command.cod 117:17. The actual read_module still needs
+its unit and diagnostic allocations before reaching parse_source.
