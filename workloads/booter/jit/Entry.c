@@ -90,7 +90,7 @@ NativeStatus cod_native_ir_compile(void *handle, uint64_t id) {
     m->release = release;
     LLVMDisposeBuilder(m->builder);
     m->builder = NULL;
-    /* LLVM 19.1.7 EngineBuilder takes ownership even if create() fails. */
+    /* LLVM 23.1.7 EngineBuilder takes ownership even if create() fails. */
     LLVMModuleRef module = m->module;
     m->module = NULL;
     char *message = NULL;

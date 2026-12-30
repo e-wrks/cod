@@ -34,9 +34,10 @@ with binary packages on conda-forge. **Every version upgrade requires
 explicit human confirmation.** A newer package becoming available
 leaves the current toolchain in place until that confirmation.
 
-The [recorded milestone](Bootstrap.md#lean-seed-acceptance-evidence)
-used LLVM and Clang 19.1.7 for the [provider checks](../workloads/README.md#verify-a-committed-frontend-change).
-That version identifies the verified environment for those results.
+The current approved pair is **LLVM and Clang 23.1.7**. Use the
+[seven provider checks](../workloads/README.md#run-all-seven-llvm-providers)
+to exercise it on x86-64 Linux. The [earlier milestone results](Bootstrap.md#lean-seed-acceptance-evidence)
+through `d1727629` used 19.1.7. Keep that version with those measurements.
 
 ## Run the seed-built readers
 

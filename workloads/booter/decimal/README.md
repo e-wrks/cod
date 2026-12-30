@@ -17,12 +17,14 @@ needs the reader, lowering and its own emission logic.
 
 ## Run the component
 
+Use the [LLVM 23.1.7 provider environment](../../README.md#run-all-seven-llvm-providers)
+for `LLVM_CONFIG` and `LD_LIBRARY_PATH`.
+
 Use the [built seed](../../../design/Bootstrap.md), LLVM development
 tools and matching Clang on x86-64 Linux. From the repository root run
 
 ```sh
 seed="$PWD/.lake/build/bin/cod-lean"
-export LLVM_CONFIG=llvm-config-19
 python3 workloads/booter/decimal/check.py "$seed"
 ```
 
