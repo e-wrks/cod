@@ -123,9 +123,29 @@ at the end of the dots. In `a and` a missing operand belongs at
 the following comma or closing brace and the read fails.
 
 See CoD v0.11.0 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists).
-These observations cover [one positional input](../../compiler/Inventory.md#positional-initializers).
-The [declaration and longer list](../../compiler/Inventory.md#positional-sum-payloads)
-need separate checks.
+The [payload declaration](../../compiler/Inventory.md#positional-sum-payloads)
+and the [written inputs](../../compiler/Inventory.md#multiple-positional-inputs)
+have independent source sites. Compare these inputs after `make Both in r`.
+
+| Braces | Retained syntax |
+| --- | --- |
+| `{ 3, 9 }` | `PositionalInit` with two values in order |
+| `{ x = f(a,b), 3 }` | `PositionalInit` with a binary assignment first |
+| `{ x = f(a,b); low <- 3 }` | `FieldWrites` with two names, markers and sources |
+| `{ x <- y }` | `Construction` with one name, marker and source pending selection |
+| `{}` | `Construction` with no inputs, distinct from omitting the braces |
+
+These are syntax probes. Only the selected alternative can establish
+which payload it accepts. See CoD v0.11.0
+[Nominal declarations and construction](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-declarations-and-construction).
+
+With `infix left 99 (⊗)`, the list `{ x <- y ⊗ z, }` keeps
+`(x <- y) ⊗ z`. In `{ x <- y ⊗ z; }` the field receives `y ⊗ z`.
+Without the separator the reader reports a grouping limitation on
+`⊗`. Parenthesizing the intended operand makes the grouping explicit.
+The source of `=` already has a transfer rank check even in a field
+write. A conflicting rank-100 tie in an expression needs parentheses
+even with the comma.
 
 ## Where does the next arm start?
 
