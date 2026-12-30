@@ -85,7 +85,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Call inv -> targets inv
   C.If test yes no -> uses test ++ calls yes ++ calls no
   C.Leave -> []
-  C.Select dest rhs -> uses dest ++ uses rhs
+  C.Select dest rhs -> uses dest ++ maybe [] uses rhs
   C.Rebind dest rhs -> uses dest ++ maybe [] uses rhs
   C.Update dest write -> uses dest ++ written write
   C.While test body -> uses test ++ calls body
@@ -161,6 +161,7 @@ returns body = case reverse body of
   If _ yes no:_ -> returns yes && returns no
   ReturnView{}:_ -> True
   ReturnPlaced{}:_ -> True
+  ForwardScopes{}:_ -> True
   Behave{}:_ -> True
   ReturnScope{}:_ -> True
   Return{}:_ -> True
@@ -175,9 +176,10 @@ sequenceBody scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
     ReceiveView dest name inputs -> receiveView scope locals dest name inputs
     ReceiveScopes dest name clause args ->
-      receiveScopes scope locals output dest name clause args (fullLoanAt scope locals name)
+      receiveScopes scope locals output dest name clause args (fullLoanAt scope locals name) (fullWith scope name)
     Receive dest rhs -> receiveLoan scope locals output dest rhs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
+    Alias dest target -> bindAlias scope locals dest target
     ScalarRef key ty value -> bindScalarRef scope locals key ty value
     Let label expr -> bindValue scope locals label expr (fullWith scope)
     OwnHandle dest ty ctor inputs -> ownHandle scope locals dest ty ctor inputs
@@ -217,11 +219,14 @@ statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
-statement _ _ _ (ReceiveScopes dest _ _ _) = at dest "unsupported top-level receipt"
+statement _ _ _ (ReceiveScopes _ name _ _) = at name "unsupported top-level receipt"
+statement _ _ _ (Alias dest _) = at dest "unsupported top-level alias"
 statement _ _ _ (ScalarRef dest _ _) = at dest "unsupported top-level scalar reference"
 statement _ _ _ (Receive dest _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnPlaced name inputs owner label) =
   forwardPlaced scope locals output name inputs owner label
+statement scope locals output (ForwardScopes name inputs clause) =
+  forwardScopes scope locals output name inputs clause
 statement scope locals output (ReturnScope name clause body) = do
   (link, resultType) <- scopeReader scope locals output 1 name clause
   unless (resultType == output) (at name "wrong scoped result type or owner")
@@ -235,6 +240,7 @@ statement scope locals output@Delivered{} (Return (Call name inputs)) = do
   pure (C.ReturnLoan (C.Called call))
 statement _ _ Delivered{} (Return (Local name)) = at name "expected a fresh view result"
 statement _ _ Delivered{} (Return _) = Left "expected a fresh view result"
+statement scope locals output@AbstractNullable{} (Return value) = returnLoan scope locals output value
 statement scope locals output@AbstractResult{} (Return value) = returnLoan scope locals output value
 statement scope locals output@PlacedPointer{} (Return value) = returnLoan scope locals output value
 statement scope locals output@PlacedRecord{} (Return value) = returnLoan scope locals output value
@@ -308,8 +314,7 @@ statement scope locals output@Copied{} (Return value) = scalarReturn scope local
 statement scope locals _ (Assign dest value discard) = do
   mapM_ (checkDiscard scope) discard
   assignValue scope locals dest value
--- This grammar admits only a single local slot as destination. There
--- is no user expression to replay when reading its previous value.
+-- A local or a place alias has already selected its destination.
 statement scope locals _ (Augment dest (Written site "<-:+") rhs) =
   assignValue scope locals dest (Binary (Local dest) (Written site "+") rhs)
 statement _ _ _ (Augment _ op _) = at op "unsupported augmented transfer"

@@ -31,7 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | ToInt32 Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | UpdateOwner | LexicalBacking | RegionBacking Value | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
-           | FullScope Output [(Passing,Int)] [Statement] | ReadHere Value [(Passing,Value)] | CaseResult Output Statement | Unselected | OptionalTarget Value
+           | FullScope Output [(Passing,Int)] [Statement] | ReadHere Value [(Passing,Value)] | CaseResult Output Statement | Unselected | OptionalTarget Value | OrAbsent Value
            | PredicateOf Link | TestRune Value Value
            | AppendSpan Value Value Value Value
            | Decode Int Value Value Value
@@ -46,7 +46,7 @@ data Invocation = Invoke Link Failure [(Passing, Value)]
 data Discriminator = EnumCodeValue | SumTag | StoredTag deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
-               | Update Value Write | Rebind Value (Maybe Value) | Select Value Value
+               | Update Value Write | Rebind Value (Maybe Value) | Select Value (Maybe Value)
                | Leave | While Value [Statement]
                | Call Invocation | Exit Value
                | Builder Int | Snapshot Int Value | Append Value Value Passing
@@ -294,7 +294,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       -- current binding and backing can change during a nested call.
       Update dest write -> [indent ++ "{ Location selected = " ++ value dest ++ "; "
                             ++ writeAt "selected" write ++ " }"]
-      Select dest rhs -> [indent ++ value dest ++ ".emplace(" ++ value rhs ++ ");"]
+      Select dest Nothing -> [indent ++ value dest ++ ".reset();"]
+      Select dest (Just rhs) -> [indent ++ value dest ++ ".emplace(" ++ value rhs ++ ");"]
       Rebind dest Nothing -> [indent ++ value dest ++ ".offset = 0;"]
       Rebind dest (Just rhs) -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
@@ -471,6 +472,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       "([&]() -> " ++ result output ++ " {\n" ++ unlines (emit "  " match) ++ "}())"
     value Unselected = "std::optional<Location>{}"
     value (OptionalTarget source) = value source
+    value (OrAbsent source) = value source ++ ".value_or(Location{destination, 0})"
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
