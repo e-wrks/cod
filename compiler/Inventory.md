@@ -1482,6 +1482,37 @@ still loses the later error. The comma excludes a grouped `s`,
 leaving the inner case with grouped `t`. Empty, multiple and
 labelled arguments have the same problem.
 
+### Competing case lists
+
+At [2e5428a7](https://github.com/e-wrks/cod/tree/2e5428a7214fc7388edecca1251cbab30f6b4a9b)
+the [reader](Parser.cod) checks which pairs can group a subject
+before counting the [required lists](#parenthesized-case-subjects).
+On `e38f10bb` there were enough lists in the [two-list
+example](../workloads/syntax/README.md#which-pair-has-to-be-a-call),
+but grouping `(s,)` lost the first call and a later error.
+
+CoD v0.11.0 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
+requires one expression in a group. At this depth an empty pair,
+a comma, a [forwarded pack](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#formal-parameter-packs)
+or an [argument arrow](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults)
+excludes that reading. The existing delimiter walk now steps
+over nested pairs as in [first named deliveries](#the-first-braced-return-item).
+The actual call reader still consumes the arguments. Deep nesting
+can still repeat delimiter work.
+
+A disposable observer checked 648 retained results and the
+independent later error. It varied pair order, one or two lists,
+nine call forms, six placements and three layouts. Another 66
+grouped subjects kept nested punctuation inside calls, indices,
+braces and strings. The first delivery checks included 96 saved
+items and 96 damaged variants. A callback header such as
+`case (a,b) => { work() } of { _ -> y }` is a separate early stop.
+
+On the verified `f670317b` seed, `2e5428a7` passed all seven
+frontend groups and 220 direct reads. All 288 outlines were clean.
+All 288 projects reached EOF, with 284 clean and the four known
+bundled copies reporting findings.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
