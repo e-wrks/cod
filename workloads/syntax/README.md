@@ -338,6 +338,19 @@ Inside `case (f(s,t)) of { _ -> u }` the comma is local to `f`,
 so the outer pair still groups its result. See the [competing
 list checks](../../compiler/Inventory.md#competing-case-lists).
 
+### Is the minus part of the subject?
+
+The [client](__main__.cod) gives `case case -f(x -> arg)` one
+arm list and an infix minus. The subject subtracts the result of
+`f` from a value named `case`. With two arm lists the second
+`case` takes a subject starting with prefix minus. The call keeps
+the label `arg` in both readings.
+
+In `case -0.0 of { _ -> z }` the decimal starts at the minus.
+In `case - 0.0 of { _ -> z }` the decimal starts at the first
+digit and supplies the operand of negation. See the [signed
+subject checks](../../compiler/Inventory.md#signed-case-subjects).
+
 ## Which arrow follows the group?
 
 In the [case guard](__main__.cod) `(_) | lo .. by by { k } -> x`,

@@ -452,6 +452,17 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (identifier(source, next)) return !case_as_name(source, next, edge, pending)
+    # A bang has no infix reading. A sign after the name case
+    # can instead be binary. From either sign the operand and its
+    # continuation end at the same token, before operator grouping.
+    if (next.kind == (Symbolic:TokenKind)) {
+        val start <- prefix(source, next, Operand:PrefixSite)
+        if (start == (Bang:ExpressionKind)) return true
+        if (start == (Ungrouped:ExpressionKind)) return false
+        if (edge == (CaseSubject:Edge) && pending == 0:PendingCases) return false
+        return past_suffix(Subjects::@input.endings, source, next) &&
+            arm_opener(source, next) && !case_as_name(source, next, edge, pending)
+    }
     # A separate item can follow the name case. A round pair may
     # call it. Look for the arm opener after the subject's suffix.
     val grouped <- spells(source, next, "(")
@@ -506,8 +517,8 @@ func boundaries(ends:Endings in B) -> Boundaries[B] ∀[owner B] {
     return { ends -> endings }
 }
 
-# Start after an operand or an ambiguous arm list. The same suffix
-# grammar leaves the first spare opener.
+# Start on a possible infix sign, or after an operand or ambiguous
+# arm list. The same suffix grammar leaves the first spare opener.
 # This private chain will never be grouped or published.
 proc after_result(source:const SourceBytes in I, next:Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
