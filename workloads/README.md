@@ -175,5 +175,5 @@ publication.
 ## Where to look next
 
 - For covered generic instances and dependency limits, see the [pcl inventory](../bundled/pcl/Inventory.md).
-- For the language contract, use the [CoD v0.11.0 specification](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md) and [release notes](https://github.com/e-wrks/cod-lang/releases/tag/v0.11.0).
+- For the language contract, use the [CoD v0.11.1 specification](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/README.md) and [release notes](https://github.com/e-wrks/cod-lang/releases/tag/v0.11.1).
 - For the [first production milestone](../design/Building.md), follow the [engineering decisions](../design/README.md) and [contributor instructions](../AGENTS.md). The [C++ seed and booter](https://github.com/e-wrks/cod-seed) remain outside the production build.

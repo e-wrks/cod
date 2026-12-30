@@ -1,6 +1,6 @@
 # Parsing and reporting damage
 
-[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.11.0 pcl](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md)
+[Decision index](README.md) · [Production parser](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#the-production-parser) · [CoD v0.11.1 pcl](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/libraries/Parser.md)
 
 See the [source reader inventory](../compiler/Inventory.md) for grammar coverage,
 ownership on failed reads, the measured dependency edit and command integration limits.
@@ -24,22 +24,22 @@ clause and a later independent error must remain available.
 Track each gap from its caller to a verified revision in the
 [reader inventory](../compiler/Inventory.md#completing-the-production-parser).
 
-1. **Cover the release.** [CoD v0.11.0](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md#scope-of-this-edition)
-   specifies individual forms. Work through [source](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md),
-   the other [language chapters](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md#specification-chapters)
-   and [public library interfaces](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/README.md#builtin-modules-and-bundled-libraries).
+1. **Cover the release.** [CoD v0.11.1](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/README.md#scope-of-this-edition)
+   specifies individual forms. Work through [source](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md),
+   the other [language chapters](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/README.md#specification-chapters)
+   and [public library interfaces](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/README.md#builtin-modules-and-bundled-libraries).
    Check token boundaries, nesting, source spans and the retained tree.
    Include combinations absent from today's compiler sources. Leave type
    checking, lifetime proofs and execution of input programs to their
    owning stages.
-2. **Recover through the input by default.** Use [pcl commitment and recovery](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md#committing-to-a-production)
+2. **Recover through the input by default.** Use [pcl commitment and recovery](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/libraries/Parser.md#committing-to-a-production)
    to keep a located error in the [expected role](#recover-in-the-expected-role).
    Preserve later independent findings and reject the damaged read.
    Inspect the retained revision after return and again after repair.
    Check a failed dependency and a checked I/O departure separately.
 3. **Read the project in its actual worlds.** Follow requests and
    re-exports, merge contributions to the same identity in the
-   [receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#a-type-in-the-receiving-module-world)
+   [receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Modules.md#a-type-in-the-receiving-module-world)
    and keep permissions per route. Trace both aliases of one declaration
    and unrelated declarations with identical spellings. Check operator
    grouping under [both selections](../workloads/worlds/README.md) and
@@ -66,12 +66,12 @@ the parameter consumes its own callable arrows. The routine can then
 use its result arrow to locate a missing `)` without consuming the arrow.
 A missing callback exception type can occupy the same byte position.
 Retain both roles, the outer result and the bad initializer that follows.
-A valid [open slice](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
+A valid [open slice](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#range-and-slice-values)
 instead omits a bound by design. It needs ordinary syntax coverage.
 
 Revisit ambiguous repairs, speculative searches for a better edit,
 cascade refinement and editor explanations after successful self-hosting.
-This timing leaves the [pcl contract](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/libraries/Parser.md)
+This timing leaves the [pcl contract](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/libraries/Parser.md)
 and existing diagnostic guarantees intact.
 
 ## Use the compiler to improve pcl
@@ -236,16 +236,12 @@ In [RequestedKey.cod](../workloads/projects/types/RequestedKey.cod),
 has no grouped value. A trailing comma also requires a list in
 `init is(cb -> state,)`.
 
-Without that comma in `init is(cb -> state)`, the destination
-could be `is` with a labelled constructor input. The name `init`
-could also be the left operand of an identity comparison with
-a grouped owner projection on the right. CoD v0.11.0
-[Source](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L406)
-and the [explicit argument examples](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/SymbolicDynamicScope.md#L1770-L1778)
-distinguish these roles once the enclosing grammar is known. Revisit
-the priority with language design before accepting either reading in
-this overlap. The absence of a matching name or a failure in checking
-cannot choose the syntax.
+With or without that comma, `init is(cb -> state)` prefers the
+complete construction under [CoD v0.11.1](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#recognizing-an-in-place-construction).
+The grouped `(init) is(cb -> state)` uses an identity comparison
+with [an owner projection](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#grouping-an-owner-projection).
+Keep this [reader gap](../compiler/Inventory.md#returning-an-initialized-destination)
+separate from any lookup or checking of the construction.
 
 ### Read committed inputs once
 
@@ -710,6 +706,15 @@ For `a ⊗ b + c` let `⊗` multiply and `+` have rank 1500. The same grammar mu
 | 1550 | `(2 * 3) + 4` | 10 |
 
 Select [operator families](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-user-defined-infix-operators) in the caller's [module world](ModuleWorlds.md). Renaming a re-export preserves the defining fixity. Report a conflict between the two origins selected under the same spelling even when unused. Group [before overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#user-defined-infix-fixity). A fixed operator vocabulary loses this distinction.
+
+In `a .. b ⊗ c /- d` the marker can reach the pending range at
+1401 for `⊗`. At 1399 the range has closed. Check this on the
+[actual stack](../compiler/Grouping.cod) because the spelling alone
+cannot determine the stop. Keeping the range row pending through
+the operand also catches a later exposed tie at 1400. The marker
+itself never needs an operator row or access to a statement list.
+See [CoD v0.11.1](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Iteration.md#choosing-the-step-marker)
+and [reader evidence](../compiler/Inventory.md#symbolic-slice-steps).
 
 Apply the [production composition rules](#compose-production-rules) in both commands. Production carries its own pcl sources initially. A common home remains open.
 
