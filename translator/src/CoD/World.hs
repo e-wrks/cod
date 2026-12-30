@@ -6,7 +6,7 @@ module CoD.World
   , at, lookupName, infixRank, builtinType, contributions, formClosure
   , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
-  , isFamily, symbolBinding, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
+  , isFamily, symbolBinding, bitsBindings, methodHeader, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
 
 import CoD.Body (Item(..), readBody)
@@ -40,7 +40,7 @@ data Intrinsic = ProcessExit | Arguments | Equal | Greater | AtMost
                | Less | AtLeast | Plus | Minus | Times | Divide | Remainder
                | IOException | Utf8Storage | AppendUtf8 | AppendSpan
                | DecodeUtf8 | Utf8Size | Utf8Byte | Utf8Slice
-               | UInt8 | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
+               | BooleanType | UInt8 | UInt64 | StringType deriving (Eq, Ord, Generic, NFData)
 data Entity r = Builtin Intrinsic | Family r | NominalType r | Slot r
               | SymbolHead r | Variant (Entity r) ByteString
               deriving (Eq, Ord, Functor, Generic, NFData)
@@ -66,6 +66,7 @@ data SlotType h = PointerSlot Access h | FixedRef Access h | Inline h
   deriving (Eq, Functor, Generic, NFData)
 data Part h m = Free m | Member ByteString m | Constructor m
               | Parent h | ModeName ByteString | UnsupportedShape | BuilderStorage
+              | PrivateValue ByteString h h
               | RequiredRoots [(ByteString, h)] | ProductFields [(ByteString, SlotType h)]
               | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ArrayStorage h (Elements h)
               deriving (Eq, Functor, Foldable, Traversable, Generic, NFData)
@@ -81,6 +82,7 @@ connect f g part = case part of
   ModeName n -> ModeName n
   UnsupportedShape -> UnsupportedShape
   BuilderStorage -> BuilderStorage
+  PrivateValue name symbolKey target -> PrivateValue name (f symbolKey) (f target)
   RequiredRoots roots -> RequiredRoots (map (fmap f) roots)
   ProductFields fields -> ProductFields [(name, fmap f slot) | (name,slot) <- fields]
   ByteEnum names' -> ByteEnum names'
@@ -399,6 +401,11 @@ add state key public value = state
   , shared = if public then include (shared state) else shared state }
   where include = Map.insertWith (flip union) key [value]
 
+bitsBindings :: Scope w -> Name -> [C.Binding]
+bitsBindings scope name = [slot | Right key <- [lookupName scope name]
+                                , PrivateValue _ sym _ <- contributions scope key
+                                , Just slot <- [symbolBinding sym]]
+
 -- Collect type heads first. A forward reference in a method signature
 -- needs no layout or body at this point.
 declare :: Formation w -> (Int, Item) -> Either String (Formation w)
@@ -489,6 +496,14 @@ routine _ state _ = Right state
 
 contribute :: Formation w -> (Int, Item) -> Either String (Formation w)
 contribute state (_, Define (Declaration _ _ def)) = case def of
+  -- A directly declared private bits member. Qualification uses its
+  -- declaring cap, never a short name or a slot on a cap instance.
+  Nominal _ name@(Written _ cap) (Capability parent (Written _ body))
+    | Just (Written _ [(Written _ member, ty)]) <- parseMaybe (braces privateValue) body
+    , Right key <- localHead state name, Right target <- localHead state ty
+    , Right _ <- traverse (localHead state) parent -> do
+        let symbolKey = SymbolHead (Local (Origin (origin state) (cap <> "::" <> member)))
+        pure (add state key False (PrivateValue member symbolKey target))
   Nominal _ name (Enumeration ty@(Written _ "UInt8") (Written _ body))
     | builtinType local ty, Just (Written _ members@(_:_)) <- parseMaybe (braces ordinary) body
     , length members <= 256 -> do
@@ -550,6 +565,7 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     brand ty
       | Right key <- localHead state ty, WordBrand `elem` contributions local key = Just key
       | otherwise = Nothing
+    privateValue = (,) <$> (word "val" *> symbol) <*> (punct ":" *> ordinary)
     fieldType = do
       kind <- optional (PointerSlot <$ word "ptr" <|> FixedRef <$ (word "const" *> word "ref"))
       Written _ label <- ordinary <* punct ":"
@@ -557,6 +573,8 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         Nothing -> pure Inline
         Just link -> link <$> (ReadonlyTarget <$ word "const" <|> pure WritableTarget)
       (label, slot,) <$> ordinary
+    resolveField (label, slot, ty@(Written _ "bool"))
+      | builtinType local ty = pure (label, slot (Builtin BooleanType))
     resolveField (label, slot, ty@(Written _ "UInt8"))
       | builtinType local ty = pure (label, slot (Builtin UInt8))
     resolveField (label, slot, ty@(Written _ "UInt64"))
@@ -589,6 +607,7 @@ publishedFacts state key = filter included completed
     isConstructor Constructor{} = True
     isConstructor _ = False
     included (Member label _) = Set.member label labels
+    included PrivateValue{} = False
     included Constructor{} = constructors
     included _ = True
 

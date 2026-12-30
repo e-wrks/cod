@@ -55,13 +55,25 @@ public:
     ~Installation() { slot = previous; }
 };
 
+// Each list node keeps a stable descriptor. Its payload can move.
+class BitsInstallation {
+    Location value;
+    Location *&slot;
+    Location *previous;
+public:
+    BitsInstallation(Location *&target, Location ready)
+        : value(ready), slot(target), previous(target) { slot = &value; }
+    BitsInstallation(const BitsInstallation&) = delete;
+    ~BitsInstallation() { slot = previous; }
+};
+
 // A routine or double-brace callback with cleanup has its own activation
 // on each invocation. Branches and supplied single-brace groups register
 // in their enclosing full scope. A C++ block only limits the spelling
 // of a local. No deferred bodies are admitted yet.
 class Activation {
     using Tree = std::unique_ptr<Region>;
-    using Entry = std::variant<Installation, Resource, Tree>;
+    using Entry = std::variant<Installation, BitsInstallation, Resource, Tree>;
     std::list<Entry> live;
 public:
     Activation() = default;
@@ -71,6 +83,9 @@ public:
     }
     void install(void *&slot, Resource value) {
         live.emplace_back(std::in_place_type<Installation>, slot, std::move(value));
+    }
+    void publish(Location *&slot, Location ready) {
+        live.emplace_back(std::in_place_type<BitsInstallation>, slot, ready);
     }
     template<class T> T& keep(T value) {
         return std::get<T>(live.emplace_back(std::in_place_type<T>, std::move(value)));

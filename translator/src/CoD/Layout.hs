@@ -19,6 +19,7 @@ layout scope = build Set.empty
     align n a = (n + a - 1) `div` a * a
     direct cell width = Just (Direct cell, width, width)
     storage _ (Inline (Builtin UInt64)) = direct WordCell (fixed 8)
+    storage _ (Inline (Builtin BooleanType)) = direct Logical (fixed 1)
     storage _ (Inline (Builtin UInt8)) = direct Octet (fixed 1)
     storage pending (Inline key) = case storageOf scope key of
       Just WordStorage -> direct WordCell (fixed 8)

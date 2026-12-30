@@ -271,13 +271,13 @@ func price(x:const String in X, y:const String in Y) -> UInt64 ∀[const owner X
 func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X] { return 29 }
 """
     bounded = bounded.replace('using "bytes"', 'using "string/Builder.cod" StringBuilder\nusing "bytes"')
-    # Replace the progress installation. Reaching the second invocation
-    # requires the first return to end only the supplied full scope.
+    # Keep with_progress intact for the real entry. In the bundled probe
+    # the first callback must return locally so the second one can run.
     progress = root / "compiler/grammar/Progress.cod"
     provider_body = progress.read_text(encoding="utf-8")
     install = "effect init Grammar::@diag_progress_state(false, false)"
     assert provider_body.count(install) == 1
-    progress.write_text(provider_body.replace(install, "const ref first = read()"), encoding="utf-8")
+
     bounded = bounded.replace("SourceRole, FileRequest,", "SourceRole, Demand, FileRequest,")
     revision.write_text(bounded.replace('using "bytes"', 'using "std:exceptions" IOException\nusing "bytes"'),
                         encoding="utf-8")
@@ -329,6 +329,11 @@ func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X
     for selected, base in (("ProjectFile", directory), ("BundledFile", library)):
         observed = source[:prior] + observer.replace("EXPECTED", selected.removesuffix("File")) + source[prior:]
         discovery.write_text(observed.replace('using "bytes"', imports + 'using "bytes"'), encoding="utf-8")
+        count = 1
+        if selected == "BundledFile":
+            count = 2
+            progress.write_text(provider_body.replace(install, install + "\n    const ref first = read()"),
+                                encoding="utf-8")
         # Only the second probe changes the entry role.
         index = reader.replace("START", str((base / entry).read_bytes().index(b"\n") + 1))
         project.write_text(index.replace(role, role.replace("ProjectFile", selected)), encoding="utf-8")
@@ -344,7 +349,7 @@ func price(x:const String in X, y:const String in X) -> UInt64 ∀[const owner X
                 if chosen == missing:
                     expect(result, 1, 2 * entry.encode() + b"missing")
                 else:
-                    expect(result, 23, 2 * entry.encode() + 2 * (base / entry).read_bytes())
+                    expect(result, 23, 2 * entry.encode() + count * (base / entry).read_bytes())
             if selected == "ProjectFile":
                 # "." is occupied by a directory. The checked failure
                 # belongs to analyze even across read_module's catch.

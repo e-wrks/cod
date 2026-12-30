@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, Item(..), Statement(..), Expr(..), RefBinding(..), Initial(..), Transfer(..)) where
+module CoD.Body (readBody, readBlock, readArm, Item(..), Statement(..), Expr(..), RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -21,6 +21,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | ReturnNull Name | Leave | While Expr [Statement]
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
+               | Initialize Name Name (Written [Expr])
                | Install Name Name (Written [Expr])
                | If Expr [Statement] [Statement] | Return Expr
                | OwnHandle Name Name Name (Written [Expr])
@@ -57,8 +58,19 @@ readBody source rev = case parse body (physical "" source) (original rev) of
 
 -- Run the statement reader only on the selected routine's own block.
 readBlock :: Source -> Revision -> Slice -> Either String [Statement]
-readBlock source rev (Written (Site (ByteOffset start) (ByteOffset past)) _) =
-  case parse (takeP Nothing start *> block <* eof) (physical "" source) (B.take past (original rev)) of
+readBlock = readSlice block
+
+-- One grouped constructor arm. Keep its local input names separate
+-- from the public labels and preserve the order of destination writes.
+readArm :: Source -> Revision -> Slice -> Either String ([(Name, Name)], [Initial])
+readArm = readSlice $ between (punct "{") (punct "}") $ do
+  let field = (,) <$> ordinary <*> (punct ":" *> ordinary)
+  params <- between (punct "(") (punct ")") (field `sepEndBy` punct ",")
+  (params,) <$> (punct "=>" *> initializers)
+
+readSlice :: Parser a -> Source -> Revision -> Slice -> Either String a
+readSlice reader source rev (Written (Site (ByteOffset start) (ByteOffset past)) _) =
+  case parse (takeP Nothing start *> reader <* eof) (physical "" source) (B.take past (original rev)) of
     Left errors -> Left (errorBundlePretty errors)
     Right statements -> Right statements
 
@@ -84,8 +96,11 @@ statement =
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
   <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
   <|> Assert <$> (word "assert" *> expr)
-  <|> Install <$> (word "effect" *> symbol <* punct "<-")
+  <|> word "effect" *> choice
+    [ Initialize <$> (word "init" *> ordinary <* punct "::") <*> symbol <*> arguments
+    , Install <$> (symbol <* punct "<-")
               <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
+    ]
   <|> word "own" *> choice
     [ Acquire <$> (word "region" *> ordinary) <*> (punct ":" *> ordinary)
               <*> (punct "<-" *> ordinary) <*> arguments

@@ -4,7 +4,7 @@ module CoD.Calls
   , condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
-  , checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
+  , initialize, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
@@ -36,6 +36,7 @@ outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied SignedValue) = C.SignedResult
 outputMode (Copied Boolean) = C.BoolResult
 outputMode Copied{} = C.WordResult
+outputMode Initialized{} = C.BitsResult
 outputMode AbstractResult{} = C.LinkResult
 outputMode ReadView{} = C.LinkResult
 outputMode Existing{} = C.LinkResult
@@ -94,6 +95,20 @@ readerContract (Routine Nothing (Written _ "proc") Nothing Nothing _
 readerContract _ = Nothing
 
 signature :: Scope w -> Definition -> Either String (Signature (Head w))
+signature scope (Routine Nothing (Written _ "func") Nothing Nothing name (Written _ params)
+                 Nothing Nothing Nothing (Just _) (Just _)) = do
+  target <- lookupName scope name
+  L.Layout _ _ members <- layoutOf scope target name
+  let bit (L.Field _ (Inline (Builtin BooleanType)) _ _) = True
+      bit _ = False
+      input = (,) <$> ordinary <*> (punct ":" *> ordinary)
+  unless (all bit members) (at name "unsupported constructor fields")
+  args <- maybe (at name "unsupported constructor parameters") pure
+    (parseMaybe (between (punct "(") (punct ")") (input `sepEndBy` punct ",")) params)
+  types <- traverse (scalarType scope . snd) args
+  unless (all (== Boolean) types) (at name "unsupported constructor inputs")
+  let formals = zipWith ByValue [label | (Written _ label, _) <- args] types
+  pure (Signature formals (Just (Initialized target)))
 signature _ def | Just sig <- readerContract def = pure sig
 -- A short readonly accessor borrows its receiver. Its implicit owner
 -- cannot be used as an explicit allocation argument in the body.
@@ -960,6 +975,36 @@ ownHandle scope locals dest@(Written _ label) ty ctor inputs = do
   link <- linkAt ctor scope m
   pure (Map.insert label file locals, C.OwnHandle n link)
 
+-- The installation takes its contract from the declared member. Resolve
+-- the initializer from the target product's entire constructor family.
+initialize :: Scope w -> Parameters w -> Name -> Name -> Written [Expr] -> Either String C.Statement
+initialize scope locals cap member@(Written _ label) inputs@(Written _ args) = do
+  key <- lookupName scope cap
+  (slot, target) <- case [(s,t) | PrivateValue field sym t <- contributions scope key, field == label
+                               , Just s <- [symbolBinding sym]] of
+    [pair] -> pure pair
+    _ -> at member "unsupported cap member"
+  actual <- traverse (argument scope locals) args
+  selected <- select (methodHeader scope) inputs (familyMethods scope target Nothing) actual
+  case selected of
+    Just (m, Signature _ (Just (Initialized h)), values) | h == target -> do
+      link <- linkAt member scope m
+      pure (C.Initialize slot (C.Invoke link (C.LexicalBacking : [v | Loan _ _ v <- values])))
+    _ -> at inputs "unsupported bits initializer"
+
+-- The arm receives by position. Only a body consisting entirely of
+-- explicit field initializers can use the ordinary product writer.
+initializerBody :: Scope w -> Name -> Signature (Head w) -> [(Name,Name)] -> [Initial]
+                -> Either String C.Statement
+initializerBody scope name (Signature inputs (Just (Initialized target))) params fields = do
+  let labels = [label | (Written _ label, _) <- params]
+  types <- traverse (scalarType scope . snd) params
+  unless (Set.size (Set.fromList labels) == length inputs && types == map kindOf inputs)
+    (at name "unsupported constructor arm")
+  let arm = Signature (zipWith ByValue labels types) Nothing
+  C.ReturnLoan <$> newRecord scope (parametersOf arm) Constructing (Just C.Destination) target name fields
+initializerBody _ name _ _ _ = at name "unsupported constructor header"
+
 install :: Scope w -> Name -> Name -> Written [Expr] -> Either String C.Statement
 install scope symbolName ty inputs = do
   (_, slot, target) <- handleSlot scope symbolName
@@ -998,6 +1043,7 @@ external Routine{routineName = name@(Written _ key), flavor = Written _ kind,
 external def _ _ = at (routineName def) "unsupported native declaration"
 
 storedScalar :: Head w -> C.Cell -> Kind (Head w)
+storedScalar (Builtin BooleanType) _ = Boolean
 storedScalar (Builtin UInt64) _ = WordValue
 storedScalar (Builtin UInt8) _ = ByteValue
 storedScalar h C.Octet = EnumValue h
