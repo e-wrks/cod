@@ -118,7 +118,9 @@ proc caller_default(first:ByteOffset, draft:Draft in N, source:const SourceBytes
         reject(source, run, issue, token, Label:Expectation, "explicit return statement")
     }
     val keyword <- take(source, run, token)
-    const ref value = required_expression(BracedItem:Edge, MissingDefault:ExpressionKind, "return value", draft, source, run, issue, token)
+    # The explicit return takes one value up to ; or }. A direct case
+    # arm can instead leave a constructor name and its field list.
+    const ref value = required_expression(CallerReturn:Edge, MissingDefault:ExpressionKind, "return value", draft, source, run, issue, token)
     ptr separator:const ByteSpan in N = null
     if (spells(source, token, ";")) {
         const ref mark = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -569,7 +571,8 @@ func clause_end(site:Edge, source:const SourceBytes in I, token:const Lexeme in 
 func single_value(edge:Edge) -> bool {
     return expression_list(edge) || edge == (ControlTest:Edge) ||
         edge == (SingleExpression:Edge) || edge == (CaseSubject:Edge) || edge == (BeforeArrow:Edge) ||
-        edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
+        edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (CallerReturn:Edge) ||
+        edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
 }
 
 # A name or the reserved while followed by ( can start the next
@@ -1373,7 +1376,7 @@ func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme 
     if (statement_payload(edge) || admits_tail(edge)) return !starts_receipt(source, token)
     return expression_list(edge) || edge == (ControlTest:Edge) ||
         edge == (BeforeArrow:Edge) || edge == (CaseSubject:Edge) ||
-        edge == (BeforeBrace:Edge) || opens_scope(source, token)
+        edge == (BeforeBrace:Edge) || edge == (CallerReturn:Edge) || opens_scope(source, token)
 }
 
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -1921,8 +1924,8 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
     }
-    if (edge == (BracedItem:Edge) || edge == (Source:Edge) || edge == (TailValue:Edge) ||
-        edge == (GroupValue:Edge) || edge == (GroupSource:Edge)) {
+    if (edge == (CallerReturn:Edge) || edge == (BracedItem:Edge) || edge == (Source:Edge) ||
+        edge == (TailValue:Edge) || edge == (GroupValue:Edge) || edge == (GroupSource:Edge)) {
         return ends_statement(GroupItem:StatementSite, source, token)
     }
     return (edge == (ModuleItem:Edge) || edge == (ModuleSource:Edge)) && spells(source, token, ";")
