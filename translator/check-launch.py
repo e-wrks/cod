@@ -92,6 +92,38 @@ with tempfile.TemporaryDirectory() as work:
 print("launch and process exit passed")
 
 
+# The adapter and the base call the same family in their own scopes.
+# A common owner makes the added overload more specific in the adapter.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    (root / "Base.cod").write_text('''export func price(x:const String in X, y:const String in Y)
+    -> Int32 ∀[const owner X, const owner Y] { return 11 }
+export func direct() -> Int32 { return price("a", "b") }
+''')
+    (root / "Adapter.cod").write_text('''import "./Base.cod" price as quote
+export func quote(x:const String in S, y:const String in S)
+    -> Int32 ∀[const owner S] { return 29 }
+export func policy() -> Int32 { return quote("c", "d") }
+''')
+    relay = root / "Relay.cod"
+    relay.write_text('export from "./Adapter.cod" { quote, policy }\n')
+    imports = [b'using "./Base.cod" { price, direct }\n',
+               b'using "./Relay.cod" { quote, policy }\n']
+    for order in (imports, imports[::-1]):
+        client = b"".join(order) + b'''using "os" { argv, exit }
+using "cod/operators" (==)
+if (argv.size == 1) { exit(direct()) }
+if (argv.size == 2) { exit(policy()) }
+if (argv.size == 3) { exit(price("x", "y")) }
+exit(quote("x", "y"))
+'''
+        check(root, client, [([], 11), ([""], 29), (["", ""], 29), (["", "", ""], 29)])
+    relay.write_text('export from "./Adapter.cod" policy\n')
+    translate(root, client, b"unavailable selection")
+print("independent defining calls, both alias orders and withdrawal passed")
+
+
 def replace_body(command, name, statements):
     # These production declarations close at the left margin.
     start = command.index("{", command.index(f"proc {name}(")) + 1

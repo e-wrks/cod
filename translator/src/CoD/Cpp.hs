@@ -17,11 +17,12 @@ import Numeric (showHex)
 data Link = ObjectCode Source Int deriving (Eq, Ord, Generic, NFData)
 data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
-data Measure = Measure Integer Integer deriving Eq
-data Cell = Link | Octet | WordCell deriving Eq
-data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Code | Boolean deriving Eq
+data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
+data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
+data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Generic, NFData)
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value
+  deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | AsBytes Value | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int
@@ -30,8 +31,11 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Destination | BackingOf Value | Payload Int | Current Binding | Callback [Statement]
            | Argc | ByteCount Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
+  deriving (Generic, NFData)
 data Invocation = Invoke Link [Value]
+  deriving (Generic, NFData)
 data Status = Constant Int32 | Result Invocation
+  deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value Value
                | Leave | While Value [Statement]
@@ -45,10 +49,14 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
+  deriving (Generic, NFData)
 data Output = Void | CodeResult | BoolResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
+  deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
+  deriving (Generic, NFData)
 data Unit = Unit Source [Binding] [Binding] [(Link, Procedure)] [Statement]
+  deriving (Generic, NFData)
 
 -- Path routing belongs to generated files and linkage, never to dispatch.
 directory :: Source -> FilePath

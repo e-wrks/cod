@@ -261,9 +261,8 @@ suppliedCall scope locals name inputs body = do
 family :: Scope w -> Parameters w -> Name -> Either String [Method w]
 family scope locals name = do
   target <- unshadowed scope locals name
-  case target of
-    _ | isFamily target -> traverse free (contributions scope target)
-    _ -> at name "unsupported callable"
+  unless (isFamily target) (at name "unsupported callable")
+  traverse free (contributions scope target)
   where
     free (Free m) = Right m
     free _ = at name "unsupported family contribution"
@@ -285,7 +284,7 @@ apply :: Scope w -> Parameters w -> Name -> Written [Expr] -> [Loan w] -> [Metho
       -> Either String (C.Invocation, Result (Head w))
 apply scope locals name inputs@(Written _ args) initial methods placement = do
   actual <- (initial ++) <$> traverse (operand scope locals) args
-  best <- select scope inputs methods actual
+  best <- select (methodHeader scope) inputs methods actual
   case best of
     Just result -> placed actual result
     Nothing -> at inputs "unsupported invocation"
@@ -311,8 +310,11 @@ apply scope locals name inputs@(Written _ args) initial methods placement = do
       pure (C.Invoke link [value | Loan _ _ value <- actual], resolved)
     placed _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
-select :: Scope w -> Written a -> [Method w] -> [Loan w] -> Either String (Maybe (Method w, Signature (Head w)))
-select scope inputs methods actual = do
+-- Selection can request only candidate contracts. Body links and result
+-- consumption are downstream of the input comparison.
+select :: (Method w -> Either String (Signature (Head w))) -> Written a
+       -> [Method w] -> [Loan w] -> Either String (Maybe (Method w, Signature (Head w)))
+select headerOf inputs methods actual = do
   candidates <- traverse prepare methods
   let fits = filter (applicable actual . snd) candidates
       best (_, sig) = not (any (\(_, other) -> stronger other sig) fits)
@@ -321,7 +323,7 @@ select scope inputs methods actual = do
     [] -> pure Nothing
     _ -> at inputs "unresolved overload"
   where
-    prepare method = case methodHeader scope method of
+    prepare method = case headerOf method of
       Left err -> at inputs ("unsupported invocation: " ++ err)
       Right sig -> pure (method, sig)
 
@@ -575,7 +577,7 @@ binary scope locals op@(Written site spelling) args@[Loan a _ x, Loan b _ y]
       let label = if spelling == "!=" then "==" else spelling
       key <- unshadowed scope locals (Written site ("(" <> label <> ")"))
       methods <- traverse free (contributions scope key)
-      selected <- select scope op methods args
+      selected <- select (methodHeader scope) op methods args
       Loan kind owner value <- case selected of
         Just (m, Signature _ (Just (Copied ty))) -> do
           link <- selectedLink scope m

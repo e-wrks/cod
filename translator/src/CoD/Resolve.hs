@@ -8,6 +8,7 @@ import CoD.Declaration
 import CoD.Header
 import CoD.Sources (Source, Revision, Closure, physical)
 import CoD.World
+import Control.DeepSeq (force)
 import Control.Monad (foldM, unless)
 import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
@@ -34,8 +35,9 @@ translate files = do
       prefix <- first ((physical "" source ++ ": ") ++)
         (catMaybes <$> traverse (execute source scope) items)
       (methods, more) <- demand source rev scope pending Map.empty (calls prefix ++ Set.toList local)
-      let result = C.Unit source fields slots (Map.toList methods) prefix
-      pure (Set.union rest more, result : done)
+      -- Fully detach the emitted tree before leaving the local borrow.
+      let result = force (C.Unit source fields slots (Map.toList methods) prefix)
+      result `seq` pure (Set.union rest more, result : done)
     execute source scope (Binding (Written _ label) value) =
       Just . C.Set (C.Binding source label) <$> condition scope Map.empty value
     execute _ scope (Execute stmt) = Just <$> statement scope Map.empty (Scalar C.Void) stmt
