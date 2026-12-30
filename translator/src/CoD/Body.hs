@@ -170,13 +170,14 @@ statement =
   <|> supplied NoResult
   <|> do
     name <- ordinary
-    let member subject field =
+    let group receiver callee inputs = do
+          binder <- try parameter
+          body <- suppliedBody
+          pure (SuppliedBinding NoResult receiver callee [(binder,body)] inputs)
+        member subject field =
           (do inputs <- arguments
-              let group = do
-                    binder <- try parameter
-                    body <- suppliedBody
-                    pure (SuppliedBinding NoResult (Just subject) field [(binder,body)] inputs)
-              group <|> Send subject field inputs <$> (FullBody <$> fullBody <|> ordinaryTail))
+              group (Just subject) field inputs
+                <|> Send subject field inputs <$> (FullBody <$> fullBody <|> ordinaryTail))
           <|> (punct "." *> ordinary >>= member (Field subject field))
           <|> SetField subject <$> initial field <*> pure Nothing
         installed = do
@@ -190,8 +191,9 @@ statement =
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
-      <|> Invoke name <$> arguments <*> (FullBody <$> fullBody <|> SuppliedGroup <$> block
-             <|> ordinaryTail)
+      <|> do
+        inputs <- arguments
+        group Nothing name inputs <|> Invoke name inputs <$> (suppliedBody <|> ordinaryTail)
 
 ordinaryTail :: Parser CallTail
 ordinaryTail = OrdinaryCall <$> optional (punct ":" *> ordinary)
