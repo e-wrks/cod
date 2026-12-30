@@ -1,6 +1,6 @@
 module CoD.Calls
   ( signature, selectedMethod, Parameters, parametersOf, passing
-  , outputMode, place, allocate, beginLoop, store, returnLoan
+  , captures, receiveLoan, scopeReader, outputMode, place, allocate, beginLoop, store, returnLoan
   , condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
@@ -36,6 +36,7 @@ outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied SignedValue) = C.SignedResult
 outputMode (Copied Boolean) = C.BoolResult
 outputMode Copied{} = C.WordResult
+outputMode AbstractResult{} = C.LinkResult
 outputMode ReadView{} = C.LinkResult
 outputMode Existing{} = C.LinkResult
 outputMode Owned{} = C.RegionResult
@@ -63,7 +64,37 @@ arrayKey scope key = case [ArrayType key axis e | ArrayStorage axis e <- contrib
 data Loan w = Loan (Kind (Head w)) (Owner (Head w)) C.Value
 type Parameters w = Map ByteString (Loan w)
 
+-- A type binder shared by the result and a niladic here result. Keep
+-- its public label for the call clause. The declaration key records
+-- the one bound role without depending on its spelling.
+readerContract :: Definition -> Maybe (Signature h)
+readerContract (Routine Nothing (Written _ "proc") Nothing Nothing _
+                (Written _ params) (Just (Written _ output)) Nothing (Just (Written _ roles)) Nothing _) = do
+  (ty, owner) <- parseMaybe binders' roles
+  (label, loan') <- parseMaybe reader params
+  result' <- parseMaybe borrowed output
+  if ty /= owner && loan' == (ty,owner) && result' == loan'
+    then Just (Signature [Formal label HereReader owner] (Just (AbstractResult ty owner)))
+    else Nothing
+  where
+    key = (\(Written _ k) -> k) <$> ordinary
+    tyBinder = Right <$> key
+    ownerBinder = Left <$> (word "const" *> word "owner" *> key)
+    binder = ownerBinder <|> tyBinder
+    binders' = do
+      a <- punct "[" *> binder
+      b <- punct "," *> binder <* punct "]"
+      case (a,b) of
+        (Right t,Left o) -> pure (t,o)
+        (Left o,Right t) -> pure (t,o)
+        _ -> fail "expected a type and a const owner"
+    borrowed = (,) <$> (word "ref" *> word "const" *> key) <*> (word "in" *> key)
+    reader = (,) <$> (punct "(" *> word "here" *> key)
+                 <*> (punct "(" *> punct ")" *> punct "->" *> borrowed <* punct ")")
+readerContract _ = Nothing
+
 signature :: Scope w -> Definition -> Either String (Signature (Head w))
+signature _ def | Just sig <- readerContract def = pure sig
 -- A short readonly accessor borrows its receiver. Its implicit owner
 -- cannot be used as an explicit allocation argument in the body.
 signature scope (Routine (Just _) (Written _ "func") Nothing (Just receiverType)
@@ -219,6 +250,7 @@ mode SignedValue = C.Signed
 mode WordValue = C.Unsigned
 mode ProductLoan{} = C.ProductRef
 mode HereRecord{} = C.HereProduct
+mode HereReader = C.HereReader
 mode HereBody = C.Here
 mode HandleLoan{} = C.Handle
 mode Writable{} = C.BuilderRef
@@ -361,6 +393,58 @@ bindSupplied scope locals dest@(Written _ key) name binder@(Written _ param) inp
       let view = Loan (ProductLoan target ReadonlyTarget BorrowOnly) owner (C.Local slot)
       pure (Map.insert key view locals, C.Let slot (C.Called inv))
     _ -> at name "expected a readonly product result"
+
+-- Each nested full scope has its own here. Keep captured loans together
+-- by lexical depth, retaining their actual slots and all other owners.
+captures :: Parameters w -> Parameters w
+captures = Map.map capture
+  where
+    capture (Loan kind Lexical slot) = Loan kind (Enclosing 1) slot
+    capture (Loan kind (Enclosing depth) slot) = Loan kind (Enclosing (depth + 1)) slot
+    capture other = other
+
+-- Only the selected header supplies the two labels. Resolve the actual
+-- type and role in the enclosing caller. The result is consumed after
+-- binding them and cannot make a candidate applicable.
+scopeReader :: Scope w -> Parameters w -> Name -> [(Name, Name)]
+            -> Either String (C.Link, Result (Head w))
+scopeReader scope locals name clause = do
+  methods <- family scope locals name
+  m <- case methods of
+    [single] -> pure single
+    _ -> at name "unsupported scoped family"
+  contract <- either (const (at name "unsupported scoped header")) Right (methodHeader scope m)
+  case contract of
+    Signature [Formal _ HereReader _] (Just (AbstractResult typeLabel ownerLabel)) -> do
+      let actual label = [a | (a, Written _ key) <- clause, key == label]
+      case (actual typeLabel, actual ownerLabel) of
+        ([ty], [owner@(Written _ role)]) | length clause == 2 -> do
+          h <- lookupName scope ty
+          unless (isJust (L.layout scope h)) (at ty "expected a product argument")
+          unless (any (inRole role) (Map.elems locals)) (at owner "unsupported owner argument")
+          link <- linkAt name scope m
+          pure (link, ReadView h (Role role))
+        _ -> at name "expected labelled type and owner arguments"
+    _ -> at name "unsupported scoped supplier"
+  where
+    inRole key (Loan ProductLoan{} (Role role) _) = key == role
+    inRole _ _ = False
+
+-- No knowledge of the concrete loan layout or permission to allocate
+-- in its owner is available inside this polymorphic procedure.
+receiveLoan :: Parameters w -> Result (Head w) -> Name -> Name -> Either String (Parameters w, C.Statement)
+receiveLoan locals output dest@(Written _ key) name = do
+  unless (Map.notMember key locals) (at dest "unsupported shadowing")
+  (owner, value) <- readHere locals output name
+  let slot = Map.size locals
+      view = Loan AbstractLoan owner (C.Local slot)
+  pure (Map.insert key view locals, C.Let slot value)
+
+readHere :: Parameters w -> Result (Head w) -> Name -> Either String (Owner (Head w), C.Value)
+readHere locals output name@(Written _ key) = case (output, Map.lookup key locals) of
+  (AbstractResult _ role, Just (Loan HereReader owner value)) | owner == Role role ->
+    pure (owner, C.ReadHere value)
+  _ -> at name "unsupported here result"
 
 productOwner :: Written a -> [Formal (Head w)] -> [Loan w] -> ByteString -> Either String (Owner (Head w))
 productOwner inputs formals actual role =
@@ -841,6 +925,12 @@ returnLoan scope locals (Nullable array role) expr = do
   Loan ty owner value <- loan scope locals expr
   unless (owner == Role role && (ty == ArrayTarget array || ty == Pointer array)) (Left "wrong pointer result")
   pure (C.ReturnLoan value)
+returnLoan _ locals output@AbstractResult{} (Call name (Written _ [])) =
+  C.ReturnLoan . snd <$> readHere locals output name
+returnLoan _ locals (AbstractResult _ role) (Local name@(Written _ key)) =
+  case Map.lookup key locals of
+    Just (Loan AbstractLoan (Role owner) value) | owner == role -> pure (C.ReturnLoan value)
+    _ -> at name "expected the supplied loan"
 returnLoan scope locals (ReadView target owner) expr =
   C.ReturnLoan <$> readProduct scope locals target owner expr
 returnLoan scope locals (Existing target owner) expr = do
@@ -848,7 +938,9 @@ returnLoan scope locals (Existing target owner) expr = do
   case ty of
     ProductLoan h WritableTarget _ | target == h && owner == source -> pure (C.ReturnLoan value)
     _ -> Left "wrong borrowed product result"
-returnLoan _ _ _ _ = Left "expected an array result"
+returnLoan _ _ AbstractResult{} (Field _ field) = at field "unsupported access to an abstract loan"
+returnLoan _ _ AbstractResult{} _ = Left "expected the supplied loan"
+returnLoan _ _ _ _ = Left "unsupported loan result"
 
 handleSlot :: Scope w -> Name -> Either String (Head w, C.Binding, Head w)
 handleSlot scope name = do

@@ -1168,3 +1168,56 @@ and RequireOperand C++ trees. Both passed source, meaning, launch
 and delivery. Each command selected 101 files including 24 pcl.
 Both complete entries still stopped at Command.cod 117:17 with no
 C++ tree.
+
+## Return to the progress provider
+
+At [dbf16dc3](https://github.com/e-wrks/cod/tree/dbf16dc3ba565f731931ddac0e08bc0cdfdf1f5a/translator),
+[read_module](../compiler/Revision.cod#L130-L137) selects
+[with_progress](../compiler/grammar/Progress.cod#L24-L27) with
+`[DiagnosticBundle -> T, P -> O]`. The label T belongs to the selected
+procedure. The enclosing procedure also uses T for the path owner.
+The supplier must return a readonly DiagnosticBundle in P.
+The receiver's const owner O cannot allocate there.
+
+[The translator](src/CoD/Calls.hs) checks this one type and one
+const owner contract with a single candidate and explicit labels.
+It checks the concrete result at the call. The receiver can invoke the
+supplied callable, save the opaque loan and return it without a product
+layout. The same C++ procedure can therefore forward a controller and
+offset for different products. Its demanded body still determines
+which calls execute. Access to an unsupported field on the abstract
+result or an attempt to allocate in O stops translation.
+
+Unlike the [query group](#supply-the-file-request), each invocation of
+the double-brace body has its own return, cleanup and lexical owner.
+Captured slots keep their owners. See CoD v0.12.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access),
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities).
+
+[The delivery comparison](check-delivery.py) keeps the actual
+invocation and replaces the installation with an earlier call to
+`read()`. The two requests delivered two copies of the bytes.
+The first local return thus allowed the provider to continue.
+Two inner snapshots and two uses of the outer snapshot each selected
+the repeated-owner overload (29). Pairing outer and inner snapshots
+of that same builder selected independent owners (11). The draft with
+a single lexical owner chose 29 for that mixed pair and failed its
+assertion at both optimization levels.
+
+Separate -O0 and -O2 comparisons on the edited cfe client changed
+the receiver to return the saved first loan and renamed and reordered
+the explicit binders. One request ran. Another comparison substituted
+[Outline in N](../compiler/Parser.cod#L4925-L4934) as the result,
+retained two calls and delivered a third copy through the returned
+source link. This used the Outline declaration in a temporary receiver.
+Changing just the type argument to a different product with the same
+layout or changing just the owner argument to N prevented emission.
+Restoring the real provider on this bounded path stopped both entries
+at Progress.cod 25:12 on `effect init` with no output tree.
+
+Two clean archives of dbf16dc3 agreed on the executable
+(SHA-256 `9727a3e86c8511e2660ce4388fa60d5c8501485e967c3a6d69477bb09414e5ca`),
+the RequireOperand C++ tree and both inventories. Source, meaning,
+launch and delivery passed twice. Each full command selected 101
+files including 24 pcl and stopped before C++ at Command.cod 117:17.

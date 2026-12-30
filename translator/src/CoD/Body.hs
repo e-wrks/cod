@@ -4,7 +4,7 @@ import CoD.Declaration
 import CoD.Header
 import CoD.Sources
 import qualified Data.ByteString as B
-import Control.Applicative (many, optional, (<|>))
+import Control.Applicative (empty, many, optional, (<|>))
 import Text.Megaparsec (between, choice, eof, errorBundlePretty, lookAhead, notFollowedBy, try, parse, sepEndBy, takeP)
 import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
@@ -16,6 +16,8 @@ data Initial = Initial Name Transfer Expr deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Match Name [Statement] RefBinding [Statement]
+               | ReturnScope Name [(Name, Name)] [Statement]
+               | Receive Name Name
                | ReturnNull Name | Leave | While Expr [Statement]
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
@@ -91,7 +93,7 @@ statement =
                 <*> (punct "<-" *> word "make" *> word "own" *> word "handle" *> ordinary)
                 <*> arguments
     ]
-  <|> word "return" *> (regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
+  <|> word "return" *> (scopeCall <|> regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
                         <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
   <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> expr
@@ -118,8 +120,13 @@ statement =
               args <- punct "," *> expr `sepEndBy` punct "," <* string ")"
               pure (param, group, args)
             pure (SuppliedBinding dest callee binder body (Written site rest))
-      supplied <|> PlacedCall dest callee <$> arguments
-        <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
+      supplied <|> do
+        args <- arguments
+        PlacedCall dest callee args <$> (word "where" *> punct "[" *> ordinary <* punct "->")
+          <*> (ordinary <* punct "]")
+          <|> case args of
+            Written _ [] -> pure (Receive dest callee)
+            _ -> empty
   <|> do
     name <- ordinary
     let member = do
@@ -143,6 +150,14 @@ initial :: Name -> Parser Initial
 initial field = Initial field <$> (AssignLink <$ punct "=" <|> AssignValue <$ punct "<-")
   <*> (Absent <$> word "null" <|> Make <$> (word "make" *> ordinary)
        <*> optional (word "in" *> ordinary) <*> initializers <|> expr)
+
+-- The actual closing braces can have trivia between them.
+scopeCall :: Parser Statement
+scopeCall = do
+  name <- try (ordinary <* punct "(" <* punct ")" <* word "where")
+  let actual = (,) <$> ordinary <*> (punct "->" *> ordinary)
+  clause <- between (punct "[") (punct "]") (actual `sepEndBy` punct ",")
+  ReturnScope name clause <$> between (punct "{{") (punct "}" *> punct "}") (many (statement <* semi))
 
 regionResult :: Parser Statement
 regionResult = do

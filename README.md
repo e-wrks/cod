@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Bind [with_progress](compiler/Revision.cod#L135) to the diagnostic type and owner, then handle its progress installation. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Initialize and install [the progress state](compiler/grammar/Progress.cod#L24-L27) for the parser. The full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [The full callback](translator/README.md#return-to-the-progress-provider) returned to a temporary progress provider with the selected result type and owner.
 - **Delivered** `seed-translator` — [The read_module comparison](translator/README.md#supply-the-file-request) kept the typed request in the document owner and the returned bundle in the parser owner.
-- **Delivered** `seed-translator` — [An escaping group failure](translator/README.md#an-escaping-supplied-group-failure) now reaches the original supplier through intervening catches. ENOTDIR gives 74.
 
 ### Proof
 
