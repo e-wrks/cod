@@ -1702,15 +1702,68 @@ func bare_advance(edge:Edge, source:const SourceBytes in I, next:const Lexeme in
         next.kind == (TripleQuoted:TokenKind)
 }
 
+func arm_marker(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return spells(source, token, "->") || spells(source, token, "|")
+}
+
 # A short constructor pattern can begin the next arm without a
 # separator. Leave its name and any field receipt together.
+func arm_after_name(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (spells(source, next, "{") && !past_braces(source, next)) return false
+    return arm_marker(source, next)
+}
+
 func starts_short_arm(source:const SourceBytes in I, word:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!identifier(source, word)) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, word.past, source.size, next)
-    if (spells(source, next, "{") && !past_braces(source, next)) return false
-    return spells(source, next, "->") || spells(source, next, "|")
+    return arm_after_name(source, next)
+}
+
+func integer_arm(source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    val past <- token.past
+    if (spells(source, token, "-")) {
+        scan(source, past, source.size, next)
+        if (next.first != past || next.kind != (Digits:TokenKind)) return false
+        past <- next.past
+    } else {
+        if (token.kind != (Digits:TokenKind)) return false
+    }
+    scan(source, past, source.size, next)
+    if (spells(source, next, ":")) {
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+        scan(source, next.past, source.size, next)
+    }
+    return arm_marker(source, next)
+}
+
+# With one possible marker, val can supply the advance before a
+# bare head n. The colon in val n:T instead requires the receiver.
+# With no marker choice left keep the unannotated receiver together.
+func range_arm(source:const SourceBytes in I, word:const Lexeme in L, after_by:bool)
+    -> bool ∀[const owner I, const owner L] {
+    if (word.kind == (Digits:TokenKind) || spells(source, word, "-")) return integer_arm(source, word)
+    if (!identifier(source, word)) return false
+    const ref next = new_lexeme() where [here -> L]
+    scan(source, word.past, source.size, next)
+    val raw <- spells(source, word, "raw")
+    if (!identifier(source, next) || (!raw && !spells(source, word, "val") && !spells(source, word, "ref"))) {
+        return arm_after_name(source, next)
+    }
+    if (raw) {
+        if (!spells(source, next, "ptr")) return false
+        scan(source, next.past, source.size, next)
+        if (!identifier(source, next)) return false
+    }
+    scan(source, next.past, source.size, next)
+    if (!raw && spells(source, next, ":")) return true
+    return (raw || !after_by) && arm_marker(source, next)
 }
 
 # With no stop yet, by can itself name the stop. In lo .. by by 2
@@ -1720,14 +1773,14 @@ func starts_short_arm(source:const SourceBytes in I, word:const Lexeme in L)
 func open_stop(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (range_end(edge, source, token)) return true
-    if (edge == (BracedItem:Edge) && starts_short_arm(source, token)) return true
+    if (edge == (BracedItem:Edge) && range_arm(source, token, false)) return true
     if (!spells(source, token, "by")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (edge == (BracedItem:Edge) && starts_short_arm(source, next)) return false
+    if (edge == (BracedItem:Edge) && range_arm(source, next, true)) return false
     if (spells(source, next, "by")) {
         scan(source, next.past, source.size, next)
-        if (edge == (BracedItem:Edge) && starts_short_arm(source, next)) return true
+        if (edge == (BracedItem:Edge) && range_arm(source, next, false)) return true
         return !bare_advance(edge, source, next)
     }
     return bare_advance(edge, source, next)
@@ -1772,6 +1825,7 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
     -> bool ∀[const owner I, const owner L] {
     if (token.kind == (Dot:TokenKind)) return !spells(source, token, "...")
     if (token.kind == (Symbolic:TokenKind)) {
+        if (edge == (BracedItem:Edge) && spells(source, token, "-") && integer_arm(source, token)) return false
         # A payload can itself be a transfer, as in return out <- input.
         # Only a source with an outer marker also owes its rank check.
         # A statement destination still ends before its marker.
