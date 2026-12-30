@@ -3,8 +3,8 @@ default {}
 
 using "pcl" ByteSpan
 using "cod/operators" (==)
-using "./../Syntax.cod" { Expression, Operation }
-using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, same_key }
+using "./../Syntax.cod" { Expression, Operation, Argument }
+using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -12,7 +12,7 @@ using "./Launch.cod" LaunchRead
 # names the launch owner. Literal text belongs to the static image.
 export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan }
 export data CallInput {
-    const ref expression:const Expression, form:InputForm,
+    const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr forwarded:const CallInput, ptr owner:const Acquisition,
     ptr formal:const FormalInput, ptr next:CallInput,
@@ -25,9 +25,25 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody,
     ptr first:CallInput, ptr last:CallInput,
-    ptr region_check:RegionCheck, ptr next:Application,
+    ptr region_check:RegionCheck, ptr construction:const RegionBuild, ptr next:Application,
 }
-export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, InvalidStatus }
+export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus }
+
+# An unsupported width is a departure at the option on execution,
+# before any allocation. Each write belongs to this private instance.
+export enum GraphFormat:UInt8 { Offset32, Offset64, WidthFailure }
+export data RegionStart {
+    const ref option:const Argument, const ref width:const CallInput, format:GraphFormat,
+    const ref field:const RegionField,
+}
+export data NullWrite {
+    const ref owner:const RegionStart, const ref field:const PointerField,
+    const ref input:const Argument, ptr next:NullWrite,
+}
+export data RegionBuild {
+    const ref start:const RegionStart, const ref root:const Argument,
+    ptr first:NullWrite, ptr last:NullWrite,
+}
 
 # The initializer produces this owner only on normal delivery. One
 # acquisition is in scope here. Every departure from its extent releases it.
@@ -49,7 +65,7 @@ export data RegionCheck {
 export func supply(call:Application in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; read = null; nested = null; forwarded = null; owner = null
+        expression = value; form <- form; magnitude <- 0; read = null; nested = null; forwarded = null; owner = null
         formal = null; next = null
     }
     case call.last of {

@@ -151,7 +151,7 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         ptr entry:const EntryNames in N = null
         ptr definitions:const MethodBody in N = null
         if (usable && bundle.size == 0) {
-            resolve_bodies(scope, source, bodies)
+            resolve_bodies(scope, source, unit, bodies)
             definitions = bodies.first
             if (role == (ProjectFile:SourceRole) && command_entry(path)) {
                 entry = resolve_entry(scope, source, unit.statements)

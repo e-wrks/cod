@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Constructing the selected syntax tree
+
+At [478dab31](https://github.com/e-wrks/cod/tree/478dab3103911bde3b20f82cbf26b6d8adc81522),
+both commands demand [new_tree](Revision.cod) through the selected
+initializer. [Formation](Formation.cod) retains the nominal target and
+declared fields in the provider's interpretation. The
+[construction check](checking/Construction.cod) connects the parameter
+use at `width -> ptr_bits` to the already supplied `UInt64`. It keeps the
+option and the root assignment in the body that produced them.
+
+An unsupported width must fail at the option before acquisition. After
+acquisition the provider owes release on every failure before successful
+delivery. Only a completed result transfers that obligation to the caller.
+See CoD v0.11.1 [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#region-construction-options)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Storage.md#stored-fields).
+The writable `Document` has four nullable references to readonly targets.
+Each write keeps its actual field declaration, nominal target, input and
+the same private owner. This check covers a single width option, one
+required root and one explicit null assignment per pointer field on a
+local product. An omitted or repeated assignment stops this check. Other
+initialization rules and runtime cleanup still need implementation.
+
+After the read returned, a disposable observer followed each command's
+checked calls to the constructor. Widths 32 and 64 picked the corresponding
+graph format. Zero, 48, 4294967360 and the largest `UInt64` kept their full
+values and the width failure. Reordering the assignments changed their
+recorded order. Renaming a field and changing its target in separate
+reads preserved the actual declared sites and keys. A different product
+with the same fields failed the nominal check. The
+[command comparison](../workloads/launch/commands.py) repeats `findings`
+in place of `conflicts` and checks the diagnostic at the initializer.
+
+Seed translation and the two seed-built commands each opened the same
+65 compiler and 34 bundled sources per entry, including 24 pcl files.
+The commands still stop before execution. The next operation is the
+early return in `compile` when either source root is empty.
+
 ### The document loan in both commands
 
 At [957f9993](https://github.com/e-wrks/cod/tree/957f9993e6db749c4465a664d0989c9d48f6cff3),

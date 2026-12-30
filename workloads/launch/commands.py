@@ -85,6 +85,12 @@ def check(seed, cmd, work):
     mismatch = f"compiler/Command.cod:{line}:12: error: no applicable free method\n".encode()
     revision.write_bytes(declaration.replace(b"ref root:Document", b"ref root:const Document"))
     expect(mismatch, edited, entry)
+    revision.write_bytes(declaration.replace(b"findings = null; conflicts = null", b"findings = null; findings = null"))
+    offset = body.index(b"new_tree(64)", body.index(b"export proc " + (b"save" if cmd == "cfe" else b"run")))
+    row = body.count(b"\n", 0, offset) + 1
+    column = offset - body.rindex(b"\n", 0, offset)
+    missing = f"compiler/Command.cod:{row}:{column}: error: region initializer checking unavailable here\n".encode()
+    expect(missing, edited, entry)
     revision.write_bytes(declaration)
     command.write_bytes(body.replace(b", Document, ReachedText", b", ReachedText") +
                         b"\ndata Document { dummy:UInt64 }\n")

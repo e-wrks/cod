@@ -3,10 +3,10 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region }
-using "./Spelling.cod" same_word
+using "./Formation.cod" { Bindings, EntryNames, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_product }
+using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Routine, Parameter, TypeUse, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
 export EntryNames
 
 # Keep sites in source order. Evaluation order belongs to preparation.
@@ -181,10 +181,81 @@ export func resolve_entry(scope:const Bindings in W, source:const SourceBytes in
     return names
 }
 
+# A different initializer may contain more name uses. Stop before
+# claiming that this body's names are complete in that case.
+func null_fields(source:const SourceBytes in N, target:const Expression in N) -> bool ∀[const owner N] {
+    if (target.kind != (FieldWrites:ExpressionKind) && target.kind != (Construction:ExpressionKind)) return false
+    ptr cursor:const Argument in N = target.arguments
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref arg:const Argument in N -> {
+                if (arg.value.kind != (Name:ExpressionKind) ||
+                    !named(source, arg.value.first, arg.value.past, "null")) return false
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
+# One direct region result. Keep its option operand in the ordinary
+# local scope. Labels and destination names are not free expressions.
+func region_result(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    unit:const Unit in N, ptr locals:const Local in N, item:const Statement in N)
+    -> bool ∀[owner N, const owner W] {
+    if (item.kind != (Return:StatementKind)) return false
+    case item.next of { null -> {}; _ -> { return false } }
+    case item.value of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            case value.options of {
+                null -> { return false }
+                ref options:const RegionOptions in N -> {
+                    case options.entries of {
+                        null -> { return false }
+                        ref option:const Argument in N -> {
+                            case option.next of { null -> {}; _ -> { return false } }
+                            if (!operand(names, scope, source, locals, option.value)) return true
+                            return record_root(names, scope, source, unit, value, option)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func record_root(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    unit:const Unit in N, value:const Expression in N, option:const Argument in N)
+    -> bool ∀[owner N, const owner W] {
+    case value.arguments of {
+        null -> { return false }
+        ref root:const Argument in N -> {
+            case root.next of { null -> {}; _ -> { return false } }
+            if (!null_fields(source, root.value)) return false
+            case root.value.label of {
+                null -> { return false }
+                ref site:const ByteSpan in N -> {
+                    case resolve_product(scope, source, unit, site) of {
+                        null -> { return false }
+                        ref product:const RootProduct in N -> {
+                            names.constructed = make RegionSource in N {
+                                expression = value; option = option; root = root; product = product
+                            }
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # Only ordinary headers with supported inputs reach this walk. A gap in
 # one body does not stop name resolution for any other definition.
 func body_names(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    routine:const Routine in N) -> void ∀[owner N, const owner W] {
+    unit:const Unit in N, routine:const Routine in N) -> void ∀[owner N, const owner W] {
     ptr locals:const Local in N = null
     ptr cursor:const Parameter in N = routine.parameters
     val more <- true
@@ -199,11 +270,19 @@ func body_names(names:EntryNames in N, scope:const Bindings in W, source:const S
     }
     case routine.block of {
         null -> { stop(names, routine.name.first, routine.name.past):void }
-        ref block:const Block in N -> { statements(names, scope, source, locals, true, block.body):void }
+        ref block:const Block in N -> {
+            case block.body of {
+                null -> { return }
+                ref item:const Statement in N -> {
+                    if (region_result(names, scope, source, unit, locals, item)) { return }
+                }
+            }
+            statements(names, scope, source, locals, true, block.body):void
+        }
     }
 }
 
-export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes in N, bodies:Bodies in N)
+export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes in N, unit:const Unit in N, bodies:Bodies in N)
     -> void ∀[const owner W, owner N] {
     ptr cursor:MethodBody in N = bodies.first
     while (true) {
@@ -212,7 +291,7 @@ export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes i
             ref body:MethodBody in N -> {
                 case body.names of {
                     null -> {}
-                    ref names:EntryNames in N -> { body_names(names, scope, source, body.routine) }
+                    ref names:EntryNames in N -> { body_names(names, scope, source, unit, body.routine) }
                 }
                 cursor = body.next
             }
