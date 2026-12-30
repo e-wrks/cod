@@ -2114,6 +2114,8 @@ private partial def value (view : View X) (env : Env) (e : Expr)
       else
         let v ← value view env arg none
         match v.kind, kind with
+        | .word, .i32 =>
+          pure ⟨kind, .temporary (← fresh fun i => .narrowInt32 i t.site v)⟩
         | .rune, .u32 | .byte, .word | .u32, .word | .word, .brand _ | .brand _, .word =>
           pure ⟨kind, .temporary (← fresh fun i => .cast i kind v)⟩
         | _, _ => throw (t.error "unsupported conversion")

@@ -18,6 +18,12 @@ export data EntryChecks {
     outcome:CallCheck, ptr gap:const Expression,
 }
 
+# An empty call list has no selection failure. The caller still needs
+# its own completion, even when the body returns a literal directly.
+export func new_checks() -> ref EntryChecks in N ∀[owner N] {
+    return make EntryChecks in N { tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
+}
+
 export data Checking {
     const ref source:const SourceBytes, const ref result:EntryChecks, ptr env:Environment,
     ptr handler:const CatchBinding, ptr current:const FreeUse, ptr last_test:CountTest, ptr last_read:LaunchRead, ptr last_call:Application,
@@ -59,6 +65,8 @@ export func magnitude(value:const Expression in N, source:const SourceBytes in N
     number <- n
     return true
 }
+
+export func fits_status(n:UInt64) -> bool { return n < 2147483648 }
 
 func vector(check:Checking in N, value:const Expression in N) -> bool ∀[owner N] {
     case value.child of {
@@ -162,7 +170,7 @@ func argument(check:Checking in N, call:Application in N, value:const Expression
         Integer -> {
             val n <- 0:UInt64
             if (!magnitude(value, check.source, n)) return stop(check, value)
-            if (n > 2147483647) {
+            if (!fits_status(n)) {
                 if (call.callee.facility == (ProcessExit:Facility)) return stop(check, value)
                 const ref wide = supply(call, value, WideLiteral:InputForm)
                 wide.magnitude <- n
@@ -310,7 +318,7 @@ export func select_calls(revision:const Revision in N) -> ptr EntryChecks in N �
         null -> { return null in N }
         ref names:const EntryNames in N -> {
             case names.gap of { null -> {}; _ -> { return null in N } }
-            const ref result = make EntryChecks in N { tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
+            const ref result = new_checks() where [N -> N]
             const ref check = make Checking in N {
                 source = revision.source; result = result; env = null; handler = null; current = names.first; last_test = null; last_read = null; last_call = null
             }

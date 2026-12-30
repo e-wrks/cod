@@ -61,9 +61,10 @@ run each scope's cleanup with its own supplies, then restore in reverse
 order before releasing storage. Determine an outward return destination
 before restoring its binding.
 
-**The receiver invokes the supplied body.** CoD has no operation that
-re-enters its supplier. Track the supplying activation for lexical slots
-and the applicable control destinations. Resolve symbols under the
+**The receiver invokes the supplied body.** Track the
+[supplying activation](https://github.com/e-wrks/cod-lang/blob/413e4179803fea45fa2e73b30af448b2f9cdd3ff/design/CallableStorageAndHereAccess.md#an-effect-in-a-here-callback)
+for lexical slots and the applicable control destinations. The call
+leaves the intervening activations live. Resolve symbols under the
 [bindings active at invocation](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#effect-installations-in-here-callbacks).
 On normal completion the invoker continues after the call. An outward
 return follows its lexical destination through intervening cleanup.

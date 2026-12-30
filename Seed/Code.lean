@@ -16,7 +16,7 @@ structure Target where
 
 /-- Managed arrays and record fields in the seed store only these elements. -/
 inductive Element where
-  | boolean | byte | word | brand (id : Link) | enumeration (id : Link)
+  | boolean | byte | i32 | word | brand (id : Link) | enumeration (id : Link)
   deriving BEq, Inhabited
 
 /-- The same declaration can be reached in both graph formats in one invocation. -/
@@ -45,12 +45,14 @@ end
 def Element.valueType : Element → ValueType
   | .boolean => .boolean
   | .byte => .byte
+  | .i32 => .i32
   | .word => .word
   | .brand id => .brand id
   | .enumeration id => .enumeration id
 
 def Element.width : Element → Nat
   | .boolean | .byte | .enumeration _ => 1
+  | .i32 => 4
   | .word | .brand _ => 8
 
 def Measure.fixed (bytes : Nat) : Measure := ⟨bytes, bytes⟩
@@ -1072,6 +1074,7 @@ inductive Step where
   | receiveRegion (id region : Nat) (home : Option Nat)
   | binary (id : Nat) (site : Site) (op : Operator) (a b : Value)
   | cast (id : Nat) (kind : ValueType) (value : Value)
+  | narrowInt32 (id : Nat) (site : Site) (value : Value)
   | product (id : Nat) (link : Link) (fields : List (Nat × Value))
   | project (id : Nat) (base : Value) (index : Nat) (kind : ValueType)
   | construct (id : Nat) (shape : SumShape) (tag : Nat) (fields : List Value)

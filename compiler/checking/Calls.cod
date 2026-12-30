@@ -114,7 +114,9 @@ export data ResultLoan {
 export data MatchReturn {
     const ref loan:const ResultLoan, const ref absent:const Application, const ref present:const Application,
 }
+export data LiteralReturn { const ref expression:const Expression, value:Int32 }
 export data StatusBody {
+    ptr literal:const LiteralReturn,
     ptr matched:const MatchReturn,
     ptr status_test:const StatusTest,
     ptr presence:const PresenceTest,

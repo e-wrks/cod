@@ -81,7 +81,10 @@ def check(seed, cmd, work):
     # Both early reports return through the caller's owner. Two false
     # guards, the protected read and its diagnostic branch reach
     # the matching field. Only presence supplies the entry reference.
-    expect(PENDING, ".", entry)
+    # The other exit demands usage. Its own builder is ready when
+    # checking reaches the first receiver application.
+    usage = b"compiler/Command.cod:29:5: error: status body checking unavailable here\n"
+    expect(usage, ".", entry)
 
     # Both commands give a writable Document to the private compile
     # call. Read the same callers with a changed field or formal.
@@ -122,7 +125,7 @@ def check(seed, cmd, work):
     project_api.write_bytes(api.replace(b"texts = ", b"records = "))
     renamed_field = body.replace(b"project.texts", b"project.records")
     command.write_bytes(renamed_field)
-    expect(PENDING, edited, entry)
+    expect(usage, edited, entry)
     revision.write_bytes(declaration)
     project_api.write_bytes(api)
     # The reference from the presence arm cannot satisfy a writable
@@ -201,7 +204,7 @@ def check(seed, cmd, work):
     command.write_bytes(wrong)
     expect(unsupported(wrong, b"narrow(text)", "no applicable free method"), edited, entry)
     command.write_bytes(body)
-    expect(PENDING, edited, entry)
+    expect(usage, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")
@@ -256,6 +259,15 @@ def check(seed, cmd, work):
     provider.write_text(same)
     main.write_text(both)
     expect(PENDING)
+    # Check the selected definition after renaming it. Only the
+    # literal outside Int32 should fail, at the producer's operand.
+    provider.write_text(same.replace("return 0", "return 2147483647"))
+    expect(PENDING)
+    bad = same.replace("return 0", "return 2147483648")
+    provider.write_text(bad)
+    column = bad.encode().index(b"2147483648") + 1
+    expect(f"billing/__modu__.cod:1:{column}: error: expected an Int32 result\n".encode())
+    provider.write_text(same)
     main.write_text(mixed)
     expect(b"__main__.cod:3:6: error: no applicable free method\n")
     for group in (same + separate, separate + same):

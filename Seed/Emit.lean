@@ -426,6 +426,10 @@ private partial def steps (spec : Specialization) (ops : Array Step) (path : Exi
           s!"{cType action.shape.result} v{i} = bits{i};\n(void)v{i};\n"
       | .binary i site op a b => binary pending i site op a b
       | .cast i k v => s!"{cType k} v{i} = ({cType k}){scalar v};\n"
+      | .narrowInt32 i site v =>
+        s!"uint64_t source{i} = {scalar v};\n" ++
+        failure pending s!"source{i} > INT32_MAX" site "InexactError: UInt64 outside Int32" ++
+        s!"int32_t v{i} = (int32_t)source{i};\n"
       | .product i link fields =>
         let data := fields.map fun (index, v) => s!".f{index} = {scalar v}"
         s!"product{link.index} v{i} = \{ " ++ String.intercalate ", " data ++ " };\n"

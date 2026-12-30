@@ -407,6 +407,32 @@ for the status comparison using `!=`. A caller that keeps the earlier
 discarding the successful scalar result under [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 Signed arithmetic and general conversions remain outside this path.
 
+### Store the checked status beside its expression
+
+The checker needs both the returned `Int32` and its located expression.
+Only keeping the syntax would leave the next consumer to decode a
+literal again. A `StatusTest` has a different source for its value.
+It refers to a preceding call whose status becomes available at runtime.
+
+At [8105a254](https://github.com/e-wrks/cod/tree/8105a254dcd4b50f47b4686636bcd6c421d2be47)
+the [record layout](../Seed/Form.lean) gives an unbound `Int32` a
+four-byte signed field. A local declaration can hide that spelling
+even before its layout is complete. The [stored example](../workloads/positions/check.sh)
+puts the field after a required reference, at byte 4 or 8 according
+to the actual owner. The [runtime](../Seed/Runtime.lean) copies just
+four bytes at the immediate access.
+
+Follow CoD v0.12.1 [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals)
+and [Numeric conversions](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-conversions).
+For a bare literal, `-2147483648` fits while `2147483648` fails during
+translation. For `measured(n):Int32` the [emitter](../Seed/Emit.lean)
+evaluates the call once, checks the full `UInt64` against `INT32_MAX`,
+then converts. Truncating first would make `4294967360` appear to be
+64. The failed conversion reports `InexactError` at the annotation,
+runs the deferred write and withholds the result. This covers the
+trusted caller's failure path. General exception dispatch, signed
+arithmetic and other narrowing conversions are separate.
+
 ### Write the command status in a synchronous callback
 
 A diagnostic caller starts with `val status <- 55:Int32`. In
