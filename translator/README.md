@@ -2698,3 +2698,47 @@ Both passed the source, meaning, launch and delivery suites. Generated
 including 24 pcl files per command. Both complete translations stopped
 before emission at [Project.cod line 285](../compiler/Project.cod#L285),
 column 49 on the placement of the diagnostic copy.
+
+### Retain both diagnostic lists in the document
+
+[keep_finding](../compiler/Project.cod#L280-L295) must keep an issue after
+the parse run ends. Its unexpected span refers to bytes in the client's
+revision. The two lists and their byte arrays still belong to the parser.
+[retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod#L99-L109) receives
+a readonly diagnostic in P and places its copy in the caller's S through
+the declared N role. See CoD v0.12.1 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+A placed method call uses the selected receiver and the same destination
+as a free call. A nested producer can take that destination directly
+from the enclosing construction, even when no ordinary input names it.
+[copy_expected and copy_custom](../bundled/pcl/DiagnosticStorage.cod#L50-L95)
+each keep a nullable head, append in traversal order and place the
+payloads in that same destination. The inner full blocks use outer
+owners for the copies and update the surrounding cursors. These blocks
+have no lexical allocations, delayed actions or local transfers.
+
+At [32c196d9](https://github.com/e-wrks/cod/tree/32c196d9fb021f74692850ab806dd988b3fce176/translator)
+two private clients changed only publication of `keep_finding`,
+`keep_text` and `Reached`. One saved the issue directly. The other
+visited a terminal snapshot through the unchanged bundle producer and
+visitor. Each severed both original chains, changed the live offset and
+saved a second issue. After the parser tree closed and another 500000
+bytes were allocated in the document, the first issue still held [1,3).
+A label preceded an end-of-input item with a present empty byte array.
+The two custom messages preserved the input bytes and then `界!`.
+The next issue was at 4 with neither list. It was the last finding.
+There was no denied access in these runs. They do not cover attaching
+a declaration note or rendering a message.
+
+Both clients returned 73 at -O0 and -O2 for zero, seven and 105000 input
+bytes with document/parser widths of 32/64 and 64/32.
+
+Two clean builds produced SHA-256
+`86fd79cd1c7d27461cea1f1c66ae102c9863a23d1611a8fa33fbd88a431746ca`.
+Both passed the source, meaning, launch and delivery suites. The generated
+`RequireOperand` trees and both inventories matched, with 101 inputs
+including 24 pcl files per command. The complete translations stopped
+before emission on the [resolve_entry call](../compiler/Revision.cod#L157)
+at [7820,7852). The translator could not yet account for the declared
+owner N of the [entry result](../compiler/Entry.cod#L410-L417).
