@@ -37,3 +37,9 @@ outline_of("import \"./Defs.cod\" func f({ x <- y })[i] <-:+ z",
     "import ./Defs.cod func\n")
 outline_of("using \"./Defs.cod\" data Row[X] { x:X }",
     "using ./Defs.cod\nprivate data Row type X x:X\n")
+outline_of("using \"./Defs.cod\" type obj.n = v",
+    "using ./Defs.cod type\n")
+outline_of("import \"./Defs.cod\" data slot[i] <-> other",
+    "import ./Defs.cod data\n")
+outline_of("using \"./Defs.cod\" type Row = T",
+    "using ./Defs.cod\nprivate type Row:T\n")

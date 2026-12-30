@@ -1310,6 +1310,49 @@ All seven frontend groups passed on `720406ad` with the verified
 found 288 clean outlines. All 288 project reads reached EOF, with
 findings on the four known bundled copies.
 
+### A selector before an assignment or swap
+
+At [a003194f](https://github.com/e-wrks/cod/tree/a003194fdc12b3424233b9ae829ccfa3c72c8cf8)
+[Publication](grammar/heads/publication/Publication.cod) extends the
+[named destination check](#a-selector-before-a-named-destination).
+After the name it skips one possible binder list. An immediate `=`
+still leaves room for a [synonym](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#nominal-and-opaque-brands),
+sum or [function holder](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#owned-callables).
+After a field, call or second index the same sign can only start
+the source of a reference assignment here. Either exact swap can
+follow a bare name as well. The [outline client](../workloads/declarations/README.md#a-field-assignment-or-swap-after-the-path)
+distinguishes a selected `type` from a declaration introducer.
+
+The lookahead stops at the outer operator. The ordinary reader keeps
+the assigned place and source, or the two operands of a
+[swap](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#reference-assignment-and-swap).
+After parse session release, 3,120 disposable comparisons with
+an explicit separator agreed on the selection sites, statement kind,
+operator and operands. They covered 240 reference assignments, 720 swaps
+and 2,160 value transfers, including nested calls, quoted delimiters
+and CRLF comments. All reached a later independent initializer error.
+
+In 432 project reads, 144 references to the selected name or rename
+succeeded and the other 288 failed as expected. Another 336 earlier
+call controls kept their outcomes. Of 44 declaration controls, 32
+reached only the later error, including `func test = isEmpty` and
+the [bundled Maybe](../bundled/containers/maybe/__modu__.cod)
+with and without `export`. Four method declarations through `using`
+lacked extension authority. Eight inputs still stopped at `=` in
+`type Row[X] = Cell[X]` or `data Row[X] = L { X } | R`, with or
+without a separator before the declaration.
+
+One bracket before `=` remains open on this pin. For example
+`using "./Defs.cod" type slot[1] = v` and `slot[g(x)]` in the same
+position stop in the declaration. A separator after `type` lets
+each reach the later error. A single name in `[X]` can itself be a
+declaration binder.
+
+All seven frontend groups passed on `a003194f` with the verified
+`f670317b` pair, including 220 direct project reads. All 288 outlines
+were clean. All 288 project reads reached EOF, with findings on the
+four known bundled copies.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).

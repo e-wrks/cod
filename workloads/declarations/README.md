@@ -90,6 +90,19 @@ selector. The outline retains the product declaration and its type
 parameter. The [project comparison](../../compiler/Inventory.md#a-selector-before-a-named-destination)
 also checks which names reach the receiving world.
 
+### A field assignment or swap after the path
+
+Compare `using "./Defs.cod" type obj.n = v` with
+`using "./Defs.cod" type Row = T`. The [client](__main__.cod)
+checks that the first request selects `type`, leaving the field
+assignment to the statement reader. The second request has no selector
+and the next declaration is a synonym. In `import "./Defs.cod" data slot[i] <-> other`
+the swap also leaves `data` on the request.
+
+The [project checks](../../compiler/Inventory.md#a-selector-before-an-assignment-or-swap)
+compare the actual destination and swap operands with the same inputs
+separated by a semicolon.
+
 ## Discover requests before dependency lookup
 
 The [outline client](Check.cod) can inspect the request for `ByteSpan` as
