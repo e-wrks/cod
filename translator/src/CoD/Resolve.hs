@@ -54,6 +54,8 @@ calls = concatMap $ \stmt -> case stmt of
   C.Set _ value -> uses value
   C.ReturnValue value -> uses value
   C.ScalarLocal _ _ value -> uses value
+  C.HeldWord _ value -> uses value
+  C.DeferredWord{} -> []
   C.Let _ value -> uses value
   C.Assert value -> uses value
   C.Change dest value -> uses dest ++ uses value
@@ -161,7 +163,16 @@ sequenceBody scope locals output (stmt:rest) = do
       bindSupplied scope locals dest name groups inputs (checkGroup scope output name)
     PlacedCall label name inputs owner role -> place scope locals output label name inputs owner role
     _ -> (locals,) <$> statement scope locals output stmt
-  (code:) <$> sequenceBody scope later output rest
+  following <- sequenceBody scope later output rest
+  -- A delayed block needs the live lexical slot even after its C++
+  -- declaration block ends. A nested full callback drains its own
+  -- registrations while any captured outer slots are still live.
+  let readsSlot n (C.DeferredWord _ _ i) = n == i
+      readsSlot _ _ = False
+      retained = case code of
+        C.ScalarLocal n C.Unsigned rhs | C.within (readsSlot n) following -> C.HeldWord n rhs
+        _ -> code
+  pure (retained : following)
 
 statement :: Scope w -> Parameters w -> Result (Head w) -> Statement -> Either String C.Statement
 statement scope locals output (Match subject absent binding present) = do
@@ -184,6 +195,14 @@ statement scope locals output@ReadView{} (Return value) = returnLoan scope local
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
 statement scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs
 statement scope locals _ (SetField dest field) = setField scope locals dest field
+statement scope locals _ (Delay dest member source discard@(Written _ ty)) = do
+  unless (ty == "void" && builtinType scope discard) (at discard "expected void")
+  write <- setField scope locals dest (Initial member AssignValue (Local source))
+  -- Product parameters cannot be rebound in the supported subset.
+  -- Keep the fixed descriptor, never the payload address or scalar value.
+  case write of
+    C.Update (C.Parameter i) (C.Write C.WordCell pos (C.WordSlot n)) -> pure (C.DeferredWord i pos n)
+    _ -> at dest "unsupported delayed assignment"
 statement scope locals output (While test body) =
   C.While <$> condition scope locals test <*> sequenceBody scope locals output body
 statement _ _ output Leave = do

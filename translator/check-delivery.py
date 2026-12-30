@@ -293,16 +293,20 @@ with tempfile.TemporaryDirectory() as work:
     code = parser.read_text(encoding="utf-8")
     start = code.index("            view r := reader", code.index("here misplaced(", code.index("export proc collect(")))
     end = code.index("\n}", start)
-    parser.write_text(code[:start] + """            assert token.first == 0
+    parser.write_text(code[:start] + """            assert run.cuts == 0
+            run.cuts <- 5:UInt64
+            assert token.first == 0
             assert token.past == 0
             assert token.kind == (End:TokenKind)
             token.past <- 17:ByteOffset
             return;
         }}
+        assert run.cuts == 5:UInt64
         assert token.past == 17:ByteOffset
         token.past <- 47:ByteOffset
         return;
     }}
+    assert run.cuts == 0
     assert token.past == 47:ByteOffset
     const ref ticket = make Request in N {
         path <- make ByteSpan { first <- 0:ByteOffset; past <- 1:ByteOffset }
@@ -324,10 +328,14 @@ with tempfile.TemporaryDirectory() as work:
     # return must let the enclosing caller observe the same token.
     parsing = root / "bundled/pcl/Parsing.cod"
     code = parsing.read_text(encoding="utf-8")
-    for name in ("during", "item"):
-        start = code.index("{", code.index("export proc " + name + "("))
-        end = code.index("\n}", start)
-        code = code[:start] + "{ parse()" + code[end:]
+    # Preserve the save, delayed write and invocation. Installation of
+    # the full input view and item processing remain separate operations.
+    start = code.index("    view current", code.index("export proc during("))
+    end = code.index("    parse()", start)
+    code = code[:start] + code[end:]
+    start = code.index("{", code.index("export proc item("))
+    end = code.index("\n}", start)
+    code = code[:start] + "{ parse()" + code[end:]
     parsing.write_text(code, encoding="utf-8")
     # Snapshots of the same builder can have distinct lexical owners.
     before = bounded.index("    return with_progress()", bounded.index("proc read_module("))

@@ -21,6 +21,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReturnScope Name [(Name, Name)] [Statement]
                | Receive Name Name (Written [Expr])
                | ReturnNull Name | Leave | While Expr [Statement]
+               | Delay Name Name Name Name
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Augment Name Name Expr | Assert Expr
                | SetInstalled Name Name Name Expr
@@ -98,6 +99,9 @@ statement =
   <|> Protect <$> (word "try" *> block)
               <*> (word "catch" *> punct "(" *> ordinary)
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
+  <|> Delay <$> (word "defer" *> punct "{" *> punct "(" *> ordinary)
+            <*> (punct "." *> ordinary) <*> (punct "<-" *> ordinary)
+            <*> (punct ")" *> punct ":" *> ordinary <* semi <* punct "}")
   <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
   <|> Assert <$> (word "assert" *> expr)
   <|> word "effect" *> choice

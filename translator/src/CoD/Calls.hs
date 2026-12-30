@@ -946,7 +946,8 @@ bindValue scope locals name@(Written _ key) expr = do
   Loan kind _ value <- operand scope locals expr
   unless (Map.notMember key locals && copyable kind) (at name "unsupported local value")
   let n = Map.size locals
-  pure (Map.insert key (scalar kind (C.Local n)) locals, C.ScalarLocal n (mode kind) value)
+      slot = if kind == WordValue then C.WordSlot n else C.Local n
+  pure (Map.insert key (scalar kind slot) locals, C.ScalarLocal n (mode kind) value)
 
 assignValue :: Scope w -> Parameters w -> Name -> Expr -> Either String C.Statement
 assignValue scope locals name rhs = do

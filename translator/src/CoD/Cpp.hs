@@ -27,7 +27,7 @@ data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | AsBytes Value | Empty (Maybe Value)
-           | Argument Word64 | Image ByteString | Parameter Int | Local Int
+           | Argument Word64 | Image ByteString | Parameter Int | Local Int | WordSlot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | Callback (Maybe Int) [Statement]
@@ -47,6 +47,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | PassOwner Int (Maybe Value) Invocation
                | ReturnNull | Match Value Int [Statement] [Statement]
                | Allocate Int Elements Value Value
+               | HeldWord Int Value | DeferredWord Int Measure Int
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
                | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value (Maybe Value)
@@ -140,6 +141,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       PassOwner _ Nothing _ -> True
       _ -> False
     owns = within $ \stmt -> case stmt of
+      DeferredWord{} -> True
       Acquire{} -> True
       OwnHandle{} -> True
       Install{} -> True
@@ -271,6 +273,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         [indent ++ "const std::uint64_t count" ++ show n ++ " = " ++ value size ++ ";"
         ,indent ++ array shape ++ " " ++ local n ++ "{destination, destination.allocate<" ++ element shape ++ ">(count"
                 ++ show n ++ ", " ++ value fill ++ ")};"]
+      HeldWord n rhs ->
+        [indent ++ "auto& " ++ local n ++ " = activation.keep<std::uint64_t>(" ++ value rhs ++ ");"]
+      DeferredWord param pos source ->
+        [indent ++ "activation.defer_word(x" ++ show param ++ ", " ++ measure pos ++ ", " ++ local source ++ ");"]
       ScalarLocal n kind rhs ->
         [indent ++ "[[maybe_unused]] " ++ passing kind ++ " " ++ local n ++ " = " ++ value rhs ++ ";"]
       Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
@@ -369,6 +375,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       unlines (statements "            " body) ++
       "          } catch (const IOException& failure) { throw EscapedIO{&origin, failure}; }\n        }"
     value (Local n) = local n
+    value (WordSlot n) = local n
     value (Argument i) = "ctx.argument(" ++ show i ++ "ULL)"
     value (Parameter i) = "x" ++ show i
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
