@@ -169,16 +169,6 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     field (Binding src name) = "v_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
     slot (Binding src name) = "s_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
     method (ObjectCode src n) = "p_" ++ unitName src ++ show n
-    lexical = within $ \stmt -> case stmt of
-      Initialize{} -> True
-      Let _ (New Nothing _ _ _) -> True
-      Let _ (Empty Nothing) -> True
-      Rebind _ (Just (New Nothing _ _ _)) -> True
-      Let _ (Called (Invoke _ _ args)) -> any lexicalArgument args
-      _ -> False
-    lexicalArgument (_,LexicalBacking) = True
-    lexicalArgument (_,Empty (Just LexicalBacking)) = True
-    lexicalArgument _ = False
     owns = within $ \stmt -> case stmt of
       InstallExit{} -> True
       BorrowView{} -> True
@@ -276,7 +266,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       Unary -> ["    check_status(cod_native_" ++ link ++ "(handle));"]
       WithBytes -> ["    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes)));"]
     bodyOf (Procedure _ _ body) =
-      ["  Backing lexical{Edges::Narrow};" | lexical body] ++
+      -- Every full invocation owns its lexical destination, including
+      -- placements nested in a case subject or supplied by a group.
+      ["  Backing lexical{Edges::Narrow};"] ++
       ["  Activation activation;" | owns body || leaves body] ++
       if within (\case InstallExit{} -> True; _ -> False) body then
         ["  try {"] ++ statements "    " body ++

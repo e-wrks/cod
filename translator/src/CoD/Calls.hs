@@ -1241,9 +1241,9 @@ loan scope locals (Field source name@(Written site label)) = do
     _ -> at name "unsupported field access"
 -- A nested producer uses the caller's grant at this argument or field.
 loan scope locals (PlacedInput receiver name args owner@(Written _ key) label) = do
-  let role = Role key
-  storage <- allocationBacking locals owner
-  nestedCall scope locals role storage receiver name args label
+  let here = key == "here" && Map.notMember key locals
+  storage <- if here then pure C.LexicalBacking else allocationBacking locals owner
+  nestedCall scope locals (if here then Lexical else Role key) storage receiver name args label
 loan _ _ (InlineBody _ body) = at body "unsupported inline body"
 loan _ _ (Absent name _) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"

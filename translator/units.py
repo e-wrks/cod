@@ -2,6 +2,8 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import json
+import os
 import subprocess
 
 
@@ -28,15 +30,25 @@ def link(tree, program, flags, native=()):
     subprocess.run([*command, *objects, *empty, *native, "-o", program], check=True)
 
 
-def link_posix(tree, program, level, providers):
+def link_posix(tree, program, level, providers, *, hosted=False):
     flags = ["-pthread", level, "-Wall", "-Wextra", "-Werror"]
-    objects = []
-    for unit in providers:
+
+    def provider(unit, *options):
         obj = tree / (Path(unit).stem + ".o")
-        subprocess.run([DRIVER, "cc", "-std=c11", *flags, "-D_POSIX_C_SOURCE=200809L",
+        subprocess.run([DRIVER, "cc", "-std=c11", *flags, *options, "-D_POSIX_C_SOURCE=200809L",
                         "-include", RUNTIME / "cod_native.h", "-include", "string.h",
                         "-c", ROOT / unit, "-o", obj], check=True)
-        objects.append(obj)
+        return obj
+
+    objects = [provider(unit) for unit in providers]
+    if hosted:
+        args = subprocess.check_output([DRIVER, "host-cc"]).split(b"\0")[:-1]
+        driver = ",".join(json.dumps(os.fsdecode(a)) for a in args)
+        config = os.environ["LLVM_CONFIG"]
+        include = subprocess.check_output([config, "--includedir"], text=True).strip()
+        objects.append(provider("compiler/HostPosix.c", "-I", include, "-DCOD_HOST_CC=" + driver))
+        objects.extend(subprocess.check_output([config, "--libs", "core", "bitwriter", "irreader"],
+                                               text=True).split())
     link(tree, program, flags, objects)
 
 
@@ -46,5 +58,5 @@ def build_command(translator, name, work, level="-O0"):
     program = work / name
     subprocess.run([translator, "cpp", ROOT, entry, tree], env={}, check=True)
     link_posix(tree, program, level, ("bundled/os/file/InputPosix.c",
-                                      "bundled/os/file/StandardErrorPosix.c"))
+                                      "bundled/os/file/StandardErrorPosix.c"), hosted=True)
     return program, entry

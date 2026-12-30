@@ -5,6 +5,8 @@ using "std:exceptions" IOException
 using "std:text-storage" utf8_size
 using "cod/operators" (==)
 using "./Discovery.cod" command_entry
+using "./Preparation.cod" { prepare_exit, ExitProgram }
+using "./Build.cod" build
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
 using "./checking" { check_calls, EntryChecks, CallCheck, Application, StatusBody, ProviderGap, ProviderCheck, TextReturn, RegionReturn }
@@ -60,9 +62,21 @@ proc check_headers(entry:const ReachedText in N, names:const EntryNames in N) ->
     return 0
 }
 
-proc prepare_calls(inputs:const EntryChecks in N, entry:const ReachedText in N) -> Int32 ∀[const owner N] {
+proc prepare_calls(inputs:const EntryChecks in N, entry:const ReachedText in N, output:const String in O)
+    -> Int32 ∀[const owner N, const owner O] {
     case inputs.gap of {
-        null -> { return prepare_bodies(entry, inputs.calls) }
+        null -> {
+            val status <- check_bodies(entry, inputs.calls)
+            if (status != 0) return status
+            case prepare_exit(entry, inputs) where [here -> G] of {
+                null -> { return report("error: program preparation is not implemented\n") }
+                ref program:const ExitProgram in here -> {
+                    try { status <- build(program, output) }
+                    catch (failure:const IOException) { return report("error: cannot build or launch program\n") }
+                    return status
+                }
+            }
+        }
         ref gap:const Expression in N -> {
             val site <- make ByteSpan { first <- gap.first; past <- gap.past }
             case inputs.outcome of {
@@ -104,7 +118,7 @@ proc check_entry(entry:const ReachedText in N) -> Int32 ∀[const owner N] {
 }
 
 proc compile(root:const String in R, entry:const String in E, bundled:const String in B,
-    project:Document in N) -> Int32 ∀[const owner R, const owner E, const owner B, owner N] {
+    project:Document in N, output:const String in O) -> Int32 ∀[const owner R, const owner E, const owner B, owner N, const owner O] {
     if (utf8_size(root) == 0 || utf8_size(bundled) == 0) return report("error: missing source root\n")
     if (!command_entry(entry)) return report("error: expected a project-relative __main__.cod entry\n")
     const ref messages = make StringBuilder()
@@ -121,7 +135,7 @@ proc compile(root:const String in R, entry:const String in E, bundled:const Stri
             if (status != 0) return status
             case check_calls(entry_text) of {
                 null -> { return report("error: missing entry resolution\n") }
-                ref inputs:const EntryChecks in N -> { return prepare_calls(inputs, entry_text) }
+                ref inputs:const EntryChecks in N -> { return prepare_calls(inputs, entry_text, output) }
             }
         }
     }
@@ -131,24 +145,24 @@ export proc save(root:const String in R, entry:const String in E, bundled:const 
     output:const CString in O) -> Int32 ∀[const owner R, const owner E, const owner B, const owner O] {
     if (utf8_size(output) == 0) return report("error: missing executable path\n")
     own region tree:SyntaxTree <- new_tree(64)
-    return compile(root, entry, bundled, tree.root)
+    return compile(root, entry, bundled, tree.root, output)
 }
 
 export proc run(root:const String in R, entry:const String in E, bundled:const String in B)
     -> Int32 ∀[const owner R, const owner E, const owner B] {
     own region tree:SyntaxTree <- new_tree(64)
-    return compile(root, entry, bundled, tree.root)
+    return compile(root, entry, bundled, tree.root, "")
 }
 
 # A nested failure belongs to the selected routine's source. A clean
-# entry still has unchecked callees and cannot yet be executed.
-proc prepare_bodies(entry:const ReachedText in N, ptr first:const Application in N)
+# read alone does not establish a complete program.
+proc check_bodies(entry:const ReachedText in N, ptr first:const Application in N)
     -> Int32 ∀[const owner N] {
     ptr cursor:const Application in N = first
     val status <- 0:Int32
     while (true) {
         case cursor of {
-            null -> { return report("error: program preparation is not implemented\n") }
+            null -> { return 0 }
             ref call:const Application in N -> {
                 status <- body_status(entry, call)
                 if (status != 0) return status
