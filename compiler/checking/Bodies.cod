@@ -124,7 +124,7 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, result:
 func request(call:Application in N, body:const MethodBody in N) -> ref StatusBody in N ∀[owner N] {
     val name <- body.routine.name
     const ref result = make StatusBody in N {
-        workspace = null; reported = null; first_member = null; last_member = null; protected = null; presence = null; matched = null; status_test = null
+        workspace = null; bytes = null; reported = null; first_member = null; last_member = null; protected = null; presence = null; matched = null; status_test = null
         early = null; completion = null; literal = null; outcome <- OutsideSubset:CallCheck
         gap = make ByteSpan in N { first <- name.first; past <- name.past }
     }
@@ -140,9 +140,9 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
         ref file:const ReachedText in N -> {
             val complete <- status_body(file.revision.source, call, body, names, result, nested)
             link_members(entry, nested, result)
-            if (complete && nested.outcome == (Accepted:CallCheck)) {
+            if (nested.outcome == (Accepted:CallCheck)) {
                 link_calls(entry, nested)
-                if (nested.outcome == (Accepted:CallCheck)) {
+                if (complete && nested.outcome == (Accepted:CallCheck)) {
                     case result.completion of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     case result.matched of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }
                     case result.reported of { null -> {}; _ -> { result.outcome <- Accepted:CallCheck } }

@@ -4,14 +4,15 @@ default {}
 using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Spelling.cod" named
-using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation }
+using "./../Spelling.cod" { named, matches }
+using "./../formation" MethodType { ArrayReference }
+using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
 using "./../Formation.cod" { FreeUse, BuilderLocal, Facility, CatchBinding, DefinitionKey, same_key }
-using "./../Entry.cod" EntryNames
+using "./../Entry.cod" { EntryNames, lexical_argument }
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
+using "./Calls.cod" { Application, OwnerArgument, selected_result, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
 
 export data EntryChecks {
     ptr tests:CountTest, ptr reads:LaunchRead, ptr calls:Application,
@@ -198,9 +199,8 @@ func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, va
 export func invocation(check:Checking in N, value:const Expression in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
     if (value.kind != (Call:ExpressionKind) && value.kind != (BehaveCall:ExpressionKind)) return stop(check, value)
-    # A partial name list can end at a clause or supplied body after
-    # the argument uses. Never treat the prefix as the complete call.
-    case value.clause of { null -> {}; _ -> { return stop(check, value) } }
+    # Keep the explicit clause for the selected header. A trailing body
+    # still needs separate checking.
     case value.literal of { null -> {}; _ -> { return stop(check, value) } }
     ptr head:const FreeUse in N = check.current
     case head of {
@@ -215,7 +215,7 @@ export func invocation(check:Checking in N, value:const Expression in N, ptr gua
             }
             const ref call = make Application in N {
                 expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; body = null; handler = null; status_body = null; construction = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+                method = null; body = null; handler = null; placement = null; status_body = null; construction = null; inputs = make CallInputs in N { first = null; last = null }; next = null
             }
             return arguments(check, call, guard)
         }
@@ -306,6 +306,51 @@ func receiver_call(check:Checking in N, result:StatusBody in N, env:Environment 
     }
 }
 
+func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[owner N] {
+    case selected_result(call) of {
+        null -> {}
+        ref target:const MethodType in N -> {
+            case target of {
+                ArrayReference { const ref binder = role, const ref spelling = label } -> {
+                    case check.env of {
+                        null -> { return false }
+                        ref env:Environment in N -> {
+                            return bind_lexical(check.source, env.caller, call, binder, spelling)
+                        }
+                    }
+                }
+                _ -> {}
+            }
+        }
+    }
+    return case call.expression.clause of { null -> true; _ -> false }
+}
+
+func bind_lexical(source:const SourceBytes in N, activation:const Application in N,
+    call:Application in N, binder:const ByteSpan in N, spelling:const SourceBytes in N) -> bool ∀[owner N] {
+    case call.expression.clause of {
+        null -> { return false }
+        ref clause:const CallClause in N -> {
+            if (!lexical_argument(source, clause)) return false
+            case clause.items of {
+                null -> { return false }
+                ref item:const Argument in N -> {
+                    case item.label of {
+                        null -> { return false }
+                        ref name:const ByteSpan in N -> {
+                            if (!matches(spelling, source, name.first, name.past)) return false
+                            call.placement = make OwnerArgument in N {
+                                written = item; binder = binder; activation = activation
+                            }
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func arguments(check:Checking in N, call:Application in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
     if (!positional_inputs(check, call.inputs, call.callee.facility, call.expression, guard)) return false
@@ -314,6 +359,7 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
         check.result.gap = call.expression
         return false
     }
+    if (!bind_result_owner(check, call)) return stop(check, call.expression)
     case departure(call) of {
         null -> {}
         ref thrown:const DefinitionKey in N -> {

@@ -31,8 +31,14 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
-    ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
+    ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
 }
+# An explicit argument grants the call its caller's lexical owner.
+# It does not establish how the callee obtains the returned target.
+export data OwnerArgument {
+    const ref written:const Argument, const ref binder:const ByteSpan, const ref activation:const Application,
+}
+export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
 export data MemberCall {
     const ref expression:const Expression, const ref inputs:CallInputs,
     ptr method:const MemberMethod, ptr body:const MethodBody, ptr next:MemberCall,
@@ -131,7 +137,7 @@ export data StatusBody {
     ptr status_test:const StatusTest,
     ptr presence:const PresenceTest,
     ptr protected:const ProtectedTest,
-    ptr workspace:const Workspace,
+    ptr workspace:const Workspace, ptr bytes:const ArrayLoan,
     ptr early:const EarlyReturn, ptr completion:RegionReturn,
     outcome:CallCheck, ptr gap:const ByteSpan,
 }

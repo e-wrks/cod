@@ -82,8 +82,9 @@ def check(seed, cmd, work):
     # guards, the protected read and its diagnostic branch reach
     # the matching field. Only presence supplies the entry reference.
     # The other exit calls usage. Follow its three writes and immutable
-    # text into report, up to the first unsupported conversion.
-    usage = unsupported(body, b"text_bytes(text)", start=b"proc report(")
+    # text into report. The result owner for the bytes is the lexical
+    # owner supplied to W. The protected write is still pending.
+    usage = unsupported(body, b"try { with_stderr", start=b"proc report(")
     expect(usage, ".", entry)
 
     # Both commands give a writable Document to the private compile
@@ -93,6 +94,10 @@ def check(seed, cmd, work):
     revision = edited / "compiler/Revision.cod"
     command = edited / "compiler/Command.cod"
     declaration = revision.read_bytes()
+    # T supplies the incoming text loan. It cannot stand in for W.
+    changed = body.replace(b"text_bytes(text) where [here -> W]", b"text_bytes(text) where [here -> T]")
+    command.write_bytes(changed)
+    expect(unsupported(changed, b"text_bytes(text)", start=b"proc report("), edited, entry)
     changed = body.replace(b"message.append(form)", b"message.missing(form)")
     command.write_bytes(changed)
     expect(unsupported(changed, b"message.missing", "no applicable receiver method", b"proc usage("), edited, entry)

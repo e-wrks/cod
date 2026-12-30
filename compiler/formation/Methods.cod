@@ -21,6 +21,9 @@ export data MethodType =
     UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | StringType {} | CStringType {}
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
+  | ByteArrayType { const ref head:const DefinitionKey, const ref axis:const DefinitionKey }
+  | ArrayReference { const ref head:const DefinitionKey, const ref axis:const DefinitionKey,
+        const ref role:const ByteSpan, const ref label:const SourceBytes }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan }
   | CheckedType { const ref exception:const DefinitionKey }
   | UnsupportedType {}
@@ -95,6 +98,17 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
             }
         }
         ProductType { const ref key = product } -> { return make ProductType in W { product = copy_identity(key) where [W -> W] } }
+        ByteArrayType { const ref vector = head, const ref index = axis } -> {
+            return make ByteArrayType in W {
+                head = copy_identity(vector) where [W -> W]; axis = copy_identity(index) where [W -> W]
+            }
+        }
+        ArrayReference { const ref vector = head, const ref index = axis, const ref site = role, const ref name = label } -> {
+            return make ArrayReference in W {
+                head = copy_identity(vector) where [W -> W]; axis = copy_identity(index) where [W -> W]
+                role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
+            }
+        }
         NullableProduct { const ref key = product, const ref site = role } -> {
             return make NullableProduct in W {
                 product = copy_identity(key) where [W -> W]
@@ -217,6 +231,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                     val readonly <- case ty.readonly of { null -> false; _ -> true }
                     case target of {
                         ProductType -> {}
+                        ByteArrayType -> { if (!readonly || allocates) return false }
                         StringType -> { if (!readonly || allocates) return false }
                         CStringType -> { if (!readonly || allocates) return false }
                         _ -> { return false }
@@ -230,9 +245,13 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     }
 }
 
-# Until explicit owner arguments are checked, every binder must be
-# recoverable from an input. Keep an unsupported sibling in the family.
-func bound_by_input(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[const owner W] {
+# Preserve the relation between loans and owner parameters. A result
+# owner supplied by a call clause can be independent of every input.
+func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[const owner W] {
+    case header.result of {
+        ArrayReference { const ref name = role } -> { if (name.first == binder.first) return true }
+        _ -> {}
+    }
     ptr cursor:const FormalInput in W = header.first
     while (true) {
         case cursor of {
@@ -260,8 +279,9 @@ func bound_by_input(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀
 }
 
 # The result refers to a binder in the declaration, independent of
-# the spelling at any receiving site. Cover ptr const Product in O.
-func nullable_product(routine:const Routine in N, source:const SourceBytes in I,
+# the spelling at any receiving site. A required readonly byte array
+# has an explicit allocation owner. A nullable loan may borrow its owner.
+func reference_result(mode:ByteSpan, routine:const Routine in N, source:const SourceBytes in I,
     ty:const TypeUse in N, target:const MethodType in W) -> ptr const MethodType in W
     ∀[const owner N, const owner I, owner W] {
     if (ty.operator_name || ty.symbolic_owner) return null in W
@@ -277,7 +297,15 @@ func nullable_product(routine:const Routine in N, source:const SourceBytes in I,
                 ref binder:const Binder in N -> {
                     case target of {
                         ProductType { const ref key = product } -> {
+                            if (!named(source, mode.first, mode.past, "ptr")) return null in W
                             return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W] }
+                        }
+                        ByteArrayType { const ref vector = head, const ref index = axis } -> {
+                            if (!named(source, mode.first, mode.past, "ref") || binder.kind != (Owner:BinderKind)) return null in W
+                            return make ArrayReference in W {
+                                head = vector; axis = index; role = copy_role(binder.name) where [W -> W]
+                                label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
+                            }
                         }
                         _ -> { return null in W }
                     }
@@ -296,8 +324,8 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
             case routine.result_mode of {
                 null -> {}
                 ref mode:const ByteSpan in N -> {
-                    if (named(source, mode.first, mode.past, "ptr")) {
-                        return nullable_product(routine, source, result, resolve(result.type_name))
+                    if (named(source, mode.first, mode.past, "ptr") || named(source, mode.first, mode.past, "ref")) {
+                        return reference_result(mode, routine, source, result, resolve(result.type_name))
                     }
                 }
             }
@@ -382,7 +410,7 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
         case roles of {
             null -> { more <- false }
             ref role:const Binder in N -> {
-                if (!bound_by_input(header, role.name)) return null in W
+                if (!used_owner(header, role.name)) return null in W
                 case role.schema of { null -> {}; _ -> { return null in W } }
                 roles = role.next
             }

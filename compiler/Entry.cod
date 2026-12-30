@@ -116,16 +116,34 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     }
     case value.clause of {
         null -> {}
-        ref clause:const CallClause in N -> { return stop(names, clause.first, clause.past) }
+        ref clause:const CallClause in N -> {
+            if (!lexical_argument(source, clause)) return stop(names, clause.first, clause.past)
+        }
     }
     case value.literal of { null -> { return true }; _ -> { return stop(names, value.first, value.past) } }
+}
+
+# The argument denotes the current full lexical owner. Resolve its
+# label against the selected declaration, not as a free value name.
+export func lexical_argument(source:const SourceBytes in N, clause:const CallClause in N) -> bool ∀[const owner N] {
+    case clause.items of {
+        null -> { return false }
+        ref item:const Argument in N -> {
+            case item.next of { null -> {}; _ -> { return false } }
+            case item.mode of { null -> {}; _ -> { return false } }
+            case item.marker of { null -> { return false }; _ -> {} }
+            case item.label of { null -> { return false }; _ -> {} }
+            return item.value.kind == (Name:ExpressionKind) && named(source, item.value.first, item.value.past, "here")
+        }
+    }
 }
 
 # Resolve the source before the new text binding enters scope.
 func construction(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
-    if (value.kind != (Positional:ExpressionKind)) return false
     case item.target of { null -> {}; _ -> { return false } }
+    if (value.kind == (Call:ExpressionKind)) { return operand(names, scope, source, locals, value) }
+    if (value.kind != (Positional:ExpressionKind)) return false
     case value.type_arguments of { null -> {}; _ -> { return false } }
     case value.manager of { null -> {}; _ -> { return false } }
     case value.clause of { null -> {}; _ -> { return false } }
