@@ -224,7 +224,8 @@ private def placeFields (id : Link) (name : Token)
   return RecordShape.place id fields
 
 private def recordLayout (types : Bindings) (ceilings : List (String × Capability))
-    (direct : Token → Token) (heads : List (String × Link)) (id : Link) (name : Token)
+    (direct : Token → Token) (heads : List (String × Link)) (builtinInt32 : Bool)
+    (id : Link) (name : Token)
     (fields : List (Token × FieldMode × Token)) (ownerParameterized : Bool) : Except String RecordShape := do
   let mut kinds := []
   for (label, mode, ty) in fields do
@@ -238,13 +239,14 @@ private def recordLayout (types : Bindings) (ceilings : List (String × Capabili
         | "UInt8" => pure (FieldKind.bits .byte writable)
         | "UInt64" => pure (.bits .word writable)
         | _ =>
-          match ← layout types (direct ty) with
-          | .brand link => pure (.bits (.brand link) writable)
-          | .record shape =>
-            unless writable do throw (ty.error "seed expects a scalar readonly field")
-            pure (.embedded shape)
-          | .enumeration link _ => pure (.bits (.enumeration link) writable)
-          | _ => throw (ty.error "unsupported record field type")
+          if builtinInt32 && ty.text == "Int32" then pure (.bits .i32 writable)
+          else match ← layout types (direct ty) with
+            | .brand link => pure (.bits (.brand link) writable)
+            | .record shape =>
+              unless writable do throw (ty.error "seed expects a scalar readonly field")
+              pure (.embedded shape)
+            | .enumeration link _ => pure (.bits (.enumeration link) writable)
+            | _ => throw (ty.error "unsupported record field type")
       | .edge access => do
         let target := direct ty
         if let some head := heads.lookup target.text then pure (.edge ⟨head, []⟩ access none)
@@ -1062,13 +1064,18 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
   let heads := (storedSums.map fun (name, id, _) => (name.text, id)) ++ heads
   let targets := synonyms.map fun (name, target) => (name.text, target)
   let direct := fun (ty : Token) => (targets.lookup ty.text).getD ty
+  -- An unfinished local layout can shadow the builtin just as a selection can.
+  let builtinInt32 := (types.lookup "Int32").isNone && (targets.lookup "Int32").isNone &&
+    !records.any (·.1.text == "Int32") && !storedSums.any (·.1.text == "Int32") &&
+    !arrays.any (·.1.text == "Int32") && !applications.any (·.1.text == "Int32") &&
+    !builders.any (·.1.text == "Int32") && !views.any (·.1.text == "Int32")
   let elements := arrays.reverse.map fun (name, axis, element) => (name, direct axis, direct element)
   let (rows, containers) := records.reverse.partition fun (name, _, _, _, region) =>
     !region && elements.any (fun (_, _, element) => element.text == name.text)
   -- Only definitions contribute C types. Layout order puts every embedded
   -- product before its containers, independently of imports and synonyms.
   for (name, id, fields, ownerParameterized, _) in rows do
-    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields ownerParameterized)
+    let shape ← ofExcept (recordLayout types ceilings direct heads builtinInt32 id name fields ownerParameterized)
     if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (.record shape))
   for (name, axis, element) in elements do
@@ -1076,7 +1083,7 @@ private def collect (next : ST.Ref σ Nat) (selected : Selections) (items : List
     let kind ← ofExcept (arrayElement types element)
     types ← ofExcept (addType types name (.array (← fresh next) ⟨brand, kind⟩))
   for (name, id, fields, ownerParameterized, region) in containers do
-    let shape ← ofExcept (recordLayout types ceilings direct heads id name fields ownerParameterized)
+    let shape ← ofExcept (recordLayout types ceilings direct heads builtinInt32 id name fields ownerParameterized)
     unless region do
       if let some members := shape.product then products := (id, members) :: products
     types ← ofExcept (addType types name (if region then .region shape else .record shape))

@@ -129,6 +129,12 @@ static inline void write_edge(Ref base, uint64_t delta, uint64_t offset) {
     }
 }
 
+static inline int32_t read32(Ref base, uint64_t delta) {
+    int32_t n;
+    memcpy(&n, (base.frame ? base.frame->data : base.image) + base.offset + delta, sizeof n);
+    return n;
+}
+
 static inline uint64_t read64(Ref base, uint64_t delta) {
     uint64_t n;
     memcpy(&n, (base.frame ? base.frame->data : base.image) + base.offset + delta, 8);
@@ -176,6 +182,10 @@ static inline bool decode_utf8(uint32_t *dest, uint64_t first, uint64_t limit,
     *dest = point;
     *width = n;
     return true;
+}
+
+static inline void write32(Ref base, uint64_t delta, int32_t value) {
+    memcpy(base.frame->data + base.offset + delta, &value, sizeof value);
 }
 
 static inline void write64(Ref base, uint64_t delta, uint64_t value) {
