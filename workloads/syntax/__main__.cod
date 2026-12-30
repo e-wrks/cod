@@ -601,3 +601,13 @@ saved_range("proc f()->void { x <- n .. p stride(d) <-> z; done() }",
     "x <- n .. p|(n..p)\nstride(d) <-> z;|(stride(d)<->z)\ndone()|done()\n")
 saved_range("proc f()->void { val r <- lo .. /+ stride { a }[i] = (b ⊗ c); done() } infix left 99 (⊗) func (⊗)(x:T,y:T)->T { return x }",
     "val r <- lo .. /+ stride|(lo..<open> /+ stride)\n{ a }[i] = (b ⊗ c);|[(b⊗c)]\ndone()|done()\n")
+
+# Reservation fixes the boundaries before lookup. The branch on the
+# right stays under the connective and the constructor stays in return.
+saved_range("func f()->T { val ok <- x == lo .. and q(); return init candi(n, raw) } infix left 1200 (==) func (==)(a:T,b:T)->bool { return true }",
+    "val ok <- x == lo .. and q();|((x==(lo..<open>))andq())\nreturn init candi(n, raw)|init candi(n,raw)\n")
+mixed("1200", "x is not other", "(xis [not]other)")
+mixed("1400", "pass(..= or check(),(cb -> O),init is_ready(x -> a))",
+    "pass(((<open>..=<open>)orcheck()),[cb->O],init is_ready(x->a))")
+mixed("1400", "retry_once() {{{ send() } } }", "retry_once() full {{{ send() } } }")
+mixed("1400", "retry_once() { {{ send() }} }", "retry_once() group { {{ send() }} }")

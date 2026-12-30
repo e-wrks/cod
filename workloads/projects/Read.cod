@@ -2235,7 +2235,7 @@ proc standalone_default() -> void {
     const ref expected = make String(messages)
     try { observe("types", "StandaloneDefault.cod", "installed", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
-    retained_declarations(tree.root, "data X\ndefault X\n", 2)
+    retained_declarations(tree.root, "data X\ndefault X\n", 1)
     results(tree.root, "export [peek]\npeek -> UInt64\n{\nreturn 1\n}\nlater -> UInt64\n{\nval x ?\nreturn 42\n}\n")
 }
 
@@ -2304,7 +2304,7 @@ proc routine_after_alias() -> void {
     catch (failure:const IOException) { assert false }
     retained_declarations(tree.root, "private data T s:UInt64\ndefault var @count\n", 12)
     compiler_routines(tree.root, 10, 0, 10, "\nexport symbol @count:UInt64;\nf -> T\n{\nreturn 1\n}\ng (?) -> T\n{\nreturn 2\n}\nT(n:UInt64) n:UInt64\nof{(x:UInt64) x:UInt64\n=>{\ns<-x\n}\n}\n(T).mark -> void\n{\n}\nkeep x:T -> T\n{\nreturn x\n}\nhold y:T -> T\n{\nreturn y\n}\nnested here pick(x:T)->T value:T{{return keep(f());}} -> T\n{\nreturn value\n}\n(T).get x:T -> T\n{\nreturn x\n}\n(T).([]) index:UInt64 -> UInt64\n{\nreturn index\n}\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
-    check_request(tree.root, 840:ByteLength, 12, "using ./ReadResult.cod Missing as func\n")
+    check_request(tree.root, 840:ByteLength, 12, "using ./ReadResult.cod Missing as copy\n")
 }
 
 proc missing_handle() -> void {
