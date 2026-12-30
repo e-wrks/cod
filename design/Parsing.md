@@ -7,8 +7,9 @@ ownership on failed reads, the measured dependency edit and command integration 
 
 ## Complete the production parser
 
-Prioritize the real compiler and its dependencies through
+The complete production lexer and parser is the first milestone toward
 [independent self-hosting](Bootstrap.md#what-each-build-establishes).
+Read the real `cfe` entry and its selected dependencies first.
 Both commands share the production lexer and parser built on
 [bundled pcl](../bundled/pcl/Inventory.md). Fix any gap that blocks
 this build or changes its meaning. Keep the remaining coverage criteria

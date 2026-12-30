@@ -11,7 +11,7 @@ How should a [word after an omitted stop](https://github.com/e-wrks/cod-lang/iss
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Build the shared compiler through the `cfe` entry. The production command and the path from a read project to a saved program are missing.
+- **In progress** `prod-compiler` — The first milestone is to [complete the production lexer and parser](design/Parsing.md#complete-the-production-parser) with bundled pcl. Exercise the `cfe` entry and every selected compiler dependency.
 - **Delivered** `prod-compiler` — [Calls retain their own generic arguments](workloads/projects/README.md#a-clause-before-the-next-call) before a second invocation or transfer.
 
 ### Proof

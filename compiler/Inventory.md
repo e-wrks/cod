@@ -7,7 +7,7 @@
 ## Completing the production parser
 
 Apply the [delivery criteria](../design/Parsing.md#complete-the-production-parser)
-to both commands. Fix blockers on the [self-hosting path](../design/Bootstrap.md#what-each-build-establishes)
+to both commands. This first milestone serves the real compiler build. Fix blockers on the [self-hosting path](../design/Bootstrap.md#what-each-build-establishes)
 first. Revisit other recorded cases after that build succeeds. Keep three questions separate. What can the
 production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run

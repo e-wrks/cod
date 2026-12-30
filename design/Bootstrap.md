@@ -8,7 +8,7 @@ A maintainer has the sources and Lean 4, with no working CoD compiler. How can t
 
 The initial [seed toolchain](../lean-toolchain) is [Lean 4.37.1](https://github.com/leanprover/lean4/releases/tag/v4.37.1). Pin the exact version so a new stable release leaves existing builds unchanged. Upgrade deliberately when the seed benefits.
 
-**Independent self-hosting is the first priority.** Start with the saved
+**Independent self-hosting is the first priority.** The first milestone is the [complete production lexer and parser](Parsing.md#complete-the-production-parser) with bundled pcl. Exercise it through the saved
 [`cfe` build](Building.md#one-compiler-two-entries) and the compiler it
 shares with `cod`. Build the real entry and its selected dependencies
 with the pinned Lean seed. Use that executable to read, resolve, check
@@ -18,8 +18,7 @@ commands, selected dependencies and outcomes for both builds. No seed
 or booter may perform the successor build.
 
 Follow the next missing operation in that path. Fail explicitly where
-the operation is unavailable. Complete [parser coverage](Parsing.md#complete-the-production-parser)
-remains a delivery goal. Record [peripheral gaps](../compiler/Inventory.md)
+the operation is unavailable. Record [peripheral gaps](../compiler/Inventory.md)
 with their triggering inputs and revisit them after self-hosting.
 Preserve the [Core pilot](CorePilot.md) and comparisons for later.
 

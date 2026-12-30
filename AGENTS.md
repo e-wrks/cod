@@ -23,7 +23,7 @@ Split large CoD implementations [by responsibility](design/CompilerModules.md). 
 
 ## Improve pcl through the production compiler
 
-Prioritize [independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Follow the saved `cfe` build through the shared production compiler, including its actual dependencies. Implement what blocks that build or invalidates its result. Keep full lexer and parser coverage on bundled pcl as a delivery goal. Record peripheral cases briefly with the triggering input and revisit them after self-hosting.
+Prioritize [independent self-hosting](design/Bootstrap.md#what-each-build-establishes). The [complete production lexer and parser](design/Parsing.md#complete-the-production-parser) with bundled pcl is the first milestone toward that goal. Start with the real `cfe` entry shared with `cod` and all selected compiler dependencies. Implement what blocks that read or invalidates the build. Record peripheral cases briefly with the triggering input and revisit them after self-hosting.
 
 Until [independent self-hosting](design/Bootstrap.md#what-each-build-establishes) succeeds, [keep syntax recovery simple](design/Parsing.md#recovery-before-self-hosting). Use local grammar boundaries. Preserve whole-input recovery by default, located errors in the expected roles, later independent findings and failure of the damaged read.
 
