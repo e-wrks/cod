@@ -5,7 +5,7 @@ import CoD.Calls
 import qualified CoD.Cpp as C
 import CoD.Declaration
 import CoD.Header
-import CoD.Sources
+import CoD.Sources (Source, Revision, Closure, physical)
 import CoD.World
 import Control.Monad (unless)
 import Data.Bifunctor (first)
@@ -52,6 +52,10 @@ calls = concatMap $ \stmt -> case stmt of
   C.Install _ m -> [m]
   C.Deliver{} -> []
   C.Protect body handler -> calls body ++ calls handler
+  C.Match _ absent present -> calls absent ++ calls present
+  C.ReturnNull -> []
+  C.PassOwner _ _ inv -> targets inv
+  C.AllocateIn _ size _ -> uses size
   C.Allocate _ size _ -> uses size
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreByte target i value -> uses target ++ uses i ++ uses value
@@ -99,6 +103,8 @@ demand table pending done (m:rest)
     returns body = case reverse body of
       Return{}:_ -> True
       BuildRegion{}:_ -> True
+      ReturnNull{}:_ -> True
+      Match _ absent _ present:_ -> returns absent && returns present
       _ -> False
 
 sequenceBody :: Signatures -> Scope -> Parameters -> Result -> [Statement] -> Either String [C.Statement]
@@ -110,11 +116,20 @@ sequenceBody table scope locals output (stmt:rest) = do
     Acquire dest ty callee inputs -> acquire table scope locals dest ty callee inputs
     Construct label ty inputs Nothing -> construct scope locals label ty inputs
     Construct label ty inputs (Just owner) -> allocate table scope locals output label ty inputs owner
+    ReadPointer binding callee inputs owner label ->
+      bindPointer table scope locals output binding callee inputs owner label
     PlacedCall label name inputs owner role -> place table scope locals label name inputs owner role
     _ -> (locals,) <$> statement table scope locals output stmt
   (code:) <$> sequenceBody table scope later output rest
 
 statement :: Signatures -> Scope -> Parameters -> Result -> Statement -> Either String C.Statement
+statement table scope locals output (Match subject absent binding present) = do
+  (inside, value) <- matchPointer scope locals subject binding
+  C.Match value <$> sequenceBody table scope locals output absent
+                <*> sequenceBody table scope inside output present
+statement _ _ _ _ (ReadPointer _ callee _ _ _) = at callee "unsupported top-level pointer"
+statement _ _ _ output (ReturnNull owner) = returnNull output owner
+statement _ scope locals output@Nullable{} (Return value) = returnLoan scope locals output value
 statement table scope locals output (If test body) =
   C.If <$> condition table scope locals test <*> sequenceBody table scope locals output body
 statement table scope locals output (For name start end body) = do

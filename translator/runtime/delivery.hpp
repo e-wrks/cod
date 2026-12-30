@@ -1,15 +1,32 @@
 #pragma once
 #include "cod_native.h"
+#include "region.hpp"
 #include <memory>
 #include <vector>
 
 using Bytes = std::vector<uint8_t>;
 
 inline NativeInput borrow(const Bytes& bytes) {
-    return {&bytes, 0, bytes.size()};
+    return {&bytes, 0, bytes.size(), 0};
+}
+
+inline NativeInput borrow(RegionalBytes bytes) {
+    const auto size = bytes.size();
+    return {&bytes.owner, bytes.offset + sizeof(std::uint64_t), size, 1};
+}
+
+inline NativeOutput writable(RegionalBytes bytes) {
+    const auto size = bytes.size();
+    return {&bytes.owner, bytes.offset + sizeof(std::uint64_t), size};
 }
 
 extern "C" const unsigned char *input_bytes(NativeInput input) {
+    if (input.regional) {
+        auto *owner = static_cast<const Backing *>(input.owner);
+        if (!owner) abort();
+        try { return owner->range(input.offset, input.size); }
+        catch (const RegionFailure&) { abort(); }
+    }
     const auto *bytes = static_cast<const Bytes *>(input.owner);
     if (!bytes || input.offset > bytes->size() ||
         input.size > bytes->size() - input.offset) abort();
@@ -18,11 +35,10 @@ extern "C" const unsigned char *input_bytes(NativeInput input) {
 }
 
 extern "C" unsigned char *output_bytes(NativeOutput output) {
-    auto *bytes = static_cast<Bytes *>(output.owner);
-    if (!bytes || output.offset > bytes->size() ||
-        output.size > bytes->size() - output.offset) abort();
-    static unsigned char empty;
-    return output.size ? bytes->data() + output.offset : &empty;
+    auto *owner = static_cast<Backing *>(output.owner);
+    if (!owner) abort();
+    try { return owner->writable(output.offset, output.size); }
+    catch (const RegionFailure&) { abort(); }
 }
 
 struct IOException { int error; };

@@ -4,15 +4,16 @@
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <algorithm>
 
-// Private, mutable graph with one root and homogeneous offset fields.
-// All current payloads align like the selected unsigned offset type.
+// Private graphs retain offsets through reserve. Only immediate accesses
+// and the bounded native call resolve the current backing base.
 struct RegionFailure {};
 enum class Edges { Narrow, Wide };
 
 class Backing {
     std::unique_ptr<std::byte[]> base;
-    std::uint64_t used = 0;
+    std::uint64_t used = 0, capacity = 0;
     const std::uint64_t limit;
     const std::uint64_t stride;
 
@@ -33,9 +34,33 @@ public:
     // Count and exclusive end stay wide even at the last 32-bit slot.
     std::uint64_t allocate_edges(std::uint64_t count) {
         if (!count || count > (limit - used) / stride) throw RegionFailure{};
-        auto first = used;
-        grow(first + count * stride);
-        return first;
+        return reserve(count * stride, stride);
+    }
+
+    std::uint64_t allocate_bytes(std::uint64_t size, std::uint8_t fill) {
+        if (size > limit - sizeof size) throw RegionFailure{};
+        const auto start = reserve(sizeof size + size, alignof(std::uint64_t));
+        std::memcpy(base.get() + start, &size, sizeof size);
+        if (size) std::memset(base.get() + start + sizeof size, fill, size);
+        return start;
+    }
+
+    std::uint64_t length(std::uint64_t start) const {
+        std::uint64_t size;
+        if (!start || start % alignof(std::uint64_t)) throw RegionFailure{};
+        std::memcpy(&size, range(start, sizeof size), sizeof size);
+        if (size > used - start - sizeof size) throw RegionFailure{};
+        return size;
+    }
+
+    const unsigned char *range(std::uint64_t start, std::uint64_t size) const {
+        check_range(start, size);
+        return reinterpret_cast<const unsigned char *>(base.get() + start);
+    }
+
+    unsigned char *writable(std::uint64_t start, std::uint64_t size) {
+        check_range(start, size);
+        return reinterpret_cast<unsigned char *>(base.get() + start);
     }
 
     std::uint64_t read(std::uint64_t offset) const {
@@ -52,10 +77,29 @@ private:
         else store<std::uint64_t>(offset, target);
     }
 
+    void check_range(std::uint64_t start, std::uint64_t size) const {
+        if (start < 8 || start > used || size > used - start) throw RegionFailure{};
+    }
+    std::uint64_t reserve(std::uint64_t bytes, std::uint64_t alignment) {
+        const auto padding = (alignment - used % alignment) % alignment;
+        if (padding > limit - used) throw RegionFailure{};
+        const auto start = used + padding;
+        if (!bytes || bytes > limit - start) throw RegionFailure{};
+        grow(start + bytes);
+        // The byte-array allocation already supports these fundamental
+        // alignments. Record the strongest requirement actually placed.
+        base[5] = std::max(base[5], static_cast<std::byte>(alignment));
+        return start;
+    }
     void grow(std::uint64_t end) {
-        auto next = std::make_unique_for_overwrite<std::byte[]>(end);
-        if (used) std::memcpy(next.get(), base.get(), used);
-        base = std::move(next);
+        if (end > capacity) {
+            const auto room = capacity > limit / 2 ? limit : 2 * capacity;
+            const auto extent = std::max(room, end);
+            auto next = std::make_unique_for_overwrite<std::byte[]>(extent);
+            if (used) std::memcpy(next.get(), base.get(), used);
+            base = std::move(next);
+            capacity = extent;
+        }
         used = end;
     }
     void check(std::uint64_t offset) const {
@@ -78,6 +122,19 @@ private:
 struct Location {
     Backing& owner;
     std::uint64_t offset;
+};
+
+// This descriptor lives outside the payload. Null has offset zero.
+// Even an empty present array has its own aligned UInt64 length.
+struct RegionalBytes {
+    Backing& owner;
+    std::uint64_t offset;
+
+    std::uint64_t size() const { return owner.length(offset); }
+    std::uint8_t at(std::uint64_t i) const {
+        if (i >= size()) throw RegionFailure{};
+        return *owner.range(offset + sizeof(std::uint64_t) + i, 1);
+    }
 };
 
 class Region {

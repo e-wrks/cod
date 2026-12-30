@@ -151,3 +151,40 @@ with tempfile.TemporaryDirectory() as work:
             expect(subprocess.run([program], capture_output=True, env={}),
                    1, b"usage: " + name.encode() + b" ROOT ENTRY BUNDLED" + suffix + b"\n")
         print(width, "command guards, file presence and protected outcomes passed")
+
+    # Two real reads in the document owner. Resolving the first result
+    # only after the much larger allocation exposes a stale data pointer.
+    reader = original[:probe] + '''    ptr first:const SourceBytes in N = read_bytes(root) where [N -> N]
+    case first of {
+        null -> {
+            messages.append("absent")
+            return false
+        };
+        ref source:const SourceBytes in N -> {
+            ptr later:const SourceBytes in N = read_bytes(bundled) where [N -> N]
+            with_stderr() { send(source) }
+            return true
+        }
+    }''' + original[stop:]
+    provider = 'using "bytes" ByteOffset'
+    assert reader.count(provider) == 1
+    project.write_text(reader.replace(provider, provider + '\nusing "os/file/StandardError.cod" { with_stderr, send }'),
+                       encoding="utf-8")
+    sample = root / "binary"
+    sample.write_bytes(bytes(range(256)) + "界🙌".encode())
+    later = root / "large"
+    later.write_bytes(bytes(range(256)) * 257)
+    for width in (32, 64):
+        path.write_text(client.replace("new_tree(64)", f"new_tree({width})"), encoding="utf-8")
+        for name, tail in (("cod", []), ("cfe", ["output"])):
+            program = build(root, None, ("bundled/os/file/StandardErrorPosix.c",
+                                         "bundled/os/file/InputPosix.c"), "-O2",
+                            f"compiler/{name}/__main__.cod")
+            for candidate in (empty, sample, ROOT / f"compiler/{name}/__main__.cod"):
+                expect(subprocess.run([program, candidate, "__main__.cod", later, *tail],
+                                      capture_output=True, env={}), 17, candidate.read_bytes())
+            expect(subprocess.run([program, missing, "__main__.cod", later, *tail],
+                                  capture_output=True, env={}), 1, b"absent")
+            expect(subprocess.run([program, sample, "__main__.cod", root, *tail],
+                                  capture_output=True, env={}), 1, b"error: cannot read project\n")
+        print(width, "exact reads after growth in the document owner passed")

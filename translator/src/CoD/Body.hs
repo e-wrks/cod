@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, Item(..), Statement(..), Expr(..)) where
+module CoD.Body (readBody, readBlock, Item(..), Statement(..), Expr(..), RefBinding(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -10,7 +10,11 @@ import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
+data RefBinding = RefBinding Name Name Name deriving Show
 data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
+               | ReadPointer RefBinding Name (Written [Expr]) Name Name
+               | Match Name [Statement] RefBinding [Statement]
+               | ReturnNull Name
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Assert Expr
                | Install Name Name (Written [Expr])
@@ -79,7 +83,13 @@ statement =
                 <*> (punct "<-" *> word "make" *> word "own" *> word "handle" *> ordinary)
                 <*> arguments
     ]
-  <|> word "return" *> (regionResult <|> Return <$> expr)
+  <|> word "return" *> (regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary) <|> Return <$> expr)
+  <|> ReadPointer <$> (word "ptr" *> refBinding <* punct "=") <*> ordinary <*> arguments
+          <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
+  <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
+            <*> (word "null" *> punct "->" *> block <* semi)
+            <*> (word "ref" *> refBinding <* punct "->")
+            <*> (block <* semi <* punct "}")
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
@@ -93,6 +103,10 @@ statement =
       <|> Assign name <$> (punct "<-" *> expr)
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> optional block
+
+refBinding :: Parser RefBinding
+refBinding = RefBinding <$> ordinary <*> (punct ":" *> word "const" *> ordinary)
+                        <*> (word "in" *> ordinary)
 
 regionResult :: Parser Statement
 regionResult = do

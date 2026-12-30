@@ -503,3 +503,44 @@ tree release observer at -O0 and -O2 distinguished invalid bytes
 failures retained their individual cleanup paths. This evidence
 does not cover reading the contents. The untouched commands still
 stop in the body reader at the match on line 117.
+
+## Read file contents in the project owner
+
+[Files.read_bytes](../compiler/Files.cod) passes its caller's N to B
+on [read_if_present](../bundled/os/file/Input.cod). In this comparison
+the caller receives the allocation owner through its document loan.
+Pass that backing through both calls. A zero offset denotes absence.
+An empty file still has a positive offset pointing at its own UInt64
+length. The writable target on `input_read_exact` permits the provider
+to populate those bytes. Its `const owner D` grants no allocation.
+The result becomes available only after a successful read and finish.
+See CoD v0.12.1 [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#root-access-and-owner-roles)
+and [Borrowed locations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#borrowed-locations).
+
+The [backing](runtime/region.hpp) keeps used extent separate from
+capacity. Check padding, length header and data against the actual
+width before growing. Double capacity within that limit or take the
+larger requested extent. A 32-bit graph can now require eight-byte
+base alignment. Record the increased requirement without changing
+the stored link width. As in the earlier
+[generated C algorithms](https://github.com/e-wrks/cod/blob/9bf9628ac8fc7543f678946bfef8bcc8cffc5249/Seed/Runtime.lean#L97-L133),
+a live selection carries the owner and an offset. Only the immediate
+access resolves the current base. Neither the controller nor a C++
+container lives in the movable payload.
+
+At [3e912d5d](https://github.com/e-wrks/cod/tree/3e912d5d82a7783ed3cbc9a0665e076123e35aef)
+two clean builds matched `8fed4bd2`. The second [file comparison](check-delivery.py) used a temporary
+`read_project` and a temporary continuation after the protected block.
+It read another 65,792 bytes before sending the first file through
+stderr. Both commands at both widths reproduced an empty file, binary
+and UTF-8 data, and the corresponding real entry source. A missing
+file took the null arm. The complete commands still stop at the
+projection in `case project.texts` on Command.cod line 117.
+
+A separate observer at -O0 and -O2 checked both widths and commands.
+It verified the document and first array through their original
+offsets after growth. Truncating the file or adding a byte just before
+the read skipped finish. Changing its size just before finish also
+prevented delivery. All three failures disposed of the file and
+released the tree. These are checks of the existing POSIX provider
+with injected file changes.
