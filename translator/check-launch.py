@@ -183,3 +183,33 @@ exit(copy(argv[1]))
     translate(root, producer.replace(b"0:ByteOffset", b"0:ByteLength"), b"wrong index type")
     translate(root, producer.replace(b"here -> W", b"here -> T"), b"unsupported owner label")
 print("placed byte array and readonly FileBytes passed")
+
+# Exercise the real lookup comparison on two copies in the same backing.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    shutil.copytree(ROOT / "bundled", root / "bundled")
+    (root / "compiler").symlink_to(ROOT / "compiler")
+    compare = '''using "compiler/Spelling.cod" { text_bytes, same, matches }
+using "bytes" ByteOffset
+using "os" { argv, exit }
+proc compare() -> Int32 {
+    const ref a = text_bytes(argv[1]) where [here -> W]
+    const ref b = text_bytes(argv[2]) where [here -> W]
+    if (same(a, b)) return 31
+    if (matches(a, b, 2:ByteOffset, 6:ByteOffset)) return 32
+    return 33
+}
+exit(compare())
+'''.encode()
+    check(root, compare, [(["", ""], 31), (["a界", "a界"], 31),
+                          (["a界", "00a界!"], 32), (["a界", "00a畍!"], 33),
+                          (["x", "xx"], 33), (["path1", "path2"], 33)])
+    # A synthesized size would incorrectly keep returning 31.
+    storage = root / "bundled/bytes/Storage.cod"
+    original = storage.read_bytes()
+    altered = original.replace(b"return byte_distance(0:ByteOffset, self.size)", b"return 0:ByteLength")
+    if original == altered:
+        raise SystemExit("missing length accessor")
+    storage.write_bytes(altered)
+    check(root, compare, [(["path", "path"], 33)])
+print("path comparison, nonzero byte span and changed accessor passed")
