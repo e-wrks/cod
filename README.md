@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Deliver each selection answer](compiler/Revision.cod#L209-L217) to the receiving scope. Both commands stop at the two parameters of the first supplied group.
+- **In progress** `seed-translator` — [Group an expression chain](compiler/Revision.cod#L230-L233). Both commands stop at the first typed Boolean callback.
+- **Delivered** `seed-translator` — [Selection delivery](translator/README.md#deliver-a-selection-answer) advanced the cursor before the callback and preserved the copied parent flag. A bounded request walk consumed an unresolved answer without changing the receiving scope.
 - **Delivered** `seed-translator` — [Entry name resolution](translator/README.md#resolve-an-entry-in-the-source-owner) returned an empty result for an empty unit and kept the site of a top-level return. Copied methods retained their ordinals, header and binder after the original tree closed.
-- **Delivered** `seed-translator` — [Retained findings](translator/README.md#retain-both-diagnostic-lists-in-the-document) kept the unexpected span, expected items and custom messages after the parser tree closed. A present empty spelling remained distinct from an absent list.
 
 ### Proof
 
