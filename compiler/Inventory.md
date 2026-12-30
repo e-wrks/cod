@@ -853,10 +853,49 @@ and CRLF trivia. With the later initializer damaged, all 432 reads
 failed there and reached EOF. At `92039988` only 48 of the 216
 unseparated inputs reached that error. That count includes clean
 splits that lost the receiver. Both revisions reached the later
-error with all 216 explicit separators. Parenthesized heads following
-an open range remain a separate boundary. The 288-source survey
+error with all 216 explicit separators. See the
+[later enclosed heads](#an-enclosed-head-after-a-direct-result). The 288-source survey
 retained clean outlines and full project reads with the same four
 bundled copy findings.
+
+### An enclosed head after a direct result
+
+On `f670317b` the call reader could consume `(null)` in
+`A -> 0 (null) -> 1` and then stop at its arrow. At [70511cac](https://github.com/e-wrks/cod/tree/70511cac23584da5895ca21e21918b12804a59c9)
+a direct result leaves the pair for the [next case arm](../workloads/syntax/README.md#which-parentheses-start-the-next-arm)
+when its head can start there and a single `|` or `->` follows.
+An explicit [arm separator](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#L725) also fixes the boundary.
+The same boundary matters before supplying a range stop or step.
+See CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
+and the [step clarification on main](https://github.com/e-wrks/cod-lang/blob/main/spec/Iteration.md#choosing-the-step-marker).
+
+The [reader](Parser.cod) checks the initial tokens and uses the lexical
+delimiter walk for a longer candidate. Quoted and commented parentheses
+cannot close it. `read_arm` still reads the pattern and reports errors.
+An ordinary argument list can contain its own delivery arrow. Neither
+`||` nor `|>` is a guard bar and `=>` keeps its callback role.
+The previously unsupported `a(x) |> b` still stops at the operator.
+
+A disposable observer compared 1,440 saved pairs with and without
+a separator. The first terminator changed as written. The preceding
+result, pattern spans and guards agreed, including CRLF comments,
+nested calls, a nested case and both readings of `by`. Another 144
+pairs kept a missing type or a complaint about two written slice
+endpoints, followed by an independent bad initializer. Both
+`(_ .. val stop)` and `(_ ..= _ by val step:Int64)` supply two
+endpoints. Omitting one removes that finding.
+
+For `E` starting at `x` and repeatedly wrapped in
+`case s of { A -> g(E) (val n) -> y }`, an instrumented translation
+counted zero full delimiter walks at depths 8, 16 and 32. The same
+held with `g((E))`. With `g(1:UInt8 and E)` an annotation still leaves
+a possible pattern prefix. The walk ran 608, 2,496 and 10,112 loop
+iterations respectively. Such nested arms can still require quadratic
+lookahead. Revisit if this pattern matters in real sources.
+
+With the two verified builds from `f670317b`, all seven frontend groups
+passed including 220 direct project reads. The 288 outlines were clean.
+Every project read reached EOF and the same four bundled copies had findings.
 
 ### Positional initializers
 
@@ -3712,10 +3751,8 @@ a terminator or after a braced arm, an arrow alone marks a
 [missing pattern](../workloads/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results).
 Its empty span at the arrow has no surrounding pair. Structural matching,
 constructor selection and general product parents remain open.
-A direct result before a parenthesized head,
-as in `0 (null) -> 1`, can consume the head as call arguments and
-stop at the arrow. A terminated result, braced arm or short head
-avoids that reader limit.
+The [direct result before a parenthesized head](#an-enclosed-head-after-a-direct-result)
+now leaves `(null)` to the next arm in `0 (null) -> 1`.
 
 ## Integrated reader after list recovery
 
