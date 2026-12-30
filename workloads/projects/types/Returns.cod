@@ -10,3 +10,15 @@ func read() -> T {
     return # the operand is on the next line
         value()
 }
+
+func pair() -> Pair {
+    return { { k } -> x, other -> y }
+}
+
+func invoke() -> T {
+    return {{ f(g -> n) }}.field
+}
+
+func nested() -> Pair {
+    return { {{ k }} -> x, other -> y }
+}

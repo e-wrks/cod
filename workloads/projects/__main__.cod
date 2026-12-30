@@ -774,7 +774,7 @@ choices.append("repeat_until_step c0(21921)21923=>21924{{21927-22091 22393+ 2249
 const ref choice_text = make String(choices)
 control_source("pcl/Choice.cod", 23328:ByteOffset, choice_text)
 control_source("compiler/Lexer.cod", 10554:ByteOffset, "byte_length 717+\nsame 811+\ndigit 939+\nskip 1636+ 1918+ 2002+ 2085+\nquote_pair 2254+\nquoted 3027 3455\ndot_end 4313+ 4429+ 4460+\nnumeral\nscan 6010 6434 6632 6827 7008 7123 7390 7614 7990\nspells 8243+\nhex_value 8371+ 8431+ 8492+ 8522+\nscalar_end 8809+ 9118+ 9305+ 9329+\ninvalid_escape 10072+ 10247+ 10386+ 10534+\n")
-routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\n")
+routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\npair -> Pair\n{\ngroup { k } -> x\nother -> y\n}\ninvoke -> T\n{\nreturn immediate full {{ f(g -> n) }}.field\n}\nnested -> Pair\n{\nimmediate full {{ k }} -> x\nother -> y\n}\n")
 
 source_routines("pcl/DiagnosticStorage.cod", 5, 0, 1,
     "(const Diagnostic in P).snapshot_failure -> ref const Diagnostic in P owner P\n{\nconst ref failure make Diagnostic in P{offset<-self.offset;unexpected<-self.unexpected;unexpected_past<-self.unexpected_past;expected=self.expected;custom=self.custom}\nreturn failure\n}\ncopy_payload\ncopy_expected\ncopy_custom\nretain_diagnostic\n")

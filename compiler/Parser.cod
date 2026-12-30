@@ -1426,6 +1426,17 @@ func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme 
         edge == (BracedItem:Edge) || initializer_input(edge) || opens_scope(source, token)
 }
 
+func block_value(body:const Block in N) -> ref const Expression in N ∀[owner N] {
+    const ref literal = make CallbackLiteral in N { head = null; body = body }
+    val kind <- if (body.form == (Group:BlockForm)) { BlockValue:ExpressionKind } else { Immediate:ExpressionKind }
+    const ref node = make Expression in N {
+        kind <- kind; first <- body.first; past <- body.past; literal = literal
+        label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
+        operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null
+    }
+    return node
+}
+
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
@@ -1446,14 +1457,7 @@ proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, sourc
         if (spells(source, token, ":=")) {
             reject(source, run, issue, token, Label:Expectation, "standalone receiving statement")
         }
-        const ref literal = make CallbackLiteral in N { head = null; body = body }
-        val kind <- if (body.form == (Group:BlockForm)) { BlockValue:ExpressionKind } else { Immediate:ExpressionKind }
-        const ref node = make Expression in N {
-            kind <- kind; first <- first; past <- body.past; literal = literal
-            label = null; placement = null; manager = null; access = null; child = null; arguments = null; clause = null
-            operation = null; alternatives = null; arms = null; made = null; options = null; type_arguments = null; qualification = null
-        }
-        return node
+        return block_value(body)
     }
     if (spells(source, token, "(")) {
         if (literal_head(source, token, true)) {
@@ -1996,6 +2000,15 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
         };
         _ -> {}
     }
+    return finish_chain(chain, past, site, host, statement, pending, draft, source, run, issue, token)
+}
+
+proc finish_chain(chain:Chain in N, past:ByteOffset, site:Edge, host:Edge, ptr statement:Statement in N,
+    pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- chain.result.first
+    val edge <- chain.edge
     # Only a declined clause immediately after a call starts this
     # destination. Its own first bracket can leave a statement end.
     val indexed <- case statement of {
@@ -2129,6 +2142,19 @@ proc delivered_value(draft:Draft in N, source:const SourceBytes in I, run:ParseS
     return expression(draft, source, run, issue, token, BeforeArrow:Edge)
 }
 
+proc returned_block(body:const Block in N, edge:Edge, host:Edge, ptr item:Statement in N,
+    draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref const Expression in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (spells(source, token, ":=")) {
+        reject(source, run, issue, token, Label:Expectation, "standalone receiving statement")
+    }
+    const ref atom = block_value(body)
+    if (!continues(source, token, edge)) return atom
+    const ref chain = begin_chain(draft, atom.first, edge, atom)
+    return finish_chain(chain, atom.past, edge, host, item, 0:PendingCases, draft, source, run, issue, token)
+}
+
 proc return_item(args:Arguments in N, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -2139,6 +2165,12 @@ proc return_item(args:Arguments in N, draft:Draft in N, source:const SourceBytes
         return
     }
     const ref value = delivered_value(draft, source, run, issue, token)
+    return_label(args, value, source, run, issue, token)
+}
+
+proc return_label(args:Arguments in N, value:const Expression in N, source:const SourceBytes in I,
+    run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
     val arrow <- delivery_arrow(source, run, issue, token)
     val label <- if (spells(source, token, ",") || spells(source, token, "}")) {
         missing_name("identifier", source, run, issue, token)
@@ -2376,28 +2408,56 @@ proc payload(kind:StatementKind, site:StatementSite, edge:Edge, ptr item:Stateme
         const ref gap = missing_expression(MissingSource:ExpressionKind, "transfer source", source, run, issue, token) where [N -> N]
         return gap
     }
-    if (kind != (Return:StatementKind) || !spells(source, token, "{") || opens_scope(source, token)) {
-        if (kind == (Behavior:StatementKind)) {
-            return expression(draft, source, run, issue, token, Invocation:Edge, edge)
-        }
-        # An explicit return ends this path. Only a single-return
-        # guard can leave a normal tail in its enclosing value block.
-        val host <- edge
-        if (site == (FunctionGuard:StatementSite) ||
-            (site == (FunctionBody:StatementSite) && kind != (Return:StatementKind))) {
-            host <- FunctionItem:Edge
-        }
-        if (kind == (Return:StatementKind) && edge == (TailValue:Edge) && site != (ScopeGuard:StatementSite)) {
-            host <- GroupValue:Edge
-        }
-        if (site == (DirectItem:StatementSite)) { return expression(draft, source, run, issue, token, edge, host) }
-        return expression(draft, source, run, issue, token, edge, host, item, 0:PendingCases)
+    if (kind == (Behavior:StatementKind)) {
+        return expression(draft, source, run, issue, token, Invocation:Edge, edge)
+    }
+    # An explicit return ends this path. Only a single-return
+    # guard can leave a normal tail in its enclosing value block.
+    val host <- edge
+    if (site == (FunctionGuard:StatementSite) ||
+        (site == (FunctionBody:StatementSite) && kind != (Return:StatementKind))) {
+        host <- FunctionItem:Edge
+    }
+    if (kind == (Return:StatementKind) && edge == (TailValue:Edge) && site != (ScopeGuard:StatementSite)) {
+        host <- GroupValue:Edge
+    }
+    ptr owner_item:Statement in N = item
+    if (site == (DirectItem:StatementSite)) { owner_item = null in N }
+    if (kind != (Return:StatementKind) || !spells(source, token, "{")) {
+        return expression(draft, source, run, issue, token, edge, host, owner_item, 0:PendingCases)
     }
     val first <- token.first
-    advance(source, run, token)
+    ptr initial:const Expression in N = null
+    if (opens_scope(source, token)) {
+        const ref second = new_lexeme() where [here -> L]
+        scan(source, token.past, source.size, second)
+        if (opens_scope(source, second) && !outer_delivery(source, second)) {
+            return expression(draft, source, run, issue, token, edge, host, owner_item, 0:PendingCases)
+        }
+        # The inner contents have the same tail rules. Finalize the
+        # original block before making its literal or any postfixes.
+        advance(source, run, token)
+        const ref body = collect_group(TailStatement:StatementSite, draft, source, run, issue, token)
+        if (spells(source, token, "}")) {
+            body.form <- FullScope:BlockForm
+            body.first <- first
+            body.past <- token.past
+            advance(source, run, token)
+            return returned_block(body, edge, host, owner_item, draft, source, run, issue, token)
+        }
+        initial = returned_block(body, BeforeArrow:Edge, BeforeArrow:Edge, null in N, draft, source, run, issue, token)
+    } else {
+        advance(source, run, token)
+    }
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
     comma_list(RequireFirst:FirstItem, "}":Rune, source, run, token) {{
-        return_item(args, draft, source, run, issue, token)
+        case initial of {
+            null -> { return_item(args, draft, source, run, issue, token) };
+            ref value:const Expression in N -> {
+                return_label(args, value, source, run, issue, token)
+                initial = null in N
+            }
+        }
     }}
     const ref result = make Expression in N {
         kind <- NamedReturn:ExpressionKind; first <- first; past <- token.past
@@ -2532,6 +2592,31 @@ proc receipt(context:ReceiptSite, first:ByteOffset, source:const SourceBytes in 
     return list
 }
 
+# With a third opening the first value can itself be a full
+# invocation. Start on the second opening and leave nested labels
+# to their own lists. Only an outer arrow establishes a delivery.
+func outer_delivery(source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    while (next.kind != (End:TokenKind)) {
+        if (spells(source, next, "->")) return true
+        if (spells(source, next, "}") || spells(source, next, ";") || spells(source, next, ",")) return false
+        if (spells(source, next, "{")) {
+            if (!past_pair(source, next, "{", "}")) return false
+        } else {
+            if (spells(source, next, "(")) {
+                if (!past_pair(source, next, "(", ")")) return false
+            } else {
+                if (spells(source, next, "[")) {
+                    if (!past_pair(source, next, "[", "]")) return false
+                } else {
+                    scan(source, next.past, source.size, next)
+                }
+            }
+        }
+    }
+    return false
+}
+
 func opens_scope(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (!spells(source, token, "{")) return false
@@ -2591,6 +2676,12 @@ proc group(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in 
 proc read_group(site:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L)
     -> ref const Block in N ∀[owner N, const owner I, owner P, const owner L] {
+    return collect_group(site, draft, source, run, issue, token)
+}
+
+proc collect_group(site:StatementSite, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
+    issue:Diagnostic in P, token:Lexeme in L)
+    -> ref Block in N ∀[owner N, const owner I, owner P, const owner L] {
     const ref block = make Block in N {
         form <- Group:BlockForm; first <- token.first; past <- token.past; body = null; last = null
     }
