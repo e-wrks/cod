@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Read the request](compiler/grammar/Selections.cod#L346-L367) with the producer's positional owner and a live selection level. Both commands stop on `where [N]`. Check that a nested member failure preserves the next item without publishing a partial request.
+- **In progress** `seed-translator` — [Build the fixity table](compiler/Vocabulary.cod#L46-L89). Both commands stop at the first indexed field assignment. Check adjacent operator rows and lookup after growth.
+- **Delivered** `seed-translator` — [Request recovery](translator/README.md#read-a-nested-selection) kept the following `using` current after a bad member alias. Only the successful selection published a request and invoked the callback.
 - **Delivered** `seed-translator` — [Committed recovery](translator/README.md#recover-a-committed-item) distinguished a returned target, absence after synchronization and rejection before receipt. The cut counter was restored on all three paths.
-- **Delivered** `seed-translator` — [Cap members](translator/README.md#place-the-cap-member) retained the doclet and last link through growth. Two unsupported procedure inputs produced one finding and the parser read the following member.
 
 ### Proof
 
