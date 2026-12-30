@@ -60,6 +60,8 @@ export func magnitude(value:const Expression in N, source:const SourceBytes in N
     return true
 }
 
+export func fits_status(n:UInt64) -> bool { return n < 2147483648 }
+
 func vector(check:Checking in N, value:const Expression in N) -> bool ∀[owner N] {
     case value.child of {
         null -> { return false }
@@ -162,7 +164,7 @@ func argument(check:Checking in N, call:Application in N, value:const Expression
         Integer -> {
             val n <- 0:UInt64
             if (!magnitude(value, check.source, n)) return stop(check, value)
-            if (n > 2147483647) {
+            if (!fits_status(n)) {
                 if (call.callee.facility == (ProcessExit:Facility)) return stop(check, value)
                 const ref wide = supply(call, value, WideLiteral:InputForm)
                 wide.magnitude <- n
