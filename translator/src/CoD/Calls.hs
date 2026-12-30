@@ -42,8 +42,8 @@ outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied Boolean) = C.BoolResult
 outputMode Copied{} = C.WordResult
 outputMode Owned{} = C.RegionResult
-outputMode Nullable{} = C.PointerResult
-outputMode Reference{} = C.ByteResult
+outputMode Nullable{} = C.ArrayResult
+outputMode Reference{} = C.ArrayResult
 
 byteArray :: Scope -> Name -> Maybe ArrayType
 byteArray scope name = do
@@ -390,17 +390,17 @@ bounded literal@(Written _ n)
   | n >= toInteger (minBound :: a), n <= toInteger (maxBound :: a) = Right (fromInteger n)
   | otherwise = at literal "literal out of range"
 
-place :: Signatures -> Scope -> Parameters -> Name -> Name -> Written [Expr] -> Name -> Name
+place :: Signatures -> Scope -> Parameters -> Result -> Name -> Name -> Written [Expr] -> Name -> Name
       -> Either String (Parameters, C.Statement)
-place table scope locals dest@(Written _ key) callee inputs owner@(Written _ target) label = do
-  unless (target == "here" && Map.notMember target locals) (at owner "expected lexical owner")
+place table scope locals result' dest@(Written _ key) callee inputs owner label = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
-  (call, output) <- freeCall table scope locals callee inputs (Just (Lexical, label))
+  (target, storage) <- destination locals result' owner
+  (call, output) <- freeCall table scope locals callee inputs (Just (target, label))
   case output of
     Reference array _ ->
       let slot = Map.size locals
-          value = Loan (ByteLoan array) Lexical (C.Local slot)
-      in Right (Map.insert key value locals, C.Place slot call)
+          value = Loan (ByteLoan array) target (C.Local slot)
+      in Right (Map.insert key value locals, C.PassOwner slot storage call)
     _ -> at callee "expected an array result"
 
 allocate :: Signatures -> Scope -> Parameters -> Result -> Name -> Name -> Written [Expr] -> Name
@@ -408,12 +408,12 @@ allocate :: Signatures -> Scope -> Parameters -> Result -> Name -> Name -> Writt
 allocate table scope locals output dest@(Written _ key) ty inputs@(Written _ args) owner@(Written _ role) =
   case (output, args) of
     (Reference array binder, [size, Numeral fill Nothing]) ->
-      build array binder size fill Fresh C.Allocate
+      build array binder size fill Fresh
     (Nullable array binder, [size, Numeral fill Nothing]) ->
-      build array binder size fill ArrayTarget C.AllocateIn
+      build array binder size fill ArrayTarget
     _ -> at inputs "unsupported array allocation"
   where
-    build array@(Bytes _ axis) binder size fill access make = do
+    build array@(Bytes _ axis) binder size fill access = do
       unless (byteArray scope ty == Just array) (at ty "wrong array type")
       unless (role == binder) (at owner "wrong allocation owner")
       unless (Map.notMember key locals && not (any fresh locals)) (at dest "unsupported second storage")
@@ -422,7 +422,7 @@ allocate table scope locals output dest@(Written _ key) ty inputs@(Written _ arg
       byte <- bounded fill :: Either String Word8
       let slot = Map.size locals
           value = Loan (access array) (Role role) (C.Local slot)
-      pure (Map.insert key value locals, make slot source (fromIntegral byte))
+      pure (Map.insert key value locals, C.Allocate slot source (fromIntegral byte))
     fresh (Loan Fresh{} _ _) = True
     fresh _ = False
 
@@ -585,7 +585,7 @@ assignValue :: Signatures -> Scope -> Parameters -> Name -> Expr -> Either Strin
 assignValue table scope locals name rhs = do
   Loan kind _ dest <- loan scope locals (Local name)
   Loan source _ value <- operand table scope locals rhs
-  unless (kind == source && numeric kind) (at name "unsupported local assignment")
+  unless (kind == source && copyable kind) (at name "unsupported local assignment")
   pure (C.Change dest value)
 
 beginLoop :: Signatures -> Scope -> Parameters -> Name -> Expr -> Expr
@@ -711,9 +711,16 @@ buildRegion _ _ _ _ _ root _ _ = at root "expected an owning result"
 backing :: Parameters -> Result -> Name -> Either String C.Value
 backing locals result' name@(Written _ role) = case result' of
   Nullable _ output | output == role -> Right C.Destination
+  Reference _ output | output == role -> Right C.Destination
   _ -> case [value | Loan ProductLoan{} (Role key) value <- Map.elems locals, key == role] of
     value:_ -> Right (C.BackingOf value)
     [] -> at name "expected an allocation owner"
+
+-- The same named role must drive both applicability and actual placement.
+destination :: Parameters -> Result -> Name -> Either String (Owner, Maybe C.Value)
+destination locals result' name@(Written _ role)
+  | role == "here", Map.notMember role locals = pure (Lexical, Nothing)
+  | otherwise = (Role role,) . Just <$> backing locals result' name
 
 bindPointer :: Signatures -> Scope -> Parameters -> Result -> RefBinding -> Name -> Written [Expr]
             -> Name -> Name -> Either String (Parameters, C.Statement)
@@ -727,7 +734,7 @@ bindPointer table scope locals result' (RefBinding name@(Written _ key) ty (Writ
     Nullable array _ | byteArray scope ty == Just array ->
       let slot = Map.size locals
           value = Loan (Pointer array) (Role role) (C.Local slot)
-      in pure (Map.insert key value locals, C.PassOwner slot dest inv)
+      in pure (Map.insert key value locals, C.PassOwner slot (Just dest) inv)
     _ -> at callee "wrong nullable result"
 
 matchPointer :: Scope -> Parameters -> Name -> RefBinding -> Either String (Parameters, C.Value)
@@ -761,7 +768,7 @@ bindRecord scope locals output dest@(Written _ key) ty location fields = do
   writes <- nullWrites scope ty target fields
   (owner, storage) <- case location of
     Nothing -> pure (Lexical, Nothing)
-    Just name@(Written _ role) -> (Role role,) . Just <$> backing locals output name
+    Just name -> destination locals output name
   let n = Map.size locals
       record = Loan (ProductLoan target) owner (C.Local n)
   pure (Map.insert key record locals, C.Record n storage writes)

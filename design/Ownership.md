@@ -40,12 +40,18 @@ Apply this rule during [initialization and indexed receipt](Construction.md) and
 ## Two destinations for `text_bytes`
 
 [`Spelling.text_bytes`](../compiler/Spelling.cod#L67-L72) returns readonly
-access to bytes allocated in the supplied owner `W`. The two callers
+access to bytes allocated in the supplied owner `W`. The callers
 below need different lifetimes.
 
 * [`Command.report`](../compiler/Command.cod#L20-L25) supplies `here -> W`.
-  Its fixed local vector can hold the bytes through the synchronous
-  [delivery](../translator/README.md#deliver-the-usage-report).
+  The translator puts the bytes in the lexical backing of this call
+  through synchronous [delivery](../translator/README.md#deliver-the-usage-report).
+  A fixed local vector sufficed for the [earlier lexical comparison](https://github.com/e-wrks/cod/tree/68db667033454c30a6452b71ef5c68136e4138d4).
+* [`Discovery.note_source`](../compiler/Discovery.cod#L68-L91) supplies
+  `D -> W`. The [filename](../translator/README.md#copy-a-filename-in-the-source-list-owner)
+  belongs with the source list. A second allocation there can move both
+  the list and the bytes. Pass a controller reference and an offset in a
+  descriptor, keeping the controller itself in its original owner.
 * [`Project.keep_text`](../compiler/Project.cod#L150-L158) supplies `N -> W`.
   It stores the resulting path in a `ReachedText` node in `N`. The path
   must still be readable after `keep_text` returns. A local vector would

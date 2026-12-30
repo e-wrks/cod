@@ -47,7 +47,6 @@ calls = concatMap $ \stmt -> case stmt of
   C.Builder{} -> []
   C.BuildRegion{} -> []
   C.Acquire _ inv -> targets inv
-  C.Place _ inv -> targets inv
   C.OwnHandle _ m -> [m]
   C.Install _ m -> [m]
   C.Deliver{} -> []
@@ -55,7 +54,6 @@ calls = concatMap $ \stmt -> case stmt of
   C.Match _ absent present -> calls absent ++ calls present
   C.ReturnNull -> []
   C.PassOwner _ _ inv -> targets inv
-  C.AllocateIn _ size _ -> uses size
   C.Allocate _ size _ -> uses size
   C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
   C.StoreByte target i value -> uses target ++ uses i ++ uses value
@@ -122,7 +120,7 @@ sequenceBody table scope locals output (stmt:rest) = do
     Construct label ty inputs (Just owner) -> allocate table scope locals output label ty inputs owner
     ReadPointer binding callee inputs owner label ->
       bindPointer table scope locals output binding callee inputs owner label
-    PlacedCall label name inputs owner role -> place table scope locals label name inputs owner role
+    PlacedCall label name inputs owner role -> place table scope locals output label name inputs owner role
     _ -> (locals,) <$> statement table scope locals output stmt
   (code:) <$> sequenceBody table scope later output rest
 

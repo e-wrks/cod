@@ -25,8 +25,12 @@ using "os/file/StandardError.cod" { with_stderr, send }
 using "std:exceptions" IOException
 using "os" exit
 proc inner() -> void {
-    const ref bytes = text_bytes("inner record") where [here -> W]
-    try { with_stderr() { send(bytes) } }
+    try {
+        with_stderr() {
+            const ref bytes = text_bytes("inner record") where [here -> W]
+            send(bytes)
+        }
+    }
     catch (failure:const IOException) {}
 }
 proc outer() -> Int32 {
@@ -196,13 +200,28 @@ with tempfile.TemporaryDirectory() as work:
     after = original.index("\n}", match)
     link = original.index("    case dest.revision of", probe)
     reader = original[:match] + '''    case bytes of {
-        null -> { messages.append("missing"); return false };
+        null -> { note_source(sources, path, demand, false); messages.append("missing"); return false };
         ref source:const SourceBytes in N -> {
+            note_source(sources, path, demand, true)
             with_stderr() { send(source) }
             return true
         }
     }''' + original[after:link] + "    return clean" + original[stop:]
     reader = reader.replace(provider, provider + '\nusing "os/file/StandardError.cod" { with_stderr, send }')
+    # Keep note_source up to the list lookup. Force another allocation in
+    # D before the observer borrows the original name for delivery.
+    discovery = root / "compiler/Discovery.cod"
+    source = discovery.read_text(encoding="utf-8")
+    source = source.replace("same, text_bytes }", "same, text_bytes, copy_span }")
+    prior = source.index("    ptr prior:", source.index("func note_source("))
+    end = source.index("\n}", prior)
+    imports = 'using "os/file/StandardError.cod" { with_stderr, send }\nusing "std:exceptions" IOException\n'
+    observer = '''    const ref copy = copy_span(filename, 0:ByteOffset, filename.size) where [D -> S]
+    assert package == (EXPECTED:Package)
+    if (present) { assert state == (Reading:Availability) }
+    else { assert state == (Absent:Availability) }
+    try { with_stderr() { send(copy); send(filename) } }
+    catch (failure:const IOException) {}'''
     entry = "界/__main__.cod"
     directory = root / "source"
     library = root / "library"
@@ -212,6 +231,8 @@ with tempfile.TemporaryDirectory() as work:
     role = "ProjectFile:SourceRole, dest, sources"
     assert reader.count(role) == 1
     for selected, base in (("ProjectFile", directory), ("BundledFile", library)):
+        observed = source[:prior] + observer.replace("EXPECTED", selected.removesuffix("File")) + source[end:]
+        discovery.write_text(observed.replace('using "bytes"', imports + 'using "bytes"'), encoding="utf-8")
         # Only the second probe changes the entry role.
         project.write_text(reader.replace(role, role.replace("ProjectFile", selected)), encoding="utf-8")
         for name, tail in (("cod", []), ("cfe", ["output"])):
@@ -222,7 +243,7 @@ with tempfile.TemporaryDirectory() as work:
                 chosen = src if base == directory else lib
                 result = subprocess.run([program, src, entry, lib, *tail], capture_output=True, env={})
                 if chosen == missing:
-                    expect(result, 1, b"missing")
+                    expect(result, 1, 2 * entry.encode() + b"missing")
                 else:
-                    expect(result, 23, (base / entry).read_bytes())
+                    expect(result, 23, 2 * entry.encode() + (base / entry).read_bytes())
         print(selected, "load selected the declared root")

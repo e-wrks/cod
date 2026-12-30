@@ -13,7 +13,6 @@ typedef struct { NativeCode code; int os_error; } NativeStatus;
 typedef struct {
     const void *owner;
     uint64_t offset, size;
-    uint8_t regional;
 } NativeInput;
 
 typedef struct {
