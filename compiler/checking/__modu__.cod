@@ -1,10 +1,17 @@
 """Check command operands using the facts delivered by formation."""
 default {}
 
-using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead, LaunchOperands, check_launch }
+using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
+using "./Calls.cod" { Application, CallInput, InputForm, CallForm, CallCheck }
+using "./Entries.cod" { EntryChecks, check_calls }
+export Application
+export CallInput
+export InputForm
+export CallForm
+export CallCheck
 export LaunchCount
 export LaunchPosition
 export CountTest
 export LaunchRead
-export LaunchOperands
-export check_launch
+export EntryChecks
+export check_calls

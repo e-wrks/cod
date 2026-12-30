@@ -13,12 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Calls in the command entries
+
+At [9fbf01c0](https://github.com/e-wrks/cod/tree/9fbf01c071cb7ac7e6c51c10223fb2fccbc20586),
+the [entry checker](checking/Entries.cod) consumes each resolved use
+alongside its expression. [Call selection](checking/Calls.cod) checks
+every supported fixed header against the written inputs. A missing
+header blocks selection. Zero matches stop at the call. Several matches
+still require ranking. Neither source order nor the result demanded by
+`exit` can settle them.
+
+For `cfe`, `save` at `[126,166)` receives `argv[1]` through `argv[4]`.
+Each input refers to the original indexed read and the selected
+formal. Three widen to readonly `String`. The output path stays a
+readonly `CString`. All four retain the launch owner. `cod` selects
+`run` with the first three positions. Each `usage` receives a literal
+from the static image. Two launch arguments satisfy a repeated owner
+requirement. A launch argument and a literal do not. See CoD v0.11.1
+[Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/libraries/String.md#immutable-text)
+and [Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Calls.md#specificity-of-input-owner-equalities).
+
+Only the outer `exit` application records termination on normal receipt
+of its `Int32` status. The nested call can still fail before delivery.
+A `UInt64` result stops at `exit`. In the billing entry, `rate()` selects
+its nullary method and `@print` still needs its installation. See
+[Host modules](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/BuiltinModules.md#host-modules).
+
+This covers positional calls with contextual status literals, launch
+elements and simple NUL-free text. An escape in a literal or a labelled
+input needs more checking. The selected method reference belongs to
+this read. Following it to the grouped body, checking its private calls
+and preparing the program remain open. Both commands still stop before
+execution. For each command the production read and the seed translation
+opened the same 95 distinct CoD files, 61 compiler and 34 bundled
+including 24 pcl.
+
 ### Launch operands in the command entries
 
 At [8f0cf7f4](https://github.com/e-wrks/cod/tree/8f0cf7f44ed4e6d9c0b3f41d0138fc45dd239aaf),
 [formation](Formation.cod) preserves the facilities supplied by the host
 and operator catalogs through selection and renaming. The
-[checker](checking/Launch.cod) receives one revision. It consumes its
+[checker](checking/Entries.cod) receives one revision. It consumes its
 resolved uses alongside the grouped expressions. Replacing standard
 `==` with a project family of the same spelling stops the supported check.
 A call to a procedure named `argv` cannot establish a launch vector.

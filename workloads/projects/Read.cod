@@ -9,10 +9,10 @@ using "string/Builder.cod" StringBuilder
 using "compiler" { parsed_cleanly, SyntaxTree, new_tree, Document, Revision, Unit, read_project, render_findings, ProjectFinding, DeclarationNote, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
 
 # The file and syntax observers below also inspect individual compiler stages.
-using "compiler/formation" { FreeMethods, FreeMethod, MethodHeader, ScalarOutput }
+using "compiler/formation" { FreeMethods, FreeMethod, MethodHeader, ScalarOutput, LoanInput, TextLoan }
 using "compiler/Formation.cod" { Package, FreeRole, FreeUse, DefinitionKey }
 using "compiler/Entry.cod" EntryNames
-using "compiler/checking" { check_launch, LaunchOperands, LaunchCount, LaunchRead, CountTest, LaunchPosition }
+using "compiler/checking" { check_calls, EntryChecks, Application, CallForm, CallInput, InputForm, LaunchCount, LaunchRead, CountTest, LaunchPosition }
 using "compiler/Spelling.cod" named
 using "compiler/Files.cod" read_file
 using "compiler/Discovery.cod" { Sources, SourceRole }
@@ -3881,13 +3881,33 @@ func launch_read(ptr current:const LaunchRead in N, expected:LaunchPosition, pro
 
 # A true count test only covers positions strictly below the count
 # within that branch. A later read still owes a runtime bounds check.
-func launch_reads(inputs:const LaunchOperands in N) -> void ∀[const owner N] {
+func launch_reads(inputs:const EntryChecks in N) -> void ∀[const owner N] {
     assert case inputs.gap of { null -> true; _ -> false }
     ptr cursor:const LaunchRead in N = launch_read(inputs.reads, 1:LaunchPosition, true)
     cursor = launch_read(cursor, 2:LaunchPosition, false)
     cursor = launch_read(cursor, 1:LaunchPosition, false)
     cursor = launch_read(cursor, 0:LaunchPosition, false)
     assert case cursor of { null -> true; _ -> false }
+    case inputs.calls of {
+        null -> { assert false }
+        ref call:const Application in N -> {
+            assert call.form == (FreeInvocation:CallForm)
+            case call.first of {
+                null -> { assert false }
+                ref item:const CallInput in N -> {
+                    assert item.form == (LaunchText:InputForm)
+                    case item.read of {
+                        null -> { assert false }
+                        ref source:const LaunchRead in N -> { assert source.position == 1:LaunchPosition }
+                    }
+                    case item.formal of {
+                        null -> { assert false }
+                        ref slot:const LoanInput in N -> { assert slot.target == (StringInput:TextLoan) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 func rate_header(ptr family:const FreeMethods in N) -> void ∀[const owner N] {
@@ -3969,9 +3989,9 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
         case arguments.root.revision of {
             null -> { assert false }
             ref revision:const Revision in arguments -> {
-                case check_launch(revision) of {
+                case check_calls(revision) of {
                     null -> { assert false }
-                    ref inputs:const LaunchOperands in arguments -> { launch_reads(inputs) }
+                    ref inputs:const EntryChecks in arguments -> { launch_reads(inputs) }
                 }
             }
         }

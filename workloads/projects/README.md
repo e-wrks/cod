@@ -7671,7 +7671,9 @@ The [launch operand check](../../compiler/Inventory.md#launch-operands-in-the-co
 reads `rates/arguments/__main__.cod` with `argv` renamed to `words`.
 When `words.size == 2`, the first read at position one has a proof.
 Position two, position one in the alternative and position zero after
-the branch all retain a runtime bounds obligation.
+the branch all retain a runtime bounds obligation. The first
+[checked call](../../compiler/Inventory.md#calls-in-the-command-entries)
+also retains the launch input through its readonly `String` formal.
 
 [Unit](../../compiler/Syntax.cod) keeps the written top-level statements
 and qualified uses in order. A statement contributes its chains and

@@ -99,6 +99,26 @@ def check(seed, cmd, work):
     unsupported = b"billing/__modu__.cod:2:13: error: unsupported free method header\n"
     expect(unsupported)
     expect(unsupported, fail_delivery=True)
+    # The result demanded by exit cannot select between overloads.
+    same = ("export proc price(x:const String in X, y:const CString in X) -> Int32 "
+            "∀[const owner X] { return 0 }\n")
+    separate = same.replace("in X)", "in Y)").replace("owner X]", "owner X, const owner Y]")
+    imports = 'using "os" { argv, exit }\nusing "billing" price as quote\n'
+    both = imports + 'exit(quote(argv[1], argv[2]))\n'
+    mixed = imports + 'exit(quote("path", argv[2]))\n'
+    provider.write_text(same)
+    main.write_text(both)
+    expect(PENDING)
+    main.write_text(mixed)
+    expect(b"__main__.cod:3:6: error: no applicable free method\n")
+    for group in (same + separate, separate + same):
+        provider.write_text(group)
+        main.write_text(mixed)
+        expect(PENDING)
+        main.write_text(both)
+        expect(b"__main__.cod:3:6: error: free method ranking unavailable here\n")
+    provider.write_text(separate.replace("Int32", "UInt64"))
+    expect(b"__main__.cod:3:1: error: exit needs one Int32 status\n")
     # The same spelling on a local family supplies no builtin equality.
     main.write_bytes(
         b'using "os" { argv, exit }\n'
