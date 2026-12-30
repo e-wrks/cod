@@ -42,6 +42,17 @@ the call. The [launch checks](../workloads/launch/commands.py) contrast
 `here -> T` with the actual `here -> W`. Both commands now reach the
 `try` around `with_stderr`. The protected delivery and cleanup remain open.
 
+A shared role requires one actual owner under **Matching** in the same
+call clause rules. At 2d305d05, `from_doc(project) where [here -> W]`
+wrongly completed in `compile` with `project:Document in W` and result
+`ref const SourceBytes in W`. The document belongs to the acquired
+tree. The explicit `here` designates the lexical scope of `compile`.
+At [58fdd60d](https://github.com/e-wrks/cod/tree/58fdd60dc0580e3b2e39b7c54d3511ad8b8ae5d6)
+both entries stop at the call, 110:23, before granting the loan.
+Declaring `project:Document in P` with independent `owner P` and `owner W`
+allows the call. A builder local to `compile` can also supply a shared
+`W`. Both controls reach the pending delivery at 22:5.
+
 ### Check the usage message
 
 [Command.usage](Command.cod) writes the prefix, the launch form and
