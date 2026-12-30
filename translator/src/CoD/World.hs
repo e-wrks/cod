@@ -153,10 +153,10 @@ methodHeader scope method = do
 
 selectedLink :: Scope w -> Method w -> Either String C.Link
 selectedLink scope method = do
-  Established site link contract <- established scope method
+  Established _ link contract <- established scope method
   Signature _ resultType <- contract
-  unless (isJust resultType) (at (Written site ()) "unsupported selected result")
-  maybe (at (Written site ()) "unsupported combination of method interpretations") pure link
+  unless (isJust resultType) (Left "unsupported selected result")
+  maybe (Left "unsupported combination of method interpretations") pure link
 
 data Offer = Offer Key (Maybe Source) (Map Key [Key]) (Layouts Key) [Part Key PublishedMethod] deriving (Eq, Generic, NFData)
 type Offers = Map ByteString Offer
@@ -717,7 +717,10 @@ adaptPlan (Scope _ current incoming _) links
     redirect (Established site (Just old) contract)
       | Set.member old dependencies = Established site (Map.lookup old links) contract
     redirect row = row
-    signatures = Map.union (Map.restrictKeys incoming admitted) (Map.map redirect previous)
+    -- A later admission cannot recover an unresolved earlier target.
+    retain _ unresolved@(Established _ Nothing _) = unresolved
+    retain next _ = next
+    signatures = Map.unionWith retain (Map.restrictKeys incoming admitted) (Map.map redirect previous)
     scope = Scope lexical (Map.unionWith union prior additional) signatures shapes
     active = Set.intersection (Set.fromList (Map.elems links))
       (Set.fromList [link | Established _ (Just link) _ <- Map.elems signatures])
@@ -727,22 +730,29 @@ adaptPlan (Scope _ current incoming _) links
 -- calls, so sibling order and recursion cannot select an interpretation.
 prepareBodies :: [Unit] -> Revision -> Int -> Formation w -> Either String (Formation w, Plans w)
 prepareBodies completed rev start state = do
-  let requested = [link | m <- Set.toList (imported state)
+  -- This subset can keep one body interpretation per free method in
+  -- a scope. Retain every candidate on a mixed selection, but withhold
+  -- executable links rather than substituting one verb for the other.
+  let changed = Map.keysSet (Map.filter (any (any (`Set.member` imported state))) (facts state))
+      mixed = Set.filter isFamily (Set.intersection (preserved state) changed)
+      blocked = Set.fromList [m | key <- Set.toList mixed
+                              , Free m <- contributions (checking state) key]
+      requested = [link | m <- Set.toList (Set.difference (imported state) blocked)
                     , Just (Established _ (Just link) _) <- [Map.lookup m (headers state)]]
   prior <- collect Map.empty requested
   let source = origin state
       links = Map.fromList (zip (Map.keys prior) (map (C.ObjectCode source) [start..]))
       replace m (Established site (Just old) contract)
+        | Set.member m blocked = Established site Nothing contract
         | Set.member m (imported state) = Established site (Map.lookup old links) contract
       replace _ row = row
-      changed = Map.keysSet (Map.filter (any (any (`Set.member` imported state))) (facts state))
       final = state { headers = Map.mapWithKey replace (headers state)
                     , direct = Map.withoutKeys (direct state) changed }
       scope = checking final
       fixed = Set.difference (preserved state) changed
       active = Set.fromList [new | old <- requested, Just new <- [Map.lookup old links]]
       here (m, def) = do
-        Established _ target _ <- established scope m
+        Established _ target _ <- established (checking state) m
         case target of
           Just link -> pure (link, Plan fixed active (Body source rev scope m def))
           Nothing -> Left "missing local implementation"

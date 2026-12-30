@@ -210,6 +210,11 @@ selectedMethod scope method = do
   sig@(Signature _ output) <- methodHeader scope method
   maybe (Left "unsupported selected result") (Right . (sig,)) output
 
+-- A declaration site can belong to an entirely different revision.
+-- Report a missing executable interpretation at this occurrence.
+linkAt :: Name -> Scope w -> Method w -> Either String C.Link
+linkAt use scope m = either (at use) Right (selectedLink scope m)
+
 unshadowed :: Scope w -> Parameters w -> Name -> Either String (Head w)
 unshadowed scope locals name@(Written _ key)
   | Map.member key locals = at name "unsupported parameter use"
@@ -310,7 +315,7 @@ apply scope locals name inputs@(Written _ args) initial methods placement = do
         (Scalar _, Nothing) -> pure output
         (Owned _, Nothing) -> pure output
         _ -> at inputs "unsupported result placement"
-      link <- selectedLink scope m
+      link <- linkAt name scope m
       pure (C.Invoke link [value | Loan _ _ value <- actual], resolved)
     placed _ (_, Signature _ Nothing) = at name "unsupported selected result"
 
@@ -652,7 +657,7 @@ binary scope locals op@(Written _ spelling) args@[left, right]
       selected <- select (methodHeader scope) op methods args
       Loan kind owner value <- case selected of
         Just (m, Signature _ (Just (Copied ty)), values) -> do
-          link <- selectedLink scope m
+          link <- linkAt op scope m
           pure (scalar ty (C.Called (C.Invoke link [v | Loan _ _ v <- values])))
         Just _ -> at op "unsupported operator result"
         Nothing -> intrinsic key
@@ -772,14 +777,14 @@ ownHandle scope locals dest@(Written _ label) ty ctor inputs = do
   unless (Map.notMember label locals) (at dest "unsupported shadowing")
   let n = Map.size locals
       file = Loan (HandleLoan target) Lexical (C.Payload n)
-  link <- selectedLink scope m
+  link <- linkAt ctor scope m
   pure (Map.insert label file locals, C.OwnHandle n link)
 
 install :: Scope w -> Name -> Name -> Written [Expr] -> Either String C.Statement
 install scope symbolName ty inputs = do
   (_, slot, target) <- handleSlot scope symbolName
   m <- handleConstructor scope target ty inputs
-  C.Install slot <$> selectedLink scope m
+  C.Install slot <$> linkAt ty scope m
 
 handleConstructor :: Scope w -> Head w -> Name -> Written [Expr] -> Either String (Method w)
 handleConstructor scope target ty inputs@(Written _ args) = do

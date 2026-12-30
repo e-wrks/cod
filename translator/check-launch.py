@@ -176,6 +176,33 @@ if (argv.size == 1) exit(again("z"))
 exit(again(0))
 ''', [([], 29), ([""], 43)])
     translate(root, client + b'hidden()', b'unknown or unsupported name')
+
+    def unavailable(file, code, spelling):
+        start = code.rindex(spelling + b'("z")')
+        end = start + len(spelling)
+        return (f"{file}: Site (ByteOffset {start}) (ByteOffset {end}): "
+                "unsupported combination of method interpretations").encode()
+
+    # Two interpretations of one free method in the same local scope
+    # are outside this subset. An unused pair must not reject the build.
+    original = 'using "./Base.cod" direct as old\n'
+    adapted = 'import "./Base.cod" { direct as chosen, price as quote }\n'
+    for order in (original + adapted, adapted + original):
+        source = order + """export func quote(x:const String in S, y:const String in S)
+    -> Int32 ∀[const owner S] { return 29 }
+export func fixed() -> Int32 { return old("z") }
+export func changed() -> Int32 { return chosen("z") }
+export func independent() -> Int32 { return 13 }
+export chosen
+"""
+        adapter.write_text(source)
+        for method, use in ((b"fixed", b"old"), (b"changed", b"chosen")):
+            program = b'using "./Adapter.cod" ' + method + b'\nusing "os" exit\nexit(' + method + b'())'
+            translate(root, program, unavailable("Adapter.cod", source.encode(), use))
+        relay = b'using "./Adapter.cod" chosen as forwarded\nusing "os" exit\nexit(forwarded("z"))'
+        translate(root, relay, unavailable("__main__.cod", relay, b"forwarded"))
+    check(root, b'using "./Adapter.cod" independent\nusing "os" exit\nexit(independent())',
+          [([], 13)])
     for header, call, why in (
             ("(x:Int32) -> Int32", b"f(1)", b"unsupported invocation"),
             ("() -> Rune", b"f()", b"unsupported selected result")):
