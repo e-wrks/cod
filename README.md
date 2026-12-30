@@ -4,13 +4,15 @@
 
 Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inventory.md#a-group-starting-with-a-full-scope)?
 
+How should a [word after an omitted stop](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392) group when both readings fit?
+
 ## Current work
 
 ### Dev
 
 - **First priority** `prod-compiler` — [Complete the lexer and parser](design/Parsing.md#complete-the-production-parser) with [bundled pcl](bundled/pcl/Inventory.md). Preserve located syntax and [recover through the whole input](design/Parsing.md#recovery-before-self-hosting).
-- **In progress** `prod-compiler` — Read omitted range stops before a connective in a delimited expression.
-- **Delivered** `prod-compiler` — [Omitted bounds](workloads/syntax/README.md#which-operator-takes-the-omitted-bound) stay on their range through infix and prefix grouping.
+- **In progress** `prod-compiler` — Read array literals after connectives with a complete left operand.
+- **Delivered** `prod-compiler` — [Delimited expressions](workloads/syntax/README.md#where-does-a-connective-force-an-open-range) retain a connective when a stop name would leave an extra operand.
 
 ### Proof
 
@@ -22,7 +24,7 @@ Which [callback does `retry_once() {{{ behave @send(); }}}` supply](compiler/Inv
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Shared frontend](compiler/Inventory.md#omitted-range-operands) | At `5cdc9198` all 288 outlines were clean. All 288 project reads reached EOF. 284 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
+| [Shared frontend](compiler/Inventory.md#connectives-after-an-open-range) | At `8ef1630e` all 288 outlines were clean. All 288 project reads reached EOF. 284 were clean and four bundled files failed as project copies. | Cover nested openings and check [package selection](design/Packages.md#select-the-production-schema-beside-an-experiment). |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Launch](workloads/launch/Read.cod) reads two billing projects. [Diagnostic delivery](workloads/delivery/README.md) returns 74 after cleanup on a failed write or flush. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Planned after the first milestone. | The production compiler checks and builds its successor without a seed. |
@@ -41,6 +43,6 @@ remain open.
 | Check | Verified result |
 | --- | --- |
 | [Clean bootstrap](design/Bootstrap.md#lean-seed-acceptance-evidence) · [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d) | **2/2** Lean builds. **55/55** generated C comparisons matched. **48** direct entries ran. **7** separate LLVM checks passed. |
-| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [5cdc9198](https://github.com/e-wrks/cod/tree/5cdc91988534fac97cdc3760b4bc39b708ae726f) | **7/7** groups passed, including **220/220** direct project reads. |
+| [Frontend](workloads/README.md#verify-a-committed-frontend-change) · [8ef1630e](https://github.com/e-wrks/cod/tree/8ef1630e512716534d0743dc902bff71b36ee054) | **7/7** groups passed, including **220/220** direct project reads. |
 | [Sources reached during translation](design/Bootstrap.md#lean-seed-acceptance-evidence) · [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d) | **62/62** current compiler files and **38/68** bundled files, including **25/25** pcl. An opened file can contain unused operations. |
 | [Idiomatic callers](design/Bootstrap.md#open-caller-checks) | **5 open checks** on public library routes. The grouping overloads and both [retained syntax edits](design/Bootstrap.md#two-more-checks-from-the-retained-syntax) run. |

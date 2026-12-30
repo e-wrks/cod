@@ -1713,7 +1713,7 @@ or written step and 160 weaker infix cases kept the expected
 roles. In 18 damaged continuations, a missing operand before
 a comma, arrow or semicolon stayed distinct from an omitted stop.
 
-`pass(lo .. and q)` and `case .. and q of { _ -> y }` still stop
+At `5cdc9198`, `pass(lo .. and q)` and `case .. and q of { _ -> y }` still stop
 early. There is a real stop name in `pass(lo .. and(k,))`.
 The reader also stops at the colon in `lo .. :T`, losing the later
 issue. Word choices and that recovery gap remain open.
@@ -1722,6 +1722,44 @@ With the verified `f670317b` seed, `5cdc9198` passed all seven
 frontend groups including 220 direct reads. All 288 outlines
 were clean. All projects reached EOF, with findings on the
 same four bundled copies.
+
+### Connectives after an open range
+
+At [8ef1630e](https://github.com/e-wrks/cod/tree/8ef1630e512716534d0743dc902bff71b36ee054)
+the [reader](Parser.cod) takes `and`, `or` or `is` as a connective
+when a stop with that name would strand another operand in a
+delimited expression. It shares the check for a possible group
+with case subjects. An empty list or an outer comma after a
+second word can force a call. The [syntax client](../workloads/syntax/README.md#where-does-a-connective-force-an-open-range)
+also checks a second range and the separate `not` site.
+See CoD v0.11.0 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary)
+and the [working step rule](https://github.com/e-wrks/cod-lang/blob/a33f2bf20b6057b86ba5322e24fb98f978051c14/spec/Iteration.md#choosing-the-step-marker).
+
+After session release, 320 comparisons checked operand extents,
+the omitted sites, operators and negation across ten contexts.
+Among 936 further reads, 612 kept an open stop and 324 kept a
+name, including named stops with actual steps. In 576 comparisons
+after a second word, 360 kept an open stop and 216 a name.
+All reached the independent bad initializer.
+
+The [complete overlaps](https://github.com/e-wrks/cod-lang/issues/32#issuecomment-8209356392)
+remain undecided. At this pin `pass(lo .. and(k))` retains a
+stop call. With `(==)` selected, `val ok <- x == lo .. and q()`
+leaves the call as a separate statement. Grouping the range puts the call on the
+short-circuit path. Statement boundaries, direct arms and the
+first possible field write keep their prior decisions.
+
+Even with an explicit group, `pass((lo ..) and [1])` stops at
+`and`. With `is not [1]` the reader keeps an indexed name `not`,
+as in `is (not[1])`, while `is not ([1])` keeps a negation.
+The call-only list in `pass(x is not(k,))` stops at the outer
+close, as does `pass(x is (not(k,)))`. These are distinct
+from deciding an open stop.
+
+With the verified `f670317b` pair, `8ef1630e` passed the seven
+frontend groups including 220 direct project reads. All 288
+outlines were clean and all projects reached EOF. The four
+bundled copies retained their findings.
 
 ### A group starting with a full scope
 
