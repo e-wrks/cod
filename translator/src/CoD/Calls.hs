@@ -124,10 +124,15 @@ signature _ def | Just sig <- readerContract def = pure sig
 signature scope (Routine (Just _) (Written _ "func") Nothing (Just receiverType)
                  (Written _ label) (Written _ params) output Nothing Nothing Nothing _)
   | "@" `B.isPrefixOf` label
-  , Just _ <- parseMaybe (punct "(" *> punct ")") params
-  , Just array <- arrayType scope receiverType =
+  , Just _ <- parseMaybe (punct "(" *> punct ")") params = do
+      receiver <- case arrayType scope receiverType of
+        Just array -> pure (ArrayLoan array)
+        Nothing -> do
+          target <- lookupName scope receiverType
+          _ <- layoutOf scope target receiverType
+          pure (ProductLoan target ReadonlyTarget BorrowOnly)
       let result' = output >>= either (const Nothing) (Just . Copied) . scalarType scope
-      in Right (Signature [ArraySelf array] result')
+      pure (Signature [ImplicitSelf receiver] result')
 signature scope (Routine qualifier (Written _ flavorName) abi subject name params
                           output throws roles Nothing _)
   | flavorName == "proc" || flavorName == "func"
@@ -320,7 +325,7 @@ parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] forma
   where
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
     parameter i arg@(ViewInput key _ _ _) = (key, Loan (kindOf arg) Lexical (C.Parameter i))
-    parameter i (ArraySelf array) = ("self", Loan (ArrayLoan array) SelfOwner (C.Parameter i))
+    parameter i (ImplicitSelf ty) = ("self", Loan ty SelfOwner (C.Parameter i))
     parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
     parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
 
@@ -335,7 +340,7 @@ hereInvocation scope locals (Written _ key) inputs@(Written _ args) = case Map.l
 kindOf :: Formal (Head w) -> Kind (Head w)
 kindOf (Formal _ ty _) = ty
 kindOf (ViewInput _ access view roles) = LexicalView access view [Role r | (r,CanAllocate) <- roles]
-kindOf (ArraySelf array) = ArrayLoan array
+kindOf (ImplicitSelf ty) = ty
 kindOf (ByValue _ ty) = ty
 kindOf Supplier{} = HereBody
 
@@ -823,8 +828,8 @@ loan _ locals (Local name@(Written _ key)) =
   maybe (at name "expected a text parameter") Right (Map.lookup key locals)
 loan _ _ (Numeral n Nothing) = literalValue SignedValue n
 loan _ _ (Numeral n _) = at n "unsupported invocation input"
-loan scope locals (Field source name@(Written _ label)) = do
-  Loan kind owner value <- loan scope locals source
+loan scope locals (Field source name@(Written site label)) = do
+  receiver@(Loan kind owner value) <- loan scope locals source
   case kind of
     WordProduct _ fields
       | Just (i,target) <- Map.lookup label (numbered fields) ->
@@ -836,6 +841,14 @@ loan scope locals (Field source name@(Written _ label)) = do
     Region schema | Just roots <- rootFields scope schema
                   , Just (i,target) <- Map.lookup label (numbered roots) ->
       pure (Loan (ProductLoan target WritableTarget CanAllocate) owner (C.Root value i))
+    ProductLoan target _ _
+      | let key = "@" <> label
+      , methods@(_:_) <- familyMethods scope target (Just key) -> do
+          _ <- layoutOf scope target name
+          (inv, result') <- apply scope locals (Written site key) (Written site []) [receiver] methods Nothing
+          case result' of
+            Copied ty -> pure (scalar ty (C.Called inv))
+            _ -> at name "expected a scalar accessor result"
     ProductLoan target access authority -> do
       L.Layout _ _ members <- layoutOf scope target name
       L.Field _ slot storage pos <- fieldAt members name
@@ -1568,8 +1581,11 @@ bindPointer :: Scope w -> Parameters w -> Result (Head w) -> RefBinding -> Expr 
             -> Either String (Parameters w, C.Statement)
 bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@(Written _ expected)) rhs placement = do
   unless (Map.notMember key locals) (at name "unsupported shadowing")
+  unless (expected /= "here" || Map.notMember expected locals)
+    (at roleName "shadowed lexical owner")
   let slot = Map.size locals
-      bind kind code = pure (Map.insert key (Loan kind (Role expected) (C.Local slot)) locals, code)
+      owner = pointerOwner expected
+      bind kind code = pure (Map.insert key (Loan kind owner (C.Local slot)) locals, code)
   case (rhs, placement) of
     (Absent _, Nothing) -> do
       h <- lookupName scope ty
@@ -1586,11 +1602,15 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
         _ -> at callee "wrong nullable result"
     (_, Nothing) -> do
       h <- lookupName scope ty
-      Loan kind owner value <- operand scope locals rhs
-      unless (owner == Role expected && kind == ProductPointer h (targetAccess ro))
+      Loan kind source value <- operand scope locals rhs
+      unless (source == owner && kind == ProductPointer h (targetAccess ro))
         (at name "wrong product pointer")
       bind kind (C.Let slot value)
     _ -> at name "expected a placed call"
+
+pointerOwner :: ByteString -> Owner h
+pointerOwner "here" = Lexical
+pointerOwner role = Role role
 
 targetAccess :: Maybe Name -> Access
 targetAccess ro = if isJust ro then ReadonlyTarget else WritableTarget
@@ -1598,17 +1618,34 @@ targetAccess ro = if isJust ro then ReadonlyTarget else WritableTarget
 rebind :: Scope w -> Parameters w -> Name -> Expr -> Either String C.Statement
 rebind scope locals name expr = do
   Loan kind owner dest <- loan scope locals (Local name)
-  Loan source origin value <- loan scope locals expr
-  case kind of
-    ProductPointer{} | kind == source && owner == origin -> pure (C.Rebind dest value)
-    _ -> at name "wrong pointer assignment"
+  let wrong = at name "wrong pointer assignment"
+  case (kind,expr) of
+    (ProductPointer h WritableTarget, Make ty (Just (Written _ "here")) fields)
+      | owner == Lexical, Map.notMember "here" locals, lookupName scope ty == Right h ->
+          -- The old slot is still available to each initializer. The
+          -- controller and selected offset survive growth in this owner.
+          C.Rebind dest <$> newRecord scope locals Lexical Nothing h ty fields
+    (ProductPointer h access, _) -> do
+      Loan source origin value <- loan scope locals expr
+      let compatible = case source of
+            ProductLoan k offered _ -> k == h && (access == ReadonlyTarget || offered == WritableTarget)
+            _ -> source == kind
+      unless (owner == origin && compatible) wrong
+      pure (C.Rebind dest value)
+    _ -> wrong
 
-matchPointer :: Scope w -> Parameters w -> Name -> RefBinding -> Either String (Parameters w, C.Value, Int)
-matchPointer scope locals subject (RefBinding name@(Written _ key) ro ty (Written _ role)) = do
+matchPointer :: Scope w -> Parameters w -> Name -> Maybe RefBinding -> Either String (Parameters w, C.Value, Maybe Int)
+matchPointer scope locals subject Nothing = do
+  Loan kind _ value <- loan scope locals (Local subject)
+  case kind of
+    ProductPointer{} -> pure (locals,value,Nothing)
+    Pointer{} -> pure (locals,value,Nothing)
+    _ -> at subject "expected a nullable subject"
+matchPointer scope locals subject (Just (RefBinding name@(Written _ key) ro ty (Written _ role))) = do
   Loan kind owner value <- loan scope locals (Local subject)
-  unless (Map.notMember key locals && owner == Role role) (at name "invalid presence binding")
+  unless (Map.notMember key locals && owner == pointerOwner role) (at name "invalid presence binding")
   let slot = Map.size locals
-      bind target = pure (Map.insert key (Loan target owner (C.Local slot)) locals, value, slot)
+      bind target = pure (Map.insert key (Loan target owner (C.Local slot)) locals, value, Just slot)
   case kind of
     Pointer array | isJust ro, arrayType scope ty == Just array -> bind (ArrayLoan array)
     ProductPointer h access | lookupName scope ty == Right h, access == targetAccess ro ->
@@ -1623,6 +1660,7 @@ returnNull _ _ name = at name "wrong absent result owner"
 
 -- A null link retains its controller but needs no allocation permission.
 absentProduct :: Parameters w -> Name -> Either String C.Value
+absentProduct _ (Written _ "here") = pure (C.Empty Nothing)
 absentProduct locals name@(Written _ role) =
   case [v | Loan ProductLoan{} source v <- Map.elems locals, Role role == source] of
     value:_ -> pure (C.Empty (Just (C.BackingOf value)))
@@ -1635,7 +1673,11 @@ onceEach ty count fields = do
     (at ty "expected one initializer per member")
 
 layoutOf :: Scope w -> Head w -> Name -> Either String (L.Layout w)
-layoutOf scope target name = maybe (at name "unsupported record layout") Right (L.layout scope target)
+layoutOf scope target name = do
+  layout@(L.Layout _ _ fields) <- maybe (at name "unsupported record layout") Right (L.layout scope target)
+  let stored (L.Field key _ _ _) = null (familyMethods scope target (Just ("@" <> key)))
+  unless (all stored fields) (at name "conflicting field and accessor")
+  pure layout
 
 fieldAt :: [L.Field w] -> Name -> Either String (L.Field w)
 fieldAt members name@(Written _ label) = case [f | f@(L.Field key _ _ _) <- members, key == label] of

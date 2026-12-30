@@ -1789,3 +1789,46 @@ Two clean archives of 2d9a2483 agreed on the executable (SHA-256
 RequireOperand C++ and source lists. Both passed source, meaning,
 launch and delivery. Each complete command selected 101 sources
 including 24 pcl and stopped at Command.cod 117:17 before emission.
+
+## Look ahead without moving the Reader
+
+[starts_statement](../compiler/grammar/heads/publication/Publication.cod#L472-L505)
+can scan beyond the first token to choose between a statement and a
+declaration. At [4a9d4a9e](https://github.com/e-wrks/cod/tree/4a9d4a9e53eb67f1d199433808b379e48ff116cf/translator)
+the [delivery client](check-delivery.py) calls the actual rule from
+bounded declarations on the current Reader. A separate `unit sample;`
+probe leaves the original token at `unit`.
+
+[inputs](../compiler/grammar/heads/callables/Callables.cod#L84-L136)
+uses two nullable links in its lexical owner. A new Surrounding can
+move the backing while it still needs the old outer link for its
+initializer. Rebinding waits until that value is stored. On pop the
+presence arm keeps its own controller and offset so it can put the
+selected node on the spare list after changing outer. The wildcard
+checks presence without extracting a loan. See CoD v0.12.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control).
+
+Both `([a,b][c,d])tail` and `([a,b],[c,d])tail` reached tail. Only
+the second required an input list. Direct checks at -O0 and -O2
+included 4096 nested brackets, sibling reuse, braced semicolons and
+mismatched or missing closes. Sixteen statement decisions preserved
+the first token, including the different results for `data (+)()`
+and `data (+)[T]`.
+
+[fixed_symbol](../compiler/Families.cod#L15-L43) calls the visible
+[Lexeme accessor](../compiler/Lexer.cod#L17-L19). Its short receiver
+borrows a readonly product. The same implicit receiver rule retains
+the array kind for Bytes. A stored field and an accessor of one name
+conflict under [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#member-selection-and-receiver-access).
+At a nonzero start the operator check rejected `->` and accepted
+`->+`. Renaming the accessor and its use preserved both results.
+Changing only its body to measure from zero changed the exit from
+73 to 86 at both levels. Missing and colliding accessors refused
+translation before output.
+
+Two clean archives agreed on the translator (SHA-256
+`7e4771b54989c45f0790c5346dd00bd071134782c5c9cf1ca87e76a44b3e0b56`),
+RequireOperand C++ and inventories. Both passed source, meaning, launch
+and delivery. Each complete command selected 101 files including 24 pcl
+and still stopped before output at Command.cod 117:17.

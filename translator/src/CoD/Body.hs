@@ -18,7 +18,7 @@ data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Sh
 data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Inspect Name (Written [Expr]) [(Maybe (Name, [Name]), [Statement])]
-               | Match Name [Statement] RefBinding [Statement]
+               | Match Name [Statement] (Maybe RefBinding) [Statement]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name Name (Written [Expr])
@@ -155,7 +155,7 @@ statement =
     Inspect name inputs <$> between (punct "{") (punct "}") (some arm)
   <|> Match <$> (word "case" *> ordinary <* word "of" <* punct "{")
             <*> (word "null" *> punct "->" *> block <* semi)
-            <*> (word "ref" *> refBinding <* punct "->")
+            <*> ((Nothing <$ word "_" <|> Just <$> (word "ref" *> refBinding)) <* punct "->")
             <*> (block <* semi <* punct "}")
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
@@ -185,7 +185,7 @@ statement =
             pure (SetField dest write Nothing)
     member
       <|> SetInstalled name <$> (punct "::" *> symbol) <*> (punct "." *> ordinary) <*> (punct "<-" *> expr)
-      <|> Rebind name <$> (punct "=" *> expr)
+      <|> Rebind name <$> (punct "=" *> (recordMake <|> expr))
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
@@ -218,8 +218,10 @@ initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* 
 
 initial :: Name -> Parser Initial
 initial field = Initial field <$> (AssignLink <$ punct "=" <|> AssignValue <$ punct "<-")
-  <*> (Absent <$> word "null" <|> Make <$> (word "make" *> ordinary)
-       <*> optional (word "in" *> ordinary) <*> initializers <|> expr)
+  <*> (Absent <$> word "null" <|> recordMake <|> expr)
+
+recordMake :: Parser Expr
+recordMake = Make <$> (word "make" *> ordinary) <*> optional (word "in" *> ordinary) <*> initializers
 
 -- The actual closing braces can have trivia between them.
 scopeCall :: Parser Statement
