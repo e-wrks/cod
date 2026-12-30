@@ -20,7 +20,7 @@ data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generi
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | RunePredicate | RuneValue | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
-  | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereRecord h Access | HereReader | AbstractLoan | Pointer (ArrayType h)
+  | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereRecord h Access | HereReader Access | AbstractLoan | AbstractPointer ByteString | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
   | WordProduct h [(ByteString,h)]
@@ -40,7 +40,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
               | WritableView h (Owner h)
               -- The nullable placed product currently supports readonly targets.
               | PlacedRecord h Access ByteString | PlacedPointer h ByteString
-              | AbstractResult ByteString ByteString deriving (Eq, Functor, Generic, NFData)
+              | AbstractResult ByteString ByteString Access deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
               | Supplier ByteString HereResult | ByValue ByteString (Kind h)

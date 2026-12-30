@@ -31,7 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
-           | FullScope Output [Statement] | ReadHere Value
+           | FullScope Output [Statement] | ReadHere Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | Decode Int Value Value Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
@@ -43,7 +43,7 @@ data Status = Constant Int32 | Result Invocation
   deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
 data Statement = Set Binding Value | If Value [Statement] [Statement]
-               | Update Value Write | Rebind Value Value
+               | Update Value Write | Rebind Value Value | Select Value Value
                | Leave | While Value [Statement]
                | Call Invocation | Exit Status | Return Status
                | Builder Int | Snapshot Int Value | Append Value Value Passing
@@ -111,6 +111,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       [ "#pragma once"
       , "#include <array>"
       , "#include <functional>"
+      , "#include <optional>"
       , "#include <string>"
       , "#include <string_view>"
       , "#include \"delivery.hpp\""
@@ -276,6 +277,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       -- current binding and backing can change during a nested call.
       Update dest write -> [indent ++ "{ Location selected = " ++ value dest ++ "; "
                             ++ writeAt "selected" write ++ " }"]
+      Select dest rhs -> [indent ++ value dest ++ ".emplace(" ++ value rhs ++ ");"]
       Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
       Leave -> [indent ++ "throw VoidReturn{&activation};"]
       While test body -> [indent ++ "while (" ++ value test ++ ") {"]
@@ -322,9 +324,12 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         in [indent ++ "{", indent ++ "  const auto choice = " ++ value (Called inv) ++ ";"]
           ++ foldr arm fallback arms ++ [indent ++ "}"]
       Match scrutinee n absent present ->
-        [indent ++ "if (const auto selected = " ++ value scrutinee ++ "; !selected.offset) {"]
+        let (test, target) = case scrutinee of
+              OptionalTarget{} -> ("!selected.has_value()", "*selected")
+              _ -> ("!selected.offset", "selected")
+        in [indent ++ "if (const auto selected = " ++ value scrutinee ++ "; " ++ test ++ ") {"]
         ++ statements (indent ++ "  ") absent ++ [indent ++ "} else {"]
-        ++ [indent ++ "  [[maybe_unused]] const auto " ++ local i ++ " = selected;"
+        ++ [indent ++ "  [[maybe_unused]] const auto " ++ local i ++ " = " ++ target ++ ";"
            | Just i <- [n]]
         ++ statements (indent ++ "  ") present ++ [indent ++ "}"]
       Allocate n shape store size fill ->
@@ -429,6 +434,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (AsArray e target) = "array_target<" ++ array e ++ ">(" ++ value target ++ ")"
     value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"
+    value Unselected = "std::optional<Location>{}"
+    value (OptionalTarget source) = value source
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"

@@ -87,6 +87,7 @@ calls = concatMap $ \stmt -> case stmt of
   C.Call inv -> targets inv
   C.If test yes no -> uses test ++ calls yes ++ calls no
   C.Leave -> []
+  C.Select dest rhs -> uses dest ++ uses rhs
   C.Rebind dest rhs -> uses dest ++ uses rhs
   C.Update dest write -> uses dest ++ written write
   C.While test body -> uses test ++ calls body
@@ -158,6 +159,7 @@ returns body = case reverse body of
   If _ yes no:_ -> returns yes && returns no
   ReturnView{}:_ -> True
   ReturnPlaced{}:_ -> True
+  Behave{}:_ -> True
   ReturnScope{}:_ -> True
   Return{}:_ -> True
   BuildRegion{}:_ -> True
@@ -171,6 +173,8 @@ sequenceBody _ _ _ [] = Right []
 sequenceBody scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
     ReceiveView dest name inputs -> receiveView scope locals dest name inputs
+    ReceiveScopes dest name clause args ->
+      receiveScopes scope locals output dest name clause args (fullLoanAt scope locals name)
     Receive dest receiver name inputs -> receiveLoan scope locals output dest receiver name inputs
     Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     LetMember dest receiver name args trailing ->
@@ -188,6 +192,11 @@ sequenceBody scope locals output (stmt:rest) = do
     _ -> (locals,) <$> statement scope locals output stmt
   following <- sequenceBody scope later output rest
   pure (C.prepend code following)
+
+fullLoanAt :: Scope w -> Parameters w -> Name -> Result (Head w) -> [Statement] -> Either String C.Value
+fullLoanAt scope locals name result body = do
+  unless (returns body) (at name "expected a full-scope result")
+  C.FullScope C.LinkResult <$> sequenceBody scope (captures locals) result body
 
 fullBodyAt :: Scope w -> Parameters w -> Name -> HereResult -> [Statement] -> Either String C.Value
 fullBodyAt scope locals name result body = do
@@ -218,15 +227,15 @@ statement _ _ _ (ReadPointer (RefBinding name _ _ _) _ _) = at name "unsupported
 statement _ locals output (ReturnNull owner) = returnNull locals output owner
 statement scope locals output (ReturnView fields) = returnView scope locals output fields
 statement _ _ _ (ReceiveView dest _ _) = at dest "unsupported top-level view"
+statement _ _ _ (ReceiveScopes dest _ _ _) = at dest "unsupported top-level receipt"
 statement _ _ _ (Receive dest _ _ _) = at dest "unsupported top-level receipt"
 statement scope locals output (ReturnPlaced name inputs owner label) =
   forwardPlaced scope locals output name inputs owner label
 statement scope locals output (ReturnScope name clause body) = do
-  (link, resultType) <- scopeReader scope locals name clause
+  (link, resultType) <- scopeReader scope locals output 1 name clause
   unless (resultType == output) (at name "wrong scoped result type or owner")
-  unless (returns body) (at name "expected a full-scope result")
-  code <- sequenceBody scope (captures locals) resultType body
-  pure (C.ReturnLoan (C.Called (C.Invoke link [C.FullScope C.LinkResult code])))
+  supplied <- fullLoanAt scope locals name resultType body
+  pure (C.ReturnLoan (C.Called (C.Invoke link [supplied])))
 -- Only a fresh result may initialize the caller's slots. Compare the
 -- selected result after substituting its input owners in this scope.
 statement scope locals output@Delivered{} (Return (Call name inputs)) = do
@@ -241,7 +250,7 @@ statement scope locals output@PlacedRecord{} (Return value) = returnLoan scope l
 statement scope locals output@WritableView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@ReadView{} (Return value) = returnLoan scope locals output value
 statement scope locals output@Existing{} (Return value) = returnLoan scope locals output value
-statement scope locals _ (Rebind dest rhs) = rebind scope locals dest rhs
+statement scope locals output (Rebind dest rhs) = rebind scope locals output dest rhs
 statement scope locals _ (SetField dest field discard) = do
   mapM_ (checkDiscard scope) discard
   setField scope locals dest field
@@ -324,15 +333,17 @@ statement scope _ _ (Behave cap member (Written _ [])) = C.Behave <$> exitSymbol
 statement _ _ _ (Behave _ member _) = at member "expected a niladic invocation"
 statement scope locals _ (BorrowView cap member src) = installView scope locals cap member src
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
-statement scope locals output (Invoke name inputs (Just supplied)) = do
-  body <- case supplied of
-    SuppliedGroup group -> C.Callback Nothing <$> checkGroup scope output name group locals
-    FullBody full -> C.FullScope C.Void <$> sequenceBody scope (captures locals) (Scalar C.Void) full
+statement scope locals _ (Invoke name inputs (Just (FullBody full))) =
+  invokeInline scope locals name inputs (Just full)
+statement scope locals output (Invoke name inputs (Just (SuppliedGroup group))) = do
+  body <- C.Callback Nothing <$> checkGroup scope output name group locals
   (call, resultType) <- suppliedCall scope locals name inputs body
   unless (resultType == Scalar C.Void) (at inputs "expected a void call")
   pure (C.Call call)
 statement scope locals _ (Invoke name inputs Nothing)
   | Just invocationHere <- hereInvocation scope locals name inputs = invocationHere
+statement scope locals _ (Invoke name inputs Nothing) | hasInline inputs =
+  invokeInline scope locals name inputs Nothing
 statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
   target <- unshadowed scope locals name
   case (target, contributions scope target, args) of
@@ -343,6 +354,13 @@ statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
       unless (resultType == Scalar C.Void || resultType == Scalar C.Bottom)
         (at inputs "expected a void or bottom call")
       pure (C.Call call)
+
+invokeInline :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe [Statement]
+             -> Either String C.Statement
+invokeInline scope locals name inputs trailing = do
+  (call, result) <- inlineCall scope locals Nothing name inputs trailing (fullBodyAt scope locals name)
+  unless (result == Scalar C.Void) (at name "expected a void call")
+  pure (C.Call call)
 
 checkGroup :: Scope w -> Result (Head w) -> Name -> [Statement] -> Parameters w -> Either String [C.Statement]
 checkGroup scope output name supplied locals = do

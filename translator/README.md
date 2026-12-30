@@ -2173,3 +2173,41 @@ Both passed the four checks above and agreed on the generated
 `RequireOperand` sources and both 101-source lists including 24 pcl inputs.
 Both complete commands still stop at `Command.cod:123:22` on the nullable
 `check_calls` application before emitting C++.
+
+## Keep the target of the successful supplier
+
+In [member_list](../compiler/grammar/Selections.cod#L78-L100) the wildcard
+and the explicit list both produce a writable `SelectedMembers` in N.
+The [call clause](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
+binds this type to T and N to O. The full callbacks keep the caller's
+allocation grant. [Parsing.choose](../bundled/pcl/Parsing.cod#L97-L114)
+has only `const owner O`. It can forward a loan, with no allocation
+through O. Each invocation starts with an empty selection and stores
+the controller and offset after each supplier returns.
+
+Returning a target can leave a failed parser outcome. `combine` can
+therefore invoke the second supplier even after the first returned
+normally. If both fail, rejection skips the receipt. See [CoD v0.12.1,
+Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#backtracking-at-choice).
+
+At `7302902f` a private declaration client kept the original member list,
+`choose`, `combine`, `child` and `delivered`. It bounded unrelated branches,
+replaced `label` with a call to its parser and let `ordered_choice` retry
+only on empty failure, setting success before each arm. After an initial
+module doclet and empty default group, `export X{..}` retained the wildcard
+at [30,32). In `export X{abc, @p}` the named member at [30,33) linked
+to the symbol at [35,37).
+
+A separate client renamed `choose` and reversed the clause labels. The
+two suppliers returned different rows. A write of 71 changed the first
+row on immediate success and only the second after a normal return with
+`EmptyFailure` and a further 131072-byte allocation. Two failures left
+the receipt unexecuted. All three clients returned 73 at -O0 and -O2,
+with document/parser widths 32/64 and 64/32. Restoring a checkpoint and
+combining diagnostics in the original choice routine remain separate.
+
+Two independent clean builds at `7302902f` produced identical executables
+(SHA-256 `5f1f1f410908fe71fdd5f6842ecc2bab1f47735b747e88c3730d18da887cef98`).
+Both passed the four checks, with matching generated `RequireOperand`
+sources and 101 inputs per command including 24 pcl. Both complete entries
+still stop at `Command.cod:123:22` before C++ emission.

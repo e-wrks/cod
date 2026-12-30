@@ -19,6 +19,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Inspect Name (Written [Expr]) [(Maybe (Name, [Name]), [Statement])]
                | Match Name [Name] [Statement] (Maybe RefBinding) [Statement]
+               | ReceiveScopes Name Name [(Name, Name)] [Expr]
                | ReturnScope Name [(Name, Name)] [Statement]
                | ReceiveView Name Name (Written [Expr]) | ReturnView (Written [(Expr,Name)])
                | Receive Name (Maybe Name) Name (Written [Expr])
@@ -44,7 +45,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | Store Name Expr Expr
                | Send Expr Name (Written [Expr]) (Maybe [Statement]) deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
-          | Literal Slice | InlineFull (Written [Statement])
+          | Literal Slice | PlacedInput Name (Written [Expr]) Name Name | InlineFull (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
           | Index Name (Written [Expr])
           | Installed Name Name Name
@@ -174,9 +175,11 @@ statement =
     constructionAt dest (optional (word "in" *> ordinary)) <|> supplied (FixedLoan dest) <|> do
       callee <- ordinary
       let direct = do
-            args <- arguments
-            uncurry (PlacedCall dest callee args) <$> ownerClause
-              <|> pure (Receive dest Nothing callee args)
+            args@(Written _ values) <- arguments
+            case values of
+              InlineFull{}:_ -> ReceiveScopes dest callee <$> scopeClause <*> pure values
+              _ -> uncurry (PlacedCall dest callee args) <$> ownerClause
+                   <|> pure (Receive dest Nothing callee args)
       Receive dest (Just callee) <$> (punct "." *> ordinary) <*> arguments <|> direct
   <|> supplied NoResult
   <|> do
@@ -249,10 +252,13 @@ recordMake = Make <$> (word "make" *> ordinary) <*> optional (word "in" *> ordin
 -- The actual closing braces can have trivia between them.
 scopeCall :: Parser Statement
 scopeCall = do
-  name <- try (ordinary <* punct "(" <* punct ")" <* word "where")
+  name <- try (ordinary <* punct "(" <* punct ")" <* lookAhead (word "where"))
+  ReturnScope name <$> scopeClause <*> fullBody
+
+scopeClause :: Parser [(Name,Name)]
+scopeClause = do
   let actual = (,) <$> ordinary <*> (punct "->" *> ordinary)
-  clause <- between (punct "[") (punct "]") (actual `sepEndBy` punct ",")
-  ReturnScope name clause <$> fullBody
+  word "where" *> between (punct "[") (punct "]") (actual `sepEndBy` punct ",")
 
 fullBody :: Parser [Statement]
 fullBody = between (punct "{{") (punct "}" *> punct "}") (many (statement <* semi))
@@ -273,7 +279,11 @@ arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (argument `sepEndBy` punct ",")))
   where
     argument = InlineFull <$> located (try (punct "(" *> punct ")" *> punct "=>") *> fullBody)
-           <|> recordMake <|> expr
+           <|> recordMake <|> do
+             arg <- expr
+             case arg of
+               Call name args -> uncurry (PlacedInput name args) <$> ownerClause <|> pure arg
+               _ -> pure arg
 
 expr :: Parser Expr
 expr = chain ["||"] (chain ["&&"] infixes)
