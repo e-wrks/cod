@@ -152,6 +152,19 @@ and `(m)[i]` as the advance, with `⊗` at the root of the initializer.
 Grouping `(b ⊗ c)` lets the earlier marker win again. See CoD v0.11.0
 [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
 
+## When does the transfer end?
+
+With `⊗` at rank 99, `func f()->T { x <- n .. p by(d) ⊗ z }`
+has two statements. The transfer ends at `p` and `by(d) ⊗ z` supplies
+the function result. At 101 the expression fits inside the source
+and `(d)` stays the step. The [saved statements](__main__.cod) also
+show how a [later call](../../compiler/Inventory.md#the-tail-after-a-transfer-source)
+leaves an earlier marker in place.
+
+In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
+the name `by`. The swap can stand on its own before `done()`. Replacing
+`<=>` with the weaker `⊗` would need a final expression slot there.
+
 ## Which group supplies the test?
 
 In `if ({ k }) { work() }; done()`, the first pair of braces belongs
