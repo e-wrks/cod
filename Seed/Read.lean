@@ -1392,13 +1392,20 @@ private def application (ops : Vocabulary) : Parser Item := do
 private def familyName : Parser Token := do
   if (← peek).text == "(" then operatorName else name
 
-private def typePattern : Parser TypePattern := do
+-- A symbolic family can declare or select its callable mode in the
+-- first slot. The remaining parameters still require ordinary names.
+private def typePattern (symbolic := false) : Parser TypePattern := do
   unless (← peek).text == "[" do return []
+  let first := (← get).next + 1
   commaList "[" "]" do
+    let callable := symbolic && (← get).next == first
+    if callable && ["func", "proc"].contains (← peek).text then return (← pop, .plain)
     if ← accept "(" then
+      let allowed := if callable && ["func", "proc"].contains (← peek).text then
+          ["func", "proc"] else ["val", "ref", "ptr"]
       let mode := do
         let t ← word
-        unless ["val", "ref", "ptr"].contains t.text do throw (t.error "expected an element mode")
+        unless allowed.contains t.text do throw (t.error "expected an element mode")
         pure t
       let a ← mode
       expect "|"
@@ -1429,7 +1436,7 @@ private partial def templateType : Parser TemplateType := do
   if ← accept "ref" then
     let readonly ← accept "const"
     let ty ← familyName
-    let args ← typePattern
+    let args ← typePattern (!ty.isName)
     expect "in"
     return .reference ty args false readonly (some (← name))
   return .value (← name) (← accept "...")
@@ -1474,7 +1481,7 @@ private def templateMethod (ops : Vocabulary) (kind : CallableKind) (short := fa
   if explicit then expect "("
   let readonly ← if explicit then accept "const" else pure short
   let n ← familyName
-  let args ← typePattern
+  let args ← typePattern (!n.isName)
   let owner ← if explicit then do
       expect "in"
       let role ← name
@@ -1492,7 +1499,7 @@ private def templateMethod (ops : Vocabulary) (kind : CallableKind) (short := fa
   let result ← templateType
   let errors ← unionNames "throwing"
   let symbols ← unionNames "from"
-  let params ← if ← accept "∀" then typePattern else pure []
+  let params ← if ← accept "∀" then typePattern false else pure []
   let sig := TemplateMethod.mk kind inputs result errors symbols params
   let head := if short || explicit then TemplateHead.method args readonly owner sig else .function sig
   expect "{"
@@ -1501,7 +1508,7 @@ private def templateMethod (ops : Vocabulary) (kind : CallableKind) (short := fa
       expect "return"
       expect "make"
       let ty ← familyName
-      let applied ← typePattern
+      let applied ← typePattern (!ty.isName)
       let actuals ← if (← peek).text == "(" then do
           pure (some (← commaList "(" ")" (expression ops)))
         else pure none
@@ -1546,7 +1553,7 @@ private def ahead (stop : List String) (offset := 0) : Parser (List String) := d
   return result.reverse
 
 private def templateData (ty : Token) : Parser Item := do
-  let args ← typePattern
+  let args ← typePattern (!ty.isName)
   let fields ← commaList "{" "}" templateInput
   return .template ty (.data args fields) .fields
 
