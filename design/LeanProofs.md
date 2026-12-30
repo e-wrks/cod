@@ -1,5 +1,7 @@
 # Exploring correctness of the executable Lean seed
 
+> Historical Lean seed material. Use the [Haskell bootstrap](HaskellSeed.md) for new compiler builds. Keep these results with their original revisions.
+
 [Decision index](README.md) · [Seed boundaries](LeanSeed.md) · [Engineering priorities](CompilerState.md#enforce-invariants-at-the-use)
 
 In [a repeated receipt](ControlFlow.md#receiving-one-field-twice), two fresh

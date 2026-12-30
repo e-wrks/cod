@@ -1,17 +1,17 @@
 # Building CoD from source
 
-[Decision index](README.md) · [Bootstrap decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8041599240) · [First production milestone](Building.md#what-establishes-readiness)
+[Decision index](README.md) · [Bootstrap decision](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-haskell) · [First production milestone](Building.md#what-establishes-readiness)
 
-A maintainer has the sources and Lean 4, with no working CoD compiler. How can they build both production commands?
+A maintainer starts from source without a CoD compiler. Build the
+[Haskell seed](HaskellSeed.md) with Stack and its pinned Stackage snapshot.
+Use Megaparsec to read the trusted CoD sources. Resolve their uses, generate
+C++ and build the first production compiler with the packaged Clang++.
+Lean is now reserved for CoD IR design and proofs.
 
-**Lean 4 → CoD seed written in Lean → production compiler written in CoD → self-hosted production compiler**
-
-The initial [seed toolchain](../lean-toolchain) is [Lean 4.37.1](https://github.com/leanprover/lean4/releases/tag/v4.37.1). Pin the exact version so a new stable release leaves existing builds unchanged. Upgrade deliberately when the seed benefits.
-
-**Independent self-hosting is the first priority.** The first milestone is the [complete production lexer and parser](Parsing.md#complete-the-production-parser) with bundled pcl. Exercise it through the saved
+**Independent self-hosting is the first priority.** The first milestone exercises the [production lexer and parser](Parsing.md#complete-the-production-parser) with bundled pcl on the compiler and its selected dependencies. Keep full grammar as the design scope. Exercise the reader through the saved
 [`cfe` build](Building.md#one-compiler-two-entries) and the compiler it
 shares with `cod`. Build the real entry and its selected dependencies
-with the pinned Lean seed. Use that executable to read, resolve, check
+with the new seed. Use that executable to read, resolve, check
 and compile the same sources into a runnable successor. Run the successor
 on an independent program with a known result. Record the revisions,
 commands, selected dependencies and outcomes for both builds. No seed
@@ -22,11 +22,9 @@ the operation is unavailable. Record [peripheral gaps](../compiler/Inventory.md)
 with their triggering inputs and revisit them after self-hosting.
 Preserve the [Core pilot](CorePilot.md) and comparisons for later.
 
-The Lean seed and the first production compiler it translates can
-compile on one thread. The [generated C entry](LeanSeed.md#share-dynamic-context)
-installs a fresh actor through one global pointer, including during
-cleanup. Keep the language's actor and effect rules intact. Revisit
-parallel compilation after independent self-hosting.
+Keep both the seed and the first production build single-threaded.
+Preserve [current dynamic supplies and lexical captures](HaskellSeed.md#calls-and-cleanup)
+through cleanup. Revisit parallel compilation after independent self-hosting.
 
 ## Maintaining the compiler in CoD
 
@@ -95,13 +93,23 @@ interface and the seed's coverage.
 
 | Builder | Input and result | What remains to show |
 | --- | --- | --- |
-| Lean 4 | Build the new seed from its Lean sources without a prior CoD compiler. | Can it translate the actual compiler sources? |
-| Lean seed | Faithfully translate trusted, idiomatic CoD sources to build production `cod` and `cfe`. | Do the commands check clients and preserve immediate and saved execution? |
+| Stack and GHC | Build the Haskell translator from the pinned sources and dependencies. | Can it translate the actual compiler sources? |
+| Haskell seed and packaged Clang++ | Translate the real entries and build production `cod` and `cfe` from C++ and the selected native providers. | Do the commands check clients and preserve immediate and saved execution? |
 | Production compiler | Check and build its own sources without either seed or the old booter. | Can the resulting compiler handle the [production callers](Building.md)? |
 
 The first milestone includes parsing the compiler's sources with [pcl](Parsing.md) and running independent clients. Parsing alone cannot establish self-hosting.
 
-After independent self-hosting, retain the Lean seed permanently. A maintainer must still be able to rebuild it from source. Check what a generated CoD program needs to run. The program must have no permanent dependency on the Lean runtime.
+Keep the source bootstrap reproducible after self-hosting. A successor
+must perform its own build and execution without the translator or the
+Haskell runtime. Record [evidence for each stage](HaskellSeed.md#evidence-for-each-stage).
+
+### Historical comparisons
+
+From here through [open caller checks](#open-caller-checks), estimates,
+acceptance results and unfinished work describe the former Lean route.
+They can inform new comparisons. They do not set prerequisites or predict
+the Haskell effort. See [what the seed needs](#what-the-seed-needs) for
+current policy.
 
 Follow [the idiomatic workload through acceptance](https://github.com/e-wrks/cod-lang/blob/43cf08bd2a89561d7bafda1bbf17fffe2459d73c/design/ProductionCompilerRoadmap.md#accounting-for-seed-work-and-acceptance).
 A newly exposed gap changes the estimate within this build. For the
@@ -818,16 +826,15 @@ translated by the earlier trusted C++ seed as a reference. An application
 built by its booter gives different evidence. A custom string table
 does not establish `dict[String,V]` support. A list of native commands
 does not establish support for a recursive typed IR or its live owners.
-Adapt useful algorithms independently in Lean when current CoD callers
+Adapt useful algorithms independently in Haskell or generated C++ when current CoD callers
 require them. Keep historical code out of the build.
 
-The open engineering question is how much more the Lean seed must
-support for idiomatic diagnostic analysis and emission. Keep LLVM
+The open engineering question is what the new seed must support for idiomatic diagnostic analysis and emission. Keep LLVM
 lowering in production CoD. Bring a concrete engineering obstacle
 to the owner early with the caller, expected result, observed failure,
 cost and alternatives. No parity survey is required before proceeding.
 
-[The first real need decides implementation](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-lean-4).
+[The first real need decides implementation](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#building-from-haskell).
 Start with the idiomatic CoD the author would write under the settled
 contract. Include any required seed and pcl work immediately. A workaround
 can hide this need even when every existing source translates. Use
@@ -843,14 +850,12 @@ and the necessary allocating view support connected in the same way.
 
 Only complex diagnostic analysis may be deferred temporarily. Record
 the remaining analysis and its next review point while preserving the
-required findings. Discuss alternatives to implementing a settled feature
-with the human user only if the obstacle is intrinsic to Lean. Show the
-smallest relevant source, the Lean limitation, the affected guarantee
-and the consequences for the caller. A missing translator branch is
+required findings. Raise material obstacles early with the actual trusted caller,
+required outcome, observed failure, alternatives and cost. A missing translator branch is
 ordinary implementation work.
 
 For example, if those sources use the [inline array fill](Construction.md#an-inline-fill), both rows must start at 17. Moving the `Entry` declaration into the caller's file changes the [defining key](ModuleWorlds.md#reject-global-registration). The same constructor check must still apply. The [engineering prohibitions](../AGENTS.md#prohibitions) apply to both implementations. A trusted input still needs the correct selected type, owner and layout.
 
-Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [Lean seed decisions](LeanSeed.md) for parsing, typed operations, C emission and compiler log origins. Formal verification is optional during CoD¹.
+Production owns full soundness checking, diagnostics, execution preparation and native code generation. Follow the [Haskell seed decisions](HaskellSeed.md) for trusted translation. Formal verification is optional during CoD¹.
 
 Keep [cod-seed](https://github.com/e-wrks/cod-seed) for [algorithm study](LeanSeed.md#study-the-earlier-compilers), workloads and counterexamples. Neither its C++ seed nor its CoD booter is a build prerequisite. Leave the booter unchanged for the [v0.8.4 reference identity correction](Ownership.md#check-the-owner-before-comparing-targets). Its [earlier behavior](https://github.com/e-wrks/cod-seed/pull/15) cannot establish the new static check.

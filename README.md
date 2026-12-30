@@ -9,16 +9,18 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the byte array built by `text_bytes` in the owner supplied by `report`.
+- **In progress** `prod-compiler` — Build the [Haskell and Megaparsec seed](design/HaskellSeed.md) and verify its C++ toolchain for the shared compiler.
 - **Delivered** `prod-compiler` — [Native delivery](compiler/Inventory.md#check-the-native-delivery) checks the write and success-only flush against one installed handle.
 
 ### Proof
 
-- **Next** `lean-seed` — [Review proof opportunities](design/LeanProofs.md#assess-a-proof-opportunity) at the next seed or syntax family handoff.
+- **Next** `CoD IR` — [Develop the CoD IR reference](design/CoDIR.md) against production callers.
 
 ## Milestones
 
 ### Production compiler
+
+The [new bootstrap](design/Bootstrap.md) starts with Haskell and emits C++ for the packaged Clang++. The results below used the former Lean seed. Rebuild both entries and compare their selected inputs on the new route.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
@@ -34,13 +36,7 @@ Further work is deferred during direct bootstrap. See the [comparisons](workload
 
 ### Lean seed acceptance
 
-**2/2 seed-built entries read source, 0/2 working compiler commands** (`cod`, `cfe`).
-[Direct bootstrap](https://github.com/e-wrks/cod-lang/blob/v0.12.1/design/ProductionCompilerRoadmap.md#building-from-lean-4)
-still needs evidence that the seed translates the production code for diagnostic analysis and emission.
-The [remaining estimate](design/Bootstrap.md#remaining-lean-seed-work)
-is **roughly 60–120 verified seed changes** for the first serial build.
-Confidence is low. [Later rebuild costs](design/BooterAssessment.md#compare-the-remaining-effort)
-remain open.
+Historical result at [the transition](https://github.com/e-wrks/cod/tree/360ba09dcacc3d4c5a25a15f8ed6fb5a17af0ccb) — **2/2 entries read source, 0/2 working compiler commands**. Both refuse program preparation. The [old effort estimate](design/Bootstrap.md#remaining-lean-seed-work) applies only to that route.
 
 | Check | Verified result |
 | --- | --- |

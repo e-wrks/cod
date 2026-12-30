@@ -41,6 +41,8 @@ through `d1727629` used 19.1.7. Keep that version with those measurements.
 
 ## Run the seed-built readers
 
+For the new route see the [Haskell bootstrap](HaskellSeed.md). The following commands reproduce the earlier Lean reader result at [360ba09d](https://github.com/e-wrks/cod/tree/360ba09dcacc3d4c5a25a15f8ed6fb5a17af0ccb).
+
 From a clean checkout, use the [verified Lean seed](../workloads/README.md#verify-a-committed-frontend-change)
 for that checkout. In Bash, use the seed key printed by the successful
 run. For the [v0.12.1 reader comparison](../compiler/Inventory.md#reserved-words-and-body-openings)
@@ -98,7 +100,7 @@ the last run.
 
 ## What establishes readiness
 
-- Build both entries with the [Lean seed](Bootstrap.md). Record missing language or library support at the actual production caller. Successful translation alone cannot establish that production checks its clients correctly.
+- Build both entries with the [Haskell seed and packaged Clang++](HaskellSeed.md). Record missing language or library support at the actual production caller. Successful translation alone cannot establish that production checks its clients correctly.
 - Parse production's own sources with [pcl](Parsing.md). Meet the [parser architecture acceptance criteria](Parsing.md#accept-an-architecture-change) for grammar authoring, module dependencies and industrial use. Compare clean and damaged edits, independent tree ownership, throughput and peak memory. Measure grammar construction separately from parsing.
 - Resolve, check, lower and run representative multi-module clients through production. Compare immediate and saved behavior after a local edit and a dependency revision change. Preserve [different interpretations](ModuleWorlds.md) and operator groupings. Diagnose unsupported forms at their uses. Never silently delegate to a seed or the old booter.
 - Report [independent self-hosting](Bootstrap.md#what-each-build-establishes) separately. The first milestone requires neither parity with `cod-seed` nor a parallel self-build.

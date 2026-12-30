@@ -1,5 +1,7 @@
 # Translating the production compiler with the Lean seed
 
+> Historical Lean seed material. Use the [Haskell bootstrap](HaskellSeed.md) for new compiler builds. Keep these results with their original revisions.
+
 [Decision index](README.md) · [Adopted decisions](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8042522405) · [Build stages](Bootstrap.md)
 
 A maintainer has the [pinned Lean toolchain](../lean-toolchain) and the production compiler's CoD sources. The seed must translate those trusted sources faithfully. Their actual uses drive coverage. The examples below show how to preserve meaning when a form is needed.

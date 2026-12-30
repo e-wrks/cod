@@ -12,13 +12,14 @@ For the [CoD IR Core pilot](design/CorePilot.md#keep-construction-boring), keep 
 
 Prefer [numeric brands for compiler quantities](design/Bootstrap.md#give-compiler-quantities-distinct-types). Use a nominal integer brand for each distinct role, reuse it across callers and keep raw `UInt64` at boundaries that require that representation. Show the mistake the type distinction prevents. Extend the seed when needed to preserve the intended CoD interface.
 
-When a real caller needs a settled CoD feature, [decide immediately to implement it](design/Bootstrap.md#what-the-seed-needs), including the necessary Lean seed and pcl support. Choose how to deliver it by authoring ergonomics. Cost, a workaround and the current subset cannot delay that decision. Only complex diagnostic analysis may be deferred temporarily. Discuss alternatives to implementing the feature with the human user only on concrete evidence of an engineering obstacle intrinsic to Lean.
+When a real caller needs a settled CoD feature, [implement it](design/Bootstrap.md#what-the-seed-needs) in the component that owns it. Include the necessary trusted translation and pcl support. Bring concrete obstacles to Design and the human user early with the caller, result, cost and alternatives. Record peripheral gaps for after self-hosting.
 
 Split large CoD implementations [by responsibility](design/CompilerModules.md). Assemble a narrow interface in `__modu__.cod` at each namespace level. Keep helpers private in ordinary files. Use named relative parent selections and publish only the chosen interface there. Preserve intentional direct child APIs. Check both readers on the private path, ordinary callers on the public path, and [defining identities before moving code](design/CompilerModules.md#account-for-identity-before-moving-code).
 
 - Follow the [charter](https://github.com/e-wrks/cod-lang/blob/main/design/Manifesto.md#核心原则) and cite the applicable [released specification](https://github.com/e-wrks/cod-lang/releases) by version and section. Keep language guarantees and rationale in `cod-lang`. Maintain production engineering decisions, limitations and evidence here.
-- Follow the [bootstrap decision](design/Bootstrap.md). Write the [seed](design/LeanSeed.md) from scratch in Lean 4 and the production compiler in idiomatic CoD. Apply the same engineering principles and prohibitions to both. Limit trusted-source translation to what the production sources need. Production owns full soundness checks, diagnostics, execution preparation and native code generation.
-- For generics and other substantial seed gaps, [study both earlier implementations](design/LeanSeed.md#study-the-earlier-compilers). Reimplement suitable algorithms in idiomatic Lean using today's types and invariants. Establish correctness independently. Keep `cod-seed/design/` for coverage questions. Do not extract the booter, import historical limitations or depend on either old compiler for the build.
+- Follow the [bootstrap decision](design/Bootstrap.md). Write the [trusted seed](design/HaskellSeed.md) in Haskell with Megaparsec. Resolve trusted CoD source trees and generate C++ for the Clang++ in the approved LLVM distribution. Use pinned Stackage LTS dependencies. Normally follow the latest LTS. Upgrading the snapshot or LLVM requires explicit human confirmation. Verify the packaged linker, headers, libraries and GHC tools without falling back to a system compiler.
+- Prioritize the real `cfe` build shared with `cod` and its selected dependencies. Keep production checking, diagnostics, preparation, CoD IR and LLVM lowering in idiomatic CoD. Limit the seed to what trusted callers need. Preserve observable results, control flow and cleanup. Record gaps in exception support. Full language coverage and legacy fixture parity can follow self-hosting.
+- Use earlier implementations as algorithm references on demand. Establish the intended result independently. Keep `cod-seed/design/` for coverage questions. Keep the booter, prior seeds, Lean and production IR out of the bootstrap dependency graph.
 - Development owns routine fixes and verification. Bring material choices of algorithm or representation to design before dependent implementation. Reserve new design decisions and conflicts for the human user. Record the caller, competing consequences and next review point in the design backlog. Continue independent work. Get human confirmation before creating an issue.
 
 ## Improve pcl through the production compiler
@@ -46,7 +47,7 @@ Share the next production caller and the failure it must prevent during ordinary
 
 For the [Core pilot](design/CorePilot.md#one-mistake-in-two-independent-graphs), Lean proofs cover a native Lean DCG in memory only. Do not involve DCGs from a CoD process or DBMR. Verify the manually wired CoD program separately.
 
-Keep production storage, algorithms, execution preparation, lowering and bootstrap here. There is no automatic translation or verified correspondence between the two. Production proofs remain optional. A [targeted assessment of executable seed code](design/LeanProofs.md#assess-a-proof-opportunity) is secondary to IR work. Keep exploratory artifacts out of Git.
+Keep production storage, algorithms, execution preparation, lowering and bootstrap here. Reserve Lean for CoD IR design and proofs. There is no automatic translation or verified correspondence between the reference and production. Keep exploratory artifacts out of Git.
 
 ## Prohibitions
 
@@ -56,13 +57,13 @@ Keep production storage, algorithms, execution preparation, lowering and bootstr
 | --- | --- |
 | [Every HLVM](design/Execution.md#keep-hlvm-program-meaning-in-the-graph-and-its-operations) | Reject any second language or controller that supplies program meaning missing from the typed graph and its domain operations. Even a driver written in CoD can invent a dependency between independent expressions. |
 | [World formation](design/ModuleWorlds.md#end-the-distinction-at-world-formation) | Only here may local and imported declarations be distinguished. Never give a module an identity or register a world's interpretation globally. |
-| [World isolation](design/CompilerState.md#one-region-per-module-world) | Give each world its own region in CoD and its own abstract reference type in the [Lean seed](design/LeanSeed.md#interleave-work-on-isolated-module-worlds). Keep local objects confined to their world even during formation. |
+| [World isolation](design/CompilerState.md#one-region-per-module-world) | Confine local objects to their world during formation and use. Give each world its own region in CoD and isolate its references in Haskell. Merge authorized contributions in the receiving world before generating C++ units. |
 | [Checks](design/Checking.md) and [emission](design/Execution.md) | Exclude declaration origin by type. Never change a selection because a body, command or backend lacks evidence. |
 | [Pass boundaries](design/CompilerState.md#never-restart-a-pass-from-entry) | Make it impossible for a consumer or fallback to restart a producer pass from entry. Separate collection from use of each kind of fact. |
 | [Production source input](design/Native.md#reading-compiler-source-files) | Both compiler commands must use the bundled file API. Forbid compiler-specific native readers, line splitters and line-index providers. Keep the revision and [line index](design/Parsing.md#locate-a-span-in-the-read-revision) in CoD. |
 | [Storage](design/Ownership.md) | Never prepare a managed address for later use or derive a managed offset from an address. Before CoD 2.0, do not develop or enable escape-analysis optimizations. |
 | [Representations and proofs](design/CompilerState.md#enforce-invariants-at-the-use) | Reject wrappers that enforce no distinction, claims about implementation correctness based only on another model, and proofs that assume the disputed fact. Never require information before its producer can legitimately establish it. |
-| [Lean exploration](design/LeanProofs.md#review-the-claim) | Do not reshape production for proof convenience, exclude legal callers to make a theorem hold, or claim evidence beyond the verified operation. No proof quotas or mandatory proof gate for production work. |
+| [IR exploration](design/CoDIR.md) | Preserve real callers and the disputed operation when designing a proof. Report only what the verified operation establishes. No proof quotas or bootstrap proof gate. |
 | [Review](https://github.com/e-wrks/cod-lang/blob/main/design/README.md#when-tests-cannot-settle-a-design-question) | Never use tests to guard a mental model. Explain why a result follows from the contract and inspect the facts available to the decision. |
 
 ## Build products
@@ -77,10 +78,10 @@ Verify the actual candidate. Identify the revision and what ran. Combine the fol
 
 | Change | Evidence |
 | --- | --- |
-| Local grammar, recovery or diagnostic change | Translate and run the affected real clients and focused regressions with a verified matching seed. |
+| Local grammar, recovery or diagnostic change | Translate and run affected real clients and focused regressions with the corresponding seed where available. Identify any client still blocked. |
 | Representation, ownership or formation across module worlds | Run the full frontend regression and check the affected layouts, lifetimes, failure and cleanup paths. |
 | Seed implementation, toolchain or build configuration | Establish the changed build with two independent clean builds and compare their results on the same candidate. |
-| Stage milestone or release | Run [full independent acceptance](workloads/positions/check.sh) and the stage's end-to-end callers. |
+| Stage milestone or release | Run the [independent stage checks](design/HaskellSeed.md#evidence-for-each-stage) and the stage's end-to-end callers. |
 
 Reuse a verified seed only when its build inputs, configuration, recipe and toolchain match and its executable can be checked against the recorded result. Identify the evidence reused. On missing or inconsistent evidence, rebuild cleanly and verify before reuse. Prepare inputs from the candidate and rebuild its affected clients. An earlier result cannot establish the outcome of a changed caller. Report any remaining gap.
 
@@ -98,6 +99,4 @@ For a documentation change, review the meaning of prose, examples, diagrams and 
 
 ## After merging a development PR
 
-Design [assesses proof opportunities](design/LeanProofs.md#assess-a-proof-opportunity) individually for changes to the executable Lean seed, new invariants, concrete defect counterexamples and changes in meaning across stages. Group other coverage and recovery work in the same syntax family for one assessment at the stage boundary. Escalate individual triggers as they arise. Reconcile the merged range before closing the stage.
-
-Design and development own fix verification, regression runs, coverage and acceptance. Close each seed assessment after reporting the finding or its limits. Resume proactive IR work independently. Design decides which seed proofs to retain and coordinates fixes with development.
+Design and development own fix verification, regression runs, coverage and acceptance. Preserve concrete counterexamples at the affected decision. Share the next caller with Proofing for CoD IR work. Keep [previous Lean seed assessments](design/LeanProofs.md) as historical evidence.
