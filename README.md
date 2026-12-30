@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Place the cap member](compiler/grammar/Caps.cod#L193-L208) in the same owner as its optional doclet. Both commands stop on the explicit owner clause.
+- **In progress** `seed-translator` — [Recover a selection request](compiler/grammar/Selections.cod#L346-L361). Both commands stop on the producer's positional owner argument. The next check is whether synchronization leaves an absent request while rejection skips the receipt.
+- **Delivered** `seed-translator` — [Cap members](translator/README.md#place-the-cap-member) retained the doclet and last link through growth. Two unsupported procedure inputs produced one finding and the parser read the following member.
 - **Delivered** `seed-translator` — [Statement and factory lookahead](translator/README.md#test-the-statement-suffix) distinguished a closing parenthesis from a trailing comma. A private factory probe left the outer cursor and token intact even on rejection.
-- **Delivered** `seed-translator` — [Handler and reference lists](translator/README.md#link-handler-and-reference-lists) kept consecutive catches and three reference slots through growth. The parser distinguished a missing handler at a separator from rejection at end of input.
 
 ### Proof
 

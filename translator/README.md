@@ -3100,3 +3100,40 @@ trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands stopped at
 [Caps.cod line 199](../compiler/grammar/Caps.cod#L199), [8550,8597),
 on the explicit placement of a member. Neither produced a C++ tree.
+
+### Place the cap member
+
+At [69892a27](https://github.com/e-wrks/cod/tree/69892a27f67b0ef3174d6ce34be44724cfe88fef/translator)
+the selected header determines how the callee receives the backing.
+A result-only owner needs a separate argument. In
+[new_member](../compiler/grammar/Caps.cod#L95-L118), the doclet already carries
+the member's owner. The explicit clause supplies that same owner even when
+a free inclusion passes bare `null`. The seed translator prepares the absent
+descriptor with offset zero and evaluates the remaining arguments in order,
+including the final `r.take()`. See CoD v0.12.1
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses).
+
+A private client used the public [cap_declaration](../compiler/grammar/Caps.cod#L230)
+inside `during` and `item` with unchanged compiler and bundled sources.
+It exited 73 at `-O0` and `-O2`, each with 32- and 64-bit documents and
+a 64-bit parser. After another 262144 bytes in the document owner it checked
+both inputs with `next` still current.
+
+- `cap H { using @go, """doc""" export val @x:UInt64, proc @put(a:A,b:B), } next`
+  kept the free inclusion name at [14,17) with no doclet. The published
+  value kept its doclet at [19,28). The procedure was the last member,
+  ending at 69. The cap ended at 72 with no registrations.
+- `cap H { proc @put(ref a:A,ref b:B), using @go, } next` registered once
+  at 17. The single-brace visitor returns from
+  [check_cap_inputs](../compiler/grammar/Caps.cod#L80-L93) on the first
+  unsupported parameter. The enclosing reader continued to the free
+  inclusion with its name starting at 42. See
+  [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+Two clean builds produced SHA-256
+`7ed235085e4275c59a55f31097a56b2064b795122d56d339a292aa6d29d2604e`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including 24 pcl
+files. Both complete commands stopped before C++ output at
+[Selections.cod 351:83](../compiler/grammar/Selections.cod#L351) on
+`where [N]` inside the request producer.
