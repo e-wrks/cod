@@ -309,15 +309,16 @@ owner. If an input also requires W, check that correspondence before
 granting the placement. See CoD v0.12.1
 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
 
-The caller keeps a vector alive across the call and the later use.
+The first lexical client kept a vector alive through the later use.
+Today it uses the [same backing operations](#copy-a-filename-in-the-source-list-owner)
+as the filename copy.
 The fixed binding in the loop permits writes to its target. Fill the
 array at its encoded byte count, check the destination index before the
 right operand and copy each byte. Return readonly access to that same
 object. `SourceBytes` and `FileBytes` denote the same declared array.
 Its `ByteOffset` axis excludes a `ByteLength` even with identical backing.
 See [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type).
-This covers a fixed lexical result. It establishes no general region
-allocation support.
+The original comparison covered a fixed lexical result.
 
 At [68db6670](https://github.com/e-wrks/cod/tree/68db667033454c30a6452b71ef5c68136e4138d4),
 two clean builds produced the same translator (`cc0377c3`). The
@@ -356,10 +357,10 @@ a new handle. Successful delivery proceeds to flush. Normal and checked
 exits restore the previous slot and dispose of the handle. Failed
 acquisition creates no such obligation.
 
-The [C interface](runtime/cod_native.h) carries the vector owner, byte
+The [C interface](runtime/cod_native.h) carries the backing owner, byte
 offset and size. The [adapter](runtime/delivery.hpp) checks the range
-against the current backing at access. A present empty input requires
-no pointer arithmetic or dereference. A positive I/O error becomes a
+against the current backing at access. A present empty input has a valid
+end offset and requires no byte access. A positive I/O error becomes a
 checked exception on return from C. A failed transport or malformed
 status bypasses this handler. See CoD v0.12.1
 [Borrowed locations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#borrowed-locations)
@@ -583,3 +584,40 @@ enum with the same code, a repeated field and a lexical `Reached`
 all stopped translation. Publication, analysis and linking are still
 pending. Unchanged command bodies stop at `case project.texts` before
 emission.
+
+## Copy a filename in the source list owner
+
+[Discovery.note_source](../compiler/Discovery.cod#L68-L91) calls
+`text_bytes(path) where [D -> W]`. D comes from the writable source
+list. The input text can belong to another owner. Both this call and
+`report` use the same [producer](../compiler/Spelling.cod#L67-L72).
+A [placed result](src/CoD/Calls.hs) passes the backing selected by the
+owner argument. The return carries the same controller and a positive
+array offset. Optional results can also return offset zero. Resolve byte
+access through the current base after evaluating the right operand.
+The one backing representation removes the lexical vector and the
+corresponding native input flag. Rebuild C providers with the matching
+[header](runtime/cod_native.h). Compile generated array clients with
+`-Itranslator/runtime` even without native calls.
+
+A supplied group allocating in `here` needs the lexical backing of the
+supplying activation. Include the group when deciding whether to emit
+that backing. The handle for delivery comes from the active installation
+when the group runs. See CoD v0.12.1 [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+At [57ccfed6](https://github.com/e-wrks/cod/tree/57ccfed63b4b544903cfc7bfdd0b306032269f35)
+two clean builds matched `21f80b1e`. The [delivery comparison](check-delivery.py)
+now runs through package and availability selection. In place of the
+publication lookup it copies the filename with [copy_span](../compiler/Spelling.cod#L87-L95)
+in D, which moves the backing before the first byte read. It checks
+the package, the reading or absent state and both copies for each root.
+A separate caller copied empty, multibyte and 66,000-byte inputs in
+the document owner at both widths and both optimization levels.
+
+At 118ef368 a group containing the only `make Sources` in a routine
+could refer to an undeclared C++ variable. The same callback-only
+client compiled at -O0 and -O2, returned 13 on success and 74 with
+stderr closed. The nested delivery check also allocates its inner
+message inside the supplied group. The untouched commands still stop
+before emission at the match on `project.texts`.
