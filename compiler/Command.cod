@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "./Discovery.cod" command_entry
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
-using "./checking" { check_calls, EntryChecks, CallCheck, Application, StatusBody, ProviderCheck, TextReturn, RegionReturn }
+using "./checking" { check_calls, EntryChecks, CallCheck, Application, StatusBody, ProviderGap, ProviderCheck, TextReturn, RegionReturn }
 using "./Syntax.cod" Expression
 using "./Project.cod" { reached_file, write_location }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package }
@@ -165,14 +165,17 @@ proc body_status(entry:const ReachedText in N, call:const Application in N) -> I
         ref checked:const StatusBody in N -> {
             case checked.gap of {
                 null -> {}
-                ref gap:const ByteSpan in N -> { return body_gap(entry, call.callee, gap, checked.outcome, ": error: status body checking unavailable here\n") }
+                ref gap:const ByteSpan in N -> {
+                    val site <- make ByteSpan { first <- gap.first; past <- gap.past }
+                    return body_gap(entry, call.callee, site, checked.outcome, ": error: status body checking unavailable here\n")
+                }
             }
             case checked.provider of {
                 null -> {}
                 ref provider:const ProviderCheck in N -> {
                     case provider.gap of {
                         null -> {}
-                        ref site:const ByteSpan in N -> { return body_gap(entry, provider.invocation.callee, site,
+                        ref gap:const ProviderGap in N -> { return body_gap(entry, gap.callee, gap.site,
                             provider.outcome, ": error: provider body checking unavailable here\n") }
                     }
                 }
@@ -189,12 +192,11 @@ proc body_status(entry:const ReachedText in N, call:const Application in N) -> I
     }
 }
 
-proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, site:const ByteSpan in N,
+proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, at:ByteSpan,
     outcome:CallCheck, pending:const String in T) -> Int32 ∀[const owner N, const owner T] {
     case reached_file(entry, callee.key.package, callee.key.filename) of {
         null -> { return report("error: missing method source\n") }
         ref file:const ReachedText in N -> {
-            val at <- make ByteSpan { first <- site.first; past <- site.past }
             case outcome of {
                 UnhandledDeparture -> { return unavailable(file, at, ": error: checked departure handling unavailable here\n") }
                 MissingInitializerCheck -> { return unavailable(file, at, ": error: region initializer checking unavailable here\n") }

@@ -13,6 +13,31 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the supplied body
+
+In [with_stderr](../bundled/os/file/StandardError.cod), `deliver()`
+denotes the local `here` parameter. The [invocation check](checking/Resources.cod)
+matches the occurrence to its binder and slot one of the selected
+call. An unrelated free procedure with the same shape cannot invoke
+that supplied body.
+
+The [invocation](checking/Calls.cod) keeps the current installation
+and the paired input. The input designates the activation of `report`
+that supplied the grouping body. That body borrows `bytes` from
+`report` and retains its checked destination. The active invocation
+supplies the writer. No writer is captured from the supplier.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)
+and [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#installing-a-declared-symbol).
+
+At [7c57c114](https://github.com/e-wrks/cod/tree/7c57c114564b748e332a725773e56fa19f54995e)
+both command reads retained the invocation at bytes 1090–1099
+and its parameter at 979. The first pending statement belongs to
+`send` at 695 in the same provider. The [launch checks](../workloads/launch/commands.py)
+rename the parameter and call together, substitute a free call,
+and redirect the supplied call to a definition in `Command.cod`.
+The last case locates the pending operation in that definition.
+Checking the actual write, flush and cleanup remains open.
+
 ### Check the installed handle
 
 The supplier's completed [report](#check-the-protected-diagnostic-delivery)
@@ -29,8 +54,7 @@ and [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.12
 only a successful acquisition installs the resource and incurs a disposal
 obligation. Acquisition failure leaves the prior binding in place. The
 checked installation records the statement, symbol and constructor call
-on the success path. Production still has to follow `deliver()` under that
-binding and establish the write, success-only flush, restoration and disposal.
+on the success path. The [invocation](#follow-the-supplied-body) uses that binding.
 
 At [e8bc8379](https://github.com/e-wrks/cod/tree/e8bc8379332b7b6d118fab94ef27ceef7f6b346a)
 the provider records for both commands kept the statement, symbol and
