@@ -4,8 +4,9 @@ default {}
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
 using "./Calls.cod" { Application, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, ResultLoan, MatchReturn, LiteralReturn, StatusTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
 using "./Entries.cod" EntryChecks
-using "./Bodies.cod" { check_calls, declared_body }
+using "./Bodies.cod" { check_calls, declared_body, member_body }
 export declared_body
+export member_body
 export Application
 export RegionBuild
 export RegionStart
