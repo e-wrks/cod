@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### The document loan in both commands
+
+At [957f9993](https://github.com/e-wrks/cod/tree/957f9993e6db749c4465a664d0989c9d48f6cff3),
+[checking](checking/Regions.cod) follows a selected method with one
+local owned region and a final status call. An optional leading guard
+can return another status before the region comes into scope. The
+[local uses](checking/Locals.cod) identify parameters by their binding
+sites. Forwarding through a `String` parameter keeps the original
+launch owner and the parameter's `String` access.
+
+In `save` the true edge of `utf8_size(output) == 0` calls `report`.
+That message contains a written `\n`. The text check admits this
+NUL-free escape and leaves other escapes for decoding. The guard
+retains the catalog operation, equality family and early status call
+at bytes 5793, 5811 and 5824. The false edge reaches the region
+declaration at 5871. `run` starts with its declaration at 6129.
+
+The annotation constrains the selected result of `new_tree(64)`.
+Only normal receipt gives the local its actual owner. The last
+input of `compile` selects the required writable `root` in that owner.
+Its formal requires `Document` and grants allocation through `owner N`.
+The [call](checking/Calls.cod) borrows the target. The caller keeps
+the region. On normal return the status must survive release before
+delivery. A failure after acquisition still owes release. An acquisition
+failure supplies no input to `compile`. See CoD v0.11.1
+[Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Regions.md#root-access-and-owner-roles)
+and [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
+After read retirement, both status calls retained the acquisition
+attached to their last input. Changing the declared schema stopped
+at the initializer. A readonly root or a foreign `Document` stopped
+at the call in [both commands](../workloads/launch/commands.py).
+Renaming imports kept the check. Each command and its seed translation
+read the same 98 sources, 64 compiler and 34 bundled including 24 pcl.
+
+This is a checked path with outstanding body checks. `usage` still
+stops at a local reference. The inner `report`, `new_tree` and `compile`
+retain their definitions and need their own checks. Selecting the
+standard equality family still leaves possible extensions to check.
+Both commands stop before execution. The cleanup and status relationships
+above still need lowering and an execution comparison.
+
 ### Owned result and document input
 
 At [f359a47f](https://github.com/e-wrks/cod/tree/f359a47f56ccb5e9a8a999379710d5e6af4592ec),
