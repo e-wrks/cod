@@ -10,22 +10,10 @@ using "./../Formation.cod" { FreeUse, LocalUse, FreeRole, MethodBody, EntryNames
 using "./../formation" { FreeMethod, MethodType { HandleType } }
 using "./../Revision.cod" { ReachedText, Revision }
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application, select_call, selected_result, departure }
+using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderReturn, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application, select_call, selected_result, covered }
 using "./Definitions.cod" declared_body
-
-# A provider can propagate its own declared exception. An enclosing
-# catch in the supplier cannot enlarge that declaration.
-func covered(provider:const Application in N, call:const Application in N) -> bool ∀[const owner N] {
-    case departure(call) of {
-        null -> { return true }
-        ref failure:const DefinitionKey in N -> {
-            case departure(provider) of {
-                null -> { return false }
-                ref allowed:const DefinitionKey in N -> { return same_key(allowed, failure) }
-            }
-        }
-    }
-}
+using "./Locals.cod" environment
+using "./NativeCalls.cod" terminal
 
 func compatible(call:const Application in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
     case selected_result(call) of {
@@ -198,17 +186,110 @@ func invoke(result:ProviderCheck in N, delivery:const Delivery in N, routine:con
             }
         }
     }
-    # Only now does the provider demand the supplied call. Its source
-    # location belongs to the selected definition in the supplier's view.
-    case delivery.supplied.body of {
-        null -> { assert false }
-        ref body:const MethodBody in N -> {
-            case first_statement(body) of {
-                null -> {
-                    val name <- body.routine.name
-                    result.gap = pending(delivery.supplied, name.first, name.past)
+}
+
+# A successful delivery on these paths borrows the installed handle
+# and forwards the supplied call's byte loan through its parameter.
+func forwarded(call:const Application in N, supplied:const Application in N) -> bool ∀[const owner N] {
+    case call.inputs.first of {
+        null -> { return false }
+        ref first:const CallInput in N -> {
+            if (first.form != (HandleLoan:InputForm)) return false
+            case first.next of {
+                null -> { return false }
+                ref data:const CallInput in N -> {
+                    if (data.form != (ArrayInput:InputForm)) return false
+                    case data.next of { null -> {}; _ -> { return false } }
+                    return from_input(data.forwarded, supplied.inputs.first)
                 }
-                ref first:const Statement in N -> { result.gap = pending(delivery.supplied, first.first, first.past) }
+            }
+        }
+    }
+}
+
+func from_input(ptr source:const CallInput in N, ptr actual:const CallInput in N) -> bool ∀[const owner N] {
+    case source of {
+        null -> { return false }
+        ref origin:const CallInput in N -> {
+            case actual of {
+                null -> { return false }
+                ref input:const CallInput in N -> { return origin is input }
+            }
+        }
+    }
+}
+
+func send_body(entry:const ReachedText in N, result:ProviderCheck in N, called:const HereInvocation in N,
+    body:const MethodBody in N) -> void ∀[owner N] {
+    const ref send = called.supplied
+    val name <- body.routine.name
+    result.gap = pending(send, name.first, name.past)
+    case body.names of {
+        null -> { return }
+        ref names:const EntryNames in N -> {
+            case first_statement(body) of {
+                null -> { return }
+                ref item:const Statement in N -> {
+                    result.gap = pending(send, item.first, item.past)
+                    case names.gap of { null -> {}; _ -> { return } }
+                    const ref env = environment(send, body.routine, names.locals)
+                    case reached_file(entry, send.callee.key.package, send.callee.key.filename) of {
+                        null -> { result.outcome <- MissingDefinition:CallCheck }
+                        ref file:const ReachedText in N -> {
+                            case terminal(entry, result, file.revision.source, env, called.installed, names.first, item) of {
+                                null -> {}
+                                ref write:const Application in N -> {
+                                    if (forwarded(write, send)) { result.write = write }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Only normal return from the supplied group reaches this statement.
+# A write departure goes directly to the supplier's checked destination
+# through restoration and disposal. A flush departure leaves the same
+# installation through the provider's own throws clause.
+func finish(entry:const ReachedText in N, result:ProviderCheck in N, called:const HereInvocation in N,
+    source:const SourceBytes in N, routine:const Routine in N, item:const Statement in N) -> void ∀[owner N] {
+    result.gap = pending(result.invocation, item.first, item.past)
+    const ref env = environment(result.invocation, routine, called.local.next)
+    const ref live = called.installed
+    case terminal(entry, result, source, env, live, live.acquisition.callee.next, item) of {
+        null -> {}
+        ref flush:const Application in N -> {
+            case flush.inputs.first of {
+                null -> { return }
+                ref first:const CallInput in N -> {
+                    if (first.form != (HandleLoan:InputForm)) { return }
+                    case first.next of { null -> {}; _ -> { return } }
+                }
+            }
+            result.completion = make ProviderReturn in N { flush = flush; release = live }
+            result.gap = null in N
+            result.outcome <- Accepted:CallCheck
+        }
+    }
+}
+
+func delivered(entry:const ReachedText in N, result:ProviderCheck in N, called:const HereInvocation in N,
+    source:const SourceBytes in N, routine:const Routine in N) -> void ∀[owner N] {
+    case called.supplied.body of {
+        null -> { assert false }
+        ref body:const MethodBody in N -> { send_body(entry, result, called, body) }
+    }
+    case result.write of { null -> { return }; _ -> {} }
+    result.gap = pending(result.invocation, called.site.past, called.site.past)
+    case called.installed.statement.next of {
+        null -> { assert false }
+        ref invocation:const Statement in N -> {
+            case invocation.next of {
+                null -> {}
+                ref item:const Statement in N -> { finish(entry, result, called, source, routine, item) }
             }
         }
     }
@@ -221,7 +302,7 @@ export func check_provider(entry:const ReachedText in N, delivery:const Delivery
     const ref call = delivery.outer
     val name <- body.routine.name
     const ref result = make ProviderCheck in N {
-        invocation = call; installed = null; invoked = null; outcome <- OutsideSubset:CallCheck
+        invocation = call; installed = null; invoked = null; write = null; completion = null; outcome <- OutsideSubset:CallCheck
         gap = pending(call, name.first, name.past)
     }
     case body.names of {
@@ -238,6 +319,12 @@ export func check_provider(entry:const ReachedText in N, delivery:const Delivery
                                 null -> {}
                                 ref resource:const InstalledHandle in N -> {
                                     invoke(result, delivery, body.routine, names, resource)
+                                    case result.invoked of {
+                                        null -> {}
+                                        ref called:const HereInvocation in N -> {
+                                            delivered(entry, result, called, file.revision.source, body.routine)
+                                        }
+                                    }
                                 }
                             }
                         }

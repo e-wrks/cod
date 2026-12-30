@@ -14,6 +14,13 @@ export data Environment {
     ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
+export func environment(caller:const Application in N, routine:const Routine in N, ptr first:const LocalUse in N)
+    -> ref Environment in N ∀[owner N] {
+    return make Environment in N {
+        caller = caller; routine = routine; current = first; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
+    }
+}
+
 func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
     case item.binding of {
         null -> { return false }
@@ -186,10 +193,12 @@ func relay(actuals:CallInputs in N, value:const Expression in N, source:const Ca
         ImageText -> {}
         LocalText -> {}
         RootLoan -> {}
+        ArrayInput -> {}
         _ -> { return false }
     }
     const ref arg = supply(actuals, value, source.form)
     arg.forwarded = source
+    arg.bytes = source.bytes
     arg.acquisition = source.acquisition
     arg.text = source.text
     arg.read = source.read

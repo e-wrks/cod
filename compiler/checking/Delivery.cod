@@ -4,9 +4,8 @@ default {}
 using "cod/operators" (==)
 using "./../Syntax.cod" { Routine, Block, CatchClause, Statement, StatementKind, Expression, ExpressionKind, CallbackLiteral, BlockForm }
 using "./../Formation.cod" { EntryNames, CatchBinding }
-using "./../formation" MethodType { VoidType }
-using "./Calls.cod" { Application, StatusBody, Delivery, LiteralReturn, CallCheck, selected_result }
-using "./Entries.cod" { EntryChecks, Checking, invocation, supplied_call, magnitude, fits_status }
+using "./Calls.cod" { Application, StatusBody, Delivery, LiteralReturn, CallCheck }
+using "./Entries.cod" { EntryChecks, Checking, void_call, invocation, supplied_call, magnitude, fits_status }
 using "./Locals.cod" Environment
 
 export func constant_status(check:Checking in N, item:const Statement in N)
@@ -25,20 +24,6 @@ export func constant_status(check:Checking in N, item:const Statement in N)
                 return null in N
             }
             return make LiteralReturn in N { expression = value; value <- n:Int32 }
-        }
-    }
-}
-
-func void_call(check:Checking in N) -> ptr const Application in N ∀[const owner N] {
-    case check.last_call of {
-        null -> { return null in N }
-        ref call:const Application in N -> {
-            case selected_result(call) of {
-                null -> { return null in N }
-                ref ty:const MethodType in N -> {
-                    case ty of { VoidType -> { return call }; _ -> { return null in N } }
-                }
-            }
         }
     }
 }
