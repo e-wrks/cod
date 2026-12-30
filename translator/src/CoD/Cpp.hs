@@ -33,6 +33,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback (Maybe Int) [Statement]
            | FullScope Output [Statement] | ReadHere Value | BooleanMatch Value (Maybe Int) Value Value | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
+           | AppendSpan Value Value Value Value
            | Decode Int Value Value Value
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation | WordFields [(Int,Value)]
@@ -505,6 +506,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
     value (PredicateOf link) = "&" ++ method link
     value (TestRune predicate input) = value predicate ++ "(ctx, " ++ value input ++ ")"
+    value (AppendSpan dest src first past) =
+      let (bindings, names) = arguments "span" [(ArrayLoan Octets,src), (Unsigned,first), (Unsigned,past)]
+      in "([&]() { Builder& out = " ++ value dest ++ "; " ++ unwords bindings
+           ++ " return append_bytes(out.bytes, " ++ intercalate ", " names ++ "); }())"
     value (Decode n first limit src) =
       "([&]() { const auto first = " ++ value first ++ "; const auto limit = " ++ value limit
       ++ "; return try_decode(" ++ local n ++ ", first, limit, " ++ value src ++ "); }())"

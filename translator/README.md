@@ -2652,3 +2652,49 @@ Two independent clean builds produced SHA-256
 Source, meaning, launch and delivery checks passed on both. The generated
 `RequireOperand` trees and both command inventories matched, with 101
 sources including 24 pcl inputs per command.
+
+### Append a byte range and remember the path
+
+[append_path](../compiler/Project.cod#L20-L24) copies a complete name.
+[path_text](../compiler/Discovery.cod#L204-L224) also appends selected
+prefixes and suffixes. Each uses the privileged `std:text-storage`
+operation described at the implementation boundary in CoD v0.12.1
+[Choosing standard receiver members](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#choosing-standard-receiver-members).
+
+The generated call prepares the builder, byte descriptor and both bounds
+in order. [append_bytes](runtime/region.hpp#L230-L245) checks the range,
+validates every scalar up to its exclusive end and only then appends once
+by byte count. An in-range empty span succeeds without touching adjacent
+bytes. Invalid bounds and invalid UTF-8 return false before any write.
+A host allocation exception propagates separately. These checks follow
+the earlier [valid_span comparison](https://github.com/e-wrks/cod/blob/9bf9628ac8fc7543f678946bfef8bcc8cffc5249/Seed/Runtime.lean#L284-L295).
+They do not establish the endpoint rules for slicing an existing String.
+
+[keep_text](../compiler/Project.cod#L150-L158) starts a `ReachedText` in N.
+The field initializer uses the same explicit placement operation as a
+nested argument. [text_bytes](../compiler/Spelling.cod#L67-L72) receives
+N as W and returns the readonly target in that owner. The parent keeps
+its controller and offset until the array is ready. It stores the path,
+revision and previous head before publishing the new head. See v0.12.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [009cc9b4](https://github.com/e-wrks/cod/tree/009cc9b45a944d61b25126f3195059bf2f65ed0b/translator)
+three private clients changed publication only and returned 73 at -O0 and
+-O2. The first used `append_path` for `é/界`, then a renamed span operation
+to append the five bytes of A, a zero byte and 界. Split and malformed
+suffixes, a stray continuation, reversed bounds and an end beyond the
+array all preserved the original six bytes. Empty intervals at both ends
+succeeded. The second resolved `./../界.cod` relative to `lib/α/here.cod`
+as `lib/界.cod` and added `/__modu__.cod` for directory requests. The third
+checked `keep_text` with zero, seven and 105000 input bytes. After two
+more copies both record identities, roles, paths and the revision link
+were intact. The first and third clients used both actual owner widths.
+
+Two clean builds produced SHA-256
+`47d847a9ce5f7a70512d53b8bb306d49d10066d15c9010e4cbee9d0041a7ae3a`.
+Both passed the source, meaning, launch and delivery suites. Generated
+`RequireOperand` trees and command inventories agreed, with 101 inputs
+including 24 pcl files per command. Both complete translations stopped
+before emission at [Project.cod line 285](../compiler/Project.cod#L285),
+column 49 on the placement of the diagnostic copy.

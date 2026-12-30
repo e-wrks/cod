@@ -1024,18 +1024,15 @@ loan scope locals (Field source name@(Written site label)) = do
             PointerSlot targetMode h -> pure (Loan (ProductPointer h targetMode) owner readValue)
             RefSlot _ targetMode h -> pure (requiredLoan scope locals owner targetMode h readValue)
     _ -> at name "unsupported field access"
--- A nested placement in a call uses the live caller's grant. Prepare
--- it in argument order and pass the resulting descriptor once.
+-- A nested producer uses the caller's grant at this argument or field.
 loan scope locals (PlacedInput name args owner@(Written _ key) label) = do
   let role = Role key
   storage <- case allocationSources locals role of
     target:_ -> pure (C.BackingOf target)
     [] -> at owner "unsupported argument destination"
   (C.Invoke link inputs,result) <- freeCall scope locals name args (Just (role,label))
-  case result of
-    PlacedRecord h access _ -> pure (Loan (ProductLoan h access CanAllocate) role
-                                         (C.Called (C.Invoke link ((C.BackingRef, storage):inputs))))
-    _ -> at name "unsupported placed input"
+  kind <- placedKind name result
+  pure (Loan kind role (C.Called (C.Invoke link ((C.BackingRef, storage):inputs))))
 loan _ _ (InlineFull body) = at body "unsupported inline body"
 loan _ _ (Absent name _) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"
@@ -1068,16 +1065,18 @@ forwardPlaced scope locals output name args owner@(Written _ role) label = do
     (PlacedPointer h r, PlacedRecord k _ _) | h == k && role == r -> deliver
     _ -> at owner "wrong forwarded product, access or destination"
 
+placedKind :: Name -> Result h -> Either String (Kind h)
+placedKind _ (Reference array _) = pure (ArrayLoan array)
+placedKind _ (PlacedRecord h access _) = pure (ProductLoan h access CanAllocate)
+placedKind name _ = at name "unsupported placed result"
+
 place :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> Written [Expr] -> Name -> Name
       -> Either String (Parameters w, C.Statement)
 place scope locals result' dest@(Written _ key) callee inputs owner label = do
   unless (Map.notMember key locals) (at dest "unsupported shadowing")
   (target, storage) <- destination locals result' owner
   (call, output) <- freeCall scope locals callee inputs (Just (target, label))
-  kind <- case output of
-    Reference array _ -> pure (ArrayLoan array)
-    PlacedRecord h access _ -> pure (ProductLoan h access CanAllocate)
-    _ -> at callee "unsupported placed result"
+  kind <- placedKind callee output
   let slot = Map.size locals
       value = Loan kind target (C.Local slot)
   pure (Map.insert key value locals, C.PassOwner slot storage call)
@@ -1328,17 +1327,19 @@ operand scope locals expr = case expr of
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
     case (target, contributions scope target, args) of
-      (Builtin DecodeUtf8, [], [Local dest@(Written _ slot), first, limit, Local src]) -> do
+      (Builtin AppendSpan, [], [builder, source, first, past]) -> do
+        Loan kind _ dest <- loan scope locals builder
+        case kind of
+          Writable{} -> do
+            (bytes,start,end) <- byteSpan inputs source first past
+            pure (scalar Boolean (C.AppendSpan dest bytes start end))
+          _ -> at inputs "expected a writable builder"
+      (Builtin DecodeUtf8, [], [Local dest@(Written _ slot), first, limit, source]) -> do
         n <- case Map.lookup slot locals of
           Just (Loan RuneValue _ (C.Local i)) -> pure i
           _ -> at dest "expected a writable Rune local"
-        (ArrayType _ axis elements', bytes) <- arrayLoan scope locals src
-        unless (elements' == Octets) (at src "expected a byte array")
-        let bound x = do
-              Loan domain _ value <- contextual (axisKind axis) =<< argument scope locals x
-              unless (domain == axisKind axis) (at inputs "wrong decode index type")
-              pure value
-        scalar WordValue <$> (C.Decode n <$> bound first <*> bound limit <*> pure bytes)
+        (bytes,start,end) <- byteSpan inputs source first limit
+        pure (scalar WordValue (C.Decode n start end bytes))
       (Builtin Utf8Size, [], [arg]) -> scalar WordValue . C.Count <$> textInput scope locals arg
       (Builtin Utf8Byte, [], [arg, index]) -> do
         text <- textInput scope locals arg
@@ -1350,6 +1351,16 @@ operand scope locals expr = case expr of
         called inputs inv result'
   _ -> loan scope locals expr
   where
+    byteSpan inputs source first past = do
+      Loan kind _ bytes <- loan scope locals source
+      case arrayShape kind of
+        Just (ArrayType _ axis Octets) -> do
+          let bound x = do
+                Loan domain _ value <- contextual (axisKind axis) =<< argument scope locals x
+                unless (domain == axisKind axis) (at inputs "wrong byte index type")
+                pure value
+          (bytes,,) <$> bound first <*> bound past
+        _ -> at inputs "expected a byte array"
     called inputs inv result' = case result' of
       Copied ty -> pure (scalar ty (C.Called inv))
       Existing h access owner -> pure (Loan (ProductPointer h access) owner (C.Called inv))

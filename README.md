@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Append the requested path](compiler/Project.cod#L20-L24) from a bounded UTF-8 span. Both commands stop at the storage operation. [Retaining the finding](compiler/Project.cod#L280-L295) in the document owner remains open.
+- **In progress** `seed-translator` — [Retain each finding](compiler/Project.cod#L280-L295) before the parser owner ends. Both commands stop at the placement of the diagnostic copy. Its expected items and custom messages must survive in the document.
+- **Delivered** `seed-translator` — [Path handling](translator/README.md#append-a-byte-range-and-remember-the-path) preserved embedded zeros and left the builder unchanged on malformed UTF-8. Remembering a long path kept the revision and the previous file linked through growth.
 - **Delivered** `seed-translator` — [Diagnostic bundles](translator/README.md#visit-diagnostics-in-stable-order) delivered the earlier offset first and preserved the order of three tied reports. The visiting group kept its caller’s counter and control destinations through growth.
-- **Delivered** `seed-translator` — [Argument and access-request lists](translator/README.md#append-an-input-and-update-a-request-tail) preserved order after growth. Discarding an input result still appended it once. A second client at the same site extended the conflict list while a repeated request from the first left it unchanged.
 
 ### Proof
 

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <algorithm>
 
 // Private graphs retain offsets through reserve. Only immediate accesses
@@ -224,6 +225,23 @@ inline std::uint64_t try_decode(std::uint32_t& dest, std::uint64_t first,
         (point >= 0xd800 && point <= 0xdfff) || point > 0x10ffff) return 0;
     dest = point;
     return width;
+}
+
+// A malformed suffix must leave the builder unchanged. Only after the
+// whole span passes do we borrow its bytes for one counted string append.
+inline bool append_bytes(std::string& out, RegionalBytes source,
+                         std::uint64_t first, std::uint64_t past) {
+    if (first > past || past > source.size()) return false;
+    if (first == past) return true;
+    for (auto pos = first; pos < past;) {
+        std::uint32_t point;
+        const auto width = try_decode(point, pos, past, source);
+        if (!width) return false;
+        pos += width;
+    }
+    const auto count = past - first;
+    out.append(reinterpret_cast<const char*>(source.owner.range(source.slot(first), count)), count);
+    return true;
 }
 
 template<class Array>
