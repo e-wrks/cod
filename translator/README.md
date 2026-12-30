@@ -1369,3 +1369,46 @@ RequireOperand C++ tree and source inventories. Source, meaning,
 launch and delivery passed in both. Each unedited entry selected 101
 sources including 24 pcl and stopped at Command.cod 117:17 without
 a generated tree.
+
+## Keep the token through nested calls
+
+[collect](../compiler/Parser.cod#L4876-L4898) needs two separate
+allocations before the first look at its input. Pending holds twelve
+null links in N. The token belongs to this invocation of collect.
+[new_lexeme](../compiler/TokenReader.cod#L24-L26) constructs the
+[Lexeme](../compiler/Lexer.cod#L11-L15) directly in the owner passed
+as `here -> L`. The two ByteOffset writes precede the token kind in
+the initializer, although the kind comes first in storage.
+
+At [9750e61a](https://github.com/e-wrks/cod/tree/9750e61acd2ddbedaa713ace862b8978e5208e04/translator),
+[the reader](src/CoD/Body.hs) distinguishes a group from a full
+callback at the adjacent opening braces. [Resolution](src/CoD/Resolve.hs)
+keeps the outer slots and checks a local void return for each full
+callback. A return from a group inside one of these callbacks also
+targets that callback. See CoD v0.12.1
+[Adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#adjacent-opening-braces)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+[The delivery comparison](check-delivery.py) edits private copies of
+both source roots. It keeps the real [during](../bundled/pcl/Parsing.cod#L43-L50)
+and [item](../bundled/pcl/Parsing.cod#L160-L163) headers and substitutes
+a single invocation for each provider body. The inner callback sees
+zero offsets and End, sets `past` to 17 and returns. The outer callback
+observes 17, writes 47 and returns to collect, which sees 47.
+
+At -O0 and -O2, moving End to ordinal one kept the expected exit 23
+and exact bundled output. A separate observer forced movement, checked
+the pending links under 32- and 64-bit owners and read the token after
+another 65,536 lexical bytes. Changing the initial kind to Word, starting
+at a nonzero past or dropping the outer edit failed an assertion. A
+wrong result owner, owner label, offset brand or missing initializer
+prevented translation. [The nested return comparison](check-meaning.py)
+exited 7 after a group returned from its immediate supplier.
+
+Two clean archives of 9750e61a agreed on the executable
+(SHA-256 `288e79a4a5c8424c4b0a7224913dbe8b1d4e1882c0d4fdf61f8fc5bc47d116ad`),
+RequireOperand C++ tree and command inventories. Source, meaning,
+launch and delivery passed twice. The original commands still select
+101 sources each including 24 pcl and stop before C++ output at
+Command.cod 117:17. The real during needs the cut count restored
+after the callback and the active input view installed during it.
