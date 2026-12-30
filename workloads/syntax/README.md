@@ -165,6 +165,19 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## Is this a call of not?
+
+`pass(x is not(k,))` tests identity with the result of a call.
+The comma cannot occur in a group. Removing it leaves `is not`
+and the group `(k)`. The [client](__main__.cod) also checks the
+ordinary call after a prefix in `!not(k,)` and `not not(k,j)`.
+
+In `pass(x is not(k -> site) -> dst)` an owner projection
+can still supply the grouped operand. The outer arrow delivers
+the identity result. In a guard the same inner arrow needs a
+labelled call. The [coverage notes](../../compiler/Inventory.md#calls-named-not)
+separate these cases from statement roots and record nested costs.
+
 ## When does a label become a projection?
 
 In `pass(lo .. by(k -> site) -> dst)` the first `by` can take a

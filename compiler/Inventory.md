@@ -1765,7 +1765,7 @@ first possible field write keep their prior decisions.
 At `f33fd7d0`, even `pass((lo ..) and [1])` stops at
 `and`. With `is not [1]` the reader keeps an indexed name `not`,
 as in `is (not[1])`, while `is not ([1])` keeps a negation.
-The call-only list in `pass(x is not(k,))` stops at the outer
+At `f33fd7d0` the call-only list in `pass(x is not(k,))` stops at the outer
 close, as does `pass(x is (not(k,)))`. These are distinct
 from deciding an open stop.
 
@@ -1825,6 +1825,46 @@ At `8115bbbb` the verified `f670317b` pair rebuilt all seven
 frontend groups. All passed, including 220 direct reads. The
 288 outlines were clean. Every project reached EOF and the
 same four bundled copies reported findings.
+
+### Calls named not
+
+At [1dbdd26f](https://github.com/e-wrks/cod/tree/1dbdd26fe36e84e551252d97b6dc3d529778f6aa)
+the [reader](Parser.cod) uses the existing list probe when `not`
+might be a prefix or the second word in `is not`. A list that
+cannot group an operand can call the name instead. In a delimited
+expression the following clause or supplier can require the call.
+A header ending in `=>` on the original pair can supply a literal.
+See CoD v0.11.0 [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#comma-separated-lists)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
+At `8115bbbb` the [call with a trailing comma](../workloads/syntax/README.md#is-this-a-call-of-not)
+lost the later finding. In 1,280 comparisons across eight contexts,
+664 new calls retained the name. Under identity the operator
+ended at `is`. Each read reached the independent initializer error. The other 616 saved results
+matched the earlier reader, including projections and callbacks.
+
+In a disposable reader the existing `past_pair` loop made 77, 345,
+1,457 and 5,985 visits at depths 8, 16, 32 and 64 for `E = not(E)`
+starting from `x`. At depth 64, `not(E,)` gave 8,001 visits,
+`x is not(E)` gave 9,891 and `x is not(E,)` gave 11,907.
+Each had 63 walks. Ordinary `f(E)` and unparenthesized negations
+gave zero. These are loop counts. Nesting can require quadratic
+work. At `8115bbbb` the production scanner found 11 significant
+`not` words across 670 tracked CoD files. Only [Logic.cod](../workloads/projects/types/Logic.cod)
+had a following opening parenthesis. Revisit sharing delimiter
+information if real or generated inputs incur this cost, or
+another rule needs the same information.
+
+In a plain procedure `not(k)`, `not(k).n()` and `not(k):void`
+still get a standalone finding. `defer not(k)` gets a deferred
+call finding. Each reaches the later error. A following
+`(x) => { work(x) }` instead stops early. An initializer can
+already leave a separate scope after the negated group.
+
+All seven frontend groups passed at `1dbdd26f` with the verified
+`f670317b` pair, including 220 direct reads. All 288 outlines
+were clean, every project reached EOF and the same four bundled
+copies reported findings.
 
 ### A group starting with a full scope
 
