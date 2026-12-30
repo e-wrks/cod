@@ -1013,6 +1013,50 @@ including 220 direct project reads. The survey again reached EOF
 on all 288 files, with clean outlines and the same four bundled
 copy findings in project reads.
 
+### Augmented transfer spellings
+
+On `651e0008` the [family reader](Families.cod) already reserved all
+five augmented forms. Only `<-:+` could continue an argument and
+receive its fixed rank. At [e9db43d6](https://github.com/e-wrks/cod/tree/e9db43d684e5d70b8e90e6d35913af18184799ad)
+[Spelling](Spelling.cod) compares the whole span of a value transfer.
+The grammar uses it at the [destination](grammar/heads/Names.cod) and
+when [distinguishing an explicit selector](grammar/heads/publication/Publication.cod)
+from a following definition. That latter check still excludes `=`.
+[Grouping](Grouping.cod) uses the same comparison for a separate
+statement after a range. [Formation](Formation.cod) enters all five
+[fixed operations](../workloads/syntax/README.md#how-do-augmented-transfers-group)
+at right-associative rank 100 in the receiving world.
+
+A disposable observer checked 1,176 saved argument lists and 392
+outer destinations across `=`, `<-` and all five augmented spellings.
+The lists include a missing operand at the comma or label arrow.
+Another 280 pairs retained the same field or index destination, marker
+and source with or without an explicit separator after `lo .. by by`.
+Across 13 selector names with and without a separator, 104 new
+placements reached only the later initializer error. The 78 controls
+with the earlier markers kept their original outcomes. Extending each
+augmented token by its last character left five ordinary spellings.
+All five needed a visible operator and grouped with a supplied fixity.
+
+CoD v0.11.0 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#symbolic-tokens-and-operations)
+requires selecting the destination once and applying the arithmetic
+family. These syntax checks establish neither operation. The additional
+single-value contexts above and the swap spellings remain open.
+
+A separate selector boundary remains. Give `Defs.cod` a default `T`
+and an exported product named `type`. With `using "./Defs.cod" type`,
+a following `x <- y` leaves `type` as the selector. Replacing `x` with
+`slot[i]`, `obj.n` or `f()[i]` instead starts a declaration and loses
+the later error. All six value transfers showed this difference on
+`e9db43d6`. It also occurred for `data` and `func`. A semicolon
+after the selector, or an exported name `unit` or `U` instead, let
+the reader finish. Ordinary `<-` already failed here on `651e0008`.
+
+All seven frontend groups passed on `e9db43d6` with the verified
+`f670317b` seed pair, including 220 direct project reads. All 288
+outlines were clean. All project reads reached EOF with the same
+four bundled copy findings.
+
 ### A group starting with a full scope
 
 CoD v0.11.0 [allows standalone groups and full scopes](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#L404).
