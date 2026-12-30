@@ -1854,6 +1854,14 @@ func range_arm(source:const SourceBytes in I, word:const Lexeme in L, after_by:b
     return (raw || !after_by) && arm_marker(source, next)
 }
 
+# Only an infix can take this position. A sign or bang can instead
+# begin the next operand, and a colon needs a written value.
+func infix_only(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    return token.kind == (Symbolic:TokenKind) && !spells(source, token, ":") &&
+        continues(source, token, edge) && prefix(source, token, Operand:PrefixSite) == (Ungrouped:ExpressionKind)
+}
+
 # With no stop yet, by can itself name the stop. In lo .. by by 2
 # only the second word can introduce the advance. Before a short
 # pattern, lo .. by ends with a name, while lo .. by by has an
@@ -1863,8 +1871,7 @@ func open_stop(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L
     if (range_end(edge, source, token)) return true
     # An infix with no prefix reading cannot supply the stop.
     # The visible rank must still let the range close first.
-    if (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":") &&
-        continues(source, token, edge) && prefix(source, token, Operand:PrefixSite) == (Ungrouped:ExpressionKind)) return true
+    if (infix_only(edge, source, token)) return true
     # A delimited operand cannot leave a second value after a stop
     # named and, or or is. Keep actual statements, arms and successive
     # field writes on their own boundaries.
@@ -1874,11 +1881,15 @@ func open_stop(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L
         scan(source, token.past, source.size, right)
         if (range_end(edge, source, right)) return false
         if (right.kind == (Word:TokenKind)) {
-            if (!spells(source, right, "by") && !continues(source, right, edge)) return true
+            val step <- spells(source, right, "by")
+            if (!step && !continues(source, right, edge)) return true
             # In and by k the name and has a step. In and by(k,)
             # the call supplies the right operand of the connective.
             scan(source, right.past, source.size, right)
-            if (range_end(edge, source, right)) return true
+            if (range_end(edge, source, right) || infix_only(edge, source, right)) return true
+            # A second range can follow the connective but cannot
+            # supply an ungrouped advance to the first range.
+            if (step && (spells(source, right, "..") || spells(source, right, "..="))) return true
             if (name_suffix(source, right)) return !spells(source, right, "[")
             return spells(source, right, "(") && !round_operand(source, right) && !past_group(source, right)
         }

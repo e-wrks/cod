@@ -220,6 +220,9 @@ mixed("1400", "m[..= is # 界\r\n not q,lo .. or !x]", "m[((<open>..=<open>)is #
 mixed("1400", "pass(lo .. and by(k,),lo .. and by (k))", "pass(((lo..<open>)andby(k)),(lo..and by [k]))")
 mixed("1400", "pass(lo .. or by,lo .. is by.x)", "pass(((lo..<open>)orby),((lo..<open>)isby.x))")
 
+mixed("1400", "pass(lo .. and by && p,lo .. and or |> p)", "pass((((lo..<open>)andby)&&p),(((lo..<open>)andor)|>p))")
+mixed("1400", "pass(lo .. and by .. p,lo .. and or .. p)", "pass(((lo..<open>)and(by..p)),((lo..and)or(<open>..p)))")
+
 mixed("1399", "lo..⊗q", "((lo..<open>)⊗q)")
 mixed("1399", "a⊗..=q", "(a⊗(<open>..=q))")
 mixed("1401", "(lo ..) ⊗ q", "([(lo..<open>)]⊗q)")
