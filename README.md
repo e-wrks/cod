@@ -9,8 +9,8 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the protected `with_stderr` call and its supplied `send(bytes)` in `report`.
-- **Delivered** `prod-compiler` — [The diagnostic byte loan](compiler/Inventory.md#bind-the-diagnostic-byte-array) carries the named array, axis and explicitly supplied result owner.
+- **In progress** `prod-compiler` — Check the standard error provider's handle, installed destination and native calls.
+- **Delivered** `prod-compiler` — [Protected diagnostic delivery](compiler/Inventory.md#check-the-protected-diagnostic-delivery) checks the supplied byte loan and both returns in `report`.
 
 ### Proof
 

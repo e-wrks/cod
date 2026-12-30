@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the protected diagnostic delivery
+
+In [report](Command.cod), `with_stderr() { send(bytes) }` supplies
+one grouping body. The [header](formation/Methods.cod) requires a
+synchronous `here deliver() -> void`. [Selection](checking/Calls.cod)
+matches that input before checking the supplied statement. The call
+list links definitions. It does not schedule `send` after `with_stderr`.
+
+The [checked delivery](checking/Delivery.cod) retains the supplying
+activation and the actual byte loan. The lexical binding comes from
+`report`. A call to `deliver` uses the writer installed at invocation
+by [with_stderr](../bundled/os/file/StandardError.cod). Neither the
+literal nor its supplier saves a writer. Both checked departures lead
+to the same `IOException` handler. The handler returns 74. Only normal
+completion reaches the final return of 1. See CoD v0.12.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)
+and [Installing a declared symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#installing-a-declared-symbol).
+
+A trailing body binds slot one under CoD v0.12.1
+[Inline here arguments](https://github.com/e-wrks/cod-lang/blob/v0.12.1/design/SymbolicDynamicScope.md#inline-here-arguments).
+At 756f23cd the checker appended the supplier. This reversed applicability
+for `with_stderr(7) { send(bytes) }` with an extra `count:UInt64` formal.
+The [argument reader](checking/Entries.cod) now pairs the supplier first
+and keeps ordinary operands in written order. The call matches only
+with `here deliver() -> void` before `count`.
+
+At [48490daf](https://github.com/e-wrks/cod/tree/48490dafebab4b9246e9da39e70e21e38371a565)
+a retained observer on both commands found the provider declarations
+at bytes 962 and 611 and the two status literals at 1050 and 1066.
+Renaming the calls or the file array kept the same relationships.
+An independently declared byte array stopped at `send`. A foreign
+catch target stopped at `with_stderr`, or at `send` when only that
+declaration still had the checked departure. The
+[launch checks](../workloads/launch/commands.py) also change the
+argument to text and overflow the handler's status.
+
+This checks the caller with one supplied statement and two constant
+returns. Both commands reach the [global preparation refusal](../design/Building.md).
+The provider bodies still need checked acquisition, installation,
+invocation, write, success-only flush and cleanup.
+
 ### Bind the diagnostic byte array
 
 [Command.report](Command.cod) borrows the message from `usage` and calls
@@ -39,8 +80,8 @@ order and renaming `W` together with the call label. Switching to `FileBytes`
 kept the keys. A separate array or `ByteLength` axis changed the
 corresponding key. A missing, wrong or extra owner argument stopped at
 the call. The [launch checks](../workloads/launch/commands.py) contrast
-`here -> T` with the actual `here -> W`. Both commands now reach the
-`try` around `with_stderr`. The protected delivery and cleanup remain open.
+`here -> T` with the actual `here -> W`. Both commands then reached the
+`try` around `with_stderr`.
 
 A shared role requires one actual owner under **Matching** in the same
 call clause rules. At 2d305d05, `from_doc(project) where [here -> W]`
@@ -51,7 +92,7 @@ At [58fdd60d](https://github.com/e-wrks/cod/tree/58fdd60dc0580e3b2e39b7c54d3511a
 both entries stop at the call, 110:23, before granting the loan.
 Declaring `project:Document in P` with independent `owner P` and `owner W`
 allows the call. A builder local to `compile` can also supply a shared
-`W`. Both controls reach the pending delivery at 22:5.
+`W`. Both controls reached the [delivery](#check-the-protected-diagnostic-delivery) at 22:5 on that pin.
 
 ### Check the usage message
 
