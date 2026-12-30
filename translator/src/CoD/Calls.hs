@@ -51,9 +51,9 @@ byteArray scope name = do
   case [axis | ByteArray axis <- Set.toList (contributions scope key)] of
     [axis] -> Just (Bytes key axis)
     _ -> Nothing
-data Owner = Acquired Int | Installation Int | Launch | Image | Lexical | Role ByteString deriving Eq
+data Owner = Acquired Int | Installation Int | Launch | Image | Lexical | SelfOwner | Role ByteString deriving Eq
 data Loan = Loan Kind Owner C.Value
-data Formal = Formal ByteString Kind ByteString | Supplier ByteString | ByValue ByteString Kind
+data Formal = Formal ByteString Kind ByteString | ArraySelf ArrayType | Supplier ByteString | ByValue ByteString Kind
 data Signature = Signature [Formal] (Maybe Result)
 
 type Parameters = Map ByteString Loan
@@ -67,6 +67,15 @@ signatures units = Map.fromList
   , (n, Define (Declaration _ _ def@Routine{})) <- items]
 
 signature :: Scope -> Definition -> Either String Signature
+-- A short readonly accessor borrows its receiver. Its implicit owner
+-- cannot be used as an explicit allocation argument in the body.
+signature scope (Routine (Just _) (Written _ "func") Nothing (Just receiverType)
+                 (Written _ label) (Written _ params) output Nothing Nothing Nothing _)
+  | "@" `B.isPrefixOf` label
+  , Just _ <- parseMaybe (punct "(" *> punct ")") params
+  , Just array <- byteArray scope receiverType =
+      let result' = output >>= either (const Nothing) (Just . Copied) . scalarType scope
+      in Right (Signature [ArraySelf array] result')
 signature scope (Routine Nothing (Written _ flavorName) abi subject name params
                           output throws roles Nothing _)
   | flavorName == "proc" || flavorName == "func" = do
@@ -159,6 +168,7 @@ parametersOf :: Signature -> Parameters
 parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
   where
     parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
+    parameter i (ArraySelf array) = ("self", Loan (ByteLoan array) SelfOwner (C.Parameter i))
     parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
     parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
 
@@ -169,6 +179,7 @@ hereFormal locals (Written _ key) = case Map.lookup key locals of
 
 kindOf :: Formal -> Kind
 kindOf (Formal _ ty _) = ty
+kindOf (ArraySelf array) = ByteLoan array
 kindOf (ByValue _ ty) = ty
 kindOf Supplier{} = HereBody
 
@@ -266,6 +277,8 @@ memberCall table scope locals subject name@(Written _ key) inputs = do
   target <- case ty of
     Writable h -> Right h
     Readonly h -> Right h
+    ByteLoan (Bytes h _) -> Right h
+    Fresh (Bytes h _) -> Right h
     _ -> at subject "unsupported receiver"
   let methods = [C.Method n | Member label (Method n) <- Set.toList (contributions scope target), label == key]
   apply table scope locals name inputs [receiverLoan] methods Nothing
@@ -494,6 +507,12 @@ operand table scope locals expr = case expr of
       unless (target == Builtin Arguments) (at name "expected launch arguments")
       pure (scalar WordValue C.Argc)
     _ -> loan scope locals expr
+  Field name@(Written _ key) (Written site member)
+    | Just (Loan ty _ _) <- Map.lookup key locals, isBytes ty -> do
+        (inv, result') <- memberCall table scope locals name (Written site ("@" <> member)) (Written site [])
+        case result' of
+          Copied kind -> pure (scalar kind (C.Called inv))
+          _ -> at name "expected a scalar accessor result"
   Index name@(Written _ key) indices@(Written _ [idx]) | Map.member key locals -> do
     (axis, value) <- arrayLoan scope locals name
     Loan domain _ i <- readValue idx
