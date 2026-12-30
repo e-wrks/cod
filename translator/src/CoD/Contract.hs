@@ -15,7 +15,7 @@ data Access = ReadonlyTarget | WritableTarget deriving (Eq, Ord, Generic, NFData
 data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
 -- The declared array, its index domain and its elements play separate
 -- roles. Equal storage widths do not imply interchangeable brands.
-data Elements h = Octets | BrandedWords h | Records h deriving (Eq, Ord, Functor, Generic, NFData)
+data Elements h = Octets | Codes h | BrandedWords h | Records h deriving (Eq, Ord, Functor, Generic, NFData)
 data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generic, NFData)
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h | EnumRef h
@@ -35,6 +35,7 @@ data Component h = Component ByteString Access h (Owner h)
   deriving (Eq, Ord, Functor, Generic, NFData)
 data View h = View h [Component h] deriving (Eq, Ord, Functor, Generic, NFData)
 data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (Kind h) | Owned h
+              | BorrowedArray (ArrayType h) (Owner h)
               | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
               | Existing h Access (Owner h) | ReadView h (Owner h)
               | WritableView h (Owner h)

@@ -20,7 +20,7 @@ data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
 data Cell = Link | Logical | Octet | SignedCell | WordCell deriving (Eq, Generic, NFData)
 data Width = I32 | I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | SameTarget | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
-data Elements = Octets | Words | Records deriving (Eq, Generic, NFData)
+data Elements = Octets | Codes | Words | Records deriving (Eq, Generic, NFData)
 data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereInputs Output [Passing] | HereReader | Handle | Signed | Signed32 | Unsigned | WordRef | ProductRef | Code | CodeRef | Boolean | BooleanRef deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write] | EmbedWords Measure [Measure] Value
   deriving (Generic, NFData)
@@ -64,7 +64,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
-data Output = ChoiceResult Int | RuneResult | Void | Bottom | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult Elements | ViewResult Int | WordsResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
+data Output = ChoiceResult Int | RuneResult | Void | Bottom | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | BorrowedArray Elements | ArrayResult Elements | ViewResult Int | WordsResult Int | LinkResult | PlacedLink | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
@@ -199,6 +199,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
     array Records = "RegionalRecords"
     array Octets = "RegionalBytes"
+    array Codes = "RegionalBytes"
     array Words = "RegionalWords"
     result Void = "void"
     result Bottom = "[[noreturn]] void"
@@ -213,6 +214,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     result (WordsResult n) = passing (FixedWords n)
     result (ViewResult n) = "std::array<Location, " ++ show n ++ ">"
     result LinkResult = "Location"
+    result (BorrowedArray shape) = array shape
     result (ArrayResult shape) = array shape
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"

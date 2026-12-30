@@ -639,8 +639,11 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
     arrayElements ty@(Written _ "UInt8") | builtinType local ty = Just Octets
     arrayElements ty
       | Just h <- brand ty = Just (BrandedWords h)
+      | Right h <- localHead state ty, any enumeration (contributions local h) = Just (Codes h)
       | Right h <- localHead state ty, any record (contributions local h) = Just (Records h)
       | otherwise = Nothing
+    enumeration ByteEnum{} = True
+    enumeration _ = False
     record ProductFields{} = True
     record _ = False
     arrayAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)

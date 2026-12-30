@@ -166,7 +166,7 @@ struct Location {
         if (&owner != &target.owner) throw RegionFailure{};
         owner.write(slot(position), target.offset);
     }
-    void rebind(Location target) {
+    template<class Target> void rebind(Target target) {
         if (&owner != &target.owner) throw RegionFailure{};
         offset = target.offset;
     }

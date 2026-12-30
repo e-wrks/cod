@@ -53,16 +53,19 @@ outputMode AbstractNullable{} = C.PlacedLink
 outputMode ReadView{} = C.LinkResult
 outputMode Existing{} = C.LinkResult
 outputMode Owned{} = C.RegionResult
+outputMode (BorrowedArray array _) = C.BorrowedArray (elements array)
 outputMode (Nullable array _) = C.ArrayResult (elements array)
 outputMode (Reference array _) = C.ArrayResult (elements array)
 
 elements :: ArrayType h -> C.Elements
 elements (ArrayType _ _ Octets) = C.Octets
+elements (ArrayType _ _ Codes{}) = C.Codes
 elements (ArrayType _ _ BrandedWords{}) = C.Words
 elements (ArrayType _ _ Records{}) = C.Records
 
 scalarElement :: Written a -> ArrayType h -> Either String (Kind h)
 scalarElement _ (ArrayType _ _ Octets) = pure ByteValue
+scalarElement _ (ArrayType _ _ (Codes h)) = pure (EnumValue h)
 scalarElement _ (ArrayType _ _ (BrandedWords key)) = pure (IndexValue key)
 scalarElement site _ = at site "expected a scalar array"
 
@@ -156,6 +159,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
             -- A result-only role needs a supplied destination. A record
             -- or array input can instead carry the same role and its authority.
             case resultKind of
+              Reference a role | Map.member role borrowed -> Just (BorrowedArray a (Role role))
               WritableView h (Role role) | Map.notMember role borrowed ->
                 Just (PlacedRecord h WritableTarget role)
               ReadView h (Role role) | Map.notMember role borrowed ->
@@ -322,6 +326,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
               arm (label, slots) = (label,) <$> traverse copied slots
           case [tags | Choices tags <- contributions scope h] of
             [tags@(_:_)] -> Copied . ChoiceValue h <$> traverse arm tags
+            [] | Just _ <- enumLabels scope h -> Just (Copied (EnumValue h))
             [] -> Copied . WordProduct h <$> wordFields scope name' h
             _ -> Nothing
       | Just (tyName, ownerArgs) <- parseMaybe (setOffset start *> viewType) key = do
@@ -333,7 +338,7 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
           pure (Owned target)
       | Just (productName, Written _ role) <- parseMaybe writable key = do
           h <- either (const Nothing) Just (lookupName scope productName)
-          _ <- L.layout scope h
+          guard (storedTarget scope h)
           pure (WritableView h (Role role))
       | Just (productName, Written _ role) <- parseMaybe existing key = do
           h <- either (const Nothing) Just (lookupName scope productName)
@@ -899,6 +904,9 @@ receiveLoan scope locals output dest@(Written _ key) rhs = do
     _ -> do
       Loan kind owner value <- operand scope locals rhs
       case kind of
+        ArrayLoan{} -> do
+          source <- retainedOwner dest owner
+          bind kind source value
         ProductLoan{} -> do
           source <- retainedOwner dest owner
           bind kind source value
@@ -943,6 +951,7 @@ resolveCall scope name inputs placement actual (m, sig@(Signature _ formals (Jus
     -- Allocation is checked at construction in the producer's scope.
     (WritableView key (Role role), _) -> WritableView key <$> borrowed role
     (Existing key access (Role role), Nothing) -> Existing key access <$> productOwner inputs formals actual role
+    (BorrowedArray a (Role role), _) -> BorrowedArray a <$> borrowed role
     (ReadView key (Role role), _) -> ReadView key <$> borrowed role
     (Reference _ role, Just (Placement owner label _)) -> output <$ placedIn role owner label
     (Nullable _ role, Just (Placement owner label _)) -> output <$ placedIn role owner label
@@ -1261,9 +1270,7 @@ allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) own
       access <- case output of
         Reference expected binder -> result expected binder Fresh
         Nullable expected binder -> result expected binder writable
-        Scalar C.Void -> pure writable
-        ReadView{} -> pure writable
-        _ -> at inputs "unsupported array allocation"
+        _ -> pure writable
       storage <- backing locals output owner
       unless (Map.notMember key locals && not (any fresh locals)) (at dest "unsupported second storage")
       Loan kind _ source <- operand scope locals size
@@ -1285,7 +1292,10 @@ allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) own
           expected <- scalarElement inputs array
           Loan actual _ v <- contextual expected =<< argument scope locals fill
           unless (actual == expected) (at inputs "wrong array element")
-          pure (if expected == ByteValue then C.FillOctets v else C.FillWords v)
+          pure $ case expected of
+            EnumValue{} -> C.FillOctets v
+            ByteValue -> C.FillOctets v
+            _ -> C.FillWords v
       pure (Map.insert key value locals, C.Allocate slot storage source initial)
     _ -> at inputs "unsupported array allocation"
   where
@@ -1532,6 +1542,7 @@ operand scope locals expr = case expr of
     called inputs inv result' = case result' of
       Copied ty -> pure (scalar ty (C.Called inv))
       Existing h access owner -> pure (Loan (ProductPointer h access (authorityIn locals owner)) owner (C.Called inv))
+      BorrowedArray a owner -> pure (Loan (ArrayLoan a ReadonlyTarget (authorityIn locals owner)) owner (C.Called inv))
       ReadView h owner -> reference h ReadonlyTarget owner
       WritableView h owner -> reference h WritableTarget owner
       _ -> at inputs "unsupported call result"
@@ -1897,6 +1908,10 @@ productInput scope locals target access owner expr = do
       _ -> Left "wrong product, access or owner"
 
 returnLoan :: Scope w -> Parameters w -> Result (Head w) -> Expr -> Either String C.Statement
+returnLoan scope locals (BorrowedArray expected role) expr = do
+  Loan kind owner value <- loan scope locals expr
+  unless (owner == role && arrayShape kind == Just expected) (Left "wrong array loan")
+  pure (C.ReturnLoan value)
 returnLoan scope locals (Reference array role) expr = do
   Loan ty owner value <- loan scope locals expr
   unless (ty == Fresh array && owner == Role role) (Left "wrong array result")
@@ -2198,7 +2213,7 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
           bind (AbstractPointer label) (C.Let slot C.Unselected)
     (Absent{}, Nothing) -> do
       h <- lookupName scope ty
-      unless (storedTarget scope h) (at ty "unsupported pointer target")
+      unless (storedTarget scope h || (isJust ro && isJust (arrayKey scope h))) (at ty "unsupported pointer target")
       empty <- if placed
         then pure (C.Empty (Just C.Destination))
         else absentProduct locals roleName
@@ -2269,7 +2284,10 @@ rebind scope locals output name expr = do
           storage <- backing locals output role
           nestedCall scope locals (Role key) storage receiver callee args label
         _ -> operand scope locals expr
-      unless (owner == origin && suppliesPointer h access source) wrong
+      let compatible = case source of
+            ArrayLoan array _ _ -> access == ReadonlyTarget && arrayKey scope h == Just array
+            _ -> suppliesPointer h access source
+      unless (owner == origin && compatible) wrong
       pure (C.Rebind dest (Just value))
     _ -> wrong
 
