@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Record a method](compiler/Formation.cod#L7081). Both commands stop on the type resolver supplied to record_method. Compare a complete header with a method retained only by ordinal and name.
+- **In progress** `seed-translator` — [Read a separated list](bundled/pcl/Parsing.cod#L375). Both commands stop at the inline close predicate. Check lookahead after a comma and leave the close to the caller.
+- **Delivered** `seed-translator` — [Method results](translator/README.md#resolve-a-method-result) retained a checked Int32 header and the name and ordinal of a method without a supported header. Grouping kept the stop distinct from the stride.
 - **Delivered** `seed-translator` — [Symbol selection](translator/README.md#select-a-public-symbol) visited only the public member. A forwarded alias remained separate from the local vocabulary even when the returned link was discarded.
-- **Delivered** `seed-translator` — [Publication](translator/README.md#copy-a-published-spelling) preserved a renamed spelling, three parameter roles and distinct symbol contracts after the source world closed.
 
 ### Proof
 
