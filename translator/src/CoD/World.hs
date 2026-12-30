@@ -756,18 +756,22 @@ lineage state key = Map.fromList
   , Just parents <- [Map.lookup head' graph]]
   where graph = ordered state
 
--- A supplied group can use its parameter without naming the product.
--- Include that layout with the required roots and inline storage. A
--- pointer needs the target key and access, not its payload or member set.
+-- A supplied group can use its parameter and a caller can receive a
+-- placed record without selecting the product by name. Preserve the
+-- storage needed for those operations. Links still carry only a key
+-- and access, with no new lookup or extension rights.
 requiredStorage :: Scope w -> [Contribution w] -> Layouts Key
 requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
     needed (Choices tags) = [h | (_,fields) <- tags, (_, Inline h) <- fields]
     needed (RequiredRoots roots) = map snd roots
     needed (ProductFields fields) = [h | (_, Inline h) <- fields]
-    needed part = foldMap parameters part
-    parameters method = case methodHeader scope method of
-      Right (Signature inputs _) -> [h | Formal _ (HereRecord h _) _ <- inputs]
+    needed part = foldMap signatureStorage part
+    signatureStorage method = case methodHeader scope method of
+      Right (Signature inputs output) ->
+        [h | Formal _ (HereRecord h _) _ <- inputs] ++ case output of
+          Just (PlacedRecord h _ _) -> [h]
+          _ -> []
       Left _ -> []
     visit seen [] = seen
     visit seen (h:rest)

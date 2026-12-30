@@ -1398,8 +1398,9 @@ with this layout.
 - A separate client reached a hidden FileRequest through a re-export.
   A local homonym supplied no extra fields. A writable callback input
   under a const owner allowed an edit but could not be passed to an
-  allocating helper. Reading an independently hidden result product's
-  fields still stops at the missing layout.
+  allocating helper. An independently hidden result lacked its layout
+  in this comparison. Later work covers [records returned to an explicit
+  destination](#clear-a-provider-gap-in-its-owner).
 
 The temporary overload and groups exercise the call boundary. The
 parser still needs its actual collection body, discovery and reporting.
@@ -2467,3 +2468,44 @@ Both passed source, meaning, launch and delivery checks. The generated
 24 pcl inputs per command. Both complete commands stop before generation
 at [Resources.cod line 273](../compiler/checking/Resources.cod#L273),
 column 34, on the explicit owner of a null field assignment.
+
+### Clear a provider gap in its owner
+
+At [39448c52](https://github.com/e-wrks/cod/tree/39448c52390b095983ac15114aa618d6832b6838/translator),
+[finish](../compiler/checking/Resources.cod#L257-L277) writes `null in N`
+through the selected `ProviderCheck`. The gap slot can change while its
+target stays readonly. The new descriptor keeps the selected controller
+and offset zero. A call input uses the written owner and each candidate's
+pointer target and access before the usual owner matching. A null pattern
+still tests presence. See CoD v0.12.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults).
+
+[terminal](../compiler/checking/NativeCalls.cod#L33-L66) selects
+[new_checks](../compiler/checking/Entries.cod#L17-L27) without the name
+`EntryChecks`. Publication carries the placed result's storage description
+and its inline dependencies. The receiver rematerializes those keys without
+adding names, methods or permissions. A private comparison declared an
+unrelated local `EntryChecks` containing just a count. The code still
+read the original outcome and call list.
+
+Two private clients returned 73 at -O0 and -O2 with 32-bit and 64-bit
+document owners. They kept `finish`, `terminal`, `invocation` and `void_call`.
+A bounded `invoke` observed the absent guard and supplied either a failure
+or a single call with a void result. The native check returned true.
+The failure propagated `InvalidStatus` and left [21,38) pending with no
+completion. Success recorded the flush and original installation, then
+cleared the gap. A saved loan still read [21,38) after growth.
+
+The second client also ran [select_calls and statements](../compiler/checking/Entries.cod#L457-L508).
+With the same bounded invocation a statement failure reached the result.
+An empty list succeeded and checked that no use remained. The unused
+size test was a trap. The translator reused pointer input matching for
+the writable to readonly selection in [status_body](../compiler/checking/Regions.cod#L725-L734).
+
+Two clean builds of `39448c52` produced SHA-256
+`aeafbfd0a3a035e1747d4ba0daac16e93d505b5e1244315685c63a78ab945f21`.
+Both passed source, meaning, launch and delivery checks. The generated
+`RequireOperand` trees and both 101-source inventories matched, including
+24 pcl inputs per command. Both complete commands stop before emission at
+[Regions.cod line 99](../compiler/checking/Regions.cod#L99), bytes
+[4896,4905), on the result of `condition`.
