@@ -27,6 +27,7 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | Record Name Name (Maybe Name) [Initial]
                | SetField Name Initial | Rebind Name Expr
                | Construct Name Name (Written [Expr]) (Maybe Name)
+               | SuppliedBinding Name Name Name [Statement] (Written [Expr])
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
                | Store Name Expr Expr
@@ -108,8 +109,17 @@ statement =
           let placement = optional (word "in" *> ordinary)
           Construct dest ty <$> arguments <*> placement
             <|> Record dest ty <$> placement <*> initializers
-    construct <|> PlacedCall dest <$> ordinary <*> arguments
-      <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
+    construct <|> do
+      callee <- ordinary
+      let supplied = do
+            Written site (binder, body, rest) <- token $ located $ do
+              param <- try (punct "(" *> punct "(" *> ordinary <* punct ")" <* punct "=>")
+              group <- block
+              args <- punct "," *> expr `sepEndBy` punct "," <* string ")"
+              pure (param, group, args)
+            pure (SuppliedBinding dest callee binder body (Written site rest))
+      supplied <|> PlacedCall dest callee <$> arguments
+        <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
   <|> do
     name <- ordinary
     let member = do

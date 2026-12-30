@@ -22,7 +22,7 @@ data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereProduct | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | BackingOf Value | Payload Int | Current Binding | Callback [Statement]
+           | Destination | BackingOf Value | Payload Int | Current Binding | Callback (Maybe Int) [Statement]
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
   deriving (Generic, NFData)
@@ -48,7 +48,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Allocate Int Elements Value Value
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
-               | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value
+               | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value (Maybe Value)
                | Acquire Int Invocation | BuildRegion Value [(Int, Value)]
                | Protect [Statement] [Statement]
   deriving (Generic, NFData)
@@ -69,9 +69,11 @@ within :: (Statement -> Bool) -> [Statement] -> Bool
 within test = any visit
   where
     descend = within test
+    supplied (Invoke _ inputs) = or [descend body | Callback _ body <- inputs]
     visit stmt = test stmt || case stmt of
       While _ body -> descend body
-      Call (Invoke _ inputs) -> or [descend body | Callback body <- inputs]
+      Call inv -> supplied inv
+      Let _ (Called inv) -> supplied inv
       If _ yes no -> descend yes || descend no
       Protect body handler -> descend body || descend handler
       Match _ _ absent present -> descend absent || descend present
@@ -168,6 +170,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing Signed = width I64
     passing Unsigned = "std::uint64_t"
     passing ProductRef = "Location"
+    passing HereProduct = "const std::function<void(Location)>&"
     passing Here = "const std::function<void()>&"
     passing Handle = "void*"
     passing TextLoan = "std::string_view"
@@ -227,7 +230,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ++ [indent ++ "return acquired;"]
       OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
-      Deliver f -> [indent ++ value f ++ "();"]
+      Deliver f input -> [indent ++ value f ++ "(" ++ maybe "" value input ++ ");"]
       Protect body handler -> [indent ++ "try {"] ++ statements ("  " ++ indent) body
         ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler
         ++ [indent ++ "}"]
@@ -338,7 +341,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
     value (Current i) = "current(ctx." ++ slot i ++ ")"
-    value (Callback body) = "[&]() {\n          try {\n" ++
+    value (Callback parameter body) = "[&](" ++
+      maybe "" (("[[maybe_unused]] Location " ++) . local) parameter ++ ") {\n          try {\n" ++
       unlines (statements "            " body) ++
       "          } catch (const IOException& failure) { throw EscapedIO{&origin, failure}; }\n        }"
     value (Local n) = local n
