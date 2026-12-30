@@ -28,7 +28,7 @@ export data Application {
     ptr first:CallInput, ptr last:CallInput,
     ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
 }
-export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition }
+export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition, UnhandledDeparture }
 
 # An unsupported width is a departure at the option on execution,
 # before any allocation. Each write belongs to this private instance.
@@ -249,6 +249,20 @@ func status(arg:const CallInput in N) -> bool ∀[const owner N] {
 }
 
 # Consumers check the result only after selection on the inputs.
+# Applicability never depends on the caller's handlers. Only the
+# selected declaration can impose this checked departure.
+export func departure(call:const Application in N) -> ptr const DefinitionKey in N ∀[const owner N] {
+    case call.method of {
+        null -> { return null in N }
+        ref method:const FreeMethod in N -> {
+            case method.header of {
+                null -> { return null in N }
+                ref header:const MethodHeader in N -> { return header.departure }
+            }
+        }
+    }
+}
+
 export func selected_result(call:const Application in N) -> ptr const MethodType in N ∀[const owner N] {
     case call.method of {
         null -> { return null in N }

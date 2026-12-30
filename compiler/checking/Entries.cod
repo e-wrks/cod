@@ -11,7 +11,7 @@ using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, CallForm, CallCheck, InputForm, select_call, supply }
+using "./Calls.cod" { Application, CallForm, CallCheck, InputForm, select_call, departure, supply }
 
 export data EntryChecks {
     ptr tests:CountTest, ptr reads:LaunchRead, ptr calls:Application,
@@ -228,6 +228,14 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
     if (check.result.outcome != (Accepted:CallCheck)) {
         check.result.gap = call.expression
         return false
+    }
+    case departure(call) of {
+        null -> {}
+        _ -> {
+            check.result.outcome <- UnhandledDeparture:CallCheck
+            check.result.gap = call.expression
+            return false
+        }
     }
     case check.last_call of {
         null -> { check.result.calls = call }

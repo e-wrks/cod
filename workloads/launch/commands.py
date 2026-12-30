@@ -149,6 +149,12 @@ def check(seed, cmd, work):
     expect(PENDING)
     provider.write_bytes(provider.read_bytes() + b"export func rate(n:UInt64) -> UInt64 { return n }\n")
     expect(PENDING)
+    # The selected definition determines the departure even under an alias.
+    plain = provider.read_bytes()
+    provider.write_bytes(b'using "std:exceptions" IOException as Trouble\n' +
+                         plain.replace(b"rate() -> UInt64", b"rate() -> UInt64 throws Trouble"))
+    expect(b"__main__.cod:3:15: error: checked departure needs a handler here\n")
+    provider.write_bytes(plain)
     renamed = main.read_bytes()
     for number in (b"64", b"18446744073709551615"):
         main.write_bytes(renamed.replace(b"amount()", b"amount(" + number + b")"))
