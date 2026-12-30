@@ -2,8 +2,8 @@
 
 [Engineering decisions](../design/HaskellSeed.md) · [Shared native tools](../tools/README.md) · [Independent build](../design/Bootstrap.md#what-each-build-establishes)
 
-The current executable reads the selection headers of trusted CoD sources
-and discovers their providers. It can also translate a small launch
+The current executable discovers sources and reads declarations and
+command prefixes. It can also translate a small launch
 program into C++. Run it from the repository root. The
 commands below use x86-64 Linux, Stack 3.11.1 and the [LTS 25.3 lock](stack.yaml.lock).
 Keep the Stack snapshot and LLVM version fixed until a human approves an upgrade.
@@ -138,5 +138,40 @@ could still exit with 64 before the entry ran. With operands, a local
 42 for four operands and 19 for one. Unsupported calls, a status above
 Int32, and a missing comparison selection produced no C++.
 
-The complete command inputs still stop at `bundled/string/Builder.cod`
+At that revision the complete command inputs stopped at `bundled/string/Builder.cod`
 line 3 on an exported type. Neither command has run through this route.
+
+## Read declarations before translating bodies
+
+At [ee5b1628](https://github.com/e-wrks/cod/tree/ee5b16288581f7afc2a00ceac5d0cf4c184c05c9),
+`cpp` reads the [declarations](src/CoD/Declaration.hs) and top-level
+statements of each discovered file before formation. A routine retains
+the parameter list, optional receiver, result, binders and body as
+separate source slices. A named result can have its own braces. Nested
+groups, comments and strings must not change the end of the body.
+
+[Resolution](src/CoD/Resolve.hs) starts with every executable prefix,
+including the entry. The emitted calls in all branches identify the
+procedures still to translate. Each selected procedure uses its declaring
+scope and revision. Repeated calls share the translated method. The
+current subset has a single free definition per family. Competing
+definitions still stop formation. A procedure outside the demand set
+can have an unimplemented body. A selected body with unsupported
+statements must stop translation before any C++ is written.
+
+Two clean archives with the same dependency cache produced identical
+translators. Both passed the source and launch checks. In the provider
+contrast a local helper terminated the process with
+status 23, while a renamed procedure reached its own helper and exited
+with 37. Changing that helper to use an unsupported binding stopped both
+builds at `Provider.cod` line 4. An unused procedure with braces inside
+a comment and a triple-quoted string did not interfere.
+
+A compiled observer using `discover` and `readBody` counted 2,102
+declarations including publications in 101 files per command. Of the
+1,349 routine headers, 1,337 had body extents. The two entry trees keep
+the count guards, the indexed inputs of `save` or `run` in order, and
+the literal passed to `usage`. Those extents do not establish statement
+coverage. Both `cpp` invocations now reach the `std:text-storage` selection
+in [Builder.cod](../bundled/string/Builder.cod) at bytes [6,24) and
+refuse it with empty output. Building the actual compiler remains open.
