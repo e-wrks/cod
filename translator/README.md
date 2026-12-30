@@ -235,7 +235,8 @@ The [generated C++](src/CoD/Cpp.hs) evaluates the positional arguments
 once each in source order before calling. A readonly launch `CString`
 can supply a `String` with the same owner. Forwarding a parameter uses
 its declared type. A direct NUL-free literal can supply either type.
-This cut accepts unescaped ordinary literals and borrows only immutable
+At the entry-call revision the translator accepted unescaped ordinary
+literals and borrowed only immutable
 image and launch bytes as `std::string_view`. It checks each index before
 access and aborts on failure. That is a trusted-build limit. Production
 still needs its own failure handling. See [Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/String.md#immutable-text).
@@ -264,3 +265,37 @@ On the **original** sources both translators emitted zero C++ for both
 commands. Reading the selected procedures stopped at the region binding
 in [Command.cod](../compiler/Command.cod), line 133 for cfe and 139 for
 cod. No command executable or successor was built in this comparison.
+
+## Build the usage text
+
+[Command.usage](../compiler/Command.cod) makes a fixed local binding
+to a writable builder. The supported product has a single field of the
+selected `Utf8BuilderStorage` type. Its own nominal identity still
+distinguishes it from a product with the same backing. The receiving
+scope supplies both [append methods](../bundled/string/Builder.cod).
+Pass the receiver first. The selected method resolves `append_piece`
+in its own scope. The generated C++ borrows the stable builder object
+throughout that call. No reference to its buffer survives growth.
+
+The snapshot owns a separate immutable string in the lexical scope.
+This permits the next call to borrow its bytes even after another
+append. These are fixed lexical objects. A field in movable managed
+storage needs its own representation. See CoD v0.12.1
+[Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/String.md#building-and-rendering).
+
+At [d3d989a6](https://github.com/e-wrks/cod/tree/d3d989a696fdfd7bdbc2fafdc6449e1dced7bdc1),
+the [launch comparison](check-launch.py) kept the real `usage` and
+builder bodies with temporary `save`, `run` and `report` bodies. The
+report measured 37 bytes for cfe and 30 for cod. A separate mutation
+appended the builder to itself and then appended more text after
+taking the snapshot. The copied three-byte form with its prefix and
+newline still measured 11 bytes.
+
+A disposable C++ observer at the temporary report compared the complete
+bytes at both optimization levels, including the single trailing LF.
+Empty, three-byte and four-byte forms and a 3,000-byte form survived the
+mutation. Storage, builder and operation aliases preserved the result.
+A missing append target, another backing type and a readonly receiver
+stopped translation. With unmodified providers a direct call of `usage`
+still stopped on the `text_bytes` binding at Command.cod line 21.
+Standard error delivery remains untested through this route.

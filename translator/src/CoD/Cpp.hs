@@ -11,22 +11,26 @@ import Numeric (showHex)
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
 data Relation = Equal | Greater | AtMost deriving (Eq, Show)
-data Text = Argument Word64 | Image ByteString | Parameter Int
-data Count = Argc | ByteCount Text
+data Passing = TextLoan | BuilderRef | ConstBuilderRef
+data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
+data Count = Argc | ByteCount Value
 data Condition = CompareCount Count Relation Word64
-data Invocation = Invoke Method [Text]
+data Invocation = Invoke Method [Value]
 data Status = Constant Int32 | Result Invocation
 data Statement = Set Field Condition | If Condition [Statement]
                | Call Invocation | Exit Status | Return Status
+               | Builder Int | Snapshot Int Value | Append Value Value Passing
 data Output = Void | Int32Result deriving Eq
-data Procedure = Procedure Output Int [Statement]
+data Procedure = Procedure Output [Passing] [Statement]
 data Program = Program [Field] [(Method, Procedure)] [Statement]
 
 render :: Program -> String
 render (Program fields methods start) = unlines $
   [ "#include <cstdint>"
   , "#include <cstdlib>"
+  , "#include <string>"
   , "#include <string_view>"
+  , "struct Builder { std::string bytes; };"
   , ""
   , "struct Program {"
   , "  std::uint64_t argc;"
@@ -37,7 +41,7 @@ render (Program fields methods start) = unlines $
   , "  }"
   ] ++ ["  bool " ++ field f ++ "{};" | f <- fields]
     ++ concatMap (uncurry (procedure . method)) methods
-    ++ procedure "run" (Procedure Void 0 start) ++
+    ++ procedure "run" (Procedure Void [] start) ++
   [ "};"
   , ""
   , "int main(int argc, char** argv) {"
@@ -49,15 +53,25 @@ render (Program fields methods start) = unlines $
     method (Method n) = "p" ++ show n
     result Void = "void"
     result Int32Result = "std::int32_t"
-    procedure name (Procedure output arity body) =
-      let args = ["[[maybe_unused]] std::string_view x" ++ show i | i <- [0..arity-1]]
+    passing TextLoan = "std::string_view"
+    passing BuilderRef = "Builder&"
+    passing ConstBuilderRef = "const Builder&"
+    procedure name (Procedure output formals body) =
+      let args = ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals]
       in ["  " ++ result output ++ " " ++ name ++ "(" ++ intercalate ", " args ++ ") {"]
          ++ statements "    " body ++ ["  }"]
     statements indent = concatMap (emit indent)
     emit indent stmt = case stmt of
-      Set f value -> [indent ++ field f ++ " = " ++ condition value ++ ";"]
+      Set f val -> [indent ++ field f ++ " = " ++ condition val ++ ";"]
       If test body -> [indent ++ "if (" ++ condition test ++ ") {"]
                     ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
+      Builder n -> [indent ++ "[[maybe_unused]] Builder " ++ local n ++ "{};"]
+      Snapshot n src -> [indent ++ "const std::string " ++ local n ++ " = " ++ value src ++ ".bytes;"]
+      Append dest src mode ->
+        let suffix = case mode of
+              TextLoan -> ""
+              _ -> ".bytes"
+        in [indent ++ value dest ++ ".bytes.append(" ++ value src ++ suffix ++ ");"]
       Call invocation -> application indent invocation (\rhs -> [rhs ++ ";"])
       Return status -> prepare indent status (\rhs -> ["return " ++ rhs ++ ";"])
       -- C exit skips automatic objects, including full-scope cleanup.
@@ -68,19 +82,21 @@ render (Program fields methods start) = unlines $
     prepare indent (Result invocation) finish = application indent invocation finish
     -- C++ argument evaluation order cannot supply CoD source order.
     application indent (Invoke m args) finish =
-      let inputs = zipWith (\i arg -> ("a" ++ show i, text arg)) [0::Int ..] args
-          bindings = ["const auto " ++ name ++ " = " ++ value ++ ";" | (name,value) <- inputs]
+      let inputs = zipWith (\i arg -> ("a" ++ show i, value arg)) [0::Int ..] args
+          bindings = ["auto&& " ++ name ++ " = " ++ operand ++ ";" | (name,operand) <- inputs]
           rhs = method m ++ "(" ++ intercalate ", " (map fst inputs) ++ ")"
       in [indent ++ "{"] ++ map ((indent ++ "  ") ++) (bindings ++ finish rhs) ++ [indent ++ "}"]
-    -- Only immutable launch and image bytes (or loans of them) reach
-    -- these views. Movable managed storage needs its owner and offset.
-    text (Argument i) = "argument(" ++ show i ++ "ULL)"
-    text (Parameter i) = "x" ++ show i
-    text (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
+    -- Views borrow immutable launch, image or lexical snapshot bytes.
+    -- Builder references denote the stable object, never its buffer.
+    local n = "l" ++ show n
+    value (Local n) = local n
+    value (Argument i) = "argument(" ++ show i ++ "ULL)"
+    value (Parameter i) = "x" ++ show i
+    value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
                        ++ "\", " ++ show (B.length bytes) ++ "}"
     escape b = "\\x" ++ showHex b ""
     count Argc = "argc"
-    count (ByteCount value) = text value ++ ".size()"
+    count (ByteCount arg) = value arg ++ ".size()"
     condition (CompareCount lhs relation n) = count lhs ++ " " ++ operator relation ++ " " ++ show n ++ "ULL"
     operator Equal = "=="
     operator Greater = ">"
