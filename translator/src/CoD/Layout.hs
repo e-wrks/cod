@@ -5,17 +5,16 @@ module CoD.Layout (Layout(..), Field(..), layout) where
 import CoD.World
 import CoD.Cpp (Measure(..), Cell(..))
 import Data.ByteString (ByteString)
-import qualified Data.Set as Set
 
-data Field = Field ByteString SlotType Cell Measure
-data Layout = Layout Measure Measure [Field]
+data Field w = Field ByteString (SlotType (Head w)) Cell Measure
+data Layout w = Layout Measure Measure [Field w]
 
-layout :: Scope -> Head -> Maybe Layout
+layout :: Scope w -> Head w -> Maybe (Layout w)
 layout scope headType = do
   [members] <- pure [fs | ProductFields fs <- facts headType]
   place (Measure 0 0) (fixed 1) [] members
   where
-    facts = Set.toList . contributions scope
+    facts = contributions scope
     fixed n = Measure n n
     both f (Measure a b) (Measure c d) = Measure (f a c) (f b d)
     align n a = (n + a - 1) `div` a * a

@@ -1,8 +1,11 @@
+{-# LANGUAGE DeriveAnyClass #-}
 -- Resolve source requests before interpreting bodies. The key below
 -- identifies a revision within this read, never a module world.
 module CoD.Sources where
 
 import CoD.Header
+import Control.DeepSeq (NFData)
+import GHC.Generics (Generic)
 import Control.Exception (catchJust)
 import Control.Monad (unless, when)
 import Data.ByteString (ByteString)
@@ -17,8 +20,8 @@ import System.IO.Error (isDoesNotExistError)
 import System.Posix.Files (getFileStatus, getSymbolicLinkStatus, isRegularFile, isSymbolicLink)
 import Text.Megaparsec (errorBundlePretty, parse)
 
-data Root = Project | Bundled deriving (Eq, Ord, Show)
-data Source = Source Root FilePath deriving (Eq, Ord, Show)
+data Root = Project | Bundled deriving (Eq, Ord, Show, Generic, NFData)
+data Source = Source Root FilePath deriving (Eq, Ord, Show, Generic, NFData)
 data Provider = File Source | Catalog ByteString deriving Show
 data Revision = Revision
   { original :: ByteString

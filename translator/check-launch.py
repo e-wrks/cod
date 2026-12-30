@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 
+from units import link
+
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = Path(sys.argv[1]).resolve(strict=True)
@@ -14,23 +16,24 @@ EXE = Path(sys.argv[1]).resolve(strict=True)
 def translate(root, source, error=None, entry="__main__.cod"):
     if source is not None:
         (root / entry).write_bytes(source)
-    result = subprocess.run([EXE, "cpp", root, entry], env={}, capture_output=True)
+    tree = root / "generated"
+    if tree.exists():
+        shutil.rmtree(tree)
+    result = subprocess.run([EXE, "cpp", root, entry, tree], env={}, capture_output=True)
     if error:
-        if not result.returncode or result.stdout or error not in result.stderr:
+        if not result.returncode or result.stdout or tree.exists() or error not in result.stderr:
             raise SystemExit(result)
         return
-    if result.returncode or result.stderr or not result.stdout:
+    if result.returncode or result.stderr or result.stdout or not tree.is_dir():
         raise SystemExit(result)
-    return result.stdout
+    return tree
 
 
 def check(root, source, cases, entry="__main__.cod"):
-    cpp = root / "program.cpp"
-    cpp.write_bytes(translate(root, source, entry=entry))
+    tree = translate(root, source, entry=entry)
     program = root / "program"
     for level in ("-O0", "-O2"):
-        subprocess.run([ROOT / "tools/llvm", "c++", "-std=c++20", "-Wall", "-Wextra",
-                        "-Werror", level, "-I", ROOT / "translator/runtime", cpp, "-o", program], check=True)
+        link(tree, program, ["-Wall", "-Wextra", "-Werror", level])
         for args, status in cases:
             run = subprocess.run([program, *args], env={}, capture_output=True)
             if run.returncode != status or run.stdout or run.stderr:
