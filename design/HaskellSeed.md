@@ -70,6 +70,52 @@ requires C exit for the process operation. Returning a status from
 `main` would let automatic objects run cleanup that CoD skips here.
 Keep pending CoD cleanup off the C exit handler list too.
 
+## Decide in CoD before generating C++
+
+Trust the validity of the input. For every admitted operation the
+translator still owes the caller its CoD behavior. Use a C++ facility
+only after establishing the corresponding CoD decision. For example,
+`auto` can preserve an already converted value. It can also silently
+retain an eight-bit result when the CoD local needs 64 bits.
+
+Before merging a change, Design follows the affected expression from
+the selected vocabulary and local declarations through the generated
+operations. Derive an expected result from the released rule. Run the
+caller and a contrast that would expose the relevant mistake. Check
+the owner, active bindings, cleanup and failure path where they matter.
+A successful build or agreement between two optimization levels alone
+cannot establish the answer.
+
+If the translator lacks the required behavior, fail at the unsupported
+use before emitting a usable program. Report the source location and
+operation. Continue implementing required compiler operations and raise
+a genuine obstacle early with its caller, consequences and alternatives.
+The limited exception support below does not license a changed normal
+return, a wrong handler or early destruction of an active binding.
+
+### Cases that passed translation with the wrong meaning
+
+The [reviewed draft](https://github.com/e-wrks/cod/tree/6392aa408efe6df175e8e649d851fa4921c0623b/translator)
+accepted all six cases below through `cod-seed-translator cpp`.
+Compiling the separate units with packaged Clang++ 23.1.7 at `-O0` and
+`-O2` gave the same failures. These are historical observations on that
+revision. Check subsequent changes against the expected behavior.
+
+| CoD decision | Observable contrast at that revision |
+| --- | --- |
+| [Return target](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access) | `once` invokes a single-brace body, then exits 9. An empty body reaches 9. A `return` must leave its lexical supplier and let that caller exit 7. Both gave 9 because the C++ lambda returned locally. |
+| [Lifetime of an installation](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#symbolic-storage-categories) | A taken `if` installs ticket 2 over 1. A later read in the same owning scope must see 2. It saw 1 when the block guard unwound. Check restoration to 1 on actual scope exit, including cleanup and resource release. |
+| [Stored reference](Ownership.md#keep-four-facts-separate) | Check the link slot at the owner's edge width and the selected object at its own alignment and extent. A one-byte cell at the next byte or at the end of storage aborted at both widths. Unrelated padding made the aligned final cell work. |
+| [Grouping](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#selecting-user-defined-infix-operators) | With `(-) as (>)`, `9 > 4 + 1` means `(9 - 4) + 1` and yields 6. Grouping by the new spelling yielded 4. The original spelling and explicit left group yielded 6. |
+| [Numeric inference](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals) | With no other evidence or directive, `val n <- 1` establishes `Int64`. The branch `n - 2 > 0` was taken after an unsigned translation. |
+| [Explicit conversion](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals) | Widening the first UTF-8 byte of `"A"` to `UInt64` and adding 300 back into the same local must leave 365. The inferred C++ slot held 109. Establishing the wide slot first gave 365. |
+
+Use the written order to evaluate inputs once. C++ parameter order or
+function argument evaluation order cannot supply that guarantee. Resolve
+the actual constructor before using aggregate or default initialization.
+A storage field alone establishes neither a constructor nor permission
+to omit its body.
+
 ## Generate a source directory for each module
 
 **Correction required.** [The shared tables and single output](../translator/README.md#correct-the-shared-tables-before-extending-translation)
