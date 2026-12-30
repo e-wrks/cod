@@ -17,13 +17,21 @@ extern "C" const unsigned char *input_bytes(NativeInput input) {
     return input.size ? bytes->data() + input.offset : &empty;
 }
 
+extern "C" unsigned char *output_bytes(NativeOutput output) {
+    auto *bytes = static_cast<Bytes *>(output.owner);
+    if (!bytes || output.offset > bytes->size() ||
+        output.size > bytes->size() - output.offset) abort();
+    static unsigned char empty;
+    return output.size ? bytes->data() + output.offset : &empty;
+}
+
 struct IOException { int error; };
 struct NativeFailure {};
 struct BoundaryFailure {};
 
-inline void check_status(NativeStatus status) {
+inline void check_status(NativeStatus status, bool checked = true) {
     if (status.code == COD_NATIVE_OK && !status.os_error) return;
-    if (status.code == COD_NATIVE_IO && status.os_error > 0)
+    if (checked && status.code == COD_NATIVE_IO && status.os_error > 0)
         throw IOException{status.os_error};
     if (status.code == COD_NATIVE_FAILED && !status.os_error)
         throw NativeFailure{};
@@ -32,9 +40,9 @@ inline void check_status(NativeStatus status) {
 
 using Resource = std::unique_ptr<void, void (*)(void *)>;
 
-inline Resource acquire(NativeStatus (*open)(void **), void (*dispose)(void *)) {
+inline Resource acquire(NativeStatus (*open)(void **), void (*dispose)(void *), bool checked) {
     void *payload = nullptr;
-    check_status(open(&payload));
+    check_status(open(&payload), checked);
     if (!payload) throw BoundaryFailure{};
     return Resource(payload, dispose);
 }

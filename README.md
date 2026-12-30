@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow the protected [project read](compiler/Project.cod) through the two command entries.
+- **In progress** `seed-translator` — Read [file bytes](compiler/Files.cod) into the project’s actual owner.
+- **Delivered** `seed-translator` — [Protected file probe](translator/README.md#probe-a-file-inside-the-protected-call) ran through both entries with a temporary project reader.
 - **Delivered** `seed-translator` — [Command guards](translator/README.md#check-the-entry-path) used the real path predicate and a temporary continuation.
-- **Delivered** `seed-translator` — [Tree acquisition](translator/README.md#acquire-the-syntax-tree) ran at both widths with a temporary `compile` body.
 
 ### Proof
 

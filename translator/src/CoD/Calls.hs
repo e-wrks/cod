@@ -3,7 +3,7 @@ module CoD.Calls
   , Result(..), outputMode, place, allocate, beginLoop, store, returnLoan
   , condition, scalarReturn, bindValue, assignValue
   , acquire, buildRegion
-  , checkIOException, install, hereFormal, suppliedCall, external
+  , checkIOException, ownHandle, install, hereFormal, suppliedCall, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
@@ -390,17 +390,17 @@ place table scope locals dest@(Written _ key) callee inputs owner@(Written _ tar
       in Right (Map.insert key value locals, C.Place slot call)
     _ -> at callee "expected an array result"
 
-allocate :: Scope -> Parameters -> Result -> Name -> Name -> Written [Expr] -> Name
+allocate :: Signatures -> Scope -> Parameters -> Result -> Name -> Name -> Written [Expr] -> Name
          -> Either String (Parameters, C.Statement)
-allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) owner@(Written _ role) =
+allocate table scope locals output dest@(Written _ key) ty inputs@(Written _ args) owner@(Written _ role) =
   case (output, args) of
     (Reference array@(Bytes _ axis) binder,
-     [Annotate (Call size (Written _ [text])) indexType, Numeral fill Nothing]) -> do
+     [size, Numeral fill Nothing]) -> do
       unless (byteArray scope ty == Just array) (at ty "wrong array type")
       unless (role == binder) (at owner "wrong allocation owner")
       unless (Map.notMember key locals && not (any fresh locals)) (at dest "unsupported second storage")
-      checkType scope indexType axis
-      source <- byteCount scope locals size text
+      Loan kind _ source <- operand table scope locals size
+      unless (kind == axisKind axis) (at inputs "wrong array count")
       byte <- bounded fill :: Either String Word8
       let slot = Map.size locals
           value = Loan (Fresh array) (Role role) (C.Local slot)
@@ -410,17 +410,9 @@ allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) own
     fresh (Loan Fresh{} _ _) = True
     fresh _ = False
 
-checkType :: Scope -> Name -> Head -> Either String ()
-checkType scope ty axis = do
-  actual <- lookupName scope ty
-  unless (actual == axis) (at ty "wrong index type")
-
-byteCount :: Scope -> Parameters -> Name -> Expr -> Either String C.Value
-byteCount scope locals name text = do
-  target <- unshadowed scope locals name
-  unless (target == Builtin Utf8Size && Set.null (contributions scope target))
-    (at name "unsupported count operation")
-  textInput scope locals text
+axisKind :: Head -> Kind
+axisKind (Builtin UInt64) = WordValue
+axisKind key = IndexValue key
 
 arrayLoan :: Scope -> Parameters -> Name -> Either String (Head, C.Value)
 arrayLoan scope locals name = do
@@ -457,7 +449,7 @@ operand table scope locals expr = case expr of
   Field name@(Written _ key) (Written _ "size") -> case Map.lookup key locals of
     Just (Loan ty _ _) | isBytes ty -> do
       (axis, value) <- arrayLoan scope locals name
-      pure (scalar (IndexValue axis) (C.ByteCount value))
+      pure (scalar (axisKind axis) (C.ByteCount value))
     Nothing -> do
       target <- lookupName scope name
       unless (target == Builtin Arguments) (at name "expected launch arguments")
@@ -466,7 +458,7 @@ operand table scope locals expr = case expr of
   Index name@(Written _ key) indices@(Written _ [idx]) | Map.member key locals -> do
     (axis, value) <- arrayLoan scope locals name
     Loan domain _ i <- readValue idx
-    unless (domain == IndexValue axis) (at indices "wrong index type")
+    unless (domain == axisKind axis) (at indices "wrong index type")
     pure (scalar ByteValue (C.ByteAt value i))
   Call name inputs@(Written _ args) -> do
     target <- unshadowed scope locals name
@@ -566,22 +558,16 @@ beginLoop table scope locals name@(Written _ key) start end = do
       index = scalar axis (C.Local slot)
   pure (Map.insert key index locals, C.Loop slot lower upper)
 
-store :: Scope -> Parameters -> Name -> Expr -> Expr -> Either String C.Statement
-store scope locals dest index (Call name (Written _ [text, Annotate sourceIndex ty@(Written _ key)])) = do
+store :: Signatures -> Scope -> Parameters -> Name -> Expr -> Expr -> Either String C.Statement
+store table scope locals dest index rhs = do
   Loan access _ target <- loan scope locals (Local dest)
-  Loan domain _ subscript <- loan scope locals index
+  Loan domain _ subscript <- operand table scope locals index
   case access of
-    Fresh (Bytes _ axis) | domain == IndexValue axis -> pure ()
+    Fresh (Bytes _ axis) | domain == axisKind axis -> pure ()
     _ -> at dest "expected a writable array and its index"
-  headValue <- unshadowed scope locals name
-  unless (headValue == Builtin Utf8Byte && Set.null (contributions scope headValue))
-    (at name "expected UTF-8 byte read")
-  value <- textInput scope locals text
-  Loan position _ pos <- loan scope locals sourceIndex
-  case position of
-    IndexValue _ | builtinType scope ty && key == "UInt64" -> pure (C.StoreByte target subscript value pos)
-    _ -> at ty "expected UInt64 byte position"
-store _ _ dest _ _ = at dest "unsupported byte transfer"
+  Loan kind _ value <- operand table scope locals rhs
+  unless (kind == ByteValue) (at dest "expected a byte")
+  pure (C.StoreByte target subscript value)
 
 returnLoan :: Scope -> Parameters -> Result -> Expr -> Either String C.Statement
 returnLoan scope locals (Reference array role) expr = do
@@ -597,9 +583,23 @@ handleSlot scope name = do
     (SymbolHead n, [OwnsHandle target]) -> pure (n, target)
     _ -> at name "expected an owning handle symbol"
 
+ownHandle :: Signatures -> Scope -> Parameters -> Name -> Name -> Name -> Written [Expr]
+          -> Either String (Parameters, C.Statement)
+ownHandle table scope locals dest@(Written _ label) ty ctor inputs = do
+  target <- lookupName scope ty
+  m <- handleConstructor table scope target ctor inputs
+  unless (Map.notMember label locals) (at dest "unsupported shadowing")
+  let n = Map.size locals
+      file = Loan (HandleLoan target) Lexical (C.Payload n)
+  pure (Map.insert label file locals, C.OwnHandle n m)
+
 install :: Signatures -> Scope -> Name -> Name -> Written [Expr] -> Either String C.Statement
-install table scope symbolName ty inputs@(Written _ args) = do
+install table scope symbolName ty inputs = do
   (slot, target) <- handleSlot scope symbolName
+  C.Install slot <$> handleConstructor table scope target ty inputs
+
+handleConstructor :: Signatures -> Scope -> Head -> Name -> Written [Expr] -> Either String C.Method
+handleConstructor table scope target ty inputs@(Written _ args) = do
   key <- lookupName scope ty
   let facts = contributions scope key
   unless (key == target && Set.member NativeHandle facts) (at ty "wrong handle target")
@@ -609,17 +609,20 @@ install table scope symbolName ty inputs@(Written _ args) = do
     [m] -> do
       (sig, output) <- selectedMethod table m
       unless (applicable [] sig && output == Scalar C.HandleResult) (at ty "unsupported acquisition")
-      pure (C.Install slot m)
+      pure m
     _ -> at ty "unresolved acquisition"
 
 -- Form a C link name from the declaring spelling only after selection.
 external :: Definition -> Signature -> Result -> Either String C.Procedure
 external Routine{routineName = name@(Written _ key), flavor = Written _ kind,
-                 foreignAbi = Just (Written _ "\"C\""), departure = Just _} sig output
+                 foreignAbi = Just (Written _ "\"C\""), departure = throws} sig output
   | Char8.all (\c -> isAscii c && (isAlphaNum c || c == '_')) key = do
     let link = Char8.unpack key
     case (kind, output, passing sig) of
-      ("func", Scalar C.HandleResult, []) -> pure (C.External link C.Open)
+      ("func", Scalar C.HandleResult, []) -> pure (C.External link (C.Open (isJust throws)))
+      _ | not (isJust throws) -> at name "unsupported native departure"
+      ("proc", Copied Boolean, [C.Handle, C.BytesLoan]) -> pure (C.External link C.TestBytes)
+      ("proc", Copied WordValue, [C.Handle]) -> pure (C.External link C.Measure)
       ("proc", Scalar C.Void, [C.Handle]) -> pure (C.External link C.Unary)
       ("proc", Scalar C.Void, [C.Handle, C.BytesLoan]) -> pure (C.External link C.WithBytes)
       _ -> at name "unsupported native signature"

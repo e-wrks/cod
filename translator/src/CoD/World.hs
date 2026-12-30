@@ -300,7 +300,7 @@ contribute state (n, Define (Declaration _ written def)) = case def of
     pure (add state key True WordBrand)
   Nominal _ name (Array (Written _ bytes) ty@(Written _ "UInt8"))
     | builtinType local ty, Just axis <- parseMaybe (punct "[" *> ordinary <* punct "]") bytes
-    , Right index <- localHead state axis, Set.member WordBrand (contributions local index) -> do
+    , Just index <- byteAxis axis -> do
         key <- localHead state name
         pure (add state key True (ByteArray index))
   Nominal _ name (Extension parent fields) -> do
@@ -318,6 +318,10 @@ contribute state (n, Define (Declaration _ written def)) = case def of
   _ -> pure state
   where
     local = Scope (names state) (facts state)
+    byteAxis ty@(Written _ "UInt64") | builtinType local ty = Just (Builtin UInt64)
+    byteAxis ty
+      | Right key <- localHead state ty, Set.member WordBrand (contributions local key) = Just key
+      | otherwise = Nothing
     edge = do
       Written _ label <- word "ptr" *> ordinary
       (label,) <$> (punct ":" *> word "const" *> ordinary)

@@ -461,3 +461,45 @@ whole block first. This stop gives no evidence of translating the
 preceding `read_project` call. The supported scalar subset covers the
 operations on this path. It has no general numeric promotion or
 user-defined fixity implementation.
+
+## Probe a file inside the protected call
+
+The [delivery check](check-delivery.py) keeps the
+[command](../compiler/Command.cod) through its actual call to
+[read_project](../compiler/Project.cod), including the diagnostic
+and catch paths. The comparison replaces the reader body with a call
+to [file_present](../compiler/Files.cod) on the supplied root as a
+file candidate. A temporary continuation after the protected block
+returns a known status on success. The real project walk is pending.
+
+The caller supplies its document and a separate writable builder.
+A normal false result snapshots that builder and reports the text.
+A checked I/O failure skips the snapshot and reports the fixed
+read error. Failure delivering either report returns 74 through the
+caller's existing tree cleanup.
+
+[The bundled probe](../bundled/os/file/Input.cod) builds a private
+handle, opens the file, checks regularity and size, then checks
+completion. The size result is unused here. The operation can still
+fail and establishes the size for the finish check. The owning local
+disposes once after normal return or failure. An absent candidate
+returns false without a size or finish call.
+
+Compile the full [C provider](../bundled/os/file/InputPosix.c) as
+another C11 unit with the same options as for stderr plus
+`-include string.h`. Both buffer directions appear in its interface.
+Check the transport before consuming the Boolean byte or the UInt64.
+Only 0 and 1 are valid Boolean payloads. See CoD v0.12.1
+[Declarations and scalar results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#declarations-and-scalar-results)
+and [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
+
+At [f4360b13](https://github.com/e-wrks/cod/tree/f4360b138c8e1b054d91bab2d09383d64ef073e7)
+two clean builds matched `99a96cbd`. Both entries at both region widths
+accepted empty and nonempty files. Absence delivered the supplied
+UTF-8 diagnostic. A directory, dangling final link and non-directory
+component reached the checked handler. A disposable C provider and
+tree release observer at -O0 and -O2 distinguished invalid bytes
+2 and 255 from a failed open that also wrote 255. Size and finish
+failures retained their individual cleanup paths. This evidence
+does not cover reading the contents. The untouched commands still
+stop in the body reader at the match on line 117.
