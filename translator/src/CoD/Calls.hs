@@ -59,10 +59,12 @@ outputMode (Reference array _) = C.ArrayResult (elements array)
 elements :: ArrayType h -> C.Elements
 elements (ArrayType _ _ Octets) = C.Octets
 elements (ArrayType _ _ BrandedWords{}) = C.Words
+elements (ArrayType _ _ Records{}) = C.Records
 
-elementType :: ArrayType h -> Kind h
-elementType (ArrayType _ _ Octets) = ByteValue
-elementType (ArrayType _ _ (BrandedWords key)) = IndexValue key
+scalarElement :: Written a -> ArrayType h -> Either String (Kind h)
+scalarElement _ (ArrayType _ _ Octets) = pure ByteValue
+scalarElement _ (ArrayType _ _ (BrandedWords key)) = pure (IndexValue key)
+scalarElement site _ = at site "expected a scalar array"
 
 arrayType :: Scope w -> Name -> Maybe (ArrayType (Head w))
 arrayType scope name = do
@@ -1073,11 +1075,24 @@ literalBytes literal@(Written _ raw)
     decode (b:rest) = (b:) <$> decode rest
 
 loan :: Scope w -> Parameters w -> Expr -> Either String (Loan w)
-loan scope locals (Index name indices@(Written _ args)) = do
+loan scope locals (Index (Local name@(Written _ key)) site@(Written _ args)) | Map.notMember key locals = do
   target <- unshadowed scope locals name
   case (target, args) of
     (Builtin Arguments, [Numeral n Nothing]) -> Loan NulFree Launch . C.Argument <$> bounded n
-    _ -> at indices "unsupported indexed input"
+    _ -> at site "unsupported indexed input"
+loan scope locals (Index receiver site@(Written _ [idx])) = do
+  Loan container owner base <- loan scope locals receiver
+  array@(ArrayType _ axis item) <- maybe (at site "expected an array") pure (arrayShape container)
+  Loan domain _ index <- contextual (axisKind axis) =<< argument scope locals idx
+  unless (domain == axisKind axis) (at site "wrong index type")
+  case (item,container) of
+    (Records h,ArrayLoan _ access grant) -> do
+      L.Layout size _ _ <- maybe (at site "unsupported array element") pure (L.layout scope h)
+      pure (Loan (ProductLoan h access grant) owner (C.RowAt base index size))
+    _ -> do
+      kind <- scalarElement site array
+      pure (scalar kind (C.ElementAt base index))
+loan _ _ (Index _ site) = at site "expected a single index"
 loan _ _ (Literal literal) = do
   bytes <- literalBytes literal
   let ty = if B.elem 0 bytes then Plain else NulFree
@@ -1102,6 +1117,12 @@ loan _ _ (Numeral n Nothing) = literalValue SignedValue n
 loan _ _ (Numeral n _) = at n "unsupported invocation input"
 loan scope locals (Field source name@(Written site label)) = do
   receiver@(Loan kind owner value) <- loan scope locals source
+  let property = "@" <> label
+      accessor methods = do
+        (inv,result') <- apply scope locals (Written site property) (Written site []) [receiver] methods Nothing
+        case result' of
+          Copied ty -> pure (scalar ty (C.Called inv))
+          _ -> at name "expected a scalar accessor result"
   case kind of
     _ | label == "size", Just (ArrayType _ axis _) <- arrayShape kind ->
           pure (scalar (axisKind axis) (C.Count value))
@@ -1115,14 +1136,12 @@ loan scope locals (Field source name@(Written site label)) = do
     Region schema | Just roots <- rootFields scope schema
                   , Just (i,target) <- Map.lookup label (numbered roots) ->
       pure (Loan (ProductLoan target WritableTarget CanAllocate) owner (C.Root value i))
+    _ | Just (ArrayType target _ _) <- arrayShape kind ->
+          accessor (familyMethods scope target (Just property))
     ProductLoan target _ _
-      | let key = "@" <> label
-      , methods@(_:_) <- familyMethods scope target (Just key) -> do
+      | methods@(_:_) <- familyMethods scope target (Just property) -> do
           _ <- layoutOf scope target name
-          (inv, result') <- apply scope locals (Written site key) (Written site []) [receiver] methods Nothing
-          case result' of
-            Copied ty -> pure (scalar ty (C.Called inv))
-            _ -> at name "expected a scalar accessor result"
+          accessor methods
     ProductLoan target access authority -> do
       L.Layout _ _ members <- layoutOf scope target name
       L.Field _ slot storage pos <- fieldAt members name
@@ -1249,11 +1268,25 @@ allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) own
       unless (Map.notMember key locals && not (any fresh locals)) (at dest "unsupported second storage")
       Loan kind _ source <- operand scope locals size
       unless (kind == axisKind axis) (at inputs "wrong array count")
-      Loan initial _ valueToRepeat <- contextual (elementType array) =<< argument scope locals fill
-      unless (initial == elementType array) (at inputs "wrong array element")
       let slot = Map.size locals
           value = Loan (access array) (Role role) (C.Local slot)
-      pure (Map.insert key value locals, C.Allocate slot (elements array) storage source valueToRepeat)
+      initial <- case (array,fill) of
+        (ArrayType _ _ (Records h), Make label Nothing fields) | lookupName scope label == Right h -> do
+          L.Layout extent _ members <- layoutOf scope h label
+          onceEach label (length members) fields
+          let prepare field = do
+                write <- writeField scope locals (Role role) (Just storage) members True field
+                case write of
+                  C.Write C.WordCell pos v -> pure (C.U64,pos,v)
+                  C.Write C.Octet pos v -> pure (C.U8,pos,v)
+                  _ -> at label "unsupported array fill field"
+          C.FillRows extent <$> traverse prepare fields
+        _ -> do
+          expected <- scalarElement inputs array
+          Loan actual _ v <- contextual expected =<< argument scope locals fill
+          unless (actual == expected) (at inputs "wrong array element")
+          pure (if expected == ByteValue then C.FillOctets v else C.FillWords v)
+      pure (Map.insert key value locals, C.Allocate slot storage source initial)
     _ -> at inputs "unsupported array allocation"
   where
     fresh (Loan Fresh{} _ _) = True
@@ -1262,11 +1295,6 @@ allocate scope locals output dest@(Written _ key) ty inputs@(Written _ args) own
 axisKind :: Head w -> Kind (Head w)
 axisKind (Builtin UInt64) = WordValue
 axisKind key = IndexValue key
-
-arrayLoan :: Scope w -> Parameters w -> Name -> Either String (ArrayType (Head w), C.Value)
-arrayLoan scope locals name = do
-  Loan ty _ value <- loan scope locals (Local name)
-  maybe (at name "expected an array") (pure . (,value)) (arrayShape ty)
 
 arrayShape :: Kind h -> Maybe (ArrayType h)
 arrayShape (Fresh a) = Just a
@@ -1453,17 +1481,6 @@ operand scope locals expr = case expr of
       unless (target == Builtin Arguments) (at name "expected launch arguments")
       pure (scalar WordValue C.Argc)
     _ -> loan scope locals expr
-  Field (Local name@(Written _ key)) (Written site member)
-    | Just (Loan ty _ _) <- Map.lookup key locals, isJust (arrayShape ty) -> do
-        (inv, result') <- memberCall scope locals name (Written site ("@" <> member)) (Written site []) Nothing
-        case result' of
-          Copied kind -> pure (scalar kind (C.Called inv))
-          _ -> at name "expected a scalar accessor result"
-  Index name@(Written _ key) indices@(Written _ [idx]) | Map.member key locals -> do
-    (array@(ArrayType _ axis _), value) <- arrayLoan scope locals name
-    Loan domain _ i <- contextual (axisKind axis) =<< argument scope locals idx
-    unless (domain == axisKind axis) (at indices "wrong index type")
-    pure (scalar (elementType array) (C.ElementAt value i))
   Call name inputs
     | Just invocationHere <- hereInvocation scope locals ReturnsBool name inputs ->
         scalar Boolean <$> invocationHere
@@ -1864,8 +1881,9 @@ store scope locals dest index rhs = do
     _ -> at dest "expected a writable array and its index"
   Loan domain _ subscript <- contextual (axisKind axis) =<< argument scope locals index
   unless (domain == axisKind axis) (at dest "expected a writable array and its index")
-  Loan kind _ value <- contextual (elementType array) =<< argument scope locals rhs
-  unless (kind == elementType array) (at dest "wrong stored element type")
+  expected <- scalarElement dest array
+  Loan kind _ value <- contextual expected =<< argument scope locals rhs
+  unless (kind == expected) (at dest "wrong stored element type")
   pure (C.StoreElement target subscript value)
 
 productInput :: Scope w -> Parameters w -> Head w -> Access -> Owner (Head w) -> Expr -> Either String C.Value

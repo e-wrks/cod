@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Build the fixity table](compiler/Vocabulary.cod#L46-L89). Both commands stop at the first indexed field assignment. Check adjacent operator rows and lookup after growth.
+- **In progress** `seed-translator` — [Publish a spelling](compiler/Formation.cod#L1085). Both commands stop on the copy into the receiving bindings. Check that the name and its interpretation survive release of the source.
+- **Delivered** `seed-translator` — [Fixity rows](translator/README.md#index-the-fixity-rows) kept distinct ranks, spellings and directions through growth. Lookup respected the published count within a larger array.
 - **Delivered** `seed-translator` — [Request recovery](translator/README.md#read-a-nested-selection) kept the following `using` current after a bad member alias. Only the successful selection published a request and invoked the callback.
-- **Delivered** `seed-translator` — [Committed recovery](translator/README.md#recover-a-committed-item) distinguished a returned target, absence after synchronization and rejection before receipt. The cut counter was restored on all three paths.
 
 ### Proof
 

@@ -3220,3 +3220,42 @@ Source, meaning, launch and delivery passed twice. The `RequireOperand`
 trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands stopped before output at
 [Vocabulary.cod 76:26](../compiler/Vocabulary.cod#L76) on `rows[row].first`.
+
+### Index the fixity rows
+
+[Translator f434403b](https://github.com/e-wrks/cod/tree/f434403b1f21047e3c48cf52405d63bc2ae146ea/translator)
+runs [vocabulary](../compiler/Vocabulary.cod#L46-L89) and
+[infix_at](../bundled/pcl/Fixities.cod#L37-L69) together. Each
+[Fixities](../bundled/pcl/Fixities.cod#L7-L25) index counts rows in UInt64.
+The spelling bounds inside a row count bytes in ByteOffset
+([v0.12.1 Collections, Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type)).
+An array carries its element layout through publication. The ordinary record
+layout places first, past, rank and associativity at 0, 8, 16 and 24, with
+alignment 8 and stride 32 at both edge widths.
+
+The seed checks the extent before multiplying. It prepares the scalar fields
+of the fill once in written order, even for zero rows. An indexed write
+checks the index and saves the row's controller and offset before preparing
+the right side. The same projection reads the table's readonly rows.
+
+Two disposable clients exited 73 at both optimization levels (`-O0`, `-O2`)
+and both ParseRun widths with unchanged compiler and pcl sources.
+
+* After 262144 more bytes, ⊕ and ++ retained [0,3) and [3,5), opposite
+  directions and ranks 1 and 0 for 1800 and 99. Lookup found 0 and 1 and
+  missed + at 2. Transfer, tighter, prefix and postfix were 1, 1, 1 and 2.
+* A counter observed past before first on both three-row and empty fills.
+  The middle index ran once before the right side grew the owner by 524288
+  bytes. After another allocation the ranks were 101, 812 and 101.
+  Over those same rows, count 1 missed ! at 1 and count 3 found it at 2.
+
+A separate C++ runtime check at both levels and widths kept 4294967297
+in the second row through growth, distinguished a present empty array,
+and trapped out-of-bounds indices and overflowing extents.
+
+Two clean builds produced SHA-256
+`4e5844b84cf0e6ecff130b219610f2885539816f57993b5a1e7fbbab595ca4f3`.
+Source, meaning, launch and delivery passed twice. The `RequireOperand`
+trees and inventories matched, with 101 sources per command including
+24 pcl files. Both complete commands stopped before output at
+[publish_item](../compiler/Formation.cod#L1085) on the copy into entries.
