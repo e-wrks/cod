@@ -5,7 +5,7 @@ export symbol @step:UInt64;
 proc next(n:UInt64 {{ return @step; }}) -> UInt64 { return n + 1 }
 
 func local(n:UInt64 { # caller 界
-    { return amount } # close
+    { return { amount } } # close
 }) -> UInt64 { return n }
 
 func use(amount:UInt64) -> UInt64 { return local() }
