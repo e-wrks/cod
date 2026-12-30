@@ -1479,8 +1479,8 @@ invoking item through it remain separate steps.
 
 ## Borrow the active input
 
-[During](../bundled/pcl/Parsing.cod#L43-L50) share a private
-`Parsing::@active` installation. Under CoD v0.12.1
+[The parser’s during procedure](../bundled/pcl/Parsing.cod#L43-L50) installs the private
+`Parsing::@active` view. Under CoD v0.12.1
 [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record)
 the installation borrows the live slots and their owner associations.
 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
