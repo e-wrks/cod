@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, StringType, CStringType, RegionType, ProductType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, StringType, CStringType, RegionType, ProductType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -6703,6 +6703,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
         null -> {
             if (named(source, site.first, site.past, "UInt64")) return make UInt64Type in W {}
             if (named(source, site.first, site.past, "Int32")) return make Int32Type in W {}
+            if (named(source, site.first, site.past, "bool")) return make BoolType in W {}
             if (named(source, site.first, site.past, "String")) return make StringType in W {}
             if (named(source, site.first, site.past, "CString")) return make CStringType in W {}
         }

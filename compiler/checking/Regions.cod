@@ -8,11 +8,24 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, Block, Operation }
 using "./../Formation.cod" { MethodBody, FreeUse, RegionLocal, Facility }
 using "./../Entry.cod" EntryNames
+using "./../formation" MethodType { BoolType }
 using "./Locals.cod" { Environment, acquire }
-using "./Calls.cod" { Application, CallForm, Acquisition, StatusBody, Condition { LengthEquals, Disjunction }, EarlyReturn, RegionReturn, CallCheck, returns_status }
+using "./Calls.cod" { Application, CallForm, Acquisition, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
 using "./Entries.cod" { Checking, EntryChecks, invocation, take, magnitude }
 
 func condition(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
+    if (value.kind == (Call:ExpressionKind)) return predicate(check, value)
+    if (value.kind == (Bang:ExpressionKind) || value.kind == (Not:ExpressionKind)) {
+        case value.child of {
+            null -> { return null in N }
+            ref child:const Expression in N -> {
+                case condition(check, child) of {
+                    null -> { return null in N }
+                    ref test:const Condition in N -> { return make Negated in N { prefix = value; operand = test } }
+                }
+            }
+        }
+    }
     if (value.kind != (Binary:ExpressionKind)) return null in N
     case value.operation of {
         null -> { return null in N }
@@ -31,6 +44,28 @@ func condition(check:Checking in N, value:const Expression in N) -> ptr const Co
                 }
             }
             return length_test(check, op)
+        }
+    }
+}
+
+func predicate(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
+    if (!invocation(check, value, null in N)) return null in N
+    case check.last_call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> {
+                    case result of {
+                        BoolType -> { return make PredicateCall in N { call = call } }
+                        _ -> {
+                            check.result.gap = value
+                            check.result.outcome <- InvalidCondition:CallCheck
+                            return null in N
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -56,21 +91,20 @@ func length_test(check:Checking in N, test:const Operation in N) -> ptr const Co
     }
 }
 
-func guard(check:Checking in N, result:StatusBody in N, item:const Statement in N,
-    value:const Expression in N) -> bool ∀[owner N] {
-    case item.alternative of { null -> {}; _ -> { return false } }
+func guard(check:Checking in N, item:const Statement in N,
+    value:const Expression in N) -> ptr EarlyReturn in N ∀[owner N] {
+    case item.alternative of { null -> {}; _ -> { return null in N } }
     case condition(check, value) of {
-        null -> { return false }
+        null -> { return null in N }
         ref test:const Condition in N -> {
             case item.group of {
-                null -> { return false }
-                ref yes:const Block in N -> { if (!status_return(check, yes.body)) return false }
+                null -> { return null in N }
+                ref yes:const Block in N -> { if (!status_return(check, yes.body)) return null in N }
             }
             case check.last_call of {
-                null -> { return false }
+                null -> { return null in N }
                 ref status:const Application in N -> {
-                    result.early = make EarlyReturn in N { condition = test; status = status }
-                    return true
+                    return make EarlyReturn in N { condition = test; status = status; next = null }
                 }
             }
         }
@@ -133,15 +167,34 @@ func pending(result:StatusBody in N, item:const Statement in N) -> void ∀[owne
 # unsupported expression does not erase the selected true return.
 func leading(check:Checking in N, result:StatusBody in N, first:const Statement in N)
     -> ptr const Statement in N ∀[owner N] {
-    pending(result, first)
-    if (first.kind != (Branch:StatementKind)) return first
-    case first.value of {
-        null -> { return null in N }
-        ref value:const Expression in N -> {
-            if (!guard(check, result, first, value)) return null in N
+    ptr cursor:const Statement in N = first
+    ptr last:EarlyReturn in N = null
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const Statement in N -> {
+                if (item.kind != (Branch:StatementKind)) return item
+                pending(result, item)
+                case item.value of {
+                    null -> { return null in N }
+                    ref value:const Expression in N -> {
+                        case guard(check, item, value) of {
+                            null -> { return null in N }
+                            ref edge:EarlyReturn in N -> {
+                                case last of {
+                                    null -> { result.early = edge }
+                                    ref prior:EarlyReturn in N -> { prior.next = edge }
+                                }
+                                last = edge
+                            }
+                        }
+                    }
+                }
+                cursor = item.next
+            }
         }
     }
-    return first.next
+    return null in N
 }
 
 # A completion requires the whole local scope. The caller links

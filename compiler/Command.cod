@@ -184,6 +184,7 @@ proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, site:cons
                 MissingInitializerCheck -> { return unavailable(file, at, ": error: region initializer checking unavailable here\n") }
                 NoApplicableMethod -> { return unavailable(file, at, ": error: no applicable free method\n") }
                 InvalidStatus -> { return unavailable(file, at, ": error: expected an Int32 result\n") }
+                InvalidCondition -> { return unavailable(file, at, ": error: expected a bool result\n") }
                 _ -> { return unavailable(file, at, ": error: status body checking unavailable here\n") }
             }
         }

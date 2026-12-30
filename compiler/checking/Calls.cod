@@ -6,7 +6,7 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument }
 using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, PointerField, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, StringType, CStringType } }
+using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, BoolType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -28,7 +28,7 @@ export data Application {
     ptr first:CallInput, ptr last:CallInput,
     ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
 }
-export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus }
+export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition }
 
 # An unsupported width is a departure at the option on execution,
 # before any allocation. Each write belongs to this private instance.
@@ -58,10 +58,15 @@ export data Condition =
         const ref test:const Operation, const ref measure:const Application,
         const ref equality:const FreeUse, expected:ByteLength,
     }
+  | PredicateCall { const ref call:const Application }
+  | Negated { const ref prefix:const Expression, const ref operand:const Condition }
   | Disjunction {
         const ref operator:const Operation, const ref left:const Condition, const ref right:const Condition,
     }
-export data EarlyReturn { const ref condition:const Condition, const ref status:const Application }
+# A false test reaches the next guard. A true test returns immediately.
+export data EarlyReturn {
+    const ref condition:const Condition, const ref status:const Application, ptr next:EarlyReturn,
+}
 # Keep the scalar on normal return, release the owner even on failure,
 # then deliver the saved status only if cleanup completed normally.
 export data RegionReturn { const ref release:const Acquisition, const ref status:Application }
@@ -237,16 +242,24 @@ func status(arg:const CallInput in N) -> bool ∀[const owner N] {
     }
 }
 
-export func returns_status(call:const Application in N) -> bool ∀[const owner N] {
+# Consumers check the result only after selection on the inputs.
+export func selected_result(call:const Application in N) -> ptr const MethodType in N ∀[const owner N] {
     case call.method of {
-        null -> { return false }
+        null -> { return null in N }
         ref method:const FreeMethod in N -> {
             case method.header of {
-                null -> { return false }
-                ref header:const MethodHeader in N -> {
-                    case header.result of { Int32Type -> { return true }; _ -> { return false } }
-                }
+                null -> { return null in N }
+                ref header:const MethodHeader in N -> { return header.result }
             }
+        }
+    }
+}
+
+export func returns_status(call:const Application in N) -> bool ∀[const owner N] {
+    case selected_result(call) of {
+        null -> { return false }
+        ref result:const MethodType in N -> {
+            case result of { Int32Type -> { return true }; _ -> { return false } }
         }
     }
 }

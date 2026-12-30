@@ -87,6 +87,8 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
         # Receiver types determine the meaning of a field or an index.
         Field -> {}
         Brackets -> {}
+        Bang -> {}
+        Not -> {}
         Group -> {}
         Call -> {}
         BehaveCall -> {}
