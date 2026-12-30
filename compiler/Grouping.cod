@@ -459,7 +459,7 @@ func finish(chain:Chain in N, step:Step in N, right:const Expression in N,
             }
             chain.value = unary
         };
-        ref left:const Expression in N -> { reduce(chain, step.first, operator_end(step), step.negation, left, right, stride) }
+        ref left:const Expression in N -> { reduce(chain, operator_start(step), operator_end(step), step.negation, left, right, stride) }
     }
     chain.top = step.below
 }
@@ -1048,14 +1048,23 @@ func release_call(marker:Step in N, call:const Step in N) -> void ∀[owner N] {
     }
 }
 
-# Rank lookup takes just the first word. The operation and any
-# grouping conflict use the entire written operator.
+# Rank lookup uses is or in alone. The operation and a grouping
+# conflict include not on whichever side it was written.
+func operator_start(step:const Step in N) -> ByteOffset ∀[const owner N] {
+    case step.negation of {
+        null -> {}
+        ref word:const ByteSpan in N -> { if (word.first < step.first) return word.first }
+    }
+    return step.first
+}
+
 func operator_end(step:const Step in N) -> ByteOffset ∀[const owner N] {
     case step.stride of { null -> {}; ref word:const PossibleStep in N -> { return word.past } }
     case step.negation of {
-        null -> { return step.past };
-        ref word:const ByteSpan in N -> { return word.past }
+        null -> {}
+        ref word:const ByteSpan in N -> { if (step.past < word.past) return word.past }
     }
+    return step.past
 }
 
 func operator_row(here blocked(first:ByteOffset, past:ByteOffset) -> bool, first:ByteOffset, past:ByteOffset, table:const InfixTable in G,
@@ -1293,7 +1302,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                         }
                     }
                     if (grouping && !push(chain, step, table, ranks.prefix, source)) {
-                        issue.expected_failure(source, step.first, byte_distance(step.first, operator_end(step)),
+                        issue.expected_failure(source, operator_start(step), byte_distance(operator_start(step), operator_end(step)),
                             Label:Expectation, "explicit parentheses")
                         run.register_diagnostic(issue)
                         grouping <- false

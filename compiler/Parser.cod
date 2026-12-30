@@ -488,11 +488,11 @@ proc case_operand(source:const SourceBytes in I, token:const Lexeme in L, edge:E
         # Allow room for an adjacent retired suffix. Only primary
         # recognizes its spelling and reports the replacement.
         if (number && next.first == past && next.kind == (Word:TokenKind) &&
-            !spells(source, next, "of") && !continues(source, next, CaseSubject:Edge)) {
+            !spells(source, next, "of") && !follows_value(source, next, CaseSubject:Edge)) {
             scan(source, next.past, source.size, next)
         }
     }
-    if (continues(source, next, CaseSubject:Edge) &&
+    if (follows_value(source, next, CaseSubject:Edge) &&
         !past_suffix(Subjects::@input.endings, source, next)) return false
     return arm_opener(source, next) && (!paired || !case_as_name(source, next, edge, pending))
 }
@@ -590,7 +590,7 @@ proc case_as_name(source:const SourceBytes in I, next:Lexeme in L, edge:Edge, pe
     while (needed != 0:PendingCases) {
         scan(source, next.past, source.size, next)  # From of to its opening brace.
         if (!past_pair(source, next, "{", "}")) return true
-        if (continues(source, next, CaseSubject:Edge) &&
+        if (follows_value(source, next, CaseSubject:Edge) &&
             !past_suffix(Subjects::@input.endings, source, next)) return true
         if (!arm_opener(source, next)) return true
         needed <- needed - 1:PendingCases
@@ -2024,11 +2024,19 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
         spells(source, token, "|>") || spells(source, token, "<|") ||
         range || transfer_marker(source, token) || swap_operator(source, token.first, token.past)) {
+        val negative_membership <- spells(source, token, "not")
         val identity <- spells(source, token, "is")
         val first <- token.first
         val past <- token.past
         advance(source, run, token)
         ptr negation:const ByteSpan in N = null
+        # Rank lookup uses in. The operation keeps the preceding not.
+        if (negative_membership) {
+            negation = make ByteSpan in N { first <- first; past <- past }
+            first <- token.first
+            past <- token.past
+            advance(source, run, token)
+        }
         # A qualified name such as not::@reject still starts the operand.
         if (identity && spells(source, token, "not") && prefix(source, token, Operand:PrefixSite) == (Not:ExpressionKind)) {
             if (not_call(chain.edge, host, Free:Edge, source, token)) {
@@ -2057,6 +2065,16 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
 func transfer_source(edge:Edge) -> bool {
     return edge == (Source:Edge) || edge == (GroupSource:Edge) ||
         edge == (CodeSource:Edge) || edge == (ModuleSource:Edge)
+}
+
+# At a committed value the key is complete. A name at the start of
+# an operand or an owner on a placement still belongs to that rule.
+func follows_value(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge)
+    -> bool ∀[const owner I, const owner L] {
+    if (token.kind == (Word:TokenKind) && delimited_value(edge)) {
+        if (spells(source, token, "in") || token_pair(source, token, "not", "in")) return true
+    }
+    return continues(source, token, edge)
 }
 
 func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge)
@@ -2167,7 +2185,7 @@ proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in 
     # Only the last written range in this chain could still be pending.
     val last_range <- source.size
     val range <- false
-    while (continues(source, token, chain.edge) ||
+    while (follows_value(source, token, chain.edge) ||
         (last_range != source.size && step_word(chain, source, token))) {
         if (chain.edge == (BracedItem:Edge) && enclosed_arm(source, token)) { return }
         range <- spells(source, token, "..") || spells(source, token, "..=")
@@ -2216,7 +2234,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     ptr initial:const Expression in N = initial_atom(start, edge, host, pending, draft, source, run, issue, token)
     case initial of {
         null -> {};
-        ref atom:const Expression in N -> { if (!continues(source, token, edge)) return atom }
+        ref atom:const Expression in N -> { if (!follows_value(source, token, edge)) return atom }
     }
     const ref chain = begin_chain(draft, first, edge, initial)
     case initial of {
@@ -2376,7 +2394,7 @@ proc returned_block(body:const Block in N, edge:Edge, host:Edge, ptr item:Statem
         reject(source, run, issue, token, Label:Expectation, "standalone receiving statement")
     }
     const ref atom = block_value(body)
-    if (!continues(source, token, edge)) return atom
+    if (!follows_value(source, token, edge)) return atom
     const ref chain = begin_chain(draft, atom.first, edge, atom)
     return finish_chain(chain, atom.past, edge, host, item, 0:PendingCases, draft, source, run, issue, token)
 }

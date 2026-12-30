@@ -79,7 +79,7 @@ export data Alternatives {
 # A written by retains an operand even when that operand is damaged.
 export data SliceStep { keyword:ByteSpan, const ref value:const Expression }
 
-# The whole operator includes the second word of is not and any
+# The whole operator includes both words of is not or not in and any
 # intervening trivia. Keep the negation token independently located.
 export data Operation {
     first:ByteOffset, past:ByteOffset, ptr negation:const ByteSpan,
