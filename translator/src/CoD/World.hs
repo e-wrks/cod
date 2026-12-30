@@ -761,14 +761,15 @@ lineage state key = Map.fromList
   , Just parents <- [Map.lookup head' graph]]
   where graph = ordered state
 
--- A supplied group can use its parameter and a caller can receive a
--- placed record without selecting the product by name. Preserve the
+-- A caller can use a supplied parameter, a placed record or a view
+-- component without selecting the target by name. Preserve the
 -- storage needed for those operations. An array link needs its axis and
 -- element representation at access. Other links require no traversal.
 requiredStorage :: Scope w -> [Contribution w] -> Layouts Key
 requiredStorage scope parts = visit Map.empty (concatMap needed parts)
   where
     needed (Choices tags) = concatMap (concatMap fieldStorage . snd) tags
+    needed (ViewFields _ fields) = [h | (_,_,_,h) <- fields]
     needed (RequiredRoots roots) = map snd roots
     needed (ProductFields fields) = concatMap fieldStorage fields
     needed part = foldMap signatureStorage part
