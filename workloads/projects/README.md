@@ -7653,7 +7653,14 @@ procedure symbol `@print`. The [project observer](Read.cod) reads
 each revision of `billing/__modu__.cod` directly. The first return
 still holds 42 after the second read gives 43. A compilation request
 retains its own entry tree. A dependency contributes copied formation
-facts. Its private syntax is available only through a separate request.
+facts. The retained text links also let observers read its syntax.
+Those links confer no access to private names.
+
+[Entry resolution](../../compiler/Inventory.md#free-names-in-a-command-entry)
+keeps the procedure symbol at `@print` and the free family at `rate`.
+In `rates/renamed/__main__.cod`, the observer reads `amount` at the
+use site and still finds `rate` in the defining key. The two spellings
+would diverge if the reader used the local alias as a new family.
 
 [Unit](../../compiler/Syntax.cod) keeps the written top-level statements
 and qualified uses in order. A statement contributes its chains and
