@@ -41,11 +41,11 @@ data Statement = Invoke Name (Written [Expr]) CallTail
                | Record Name Name (Maybe Name) [Initial]
                | SetField Expr Initial (Maybe Name) | Rebind Name Expr (Maybe Name)
                | Construct Name Name (Written [Expr]) (Maybe Name)
-               | SuppliedBinding Receipt (Maybe Expr) Name [([Name], [Statement])] (Written [Expr])
+               | SuppliedBinding Receipt (Maybe Expr) Name [([Name], CallTail)] (Written [Expr])
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
                | Store Name Expr Expr
-               | Send Expr Name (Written [Expr]) (Maybe [Statement]) deriving Show
+               | Send Expr Name (Written [Expr]) CallTail deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice | PlacedInput (Maybe Name) Name (Written [Expr]) Name Name | InlineFull (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
@@ -177,9 +177,9 @@ statement =
           (do inputs <- arguments
               let group = do
                     binder <- try parameter
-                    body <- block
+                    body <- suppliedBody
                     pure (SuppliedBinding NoResult (Just subject) field [(binder,body)] inputs)
-              group <|> Send subject field inputs <$> optional fullBody)
+              group <|> Send subject field inputs <$> (FullBody <$> fullBody <|> ordinaryTail))
           <|> (punct "." *> ordinary >>= member (Field subject field))
           <|> SetField subject <$> initial field <*> pure Nothing
         installed = do
@@ -194,7 +194,10 @@ statement =
       <|> Assign name <$> (punct "<-" *> expr) <*> pure Nothing
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
       <|> Invoke name <$> arguments <*> (FullBody <$> fullBody <|> SuppliedGroup <$> block
-             <|> OrdinaryCall <$> optional (punct ":" *> ordinary))
+             <|> ordinaryTail)
+
+ordinaryTail :: Parser CallTail
+ordinaryTail = OrdinaryCall <$> optional (punct ":" *> ordinary)
 
 ownerClause :: Parser (Name, Name)
 ownerClause = (,) <$> (word "where" *> punct "[" *> ordinary <* punct "->")
@@ -243,11 +246,14 @@ supplied dest = do
   name <- try (ordinary <* lookAhead (punct "(" *> parameter))
   Written site (groups, args) <- token $ located $ do
     first <- punct "(" *> parameter
-    body <- block
-    rest <- many ((,) <$> try (punct "," *> parameter) <*> block)
+    body <- suppliedBody
+    rest <- many ((,) <$> try (punct "," *> parameter) <*> suppliedBody)
     args <- punct "," *> expr `sepEndBy` punct "," <* string ")"
     pure ((first, body) : rest, args)
   pure (SuppliedBinding dest Nothing name groups (Written site args))
+
+suppliedBody :: Parser CallTail
+suppliedBody = FullBody <$> fullBody <|> SuppliedGroup <$> block
 
 parameter :: Parser [Name]
 parameter = punct "(" *> ((:) <$> ordinary <*> many (punct "," *> ordinary)) <* punct ")" <* punct "=>"

@@ -2830,3 +2830,52 @@ command including 24 pcl files. Reading both full entries now stops at
 [Revision.cod line 230](../compiler/Revision.cod#L230), column 40 on
 the first double-brace predicate supplied to `group_chain`. Neither
 command produced a C++ tree.
+
+### Invoke the grouping predicates
+
+[parse_source](../compiler/Revision.cod#L230-L233) supplies three
+double-brace bodies to [group_chain](../compiler/Grouping.cod#L622-L628).
+The first receives a readonly spelling in N. The next two both receive
+two `ByteOffset` values. Each binds its own parameters, uses the live
+captures and returns a Boolean to its invoker. The translator uses the
+same argument preparation as for the void groups above. See CoD v0.12.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+At [8e82f706](https://github.com/e-wrks/cod/tree/8e82f706cecf6cc58b9b2a50ff0f86c82378abfc/translator)
+four private clients returned 73 at `-O0` and `-O2`.
+
+- Two clients kept the three `here` parameters and replaced the rest of
+  the grouping provider with a spelling input and a sequence of calls.
+  The first predicate saw the original span. One helper forwarded
+  each of the next two predicates over [1,3). A captured counter went
+  from 0 to 1 to 3 to 7. With empty bindings and a failed request,
+  [selected_transfer](../compiler/Formation.cod#L564-L570) returned
+  false while [blocked_operator](../compiler/Formation.cod#L574-L585)
+  returned true for the member alias `<-`. The original `*` missed.
+  [short_name](../compiler/formation/Requests.cod#L28-L39) copies the
+  alias's two words into the same local that first held the member name.
+  Without a failed request the other client negated the transfer test
+  and observed true then false. Neither client runs full grouping or
+  constructs the infix table.
+- With publication marks on `Draft`, `Misplacement` and
+  [new_draft](../compiler/Parser.cod#L4035-L4042), two absent pointers
+  carried N for the first allocation. The declared owner supplies the
+  grant independently of whether a target is present. A second draft
+  received both links. Clearing the originals and growing N by 262144
+  bytes kept the readonly misplacement and the writable chain. Writing
+  through the latter updated the original chain at both widths.
+- A focused [statement separator](../compiler/Parser.cod#L3267) client
+  ran under `during` and `item`. On `=  next`,
+  [expect](../compiler/grammar/reader/Reader.cod#L116-L120) consumed
+  the separator and discarded the returned span. On `<-  next` the
+  guard skipped that call. The next token started at 3 and 4 respectively.
+  A mismatched token remained at zero and skipped the continuation.
+  See CoD v0.12.1 [Source](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#L466).
+
+Two independent clean builds of `8e82f706` produced SHA-256
+`9666dd1d089aae26d8efb02b7b343d935b1a5b8346582288ed6d56e95b460ade`.
+Both passed the source, meaning, launch and delivery checks. The
+`RequireOperand` trees and both source inventories matched, 101 per
+command including 24 pcl sources. Both complete commands stopped before
+emission at [Parser.cod line 3340](../compiler/Parser.cod#L3340),
+[173033,173038), on the enum case supplying the expression context.

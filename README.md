@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Group an expression chain](compiler/Revision.cod#L230-L233). Both commands stop at the first typed Boolean callback.
+- **In progress** `seed-translator` — [Choose the expression context](compiler/Parser.cod#L3339-L3345) from the statement site. Both commands stop on the enum case that supplies the surrounding edge.
+- **Delivered** `seed-translator` — [Grouping predicates and statement inputs](translator/README.md#invoke-the-grouping-predicates) kept two equal-signature predicates distinct in a reduced provider. The parser allocated a draft with both incoming links absent and advanced through a required separator even when discarding its span.
 - **Delivered** `seed-translator` — [Selection delivery](translator/README.md#deliver-a-selection-answer) advanced the cursor before the callback and preserved the copied parent flag. A bounded request walk consumed an unresolved answer without changing the receiving scope.
-- **Delivered** `seed-translator` — [Entry name resolution](translator/README.md#resolve-an-entry-in-the-source-owner) returned an empty result for an empty unit and kept the site of a top-level return. Copied methods retained their ordinals, header and binder after the original tree closed.
 
 ### Proof
 
