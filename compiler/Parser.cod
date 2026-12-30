@@ -1359,11 +1359,11 @@ proc group_value(edge:Edge, host:Edge, draft:Draft in N, view r:Reader[I,P,L])
     }
 }
 
-# Inside a round list this group cannot be a separate statement.
+# Inside an expression list this group cannot be a separate statement.
 # The range marker and a connective need the same operand start.
 func brace_operand(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return spells(source, token, "{") && (round_item(edge) || opens_scope(source, token))
+    return spells(source, token, "{") && (expression_list(edge) || opens_scope(source, token))
 }
 
 proc primary(edge:Edge, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
