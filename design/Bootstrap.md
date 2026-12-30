@@ -821,7 +821,7 @@ stop at their recorded sites before emission. This left six checks open on that 
 
 ## What the seed needs
 
-Write the seed translator from scratch. Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. A smaller translator still has to preserve the meaning of every admitted use.
+Let the production compiler's own source and library uses determine coverage. For each gap, identify the operation, its expected result and the first caller that needs it. Choose the simplest faithful translation that keeps the build practical. Use C++ facilities where they simplify that caller. For [region storage and access](HaskellSeed.md#region-storage-and-access), consult the former Lean seed's generated C algorithms first and check them against the current contract.
 
 For requirements beyond reading, use the feature range actually
 translated by the earlier trusted C++ seed as a reference. An application
