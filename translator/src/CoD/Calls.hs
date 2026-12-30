@@ -5,7 +5,7 @@ module CoD.Calls
   , bindPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
   , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
-  , invocation, deferredCall, inlineCall, bindMember, construct, appendPiece, textInput, unshadowed, scalarInput
+  , invocation, deferredCall, inlineCall, bindInline, construct, appendPiece, textInput, unshadowed, scalarInput
   ) where
 
 import CoD.Body
@@ -579,14 +579,14 @@ receiverFamily scope locals subject name@(Written _ key) = do
 
 -- The trailing callable occupies the first explicit position. Match its
 -- arity and the ordinary inputs before checking any supplied body.
-bindMember :: Scope w -> Parameters w -> Name -> Name -> Name -> Written [Expr] -> [Statement]
+bindInline :: Scope w -> Parameters w -> Name -> Maybe Expr -> Name -> Written [Expr]
            -> (HereResult -> [Statement] -> Either String C.Value)
            -> Either String (Parameters w, C.Statement)
-bindMember scope locals dest subject name inputs trailing check = do
-  (inv,result) <- inlineCall scope locals (Just (Local subject)) name inputs (Just trailing) check
+bindInline scope locals dest subject name inputs check = do
+  (inv,result) <- inlineCall scope locals subject name inputs Nothing check
   case result of
     Copied ty -> bindScalar locals dest (scalar ty (C.Called inv))
-    _ -> at dest "expected a copied member result"
+    _ -> at dest "expected a copied result"
 
 inlineCall :: Scope w -> Parameters w -> Maybe Expr -> Name -> Written [Expr] -> Maybe [Statement]
            -> (HereResult -> [Statement] -> Either String C.Value)
@@ -1100,11 +1100,14 @@ forwardPlaced scope locals output name args owner@(Written _ role) label = do
   storage <- backing locals output owner
   Loan kind _ call <- nestedCall scope locals (Role role) storage Nothing name args label
   let accepts h access r = role == r && suppliesPointer h access kind
+      required h access r = case kind of
+        ProductLoan{} -> accepts h access r
+        _ -> False
       ok = case output of
         Reference array r -> role == r && arrayShape kind == Just array
-        PlacedRecord h access r -> case kind of
-          ProductLoan{} -> accepts h access r
-          _ -> False
+        PlacedRecord h access r -> required h access r
+        ReadView h (Role r) -> required h ReadonlyTarget r
+        WritableView h (Role r) -> required h WritableTarget r
         PlacedPointer h access r -> accepts h access r
         Existing h access (Role r) -> accepts h access r
         _ -> False
@@ -1319,13 +1322,19 @@ operand scope locals expr = case expr of
     fields <- maybe (at ty "unsupported copied product") pure (wordFields scope ty h)
     writes <- copiedFields scope locals ty fields entries
     pure (scalar (WordProduct h fields) (C.WordFields writes))
-  Branch site@(Written _ subject) [(Null,absent),(other,found)] -> do
-    result <- operand scope locals subject
-    (inner,target,slot) <- presence scope locals site result other
-    no <- condition scope locals absent
-    yes <- condition scope inner found
-    pure (scalar Boolean (C.BooleanMatch target slot no yes))
-  Branch site _ -> at site "unsupported case expression"
+  Branch site arms -> do
+    let answer env branch = do
+          Loan kind _ value <- operand scope env branch
+          result <- case kind of
+            EnumValue{} -> pure kind
+            Boolean -> pure Boolean
+            BooleanRef -> pure Boolean
+            _ -> at site "unsupported case result"
+          pure (result,[C.ReturnValue value])
+    (kinds,choice) <- inspectArms scope locals site arms answer
+    case kinds of
+      k:rest | all (== k) rest -> pure (scalar k (C.CaseResult (outputMode (Copied k)) choice))
+      _ -> at site "unsupported mixed case results"
   Flag yes -> pure (scalar Boolean (C.Truth yes))
   Negate value -> scalar Boolean . C.Not <$> condition scope locals value
   Chain x op y rest -> readValue =<< groupOperators scope locals x ((op, y):rest)
@@ -1532,7 +1541,15 @@ binary _ _ op _ = at op "expected two operands"
 inspect :: Scope w -> Parameters w -> Written Expr -> [(CasePattern,[Statement])]
         -> (Parameters w -> [Statement] -> Either String [C.Statement])
         -> Either String C.Statement
-inspect scope locals site@(Written _ subject) arms check = do
+inspect scope locals site arms check =
+  snd <$> inspectArms scope locals site arms (\env body -> ((),) <$> check env body)
+
+-- A value arm reports the type of its answer along with the code that
+-- delivers it. Only the selected arm runs, with its own payload bindings.
+inspectArms :: Scope w -> Parameters w -> Written Expr -> [(CasePattern,a)]
+            -> (Parameters w -> a -> Either String (b,[C.Statement]))
+            -> Either String ([b], C.Statement)
+inspectArms scope locals site@(Written _ subject) arms check = do
   result@(Loan kind owner value) <- operand scope locals subject
   case kind of
     ChoiceValue parent modes -> tagged C.SumTag (resolve parent) modes copied value
@@ -1546,7 +1563,9 @@ inspect scope locals site@(Written _ subject) arms check = do
     _ -> case arms of
       [(Null,absent),(other,found)] -> do
         (inner,target,slot) <- presence scope locals site result other
-        C.Match target slot <$> check locals absent <*> check inner found
+        (a,no) <- check locals absent
+        (b,yes) <- check inner found
+        pure ([a,b], C.Match target slot no yes)
       _ -> at site "unsupported nullable match"
   where
     resolve parent tag = do
@@ -1558,17 +1577,18 @@ inspect scope locals site@(Written _ subject) arms check = do
             label <- selectLabel tag
             (i,fields) <- maybe (at tag "unknown alternative") pure (Map.lookup label (numbered modes))
             (inner,values) <- receive fields binders
-            code <- check inner body
-            pure (i,foldr C.prepend code values)
+            (answer,code) <- check inner body
+            pure (answer,(i,foldr C.prepend code values))
           branch _ = at site "expected a final fallback"
           (cases, fallback) = case reverse arms of
             (Fallback,body):rest -> (reverse rest,Just body)
             _ -> (arms,Nothing)
-      branches <- traverse branch cases
+      (answers,branches) <- unzip <$> traverse branch cases
       let count = length branches
       unless (count /= 0 && Set.size (Set.fromList (map fst branches)) == count
               && (count == length modes || isJust fallback)) (at site "unsupported alternative coverage")
-      C.Inspect test value branches <$> traverse (check locals) fallback
+      other <- traverse (check locals) fallback
+      pure (answers ++ maybe [] (pure . fst) other, C.Inspect test value branches (snd <$> other))
     stored owner fields = foldM (bindStored owner fields) (locals,[])
     bindStored owner fields (env,code) (LinkField binder@(Written _ label) member) = do
       L.Field _ mode' _ pos <- fieldAt fields member

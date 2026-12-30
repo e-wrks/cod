@@ -2879,3 +2879,48 @@ Both passed the source, meaning, launch and delivery checks. The
 command including 24 pcl sources. Both complete commands stopped before
 emission at [Parser.cod line 3340](../compiler/Parser.cod#L3340),
 [173033,173038), on the enum case supplying the expression context.
+
+### Choose the expression context
+
+At [f0dfc641](https://github.com/e-wrks/cod/tree/f0dfc641d59ac6334b068b43376fca8587c2c574/translator)
+statement and value cases share one arm resolver. It evaluates the
+subject once and executes only the selected arm. Each arm has its own
+bindings. The admitted value results are Boolean or one resolved enum
+type. The [statement site](../compiler/Parser.cod#L3339-L3345) stays
+available independently of the selected surrounding edge. See CoD
+v0.12.1 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#typed-enum-domains).
+
+Four private clients returned 73 at `-O0` and `-O2`.
+
+- Eight statement contexts used the original choice and
+  [edge functions](../compiler/Parser.cod#L1784-L1800).
+  `ModulePrefix` yielded `Destination` with `ModuleItem` as its host.
+  `DirectItem` yielded `CaseItem` with `GroupDestination`. An instrumented
+  choice counted one subject evaluation and the expected arm alone.
+- The [last operand choice](../compiler/Parser.cod#L1719-L1724) ran on
+  chains at both widths. A missing initial operand gave `Free`. After
+  appending an operator, [last_operand](../compiler/Grouping.cod#L116-L123)
+  saw the new step's absence and kept `DeferredCall`. Setting that step's
+  operand to `MissingOperand` gave `Free` again. An ordinary name retained
+  `Standalone` in a destination context.
+- A reduced [primary](../compiler/Parser.cod#L1255-L1262) took the explicit
+  operator call route under `during` and `item`. On `  ( ⊕ ) (next)` the
+  second opening at 10 stayed current. [operator_name](../compiler/Grouping.cod#L137-L144)
+  received the draft's N as its explicit destination. The readonly
+  expression retained [2,9) and its label [4,7) after another 131072
+  bytes in N at both widths.
+- [value_brackets and value_list](../compiler/Parser.cod#L307-L325)
+  ran with a counted advance in place of `bracket_argument`. In both
+  local and return expressions a trailing full body supplies the first
+  explicit formal. The separate Boolean body tests the live boundary.
+  `[])` and `[a,界,])` consumed the closing bracket with zero and two
+  element calls. `[a,)` returned [3,3), registered one finding and left
+  the enclosing parenthesis at 3. Full operand parsing remains open.
+
+Two independent clean builds produced SHA-256
+`92af32fd4ecab0da1b8176537c14ca38d6f9cc43933c606f7a93c2ce52b0d5c4`.
+Both passed the source, meaning, launch and delivery checks. The two
+`RequireOperand` trees matched, as did the inventories of 101 sources
+per command including 24 pcl files. Both complete commands stopped at
+[Parser.cod line 733](../compiler/Parser.cod#L733), [37366,37426),
+on a deferred operand. Neither produced a C++ tree.

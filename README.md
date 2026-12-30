@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — [Choose the expression context](compiler/Parser.cod#L3339-L3345) from the statement site. Both commands stop on the enum case that supplies the surrounding edge.
+- **In progress** `seed-translator` — [Report pending argument gaps](compiler/Parser.cod#L728-L747) when the postfix reader leaves. Both commands stop on the deferred call.
+- **Delivered** `seed-translator` — [Expression contexts](translator/README.md#choose-the-expression-context) distinguished absent, incomplete and ordinary last operands. Focused parser clients kept the operator spelling through growth and left an enclosing parenthesis current after a missing bracket.
 - **Delivered** `seed-translator` — [Grouping predicates and statement inputs](translator/README.md#invoke-the-grouping-predicates) kept two equal-signature predicates distinct in a reduced provider. The parser allocated a draft with both incoming links absent and advanced through a required separator even when discarding its span.
-- **Delivered** `seed-translator` — [Selection delivery](translator/README.md#deliver-a-selection-answer) advanced the cursor before the callback and preserved the copied parent flag. A bounded request walk consumed an unresolved answer without changing the receiving scope.
 
 ### Proof
 

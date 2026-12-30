@@ -31,7 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | ToInt32 Value | Root Value Int | Part Value Measure | RegionStorage
            | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
-           | FullScope Output [(Passing,Int)] [Statement] | ReadHere Value [(Passing,Value)] | BooleanMatch Value (Maybe Int) Value Value | Unselected | OptionalTarget Value
+           | FullScope Output [(Passing,Int)] [Statement] | ReadHere Value [(Passing,Value)] | CaseResult Output Statement | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | AppendSpan Value Value Value Value
            | Decode Int Value Value Value
@@ -468,9 +468,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value CaseTarget = "choice"
     value (CaseField ty i) = "static_cast<" ++ width ty ++ ">(choice.payload[" ++ show i ++ "])"
     value (SlotAt src i) = value src ++ "[" ++ show i ++ "]"
-    value (BooleanMatch subject slotIndex no yes) =
-      let match = Match subject slotIndex [ReturnValue no] [ReturnValue yes]
-      in "([&]() -> bool {\n" ++ unlines (emit "  " match) ++ "}())"
+    value (CaseResult output match) =
+      "([&]() -> " ++ result output ++ " {\n" ++ unlines (emit "  " match) ++ "}())"
     value Unselected = "std::optional<Location>{}"
     value (OptionalTarget source) = value source
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
