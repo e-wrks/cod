@@ -24,7 +24,15 @@ Consider the [two aliases of `Parcel`](ModuleWorlds.md#one-world-two-aliases). T
 - [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/Source.md#reference-identity) requires static proof of that shared owner. For example, give a helper that compares local targets two inputs `in W`. Declaration UUIDs can agree across publications without making local references interchangeable.
 - Keep the region live through its last dependent use, including suspended checks. Releasing it invalidates its local references. Review what later consumers still need before release.
 
-The Haskell seed translator must make a [foreign lookup](../translator/README.md#correct-the-shared-tables-before-extending-translation) impossible from the start of formation. For example, open each world with a fresh type parameter, hide reference constructors and give that parameter a nominal role. Keep every nested reference under the same parameter, including type references in signatures and method references in candidate lists. Prevent coercion or escape through a raw index, closure or shared table. The [earlier Lean seed](LeanSeed.md#interleave-work-on-isolated-module-worlds) illustrates confinement with a distinct abstract reference type.
+In the Haskell seed translator, use scoped heads and methods to keep
+[ordinary lookups](../translator/README.md#correct-the-shared-tables-before-extending-translation)
+local from formation onward. Keep those protections for nested references
+and candidate sets. Make deliberate access to several worlds explicit
+and inspect its purpose. For example, fusion can read a checked target
+under each owning scope. Asking whether an inspector can identify its
+source is insufficient. Trace whether that information changes selection.
+Avoid building additional type machinery just to rule out every deliberate
+access. See [the imported helper](ModuleWorlds.md#check-an-imported-helper-before-fusion).
 
 Within one world compare its local objects and resolve aliases in its own tables. Across worlds never compare, order, share or dereference type-level objects or use one world's local indices in another world's tables. This includes intermediate work and candidate sets. On receipt, reconcile copies of defining keys and declaration UUIDs in the local table. A matching UUID can identify a declaration for admission. It grants no ability to inspect another world or assume identical contents. A checked [verbatim target](ModuleWorlds.md#end-the-distinction-at-world-formation) must be read under its own scope and supply detached facts to the receiver.
 

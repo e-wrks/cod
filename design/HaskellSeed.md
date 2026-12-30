@@ -41,9 +41,10 @@ Record host loader and platform dependencies separately.
    and implement the real inputs first.
 2. Resolve the facts needed by each trusted use. Merge authorized
    contributions by identity in each [receiving world](ModuleWorlds.md#one-world-two-aliases)
-   under local references before selection. Keep a definition's body in
-   its declaring interpretation. A spelling or file route cannot choose
-   an implementation.
+   under local references before selection. Preserve the established
+   source interpretation for `using`. Check an [imported helper](ModuleWorlds.md#check-an-imported-helper-before-fusion)
+   under the receiving interpretation, including changes in the families
+   its body calls.
 3. Generate a C++ tree per module and emit its source files. Choose the simplest
    faithful implementation for each caller. Where they save work, consider
    templates for the concrete uses of [HashIndex](../bundled/containers/HashIndex.cod),
@@ -133,9 +134,10 @@ translation units. Preserve both boundaries as more callers enter the build.
    source build stays within that build. Report its limits separately
    from production UUID support. Resolve selection before lowering. A call carries a checked target in
    the required interpretation. A build driver may schedule that target
-   by a linkage name. It must have no table of foreign heads, signatures
-   or candidate bodies to consult. Preserve private helper calls and
-   distinct interpretations even when declaration UUIDs coincide.
+   by a linkage name. Fusion can explicitly obtain the established
+   operations from several worlds. It cannot assemble a candidate set
+   from them or select a body by its source location. Preserve private
+   helper calls and distinct interpretations of one declaration.
 3. Generate C++ separately into **one source subdirectory per selected
    module**, using its package and logical path to keep files apart.
    Account for modules that only forward selections. Keep equal relative
@@ -150,7 +152,12 @@ translation units. Preserve both boundaries as more callers enter the build.
 Verify the boundary with the [Session counterexample](../translator/README.md#correct-the-shared-tables-before-extending-translation)
 and the [two Parcel orders](ModuleWorlds.md#one-world-two-aliases).
 Check the private helper and a withdrawn forwarding path separately.
-Report formation evidence separately from executing a call. Compare the
+At [e9028776](https://github.com/e-wrks/cod/tree/e90287761296265d975bab134196d6f1401637b3/translator),
+the linked direct overload comparison gave 11 and 29. Routing the
+second call through the imported helper gave 11 twice. Switching that
+helper to `using` left the generated C++ unchanged. Both optimization
+levels exposed the error despite correct directories and rejection of
+foreign lookups. Report formation evidence separately from executing a call. Compare the
 source inventory with the generated directories and run an actual linked
 client across units. A successful link cannot establish world isolation.
 

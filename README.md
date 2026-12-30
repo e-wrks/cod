@@ -9,9 +9,10 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Resume [pcl initialization](bundled/pcl/Run.cod) after review. The full command still stops at [project.texts](compiler/Command.cod#L117).
-- **Delivered** `seed-translator` — [Six corrected translations](translator/README.md#preserve-cod-decisions) now exit 7. Explicit builder constructors are refused. Eligibility of the privileged storage example remains unverified.
-- **Delivered** `seed-translator` — [Isolated receiving worlds](translator/README.md#isolate-each-receiving-world) preserve each defining interpretation through separate linked C++ units.
+- **In progress** `seed-translator` — Fix [six silent translation failures](design/HaskellSeed.md#cases-that-passed-translation-with-the-wrong-meaning) or reject unsupported uses before emitting C++.
+- **In progress** `seed-translator` — Correct [imported helper calls](design/ModuleWorlds.md#check-an-imported-helper-before-fusion) in the [world isolation and separate C++ output work](https://github.com/e-wrks/cod/pull/1015) before resuming pcl initialization.
+- **Delivered** `seed-translator` — [Publication lookup and insertion](translator/README.md#find-and-update-a-publication) kept different packages separate across backing growth.
+- **Delivered** `seed-translator` — [Path comparison](translator/README.md#compare-paths-through-the-byte-array-accessor) ran the selected accessor and compared the indexed bytes.
 
 ### Proof
 
