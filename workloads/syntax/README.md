@@ -165,6 +165,23 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## When a statement needs a call
+
+In `defer not(k)()` the [client](__main__.cod) checks both
+calls. The semicolon belongs to the deferred statement.
+Before `done()`, `not(k).n()` has to be a call. The same
+text at a function's normal tail can negate `(k).n()`,
+even with a final semicolon.
+
+The [reader](../../compiler/Inventory.md#calls-required-at-statement-roots)
+chooses the role before it reads the input. In
+`defer not(x is not(k -> site))`, delivery permits an owner
+projection. In the same function's final negated group
+`not(k -> site)` is a labelled call. A comma in
+`not(k,):void` leaves only the call reading.
+See CoD v0.11.0 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#standard-operator-vocabulary).
+
 ## Is this a call of not?
 
 `pass(x is not(k,))` tests identity with the result of a call.
