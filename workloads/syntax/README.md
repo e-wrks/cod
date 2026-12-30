@@ -165,6 +165,20 @@ In `proc f()->void { x <- p .. by by(e,) <=> z; done() }` the stop is
 the name `by`. The swap can stand on its own before `done()`. Replacing
 `<=>` with the weaker `⊗` would need a final expression slot there.
 
+## Which operator takes the omitted bound?
+
+In `pass(lo .. |> p)` the pipe receives the complete range.
+The [client](__main__.cod) also puts a visible `⊗` immediately
+against either edge. At rank 1399, `lo..⊗q` gives `(lo ..) ⊗ q`
+and `a⊗..=q` gives `a ⊗ (..= q)`. In each tree the unwritten
+bound has zero width at the corresponding end of the range token.
+
+At 1401 the neighboring operator would take that bound. Both
+readings need parentheses, even though the two operators touch
+at the same byte. Grouping the range works. In `-..q` the
+prefix has the same problem at the left edge. See the [retained
+sites and remaining word cases](../../compiler/Inventory.md#omitted-range-operands).
+
 ## Which way does a processor chain group?
 
 The [client](__main__.cod) reads `p1 |> p2 |> p3` as

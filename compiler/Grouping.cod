@@ -466,8 +466,22 @@ func binding(table:const InfixTable in G, top:UInt64, next:UInt64) -> Binding �
     return if (direction == (Rightward:Associativity)) { Inside:Binding } else { Outside:Binding }
 }
 
-func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_rank:RankOrdinal)
-    -> bool ∀[owner N, const owner G] {
+# The empty span can touch two operators. Only its own range
+# can take an omitted start on the left or stop on the right.
+func accepts_operand(chain:const Chain in N, step:const Step in N, edge:ByteOffset, source:const SourceBytes in I)
+    -> bool ∀[const owner N, const owner I] {
+    case chain.value of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            if (value.kind != (OmittedBound:ExpressionKind)) return true
+            return value.first == edge &&
+                (named(source, step.first, step.past, "..") || named(source, step.first, step.past, "..="))
+        }
+    }
+}
+
+func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_rank:RankOrdinal,
+    source:const SourceBytes in I) -> bool ∀[owner N, const owner G, const owner I] {
     case step.stride of {
         null -> {}
         ref word:const PossibleStep in N -> { return push_stride(chain, step, word) }
@@ -487,10 +501,14 @@ func push(chain:Chain in N, step:Step in N, table:const InfixTable in G, prefix_
                         Outside -> { ready <- false }
                     }
                 }
-                if (!ready) { pop(chain, top) }
+                if (!ready) {
+                    if (!accepts_operand(chain, top, top.past, source)) return false
+                    pop(chain, top)
+                }
             }
         }
     }
+    if (!accepts_operand(chain, step, step.first, source)) return false
     step.left = chain.value
     step.below = chain.top
     chain.top = step
@@ -1225,7 +1243,7 @@ export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
                             }
                         }
                     }
-                    if (grouping && !push(chain, step, table, ranks.prefix)) {
+                    if (grouping && !push(chain, step, table, ranks.prefix, source)) {
                         issue.expected_failure(source, step.first, byte_distance(step.first, operator_end(step)),
                             Label:Expectation, "explicit parentheses")
                         run.register_diagnostic(issue)

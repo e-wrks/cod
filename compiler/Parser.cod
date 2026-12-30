@@ -1861,6 +1861,10 @@ func range_arm(source:const SourceBytes in I, word:const Lexeme in L, after_by:b
 func open_stop(edge:Edge, source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     if (range_end(edge, source, token)) return true
+    # An infix with no prefix reading cannot supply the stop.
+    # The visible rank must still let the range close first.
+    if (token.kind == (Symbolic:TokenKind) && !spells(source, token, ":") &&
+        continues(source, token, edge) && prefix(source, token, Operand:PrefixSite) == (Ungrouped:ExpressionKind)) return true
     if (edge == (BracedItem:Edge) && range_arm(source, token, false)) return true
     if (!spells(source, token, "by")) return false
     const ref next = new_lexeme() where [here -> L]

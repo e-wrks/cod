@@ -1632,7 +1632,7 @@ with and without guards. They also checked 1,056 ranges including
 arrow, label and body sites. This leaves the [three-opening
 choice](#a-group-starting-with-a-full-scope) separate.
 
-An omitted stop before a weak infix is still a gap. Both
+At `c982b383` an omitted stop before a weak infix was still a gap. Both
 `case .. and q of { _ -> y }` and `pass(lo .. and q)` stop early.
 In `return case .. and case(s) of { _ -> y }` the reader instead
 keeps `and` as a stop and splits off a second match. A name can
@@ -1679,7 +1679,7 @@ Removing the selection or declaration gave 336 visibility
 findings. In 24 damaged operands the gap at the delimiter and
 the later initializer both survived.
 
-`pass(lo .. |> p)` still stops at the pipe, while
+At `6de6c758`, `pass(lo .. |> p)` still stops at the pipe, while
 `pass((lo ..) |> p)` reads. The mirror already needs attention.
 With a visible rank-1401 `⊗`, `a ⊗ .. q` incorrectly gives the
 omitted start to `⊗`. In `- .. q` it becomes the child of
@@ -1689,6 +1689,39 @@ With the verified `f670317b` seed, `6de6c758` passed all seven
 frontend groups including 220 direct reads. All 288 outlines
 were clean. All projects reached EOF and the same four bundled
 copies reported findings.
+
+### Omitted range operands
+
+At [5cdc9198](https://github.com/e-wrks/cod/tree/5cdc91988534fac97cdc3760b4bc39b708ae726f)
+the [reader](Parser.cod) leaves an omitted stop before a symbolic
+infix with no prefix reading. A colon still needs a written operand.
+Only [grouping](Grouping.cod) knows the receiving world's ranks.
+Before popping an operator or installing its left operand, `push`
+checks that a missing bound belongs to `..` or `..=` at the matching
+edge. Checking just the byte position would let `⊗` consume the
+absent start in `a⊗..q`. The [client](../workloads/syntax/README.md#which-operator-takes-the-omitted-bound)
+exercises both edges. See CoD v0.11.0 [Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Iteration.md#range-and-slice-values)
+and [User-defined infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity).
+
+In 1,152 disposable reads at 1399, 1400, 1401 and without a
+visible family, 576 returned the expected trees, 288 required
+parentheses and 288 reported the unavailable spelling. All reached
+the later bad initializer. Checks after the session ended covered
+both markers, both neighbors, explicit groups and UTF-8 comments
+with CRLF. Another 48 prefix cases, 144 cases with a blank range
+or written step and 160 weaker infix cases kept the expected
+roles. In 18 damaged continuations, a missing operand before
+a comma, arrow or semicolon stayed distinct from an omitted stop.
+
+`pass(lo .. and q)` and `case .. and q of { _ -> y }` still stop
+early. There is a real stop name in `pass(lo .. and(k,))`.
+The reader also stops at the colon in `lo .. :T`, losing the later
+issue. Word choices and that recovery gap remain open.
+
+With the verified `f670317b` seed, `5cdc9198` passed all seven
+frontend groups including 220 direct reads. All 288 outlines
+were clean. All projects reached EOF, with findings on the
+same four bundled copies.
 
 ### A group starting with a full scope
 
