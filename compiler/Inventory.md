@@ -729,8 +729,9 @@ with all outlines clean and findings on the same four bundled copies.
 ### Groups within a case subject
 
 On `0f40cb73`, `return case a and { k } of { _ -> x }` stops at
-the opening brace and loses a later error. So do `lo .. by { k }`
-and `lo .. by by { k }` as subjects. A full scope or a group supplied
+`and`, expecting `of`. With `lo .. by { k }` or `lo .. by by { k }`
+as the subject it stops at `{`. All three lose a later error.
+A full scope or a group supplied
 to a call after `and` already works. A subject beginning with braces
 or parentheses still needs a separate choice at the word `case`.
 
