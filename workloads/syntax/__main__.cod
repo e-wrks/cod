@@ -447,3 +447,7 @@ saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d); done(
     "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m) <=> b .. c by(d);|(by(m)<=>(b..c by [d]))\ndone()|done()\n")
 saved_range("proc f()->void { val r <- lo .. by(k) by(m) <=> b .. c by(d,); done() }",
     "val r <- lo .. by(k) by(m) <=> b .. c|((lo..by(k) by [m])<=>(b..c))\nby(d,);|by(d)\ndone()|done()\n")
+saved_range("proc f()->void { val r <- lo .. by(k) by(m)[i] <- v <- w; done() }",
+    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m)[i] <- v <- w;|(v<-w)\ndone()|done()\n")
+saved_range("func f()->T { val r <- lo .. by(k) by(m,).n = lo .. hi by(d,) }",
+    "val r <- lo .. by(k)|(lo..<open> by [k])\nby(m,).n = lo .. hi|(lo..hi)\nby(d,)|by(d)\n")

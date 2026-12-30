@@ -572,11 +572,8 @@ func following_statement(chain:Chain in N, step:const Step in N, table:const Inf
             ref suffix:const Step in N -> {
                 case suffix.suffix of {
                     null -> {
-                        # A braced destination starts a separate source.
-                        case step.suffix of {
-                            null -> { if (written_transfer(suffix, source)) return true };
-                            _ -> {}
-                        }
+                        # A postfix destination starts a separate source.
+                        if (written_transfer(suffix, source)) return true
                         if (tail_fits(chain.edge, step, table, ranks, source)) return true
                         if (!tail_sibling(chain.edge)) return false
                         chain.edge <- if (chain.edge == (TailSource:Edge)) { Source:Edge } else { BracedItem:Edge }
@@ -629,7 +626,8 @@ func sibling_transfer(chain:Chain in N, ptr sibling:Statement in N, step:Step in
     case sibling of {
         null -> { return false };
         ref item:Statement in N -> {
-            if (chain.edge != (Free:Edge) && chain.edge != (BracedItem:Edge)) return false
+            if (chain.edge != (Free:Edge) && chain.edge != (BracedItem:Edge) &&
+                chain.edge != (Standalone:Edge)) return false
             case chain.top of { null -> {}; _ -> { return false } }
             if (!written_transfer(step, source)) return false
             case chain.value of {
