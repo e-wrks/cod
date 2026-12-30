@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+import units
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DRIVER = ROOT / "tools/llvm"
@@ -46,9 +48,10 @@ exit(outer())
 def build(root, source, provider, level, entry="__main__.cod"):
     if source is not None:
         (root / entry).write_text(source, encoding="utf-8")
-    cpp = root / "program.cpp"
-    with cpp.open("wb") as out:
-        subprocess.run([EXE, "cpp", root, entry], env={}, stdout=out, check=True)
+    tree = root / "generated"
+    if tree.exists():
+        shutil.rmtree(tree)
+    subprocess.run([EXE, "cpp", root, entry, tree], env={}, check=True)
     flags = ["-pthread", level, "-Wall", "-Wextra", "-Werror"]
     program = root / "program"
     objects = []
@@ -58,8 +61,7 @@ def build(root, source, provider, level, entry="__main__.cod"):
                         "-include", RUNTIME / "cod_native.h", "-include", "string.h",
                         "-c", ROOT / unit, "-o", obj], check=True)
         objects.append(obj)
-    subprocess.run([DRIVER, "c++", "-std=c++20", *flags, "-I", RUNTIME,
-                    cpp, *objects, "-o", program], check=True)
+    units.link(tree, program, flags, objects)
     return program
 
 

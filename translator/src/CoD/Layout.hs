@@ -5,27 +5,24 @@ module CoD.Layout (Layout(..), Field(..), layout) where
 import CoD.World
 import CoD.Cpp (Measure(..), Cell(..))
 import Data.ByteString (ByteString)
-import qualified Data.Set as Set
 
-data Field = Field ByteString SlotType Cell Measure
-data Layout = Layout Measure Measure [Field]
+data Field w = Field ByteString (SlotType (Head w)) Cell Measure
+data Layout w = Layout Measure Measure [Field w]
 
-layout :: Scope -> Head -> Maybe Layout
+layout :: Scope w -> Head w -> Maybe (Layout w)
 layout scope headType = do
-  [members] <- pure [fs | ProductFields fs <- facts headType]
+  RecordStorage members@(_:_) <- storageOf scope headType
   place (Measure 0 0) (fixed 1) [] members
   where
-    facts = Set.toList . contributions scope
     fixed n = Measure n n
     both f (Measure a b) (Measure c d) = Measure (f a c) (f b d)
     align n a = (n + a - 1) `div` a * a
-    storage (Inline key)
-      | WordBrand `elem` facts key = Just (WordCell, fixed 8)
-      | any isEnum (facts key) = Just (Octet, fixed 1)
-      | otherwise = Nothing
+    storage (Inline (Builtin UInt64)) = Just (WordCell, fixed 8)
+    storage (Inline key) = case storageOf scope key of
+      Just WordStorage -> Just (WordCell, fixed 8)
+      Just EnumStorage -> Just (Octet, fixed 1)
+      _ -> Nothing
     storage _ = Just (Link, Measure 4 8)
-    isEnum ByteEnum{} = True
-    isEnum _ = False
     place end alignment fields [] =
       Just (Layout (both align end alignment) alignment (reverse fields))
     place end alignment fields ((name, slot):rest) = do

@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 
+from units import link
+
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = Path(sys.argv[1]).resolve(strict=True)
@@ -14,23 +16,24 @@ EXE = Path(sys.argv[1]).resolve(strict=True)
 def translate(root, source, error=None, entry="__main__.cod"):
     if source is not None:
         (root / entry).write_bytes(source)
-    result = subprocess.run([EXE, "cpp", root, entry], env={}, capture_output=True)
+    tree = root / "generated"
+    if tree.exists():
+        shutil.rmtree(tree)
+    result = subprocess.run([EXE, "cpp", root, entry, tree], env={}, capture_output=True)
     if error:
-        if not result.returncode or result.stdout or error not in result.stderr:
+        if not result.returncode or result.stdout or tree.exists() or error not in result.stderr:
             raise SystemExit(result)
         return
-    if result.returncode or result.stderr or not result.stdout:
+    if result.returncode or result.stderr or result.stdout or not tree.is_dir():
         raise SystemExit(result)
-    return result.stdout
+    return tree
 
 
 def check(root, source, cases, entry="__main__.cod"):
-    cpp = root / "program.cpp"
-    cpp.write_bytes(translate(root, source, entry=entry))
+    tree = translate(root, source, entry=entry)
     program = root / "program"
     for level in ("-O0", "-O2"):
-        subprocess.run([ROOT / "tools/llvm", "c++", "-std=c++20", "-Wall", "-Wextra",
-                        "-Werror", level, "-I", ROOT / "translator/runtime", cpp, "-o", program], check=True)
+        link(tree, program, ["-Wall", "-Wextra", "-Werror", level])
         for args, status in cases:
             run = subprocess.run([program, *args], env={}, capture_output=True)
             if run.returncode != status or run.stdout or run.stderr:
@@ -87,6 +90,125 @@ with tempfile.TemporaryDirectory() as work:
                          + b'proc worker(flag:UInt32) -> void {}\n')
     translate(root, imported, b"unsupported invocation")
 print("launch and process exit passed")
+
+
+# The adapter and the base call the same family in their own scopes.
+# A common owner makes the added overload more specific in the adapter.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    (root / "Base.cod").write_text('''export func price(x:const String in X, y:const String in Y)
+    -> Int32 ∀[const owner X, const owner Y] { return 11 }
+export func direct() -> Int32 { return price("a", "b") }
+''')
+    (root / "Adapter.cod").write_text('''import "./Base.cod" price as quote
+export func quote(x:const String in S, y:const String in S)
+    -> Int32 ∀[const owner S] { return 29 }
+export func policy() -> Int32 { return quote("c", "d") }
+''')
+    relay = root / "Relay.cod"
+    relay.write_text('export from "./Adapter.cod" { quote, policy }\n')
+    imports = [b'using "./Base.cod" { price, direct }\n',
+               b'using "./Relay.cod" { quote, policy }\n']
+    for order in (imports, imports[::-1]):
+        client = b"".join(order) + b'''using "os" { argv, exit }
+using "cod/operators" (==)
+if (argv.size == 1) { exit(direct()) }
+if (argv.size == 2) { exit(policy()) }
+if (argv.size == 3) { exit(price("x", "y")) }
+exit(quote("x", "y"))
+'''
+        check(root, client, [([], 11), ([""], 29), (["", ""], 29), (["", "", ""], 29)])
+    relay.write_text('export from "./Adapter.cod" policy\n')
+    translate(root, client, b"unavailable selection")
+print("independent defining calls, both alias orders and withdrawal passed")
+
+
+# A call in an imported body can select a different method even though
+# the helper's own signature and source have not changed.
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    (root / "bundled").symlink_to(ROOT / "bundled")
+    (root / "Base.cod").write_text('''export func price(x:const String in X, y:const String in Y)
+    -> Int32 ∀[const owner X, const owner Y] { return 11 }
+export func direct(s:const String in T) -> Int32 ∀[const owner T] { return price(s,s) }
+func hidden() -> Int32 { return 37 }
+export func private_cost() -> Int32 { return hidden() }
+''')
+    adapter = root / "Adapter.cod"
+    extra = '''export func quote(x:const String in S, y:const String in S)
+    -> Int32 ∀[const owner S] { return 29 }
+func hidden() -> Int32 { return 49 }
+export func check_private() -> Int32 { return private_cost() }
+export func policy() -> Int32 { return invoke("z") }
+'''
+    client = b'''using "./Base.cod" direct as original
+using "./Adapter.cod" { policy, check_private }
+using "os" { argv, exit }
+using "cod/operators" (==)
+if (argv.size == 1) exit(original("z"))
+if (argv.size == 2) exit(policy())
+exit(check_private())
+'''
+    def compare(requests, status, extension=""):
+        adapter.write_text(requests + '\nimport "./Base.cod" private_cost\n' + extra + extension)
+        check(root, client, [([], 11), ([""], status), (["", ""], 37)])
+
+    compare('import "./Base.cod" { price as quote, direct as invoke }', 29)
+    compare('import "./Base.cod" price as quote\nusing "./Base.cod" direct as invoke', 11)
+    compare('import "./Base.cod" direct as invoke', 11,
+            'func price(x:const String in S, y:const String in S) -> Int32 ∀[const owner S] { return 53 }\n')
+    # Only middle is named in the adapter. Its earlier dependency was
+    # fixed by using or kept adaptable by import in the intermediate file.
+    for mode, status in (("using", 11), ("import", 29)):
+        (root / "Middle.cod").write_text(mode + ''' "./Base.cod" direct
+export func middle(s:const String in T) -> Int32 ∀[const owner T] { return direct(s) }
+''')
+        compare('import "./Middle.cod" middle as invoke\nimport "./Base.cod" price as quote', status)
+
+    compare('export import "./Base.cod" { direct as invoke, price as quote }', 29,
+            'export func invoke(n:UInt64) -> Int32 { return 43 }\n')
+    (root / "Relay.cod").write_text('export from "./Adapter.cod" invoke as again\n')
+    check(root, b'''using "./Relay.cod" again
+using "os" { argv, exit }
+using "cod/operators" (==)
+if (argv.size == 1) exit(again("z"))
+exit(again(0))
+''', [([], 29), ([""], 43)])
+    translate(root, client + b'hidden()', b'unknown or unsupported name')
+
+    def unavailable(file, code, spelling):
+        start = code.rindex(spelling + b'("z")')
+        end = start + len(spelling)
+        return (f"{file}: Site (ByteOffset {start}) (ByteOffset {end}): "
+                "unsupported combination of method interpretations").encode()
+
+    # Two interpretations of one free method in the same local scope
+    # are outside this subset. An unused pair must not reject the build.
+    original = 'using "./Base.cod" direct as old\n'
+    adapted = 'import "./Base.cod" { direct as chosen, price as quote }\n'
+    for order in (original + adapted, adapted + original):
+        source = order + """export func quote(x:const String in S, y:const String in S)
+    -> Int32 ∀[const owner S] { return 29 }
+export func fixed() -> Int32 { return old("z") }
+export func changed() -> Int32 { return chosen("z") }
+export func independent() -> Int32 { return 13 }
+export chosen
+"""
+        adapter.write_text(source)
+        for method, use in ((b"fixed", b"old"), (b"changed", b"chosen")):
+            program = b'using "./Adapter.cod" ' + method + b'\nusing "os" exit\nexit(' + method + b'())'
+            translate(root, program, unavailable("Adapter.cod", source.encode(), use))
+        relay = b'using "./Adapter.cod" chosen as forwarded\nusing "os" exit\nexit(forwarded("z"))'
+        translate(root, relay, unavailable("__main__.cod", relay, b"forwarded"))
+    check(root, b'using "./Adapter.cod" independent\nusing "os" exit\nexit(independent())',
+          [([], 13)])
+    for header, call, why in (
+            ("(x:Int32) -> Int32", b"f(1)", b"unsupported invocation"),
+            ("() -> Rune", b"f()", b"unsupported selected result")):
+        adapter.write_text('export func f' + header + ' { return 7 }\n')
+        translate(root, b'import "./Adapter.cod" f\nusing "os" exit\nexit(' + call + b')', why)
+print("imported helper, fixed dependencies and partial signatures passed")
 
 
 def replace_body(command, name, statements):

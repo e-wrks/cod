@@ -2,6 +2,8 @@
 #include "cod_native.h"
 #include "region.hpp"
 #include <memory>
+#include <list>
+#include <variant>
 
 inline NativeInput borrow(RegionalBytes bytes) {
     const auto size = bytes.size();
@@ -11,20 +13,6 @@ inline NativeInput borrow(RegionalBytes bytes) {
 inline NativeOutput writable(RegionalBytes bytes) {
     const auto size = bytes.size();
     return {&bytes.owner, bytes.offset + sizeof(std::uint64_t), size};
-}
-
-extern "C" const unsigned char *input_bytes(NativeInput input) {
-    const auto *owner = static_cast<const Backing *>(input.owner);
-    if (!owner) abort();
-    try { return owner->range(input.offset, input.size); }
-    catch (const RegionFailure&) { abort(); }
-}
-
-extern "C" unsigned char *output_bytes(NativeOutput output) {
-    auto *owner = static_cast<Backing *>(output.owner);
-    if (!owner) abort();
-    try { return owner->writable(output.offset, output.size); }
-    catch (const RegionFailure&) { abort(); }
 }
 
 struct IOException { int error; };
@@ -62,6 +50,30 @@ public:
     }
     ~Installation() { slot = previous; }
 };
+
+// One instance per called routine. CoD groups, including branches and
+// supplied groups, register in the surrounding full scope. A C++ block
+// only limits the spelling of a local. No deferred bodies are admitted yet.
+class Activation {
+    using Tree = std::unique_ptr<Region>;
+    using Entry = std::variant<Installation, Resource, Tree>;
+    std::list<Entry> live;
+public:
+    Activation() = default;
+    Activation(const Activation&) = delete;
+    ~Activation() {
+        while (!live.empty()) live.pop_back();
+    }
+    void install(void *&slot, Resource value) {
+        live.emplace_back(std::in_place_type<Installation>, slot, std::move(value));
+    }
+    template<class T> T& keep(T value) {
+        return std::get<T>(live.emplace_back(std::in_place_type<T>, std::move(value)));
+    }
+};
+
+// A synchronous supplier remains on the stack through nested calls.
+struct VoidReturn { const Activation *target; };
 
 inline void *current(void *slot) {
     if (!slot) throw BoundaryFailure{};

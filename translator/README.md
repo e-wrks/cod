@@ -8,17 +8,19 @@ program into C++. Run it from the repository root. The
 commands below use x86-64 Linux, Stack 3.11.1 and the [LTS 25.3 lock](stack.yaml.lock).
 Keep the Stack snapshot and LLVM version fixed until a human approves an upgrade.
 
-## Correct the shared tables before extending translation
+<a id="correct-the-shared-tables-before-extending-translation"></a>
+
+## Historical counterexample at 047b336b
 
 At [047b336b](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/World.hs#L29-L76)
-the translator violates [world isolation](../design/CompilerState.md#one-region-per-module-world).
-Each source has a spelling scope, but one counter numbers the whole closure.
-An `Offer` passes comparable heads and methods to another scope. A set
-of parent contributions also loses the order of independent selections.
+the translator violated [world isolation](../design/CompilerState.md#one-region-per-module-world).
+Each source had a spelling scope, but one counter numbered the whole closure.
+An `Offer` passed comparable heads and methods to another scope. A set
+of parent contributions also lost the order of independent selections.
 [Signatures](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/Calls.hs#L65-L73)
 and [pending bodies](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/Resolve.hs#L17-L31)
-use the same method numbers across worlds. Neither type nor family
-definitions distinguish complete local contents from checked verbatim reuse.
+used the same method numbers across worlds. Neither type nor family
+definitions distinguished complete local contents from checked verbatim reuse.
 
 A compiled Haskell observer with the pinned dependencies formed this entry.
 
@@ -27,27 +29,221 @@ using "pcl/Session.cod" ParseSession as Raw
 using "pcl/DiagnosticBundles.cod" ParseSession as Extended
 ```
 
-Look up `ParseSession` in Session to get `h`. The Haskell expression
-`contributions bundleScope h` compiled even though `bundleScope` belongs
+The observer looked up `ParseSession` in Session to get `h`. The Haskell expression
+`contributions bundleScope h` compiled even though `bundleScope` belonged
 to DiagnosticBundles. Counting `finish_diagnostics` with that same `h`
 gave zero in Session, one in DiagnosticBundles and one in the client. The head even compared equal to the DiagnosticBundles
 head. The two locally resolved client aliases correctly saw one method
-each. Those correct answers concealed the invalid operation. A corrected
-API must reject the foreign query itself.
+each. Those correct answers concealed the invalid operation. The [corrected API](#isolate-each-receiving-world) rejects the foreign query itself.
 
 The [old output command](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/app/Main.hs#L19-L22)
-also combines every source in one C++ program. A client calling
+also combined every source in one C++ program. A client calling
 [command_entry](../compiler/Discovery.cod#L199-L202) on `argv[1]` selected
 42 files and emitted one 103-line source. It returned the requested 17 for
 `src/__main__.cod` and 19 for `../__main__.cod`. Splitting this output
-requires a linkage change. Two separate C++ files including
+required a linkage change. Two separate C++ files including
 [delivery.hpp](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/runtime/delivery.hpp#L16-L28)
 failed to link under packaged Clang++ 23.1.7 with duplicate definitions
 of `input_bytes` and `output_bytes`. Including the definitions once and
 only the C declarations in the second file linked and returned 42.
 
-Keep these observations as the baseline for the [correction](../design/HaskellSeed.md#generate-a-source-directory-for-each-module).
-The single-file examples below describe that earlier interface.
+These observations motivated the [engineering requirements](../design/HaskellSeed.md#generate-a-source-directory-for-each-module).
+The [launch example](#translate-and-run-a-launch) uses the replacement interface.
+
+## Isolate each receiving world
+
+[6392aa40](https://github.com/e-wrks/cod/tree/6392aa408efe6df175e8e649d851fa4921c0623b)
+replaces the shared tables and single-file interface described above.
+The [formation code](src/CoD/World.hs) introduces a fresh type parameter
+before admitting the first selection. Each local head and method carries
+that parameter with nominal role. Opening a sealed unit gives the checker
+one scope for the whole operation. Publication forces a detached description.
+Receipt reconstructs the references inside fields, contracts and owner
+patterns as well as the outer head. A pointer needs only its target key
+and access. The [layout reader](src/CoD/Layout.hs) can follow required
+roots and size embedded fields without granting names or methods.
+
+For this loose source set the two package roles, original package-relative
+filename, declaration kind and spelling distinguish named heads. A method
+key includes the contributing source, original family (including the
+declaring receiver for a member) and [input patterns](src/CoD/Contract.hs).
+Bound owner numbers follow first occurrence. The declaration site and
+build-local object link are separate. A header outside the subset stays
+in the family and blocks a selection that needs it. These temporary keys
+support one closed build. They cannot identify packages across builds or
+supply UUIDs for interchange. See CoD v0.12.1
+[Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#declaration-identities)
+and [Method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#method-definition-keys).
+
+[Direct parents](src/CoD/Parents.hs) keep each admitted list and site.
+The first eligible head in written order must occur in no remaining tail
+and have no remaining strict subtype. An unchanged definition can use
+`Verbatim` with a single checked direct path and a local read view.
+Forwarding preserves that path. A new contribution, ambiguous target or
+changed inherited order requires the complete local `Elaborated` view.
+We also elaborate conservatively when an ancestor is independently visible.
+A symbol has its own contract. Selection receives uniform contents and can
+compare candidate headers before any call requests a body link.
+See [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#a-type-in-the-receiving-module-world)
+and the [two paths](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#two-paths-to-keep).
+
+### Check the boundary independently
+
+* **Haskell boundary.** A disposable GHC client called `withUnit` twice.
+  Separate local queries compiled. Twelve individual negative clients
+  failed at the rigid type variables. They tried the foreign contribution
+  lookup above, equality, ordering, coercion of a head or method, method
+  equality, foreign header and link lookup, a mixed candidate set,
+  comparison of headers or contributions, and returning the local head.
+* **Formed views.** A compiled observer saw zero `finish_diagnostics`
+  methods on Session alone and one on DiagnosticBundles. Both aliases
+  saw one in either order. A declared empty type had an explicit local
+  definition. The two independent Parcel parents survived publication
+  in either written order. A strict subtype preceded its base. Incompatible
+  lists reported both sites. Only the alias selected with permission
+  allowed an extension. Adding a second selection that made an unnamed
+  Handling a subtype of Peak changed the order from Peak first to Handling
+  first. A new local publication then became the direct target. This
+  checks formation, without executing a type-qualified Parcel method.
+  Selecting only FileOrigin and SyntaxTree retained FileOrigin sizes
+  8/16 and required Document sizes 16/32 at 32/64 bits, even with local
+  homonyms for Package and Document.
+* **Linked execution.** [The price client](check-launch.py) calls both
+  defining interpretations. The original call returned 11, the adapter
+  returned 29 and both aliases in the combined view returned 29 in
+  either order. Withdrawing the forwarding selection stopped translation
+  before directory creation. Separate project and bundled files both
+  named Both.cod returned 31 and 73. The `command_entry` client matched
+  all 42 source directories. The `usage` client matched 101, linked the
+  bundled C provider and had one definition each of `main`, `input_bytes`
+  and `output_bytes`. Empty and multibyte forms produced the exact usage
+  line and status 1. A closed stderr or `/dev/full` gave 74.
+
+Two clean archives of 6392aa40 used the same pinned toolchain and
+Stack dependency cache. Both built the translator with SHA-256
+`f5f1493992c8d847b92bb562d00e7832f028ed580dbe33f0a9c8223e818ce310`.
+Their RequireOperand trees matched byte for byte. Both passed the
+source, launch and delivery scripts, including nested restoration
+and exact reads at both owner widths. Each full compiler entry selected
+101 sources including 24 pcl files. Both still stop at
+[the field selection](../compiler/Command.cod#L117) before creating the
+output directory. The production compiler has yet to build by this route.
+
+## Preserve CoD decisions
+
+The [six counterexamples](../design/HaskellSeed.md#cases-that-passed-translation-with-the-wrong-meaning)
+at 6392aa40 compiled and linked successfully. Their wrong answers exposed
+decisions that the translator had left to C++. See the
+[owner decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8226145183),
+[language guidance](https://github.com/e-wrks/cod-lang/pull/301) and
+[engineering guidance](https://github.com/e-wrks/cod/pull/1016).
+
+**Corrected at [e9028776](https://github.com/e-wrks/cod/tree/e90287761296265d975bab134196d6f1401637b3).**
+[Run the comparisons](check-meaning.py) with the other
+[launch checks](#translate-and-run-a-launch). The six corrected programs
+must each exit 7 with empty stdout and stderr. Each checks a different
+decision before the process exit.
+
+| Decision under CoD v0.12.1 | Implementation and distinguishing observation |
+| --- | --- |
+| [Return destination](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access) | A single-brace body captures the supplying activation. Its void return carries that target through the intervening invocation, which has a different target. A local lambda return would continue to the wrong exit. |
+| [Dynamic installation](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#symbolic-storage-categories) | The [full activation](runtime/delivery.hpp) retains reached installations, handles and regions in registration order. Leaving an ordinary branch keeps ticket 2 active. Leaving its routine restores ticket 1. Cleanup takes the entries in reverse. C process exit skips it. |
+| [Graph edges](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement) | [The backing](runtime/region.hpp) checks width and alignment at the offset slot. Allocation checks the target's own size and alignment. The second one-byte Cell fits at an odd offset. A lexical link and a regional link work, including a target at the last used byte under both regional widths. |
+| [Grouping](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#selecting-user-defined-infix-operators) | Group supported infixes by verified family rank inside each written group before selecting on inputs. With subtraction renamed to `>`, `9 > 4 + 1` gives 6. An explicit right group gives 4. |
+| [Integer inference](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals) | Keep a bare numeral available to each candidate. A standalone `val n <- 1` gets Int64, so `n - 2` is negative. At a call accepting either Int64 or UInt64, 1 fits both and the largest UInt64 fits only one. |
+| [Conversion](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-conversions) | [Check the source and destination](src/CoD/Calls.hs) and [emit the conversion and scalar slot](src/CoD/Cpp.hs). After conversion to UInt64, adding 300 to the first byte of `"A"` stores 365. A byte slot would store 109. Addition and subtraction check overflow at the selected width. |
+
+Additional disposable clients exercised checked I/O failure and a supplied
+return across the inner installation. Both disposed the inner ticket once
+before using the restored outer ticket. A stored bare integer selected the
+signed overload. Each of these checks ran at both optimization levels.
+
+**Explicit refusals.** A selected builder shape can use the default
+initializer only within the supported contributions. Both a grouped and
+a plain explicit constructor on the storage example stop at `make`
+before creating the output directory. The translator also refuses an
+ambiguous numerical call and a standalone integer exceeding Int64. It
+does not implement general checked narrowing, value-carrying returns
+from supplied groups, deferred code or general exception handling.
+An unhandled arithmetic failure terminates this trusted build.
+
+**Unverified.** The constructor probes do not establish whether that
+client is entitled to the privileged text storage. They establish no
+execution of a user constructor. The checks cover the admitted operations
+on these callers. They cannot establish full grammar or numeric coverage.
+
+**Replay.** Two clean archives of e9028776 shared the pinned Stack
+dependency cache. They built identical translators with SHA-256
+`738308f14bbc2baed6e9be737793489c76beacb156440bf293d92399ca198b17`
+and identical RequireOperand trees. Both passed the source, meaning,
+launch and delivery scripts with packaged Clang++ 23.1.7. Each command
+selected 101 sources including 24 pcl files and refused at
+`Command.cod:117:17` without creating the output directory. The separate
+world probes again rejected the twelve foreign operations and retained
+the changed parent order and hidden layouts. The 42-source path client
+and the two-package client linked and ran at both optimization levels.
+
+On 6392aa40 the nested return and conditional installation gave 9,
+both one-byte link programs aborted, the operator gave 4 and the bare
+integer gave 9. A strict build diagnosed the comparison against 365
+on the former byte slot. Comparing only against 109 exposed the
+truncation at runtime. Neither of the two explicit constructor probes
+was refused on that earlier revision.
+
+## Check imported helpers
+
+At [e9028776](https://github.com/e-wrks/cod/tree/e90287761296265d975bab134196d6f1401637b3/translator),
+calling the original and extended families directly gave 11 and 29.
+Calling through the same helper in those two interpretations gave 11
+twice. The translator had kept the original body link after an `import`.
+See [the example](../design/ModuleWorlds.md#check-an-imported-helper-before-fusion),
+[cod-lang #302](https://github.com/e-wrks/cod-lang/pull/302) and
+[#1017](https://github.com/e-wrks/cod/pull/1017).
+
+[Formation](src/CoD/World.hs) retains the defining syntax, private
+references and fixed calls. For an imported body it reconnects adaptable
+dependencies by family identity in the receiving interpretation. This
+includes a dependency reached through another helper without bringing
+its name or extension permission into scope. The same declaration can
+therefore supply two bodies in one executable. Each demanded body checks
+its calls against its prepared scope. Fusion connects established links.
+See CoD v0.12.1 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#public-selectors)
+and [Specificity of input owner equalities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities).
+
+The [launch checks](check-launch.py) pass the same loan twice. The
+original helper returns 11. Importing the helper and extending its
+dependency selects the stronger owner equality and returns 29. Selecting
+the helper with `using` preserves 11. An intermediate helper preserves
+the same distinction. A private call still returns 37 despite a local
+homonym returning 49. A relay of the adapted family returns 29 for
+text and 43 for the added integer overload.
+
+At [f99d3613](https://github.com/e-wrks/cod/tree/f99d3613d8f112dc99ea91a75df7056211afaa9e/translator)
+the separate calls worked, but selecting the helper twice in one scope
+with different verbs silently gave 29 for both. This subset holds one
+interpretation per free method in a scope. It retains all candidates
+and withholds the unsupported links for a mixed free family. A call
+through either spelling or a further publication stops at the actual
+use before output. Unused selections still allow an independent call.
+Two `using` aliases gave 11 twice and two `import` aliases gave 29 twice
+in either order. A `Verbatim` path on an incomplete record alone cannot
+establish a callable target. The unsupported `Int32` input and `Rune`
+result probes both stop on demand.
+
+Two clean builds of [6cac8bd2](https://github.com/e-wrks/cod/tree/6cac8bd2340f7703a63dfc0bf95ee33c7a6f7732/translator)
+shared the pinned tools and Stack dependency cache. Each translator had SHA-256
+`bb7b62bdec3a215c7e9d9701fcf9e434abc64ced356c0d61eeaa13c14e9d9000`.
+Both passed the source, meaning, launch and delivery scripts. The
+RequireOperand trees and per-command source lists matched byte for byte.
+The separate GHC, parent and layout probes repeated the
+[boundary checks](#check-the-boundary-independently). The 42-source
+path client and the two-package program linked and ran at both optimization
+levels. Separate `using` and `import` clients of the real `usage` each
+linked 101 sources with the native provider. Empty, multibyte and
+18,000-byte forms gave the exact line and status 1. Delivery to
+`/dev/full` gave 74. Each executable defined `main`, `input_bytes` and
+`output_bytes` once. Both original compiler entries still stop at
+[`Command.cod:117:17`](../compiler/Command.cod#L117) before output.
 
 ## Prepare GHC
 
@@ -134,19 +330,33 @@ started at byte 149. Use compiled clients for this setup. A separate
 
 ## Translate and run a launch
 
-With the same setup and executable, run the [launch checks](check-launch.py)
-or inspect the standalone program for [RequireOperand.cod](../workloads/projects/types/RequireOperand.cod).
+With the same setup and executable, run the [semantic comparisons](check-meaning.py),
+[launch checks](check-launch.py) and [delivery checks](check-delivery.py). The invocation
+`cpp PROJECT ENTRY NEW_DIRECTORY` requires an absent output directory.
+Each selected source, including a pure forwarder, has a `unit.cpp` under
+`project/<logical path>/` or `bundled/<logical path>/`. The common
+`launch.hpp` declares the links. `launch.cpp` defines the C views once
+and passes the active context through the dependency initializers and
+calls. [The build helper](units.py) compiles the active sources to separate
+objects and supplies the empty units to the same driver at link time.
+For [RequireOperand.cod](../workloads/projects/types/RequireOperand.cod)
+one Clang++ invocation can compile and link all the separate sources.
 
 ```bash
+python3 -EB translator/check-meaning.py "$exe"
 python3 -EB translator/check-launch.py "$exe"
+python3 -EB translator/check-delivery.py "$exe"
 (
   set -eu
   project=$(mktemp -d)
   trap 'rm -r "$project"' EXIT
   ln -s "$PWD/bundled" "$project/bundled"
   cp workloads/projects/types/RequireOperand.cod "$project/__main__.cod"
-  "$exe" cpp "$project" __main__.cod > "$project/check.cpp"
-  tools/llvm c++ -std=c++20 -O2 "$project/check.cpp" -o "$project/check"
+  out="$project/generated"
+  "$exe" cpp "$project" __main__.cod "$out"
+  mapfile -d '' -t units < <(find "$out" -name '*.cpp' -print0)
+  tools/llvm c++ -std=c++20 -O2 -Itranslator/runtime -I"$out" \
+    "${units[@]}" -o "$project/check"
   status=0
   env -i "$project/check" || status=$?
   test "$status" = 64
@@ -155,13 +365,16 @@ python3 -EB translator/check-launch.py "$exe"
 ```
 
 [Body parsing](src/CoD/Body.hs) resumes at the recorded byte offset.
-[Resolution](src/CoD/Resolve.hs) visits dependencies before users,
-collects the local heads before checking calls, and carries each
-selected operation through aliases. This subset has acyclic requests,
+[Resolution](src/CoD/Resolve.hs) forms dependencies before users,
+then collects demanded links from callers back to their providers.
+Check each demanded definition in its [prepared interpretation](#check-imported-helpers),
+including private helper calls.
+Initialization runs dependencies first. This subset has acyclic requests,
 plain selections and re-exports, niladic procedures, count comparisons
 against decimal numerals, and literal process statuses. It cannot read
 back the stored Boolean yet. The [C++ tree](src/CoD/Cpp.hs) gives each
-launch its own fields and methods. Only the resolved host exit prepares
+launch its own fields and active symbol slots. Only the resolved host
+exit prepares
 an Int32 once and calls `std::exit`. See CoD v0.12.1
 [Entry and lifetime](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#entry-and-lifetime)
 and [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules).
@@ -193,8 +406,8 @@ groups, comments and strings must not change the end of the body.
 
 [Resolution](src/CoD/Resolve.hs) starts with every executable prefix,
 including the entry. The emitted calls in all branches identify the
-procedures still to translate. Each selected procedure uses its declaring
-scope and revision. Repeated calls share the translated method. This
+procedures still to translate. At this stage each selected procedure used
+its declaring scope and revision. Repeated calls shared the translated method. This
 revision admitted a single free definition per family. Competing
 definitions stopped formation. A procedure outside the demand set
 can have an unimplemented body. A selected body with unsupported
@@ -388,8 +601,8 @@ argument. It reaches the actual `report`, [text copy](../compiler/Spelling.cod),
 The [shared driver](../tools/README.md) compiles the unchanged
 [POSIX provider](../bundled/os/file/StandardErrorPosix.c) as C11 with
 `-D_POSIX_C_SOURCE=200809L -include translator/runtime/cod_native.h`.
-Link its object with the generated C++20 using `-Itranslator/runtime`
-and use `-pthread` in both commands. Keep stderr open and stable with
+Link its object with the generated C++20 units using `-Itranslator/runtime`
+and `-I"$out"`. Use `-pthread` in both commands. Keep stderr open and stable with
 exclusive access, no pending stdio output and no independent SIGPIPE.
 
 The group occupies the first argument slot. It borrows the lexical
@@ -400,7 +613,7 @@ exits restore the previous slot and dispose of the handle. Failed
 acquisition creates no such obligation.
 
 The [C interface](runtime/cod_native.h) carries the backing owner, byte
-offset and size. The [adapter](runtime/delivery.hpp) checks the range
+offset and size. The [native accessors](runtime/native_views.inc) check the range
 against the current backing at access. A present empty input has a valid
 end offset and requires no byte access. A positive I/O error becomes a
 checked exception on return from C. A failed transport or malformed

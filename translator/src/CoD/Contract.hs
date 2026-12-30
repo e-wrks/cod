@@ -1,0 +1,47 @@
+{-# LANGUAGE DeriveAnyClass #-}
+-- Parameterize every connection in a method header. Publication replaces
+-- local heads with declaration keys, receipt does the inverse.
+module CoD.Contract where
+
+import qualified CoD.Cpp as C
+import Control.DeepSeq (NFData)
+import Data.ByteString (ByteString)
+import qualified Data.Map.Strict as Map
+import Data.List (mapAccumL)
+import GHC.Generics (Generic)
+
+data Access = ReadonlyTarget | WritableTarget deriving (Eq, Ord, Generic, NFData)
+data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
+data ArrayType h = Bytes h h deriving (Eq, Ord, Functor, Generic, NFData)
+data Kind h
+  = Plain | NulFree | Writable h | Readonly h | EnumValue h
+  | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
+  | ProductPointer h Access | HandleLoan h | HereBody | Pointer (ArrayType h)
+  | ArrayTarget (ArrayType h) | ByteLoan (ArrayType h) | Fresh (ArrayType h)
+  | IndexValue h deriving (Eq, Ord, Functor, Generic, NFData)
+
+data Owner h = Acquired Int | Installation h | Launch | Image | Lexical
+             | SelfOwner | Role ByteString deriving (Eq, Functor, Generic, NFData)
+data Result h = Scalar C.Output | Copied (Kind h) | Owned h
+              | Reference (ArrayType h) ByteString | Nullable (ArrayType h) ByteString
+              | Existing h (Owner h) deriving (Eq, Functor, Generic, NFData)
+data Formal h = Formal ByteString (Kind h) ByteString | ArraySelf (ArrayType h)
+              | Supplier ByteString | ByValue ByteString (Kind h)
+              deriving (Eq, Functor, Generic, NFData)
+data Signature h = Signature [Formal h] (Maybe (Result h))
+  deriving (Eq, Functor, Generic, NFData)
+
+-- The first formal includes the receiver on a member. Distinguish shared
+-- owner roles from independent ones without depending on binder spelling.
+data Pattern h = LoanPattern (Kind h) Int | Receiver (ArrayType h)
+               | HerePattern | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
+
+patterns :: Signature h -> [Pattern h]
+patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
+  where
+    describe roles (Formal _ k r) =
+      let n = Map.findWithDefault (Map.size roles) r roles
+      in (Map.insert r n roles, LoanPattern k n)
+    describe roles (ArraySelf a) = (roles, Receiver a)
+    describe roles (Supplier _) = (roles, HerePattern)
+    describe roles (ByValue _ k) = (roles, ValuePattern k)

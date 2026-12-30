@@ -1,32 +1,43 @@
--- Standalone C++ for one launch. No lookup of CoD names in this tree.
+{-# LANGUAGE DeriveAnyClass, LambdaCase #-}
+-- One translation unit per source. Only object links survive selection.
 module CoD.Cpp where
 
+import CoD.Sources (Source(..), Root(..))
+import Control.DeepSeq (NFData)
+import GHC.Generics (Generic)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
 import Data.Int (Int32)
 import Data.List (intercalate)
 import Data.Word (Word8, Word64)
+import System.FilePath ((</>))
 import Numeric (showHex)
 
-newtype Method = Method Int deriving (Eq, Ord, Show)
-newtype Field = Field Int deriving (Eq, Show)
+-- Object linkage for this build only. No type or overload lookup here.
+data Link = ObjectCode Source Int deriving (Eq, Ord, Generic, NFData)
+data Binding = Binding Source ByteString deriving (Eq, Ord, Generic, NFData)
 -- Byte counts at the two possible graph link widths.
-data Measure = Measure Integer Integer deriving Eq
-data Cell = Link | Octet | WordCell deriving Eq
-data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Code | Boolean deriving Eq
+data Measure = Measure Integer Integer deriving (Eq, Generic, NFData)
+data Cell = Link | Octet | WordCell deriving (Eq, Generic, NFData)
+data Width = I64 | U64 | U8 deriving (Eq, Generic, NFData)
+data Operation = Equal | Greater | AtMost | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value
+  deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
            | Read Cell Measure Value | AsBytes Value | Empty (Maybe Value)
            | Argument Word64 | Image ByteString | Parameter Int | Local Int
            | EnumCode Word8 | Choose Value Value Value
-           | Number Word64 | Root Value
-           | Destination | BackingOf Value | Payload Int | Current Int | Callback [Statement]
+           | Number Width Word64 | Widen Width Value | Root Value
+           | Destination | BackingOf Value | Payload Int | Current Binding | Callback [Statement]
            | Argc | ByteCount Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
-data Invocation = Invoke Method [Value]
+  deriving (Generic, NFData)
+data Invocation = Invoke Link [Value]
+  deriving (Generic, NFData)
 data Status = Constant Int32 | Result Invocation
-data Statement = Set Field Value | If Value [Statement] [Statement]
+  deriving (Generic, NFData)
+data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Update Value Write | Rebind Value Value
                | Leave | While Value [Statement]
                | Call Invocation | Exit Status | Return Status
@@ -34,62 +45,98 @@ data Statement = Set Field Value | If Value [Statement] [Statement]
                | PassOwner Int (Maybe Value) Invocation
                | ReturnNull | Match Value Int [Statement] [Statement]
                | Allocate Int Value Word64
-               | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
+               | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreByte Value Value Value
-               | ReturnLoan Value | OwnHandle Int Method | Install Int Method | Deliver Value
+               | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
-data Output = Void | CodeResult | BoolResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving Eq
+  deriving (Generic, NFData)
+data Output = Void | CodeResult | BoolResult | SignedResult | WordResult | Int32Result | ArrayResult | LinkResult | HandleResult | RegionResult deriving (Eq, Generic, NFData)
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureBytes
+  deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
-data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
+  deriving (Generic, NFData)
+data Unit = Unit Source [Binding] [Binding] [(Link, Procedure)] [Statement]
+  deriving (Generic, NFData)
 
-render :: Program -> String
-render (Program fields slots methods start) = unlines $
-  [ "#include <cstdint>"
-  , "#include <cstdlib>"
-  , "#include <functional>"
-  , "#include <string>"
-  , "#include <string_view>"
-  , "struct Builder { std::string bytes; };"
-  ] ++ ["#include \"region.hpp\"" | lexical start || any regional methods] ++ support ++
-  [ ""
-  , "struct Program {"
-  , "  std::uint64_t argc;"
-  , "  char** argv;"
-  , "  std::string_view argument(std::uint64_t i) const {"
-  , "    if (i >= argc) std::abort();"
-  , "    return argv[i];"
-  , "  }"
-  ] ++ ["  bool " ++ field f ++ "{};" | f <- fields]
-    ++ ["  void* " ++ slot i ++ "{};" | i <- slots]
-    ++ concatMap (uncurry (procedure . method)) methods
-    ++ procedure "run" (Procedure Void [] start) ++
-  [ "};"
-  , ""
-  , "int main(int argc, char** argv) {"
-  , "  try { Program{static_cast<std::uint64_t>(argc), argv}.run(); }"
-  , "  catch (...) { std::abort(); }"
-  , "}"
-  ]
+-- Path routing belongs to generated files and linkage, never to dispatch.
+directory :: Source -> FilePath
+directory (Source root file) = (case root of Project -> "project"; Bundled -> "bundled") </> file
+
+-- Single braces retain the supplier's control and storage destinations.
+within :: (Statement -> Bool) -> [Statement] -> Bool
+within test = any visit
   where
-    lexical = any $ \stmt -> case stmt of
-      Let _ (New Nothing _ _ _) -> True
-      While _ body -> lexical body
-      PassOwner _ Nothing _ -> True
-      -- A supplied group shares the lexical scope of its supplier.
-      Call (Invoke _ inputs) -> or [lexical body | Callback body <- inputs]
-      If _ yes no -> lexical yes || lexical no
-      Protect body handler -> lexical body || lexical handler
-      Match _ _ absent present -> lexical absent || lexical present
-      Loop _ _ _ body -> lexical body
+    descend = within test
+    visit stmt = test stmt || case stmt of
+      While _ body -> descend body
+      Call (Invoke _ inputs) -> or [descend body | Callback body <- inputs]
+      If _ yes no -> descend yes || descend no
+      Protect body handler -> descend body || descend handler
+      Match _ _ absent present -> descend absent || descend present
+      Loop _ _ _ body -> descend body
       _ -> False
-    regional (_, Procedure out inputs body) = lexical body || out `elem` [RegionResult, ArrayResult, LinkResult]
-      || any (`elem` [ProductRef, BytesLoan, ByteTarget]) inputs
-    regional _ = False
-    support = case [decl link shape | (_, External link shape) <- methods] of
-      [] -> ["struct IOException { int error; };"]
-      native -> "#include \"delivery.hpp\"" : concat native
+
+leaves :: [Statement] -> Bool
+leaves = within (\case Leave -> True; _ -> False)
+
+render :: [Unit] -> [(FilePath, String)]
+render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : map emitUnit units
+  where
+    header =
+      [ "#pragma once"
+      , "#include <functional>"
+      , "#include <string>"
+      , "#include <string_view>"
+      , "#include \"delivery.hpp\""
+      , "struct ArithmeticOverflow {};"
+      , "struct Builder { std::string bytes; };"
+      , "struct Context {"
+      , "  std::uint64_t argc;"
+      , "  char** argv;"
+      , "  std::string_view argument(std::uint64_t i) const {"
+      , "    if (i >= argc) std::abort();"
+      , "    return argv[i];"
+      , "  }"
+      ] ++ ["  bool " ++ field f ++ "{};" | Unit _ fields _ _ _ <- units, f <- fields]
+        ++ ["  void* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, i <- slots]
+        ++ ["};"]
+        ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
+        ++ ["void " ++ initName src ++ "(Context&);" | src <- initialized]
+    initialized = [src | Unit src _ _ _ (_:_) <- units]
+    include = "#include \"launch.hpp\""
+    start =
+      [ include
+      , "#include \"native_views.inc\""
+      , "int main(int argc, char** argv) {"
+      , "  try {"
+      , "    [[maybe_unused]] Context ctx{static_cast<std::uint64_t>(argc), argv};"
+      ] ++ ["    " ++ initName src ++ "(ctx);" | src <- initialized]
+        ++ ["  } catch (...) { std::abort(); }", "}"]
+    emitUnit (Unit source _ _ bodies statements') =
+      (directory source </> "unit.cpp", unlines contents)
+      where
+        contents
+          | null bodies && null statements' = ["// No executable declarations demanded."]
+          | otherwise = [include] ++ concat [decl link shape | (_, External link shape) <- bodies]
+            ++ concatMap (uncurry (procedure . method)) bodies
+            ++ if null statements' then [] else procedure (initName source) (Procedure Void [] statements')
+    -- Encode spelling bytes without depending on basename uniqueness.
+    escaped xs = concatMap (\x -> showHex (fromEnum x) "_") xs
+    unitName = escaped . directory
+    initName source = "init_" ++ unitName source
+    field (Binding src name) = "v_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
+    slot (Binding src name) = "s_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
+    method (ObjectCode src n) = "p_" ++ unitName src ++ show n
+    lexical = within $ \stmt -> case stmt of
+      Let _ (New Nothing _ _ _) -> True
+      PassOwner _ Nothing _ -> True
+      _ -> False
+    owns = within $ \stmt -> case stmt of
+      Acquire{} -> True
+      OwnHandle{} -> True
+      Install{} -> True
+      _ -> False
     decl link (Open _) =
       ["extern \"C\" NativeStatus cod_new_" ++ link ++ "(void**);"
       ,"extern \"C\" void cod_dispose_" ++ link ++ "(void*);"]
@@ -98,20 +145,22 @@ render (Program fields slots methods start) = unlines $
     decl link TestBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput, std::uint8_t*);"]
     decl link MeasureBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, std::uint64_t*);"]
     decl link WithBytes = ["extern \"C\" NativeStatus cod_native_" ++ link ++ "(void*, NativeInput);"]
-    slot i = "slot" ++ show i
-    field (Field n) = "v" ++ show n
-    method (Method n) = "p" ++ show n
     result Void = "void"
     result CodeResult = "std::uint8_t"
     result BoolResult = "bool"
+    result SignedResult = width I64
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
     result LinkResult = "Location"
     result ArrayResult = "RegionalBytes"
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
-    passing Code = "std::uint8_t"
+    width I64 = "std::int64_t"
+    width U64 = "std::uint64_t"
+    width U8 = "std::uint8_t"
+    passing Code = width U8
     passing Boolean = "bool"
+    passing Signed = width I64
     passing Unsigned = "std::uint64_t"
     passing ProductRef = "Location"
     passing Here = "const std::function<void()>&"
@@ -121,52 +170,61 @@ render (Program fields slots methods start) = unlines $
     passing ConstBuilderRef = "const Builder&"
     passing BytesLoan = "const RegionalBytes"
     passing ByteTarget = "RegionalBytes"
-    procedure name (External link shape) = case shape of
-      Open checked -> ["  Resource " ++ name ++ "() {"
-              ,"    return acquire(cod_new_" ++ link ++ ", cod_dispose_" ++ link
-                 ++ (if checked then ", true);" else ", false);"), "  }"]
-      FillBytes -> ["  void " ++ name ++ "(void* handle, RegionalBytes bytes) {"
-                   ,"    check_status(cod_native_" ++ link ++ "(handle, writable(bytes)));", "  }"]
-      TestBytes -> ["  bool " ++ name ++ "(void* handle, const RegionalBytes bytes) {"
-                   ,"    std::uint8_t result = 2;"
+    prototype name proc = returnType ++ " " ++ name ++ "("
+      ++ intercalate ", " ("[[maybe_unused]] Context& ctx" : args) ++ ")"
+      where
+        (returnType, args) = case proc of
+          External _ (Open _) -> ("Resource", [])
+          External _ FillBytes -> ("void", ["void* handle", "RegionalBytes bytes"])
+          External _ TestBytes -> ("bool", ["void* handle", "const RegionalBytes bytes"])
+          External _ MeasureBytes -> ("std::uint64_t", ["void* handle"])
+          External _ Unary -> ("void", ["void* handle"])
+          External _ WithBytes -> ("void", ["void* handle", "const RegionalBytes bytes"])
+          Procedure output formals _ -> (result output,
+            ["Backing& destination" | output == ArrayResult] ++
+            ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals])
+    procedure name proc = [prototype name proc ++ " {"] ++ bodyOf proc ++ ["}"]
+    bodyOf (External link shape) = case shape of
+      Open checked -> ["    return acquire(cod_new_" ++ link ++ ", cod_dispose_" ++ link
+                 ++ (if checked then ", true);" else ", false);")]
+      FillBytes -> ["    check_status(cod_native_" ++ link ++ "(handle, writable(bytes)));"]
+      TestBytes -> ["    std::uint8_t result = 2;"
                    ,"    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes), &result));"
                    ,"    if (result > 1) throw BoundaryFailure{};"
-                   ,"    return result != 0;", "  }"]
-      MeasureBytes -> ["  std::uint64_t " ++ name ++ "(void* handle) {"
-                 ,"    std::uint64_t result;"
+                   ,"    return result != 0;"]
+      MeasureBytes -> ["    std::uint64_t result;"
                  ,"    check_status(cod_native_" ++ link ++ "(handle, &result));"
-                 ,"    return result;", "  }"]
-      Unary -> ["  void " ++ name ++ "(void* handle) {"
-               ,"    check_status(cod_native_" ++ link ++ "(handle));", "  }"]
-      WithBytes -> ["  void " ++ name ++ "(void* handle, const RegionalBytes bytes) {"
-                   ,"    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes)));", "  }"]
-    procedure name (Procedure output formals body) =
-      let args = ["[[maybe_unused]] " ++ passing ty ++ " x" ++ show i | (i,ty) <- zip [0::Int ..] formals]
-          dest = ["Backing& destination" | output == ArrayResult]
-      in ["  " ++ result output ++ " " ++ name ++ "(" ++ intercalate ", " (dest ++ args) ++ ") {"]
-         ++ ["    Backing lexical{Edges::Narrow};" | lexical body]
-         ++ statements "    " body ++ ["  }"]
-    statements indent body = concat (zipWith (emit indent) [0::Int ..] body)
-    emit indent position stmt = case stmt of
+                 ,"    return result;"]
+      Unary -> ["    check_status(cod_native_" ++ link ++ "(handle));"]
+      WithBytes -> ["    check_status(cod_native_" ++ link ++ "(handle, borrow(bytes)));"]
+    bodyOf (Procedure _ _ body) =
+      ["  Backing lexical{Edges::Narrow};" | lexical body] ++
+      ["  Activation activation;" | owns body || leaves body] ++
+      if leaves body then ["  try {"] ++ statements "    " body ++
+        ["  } catch (const VoidReturn& transfer) {"
+        ,"    if (transfer.target != &activation) throw;"
+        ,"  }"]
+      else statements "  " body
+    statements indent = concatMap (emit indent)
+    emit indent stmt = case stmt of
       Acquire n inv ->
-        [indent ++ "std::unique_ptr<Region> " ++ local n ++ ";"] ++
-        application indent inv (\rhs -> [local n ++ " = " ++ rhs ++ ";"])
+        [indent ++ "[[maybe_unused]] Region* " ++ local n ++ ";"] ++
+        application indent inv (\rhs -> [local n ++ " = activation.keep(" ++ rhs ++ ").get();"])
       Update dest write -> [indent ++ writeAt (value dest) write]
       Rebind dest rhs -> [indent ++ value dest ++ ".rebind(" ++ value rhs ++ ");"]
-      Leave -> [indent ++ "return;"]
+      Leave -> [indent ++ "throw VoidReturn{&activation};"]
       While test body -> [indent ++ "while (" ++ value test ++ ") {"]
                          ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
-      BuildRegion width order ->
-        [indent ++ "return make_region(" ++ value width ++ ", {"
+      BuildRegion bits order ->
+        [indent ++ "return make_region(" ++ value bits ++ ", {"
          ++ intercalate ", " (map show order) ++ "});"]
-      OwnHandle n m -> [indent ++ "Resource " ++ local n ++ " = " ++ method m ++ "();"]
-      Install n m -> [indent ++ "Installation installed" ++ show position ++ "{" ++ slot n
-                      ++ ", " ++ method m ++ "()};"]
+      OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
+      Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
       Deliver f -> [indent ++ value f ++ "();"]
       Protect body handler -> [indent ++ "try {"] ++ statements ("  " ++ indent) body
         ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler
         ++ [indent ++ "}"]
-      Set f val -> [indent ++ field f ++ " = " ++ value val ++ ";"]
+      Set f val -> [indent ++ "ctx." ++ field f ++ " = " ++ value val ++ ";"]
       If test body other -> [indent ++ "if (" ++ value test ++ ") {"]
                     ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
                     ++ if null other then [] else [indent ++ "else {"]
@@ -188,6 +246,8 @@ render (Program fields slots methods start) = unlines $
       Allocate n size fill ->
         [indent ++ "RegionalBytes " ++ local n ++ "{destination, destination.allocate_bytes("
                 ++ value size ++ ", " ++ show fill ++ ")};"]
+      ScalarLocal n kind rhs ->
+        [indent ++ "[[maybe_unused]] " ++ passing kind ++ " " ++ local n ++ " = " ++ value rhs ++ ";"]
       Let n rhs -> [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = " ++ value rhs ++ ";"]
       Change dest rhs -> [indent ++ value dest ++ " = " ++ value rhs ++ ";"]
       Assert test -> [indent ++ "if (!(" ++ value test ++ ")) std::abort();"]
@@ -214,7 +274,7 @@ render (Program fields slots methods start) = unlines $
       let inputs = zipWith (\i arg -> ("a" ++ show n ++ "_" ++ show i, value arg)) [0::Int ..] args
           bindings = ["auto&& " ++ key ++ " = " ++ rhs ++ ";" | (key,rhs) <- inputs]
           code = "[[maybe_unused]] auto " ++ local n ++ " = " ++ method m ++ "("
-                  ++ intercalate ", " (dest : map fst inputs) ++ ");"
+                  ++ intercalate ", " ("ctx" : dest : map fst inputs) ++ ");"
       in map (indent ++) (bindings ++ [code])
     prepare indent (Constant n) finish = [indent ++ "{"] ++
       map ((indent ++ "  ") ++) (finish (show n)) ++ [indent ++ "}"]
@@ -224,7 +284,7 @@ render (Program fields slots methods start) = unlines $
     application indent (Invoke m args) finish =
       let inputs = arguments args
           bindings = ["auto&& " ++ name ++ " = " ++ operand ++ ";" | (name,operand) <- inputs]
-          rhs = method m ++ "(" ++ intercalate ", " (map fst inputs) ++ ")"
+          rhs = method m ++ "(" ++ intercalate ", " ("ctx" : map fst inputs) ++ ")"
       in [indent ++ "{"] ++ map ((indent ++ "  ") ++) (bindings ++ finish rhs) ++ [indent ++ "}"]
     -- Views borrow immutable launch, image or lexical snapshot bytes.
     -- Builder references denote the stable object, never its buffer.
@@ -248,34 +308,39 @@ render (Program fields slots methods start) = unlines $
     value (Empty owner) = "Location{" ++ maybe "lexical" value owner ++ ", 0}"
     value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
     value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
-    value (Number n) = show n ++ "ULL"
+    value (Number ty n) = width ty ++ "{" ++ show n ++ "ULL}"
+    value (Widen ty x) = "static_cast<" ++ width ty ++ ">(" ++ value x ++ ")"
     value (Root owner) = value owner ++ "->root()"
     value Destination = "destination"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
-    value (Current i) = "current(" ++ slot i ++ ")"
+    value (Current i) = "current(ctx." ++ slot i ++ ")"
     value (Callback body) = "[&]() {\n" ++ unlines (statements "          " body) ++ "        }"
     value (Local n) = local n
-    value (Argument i) = "argument(" ++ show i ++ "ULL)"
+    value (Argument i) = "ctx.argument(" ++ show i ++ "ULL)"
     value (Parameter i) = "x" ++ show i
     value (Image bytes) = "std::string_view{\"" ++ concatMap escape (B.unpack bytes)
                        ++ "\", " ++ show (B.length bytes) ++ "}"
     value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
-    value Argc = "argc"
+    value Argc = "ctx.argc"
     value (ByteCount arg) = value arg ++ ".size()"
     value (Truth yes) = if yes then "true" else "false"
     value (Not operand) = "(!" ++ value operand ++ ")"
     value (Called inv) = "([&]() " ++ unwords (application "" inv (\rhs -> ["return " ++ rhs ++ ";"])) ++ "())"
     -- Only the short-circuit forms can rely on C++ operand order.
-    value (Binary op lhs rhs)
-      | op == And || op == Or = "(" ++ value lhs ++ operator op ++ value rhs ++ ")"
-      | otherwise = "([&]() { const auto left = " ++ value lhs ++ "; const auto right = "
-                 ++ value rhs ++ "; return left " ++ operator op ++ " right; }())"
-    operator Equal = "=="
-    operator Greater = ">"
-    operator AtMost = "<="
-    operator Plus = "+"
-    operator Minus = "-"
-    operator And = " && "
-    operator Or = " || "
+    value (Binary op lhs rhs) = case op of
+      And -> short "&&"
+      Or -> short "||"
+      Equal -> compareWith "=="
+      Greater -> compareWith ">"
+      AtMost -> compareWith "<="
+      Plus ty -> arithmetic ty "add"
+      Minus ty -> arithmetic ty "sub"
+      where
+        short symbol = "(" ++ value lhs ++ " " ++ symbol ++ " " ++ value rhs ++ ")"
+        ordered action = "([&]() { const auto left = " ++ value lhs ++ "; const auto right = "
+                       ++ value rhs ++ "; " ++ action ++ " }())"
+        compareWith symbol = ordered ("return left " ++ symbol ++ " right;")
+        arithmetic ty action = ordered (width ty ++ " result; if (__builtin_" ++ action
+          ++ "_overflow(left, right, &result)) throw ArithmeticOverflow{}; return result;")
     escape b = "\\x" ++ showHex b ""

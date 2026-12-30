@@ -119,9 +119,11 @@ to omit its body.
 
 ## Generate a source directory for each module
 
-**Correction required.** [The shared tables and single output](../translator/README.md#correct-the-shared-tables-before-extending-translation)
-at 047b336b fail the engineering requirements. Correct formation and
-checking before extending callers that depend on those tables.
+[The counterexample at 047b336b](../translator/README.md#correct-the-shared-tables-before-extending-translation)
+showed that a foreign head could query another scope.
+[The correction at 6392aa40](../translator/README.md#isolate-each-receiving-world)
+confines references to each receiving world and generates separate C++
+translation units. Preserve both boundaries as more callers enter the build.
 
 1. Start each module with its own [local references](CompilerState.md#one-region-per-module-world).
    Check declarations, signatures, fields and demanded bodies in their
@@ -155,7 +157,9 @@ the linked direct overload comparison gave 11 and 29. Routing the
 second call through the imported helper gave 11 twice. Switching that
 helper to `using` left the generated C++ unchanged. Both optimization
 levels exposed the error despite correct directories and rejection of
-foreign lookups. Report formation evidence separately from executing a call. Compare the
+foreign lookups. The [imported helper comparison](../translator/README.md#check-imported-helpers)
+now exercises both interpretations and a mixed selection outside the
+translator's coverage. Report formation evidence separately from executing a call. Compare the
 source inventory with the generated directories and run an actual linked
 client across units. A successful link cannot establish world isolation.
 
