@@ -1560,3 +1560,39 @@ passed twice. The [private delivery copy](check-delivery.py) keeps the
 actual child body and bounds the supplied parser before Reader reception.
 The complete commands still select 101 sources each including 24 pcl
 and stop at Command.cod 117:17 before emission.
+
+## Forward a fresh Reader
+
+At [089e6579](https://github.com/e-wrks/cod/tree/089e6579f8d3272226caececcd6433d3242e3c6c/translator),
+[reader](../compiler/grammar/reader/Reader.cod#L11-L29) calls look and
+forwards the fresh result of current_reader. Under CoD v0.12.1
+[Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#lexical-record-results),
+selection precedes the comparison of the nominal view, slots and substituted
+owners. The translator emits one call. The four slots retain the readonly
+source in I, writable session and diagnostic in P, and writable token in L.
+The producer has allocation authority in P. Writing the token requires
+no such authority in L.
+
+The [delivery comparison](check-delivery.py) keeps collect's original
+scratch alive through both callbacks. With scan bounded to one token,
+the received slot showed past 7, the enclosing callback saw the edit to
+17 and collect saw its edit to 47. A separate private copy renamed the
+producer, reordered its owner declarations and counted one invocation.
+An unrelated view with identical fields, exchanged owner roles and
+returning an existing named view all stopped before C++ output.
+In a separate client, two Readers observed later edits to the same
+token and diagnostic. Omitting the Lexeme and TokenKind selections in
+that client still stops at the token slot with an unsupported view target.
+
+[Look](../compiler/TokenReader.cod#L30-L34) selects move_cursor from the
+effective session definition. Its [private helper](../bundled/pcl/Session.cod#L34-L43)
+uses its defining scope. Starting at 1, a token with first 1 and past 7
+preserved continuation, retry and recovery. Changing first to 3 moved
+the cursor to 3 and cleared all three. Both preserved error offset 77
+and returned 23 with the expected bytes at -O0 and -O2.
+
+Two clean archives agreed on the translator (SHA-256
+`3e1915d8f5077ed7de90e719a540af57a84fab8061ab16aa1c7e3dc3c8ab082d`),
+RequireOperand C++ and both source inventories. Source, meaning, launch
+and delivery passed twice. The complete commands each selected 101 files
+including 24 pcl and stopped at Command.cod 117:17 before emission.

@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Forward the [fresh Reader](compiler/grammar/reader/Reader.cod#L11-L29) and follow [the first look](compiler/TokenReader.cod#L30-L34) to cursor movement. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Copy both endpoints from skip into [scan](compiler/Lexer.cod#L136-L146) and distinguish a damaged comment from ordinary trivia. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [Forwarding a fresh Reader](translator/README.md#forward-a-fresh-reader) preserved the token across callbacks. With a bounded scanner, look cleared retry state only when the cursor moved.
 - **Delivered** `seed-translator` — [Parser rejection](translator/README.md#return-to-the-installing-parser-call) made the installing call return false across intervening calls and cleanup. A bounded collection ran the actual child outcome logic.
-- **Delivered** `seed-translator` — [The active input view](translator/README.md#borrow-the-active-input) reached succeed in a bounded read. Nested calls restored the outer slots. Retaining a symbol owner across calls is explicitly unsupported.
 
 ### Proof
 
