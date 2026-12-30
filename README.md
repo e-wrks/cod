@@ -21,7 +21,7 @@ None.
 
 ### Production compiler
 
-The [CoD seed translator](design/HaskellSeed.md) in `translator/` will produce C++ for the [shared Clang++ toolchain](tools/README.md). Build `cod-seed-translator`, then use it to rebuild both production entries and compare the sources selected for each. The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
+The [CoD seed translator](design/HaskellSeed.md) in `translator/` produces C++ for the [shared Clang++ toolchain](tools/README.md). It can [lend the syntax tree root](translator/README.md#acquire-the-syntax-tree) to a temporary consumer. The project reader also needs [bytes that survive the call that created them](design/Ownership.md#two-destinations-for-text_bytes). The milestone requires rebuilding both production entries and comparing the sources selected for each. The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
