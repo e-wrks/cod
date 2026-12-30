@@ -18,10 +18,11 @@ data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr | Assert Expr
                | Install Name Name (Written [Expr])
-               | If Expr [Statement] | Return Expr
+               | If Expr [Statement] [Statement] | Return Expr
                | OwnHandle Name Name Name (Written [Expr])
                | Acquire Name Name Name (Written [Expr])
                | BuildRegion Name Name Name Name [Name]
+               | Record Name Name (Maybe Name) [Name]
                | Construct Name Name (Written [Expr]) (Maybe Name)
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
@@ -35,6 +36,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Local Name
           | Field Name Name
           | Annotate Expr Name
+          | Choose Expr Expr Expr
           | Flag Bool | Negate Expr | Binary Expr Name Expr deriving Show
 
 -- Continue in the same byte coordinates as the header.
@@ -69,6 +71,7 @@ block = between (punct "{") (punct "}") (many (statement <* semi))
 statement :: Parser Statement
 statement =
   If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (block <|> (pure <$> statement))
+     <*> (word "else" *> (block <|> (pure <$> statement)) <|> pure [])
   <|> Protect <$> (word "try" *> block)
               <*> (word "catch" *> punct "(" *> ordinary)
               <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
@@ -94,9 +97,13 @@ statement =
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
   <|> do
     dest <- word "const" *> word "ref" *> ordinary <* punct "="
-    Construct dest <$> (word "make" *> ordinary) <*> arguments <*> optional (word "in" *> ordinary)
-      <|> PlacedCall dest <$> ordinary <*> arguments
-            <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
+    let construct = do
+          ty <- word "make" *> ordinary
+          let placement = optional (word "in" *> ordinary)
+          Construct dest ty <$> arguments <*> placement
+            <|> Record dest ty <$> placement <*> nullFields
+    construct <|> PlacedCall dest <$> ordinary <*> arguments
+      <*> (word "where" *> punct "[" *> ordinary <* punct "->") <*> (ordinary <* punct "]")
   <|> do
     name <- ordinary
     Send name <$> (punct "." *> ordinary) <*> arguments
@@ -114,9 +121,12 @@ regionResult = do
   option <- punct "->" *> ordinary <* punct ")"
   root <- punct "{" *> ordinary
   ty <- punct "=" *> word "make" *> ordinary
-  fields <- between (punct "{") (punct "}") (many (ordinary <* punct "=" <* word "null" <* semi))
+  fields <- nullFields
   semi *> punct "}"
   pure (BuildRegion width option root ty fields)
+
+nullFields :: Parser [Name]
+nullFields = between (punct "{") (punct "}") (many (ordinary <* punct "=" <* word "null" <* semi))
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
@@ -136,7 +146,10 @@ expr = chain ["||"] (chain ["&&"] comparison)
     typed = do
       value <- atom
       Annotate value <$> (punct ":" *> ordinary) <|> pure value
-    atom = numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
+    conditional = Choose <$> (word "if" *> between (punct "(") (punct ")") expr)
+                         <*> between (punct "{") (punct "}") expr
+                         <*> (word "else" *> between (punct "{") (punct "}") expr)
+    atom = conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
        <|> Supply <$> symbol <|> Literal <$> slice quoted
        <|> between (punct "(") (punct ")") expr <|> named
     named = do

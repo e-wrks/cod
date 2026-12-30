@@ -65,7 +65,8 @@ calls = concatMap $ \stmt -> case stmt of
   C.Exit value -> producer value
   C.Return value -> producer value
   C.Call inv -> targets inv
-  C.If test body -> uses test ++ calls body
+  C.If test yes no -> uses test ++ calls yes ++ calls no
+  C.Record{} -> []
   where
     producer (C.Constant _) = []
     producer (C.Result inv) = targets inv
@@ -73,6 +74,7 @@ calls = concatMap $ \stmt -> case stmt of
     uses value = case value of
       C.Callback body -> calls body
       C.Called inv -> targets inv
+      C.Choose test yes no -> uses test ++ uses yes ++ uses no
       C.Not test -> uses test
       C.Binary _ x y -> uses x ++ uses y
       C.ByteAt base i -> uses base ++ uses i
@@ -101,6 +103,7 @@ demand table pending done (m:rest)
   | otherwise = Left "missing selected declaration"
   where
     returns body = case reverse body of
+      If _ yes no:_ -> returns yes && returns no
       Return{}:_ -> True
       BuildRegion{}:_ -> True
       ReturnNull{}:_ -> True
@@ -111,6 +114,7 @@ sequenceBody :: Signatures -> Scope -> Parameters -> Result -> [Statement] -> Ei
 sequenceBody _ _ _ _ [] = Right []
 sequenceBody table scope locals output (stmt:rest) = do
   (later, code) <- case stmt of
+    Record dest ty owner fields -> bindRecord scope locals output dest ty owner fields
     Let label expr -> bindValue table scope locals label expr
     OwnHandle dest ty ctor inputs -> ownHandle table scope locals dest ty ctor inputs
     Acquire dest ty callee inputs -> acquire table scope locals dest ty callee inputs
@@ -130,8 +134,10 @@ statement table scope locals output (Match subject absent binding present) = do
 statement _ _ _ _ (ReadPointer _ callee _ _ _) = at callee "unsupported top-level pointer"
 statement _ _ _ output (ReturnNull owner) = returnNull output owner
 statement _ scope locals output@Nullable{} (Return value) = returnLoan scope locals output value
-statement table scope locals output (If test body) =
-  C.If <$> condition table scope locals test <*> sequenceBody table scope locals output body
+statement _ _ _ _ (Record dest _ _ _) = at dest "unsupported top-level record"
+statement table scope locals output (If test yes no) =
+  C.If <$> condition table scope locals test <*> run yes <*> run no
+  where run = sequenceBody table scope locals output
 statement table scope locals output (For name start end body) = do
   (inside, loop) <- beginLoop table scope locals name start end
   loop <$> sequenceBody table scope inside output body

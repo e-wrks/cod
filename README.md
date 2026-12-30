@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Follow the [project reader](compiler/Project.cod) through its first load and filename construction.
+- **In progress** `seed-translator` — Follow [source recording](compiler/Discovery.cod#L68-L91) from the filename copy into the publication list.
+- **Delivered** `seed-translator` — [Project loading](translator/README.md#select-the-file-for-the-first-load) selected the requested root through the real command prefixes.
 - **Delivered** `seed-translator` — [Exact file reads](translator/README.md#read-file-contents-in-the-project-owner) retained the original loan across backing growth.
-- **Delivered** `seed-translator` — [Protected file probe](translator/README.md#probe-a-file-inside-the-protected-call) ran through both entries with a temporary project reader.
 
 ### Proof
 

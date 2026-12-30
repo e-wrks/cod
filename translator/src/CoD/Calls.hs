@@ -3,7 +3,7 @@ module CoD.Calls
   , Result(..), outputMode, place, allocate, beginLoop, store, returnLoan
   , condition, scalarReturn, bindValue, assignValue
   , bindPointer, matchPointer, returnNull
-  , acquire, buildRegion
+  , acquire, buildRegion, bindRecord
   , checkIOException, ownHandle, install, hereFormal, suppliedCall, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
   ) where
@@ -21,7 +21,7 @@ import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Char8 as Char8
 import Data.Char (isAscii, isAlphaNum)
-import Data.List (tails)
+import Data.List (elemIndex, tails)
 import Data.Map.Lazy (Map)
 import qualified Data.Map.Lazy as Map
 import qualified Data.Set as Set
@@ -30,7 +30,7 @@ import Text.Megaparsec (between, parseMaybe, sepEndBy, setOffset)
 -- The nominal array and its nominal index are independent of backing.
 data ArrayType = Bytes Head Head deriving Eq
 data Kind = Plain | NulFree | Writable Head | Readonly Head
-          | WordValue | Boolean | ByteValue | Region Head | ProductLoan Head
+          | EnumValue Head | WordValue | Boolean | ByteValue | Region Head | ProductLoan Head
           | HandleLoan Head | HereBody
           | Pointer ArrayType | ArrayTarget ArrayType | ByteLoan ArrayType | Fresh ArrayType | IndexValue Head deriving Eq
 data Result = Scalar C.Output | Copied Kind | Owned Head | Reference ArrayType ByteString
@@ -38,6 +38,7 @@ data Result = Scalar C.Output | Copied Kind | Owned Head | Reference ArrayType B
 
 outputMode :: Result -> C.Output
 outputMode (Scalar output) = output
+outputMode (Copied EnumValue{}) = C.CodeResult
 outputMode (Copied Boolean) = C.BoolResult
 outputMode Copied{} = C.WordResult
 outputMode Owned{} = C.RegionResult
@@ -175,6 +176,7 @@ passing :: Signature -> [C.Passing]
 passing (Signature formals _) = map (mode . kindOf) formals
 
 mode :: Kind -> C.Passing
+mode EnumValue{} = C.Code
 mode Boolean = C.Boolean
 mode IndexValue{} = C.Unsigned
 mode WordValue = C.Unsigned
@@ -378,6 +380,7 @@ loan scope locals (Field source name@(Written _ label)) = do
     _ -> at name "unsupported root access"
 loan _ _ (Annotate _ ty) = at ty "unsupported annotation"
 loan _ _ (Binary _ op _) = at op "unsupported binary input"
+loan _ _ Choose{} = Left "unsupported conditional loan"
 loan _ _ Flag{} = Left "unsupported Boolean loan"
 loan _ _ Negate{} = Left "unsupported prefix loan"
 loan _ _ (Call name _) = at name "unsupported text producer"
@@ -441,8 +444,20 @@ scalarType scope name@(Written _ key)
   | key == "UInt64" && builtinType scope name = Right WordValue
   | otherwise = do
       h <- lookupName scope name
-      unless (Set.member WordBrand (contributions scope h)) (at name "expected a UInt64 brand")
-      pure (IndexValue h)
+      if Set.member WordBrand (contributions scope h) then pure (IndexValue h)
+      else case enumLabels scope h of
+        Just _ -> pure (EnumValue h)
+        Nothing -> at name "unsupported scalar type"
+
+enumLabels :: Scope -> Head -> Maybe [ByteString]
+enumLabels scope key = case [labels | ByteEnum labels <- Set.toList (contributions scope key)] of
+  [labels] -> Just labels
+  _ -> Nothing
+
+copyable :: Kind -> Bool
+copyable Boolean = True
+copyable EnumValue{} = True
+copyable kind = numeric kind
 
 numeric :: Kind -> Bool
 numeric WordValue = True
@@ -458,7 +473,18 @@ operand table scope locals expr = case expr of
   Negate value -> scalar Boolean . C.Not <$> condition table scope locals value
   Binary x op y -> binary table scope locals op =<< traverse readValue [x, y]
   Numeral n (Just ty) -> convert ty =<< loan scope locals (Numeral n Nothing)
+  Annotate (Local name@(Written _ label)) ty
+    | Map.notMember label locals, Left _ <- lookupName scope name
+    , Right key <- lookupName scope ty, Just labels <- enumLabels scope key -> do
+        code <- maybe (at name "unknown enum member") Right (elemIndex label labels)
+        pure (scalar (EnumValue key) (C.EnumCode (fromIntegral code)))
   Annotate x ty -> convert ty =<< readValue x
+  Choose test yes no -> do
+    guardValue <- condition table scope locals test
+    Loan a _ lhs <- readValue yes
+    Loan b _ rhs <- readValue no
+    unless (a == b && copyable a) (Left "unsupported conditional result")
+    pure (scalar a (C.Choose guardValue lhs rhs))
   Field name@(Written _ key) (Written _ "size") -> case Map.lookup key locals of
     Just (Loan ty _ _) | isBytes ty -> do
       (axis, value) <- arrayLoan scope locals name
@@ -495,7 +521,8 @@ operand table scope locals expr = case expr of
     isBytes _ = False
     convert ty (Loan source _ value) = do
       dest <- scalarType scope ty
-      unless (numeric dest && numeric source) (at ty "unsupported conversion")
+      unless ((numeric dest && numeric source) || (dest == source && copyable dest))
+        (at ty "unsupported conversion")
       pure (scalar dest value)
 
 scalar :: Kind -> C.Value -> Loan
@@ -525,7 +552,7 @@ binary table scope locals op@(Written site spelling) args@[Loan a _ x, Loan b _ 
     free _ = at op "unsupported operator contribution"
     compatible = numeric a && numeric b && (a == b || a == WordValue || b == WordValue)
     intrinsic key = case key of
-      Builtin Equal | compatible || (a == Boolean && b == Boolean) -> comparison C.Equal
+      Builtin Equal | compatible || (a == b && copyable a) -> comparison C.Equal
       Builtin Greater | compatible -> comparison C.Greater
       Builtin AtMost | compatible -> comparison C.AtMost
       Builtin Plus | a == b && unsigned -> pure (scalar a (C.Binary C.Plus x y))
@@ -550,7 +577,7 @@ scalarReturn table scope locals expected expr = do
 bindValue :: Signatures -> Scope -> Parameters -> Name -> Expr -> Either String (Parameters, C.Statement)
 bindValue table scope locals name@(Written _ key) expr = do
   Loan kind _ value <- operand table scope locals expr
-  unless (Map.notMember key locals && (numeric kind || kind == Boolean)) (at name "unsupported local value")
+  unless (Map.notMember key locals && copyable kind) (at name "unsupported local value")
   let n = Map.size locals
   pure (Map.insert key (scalar kind (C.Local n)) locals, C.Let n value)
 
@@ -651,7 +678,7 @@ rootField scope schema = case [(field, target) | RequiredRoot field target <- Se
   [root] -> Just root
   _ -> Nothing
 
-nullableFields :: Scope -> Head -> Maybe [(ByteString, Head)]
+nullableFields :: Scope -> Head -> Maybe [Link]
 nullableFields scope key = case [fs | NullableFields fs <- Set.toList (contributions scope key)] of
   [fields] -> Just fields
   _ -> Nothing
@@ -675,12 +702,7 @@ buildRegion scope locals (Owned schema) width option@(Written _ label) root@(Wri
   unless (kind == WordValue) (at width "expected an unsigned width")
   target <- lookupName scope ty
   unless (rootField scope schema == Just (field, target)) (at root "wrong root initializer")
-  fields <- maybe (at ty "unsupported region layout") Right (nullableFields scope target)
-  let indices = Map.fromList (zip (map fst fields) [0..])
-      index name@(Written _ member) = maybe (at name "unknown field") Right (Map.lookup member indices)
-  order <- traverse index writes
-  unless (length order == length fields && Set.size (Set.fromList order) == length fields)
-    (at ty "expected one null initializer per member")
+  order <- nullWrites scope ty target writes
   pure (C.BuildRegion bits order)
 buildRegion _ _ _ _ _ root _ _ = at root "expected an owning result"
 
@@ -720,3 +742,26 @@ matchPointer scope locals subject (RefBinding name@(Written _ key) ty (Written _
 returnNull :: Result -> Name -> Either String C.Statement
 returnNull (Nullable _ key) (Written _ role) | key == role = pure C.ReturnNull
 returnNull _ name = at name "wrong absent result owner"
+
+nullWrites :: Scope -> Name -> Head -> [Name] -> Either String [Int]
+nullWrites scope ty target writes = do
+  fields <- maybe (at ty "unsupported link record") Right (nullableFields scope target)
+  let indices = Map.fromList (zip [label | Link label _ _ <- fields] [0..])
+      index name@(Written _ member) = maybe (at name "unknown field") Right (Map.lookup member indices)
+  order <- traverse index writes
+  unless (length order == length fields && Set.size (Set.fromList order) == length fields)
+    (at ty "expected one null initializer per member")
+  pure order
+
+bindRecord :: Scope -> Parameters -> Result -> Name -> Name -> Maybe Name -> [Name]
+           -> Either String (Parameters, C.Statement)
+bindRecord scope locals output dest@(Written _ key) ty location fields = do
+  unless (Map.notMember key locals) (at dest "unsupported shadowing")
+  target <- lookupName scope ty
+  writes <- nullWrites scope ty target fields
+  (owner, storage) <- case location of
+    Nothing -> pure (Lexical, Nothing)
+    Just name@(Written _ role) -> (Role role,) . Just <$> backing locals output name
+  let n = Map.size locals
+      record = Loan (ProductLoan target) owner (C.Local n)
+  pure (Map.insert key record locals, C.Record n storage writes)

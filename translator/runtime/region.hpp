@@ -37,6 +37,15 @@ public:
         return reserve(count * stride, stride);
     }
 
+    std::uint64_t allocate_record(std::initializer_list<std::size_t> writes) {
+        const auto record = allocate_edges(writes.size());
+        for (auto index : writes) {
+            if (index >= writes.size()) throw RegionFailure{};
+            write(record + index * width(), 0);
+        }
+        return record;
+    }
+
     std::uint64_t allocate_bytes(std::uint64_t size, std::uint8_t fill) {
         if (size > limit - sizeof size) throw RegionFailure{};
         const auto start = reserve(sizeof size + size, alignof(std::uint64_t));
@@ -124,6 +133,10 @@ struct Location {
     std::uint64_t offset;
 };
 
+inline Location make_record(Backing& owner, std::initializer_list<std::size_t> fields) {
+    return {owner, owner.allocate_record(fields)};
+}
+
 // This descriptor lives outside the payload. Null has offset zero.
 // Even an empty present array has its own aligned UInt64 length.
 struct RegionalBytes {
@@ -144,11 +157,7 @@ class Region {
 public:
     Region(Edges edges, std::initializer_list<std::size_t> writes)
         : storage(edges), root_slot(storage.allocate_edges(1)) {
-        const auto record = storage.allocate_edges(writes.size());
-        for (auto index : writes) {
-            if (index >= writes.size()) throw RegionFailure{};
-            storage.write(record + index * storage.width(), 0);
-        }
+        const auto record = storage.allocate_record(writes);
         storage.write(root_slot, record);
     }
 

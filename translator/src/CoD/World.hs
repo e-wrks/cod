@@ -1,7 +1,7 @@
 -- Immutable effective definitions for one receiver. Only formation sees
 -- selection routes, aliases with extension permission and publication.
 module CoD.World
-  ( Scope, Head(..), Intrinsic(..), Contribution(..), Method(..)
+  ( Scope, Head(..), Intrinsic(..), Contribution(..), Method(..), Link(..), Access(..)
   , at, lookupName, builtinType, contributions, formClosure, Unit(..)
   ) where
 
@@ -34,9 +34,12 @@ data Intrinsic = ProcessExit | Arguments | Equal | Greater | AtMost
                | UInt64 | StringType deriving (Eq, Ord, Show)
 data Head = Builtin Intrinsic | Family Int | NominalType Int | Slot Int
           | SymbolHead Int | Variant Head ByteString deriving (Eq, Ord, Show)
+data Access = ReadonlyTarget | WritableTarget deriving (Eq, Ord, Show)
+-- Each slot here can be rebound. Access through its link is independent.
+data Link = Link ByteString Access Head deriving (Eq, Ord, Show)
 data Contribution = Free Method | Member ByteString Method | Constructor Method
                   | Parent Head | ModeName ByteString | BuilderStorage
-                  | RequiredRoot ByteString Head | NullableFields [(ByteString, Head)]
+                  | RequiredRoot ByteString Head | NullableFields [Link] | ByteEnum [ByteString]
                   | NativeHandle | OwnsHandle Head | WordBrand | ByteArray Head deriving (Eq, Ord, Show)
 
 type Names = Map ByteString Head
@@ -275,11 +278,16 @@ contribute state (n, Define (Declaration _ written def)) = case def of
     let acquisition = isJust (foreignAbi def) && not (isJust (result def))
         fact = if isJust arms || acquisition then Constructor method else Free method
     pure (add (start {visible = output}) key public fact)
+  Nominal _ name (Enumeration ty@(Written _ "UInt8") (Written _ body))
+    | builtinType local ty, Just (Written _ members@(_:_)) <- parseMaybe (braces ordinary) body
+    , length members <= 256 -> do
+        key <- localHead state name
+        pure (add state key True (ByteEnum [label | Written _ label <- members]))
   -- Only the homogeneous nullable-edge layout is available so far.
   -- Link targets by head. No target payload is stored inline here.
   Nominal (Written _ "data") name (Product Nothing (Written _ body))
     | Just (Written _ members@(_:_)) <- parseMaybe (braces edge) body
-    , Right targets <- traverse (traverse (localHead state)) members -> do
+    , Right targets <- traverse resolveEdge members -> do
         key <- localHead state name
         pure (add state key True (NullableFields targets))
   Nominal (Written _ "region") name (Product Nothing (Written _ body))
@@ -324,7 +332,9 @@ contribute state (n, Define (Declaration _ written def)) = case def of
       | otherwise = Nothing
     edge = do
       Written _ label <- word "ptr" *> ordinary
-      (label,) <$> (punct ":" *> word "const" *> ordinary)
+      access <- punct ":" *> (ReadonlyTarget <$ word "const" <|> pure WritableTarget)
+      (label, access,) <$> ordinary
+    resolveEdge (label, access, ty) = Link label access <$> localHead state ty
     root = (,) <$> (word "ref" *> ordinary) <*> (punct ":" *> ordinary)
     method = Method n
     public = isJust written

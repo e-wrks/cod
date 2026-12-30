@@ -5,21 +5,23 @@ import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
 import Data.Int (Int32)
 import Data.List (intercalate)
-import Data.Word (Word64)
+import Data.Word (Word8, Word64)
 import Numeric (showHex)
 
 newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
 data Operation = Equal | Greater | AtMost | Plus | Minus | And | Or deriving (Eq, Show)
-data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Boolean deriving Eq
+data Passing = TextLoan | BuilderRef | ConstBuilderRef | BytesLoan | ByteTarget | Here | Handle | Unsigned | ProductRef | Code | Boolean deriving Eq
 data Value = Argument Word64 | Image ByteString | Parameter Int | Local Int
+           | EnumCode Word8 | Choose Value Value Value
            | Number Word64 | Root Value
            | Destination | BackingOf Value | Payload Int | Current Int | Callback [Statement]
            | Argc | ByteCount Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation
 data Invocation = Invoke Method [Value]
 data Status = Constant Int32 | Result Invocation
-data Statement = Set Field Value | If Value [Statement]
+data Statement = Set Field Value | If Value [Statement] [Statement]
+               | Record Int (Maybe Value) [Int]
                | Call Invocation | Exit Status | Return Status
                | Builder Int | Snapshot Int Value | Append Value Value Passing
                | PassOwner Int Value Invocation | AllocateIn Int Value Word64
@@ -30,7 +32,7 @@ data Statement = Set Field Value | If Value [Statement]
                | ReturnLoan Value | OwnHandle Int Method | Install Int Method | Deliver Value
                | Acquire Int Invocation | BuildRegion Value [Int]
                | Protect [Statement] [Statement]
-data Output = Void | BoolResult | WordResult | Int32Result | ByteResult | PointerResult | HandleResult | RegionResult deriving Eq
+data Output = Void | CodeResult | BoolResult | WordResult | Int32Result | ByteResult | PointerResult | HandleResult | RegionResult deriving Eq
 data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | Measure
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
 data Program = Program [Field] [Int] [(Method, Procedure)] [Statement]
@@ -65,7 +67,14 @@ render (Program fields slots methods start) = unlines $
   , "}"
   ]
   where
-    regional (_, Procedure out inputs _) = out `elem` [RegionResult, PointerResult] || ProductRef `elem` inputs
+    lexical = any $ \stmt -> case stmt of
+      Record _ Nothing _ -> True
+      If _ yes no -> lexical yes || lexical no
+      Protect body handler -> lexical body || lexical handler
+      Match _ absent present -> lexical absent || lexical present
+      Loop _ _ _ body -> lexical body
+      _ -> False
+    regional (_, Procedure out inputs body) = lexical body || out `elem` [RegionResult, PointerResult] || ProductRef `elem` inputs
     regional _ = False
     support = case [decl link shape | (_, External link shape) <- methods] of
       [] -> ["using Bytes = std::vector<std::uint8_t>;", "struct IOException { int error; };"]
@@ -82,6 +91,7 @@ render (Program fields slots methods start) = unlines $
     field (Field n) = "v" ++ show n
     method (Method n) = "p" ++ show n
     result Void = "void"
+    result CodeResult = "std::uint8_t"
     result BoolResult = "bool"
     result WordResult = "std::uint64_t"
     result Int32Result = "std::int32_t"
@@ -89,6 +99,7 @@ render (Program fields slots methods start) = unlines $
     result PointerResult = "RegionalBytes"
     result RegionResult = "std::unique_ptr<Region>"
     result HandleResult = "Resource"
+    passing Code = "std::uint8_t"
     passing Boolean = "bool"
     passing Unsigned = "std::uint64_t"
     passing ProductRef = "Location"
@@ -123,12 +134,16 @@ render (Program fields slots methods start) = unlines $
           dest = ["Bytes& destination" | output == ByteResult]
               ++ ["Backing& destination" | output == PointerResult]
       in ["  " ++ result output ++ " " ++ name ++ "(" ++ intercalate ", " (dest ++ args) ++ ") {"]
+         ++ ["    Backing lexical{Edges::Narrow};" | lexical body]
          ++ statements "    " body ++ ["  }"]
     statements indent body = concat (zipWith (emit indent) [0::Int ..] body)
     emit indent position stmt = case stmt of
       Acquire n inv ->
         [indent ++ "std::unique_ptr<Region> " ++ local n ++ ";"] ++
         application indent inv (\rhs -> [local n ++ " = " ++ rhs ++ ";"])
+      Record n owner order ->
+        [indent ++ "[[maybe_unused]] auto " ++ local n ++ " = make_record("
+          ++ maybe "lexical" value owner ++ ", {" ++ intercalate ", " (map show order) ++ "});"]
       BuildRegion width order ->
         [indent ++ "return make_region(" ++ value width ++ ", {"
          ++ intercalate ", " (map show order) ++ "});"]
@@ -140,8 +155,10 @@ render (Program fields slots methods start) = unlines $
         ++ [indent ++ "} catch (const IOException&) {"] ++ statements ("  " ++ indent) handler
         ++ [indent ++ "}"]
       Set f val -> [indent ++ field f ++ " = " ++ value val ++ ";"]
-      If test body -> [indent ++ "if (" ++ value test ++ ") {"]
+      If test body other -> [indent ++ "if (" ++ value test ++ ") {"]
                     ++ statements ("  " ++ indent) body ++ [indent ++ "}"]
+                    ++ if null other then [] else [indent ++ "else {"]
+                         ++ statements ("  " ++ indent) other ++ [indent ++ "}"]
       Builder n -> [indent ++ "[[maybe_unused]] Builder " ++ local n ++ "{};"]
       Snapshot n src -> [indent ++ "const std::string " ++ local n ++ " = " ++ value src ++ ".bytes;"]
       Append dest src mode ->
@@ -205,6 +222,8 @@ render (Program fields slots methods start) = unlines $
     -- Views borrow immutable launch, image or lexical snapshot bytes.
     -- Builder references denote the stable object, never its buffer.
     local n = "l" ++ show n
+    value (EnumCode n) = "std::uint8_t{" ++ show n ++ "}"
+    value (Choose test yes no) = "(" ++ value test ++ " ? " ++ value yes ++ " : " ++ value no ++ ")"
     value (Number n) = show n ++ "ULL"
     value (Root owner) = value owner ++ "->root()"
     value Destination = "destination"

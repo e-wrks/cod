@@ -188,3 +188,41 @@ with tempfile.TemporaryDirectory() as work:
             expect(subprocess.run([program, sample, "__main__.cod", root, *tail],
                                   capture_output=True, env={}), 1, b"error: cannot read project\n")
         print(width, "exact reads after growth in the document owner passed")
+
+    # Keep the actual root selection and read. Observe the bytes in place
+    # of analyzing the source, and return load's result without linking.
+    path.write_text(client, encoding="utf-8")
+    match = original.index("    case bytes of", original.index("proc load("))
+    after = original.index("\n}", match)
+    link = original.index("    case dest.revision of", probe)
+    reader = original[:match] + '''    case bytes of {
+        null -> { messages.append("missing"); return false };
+        ref source:const SourceBytes in N -> {
+            with_stderr() { send(source) }
+            return true
+        }
+    }''' + original[after:link] + "    return clean" + original[stop:]
+    reader = reader.replace(provider, provider + '\nusing "os/file/StandardError.cod" { with_stderr, send }')
+    entry = "界/__main__.cod"
+    directory = root / "source"
+    library = root / "library"
+    for base, data in ((directory, b"project\0"), (library, "bundled 界".encode())):
+        (base / entry).parent.mkdir(parents=True)
+        (base / entry).write_bytes(data)
+    role = "ProjectFile:SourceRole, dest, sources"
+    assert reader.count(role) == 1
+    for selected, base in (("ProjectFile", directory), ("BundledFile", library)):
+        # Only the second probe changes the entry role.
+        project.write_text(reader.replace(role, role.replace("ProjectFile", selected)), encoding="utf-8")
+        for name, tail in (("cod", []), ("cfe", ["output"])):
+            program = build(root, None, ("bundled/os/file/StandardErrorPosix.c",
+                                         "bundled/os/file/InputPosix.c"), "-O2",
+                            f"compiler/{name}/__main__.cod")
+            for src, lib in ((directory, library), (directory, missing), (missing, library)):
+                chosen = src if base == directory else lib
+                result = subprocess.run([program, src, entry, lib, *tail], capture_output=True, env={})
+                if chosen == missing:
+                    expect(result, 1, b"missing")
+                else:
+                    expect(result, 23, (base / entry).read_bytes())
+        print(selected, "load selected the declared root")
