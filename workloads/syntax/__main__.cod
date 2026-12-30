@@ -293,6 +293,8 @@ saved_range("func f()->T { not(k).n(); done(); not(k).n(); }",
     "not(k).n();|not(k).n()\ndone();|done()\nnot(k).n();|not{[k].n()}\n")
 saved_range("func f()->T { defer not(x is not(k -> site)); not(x is not(k -> site)) }",
     "defer not(x is not(k -> site));|not((xis [not][k->site]))\nnot(x is not(k -> site))|not{[(xisnot(k->site))]}\n")
+saved_range("func f()->T { val found <- 7:SheetRow in seen; in(seen,); return k not in tally() }",
+    "val found <- 7:SheetRow in seen;|(7:SheetRowinseen)\nin(seen,);|in(seen)\nreturn k not in tally()|(k[not] intally())\n")
 saved_range("val odd <- 1 ..= 5 by (2)", "val odd <- 1 ..= 5 by (2)|(1..=5 by [2])\n")
 saved_range("val s <- lo .. hi by(k,) next()", "val s <- lo .. hi|(lo..hi)\nby(k,)|by(k)\nnext()|next()\n")
 saved_range("proc f()->void { val r <- lo .. by(k) by(m,); next() }",
