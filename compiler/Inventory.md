@@ -731,9 +731,32 @@ with all outlines clean and findings on the same four bundled copies.
 On `0f40cb73`, `return case a and { k } of { _ -> x }` stops at
 `and`, expecting `of`. With `lo .. by { k }` or `lo .. by by { k }`
 as the subject it stops at `{`. All three lose a later error.
-A full scope or a group supplied
-to a call after `and` already works. A subject beginning with braces
-or parentheses still needs a separate choice at the word `case`.
+A full scope or a group supplied to a call after `and` already works.
+
+At [e9410ace](https://github.com/e-wrks/cod/tree/e9410aced3d582111efd72ec83adf87e947ea8af)
+the [reader](Parser.cod) admits a group within an established
+`CaseSubject`. The [symbol and nested subjects](../workloads/syntax/README.md#which-case-owns-the-arms)
+use the same continuation. A subject beginning with braces or
+parentheses still needs a separate choice at the word `case`.
+
+A disposable client inspected 224 returned trees in statements,
+returns, initializers and call arguments. The group, operator or
+range marker, next arm and following call kept their byte positions.
+All 224 reached the independent bad initializer, up from 112 on
+`0f40cb73`. Damaging the transfer inside the group or full scope
+kept both findings in another 224 reads. Sixteen nested subjects
+retained both lists with the name and again after its deletion.
+In 48 pairs the client distinguished a supplied body on `test()`
+from a group or immediate scope in the same operand position.
+
+### Groups before a closing brace
+
+On `e9410ace` the inner opening in
+`return if (a) { { k } } else { u }` stops the reader. Either
+branch and the default in `func f(x:T { a and { k } }) -> T`
+also stop at `and`. The [caller default](../workloads/projects/README.md#locate-a-return-in-a-caller-default)
+in `x:T {{ return k; }}` already reads, as does the definition-context
+default in `x:T { ({ k }) }`.
 
 ### A group starting with a full scope
 
