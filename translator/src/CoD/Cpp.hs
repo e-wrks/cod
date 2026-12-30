@@ -4,7 +4,7 @@ module CoD.Cpp where
 import Data.Int (Int32)
 import Data.Word (Word64)
 
-newtype Method = Method Int deriving (Eq, Show)
+newtype Method = Method Int deriving (Eq, Ord, Show)
 newtype Field = Field Int deriving (Eq, Show)
 data Relation = Equal | Greater | AtMost deriving (Eq, Show)
 data Condition = CompareCount Relation Word64

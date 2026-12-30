@@ -6,9 +6,11 @@ import CoD.Cpp (render)
 import qualified Data.Map.Strict as Map
 import System.Environment (getArgs)
 import System.Exit (die)
+import System.IO (hSetEncoding, stderr, utf8)
 
 main :: IO ()
 main = do
+  hSetEncoding stderr utf8
   args <- getArgs
   case args of
     ["sources", root, entry] -> do
