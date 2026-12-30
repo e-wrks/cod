@@ -1,0 +1,55 @@
+# Shared C and C++ tools
+
+Use [tools/llvm](llvm) for C and C++ package providers and for the
+C++ emitted by the CoD seed translator. The supported configuration here
+is conda-forge linux-64 with the [approved LLVM and Clang 23.1.7](../design/Building.md#llvm-version-policy).
+Upgrades require explicit human confirmation.
+
+## Set up the two languages
+
+Choose fresh prefixes outside the checkout. The second install adds
+development headers without modifying an existing LLVM environment.
+If the matching headers are installed in the first prefix, leave
+`LLVM_DEVEL` unset.
+
+```sh
+prefix="$HOME/.local/cod-llvm-23.1.7"
+micromamba create --no-rc -y -p "$prefix" --override-channels -c conda-forge \
+  llvmdev=23.1.7 llvm-tools=23.1.7 libllvm23=23.1.7 clang=23.1.7 clang-23=23.1.7 \
+  binutils=2.46.1 sysroot_linux-64=2.39 libgcc-devel_linux-64=16.2.0 \
+  libgcc=16.2.0 libstdcxx=16.2.0
+micromamba create --no-rc -y -p "$prefix-devel" --override-channels -c conda-forge \
+  libstdcxx-devel_linux-64=16.2.0=h86e191b_110 sysroot_linux-64=2.39
+export LLVM_CONFIG="$prefix/bin/llvm-config"
+export LLVM_DEVEL="$prefix-devel"
+python3 -EB workloads/native-cxx/check.py
+```
+
+Run the last three lines in a fresh shell with `prefix` set to the
+installed absolute path. Compile C with `tools/llvm cc -std=c11` and C++
+with `tools/llvm c++ -std=c++20`. Pass normal compiler options and files
+after the language. Use `tools/llvm c++` to link a program containing C++
+objects. Keep the prefix available at runtime. The driver embeds its
+library directory for this local build. The host supplies the Linux
+loader and glibc. Deployment on another machine needs its own runtime
+check.
+
+## Exercise the C boundary
+
+The [C client](../workloads/native-cxx/client.c) and
+[C++ provider](../workloads/native-cxx/provider.cc) compile separately.
+The provider exports a C function. A bounds failure in the standard
+library becomes status 19 with the caller's output intact. Keep C++
+objects and exceptions inside the provider. See CoD v0.12.1
+[Native C calls and handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md).
+
+At [1543b0ef](https://github.com/e-wrks/cod/tree/1543b0ef87fd8b9afaaedb9e60d230fdb895eadb)
+two clean archives passed the [check](../workloads/native-cxx/check.py).
+The compiler subprocesses saw just the LLVM bin directory on PATH.
+Both traces used the packaged Clang, Clang++ and ld. The client selected
+42 and caught the translated failure. Dependency output identified the
+C and C++ headers. The link used the packaged sysroot and GCC support
+for startup and termination objects. With no environment overrides,
+the loader found libstdc++.so.6 and libgcc_s.so.1 in the LLVM prefix.
+This exercises the shared tools independently of production launch,
+publication and the translator build.
