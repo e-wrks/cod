@@ -72,9 +72,11 @@ Keep pending CoD cleanup off the C exit handler list too.
 
 ## Generate a source directory for each module
 
-**Correction required.** [The shared tables and single output](../translator/README.md#correct-the-shared-tables-before-extending-translation)
-at 047b336b fail the engineering requirements. Correct formation and
-checking before extending callers that depend on those tables.
+[The counterexample at 047b336b](../translator/README.md#correct-the-shared-tables-before-extending-translation)
+showed that a foreign head could query another scope.
+[The correction at 6392aa40](../translator/README.md#isolate-each-receiving-world)
+confines references to each receiving world and generates separate C++
+translation units. Preserve both boundaries as more callers enter the build.
 
 1. Start each module with its own [local references](CompilerState.md#one-region-per-module-world).
    Check declarations, signatures, fields and demanded bodies in their

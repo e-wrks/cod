@@ -8,17 +8,19 @@ program into C++. Run it from the repository root. The
 commands below use x86-64 Linux, Stack 3.11.1 and the [LTS 25.3 lock](stack.yaml.lock).
 Keep the Stack snapshot and LLVM version fixed until a human approves an upgrade.
 
-## Correct the shared tables before extending translation
+<a id="correct-the-shared-tables-before-extending-translation"></a>
+
+## Historical counterexample at 047b336b
 
 At [047b336b](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/World.hs#L29-L76)
-the translator violates [world isolation](../design/CompilerState.md#one-region-per-module-world).
-Each source has a spelling scope, but one counter numbers the whole closure.
-An `Offer` passes comparable heads and methods to another scope. A set
-of parent contributions also loses the order of independent selections.
+the translator violated [world isolation](../design/CompilerState.md#one-region-per-module-world).
+Each source had a spelling scope, but one counter numbered the whole closure.
+An `Offer` passed comparable heads and methods to another scope. A set
+of parent contributions also lost the order of independent selections.
 [Signatures](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/Calls.hs#L65-L73)
 and [pending bodies](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/Resolve.hs#L17-L31)
-use the same method numbers across worlds. Neither type nor family
-definitions distinguish complete local contents from checked verbatim reuse.
+used the same method numbers across worlds. Neither type nor family
+definitions distinguished complete local contents from checked verbatim reuse.
 
 A compiled Haskell observer with the pinned dependencies formed this entry.
 
@@ -27,26 +29,25 @@ using "pcl/Session.cod" ParseSession as Raw
 using "pcl/DiagnosticBundles.cod" ParseSession as Extended
 ```
 
-Look up `ParseSession` in Session to get `h`. The Haskell expression
-`contributions bundleScope h` compiled even though `bundleScope` belongs
+The observer looked up `ParseSession` in Session to get `h`. The Haskell expression
+`contributions bundleScope h` compiled even though `bundleScope` belonged
 to DiagnosticBundles. Counting `finish_diagnostics` with that same `h`
 gave zero in Session, one in DiagnosticBundles and one in the client. The head even compared equal to the DiagnosticBundles
 head. The two locally resolved client aliases correctly saw one method
-each. Those correct answers concealed the invalid operation. A corrected
-API must reject the foreign query itself.
+each. Those correct answers concealed the invalid operation. The [corrected API](#isolate-each-receiving-world) rejects the foreign query itself.
 
 The [old output command](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/app/Main.hs#L19-L22)
-also combines every source in one C++ program. A client calling
+also combined every source in one C++ program. A client calling
 [command_entry](../compiler/Discovery.cod#L199-L202) on `argv[1]` selected
 42 files and emitted one 103-line source. It returned the requested 17 for
 `src/__main__.cod` and 19 for `../__main__.cod`. Splitting this output
-requires a linkage change. Two separate C++ files including
+required a linkage change. Two separate C++ files including
 [delivery.hpp](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/runtime/delivery.hpp#L16-L28)
 failed to link under packaged Clang++ 23.1.7 with duplicate definitions
 of `input_bytes` and `output_bytes`. Including the definitions once and
 only the C declarations in the second file linked and returned 42.
 
-Keep these observations as the baseline for the [correction](../design/HaskellSeed.md#generate-a-source-directory-for-each-module).
+These observations motivated the [engineering requirements](../design/HaskellSeed.md#generate-a-source-directory-for-each-module).
 The [launch example](#translate-and-run-a-launch) uses the replacement interface.
 
 ## Isolate each receiving world
