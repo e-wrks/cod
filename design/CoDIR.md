@@ -348,6 +348,12 @@ must agree for the same interpretation and call facts, in both commands.
 | Only the desk is known. A Letter costs 2, a Crate 15. | Check coverage and uniqueness for the admitted cases. Prepare **method dispatch** to use the concrete type of the already evaluated parcel at runtime. A tie for the same facts is a static error. |
 | The known method accesses two polymorphic fields. | Within that method, **micro-dispatch** may still use runtime evidence for an individual field operation. A native specialization keeps the same `MethodId`. |
 
+For the [production commands](../compiler/Inventory.md#free-method-headers-for-command-entries),
+formation carries each ordinary free method's supported inputs and
+result out of the declaring world. The caller needs a complete candidate
+set. Dropping an unsupported sibling could manufacture a unique winner.
+Retain its site and stop before selection.
+
 A reader can already group a call without settling any method. In the
 [operator edit](../workloads/worlds/README.md), module selection brings
 the family and its rank into the world. The rank determines how to group

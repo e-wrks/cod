@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, matches, same, named, indexed_family, forbidden_type, check_type_name, same_word }
-using "./formation" { Package, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, FreeMethods, copy_methods, record_method, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -153,6 +153,7 @@ data Reduction {
 }
 
 data Binding {
+    ptr methods:FreeMethods,
     # Operation and member keys include the original declaring head or cap.
     ptr declaring:const SourceBytes, operator_name:bool, ptr operations:Binding,
     shape:ProductShape, ptr type_slots:const TypeSlots, ptr argument:const DefinitionKey,
@@ -264,7 +265,7 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
 # export a Binding, permission or path through which the name arrived.
 export enum FreeRole:UInt8 { GlobalValue, FreeFamily, OperatorFamily, ProcedureBinding }
 export data FreeUse {
-    site:ByteSpan, role:FreeRole, const ref key:const DefinitionKey, ptr next:FreeUse,
+    site:ByteSpan, role:FreeRole, const ref key:const DefinitionKey, ptr methods:const FreeMethods, ptr next:FreeUse,
 }
 
 export func resolve_free(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, form:ExpressionKind)
@@ -291,7 +292,10 @@ export func resolve_free(scope:const Bindings in W, source:const SourceBytes in 
                 filename = copy_bytes(item.filename) where [N -> S]
                 original = copy_bytes(item.original) where [N -> S]
             }
-            return make FreeUse in N { site <- site; role <- role; key = key; next = null }
+            return make FreeUse in N {
+                site <- site; role <- role; key = key
+                methods = copy_methods(item.methods) where [N -> W]; next = null
+            }
         }
     }
 }
@@ -568,6 +572,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         ref owner:const SourceBytes in O -> { declaring = copy(dest, owner, 0:ByteOffset, owner.size) }
     }
     const ref item = make Binding in W {
+        methods = copy_methods(origin.methods) where [W -> W]
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
@@ -2119,6 +2124,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     }
     const ref row = operator_row(true, scope, spelling, digits, decl.direction)
     const ref item = make Binding in W {
+        methods = null
         declaring = null; operator_name <- true; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -2143,6 +2149,7 @@ data SynonymHead {
 func named_head(file:const SourceBytes in N, package:Package, name:const SourceBytes in N,
     original:const SourceBytes in N, kind:Head, published:bool) -> ref Binding in N ∀[owner N] {
     const ref item = make Binding in N {
+        methods = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
@@ -3090,6 +3097,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
         package <- actual.package; filename = actual.filename; original = actual.original
     }
     const ref member = make Binding in N {
+        methods = null
         declaring = null; operator_name <- false; operations = null
         rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = key
@@ -6501,6 +6509,49 @@ func collect_routine(scope:Bindings in W, pending:PendingUses in W, symbols:Symb
     }
 }
 
+func method_list(head:Binding in W) -> ref FreeMethods in W ∀[owner W] {
+    case head.methods of {
+        null -> {
+            const ref methods = make FreeMethods in W { first = null; last = null }
+            head.methods = methods
+            return methods
+        }
+        ref methods:FreeMethods in W -> { return methods }
+    }
+}
+
+# Match ordinary local declarations after selections and synonyms are
+# settled. Extensions need their own declaring key and are outside this
+# path. A later overload contributes even when it made no new binding.
+func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBytes in W, package:Package,
+    routine:const Routine in N, source:const SourceBytes in I) -> void ∀[owner W, const owner N, const owner I] {
+    if (routine.symbol_method || routine.operator_name) { return }
+    case routine.owned of { null -> {}; _ -> { return } }
+    case routine.methods of { null -> {}; _ -> { return } }
+    case routine.symbol of { null -> {}; _ -> { return } }
+    case routine.native of {
+        null -> {}
+        ref native:const NativeHead in N -> { if (native.constructor) { return } }
+    }
+    val first <- routine.name.first
+    val past <- routine.name.past
+    case local_entry(scope, source, first, past) of {
+        null -> {}
+        ref head:Binding in W -> {
+            if (head.kind != (Family:Head) || head.package != package || !same(head.filename, file) ||
+                !matches(head.original, source, first, past)) { return }
+            case head.declaring of { null -> {}; _ -> { return } }
+            const ref methods = method_list(head)
+            record_method((site) => {{
+                case lookup(scope, source, site.first, site.past) of { null -> {}; _ -> { return false } }
+                return case synonym_named(aliases, source, site.first, site.past) of {
+                    null -> true; _ -> false
+                }
+            }}, methods, routine, source)
+        }
+    }
+}
+
 func routine_demands(aliases:Synonyms in W, scope:Bindings in W, routine:const Routine in N,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner N, const owner I, owner P] {
@@ -6741,6 +6792,7 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
                 routine_demands(aliases, scope, routine, source, run, issue)
                 case routine.receiver of {
                     null -> {
+                        free_method(scope, aliases, file, package, routine, source)
                         if (routine.symbol_method) { symbol_body(scope, routine, source, run, issue) }
                         if (routine.operator_name) { operator_body(scope, file, package, routine, source, run, issue) }
                     };
