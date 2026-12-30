@@ -22,7 +22,7 @@ data Cell = Link | Logical | Octet | WordCell deriving (Eq, Generic, NFData)
 data Width = I64 | U64 | U32 | U8 deriving (Eq, Generic, NFData)
 data Operation = Equal | Greater | Less | AtMost | AtLeast | Multiply | Quotient | Modulo | Plus Width | Minus Width | And | Or deriving (Eq, Generic, NFData)
 data Elements = Octets | Words deriving (Eq, Generic, NFData)
-data Passing = ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
+data Passing = BackingRef | ViewRef | Predicate | Rune | FixedWords Int | TextLoan | BuilderRef | ConstBuilderRef | ArrayLoan Elements | ArrayTarget Elements | Here | HereTest | HereProduct | HereReader | Handle | Signed | Unsigned | ProductRef | Code | Boolean deriving (Eq, Generic, NFData)
 data Write = Write Cell Measure Value | Embed Measure [Write]
   deriving (Generic, NFData)
 data Value = New (Maybe Value) Measure Measure [Write]
@@ -37,7 +37,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argc | Count Value | ElementAt Value Value | ByteAt Value Value
            | Truth Bool | Not Value | Binary Operation Value Value | Called Invocation | WordFields [(Int,Value)]
   deriving (Generic, NFData)
-data Invocation = Invoke Link [Value]
+data Invocation = Invoke Link [(Passing, Value)]
   deriving (Generic, NFData)
 data Status = Constant Int32 | Result Invocation
   deriving (Generic, NFData)
@@ -78,7 +78,7 @@ within :: (Statement -> Bool) -> [Statement] -> Bool
 within test = any visit
   where
     descend = within test
-    supplied (Invoke _ inputs) = or [descend body | Callback _ body <- inputs]
+    supplied (Invoke _ inputs) = or [descend body | (_, Callback _ body) <- inputs]
     visit stmt = test stmt || case stmt of
       While _ body -> descend body
       Call inv -> supplied inv
@@ -214,6 +214,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing Boolean = "bool"
     passing Signed = width I64
     passing Unsigned = "std::uint64_t"
+    passing BackingRef = "Backing&"
     passing ViewRef = "const Location*"
     passing ProductRef = "Location"
     passing HereReader = "const std::function<Location()>&"
@@ -380,26 +381,30 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       -- C exit skips automatic objects, including full-scope cleanup.
       Exit status -> prepare indent status (\rhs ->
         ["const std::int32_t status = " ++ rhs ++ ";", "std::exit(status);"])
+    -- The selected formal determines what is prepared. A value must
+    -- survive a later argument writing its source slot. A reference
+    -- must still denote the selected object while the call runs.
+    arguments prefix args = unzip (zipWith bind [0::Int ..] args)
+      where
+        bind i (mode, arg) =
+          let name = prefix ++ show i
+          in (passing mode ++ " " ++ name ++ " = " ++ value arg ++ ";", name)
     place indent n (Invoke m args) dest =
-      let inputs = zipWith (\i arg -> ("a" ++ show n ++ "_" ++ show i, value arg)) [0::Int ..] args
-          bindings = ["auto&& " ++ key ++ " = " ++ rhs ++ ";" | (key,rhs) <- inputs]
+      let (bindings, names) = arguments ("a" ++ show n ++ "_") args
           code = "[[maybe_unused]] auto " ++ local n ++ " = " ++ method m ++ "("
-                  ++ intercalate ", " ("ctx" : dest : map fst inputs) ++ ");"
+                  ++ intercalate ", " ("ctx" : dest : names) ++ ");"
       in map (indent ++) (bindings ++ [code])
     prepare indent (Constant n) finish = [indent ++ "{"] ++
       map ((indent ++ "  ") ++) (finish (show n)) ++ [indent ++ "}"]
     prepare indent (Result invocation) finish = application indent invocation finish
-    -- C++ argument evaluation order cannot supply CoD source order.
-    arguments = zipWith (\i arg -> ("a" ++ show i, value arg)) [0::Int ..]
     application indent (Invoke m args) finish =
-      let inputs = arguments args
-          bindings = ["auto&& " ++ name ++ " = " ++ operand ++ ";" | (name,operand) <- inputs]
-          rhs = method m ++ "(" ++ intercalate ", " ("ctx" : map fst inputs) ++ ")"
+      let (bindings, names) = arguments "a" args
+          rhs = method m ++ "(" ++ intercalate ", " ("ctx" : names) ++ ")"
           call = bindings ++ finish rhs
           -- The receiver's own IO failures remain ordinary. A supplied
           -- group can cross other originating calls on its way out.
           scoped = case args of
-            Callback{}:_ ->
+            (_, Callback{}):_ ->
               ["const GroupCall origin;", "try {"] ++ map ("  " ++) call ++
               ["} catch (const EscapedIO& transfer) {"
               ,"  if (transfer.target != &origin) throw;"
