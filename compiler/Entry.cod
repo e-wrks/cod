@@ -87,6 +87,13 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
                 }
             }
         }
+        HandleAcquisition -> {
+            case value.type_arguments of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
+            case value.label of {
+                null -> { return stop(names, value.first, value.past) }
+                ref site:const ByteSpan in N -> { return bind(names, scope, source, value.kind, site.first, site.past) }
+            }
+        }
         # Receiver types determine the meaning of a field or an index.
         Field -> {}
         Brackets -> {}
@@ -337,6 +344,15 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 case item.kind of {
                     Return -> { if (!body_scope) return stop(names, item.first, item.past) }
                     OwnedRegion -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    Installation -> {
+                        if (!body_scope) return stop(names, item.first, item.past)
+                        case item.binding of {
+                            null -> { return stop(names, item.first, item.past) }
+                            ref site:const ByteSpan in N -> {
+                                if (!bind(names, scope, source, SymbolRead:ExpressionKind, site.first, site.past)) return false
+                            }
+                        }
+                    }
                     ValueBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     FixedReference -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Branch -> {}

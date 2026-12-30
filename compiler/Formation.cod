@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, VoidType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -105,7 +105,7 @@ data Requirement {
 
 # Only a local handle can accept one native constructor.
 enum HandleConstructor:UInt8 { NotLocalHandle, Available, Declared }
-enum NominalForm:UInt8 { OrdinaryForm, PlainAbstract, AbstractFamily, PlainView, ViewFamily }
+enum NominalForm:UInt8 { OrdinaryForm, HandleForm, PlainAbstract, AbstractFamily, PlainView, ViewFamily }
 
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
@@ -161,7 +161,7 @@ data Binding {
     ptr ceiling:CapLayer, ptr rule_cap:const DefinitionKey,
     # A selected cap symbol refers to the requirement in this world.
     # A supported free declaration retains its own detached contract.
-    ptr contract:const Requirement,
+    ptr contract:const Requirement, ptr owned_handle:const DefinitionKey,
     kind:Head, nominal_form:NominalForm, ptr parents:Parent,
     const ref spelling:const SourceBytes,
     ptr fixity:const Operator, enumeration:bool, defaulted:bool, ptr nested_names:NestedName,
@@ -262,9 +262,9 @@ func lookup(scope:const Bindings in N, source:const SourceBytes in I, first:Byte
 # A free name denotes one declaration in the receiving interpretation.
 # Keep the defining key separate from the spelling at the use. Do not
 # export a Binding, permission or path through which the name arrived.
-export enum FreeRole:UInt8 { GlobalValue, FreeFamily, OperatorFamily, ProcedureBinding }
+export enum FreeRole:UInt8 { GlobalValue, FreeFamily, OperatorFamily, ProcedureBinding, ResourceBinding, HandleCreation }
 export data FreeUse {
-    site:ByteSpan, role:FreeRole, facility:Facility, const ref key:const DefinitionKey, ptr methods:const FreeMethods, ptr next:FreeUse,
+    site:ByteSpan, role:FreeRole, facility:Facility, const ref key:const DefinitionKey, ptr owned_handle:const DefinitionKey, ptr methods:const FreeMethods, ptr next:FreeUse,
 }
 
 # Retain a routine once, in the read owner. Only the ordinal travels
@@ -506,8 +506,20 @@ export func resolve_free(scope:const Bindings in W, source:const SourceBytes in 
             # A member or applied head needs more than a top-level key.
             case item.declaring of { null -> {}; _ -> { return null in N } }
             case item.argument of { null -> {}; _ -> { return null in N } }
+            ptr resource:const DefinitionKey in N = null
             val role <- FreeFamily:FreeRole
             case item.kind of {
+                Nominal -> {
+                    if (item.constructor != (Declared:HandleConstructor)) return null in N
+                    role <- HandleCreation:FreeRole
+                }
+                Variable -> {
+                    case item.owned_handle of {
+                        null -> { return null in N }
+                        ref target:const DefinitionKey in W -> { resource = copy_identity(target) where [N -> W] }
+                    }
+                    role <- ResourceBinding:FreeRole
+                }
                 Global -> { role <- GlobalValue:FreeRole }
                 Family -> { if (item.operator_name) { role <- OperatorFamily:FreeRole } }
                 ProcedureSymbol -> { role <- ProcedureBinding:FreeRole }
@@ -516,10 +528,12 @@ export func resolve_free(scope:const Bindings in W, source:const SourceBytes in 
             # A word in infix position cannot acquire the ordinary
             # binding of a variable with the same spelling.
             if ((form == (Binary:ExpressionKind)) != (role == (OperatorFamily:FreeRole))) return null in N
-            if ((form == (SymbolRead:ExpressionKind)) != (role == (ProcedureBinding:FreeRole))) return null in N
+            if ((form == (HandleAcquisition:ExpressionKind)) != (role == (HandleCreation:FreeRole))) return null in N
+            val symbol <- role == (ProcedureBinding:FreeRole) || role == (ResourceBinding:FreeRole)
+            if ((form == (SymbolRead:ExpressionKind)) != symbol) return null in N
             const ref key = retained_key(item) where [N -> D]
             return make FreeUse in N {
-                site <- site; role <- role; facility <- item.facility; key = key
+                site <- site; role <- role; facility <- item.facility; key = key; owned_handle = resource
                 methods = copy_methods(item.methods) where [N -> W]; next = null
             }
         }
@@ -797,6 +811,15 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         null -> {};
         ref declaring_name:const SourceBytes in O -> { declaring = copy(dest, declaring_name, 0:ByteOffset, declaring_name.size) }
     }
+    ptr resource:const DefinitionKey in W = null
+    case origin.owned_handle of {
+        null -> {}
+        ref target:const DefinitionKey in O -> { resource = copy_key(dest, target) }
+    }
+    # A handle type can travel. The constructor belongs only to the
+    # declaring scope. Only ordinary families publish their methods.
+    ptr methods:FreeMethods in W = null
+    if (origin.kind == (Family:Head)) { methods = copy_methods(origin.methods) where [W -> W] }
     ptr axis:const DefinitionKey in W = null
     case origin.byte_axis of {
         null -> {}
@@ -808,7 +831,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
         ref field:const RegionField in O -> { field_copy = copy_field(field) where [W -> W] }
     }
     const ref item = make Binding in W {
-        region_field = field_copy; byte_axis = axis; builder = null; facility <- origin.facility; methods = copy_methods(origin.methods) where [W -> W]
+        region_field = field_copy; byte_axis = axis; builder = null; facility <- origin.facility; methods = methods; owned_handle = resource
         declaring = declaring; operator_name <- origin.operator_name; operations = null
         rule_cap = rule_cap; contract = null; cap_parameter <- origin.cap_parameter; binary <- origin.binary; prerequisite = prerequisite; reduction = reduction
         shape <- origin.shape; type_slots = null; argument = argument
@@ -2421,7 +2444,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
     const ref item = make Binding in W {
         facility <- Ordinary:Facility; methods = null; region_field = null; builder = null; byte_axis = null
         declaring = null; operator_name <- true; operations = null
-        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
+        rule_cap = null; contract = null; owned_handle = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
         spelling = spelling; original = spelling; filename = file; package <- file_package(role)
         kind <- Family:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null; fixity = row; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null
@@ -2449,7 +2472,7 @@ func named_head(file:const SourceBytes in N, package:Package, name:const SourceB
     const ref item = make Binding in N {
         facility <- Ordinary:Facility; methods = null; region_field = null; builder = null; byte_axis = null
         declaring = null; operator_name <- false; operations = null
-        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
+        rule_cap = null; contract = null; owned_handle = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = null
         kind <- kind; nominal_form <- OrdinaryForm:NominalForm; parents = null; spelling = name; original = original; filename = file; package <- package; fixity = null; enumeration <- false; defaulted <- false; nested_names = null; ceiling = null
         local_modes = null; constructor <- NotLocalHandle:HandleConstructor
@@ -2607,6 +2630,18 @@ func attach_symbol(head:Binding in N, declaration:ByteSpan, contract:const Contr
 
 func variable_contract(scope:Bindings in W, head:Binding in W, symbol:const VariableSymbol in N,
     unit:Unit in N, source:const SourceBytes in I) -> void ∀[owner W, owner N, const owner I] {
+    if (symbol.form == (ByOwnedHandle:SymbolForm)) {
+        val site <- symbol.target.type_name
+        if (site.past != symbol.target.past || symbol.target.operator_name) { return }
+        case symbol.target.readonly of { null -> {}; _ -> { return } }
+        case lookup(scope, source, site.first, site.past) of {
+            null -> {}
+            ref target:const Binding in W -> {
+                if (target.nominal_form == (HandleForm:NominalForm)) { head.owned_handle = identity(target) }
+            }
+        }
+        return
+    }
     if (symbol.form == (ByView:SymbolForm)) {
         const ref bound = make OwnerRoles in N { first = symbol.owners; size <- 0:OwnerIndex }
         ptr invalid:const Binder in N = invalid_role(bound, source)
@@ -3291,6 +3326,7 @@ func collect_type(aliases:Synonyms in W, scope:Bindings in W, file:const SourceB
             }
         }
         if (decl.form == (Handle:TypeForm)) {
+            parent.nominal_form <- HandleForm:NominalForm
             parent.constructor <- Available:HandleConstructor
         }
         case decl.default_export of {
@@ -3397,7 +3433,7 @@ func apply_product(family:const Binding in N, actual:const Binding in N)
     const ref member = make Binding in N {
         facility <- Ordinary:Facility; methods = null; region_field = null; builder = null; byte_axis = null
         declaring = null; operator_name <- false; operations = null
-        rule_cap = null; contract = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
+        rule_cap = null; contract = null; owned_handle = null; cap_parameter <- false; binary <- false; prerequisite = null; reduction = null
         shape <- Other:ProductShape; type_slots = null; argument = key
         kind <- Nominal:Head; nominal_form <- OrdinaryForm:NominalForm; parents = null
         spelling = family.spelling; original = family.original; filename = family.filename; package <- family.package
@@ -5307,7 +5343,7 @@ func declare_variable(scope:Bindings in W, symbols:SymbolDeclarations in N, file
     case declared of {
         null -> {};
         _ -> {
-            if (plain_value(symbol) || symbol.form == (ByView:SymbolForm) ||
+            if (symbol.form == (ByOwnedHandle:SymbolForm) || plain_value(symbol) || symbol.form == (ByView:SymbolForm) ||
                 function_value(symbol, source) || borrowed_symbol(symbol, source)) {
                 const ref needed = need_contract(symbols, symbol.name)
                 needed.variable = symbol
@@ -6812,6 +6848,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
             if (item.kind != (Nominal:Head)) return make UnsupportedType in W {}
             case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            if (item.nominal_form == (HandleForm:NominalForm)) return make HandleType in W { resource = identity(item) }
             if (item.facility == (IoException:Facility)) return make CheckedType in W { exception = identity(item) }
             case item.byte_axis of {
                 null -> {}
@@ -7016,7 +7053,7 @@ func finish_builders(scope:Bindings in W) -> void ∀[owner W] {
     }
 }
 
-# Match ordinary local declarations after selections and synonyms are
+# Match free and native declarations after selections and synonyms are
 # settled. Extensions need their own declaring key and are outside this
 # path. A later overload contributes even when it made no new binding.
 func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBytes in W, package:Package,
@@ -7026,23 +7063,25 @@ func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBy
     case routine.owned of { null -> {}; _ -> { return } }
     case routine.methods of { null -> {}; _ -> { return } }
     case routine.symbol of { null -> {}; _ -> { return } }
-    case routine.native of {
-        null -> {}
-        ref native:const NativeHead in N -> { if (native.constructor) { return } }
-    }
+    val constructor <- case routine.native of { null -> false; ref native:const NativeHead in N -> native.constructor }
     val first <- routine.name.first
     val past <- routine.name.past
     case local_entry(scope, source, first, past) of {
         null -> {}
         ref head:Binding in W -> {
-            if (head.kind != (Family:Head) || head.package != package || !same(head.filename, file) ||
-                !matches(head.original, source, first, past)) { return }
+            if (constructor) {
+                if (head.constructor != (Declared:HandleConstructor)) { return }
+            } else {
+                if (head.kind != (Family:Head)) { return }
+            }
+            if (head.package != package || !same(head.filename, file) || !matches(head.original, source, first, past)) { return }
             case head.declaring of { null -> {}; _ -> { return } }
             const ref methods = method_list(head)
             const ref body = keep_body(bodies, routine)
             val supported <- record_method((site) => {{
                 return method_type(scope, aliases, source, site)
             }}, methods, body.ordinal, routine, source)
+            case routine.native of { null -> {}; _ -> { return } }
             if (supported) { body.names = empty_names() where [N -> N] }
         }
     }
