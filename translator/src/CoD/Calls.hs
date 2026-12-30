@@ -1398,7 +1398,16 @@ inspect :: Scope w -> Parameters w -> Written Expr -> [(CasePattern,[Statement])
 inspect scope locals site@(Written _ subject) arms check = do
   result@(Loan kind _ value) <- operand scope locals subject
   case kind of
-    ChoiceValue parent modes -> tagged parent modes value
+    ChoiceValue parent modes -> do
+      let resolve tag = do
+            (h,label) <- alternativeOf scope tag
+            unless (h == parent) (at tag "unrelated alternative")
+            pure label
+      tagged C.SumTag resolve modes value
+    EnumValue h -> do
+      -- ByteEnum admits only plain, consecutive UInt8 declarations.
+      labels <- maybe (at site "unsupported enum domain") pure (enumLabels scope h)
+      tagged C.EnumCodeValue (\(Written _ label) -> pure label) [(label,[]) | label <- labels] value
     _ -> case arms of
       [(Null,absent),(other,found)] -> do
         binding <- case other of
@@ -1409,10 +1418,9 @@ inspect scope locals site@(Written _ subject) arms check = do
         C.Match target slot <$> check locals absent <*> check inner found
       _ -> at site "unsupported nullable match"
   where
-    tagged parent modes value = do
+    tagged test resolve modes value = do
       let branch (Tag tag binders,body) = do
-            (h,label) <- alternativeOf scope tag
-            unless (h == parent) (at tag "unrelated alternative")
+            label <- resolve tag
             (i,fields) <- maybe (at tag "unknown alternative") pure (Map.lookup label (numbered modes))
             unless (length fields == length binders) (at tag "expected all payload fields")
             (inner,values) <- foldM (bindField (numbered fields)) (locals,[]) binders
@@ -1426,7 +1434,7 @@ inspect scope locals site@(Written _ subject) arms check = do
       let count = length branches
       unless (count /= 0 && Set.size (Set.fromList (map fst branches)) == count
               && (count == length modes || isJust fallback)) (at site "unsupported alternative coverage")
-      C.Inspect value branches <$> traverse (check locals) fallback
+      C.Inspect test value branches <$> traverse (check locals) fallback
     bindField fields (env,code) binder@(Written _ label) = do
       (i,target) <- maybe (at binder "unknown payload field") pure (Map.lookup label fields)
       unless (Map.notMember label env) (at binder "duplicate or shadowed payload field")
