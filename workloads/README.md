@@ -113,6 +113,50 @@ The [delivery workload](delivery/README.md) reads two damaged initializers
 and checks both findings after the second diagnostic write fails. Run
 `workloads/positions/check.sh` for two independent builds, edits and failure cases.
 
+## Run all seven LLVM providers
+
+The [approved version](../design/Building.md#llvm-version-policy) is
+23.1.7. To reproduce the linux-64 environment from conda-forge, choose
+a new prefix outside the checkout. From the repository root run
+
+```sh
+prefix="$HOME/.local/cod-llvm-23.1.7"
+micromamba create --no-rc -y -p "$prefix" --override-channels -c conda-forge \
+    llvmdev=23.1.7 llvm-tools=23.1.7 libllvm23=23.1.7 clang=23.1.7 clang-23=23.1.7
+lake build
+LLVM_CONFIG="$prefix/bin/llvm-config" workloads/booter/providers.sh .lake/build/bin/cod-lean
+```
+
+The [launcher](booter/providers.sh) checks the versions of `llvm-config`
+and Clang in its reported binary directory. It rebuilds each provider
+in a fresh directory and fails if any check fails or a tool is missing.
+You can also pass the path to a [verified matching seed](#verify-a-committed-frontend-change).
+To compare two clean seed builds and run the providers on the compared
+translations, use `LLVM_CONFIG="$prefix/bin/llvm-config" workloads/verify.sh HEAD milestone`.
+
+Both commands set the loader path only during provider checks. For
+individual Python clients, put the exports and command in a subshell.
+The system C compiler can link the projection and word hosts even
+when the loader cannot find `libLLVM.so.23.1` at launch.
+
+```sh
+(
+    export LLVM_CONFIG="$prefix/bin/llvm-config"
+    export LD_LIBRARY_PATH="$("$LLVM_CONFIG" --libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    python3 workloads/booter/projection/check.py .lake/build/bin/cod-lean
+)
+```
+
+On x86-64 Linux at [f67c5303](https://github.com/e-wrks/cod/tree/f67c5303f49e3cf65eebb2a7baa04ecbd0173a58)
+the launcher ran all seven checks from source with the verified
+[Lean 4.37.1 seed](../design/Bootstrap.md#lean-seed-acceptance-evidence)
+(`4f1b6e35`, SHA-256 prefix). With only `LLVM_CONFIG` set for selection,
+`strace -f -e trace=execve,openat` showed each provider using the selected
+Clang and opening the prefix's `libLLVM-23.so`. The JIT comparison
+checked 4,206 spans at both `-O0` and `-O2` for both cycles and the
+reversed receipt. These checks exercise the individual providers.
+Building a production successor remains [open](../README.md#production-compiler).
+
 ## Verify a committed frontend change
 
 From the repository root, select a trusted revision and the
@@ -143,9 +187,9 @@ workloads/verify.sh HEAD milestone
   [line lookup](booter/line/README.md), [position renderer](booter/decimal/README.md),
   [diagnostic renderer](booter/header/README.md) and
   [payload copy](booter/payload/README.md) always participate
-  in the translation comparison. Without LLVM the script reports those
-  entries as translated only. Set `LLVM_CONFIG` for the provider runs and follow the
-  [LLVM version policy](../design/Building.md#llvm-version-policy).
+  in the translation comparison. Without a configured or discoverable `llvm-config`
+  the script reports those entries as translated only. With one, the
+  [provider checks](#run-all-seven-llvm-providers) require the approved pair.
   Run the stage's end-to-end callers too.
 
 For a revision from before the move, run its own launcher. It expects

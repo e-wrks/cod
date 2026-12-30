@@ -28,8 +28,7 @@ Both use supplied finding and revision data. Run
 The separate [payload copy](payload/README.md) retains a byte array
 through growth of the receiving owner. Run it with
 `python3 workloads/booter/payload/check.py .lake/build/bin/cod-lean`.
-Set `LLVM_CONFIG` to the matching LLVM development installation's
-`llvm-config` executable. The [isolated replay](line/README.md#run-the-component)
+Use the [provider environment](../README.md#run-all-seven-llvm-providers). The [isolated replay](line/README.md#run-the-component)
 shows when the input fixture becomes available.
 
 ### Isolate the construction inputs

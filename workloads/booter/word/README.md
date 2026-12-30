@@ -5,12 +5,15 @@ third operand to [named](../../../compiler/Spelling.cod) points to the
 first projection? Both offsets have the same type. The result changes
 even though both graphs pass LLVM verification.
 
+Use the [LLVM 23.1.7 provider environment](../../README.md#run-all-seven-llvm-providers)
+for `LLVM_CONFIG` and `LD_LIBRARY_PATH`.
+
 On x86-64 Linux with Lean 4.37.1, a C11 compiler, LLVM development
 headers and matching Clang, run from the checkout root
 
 ```sh
 lake build
-LLVM_CONFIG=llvm-config-19 python3 workloads/booter/word/check.py .lake/build/bin/cod-lean
+python3 workloads/booter/word/check.py .lake/build/bin/cod-lean
 ```
 
 [The driver](check.py) uses Clang and llvm-dis from the selected LLVM

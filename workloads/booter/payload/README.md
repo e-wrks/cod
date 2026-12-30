@@ -17,13 +17,15 @@ chains. Joining retention, registration and rendering remains open.
 
 ## Run the component
 
+Use the [LLVM 23.1.7 provider environment](../../README.md#run-all-seven-llvm-providers)
+for `LLVM_CONFIG` and `LD_LIBRARY_PATH`.
+
 Use a [built Lean 4.37.1 seed](../../../design/Bootstrap.md) and matching
 LLVM development tools and Clang on x86-64 Linux. From the repository
-root, run the following in a shell with LLVM 19 available.
+root, run the following.
 
 ```sh
 set -eu
-export LLVM_CONFIG=llvm-config-19
 seed="$PWD/.lake/build/bin/cod-lean"
 python3 workloads/booter/payload/check.py "$seed"
 ```

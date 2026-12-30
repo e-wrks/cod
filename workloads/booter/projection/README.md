@@ -5,18 +5,21 @@ ends of a span. Can the emitter project either field without mistaking
 a field ordinal for a value position? This workload exercises that
 boundary before wiring [the translator itself](../../../design/CorePilot.md#start-inside-the-translator).
 
+Use the [LLVM 23.1.7 provider environment](../../README.md#run-all-seven-llvm-providers)
+for `LLVM_CONFIG` and `LD_LIBRARY_PATH`.
+
 From a clean checkout with Lean 4.37.1, a C11 compiler and a matching
 LLVM development installation and Clang, run
 
 ```sh
 lake build
-LLVM_CONFIG=llvm-config-19 python3 workloads/booter/projection/check.py .lake/build/bin/cod-lean
+python3 workloads/booter/projection/check.py .lake/build/bin/cod-lean
 ```
 
 Use the path to the installation's `llvm-config` or leave the variable
 unset to find `llvm-config` on PATH. The driver uses Clang in the
 reported binary directory. The exercised configuration is LLVM and
-Clang 19.1.7 on x86-64 Linux. The output descriptor is a private
+Clang 23.1.7 on x86-64 Linux. The output descriptor is a private
 regular file. Only a successful run supplies bitcode to the linker.
 
 [Emit.cod](Emit.cod) opens one session and chooses the parameter

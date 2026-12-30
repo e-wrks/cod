@@ -20,12 +20,14 @@ leaves the earlier bytes accessible and delivers no Boolean.
 
 ## Run the comparison
 
+Use the [LLVM 23.1.7 provider environment](../../README.md#run-all-seven-llvm-providers)
+for `LLVM_CONFIG` and `LD_LIBRARY_PATH`.
+
 From the repository root with Lean 4.37.1, a [built seed](../../../design/Bootstrap.md),
 LLVM development tools and matching Clang on x86-64 Linux, run
 
 ```sh
 seed="$PWD/.lake/build/bin/cod-lean"
-export LLVM_CONFIG=llvm-config-19
 python3 workloads/booter/header/check.py "$seed"
 ```
 
