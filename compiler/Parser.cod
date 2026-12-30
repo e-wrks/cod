@@ -32,7 +32,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, ClauseActual, ClauseLabel, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, Member, RawMode, FieldMode }
 using "./Spelling.cod" { forbidden_type, check_type_name, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, array_value, prefer_advance, group_destination }
+using "./Grouping.cod" { Chain, Edge, PossibleStep, Arguments, leaf, append_operator, append_stride, set_operand, last_operand, append_postfix, append_call, group_input, statement_suffix, grouped, array_value, prefer_advance }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -1648,6 +1648,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
     if (token.kind == (Word:TokenKind) || spells(source, token, "||") || spells(source, token, "&&") || spells(source, token, "!=") ||
         range || transfer_marker(source, token)) {
         val identity <- spells(source, token, "is")
+        val write <- statement_payload(chain.edge) && transfer_marker(source, token)
         val first <- token.first
         val past <- token.past
         advance(source, run, token)
@@ -1658,6 +1659,14 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
             advance(source, run, token)
         }
         append_operator(chain, Binary:ExpressionKind, first, past, negation)
+        if (write && operand_boundary(chain.edge, source, token)) {
+            if (named(source, first, past, "=")) {
+                set_operand(chain, missing_expression(MissingSource:ExpressionKind, "assignment source", source, run, issue, token) where [N -> N])
+            } else {
+                set_operand(chain, missing_expression(MissingSource:ExpressionKind, "transfer source", source, run, issue, token) where [N -> N])
+            }
+            return
+        }
         if (range) { prefer_advance(chain, source) }
         if (range && open_stop(chain.edge, source, token)) {
             const ref omitted = leaf(OmittedBound:ExpressionKind, past, past) where [N -> N]
@@ -1684,12 +1693,9 @@ func continues(source:const SourceBytes in I, token:const Lexeme in L, edge:Edge
         # A payload can itself be a transfer, as in return out <- input.
         # Only a source with an outer marker also owes its rank check.
         # A statement destination still ends before its marker.
-        if (spells(source, token, "<-")) {
-            return transfer_source(edge) || single_value(edge) ||
-                edge == (GroupValue:Edge) || edge == (TailValue:Edge) ||
-                edge == (CodeItem:Edge) || edge == (ModuleItem:Edge)
-        }
-        return !spells(source, token, "->") && (parenthesized(edge) || !transfer_marker(source, token))
+        if (spells(source, token, "<-")) return statement_payload(edge) || single_value(edge)
+        return !spells(source, token, "->") &&
+            (statement_payload(edge) || parenthesized(edge) || !transfer_marker(source, token))
     }
     if (token.kind == (Word:TokenKind)) {
         if (!spells(source, token, "and") && !spells(source, token, "or") && !spells(source, token, "is")) return false
@@ -1781,8 +1787,7 @@ proc suffixes(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in 
     val last_range <- source.size
     val range <- false
     while (continues(source, token, chain.edge) ||
-        (last_range != source.size && step_word(chain, source, token)) ||
-        (transfer_marker(source, token) && group_destination(chain))) {
+        (last_range != source.size && step_word(chain, source, token))) {
         range <- spells(source, token, "..") || spells(source, token, "..=")
         if (spells(source, token, "by")) {
             append_stride(chain, last_range, token.first, token.past)
