@@ -92,7 +92,7 @@ calls = concatMap $ \stmt -> case stmt of
       C.New _ _ _ writes -> concatMap written writes
       C.AsBytes target -> uses target
       C.Read _ _ target -> uses target
-      C.FullScope body -> calls body
+      C.FullScope _ body -> calls body
       C.Callback _ body -> calls body
       C.Called inv -> targets inv
       C.Choose test yes no -> uses test ++ uses yes ++ uses no
@@ -176,7 +176,7 @@ statement scope locals output (ReturnScope name clause body) = do
   unless (resultType == output) (at name "wrong scoped result type or owner")
   unless (returns body) (at name "expected a full-scope result")
   code <- sequenceBody scope (captures locals) resultType body
-  pure (C.ReturnLoan (C.Called (C.Invoke link [C.FullScope code])))
+  pure (C.ReturnLoan (C.Called (C.Invoke link [C.FullScope C.LinkResult code])))
 statement scope locals output@AbstractResult{} (Return value) = returnLoan scope locals output value
 statement scope locals output@PlacedRecord{} (Return value) = returnLoan scope locals output value
 statement scope locals output@WritableView{} (Return value) = returnLoan scope locals output value
@@ -238,7 +238,9 @@ statement scope locals _ (SetInstalled cap member field rhs) =
 statement scope locals _ (Initialize cap member inputs) = initialize scope locals cap member inputs
 statement scope _ _ (Install sym ty inputs) = install scope sym ty inputs
 statement scope locals output (Invoke name inputs (Just supplied)) = do
-  body <- checkGroup scope output name supplied locals
+  body <- case supplied of
+    SuppliedGroup group -> C.Callback Nothing <$> checkGroup scope output name group locals
+    FullBody full -> C.FullScope C.Void <$> sequenceBody scope (captures locals) (Scalar C.Void) full
   (call, resultType) <- suppliedCall scope locals name inputs body
   unless (resultType == Scalar C.Void) (at inputs "expected a void call")
   pure (C.Call call)

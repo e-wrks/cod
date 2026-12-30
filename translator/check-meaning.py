@@ -64,6 +64,17 @@ proc worker() -> void { relay() { return; } exit(8) }
 worker() exit(7)
 """)
 
+# A nested group returns from its supplier, the full callback. The
+# surrounding procedure must continue after that callback returns.
+check("""
+proc invoke(here body() -> void) -> void { body() }
+proc worker() -> void {
+    invoke() {{ invoke() { return; } exit(8) } }
+    exit(7)
+}
+worker() exit(9)
+""")
+
 check("""
 using "std:exceptions" IOException
 using "cod/operators" (==)

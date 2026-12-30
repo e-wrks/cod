@@ -1,4 +1,4 @@
-module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
+module CoD.Body (readBody, readBlock, readArm, refBinding, Item(..), Statement(..), SupplierBody(..), Expr(..), Receipt(..), RefBinding(..), Initial(..), Transfer(..)) where
 
 import CoD.Declaration
 import CoD.Header
@@ -14,7 +14,8 @@ data RefBinding = RefBinding Name (Maybe Name) Name Name deriving Show
 data Receipt = FixedLoan Name | Cursor RefBinding deriving Show
 data Transfer = AssignValue | AssignLink deriving (Eq, Show)
 data Initial = Initial Name Transfer Expr deriving Show
-data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
+data SupplierBody = SuppliedGroup [Statement] | FullBody [Statement] deriving Show
+data Statement = Invoke Name (Written [Expr]) (Maybe SupplierBody)
                | ReadPointer RefBinding Expr (Maybe (Name, Name))
                | Match Name [Statement] RefBinding [Statement]
                | ReturnScope Name [(Name, Name)] [Statement]
@@ -111,7 +112,7 @@ statement =
                 <*> (punct "<-" *> word "make" *> word "own" *> word "handle" *> ordinary)
                 <*> arguments
     ]
-  <|> word "return" *> (scopeCall <|> regionResult <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
+  <|> word "return" *> (scopeCall <|> construction <|> ReturnNull <$> (word "null" *> word "in" *> ordinary)
                         <|> Leave <$ lookAhead (string "}" <|> string ";") <|> Return <$> expr)
   <|> While <$> (word "while" *> between (punct "(") (punct ")") expr) <*> block
   <|> do
@@ -152,7 +153,7 @@ statement =
       <|> Augment name <$> token (located (string "<-:+")) <*> expr
       <|> Assign name <$> (punct "<-" *> expr)
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
-      <|> Invoke name <$> arguments <*> optional block
+      <|> Invoke name <$> arguments <*> optional (FullBody <$> fullBody <|> SuppliedGroup <$> block)
 
 refBinding :: Parser RefBinding
 refBinding = RefBinding <$> ordinary <*> (punct ":" *> optional (word "const")) <*> ordinary
@@ -186,13 +187,19 @@ scopeCall = do
   name <- try (ordinary <* punct "(" <* punct ")" <* word "where")
   let actual = (,) <$> ordinary <*> (punct "->" *> ordinary)
   clause <- between (punct "[") (punct "]") (actual `sepEndBy` punct ",")
-  ReturnScope name clause <$> between (punct "{{") (punct "}" *> punct "}") (many (statement <* semi))
+  ReturnScope name clause <$> fullBody
 
-regionResult :: Parser Statement
-regionResult = do
-  width <- word "make" *> word "region" *> punct "(" *> ordinary
-  option <- punct "->" *> ordinary <* punct ")"
-  BuildRegion width option <$> initializers
+fullBody :: Parser [Statement]
+fullBody = between (punct "{{") (punct "}" *> punct "}") (many (statement <* semi))
+
+construction :: Parser Statement
+construction = word "make" *> (region <|> productResult)
+  where
+    region = do
+      width <- try (word "region" *> punct "(") *> ordinary
+      option <- punct "->" *> ordinary <* punct ")"
+      BuildRegion width option <$> initializers
+    productResult = Return <$> (Make <$> ordinary <*> optional (word "in" *> ordinary) <*> initializers)
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
