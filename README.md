@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Restore [the parser’s cut count](bundled/pcl/Parsing.cod#L43-L50) on scope exit, including checked departures. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Receive [the four loans in the parser input view](bundled/pcl/Parsing.cod#L25-L50) before installing it. Both complete entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [Restore the cut count](translator/README.md#restore-the-cut-count) from its live slot when the parser scope ends. Delayed writes precede restoration and disposal on early return and checked failure.
 - **Delivered** `seed-translator` — [Nested full callbacks](translator/README.md#keep-the-token-through-nested-calls) returned locally and updated the same lexical token in a bounded collection run.
-- **Delivered** `seed-translator` — [Two supplied groups](translator/README.md#supply-both-collection-groups) reached the selected collect overload in a bounded run. One edited the request. The other read a statement without importing its type name.
 
 ### Proof
 

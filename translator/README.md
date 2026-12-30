@@ -1412,3 +1412,34 @@ launch and delivery passed twice. The original commands still select
 101 sources each including 24 pcl and stop before C++ output at
 Command.cod 117:17. The real during needs the cut count restored
 after the callback and the active input view installed during it.
+
+## Restore the cut count
+
+[During](../bundled/pcl/Parsing.cod#L43-L50) saves the count before it
+invokes the parser. Under CoD v0.12.1
+[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
+the assignment reads the slot when the enclosing full scope drains.
+At [f6ccd083](https://github.com/e-wrks/cod/tree/f6ccd0831089aca3a36a13a6e5c5ea7f8192a3c0/translator)
+the checked block admits one discarded assignment from a UInt64 local
+to a field of a product parameter whose binding stays fixed. The
+activation keeps the referenced slot alive even across a branch exit.
+The write uses the owner's current backing and the saved offset.
+Reached blocks run in reverse order with installations still live.
+Rebinding the parameter, nested selections such as
+`session.session.cuts`, general deferred bodies and failure aggregation
+remain outside this support.
+
+In [the private delivery copy](check-delivery.py), the inner callback
+changed 0 to 5. The next continuation saw 5 and collect saw 0 after
+during returned. This comparison omitted view reception and installation
+and used a bounded item. A separate native trace at both optimization
+levels saw writes of 19, 19 and 7 before restoration and disposal on
+early return and checked I/O failure. FIFO order gave 7, 19, 19 and
+capturing values at registration gave three 3s. Both changes broke the
+observation. Direct process exit skipped the drain.
+
+Both clean builds of f6ccd083 agreed on the translator (SHA-256
+`5a43a28316f8e47c78c869618be23bca5a277cd3fc7d1d5a471c761be9436073`),
+RequireOperand C++ and both inventories. Source, meaning, launch and
+delivery passed twice. Each original command selects 101 sources
+including 24 pcl and stops at Command.cod 117:17 before emission.
