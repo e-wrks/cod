@@ -5,7 +5,7 @@ import CoD.Header
 import CoD.Sources
 import qualified Data.ByteString as B
 import Control.Applicative (some, many, optional, (<|>))
-import Text.Megaparsec (between, choice, eof, errorBundlePretty, lookAhead, notFollowedBy, try, parse, sepEndBy, takeP)
+import Text.Megaparsec (between, choice, eof, errorBundlePretty, lookAhead, notFollowedBy, try, parse, sepBy, sepBy1, sepEndBy, takeP)
 import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
@@ -46,7 +46,7 @@ data Statement = Invoke Name (Written [Expr]) CallTail
                | Store Name Expr Expr
                | Send Expr Name (Written [Expr]) CallTail deriving Show
 data Expr = Numeral (Written Integer) (Maybe Name)
-          | Literal Slice | PlacedInput (Maybe Name) Name (Written [Expr]) Name Name | InlineFull (Written [Statement])
+          | Literal Slice | PlacedInput (Maybe Name) Name (Written [Expr]) Name Name | InlineFull [Name] (Written [Statement])
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
           | Index Name (Written [Expr])
           | Installed Name Name Name
@@ -122,7 +122,7 @@ statement =
       <|> fieldWrite
   <|> do
     key <- word "val" *> ordinary <* punct "<-"
-    rhs <- recordMake <|> expr
+    rhs <- expr
     Let key <$> withTrailingBody rhs
   <|> Assert <$> (word "assert" *> expr)
   <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
@@ -230,7 +230,7 @@ withTrailingBody expr' = case expr' of
   _ -> pure expr'
   where
     attach args@(Written site written) = do
-      trailing <- optional (InlineFull <$> located fullBody)
+      trailing <- optional (InlineFull [] <$> located fullBody)
       pure (maybe args (\body -> Written site (body : written)) trailing)
 
 constructionAt :: Name -> Parser (Maybe Name) -> Parser Statement
@@ -265,7 +265,10 @@ suppliedBody :: Parser CallTail
 suppliedBody = FullBody <$> fullBody <|> SuppliedGroup <$> block
 
 parameter :: Parser [Name]
-parameter = punct "(" *> ((:) <$> ordinary <*> many (punct "," *> ordinary)) <* punct ")" <* punct "=>"
+parameter = lambdaParameters (ordinary `sepBy1` punct ",")
+
+lambdaParameters :: Parser [Name] -> Parser [Name]
+lambdaParameters names = between (punct "(") (punct ")") names <* punct "=>"
 
 initializers :: Parser [Initial]
 initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* semi))
@@ -306,13 +309,13 @@ construction = word "make" *> (region <|> productResult)
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (argument `sepEndBy` punct ",")))
   where
-    argument = InlineFull <$> located (try (punct "(" *> punct ")" *> punct "=>") *> fullBody)
+    argument = InlineFull <$> try (lambdaParameters (ordinary `sepBy` punct ",")) <*> located fullBody
            <|> preparedInput
 
 -- A nested call can name its destination in either a call argument or
 -- a field initializer. Keep the placement with the call in both forms.
 preparedInput :: Parser Expr
-preparedInput = recordMake <|> do
+preparedInput = do
   arg <- expr
   case arg of
     Call name args -> uncurry (PlacedInput Nothing name args) <$> ownerClause <|> pure arg
@@ -344,8 +347,8 @@ expr = chain ["||"] (chain ["&&"] infixes)
       Annotate value <$> (punct ":" *> ordinary) <|> pure value
     conditional = Choose <$> (word "if" *> between (punct "(") (punct ")") expr)
                          <*> valueBranch <*> (word "else" *> valueBranch)
-    valueBranch = between (punct "{") (punct "}") (recordMake <|> (expr >>= withTrailingBody))
-    atom = cases Branch expr <|> conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
+    valueBranch = between (punct "{") (punct "}") (expr >>= withTrailingBody)
+    atom = recordMake <|> cases Branch expr <|> conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
        <|> Absent <$> word "null" <*> optional (word "in" *> ordinary)
        <|> Supply <$> symbol <|> Literal <$> slice quoted
        <|> between (punct "(") (punct ")") expr <|> named

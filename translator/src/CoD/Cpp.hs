@@ -30,7 +30,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | ToInt32 Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | UpdateOwner | LexicalBacking | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
+           | Destination | UpdateOwner | LexicalBacking | RegionBacking Value | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
            | FullScope Output [(Passing,Int)] [Statement] | ReadHere Value [(Passing,Value)] | CaseResult Output Statement | Unselected | OptionalTarget Value
            | PredicateOf Link | TestRune Value Value
            | AppendSpan Value Value Value Value
@@ -487,6 +487,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value LexicalBacking = "lexical"
     value Destination = "destination"
     value UpdateOwner = "selected.owner"
+    value (RegionBacking region) = value region ++ "->backing()"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
     value (ActiveView i) = "active_view(ctx." ++ slot i ++ ")"

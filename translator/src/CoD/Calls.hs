@@ -1,7 +1,7 @@
 module CoD.Calls
   ( signature, selectedMethod, Parameters, parametersOf, passing
   , captures, receiveView, returnView, receiveLoan, receiveScopes, scopeReader, outputMode, forwardPlaced, place, allocate, beginLoop, store, returnLoan
-  , inspect, condition, scalarReturn, bindValue, bindScalarRef, assignValue
+  , inspect, condition, suppliedCondition, scalarReturn, bindValue, bindScalarRef, assignValue
   , bindPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
   , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
@@ -583,34 +583,69 @@ hasInline (Written _ args) = any supplied args
     supplied InlineFull{} = True
     supplied _ = False
 
--- A trailing callable occupies the first explicit position. Match its
--- arity and the ordinary inputs before checking any supplied body.
+type Full w = Parameters w -> [(C.Passing,Int)] -> HereResult -> [Statement] -> Either String C.Value
+type Group w = [Statement] -> Parameters w -> Either String [C.Statement]
+
+-- The receiver precedes all explicit inputs. A trailing body occupies
+-- the first explicit position. A written argument keeps its own slot.
 inlineCall :: Scope w -> Parameters w -> Maybe Expr -> Name -> Written [Expr] -> Maybe [Statement]
-           -> (HereResult -> [Statement] -> Either String C.Value)
-           -> Either String (C.Invocation, Result (Head w))
-inlineCall scope locals subject name inputs@(Written _ args) trailing check = do
-  (prefix, methods) <- case subject of
+           -> Full w -> Either String (C.Invocation, Result (Head w))
+inlineCall scope locals subject name inputs trailing =
+  callWithBodies scope locals subject name groups inputs Nothing
+  where groups = [([],FullBody body) | Just body <- [trailing]]
+
+callWithBodies :: Scope w -> Parameters w -> Maybe Expr -> Name -> [([Name], CallTail)]
+             -> Written [Expr] -> Maybe (Group w) -> Full w
+             -> Either String (C.Invocation, Result (Head w))
+callWithBodies scope locals subject name groups inputs@(Written _ args) check full = do
+  (prefix,methods) <- case subject of
     Nothing -> ([],) <$> family scope locals name
     Just expr -> do
-      (receiver, members) <- receiverFamily scope locals expr name
-      pure ([Right (Typed receiver)], members)
-  let prepare (InlineFull (Written _ body)) = pure (Left body)
+      (receiver,members) <- receiverFamily scope locals expr name
+      pure ([Right (Typed receiver)],members)
+  let prepare (InlineFull names (Written _ body)) = pure (Left (names,FullBody body))
       prepare arg = Right <$> argument scope locals arg
   written <- traverse prepare args
-  let slots = prefix ++ maybe written (\body -> Left body : written) trailing
+  let slots = prefix ++ map Left groups ++ written
       fit formals = do
         guard (length formals == length slots)
         matched <- sequence (zipWith pair formals slots)
         let concrete = [(formal,value) | (formal,Right value) <- zip formals matched]
         guard (applicable (map snd concrete) (map fst concrete))
-        pure matched
-      pair (Supplier _ r) (Left body) = Just (Left (r,body))
-      pair _ (Left _) = Nothing
+        pure (matched, unzip concrete)
+      pair formal (Left (names,body)) = do
+        let kind = kindOf formal
+        (result,params) <- case kind of
+          HereBody r -> Just (r,[])
+          HereInputs r ps -> Just (r,ps)
+          _ -> Nothing
+        guard (length names == length params)
+        pure (Left (kind,result,zip params names,body))
       pair formal (Right arg) = either (const Nothing) (Just . Right) (contextual (kindOf formal) arg)
-      supply (Left (r,body)) = Loan (HereBody r) Lexical <$> check r body
-      supply (Right value) = pure value
   selected <- selectWith (methodHeader scope) inputs methods fit
-  (m,sig,pairs) <- maybe (at inputs "unsupported inline call") pure selected
+  (m,sig,(pairs,(others,values))) <- maybe (at inputs "unsupported supplied call") pure selected
+  let bind env (formal, binder@(Written _ param)) = do
+        unless (Map.notMember param env) (at binder "unsupported shadowing")
+        let slot = C.Local (Map.size env)
+        arg <- case formal of
+          Formal _ (ProductLoan record access _) role -> do
+            source <- productOwner inputs others values role
+            -- The supplier's grant is independent of target access.
+            let grant = authorityIn locals source
+            pure (Loan (ProductLoan record access grant) source slot)
+          ByValue _ kind -> pure (Loan kind Lexical slot)
+          _ -> at binder "unsupported here parameter"
+        pure (Map.insert param arg env)
+      supply (Right value) = pure value
+      supply (Left (kind,result,params,body)) = do
+        inner <- foldM bind locals params
+        let bindings = zip (map (mode . kindOf . fst) params) [Map.size locals ..]
+        callback <- case body of
+          FullBody stmts -> full inner bindings result stmts
+          SuppliedGroup stmts | result == ReturnsVoid, Just group <- check ->
+            C.Callback bindings <$> group stmts inner
+          _ -> at name "unsupported supplied body"
+        pure (Loan kind Lexical callback)
   actual <- traverse supply pairs
   resolveCall scope name inputs Nothing actual (m,sig)
 
@@ -636,59 +671,14 @@ selectedInputs scope inputs methods actual = do
 -- Only the leading groups and ordinary inputs participate in the match.
 -- An untyped group cannot break a tie by what its body happens to do.
 bindSupplied :: Scope w -> Parameters w -> Receipt -> Maybe Expr -> Name -> [([Name], CallTail)] -> Written [Expr]
-             -> ([Statement] -> Parameters w -> Either String [C.Statement])
-             -> (Parameters w -> [(C.Passing,Int)] -> HereResult -> [Statement] -> Either String C.Value)
+             -> Group w -> Full w
              -> Either String (Parameters w, C.Statement)
-bindSupplied scope locals receipt receiver name groups inputs@(Written _ args) check full = do
+bindSupplied scope locals receipt receiver name groups inputs check full = do
   let receive dest@(Written _ key) kind owner inv = do
         unless (Map.notMember key locals) (at dest "unsupported shadowing")
         let n = Map.size locals
         pure (Map.insert key (Loan kind owner (C.Local n)) locals, C.Let n (C.Called inv))
-  (leading,methods) <- case receiver of
-    Nothing -> ([],) <$> family scope locals name
-    Just subject -> do
-      (target,members) <- receiverFamily scope locals subject name
-      pure ([Typed target],members)
-  headers <- traverse (either (at inputs) pure . methodHeader scope) methods
-  actual <- traverse (argument scope locals) args
-  -- The receiver contributes its owner before the explicit inputs.
-  -- Insert the supplied groups at the first explicit position.
-  let fits = [(method, sig, prefix, ordinaryInputs, values)
-             | (method, sig@(Signature formals _)) <- zip methods headers
-             , let (self,explicit) = splitAt (length leading) formals
-                   (prefix,rest) = splitAt (length groups) explicit
-                   ordinaryInputs = self ++ rest
-             , length prefix == length groups
-             , Just values <- [matchInputs ordinaryInputs (leading ++ actual)]]
-  (m, sig, prefix, others, values) <- case fits of
-    [choice] -> pure choice
-    [] -> at inputs "unsupported supplied call"
-    _ -> at inputs "unresolved inline supplier family"
-  let bind env (formal, binder@(Written _ param)) = do
-        unless (Map.notMember param env) (at binder "unsupported shadowing")
-        let slot = C.Local (Map.size env)
-        arg <- case formal of
-          Formal _ (ProductLoan record access _) role -> do
-            source <- productOwner inputs others values role
-            -- The supplier's grant is independent of target access.
-            let grant = authorityIn locals source
-            pure (Loan (ProductLoan record access grant) source slot)
-          ByValue _ kind -> pure (Loan kind Lexical slot)
-          _ -> at binder "unsupported here parameter"
-        pure (Map.insert param arg env)
-      supply (ByValue _ kind@(HereInputs result params), (binders, body))
-        | length binders == length params = do
-            inner <- foldM bind locals (zip params binders)
-            let slots = zip (map (mode . kindOf) params) [Map.size locals ..]
-            callback <- case body of
-              FullBody stmts -> full inner slots result stmts
-              SuppliedGroup stmts | result == ReturnsVoid -> C.Callback slots <$> check stmts inner
-              _ -> at name "unsupported supplied body"
-            pure (Loan kind Lexical callback)
-      supply _ = at name "unsupported here input"
-  callbacks <- traverse supply (zip prefix groups)
-  let (self,rest) = splitAt (length leading) values
-  (inv, out) <- resolveCall scope name inputs Nothing (self ++ callbacks ++ rest) (m, sig)
+  (inv,out) <- callWithBodies scope locals receiver name groups inputs (Just check) full
   case (receipt, out) of
     (NoResult, Scalar C.Void) -> pure (locals,C.Call inv)
     (FixedLoan dest, ReadView target owner) -> receive dest (ProductLoan target ReadonlyTarget BorrowOnly) owner inv
@@ -748,7 +738,7 @@ receiveScopes :: Scope w -> Parameters w -> Result (Head w) -> Name -> Name -> [
               -> Either String (Parameters w, C.Statement)
 receiveScopes scope locals output dest@(Written _ key) name clause args check = do
   (link,result) <- scopeReader scope locals output (length args) name clause
-  let prepare (InlineFull (Written _ body)) = check result body
+  let prepare (InlineFull [] (Written _ body)) = check result body
       prepare _ = at name "expected a full supplier"
   values <- traverse prepare args
   case result of
@@ -1083,7 +1073,7 @@ loan scope locals (PlacedInput receiver name args owner@(Written _ key) label) =
   let role = Role key
   storage <- allocationBacking locals owner
   nestedCall scope locals role storage receiver name args label
-loan _ _ (InlineFull body) = at body "unsupported inline body"
+loan _ _ (InlineFull _ body) = at body "unsupported inline body"
 loan _ _ (Absent name _) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"
 loan scope locals (Make ty (Just name@(Written _ key)) fields) = do
@@ -1290,7 +1280,7 @@ groupOperators scope locals first rest = do
 -- Keep the mathematical value until the selected formal or another
 -- established context supplies a representation. A bare integer cannot
 -- independently name a brand.
-data Argument w = Typed (Loan w) | Bare (Written Integer) | AbsentIn Name C.Value | BareNull Name
+data Argument w = Typed (Loan w) | Bare (Written Integer) | AbsentIn Name (Owner (Head w)) C.Value | BareNull Name
 
 argument :: Scope w -> Parameters w -> Expr -> Either String (Argument w)
 argument _ _ (Numeral n Nothing) = Right (Bare n)
@@ -1298,7 +1288,10 @@ argument _ _ (Numeral n Nothing) = Right (Bare n)
 -- its own target and access before checking role correspondence.
 argument _ _ (Absent name (Just (Written _ "here"))) = at name "unsupported lexical null input"
 argument _ _ (Absent site Nothing) = pure (BareNull site)
-argument _ locals (Absent _ (Just role)) = AbsentIn role <$> absentProduct locals role
+argument _ locals (Absent _ (Just role@(Written _ key))) =
+  case Map.lookup key locals of
+    Just (Loan Region{} owner v) -> pure (AbsentIn role owner (C.Empty (Just (C.RegionBacking v))))
+    _ -> AbsentIn role (Role key) <$> absentProduct locals role
 -- The only supported function input is func(Rune) -> bool. Match
 -- the family on the input first. The result cannot break a tie.
 argument scope locals (Local name@(Written _ label))
@@ -1316,8 +1309,8 @@ argument scope locals expr = Typed <$> operand scope locals expr
 contextual :: Kind (Head w) -> Argument w -> Either String (Loan w)
 contextual _ (Typed value) = Right value
 contextual _ (BareNull site) = at site "unsupported null without a known owner"
-contextual kind@ProductPointer{} (AbsentIn (Written _ role) value) = pure (Loan kind (Role role) value)
-contextual _ (AbsentIn role _) = at role "expected a nullable record input"
+contextual kind@ProductPointer{} (AbsentIn _ owner value) = pure (Loan kind owner value)
+contextual _ (AbsentIn role _ _) = at role "expected a nullable record input"
 contextual IndexValue{} (Bare n) = at n "expected a written numeric brand"
 contextual kind (Bare n) = literalValue kind n
 
@@ -1630,8 +1623,10 @@ inspectArms scope locals site@(Written _ subject) arms check = do
       pure (inner,code ++ [stmt])
 
 condition :: Scope w -> Parameters w -> Expr -> Either String C.Value
-condition scope locals expr = do
-  Loan kind _ value <- operand scope locals expr
+condition scope locals expr = booleanTest =<< operand scope locals expr
+
+booleanTest :: Loan w -> Either String C.Value
+booleanTest (Loan kind _ value) = do
   unless (kind == Boolean || kind == BooleanRef) (Left "expected a Boolean test")
   pure value
 
@@ -1697,10 +1692,17 @@ choose scope locals branch test yes no = do
   pure (scalar a (C.Choose guardValue lhs rhs))
 
 bindValue :: Scope w -> Parameters w -> Name -> Expr
-          -> (Name -> HereResult -> [Statement] -> Either String C.Value)
+          -> (Name -> Full w)
           -> Either String (Parameters w, C.Statement)
 bindValue scope locals name expr check =
-  bindScalar locals name =<< snapshot scope name =<< value expr
+  bindScalar locals name =<< snapshot scope name =<< suppliedValue scope locals check expr
+
+suppliedCondition :: Scope w -> Parameters w -> (Name -> Full w) -> Expr -> Either String C.Value
+suppliedCondition scope locals check expr =
+  booleanTest =<< suppliedValue scope locals check expr
+
+suppliedValue :: Scope w -> Parameters w -> (Name -> Full w) -> Expr -> Either String (Loan w)
+suppliedValue scope locals check = value
   where
     value (Choose test yes no) = choose scope locals value test yes no
     value (Call f args) | hasInline args = call Nothing f args
@@ -1710,7 +1712,7 @@ bindValue scope locals name expr check =
       (inv,result) <- inlineCall scope locals receiver f args Nothing (check f)
       case result of
         Copied ty -> pure (scalar ty (C.Called inv))
-        _ -> at name "expected a copied result"
+        _ -> at f "expected a copied result"
 
 -- Both initialization and replacement of a bits value must copy the
 -- projected words while the source still denotes the selected record.
