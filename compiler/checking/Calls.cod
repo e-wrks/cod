@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "./../Syntax.cod" Expression
-using "./../Formation.cod" { Facility, FreeRole, FreeUse }
+using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody }
 using "./../formation" { FreeMethods, FreeMethod, MethodHeader, LoanInput, ScalarOutput }
 using "./Launch.cod" LaunchRead
 
@@ -21,10 +21,11 @@ export data CallInput {
 export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol }
 export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
-    form:CallForm, ptr method:const FreeMethod, ptr first:CallInput, ptr last:CallInput,
+    form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody,
+    ptr first:CallInput, ptr last:CallInput,
     ptr next:Application,
 }
-export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, InvalidStatus }
+export enum CallCheck:UInt8 { Accepted, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, InvalidStatus }
 
 export func supply(call:Application in N, value:const Expression in N, form:InputForm,
     ptr read:const LaunchRead in N, ptr nested:const Application in N) -> void ∀[owner N] {

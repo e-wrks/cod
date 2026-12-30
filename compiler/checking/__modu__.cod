@@ -3,7 +3,9 @@ default {}
 
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
 using "./Calls.cod" { Application, CallInput, InputForm, CallForm, CallCheck }
-using "./Entries.cod" { EntryChecks, check_calls }
+using "./Entries.cod" EntryChecks
+using "./Bodies.cod" { check_calls, declared_body }
+export declared_body
 export Application
 export CallInput
 export InputForm

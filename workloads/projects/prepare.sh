@@ -1165,7 +1165,10 @@ END
 mkdir -p "$work/rates/renamed"
 sed 's/{ rate }/{ rate as amount }/;s/rate()/amount()/' "$work/rates/__main__.cod" > "$work/rates/renamed/__main__.cod"
 echo 'export func rate() -> UInt64 { return 42 }' > "$work/rates/billing/__modu__.cod"
-echo 'export func rate() -> UInt64 { return 43 }' > "$work/revised/billing/__modu__.cod"
+cat > "$work/revised/billing/__modu__.cod" <<'END'
+func earlier(n:UInt64) -> UInt64 { return n }
+export func rate() -> UInt64 { return 43 }
+END
 echo 'export func charge() -> UInt64 { return 13 }' > "$work/rates/billing/__main__.cod"
 cat > "$work/rates/billing/Client.cod" <<'COD'
 using "./../billing/__main__.cod" charge

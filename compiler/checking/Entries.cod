@@ -178,7 +178,7 @@ func invocation(check:Checking in N, value:const Expression in N, ptr guard:cons
             }
             const ref call = make Application in N {
                 expression = value; callee = use; form <- FreeInvocation:CallForm
-                method = null; first = null; last = null; next = null
+                method = null; body = null; first = null; last = null; next = null
             }
             return arguments(check, call, guard)
         }
@@ -250,7 +250,7 @@ func statements(check:Checking in N, ptr first:const Statement in N, ptr guard:c
 
 # Consume a single revision. Callers cannot pair its syntax with the
 # name list of another entry, even if their byte positions coincide.
-export func check_calls(revision:const Revision in N) -> ptr const EntryChecks in N ∀[owner N] {
+export func select_calls(revision:const Revision in N) -> ptr EntryChecks in N ∀[owner N] {
     case revision.entry of {
         null -> { return null in N }
         ref names:const EntryNames in N -> {

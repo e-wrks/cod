@@ -1,0 +1,68 @@
+"""Bind selected free methods to the grouped definitions of one project read."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" SourceBytes
+using "./../Formation.cod" { MethodBody, FreeUse, DefinitionKey, Package }
+using "./../formation" { FreeMethod, BodyOrdinal }
+using "./../Revision.cod" { Revision, ReachedText }
+using "./../Project.cod" reached_file
+using "./Calls.cod" { Application, CallCheck }
+using "./Entries.cod" { EntryChecks, select_calls }
+
+# The family has already been selected. Ordinary local contributions
+# share its defining file. Extensions will need their own defining file.
+export func declared_body(entry:const ReachedText in N, use:const FreeUse in N, method:const FreeMethod in N)
+    -> ptr const MethodBody in N ∀[const owner N] {
+    ptr cursor:const MethodBody in N = null
+    case reached_file(entry, use.key.package, use.key.filename) of {
+        null -> { return null in N }
+        ref file:const ReachedText in N -> { cursor = file.revision.bodies }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref body:const MethodBody in N -> {
+                if (body.ordinal == method.ordinal) return body
+                cursor = body.next
+            }
+        }
+    }
+    return null in N
+}
+
+func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void ∀[owner N] {
+    ptr cursor:Application in N = checks.calls
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref call:Application in N -> {
+                case call.method of {
+                    null -> {}
+                    ref method:const FreeMethod in N -> {
+                        call.body = declared_body(entry, call.callee, method)
+                        case call.body of {
+                            null -> {
+                                checks.gap = call.expression
+                                checks.outcome <- MissingDefinition:CallCheck
+                                return
+                            }
+                            _ -> {}
+                        }
+                    }
+                }
+                cursor = call.next
+            }
+        }
+    }
+}
+
+export func check_calls(entry:const ReachedText in N) -> ptr const EntryChecks in N ∀[owner N] {
+    case select_calls(entry.revision) of {
+        null -> { return null in N }
+        ref checks:EntryChecks in N -> {
+            case checks.gap of { null -> { link_calls(entry, checks) }; _ -> {} }
+            return checks
+        }
+    }
+}

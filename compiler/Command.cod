@@ -66,6 +66,7 @@ proc prepare_calls(inputs:const EntryChecks in N, entry:const ReachedText in N) 
         ref gap:const Expression in N -> {
             val site <- make ByteSpan { first <- gap.first; past <- gap.past }
             case inputs.outcome of {
+                MissingDefinition -> { return unavailable(entry, site, ": error: missing selected definition\n") }
                 InvalidStatus -> { return unavailable(entry, site, ": error: exit needs one Int32 status\n") }
                 NoApplicableMethod -> { return unavailable(entry, site, ": error: no applicable free method\n") }
                 NeedsRanking -> { return unavailable(entry, site, ": error: free method ranking unavailable here\n") }
@@ -116,7 +117,7 @@ proc compile(root:const String in R, entry:const String in E, bundled:const Stri
         ref entry_text:const ReachedText in N -> {
             val status <- check_entry(entry_text)
             if (status != 0) return status
-            case check_calls(entry_text.revision) of {
+            case check_calls(entry_text) of {
                 null -> { return report("error: missing entry resolution\n") }
                 ref inputs:const EntryChecks in N -> { return prepare_calls(inputs, entry_text) }
             }

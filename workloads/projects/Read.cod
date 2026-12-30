@@ -9,8 +9,8 @@ using "string/Builder.cod" StringBuilder
 using "compiler" { parsed_cleanly, SyntaxTree, new_tree, Document, Revision, Unit, read_project, render_findings, ProjectFinding, DeclarationNote, ReachedText, FileUse, RequestOutcome, DeniedAccess, declared_in, AccessRequest, DeclarationConflict }
 
 # The file and syntax observers below also inspect individual compiler stages.
-using "compiler/formation" { FreeMethods, FreeMethod, MethodHeader, ScalarOutput, LoanInput, TextLoan }
-using "compiler/Formation.cod" { Package, FreeRole, FreeUse, DefinitionKey }
+using "compiler/formation" { BodyOrdinal, FreeMethods, FreeMethod, MethodHeader, ScalarOutput, LoanInput, TextLoan }
+using "compiler/Formation.cod" { MethodBody, Package, FreeRole, FreeUse, DefinitionKey }
 using "compiler/Entry.cod" EntryNames
 using "compiler/checking" { check_calls, EntryChecks, Application, CallForm, CallInput, InputForm, LaunchCount, LaunchRead, CountTest, LaunchPosition }
 using "compiler/Spelling.cod" named
@@ -1522,7 +1522,7 @@ export proc regional_sources() -> void {
     } catch (failure:const IOException) { assert false }
 
     check_declarations(retained.root,
-        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines ptr entry:const EntryNames const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref revision:const Revision ptr requests:const FileUse ptr next:ReachedText\ndata FileUse site:ByteSpan outcome:RequestOutcome ptr provider:const ReachedText ptr next:FileUse\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata DeclarationNote const ref provider:const ReachedText const ref access:const DeniedAccess\ndata ProjectFinding const ref client:const ReachedText const ref issue:const Diagnostic ptr note:const DeclarationNote ptr next:const ProjectFinding\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr findings:const ProjectFinding ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
+        "data Revision const ref source:const SourceBytes const ref lines:const SourceLines ptr entry:const EntryNames ptr bodies:const MethodBody const ref syntax:const Unit errors:UInt64 cursor:ByteOffset complete:bool ptr denied:const DeniedAccess\ndata ReachedText role:SourceRole const ref path:const SourceBytes const ref revision:const Revision ptr requests:const FileUse ptr next:ReachedText\ndata FileUse site:ByteSpan outcome:RequestOutcome ptr provider:const ReachedText ptr next:FileUse\ndata AccessRequest const ref client:const ReachedText const ref access:const DeniedAccess ptr next:AccessRequest\ndata DeclarationConflict const ref provider:const ReachedText declaration:ByteSpan const ref first:AccessRequest ref last:AccessRequest ptr next:DeclarationConflict\ndata DeclarationNote const ref provider:const ReachedText const ref access:const DeniedAccess\ndata ProjectFinding const ref client:const ReachedText const ref issue:const Diagnostic ptr note:const DeclarationNote ptr next:const ProjectFinding\ndata Document ptr revision:const Revision ptr texts:const ReachedText ptr findings:const ProjectFinding ptr conflicts:const DeclarationConflict\nregion SyntaxTree ref root:Document\n")
     compiler_routines(retained.root, 9, 0, 1,
         "new_tree width:UInt64 -> own region : SyntaxTree\n{\nreturn make region(width->ptr_bits){root=make Document{revision=null;texts=null;findings=null;conflicts=null}}\n}\nparsed_cleanly\ncomplete\ncopy_sites\nretain\nread_module here request_file(ref query:const FileRequest in N)->void dest:Document in N source:const SourceBytes in N lines:const SourceLines in N run:ParseSession in P issue:Diagnostic in P sources:Sources in D path:const String in T role:SourceRole -> ref const DiagnosticBundle in P owner N owner P owner D const owner T\nread_revision\nparse_source here request_file(ref query:const FileRequest in N)->void unit:Unit in N source:const SourceBytes in I lines:const SourceLines in I run:ParseSession in P issue:Diagnostic in P scratch:Diagnostic in P pending:Resolutions in D sources:Sources in D path:const String in T role:SourceRole rows:Operators in W -> ref const Bindings in W owner W owner N const owner I owner P owner D const owner T\nparse_unit\n")
 
@@ -3932,6 +3932,35 @@ func rate_header(ptr family:const FreeMethods in N) -> void ∀[const owner N] {
     }
 }
 
+# A prior unsupported definition must occupy its own position. The
+# selected body also keeps the routine of this read after a later edit.
+func billing_body(project:Document in N, expected:BodyOrdinal, first:ByteOffset) -> void ∀[owner N] {
+    case project.texts of {
+        null -> { assert false }
+        ref entry:const ReachedText in N -> {
+            case check_calls(entry) of {
+                null -> { assert false }
+                ref checks:const EntryChecks in N -> {
+                    assert case checks.gap of { null -> true; _ -> false }
+                    case checks.calls of {
+                        null -> { assert false }
+                        ref call:const Application in N -> {
+                            case call.body of {
+                                null -> { assert false }
+                                ref body:const MethodBody in N -> {
+                                    assert body.ordinal == expected
+                                    assert body.routine.name.first == first
+                                    assert case body.names of { null -> false; _ -> true }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func billing_uses(rev:const Revision in N, spelling:const String in T) -> void ∀[const owner N, const owner T] {
     case rev.entry of {
         null -> { assert false }
@@ -3986,10 +4015,10 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
         observe("writers", "CurrentRate.cod", "bundled", true, "", rate.root)
         observe("rates", entry, "bundled", true, "", command.root)
         observe("rates", "arguments/__main__.cod", "bundled", true, "", arguments.root)
-        case arguments.root.revision of {
+        case arguments.root.texts of {
             null -> { assert false }
-            ref revision:const Revision in arguments -> {
-                case check_calls(revision) of {
+            ref client:const ReachedText in arguments -> {
+                case check_calls(client) of {
                     null -> { assert false }
                     ref inputs:const EntryChecks in arguments -> { launch_reads(inputs) }
                 }
@@ -4011,7 +4040,10 @@ export proc entry_sources(entry:const CString in T) -> void ∀[const owner T] {
             "Mismatched.cod:3:22: error\n  behave Log::@discard(]\n  unexpected \"]\"\n  expected label \"expression\"\n", stopped.root)
         observe(".", "workloads/rules/__main__.cod", "bundled", true, "", rules.root)
     } catch (failure:const IOException) { assert false }
-    results(revised.root, "rate -> UInt64\n{\nreturn 43\n}\n")
+    billing_body(changed.root, 1:BodyOrdinal, 58:ByteOffset)
+    billing_body(command.root, 0:BodyOrdinal, 12:ByteOffset)
+    billing_body(renamed_entry.root, 0:BodyOrdinal, 12:ByteOffset)
+    results(revised.root, "earlier n:UInt64 -> UInt64\n{\nreturn n\n}\nrate -> UInt64\n{\nreturn 43\n}\n")
     results(old.root, "rate -> UInt64\n{\nreturn 42\n}\n")
     executable_prefix(legacy.root,
         "effect @rate <- 10<retired u64>\neffect @quote() -> UInt64\n{\nreturn @rate\n}\n;\neffect @rate <- 20\nval replayed perform @quote()\nval current behave @quote()\nval later ?\n", 2, true)
