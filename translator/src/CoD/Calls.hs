@@ -1,6 +1,7 @@
 module CoD.Calls
   ( Signatures, signatures, selectedMethod, Parameters, parametersOf, passing
   , Result(..), outputMode, place, allocate, beginLoop, store, returnLoan, measure
+  , checkIOException, install, hereFormal, suppliedCall, external
   , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
@@ -9,12 +10,14 @@ import qualified CoD.Cpp as C
 import CoD.Declaration
 import CoD.Header
 import CoD.World
-import Control.Applicative (optional)
+import Control.Applicative (optional, (<|>))
 import Control.Monad (unless)
 import Data.Maybe (isJust)
 import Data.Word (Word8)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Char8 as Char8
+import Data.Char (isAscii, isAlphaNum)
 import Data.List (tails)
 import Data.Map.Lazy (Map)
 import qualified Data.Map.Lazy as Map
@@ -24,6 +27,7 @@ import Text.Megaparsec (between, parseMaybe, sepEndBy, setOffset)
 -- The nominal array and its nominal index are independent of backing.
 data ArrayType = Bytes Head Head deriving Eq
 data Kind = Plain | NulFree | Writable Head | Readonly Head
+          | HandleLoan Head | HereBody
           | ByteLoan ArrayType | Fresh ArrayType | IndexValue Head deriving Eq
 data Result = Scalar C.Output | Reference ArrayType ByteString deriving Eq
 
@@ -37,9 +41,9 @@ byteArray scope name = do
   case [axis | ByteArray axis <- Set.toList (contributions scope key)] of
     [axis] -> Just (Bytes key axis)
     _ -> Nothing
-data Owner = Launch | Image | Lexical | Role ByteString deriving Eq
+data Owner = Installation Int | Launch | Image | Lexical | Role ByteString deriving Eq
 data Loan = Loan Kind Owner C.Value
-data Formal = Formal ByteString Kind ByteString
+data Formal = Formal ByteString Kind ByteString | Supplier ByteString
 data Signature = Signature [Formal] (Maybe Result)
 
 type Parameters = Map ByteString Loan
@@ -53,17 +57,20 @@ signatures units = Map.fromList
   , (n, Define (Declaration _ _ def@Routine{})) <- items]
 
 signature :: Scope -> Definition -> Either String Signature
-signature scope (Routine Nothing (Written _ flavorName) Nothing subject name params
-                          output Nothing roles Nothing _)
+signature scope (Routine Nothing (Written _ flavorName) abi subject name params
+                          output throws roles Nothing _)
   | flavorName == "proc" || flavorName == "func" = do
+    mapM_ (checkIOException scope) throws
     inputs <- inside params (between (punct "(") (punct ")") (input `sepEndBy` punct ","))
     owners <- maybe (Right []) (\group -> inside group
       (between (punct "[") (punct "]") (owner `sepEndBy` punct ","))) roles
     members <- traverse (\group -> inside group receiverInput) subject
-    formals <- traverse formal (maybe inputs (:inputs) members)
+    formals <- sequence (maybe inputs (:inputs) members)
     let declared = Map.fromList owners
         borrowed = Map.fromListWith (||) [(key, mutable ty) | Formal _ ty key <- formals]
-        result' = resultType =<< output
+        result' = case (abi,output) of
+          (Just _, Nothing) -> Just (Scalar C.HandleResult)
+          _ -> resultType =<< output
         demands = case result' of
           Just (Reference _ role) -> Map.insert role True borrowed
           _ -> borrowed
@@ -78,11 +85,25 @@ signature scope (Routine Nothing (Written _ flavorName) Nothing subject name par
       Written _ key <- word "owner" *> ordinary
       pure (key, not (isJust ro))
     receiverInput = between (punct "(") (punct ")") $
-      (,,,) "self" <$> (isJust <$> optional (word "const")) <*> ordinary <*> (word "in" *> ordinary)
-    input = do
+      formal "self" <$> (isJust <$> optional (word "const")) <*> ordinary <*> (word "in" *> ordinary)
+    input = supplier <|> handle <|> do
       Written _ label <- ordinary
-      (,,,) label True <$> (punct ":" *> word "const" *> ordinary) <*> (word "in" *> ordinary)
-    formal (label, ro, ty@(Written _ key), Written _ role)
+      formal label True <$> (punct ":" *> word "const" *> ordinary) <*> (word "in" *> ordinary)
+    supplier = do
+      Written _ label <- word "here" *> ordinary
+      ty <- punct "(" *> punct ")" *> punct "->" *> ordinary
+      pure $ do
+        unless (resultType ty == Just (Scalar C.Void)) (at ty "unsupported here result")
+        pure (Supplier label)
+    handle = do
+      Written _ label <- word "handle" *> ordinary
+      ty <- punct ":" *> ordinary
+      Written _ role <- word "in" *> ordinary
+      pure $ do
+        key <- lookupName scope ty
+        unless (Set.member NativeHandle (contributions scope key)) (at ty "expected a handle")
+        pure (Formal label (HandleLoan key) role)
+    formal label ro ty@(Written _ key) (Written _ role)
       | ro && builtinType scope ty, key == "String" = Right (Formal label Plain role)
       | ro && builtinType scope ty, key == "CString" = Right (Formal label NulFree role)
       | ro, Just bytes <- byteArray scope ty = Right (Formal label (ByteLoan bytes) role)
@@ -102,14 +123,32 @@ signature scope (Routine Nothing (Written _ flavorName) Nothing subject name par
     reference = (,) <$> (word "ref" *> word "const" *> ordinary) <*> (word "in" *> ordinary)
 signature _ _ = Left "unsupported callable header"
 
+checkIOException :: Scope -> Name -> Either String ()
+checkIOException scope ty = do
+  target <- lookupName scope ty
+  unless (target == Builtin IOException) (at ty "unsupported exception")
+
 parametersOf :: Signature -> Parameters
-parametersOf (Signature formals _) = Map.fromList
-  [(key, Loan ty (Role owner) (C.Parameter i)) | (i, Formal key ty owner) <- zip [0..] formals]
+parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] formals)
+  where
+    parameter i (Formal key ty owner) = (key, Loan ty (Role owner) (C.Parameter i))
+    parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
+
+hereFormal :: Parameters -> Name -> Maybe C.Value
+hereFormal locals (Written _ key) = case Map.lookup key locals of
+  Just (Loan HereBody _ value) -> Just value
+  _ -> Nothing
+
+kindOf :: Formal -> Kind
+kindOf (Formal _ ty _) = ty
+kindOf Supplier{} = HereBody
 
 passing :: Signature -> [C.Passing]
-passing (Signature formals _) = [mode ty | Formal _ ty _ <- formals]
+passing (Signature formals _) = map (mode . kindOf) formals
 
 mode :: Kind -> C.Passing
+mode HereBody = C.Here
+mode HandleLoan{} = C.Handle
 mode Writable{} = C.BuilderRef
 mode Readonly{} = C.ConstBuilderRef
 mode ByteLoan{} = C.BytesLoan
@@ -136,11 +175,12 @@ unshadowed scope locals name@(Written _ key)
 applicable :: [Loan] -> Signature -> Bool
 applicable args (Signature formals _) =
   length args == length formals && all accepts pairs &&
-  all (\((Formal _ _ a, Loan _ x _),(Formal _ _ b, Loan _ y _)) -> a /= b || x == y)
-      [(p,q) | p:rest <- tails pairs, q <- rest]
+  and [a /= b || x == y | (Formal _ _ a, Loan _ x _):rest <- tails pairs
+                            , (Formal _ _ b, Loan _ y _) <- rest]
   where
     pairs = zip formals args
-    accepts (Formal _ demand _, Loan supplied _ _) =
+    accepts (formal, Loan supplied _ _) =
+      let demand = kindOf formal in
       demand == supplied || case (demand, supplied) of
         (Plain, NulFree) -> True
         (Readonly a, Writable b) -> a == b
@@ -152,7 +192,6 @@ stronger :: Signature -> Signature -> Bool
 stronger (Signature a _) (Signature b _) =
   map kindOf a == map kindOf b && required b `Set.isProperSubsetOf` required a
   where
-    kindOf (Formal _ ty _) = ty
     required fields = Set.fromList
       [(i,j) | (i, Formal _ _ x):rest <- tails (zip [0::Int ..] fields)
              , (j, Formal _ _ y) <- rest, x == y]
@@ -164,11 +203,22 @@ invocation table scope locals name inputs = freeCall table scope locals name inp
 freeCall :: Signatures -> Scope -> Parameters -> Name -> Written [Expr] -> Maybe Name
          -> Either String (C.Invocation, Result)
 freeCall table scope locals name inputs placement = do
+  methods <- family scope locals name
+  apply table scope locals name inputs [] methods placement
+
+suppliedCall :: Signatures -> Scope -> Parameters -> Name -> Written [Expr] -> [C.Statement]
+             -> Either String (C.Invocation, Result)
+suppliedCall table scope locals name inputs body = do
+  methods <- family scope locals name
+  -- A trailing supplier occupies slot one. Its body runs only on invocation.
+  apply table scope locals name inputs [Loan HereBody Lexical (C.Callback body)] methods Nothing
+
+family :: Scope -> Parameters -> Name -> Either String [C.Method]
+family scope locals name = do
   target <- unshadowed scope locals name
-  methods <- case target of
+  case target of
     Family _ -> traverse free (Set.toList (contributions scope target))
     _ -> at name "unsupported callable"
-  apply table scope locals name inputs [] methods placement
   where
     free (Free (Method n)) = Right (C.Method n)
     free _ = at name "unsupported family contribution"
@@ -198,6 +248,7 @@ apply table scope locals name inputs@(Written _ args) initial methods placement 
           unless (role == written) (at label "unsupported owner label")
           -- A role shared with an input must denote this activation.
           let matches (Formal _ _ r, Loan _ owner _) = r /= role || owner == Lexical
+              matches (Supplier _, _) = True
           unless (all matches (zip formals actual)) (at label "conflicting input owner")
         (Scalar _, Nothing) -> pure ()
         _ -> at inputs "unsupported result placement"
@@ -266,6 +317,9 @@ loan _ _ (Literal literal@(Written _ raw))
       Just byte -> (byte:) <$> decode rest
       Nothing -> at literal "unsupported text escape"
     decode (b:rest) = (b:) <$> decode rest
+loan scope _ (Supply name) = do
+  (slot, target) <- handleSlot scope name
+  pure (Loan (HandleLoan target) (Installation slot) (C.Current slot))
 loan _ locals (Local name@(Written _ key)) =
   maybe (at name "expected a text parameter") Right (Map.lookup key locals)
 loan _ _ (Numeral n _) = at n "unsupported invocation input"
@@ -383,3 +437,38 @@ returnLoan scope locals (Reference array role) expr = do
   unless (ty == Fresh array && owner == Role role) (Left "wrong array result")
   pure (C.ReturnLoan value)
 returnLoan _ _ _ _ = Left "expected an array result"
+
+handleSlot :: Scope -> Name -> Either String (Int, Head)
+handleSlot scope name = do
+  key <- lookupName scope name
+  case (key, Set.toList (contributions scope key)) of
+    (SymbolHead n, [OwnsHandle target]) -> pure (n, target)
+    _ -> at name "expected an owning handle symbol"
+
+install :: Signatures -> Scope -> Name -> Name -> Written [Expr] -> Either String C.Statement
+install table scope symbolName ty inputs@(Written _ args) = do
+  (slot, target) <- handleSlot scope symbolName
+  key <- lookupName scope ty
+  let facts = contributions scope key
+  unless (key == target && Set.member NativeHandle facts) (at ty "wrong handle target")
+  let methods = [C.Method n | Constructor (Method n) <- Set.toList facts]
+  unless (null args) (at inputs "expected an empty handle argument list")
+  case methods of
+    [m] -> do
+      (sig, output) <- selectedMethod table m
+      unless (applicable [] sig && output == Scalar C.HandleResult) (at ty "unsupported acquisition")
+      pure (C.Install slot m)
+    _ -> at ty "unresolved acquisition"
+
+-- Form a C link name from the declaring spelling only after selection.
+external :: Definition -> Signature -> Result -> Either String C.Procedure
+external Routine{routineName = name@(Written _ key), flavor = Written _ kind,
+                 foreignAbi = Just (Written _ "\"C\""), departure = Just _} sig output
+  | Char8.all (\c -> isAscii c && (isAlphaNum c || c == '_')) key = do
+    let link = Char8.unpack key
+    case (kind, output, passing sig) of
+      ("func", Scalar C.HandleResult, []) -> pure (C.External link C.Open)
+      ("proc", Scalar C.Void, [C.Handle]) -> pure (C.External link C.Unary)
+      ("proc", Scalar C.Void, [C.Handle, C.BytesLoan]) -> pure (C.External link C.WithBytes)
+      _ -> at name "unsupported native signature"
+external def _ _ = at (routineName def) "unsupported native declaration"

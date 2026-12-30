@@ -10,7 +10,10 @@ import Text.Megaparsec.Byte (string)
 import qualified Text.Megaparsec.Byte.Lexer as L
 
 data Item = Define Declaration | Binding Name Expr | Execute Statement deriving Show
-data Statement = Invoke Name (Written [Expr]) | If Expr [Statement] | Return Expr
+data Statement = Invoke Name (Written [Expr]) (Maybe [Statement])
+               | Protect [Statement] Name Name [Statement]
+               | Install Name Name (Written [Expr])
+               | If Expr [Statement] | Return Expr
                | Construct Name Name (Written [Expr]) (Maybe Name)
                | PlacedCall Name Name (Written [Expr]) Name Name
                | For Name Expr Expr [Statement]
@@ -20,6 +23,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Literal Slice
           | Call Name (Written [Expr])
           | Index Name (Written [Expr])
+          | Supply Name
           | Local Name
           | Field Name Name
           | Annotate Expr Name
@@ -57,6 +61,11 @@ block = between (punct "{") (punct "}") (many (statement <* semi))
 statement :: Parser Statement
 statement =
   If <$> (word "if" *> between (punct "(") (punct ")") expr) <*> (block <|> (pure <$> statement))
+  <|> Protect <$> (word "try" *> block)
+              <*> (word "catch" *> punct "(" *> ordinary)
+              <*> (punct ":" *> word "const" *> ordinary <* punct ")") <*> block
+  <|> Install <$> (word "effect" *> symbol <* punct "<-")
+              <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
   <|> Return <$> (word "return" *> expr)
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
           <*> (expr <* punct "..") <*> (expr <* punct ")") <*> block
@@ -69,7 +78,7 @@ statement =
     name <- ordinary
     Send name <$> (punct "." *> ordinary) <*> arguments
       <|> Store name <$> (punct "[" *> expr <* punct "]" <* punct "<-") <*> expr
-      <|> Invoke name <$> arguments
+      <|> Invoke name <$> arguments <*> optional block
 
 arguments :: Parser (Written [Expr])
 arguments = token (located (between (punct "(") (string ")") (expr `sepEndBy` punct ",")))
@@ -83,7 +92,7 @@ expr = do
     typed = do
       value <- atom
       Annotate value <$> (punct ":" *> ordinary) <|> pure value
-    atom = numeral <|> Literal <$> slice quoted <|> do
+    atom = numeral <|> Supply <$> symbol <|> Literal <$> slice quoted <|> do
       name <- ordinary
       choice
         [ Call name <$> arguments

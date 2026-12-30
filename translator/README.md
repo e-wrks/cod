@@ -329,3 +329,55 @@ conflict with the destination, a different axis and a second array of
 the same layout. A direct usage client with unchanged providers stopped
 at the protected delivery on Command.cod line 22. The full commands
 still refused the tree acquisitions on lines 133 and 139 with no C++.
+
+## Deliver the usage report
+
+Run the [delivery check](check-delivery.py) from the repository root
+with the same toolchain and translator as the launch checks.
+
+```sh
+python3 -EB translator/check-delivery.py "$exe"
+```
+
+The direct client calls [usage](../compiler/Command.cod) with a launch
+argument. It reaches the actual `report`, [text copy](../compiler/Spelling.cod),
+[with_stderr and send](../bundled/os/file/StandardError.cod).
+The [shared driver](../tools/README.md) compiles the unchanged
+[POSIX provider](../bundled/os/file/StandardErrorPosix.c) as C11 with
+`-D_POSIX_C_SOURCE=200809L -include translator/runtime/cod_native.h`.
+Link its object with the generated C++20 using `-Itranslator/runtime`
+and use `-pthread` in both commands. Keep stderr open and stable with
+exclusive access, no pending stdio output and no independent SIGPIPE.
+
+The group occupies the first argument slot. It borrows the lexical
+bytes from `report`. Calling the formal runs the group with the current
+installation of the resolved symbol. A successful acquisition installs
+a new handle. Successful delivery proceeds to flush. Normal and checked
+exits restore the previous slot and dispose of the handle. Failed
+acquisition creates no such obligation.
+
+The [C interface](runtime/cod_native.h) carries the vector owner, byte
+offset and size. The [adapter](runtime/delivery.hpp) checks the range
+against the current backing at access. A present empty input requires
+no pointer arithmetic or dereference. A positive I/O error becomes a
+checked exception on return from C. A failed transport or malformed
+status bypasses this handler. See CoD v0.12.1
+[Borrowed locations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#borrowed-locations)
+and [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
+
+At [9425b287](https://github.com/e-wrks/cod/tree/9425b2874cd6a570aeecfbb7838ff6dc339f126b),
+two clean builds matched `2b5f9394`. At -O0 and -O2 the program
+produced the expected usage bytes, one LF
+and status 1 for the two command forms, empty input and UTF-8. A closed
+descriptor failed acquisition. A readerless pipe failed the write.
+Both returned 74. The separate nested client used
+[Fault.c](../workloads/delivery/Fault.c) to check counts, partial
+output without replay, flush failure and restoration before sending
+`host` through the prior writer. A disposable adapter probe followed
+a nonzero offset through growth and distinguished malformed status
+from checked I/O and transport failure.
+
+This covers synchronous void groups, the two simple catch bodies and
+the selected native signatures. Full departure analysis and cleanup
+aggregation remain outside this trusted subset. Both complete commands
+still stop at `own region tree` with no emitted C++.
