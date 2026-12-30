@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Expression, Statement }
+using "./../Syntax.cod" { Expression, Statement, Routine }
 using "./Regions.cod" status_body
 using "./Construction.cod" check_construction
 using "./../Formation.cod" { MethodBody, FreeUse, EntryNames, DefinitionKey, Package }
@@ -159,7 +159,7 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     }
     case result.completion of {
         null -> { return null in N }
-        ref finish:const RegionReturn in N -> { return finish.status }
+        ref finish:RegionReturn in N -> { return finish.status }
     }
 }
 
