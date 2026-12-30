@@ -64,8 +64,10 @@ Fail explicitly on a required operation
 that cannot yet be translated. Record the first actual caller, expected
 result and remaining limitation. Preserve behavior needed by that caller
 without reproducing production diagnostics or the entire exception model.
-Keep the initial compiler practical and simple. Its compilation speed can
-be lower than the successor's.
+[Both bootstrap stages](Bootstrap.md#keep-both-bootstrap-stages-practical)
+may run much more slowly to save engineering work. This includes the
+translator itself and the first compiler it builds. Optimize only to
+remove a demonstrated obstacle to a practical build.
 
 [The first generated program](../translator/README.md#translate-and-run-a-launch)
 uses the [shared toolchain](../tools/README.md). CoD v0.12.1
@@ -73,6 +75,53 @@ uses the [shared toolchain](../tools/README.md). CoD v0.12.1
 requires C exit for the process operation. Returning a status from
 `main` would let automatic objects run cleanup that CoD skips here.
 Keep pending CoD cleanup off the C exit handler list too.
+
+## Share operations across callers
+
+Use simple copies, direct representations or an extra traversal of
+established local facts when they save implementation effort. Keep
+[world isolation](CompilerState.md#one-region-per-module-world) and
+[pass boundaries](CompilerState.md#never-restart-a-pass-from-entry).
+Avoid multiplying parser nodes, selection routines and emitters for
+combinations that reuse the same decisions.
+
+For example, [the case on `check_calls`](../compiler/Command.cod#L122-L124)
+has a call as its subject and a nullable result. Read the subject and arms
+once. The resolved result distinguishes a nullable loan from a copied
+sum. Likewise [`recover_committed`](../compiler/grammar/Selections.cod#L346-L356)
+takes two different supplied signatures and returns a nullable target.
+Compose the needed input modes, result, access, owner and destination
+from the selected declaration and specialize the actual call. These
+are directions for those callers. They require no general checker or
+upfront rewrite.
+
+Retire temporary replacements as each original compiler body runs.
+Report which calls still have bounded implementations. Keep comparisons
+that expose a real difference on valid inputs.
+
+## Prepare the value or the loan
+
+[CoD v0.12.1](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults)
+requires explicit values to be prepared once in written order.
+In a private copy of [RuneDecode.cod](../bundled/pcl/RuneDecode.cod)
+we added a helper returning its first input and called it with
+`before(current, try_decode_utf8(current, first, limit, source))`.
+The Rune starts at `A`. Decoding byte 66 in [0,1) writes `B` and returns
+width 1. The first input must still be 65.
+
+At [f77a56de](https://github.com/e-wrks/cod/blob/f77a56dee59d8cc71788a611e5550bdc6624dde3/translator/src/CoD/Calls.hs#L793-L795)
+the selected invocation lost its passing modes. The [two C++ call paths](https://github.com/e-wrks/cod/blob/f77a56dee59d8cc71788a611e5550bdc6624dde3/translator/src/CoD/Cpp.hs#L383-L399)
+used `auto&&`. The first temporary still referred to the mutable slot
+when the decoder changed it. Through the actual CLI the direct call
+returned 66 at -O0 and -O2. Explicitly saving the first value gave 65
+at both levels.
+
+Use the selected parameter's passing mode for ordinary calls and calls
+with a result destination. Save each value at its evaluation point.
+A loan keeps the selected target, so later writes to that target remain
+visible. Copy a controller and offset together for movable storage.
+Preserve the live slots of writable references and callbacks through
+their use. Only then pass the prepared inputs in formal order.
 
 ## Decide in CoD before generating C++
 
