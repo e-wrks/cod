@@ -1068,7 +1068,7 @@ before output.
 
 ## An escaping supplied group failure
 
-**Known wrong result at 7e4ec39c.** A receiver with
+**Earlier failure at 7e4ec39c.** A receiver with
 `try { run() } catch (inside:const IOException) {}` intercepted a failure
 from its `here run() -> void` input. The supplier called
 `around() { val exists <- file_present(path) }` inside a try returning
@@ -1076,9 +1076,41 @@ from its `here run() -> void` input. The supplier called
 ENOTDIR. Both -O0 and -O2 returned the normal 13 instead of 74.
 The existing delivery comparison has no such intervening catch.
 
-Correct the original call's propagation before extending supplied calls
-to [read_module](../compiler/Revision.cod#L130-L135). A group-local
+A group-local
 handler can handle its own failure. An escaping failure must bypass
 handlers around invocation or forwarding and reach the supplier.
 A failure in the receiver's own work still follows its local path.
 See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+At [5490efc1](https://github.com/e-wrks/cod/tree/5490efc1d6605ac3d764685d89d99e41a10683a5/translator),
+the [emitter](src/CoD/Cpp.hs) gives a call supplying a group a live
+destination. Only an IOException leaving the group becomes a private
+[transfer](runtime/delivery.hpp) to that destination. Forwarding the
+callable keeps its original target. Intermediate calls let the transfer
+pass through cleanup. Only the matching call delivers the IOException
+to the supplier. This leaves the separate void return target and the
+receiver's handling of its own failures intact.
+
+[Delivery](check-delivery.py) ran the following cases at -O0 and -O2.
+
+| Operation | Observable result |
+| --- | --- |
+| Forward a group through two intervening catches | A regular file gave 13. ENOTDIR reached the supplier and gave 74. |
+| Handle ENOTDIR inside the supplied group | The group completed and the supplier returned 13. |
+| Invoke a previously supplied group within the group passed to with_stderr | Success wrote exactly `supplied` and returned 13. A write to /dev/full reached the original supplier and returned 74. |
+| Close standard error before acquiring the writer | The receiver handled the acquisition failure and the supplier returned 13. |
+
+In a disposable copy of the generated entry, removing the target
+comparison changed the nested write failure to 13 at both levels.
+The inner supplying call delivered the error too early. The direct
+ENOTDIR reproduction without the forwarder also gave 74 on the
+corrected translator. This covers the checked IO path of the supported
+single-brace groups. The typed inline input of
+[read_module](../compiler/Revision.cod#L130-L135) still needs translation.
+
+Two clean archives of 5490efc1 built byte-identical translators
+(SHA-256 `5b5cd1dcd6f4f1642319d6a8a8eac63fa39fd091ec594beb9b63f5678e0eb13f`)
+and identical RequireOperand C++ trees. Source, meaning, launch and
+delivery checks passed in both, including the two document widths.
+Each complete command still selected 101 files including 24 pcl and
+stopped at Command.cod 117:17 before emitting any C++.

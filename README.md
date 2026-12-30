@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Fix [an escaping group failure](translator/README.md#an-escaping-supplied-group-failure) before extending supplied calls to [read_module](compiler/Revision.cod#L130-L137). An intervening catch gives 13 instead of 74. Both full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **In progress** `seed-translator` — Pass the typed request into [read_module](compiler/Revision.cod#L130-L137) and retain the bundle after its private world closes. Both full entries still stop at [`project.texts`](compiler/Command.cod#L117) before C++ output.
+- **Delivered** `seed-translator` — [An escaping group failure](translator/README.md#an-escaping-supplied-group-failure) now reaches the original supplier through intervening catches. ENOTDIR gives 74.
 - **Delivered** `seed-translator` — [The line index](translator/README.md#index-the-acquired-source) retained the byte position after each LF in the document's owner.
-- **Delivered** `seed-translator` — The [load client](translator/README.md#initialize-the-two-parser-roots) reached both pcl roots with a 32-bit document and a 64-bit parser.
 
 ### Proof
 

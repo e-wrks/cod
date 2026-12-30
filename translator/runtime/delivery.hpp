@@ -16,6 +16,10 @@ inline NativeOutput writable(RegionalBytes bytes) {
 }
 
 struct IOException { int error; };
+// One live destination per originating call. A forwarded group keeps
+// that destination. Only its own supplier can resume normal IO handling.
+struct GroupCall {};
+struct EscapedIO { const GroupCall *target; IOException failure; };
 struct NativeFailure {};
 struct BoundaryFailure {};
 

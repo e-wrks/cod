@@ -293,7 +293,18 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       let inputs = arguments args
           bindings = ["auto&& " ++ name ++ " = " ++ operand ++ ";" | (name,operand) <- inputs]
           rhs = method m ++ "(" ++ intercalate ", " ("ctx" : map fst inputs) ++ ")"
-      in [indent ++ "{"] ++ map ((indent ++ "  ") ++) (bindings ++ finish rhs) ++ [indent ++ "}"]
+          call = bindings ++ finish rhs
+          -- The receiver's own IO failures remain ordinary. A supplied
+          -- group can cross other originating calls on its way out.
+          scoped = case args of
+            Callback{}:_ ->
+              ["const GroupCall origin;", "try {"] ++ map ("  " ++) call ++
+              ["} catch (const EscapedIO& transfer) {"
+              ,"  if (transfer.target != &origin) throw;"
+              ,"  throw transfer.failure;"
+              ,"}"]
+            _ -> call
+      in [indent ++ "{"] ++ map ((indent ++ "  ") ++) scoped ++ [indent ++ "}"]
     -- Views borrow immutable launch, image or lexical snapshot bytes.
     -- Builder references denote the stable object, never its buffer.
     local n = "l" ++ show n
@@ -327,7 +338,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
     value (Current i) = "current(ctx." ++ slot i ++ ")"
-    value (Callback body) = "[&]() {\n" ++ unlines (statements "          " body) ++ "        }"
+    value (Callback body) = "[&]() {\n          try {\n" ++
+      unlines (statements "            " body) ++
+      "          } catch (const IOException& failure) { throw EscapedIO{&origin, failure}; }\n        }"
     value (Local n) = local n
     value (Argument i) = "ctx.argument(" ++ show i ++ "ULL)"
     value (Parameter i) = "x" ++ show i
