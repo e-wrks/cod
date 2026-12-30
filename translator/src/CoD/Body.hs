@@ -53,7 +53,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Installed Name Name Name
           | Supply Name
           | Local Name
-          | Branch (Written Expr) [(CasePattern, Expr)] | Field Expr Name | Absent Name | Fieldless Name | Make Name (Maybe Name) [Initial]
+          | Branch (Written Expr) [(CasePattern, Expr)] | Field Expr Name | Absent Name (Maybe Name) | Fieldless Name | Make Name (Maybe Name) [Initial]
           | Annotate Expr Name
           | Choose Expr Expr Expr
           | Flag Bool | Negate Expr | Binary Expr Name Expr
@@ -152,7 +152,7 @@ statement =
   <|> do
     dest <- word "ptr" *> refBinding <* punct "="
     supplied (Cursor dest)
-      <|> ReadPointer dest <$> (Absent <$> word "null" <|> expr)
+      <|> ReadPointer dest <$> expr
           <*> optional ownerClause
   <|> cases Case armBody
   <|> For <$> (word "for" *> punct "(" *> ordinary <* word "in")
@@ -247,7 +247,7 @@ initializers = between (punct "{") (punct "}") (many ((ordinary >>= initial) <* 
 
 initial :: Name -> Parser Initial
 initial field = Initial field <$> (AssignLink <$ punct "=" <|> AssignValue <$ punct "<-")
-  <*> (Absent <$> word "null" <|> recordMake <|> expr)
+  <*> (recordMake <|> expr)
 
 recordMake :: Parser Expr
 recordMake = Make <$> (word "make" *> ordinary) <*> optional (word "in" *> ordinary) <*> initializers
@@ -315,6 +315,7 @@ expr = chain ["||"] (chain ["&&"] infixes)
                          <*> between (punct "{") (punct "}") expr
                          <*> (word "else" *> between (punct "{") (punct "}") expr)
     atom = cases Branch expr <|> conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
+       <|> Absent <$> word "null" <*> optional (word "in" *> ordinary)
        <|> Supply <$> symbol <|> Literal <$> slice quoted
        <|> between (punct "(") (punct ")") expr <|> named
     named = do

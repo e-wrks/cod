@@ -1015,7 +1015,7 @@ loan scope locals (PlacedInput name args owner@(Written _ key) label) = do
                                          (C.Called (C.Invoke link ((C.BackingRef, storage):inputs))))
     _ -> at name "unsupported placed input"
 loan _ _ (InlineFull body) = at body "unsupported inline body"
-loan _ _ (Absent name) = at name "expected a nullable field"
+loan _ _ (Absent name _) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"
 loan _ _ (Make ty _ _) = at ty "expected a nested record"
 loan _ _ (Annotate _ ty) = at ty "unsupported annotation"
@@ -1193,10 +1193,14 @@ groupOperators scope locals first rest = do
 -- Keep the mathematical value until the selected formal or another
 -- established context supplies a representation. A bare integer cannot
 -- independently name a brand.
-data Argument w = Typed (Loan w) | Bare (Written Integer)
+data Argument w = Typed (Loan w) | Bare (Written Integer) | AbsentIn Name C.Value
 
 argument :: Scope w -> Parameters w -> Expr -> Either String (Argument w)
 argument _ _ (Numeral n Nothing) = Right (Bare n)
+-- The written role supplies only a backing. Each candidate supplies
+-- its own target and access before checking role correspondence.
+argument _ _ (Absent name (Just (Written _ "here"))) = at name "unsupported lexical null input"
+argument _ locals (Absent _ (Just role)) = AbsentIn role <$> absentProduct locals role
 -- The only supported function input is func(Rune) -> bool. Match
 -- the family on the input first. The result cannot break a tie.
 argument scope locals (Local name@(Written _ label))
@@ -1213,6 +1217,8 @@ argument scope locals expr = Typed <$> operand scope locals expr
 
 contextual :: Kind (Head w) -> Argument w -> Either String (Loan w)
 contextual _ (Typed value) = Right value
+contextual kind@ProductPointer{} (AbsentIn (Written _ role) value) = pure (Loan kind (Role role) value)
+contextual _ (AbsentIn role _) = at role "expected a nullable record input"
 contextual IndexValue{} (Bare n) = at n "expected a written numeric brand"
 contextual kind (Bare n) = literalValue kind n
 
@@ -1234,10 +1240,10 @@ operand scope locals expr = case expr of
     fields <- maybe (at ty "unsupported copied product") pure (wordFields scope ty h)
     writes <- copiedFields scope locals ty fields entries
     pure (scalar (WordProduct h fields) (C.WordFields writes))
-  Branch site@(Written _ subject) [(Null,Flag False),(Fallback,Flag True)] -> do
+  Branch site@(Written _ subject) [(Null,Flag absent),(Fallback,Flag found)] -> do
     Loan kind _ value <- operand scope locals subject
     case kind of
-      ProductPointer{} -> pure (scalar Boolean (C.Present value))
+      ProductPointer{} -> pure (scalar Boolean (C.Choose (C.Present value) (C.Truth found) (C.Truth absent)))
       _ -> at site "unsupported presence test"
   Branch site _ -> at site "unsupported case expression"
   Flag yes -> pure (scalar Boolean (C.Truth yes))
@@ -1394,7 +1400,7 @@ binary scope locals op@(Written _ spelling) args@[left, right]
     -- numeral supplies that representation and gains no brand.
     context (Typed (Loan IndexValue{} _ _)) = WordValue
     context (Typed (Loan kind _ _)) = kind
-    context Bare{} = SignedValue
+    context _ = SignedValue
     intrinsic key = do
       Loan a _ x <- contextual (context right) left
       Loan b _ y <- contextual (context left) right
@@ -1898,12 +1904,15 @@ bindPointer scope locals output (RefBinding name@(Written _ key) ro ty roleName@
               C.Let{} -> C.Slot slot
               _ -> C.Local slot
         in pure (Map.insert key (Loan kind owner ref) locals, code)
+  case rhs of
+    Absent _ role -> checkAbsentOwner owner role
+    _ -> pure ()
   case (rhs, placement) of
-    (Absent _, Nothing)
+    (Absent{}, Nothing)
       | AbstractResult label r WritableTarget <- output, Written _ t <- ty
       , t == label, r == expected, Nothing <- ro ->
           bind (AbstractPointer label) (C.Let slot C.Unselected)
-    (Absent _, Nothing) -> do
+    (Absent{}, Nothing) -> do
       h <- lookupName scope ty
       _ <- layoutOf scope h ty
       empty <- if destinationRole output == Just expected
@@ -1997,6 +2006,11 @@ returnNull locals (Existing _ _ owner) name@(Written _ role)
 returnNull _ _ name = at name "wrong absent result owner"
 
 -- A null link retains its controller but needs no allocation permission.
+checkAbsentOwner :: Owner (Head w) -> Maybe Name -> Either String ()
+checkAbsentOwner _ Nothing = pure ()
+checkAbsentOwner owner (Just name@(Written _ role)) =
+  unless (owner == pointerOwner role) (at name "unsupported null owner")
+
 absentProduct :: Parameters w -> Name -> Either String C.Value
 absentProduct _ (Written _ "here") = pure (C.Empty Nothing)
 absentProduct locals name@(Written _ role) =
@@ -2099,7 +2113,8 @@ writeField scope locals owner storage members initializing (Initial name transfe
             unless (accepted ty source) wrong
             pure value
           links h access kind = case kind of
-            ProductLoan k provided _ -> h == k && (access == ReadonlyTarget || access == provided)
+            ProductPointer{} | PointerSlot{} <- slot -> suppliesPointer h access kind
+            ProductLoan{} -> suppliesPointer h access kind
             ArrayLoan (ArrayType k _ _) -> h == k && access == ReadonlyTarget
             ArrayTarget (ArrayType k _ _) -> h == k && access == ReadonlyTarget
             _ -> False
@@ -2109,7 +2124,9 @@ writeField scope locals owner storage members initializing (Initial name transfe
           Loan kind _ value <- contextual expected =<< argument scope locals expr
           unless (kind == expected) wrong
           pure value
-        (PointerSlot{}, AssignLink, Absent _) -> pure (C.Empty storage)
+        (PointerSlot{}, AssignLink, Absent _ role) -> do
+          checkAbsentOwner owner role
+          pure (C.Empty storage)
         (link, AssignLink, Make ty (Just (Written _ role)) fields)
           | Role role == owner, initializing || authorityIn locals owner == CanAllocate -> do
               (h,value) <- makeProduct scope locals owner storage ty fields
@@ -2118,7 +2135,7 @@ writeField scope locals owner storage members initializing (Initial name transfe
                 PointerSlot _ k | h == k -> pure value
                 _ -> wrong
         (PointerSlot access h, AssignLink, _) -> check $ \ty source ->
-          source == owner && (ty == ProductPointer h access || links h access ty)
+          source == owner && links h access ty
         (FixedRef access h, AssignLink, _) | initializing ->
           check $ \ty source -> source == owner && links h access ty
         _ -> wrong
