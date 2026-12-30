@@ -114,7 +114,7 @@ statement =
           (target, field) <- punct "." *> ordinary >>= assignment dest
           SetField target field <$> discard
     Assign name <$> (punct "<-" *> expr) <*> discard <|> fieldWrite
-  <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> expr
+  <|> Let <$> (word "val" *> ordinary <* punct "<-") <*> (recordMake <|> expr)
   <|> Assert <$> (word "assert" *> expr)
   <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
   <|> word "effect" *> choice

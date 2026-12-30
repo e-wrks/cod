@@ -363,7 +363,42 @@ with tempfile.TemporaryDirectory() as work:
 """ + code[code.index("\n}", body):]
     # Probe positive and negative tokens with their own session and scratch.
     code = code.replace('using "./Spelling.cod" {', 'using "./Spelling.cod" { text_bytes,')
+    code = code.replace('using "./Lexer.cod" {', 'using "./SourcePosition.cod" source_lines\nusing "./Lexer.cod" {')
     code += """
+proc probe_rule(unit:Unit in N, text:const String in T, good:bool) -> void ∀[owner N, const owner T] {
+    own region scratch:ParseRun <- fresh_run(32)
+    const ref source = text_bytes(text) where [here -> W]
+    const ref lines = source_lines(source) where [here -> B]
+    const ref token = new_lexeme() where [here -> L]
+    look(source, scratch.session, token)
+    during(source, lines, scratch.session, scratch.issue) {{
+        item() {{
+            const ref head = owned_head(true, 0:ByteOffset, 0:ByteOffset,
+                source, scratch.session, scratch.issue, token) where [N -> N]
+            assert good
+            const ref more = make SourceBytes(131072:ByteOffset, 0:UInt8) in N
+            assert more.size == 131072:ByteOffset
+            assert head.keyword.first == 8:ByteOffset
+            assert head.keyword.past == 15:ByteOffset
+            case head.default_export of { null -> {}; _ -> { assert false } }
+            case head.prefix of {
+                null -> { assert false }
+                ref prefix:const RulePrefix in N -> {
+                    assert prefix.cap_name.first == 0:ByteOffset
+                    assert prefix.cap_name.past == 6:ByteOffset
+                    assert prefix.separator.first == 6:ByteOffset
+                    assert prefix.separator.past == 8:ByteOffset
+                }
+            }
+        }}
+    }}
+    if (good) { assert scratch.session.outcome == (ConsumedSuccess:ParseOutcome) }
+    else {
+        assert scratch.session.outcome == (ConsumedFailure:ParseOutcome)
+        assert scratch.issue.offset == 5:ByteOffset
+        assert scratch.issue.unexpected_past == 6:ByteOffset
+    }
+}
 proc probe_doclet(session:ParseSession in P, unit:Unit in N, text:const String in T, expected:bool)
     -> void ∀[owner P, owner N, const owner T] {
     const ref source = text_bytes(text) where [here -> W]
@@ -394,7 +429,7 @@ proc probe_doclet(session:ParseSession in P, unit:Unit in N, text:const String i
 }
 """
     # The syntax note must precede committed, before discovery.
-    body = code.index("    ptr rule:const OwnedHead", code.index("proc declaration("))
+    body = code.index('    if (!published && r.at("transfer"))', code.index("proc declaration("))
     code = code[:body] + r"""    assert !initial
     case doclet of { null -> {}; _ -> { assert false } }
     assert first == 2:ByteOffset
@@ -402,6 +437,8 @@ proc probe_doclet(session:ParseSession in P, unit:Unit in N, text:const String i
     assert export_first == first
     assert export_past == r.token.past
     assert !published && !forward && !owned && !cap_rule
+    probe_rule(unit, "export::functor F()", true)
+    probe_rule(unit, "  界:functor F()", false)
     own region scratch:ParseRun <- fresh_run(32)
     probe_doclet(scratch.session, unit, "  \"\"\"界\"\"\" # x\nfunc f()", true)
     probe_doclet(scratch.session, unit, "  \"界\" func f()", false)

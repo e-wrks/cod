@@ -141,7 +141,13 @@ demand source pending = visit Set.empty
               pure (C.Procedure C.PlacedLink (passing sig) [code], calls [code])
             Just block -> do
               body <- readBlock defining rev block
-              unless (output == Scalar C.Void || returns body) (locatedHere (at name "expected a final return"))
+              case (output, reverse body) of
+                -- The last statement must resolve to a transfer through a
+                -- niladic bottom symbol. sequenceBody checks that contract.
+                (Scalar C.Bottom, Behave{}:_) -> pure ()
+                (Scalar C.Bottom, _) -> locatedHere (at name "expected a terminal bottom symbol invocation")
+                (Scalar C.Void, _) -> pure ()
+                _ -> unless (returns body) (locatedHere (at name "expected a final return"))
               code <- locatedHere (sequenceBody scope (parametersOf sig) output body)
               pure (C.Procedure (outputMode output) (passing sig) code, calls code)
           visit other (Map.insert link method done) (more ++ rest)
@@ -310,7 +316,8 @@ statement scope locals _ (Invoke name inputs@(Written _ args) Nothing) = do
     (Builtin ProcessExit, [], [arg]) -> C.Exit <$> status scope locals arg
     _ -> do
       (call, resultType) <- invocation scope locals name inputs
-      unless (resultType == Scalar C.Void) (at inputs "expected a void call")
+      unless (resultType == Scalar C.Void || resultType == Scalar C.Bottom)
+        (at inputs "expected a void or bottom call")
       pure (C.Call call)
 
 checkGroup :: Scope w -> Result (Head w) -> Name -> [Statement] -> Parameters w -> Either String [C.Statement]
