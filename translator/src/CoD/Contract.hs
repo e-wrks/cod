@@ -10,6 +10,7 @@ import qualified Data.Map.Strict as Map
 import Data.List (mapAccumL)
 import GHC.Generics (Generic)
 
+data HereResult = ReturnsVoid | ReturnsBool deriving (Eq, Ord, Generic, NFData)
 data Access = ReadonlyTarget | WritableTarget deriving (Eq, Ord, Generic, NFData)
 data Authority = BorrowOnly | CanAllocate deriving (Eq, Ord, Generic, NFData)
 -- The declared array, its index domain and its elements play separate
@@ -19,7 +20,7 @@ data ArrayType h = ArrayType h h (Elements h) deriving (Eq, Ord, Functor, Generi
 data Kind h
   = Plain | NulFree | Writable h | Readonly h | EnumValue h
   | RunePredicate | RuneValue | WordValue | SignedValue | Boolean | ByteValue | Region h | ProductLoan h Access Authority
-  | ProductPointer h Access | HandleLoan h | HereBody | HereRecord h Access | HereReader | AbstractLoan | Pointer (ArrayType h)
+  | ProductPointer h Access | HandleLoan h | HereBody HereResult | HereRecord h Access | HereReader | AbstractLoan | Pointer (ArrayType h)
   | ArrayTarget (ArrayType h) | ArrayLoan (ArrayType h) | Fresh (ArrayType h)
   | ChoiceValue h [(ByteString, [(ByteString, h)])]
   | WordProduct h [(ByteString,h)]
@@ -42,7 +43,7 @@ data Result h = Delivered (View h) | Initialized h | Scalar C.Output | Copied (K
               | AbstractResult ByteString ByteString deriving (Eq, Functor, Generic, NFData)
 data Formal h = Formal ByteString (Kind h) ByteString | ImplicitSelf (Kind h)
               | ViewInput ByteString Access (View h) [(ByteString,Authority)]
-              | Supplier ByteString | ByValue ByteString (Kind h)
+              | Supplier ByteString HereResult | ByValue ByteString (Kind h)
               deriving (Eq, Functor, Generic, NFData)
 data Signature h = Signature [Formal h] (Maybe (Result h))
   deriving (Eq, Functor, Generic, NFData)
@@ -51,7 +52,7 @@ data Signature h = Signature [Formal h] (Maybe (Result h))
 -- owner roles from independent ones without depending on binder spelling.
 data Pattern h = LoanPattern (Kind h) Int | Receiver (Kind h)
                | ViewPattern Access h [(Int, Authority)]
-               | HerePattern | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
+               | HerePattern HereResult | ValuePattern (Kind h) deriving (Eq, Ord, Functor, Generic, NFData)
 
 patterns :: Signature h -> [Pattern h]
 patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
@@ -64,5 +65,5 @@ patterns (Signature formals _) = snd (mapAccumL describe Map.empty formals)
       let role seen (r,grant) = (,grant) <$> number seen r
       in ViewPattern access h <$> mapAccumL role roles args
     describe roles (ImplicitSelf k) = (roles, Receiver k)
-    describe roles (Supplier _) = (roles, HerePattern)
+    describe roles (Supplier _ result) = (roles, HerePattern result)
     describe roles (ByValue _ k) = (roles, ValuePattern k)

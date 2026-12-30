@@ -5,7 +5,7 @@ module CoD.Calls
   , bindPointer, matchPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
   , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
-  , invocation, memberCall, construct, appendPiece, textInput, unshadowed, bounded
+  , invocation, memberCall, bindMember, construct, appendPiece, textInput, unshadowed, bounded
   ) where
 
 import CoD.Body
@@ -242,13 +242,14 @@ signature scope (Routine qualifier (Written _ flavorName) abi subject name param
       query <- punct "(" *> optional (word "ref" *> refBinding)
       ty <- punct ")" *> punct "->" *> ordinary
       pure $ do
-        unless (resultType ty == Just (Scalar C.Void)) (at ty "unsupported here result")
-        case query of
-          Nothing -> pure (Supplier label)
-          Just (RefBinding _ ro productName (Written _ role)) -> do
+        case (query, resultType ty) of
+          (Nothing, Just (Scalar C.Void)) -> pure (Supplier label ReturnsVoid)
+          (Nothing, Just (Copied Boolean)) -> pure (Supplier label ReturnsBool)
+          (Just (RefBinding _ ro productName (Written _ role)), Just (Scalar C.Void)) -> do
             h <- lookupName scope productName
             unless (isJust (L.layout scope h)) (at productName "expected a product")
             pure (Formal label (HereRecord h (targetAccess ro)) role)
+          _ -> at ty "unsupported here result"
     handle = do
       Written _ label <- word "handle" *> ordinary
       ty <- punct ":" *> ordinary
@@ -331,11 +332,11 @@ parametersOf (Signature formals _) = Map.fromList (zipWith parameter [0..] forma
     parameter i arg@(ViewInput key _ _ _) = (key, Loan (kindOf arg) Lexical (C.Parameter i))
     parameter i (ImplicitSelf ty) = ("self", Loan ty SelfOwner (C.Parameter i))
     parameter i (ByValue key ty) = (key, Loan ty Lexical (C.Parameter i))
-    parameter i (Supplier key) = (key, Loan HereBody Lexical (C.Parameter i))
+    parameter i (Supplier key r) = (key, Loan (HereBody r) Lexical (C.Parameter i))
 
 hereInvocation :: Scope w -> Parameters w -> Name -> Written [Expr] -> Maybe (Either String C.Statement)
 hereInvocation scope locals (Written _ key) inputs@(Written _ args) = case Map.lookup key locals of
-  Just (Loan HereBody _ value) | null args -> Just (pure (C.Deliver value Nothing))
+  Just (Loan (HereBody ReturnsVoid) _ value) | null args -> Just (pure (C.Deliver value Nothing))
   Just (Loan (HereRecord target access) owner value) -> Just $ case args of
     [expr] -> C.Deliver value . Just <$> productInput scope locals target access owner expr
     _ -> at inputs "expected one here argument"
@@ -346,7 +347,7 @@ kindOf (Formal _ ty _) = ty
 kindOf (ViewInput _ access view roles) = LexicalView access view [Role r | (r,CanAllocate) <- roles]
 kindOf (ImplicitSelf ty) = ty
 kindOf (ByValue _ ty) = ty
-kindOf Supplier{} = HereBody
+kindOf (Supplier _ r) = HereBody r
 
 passing :: Signature (Head w) -> [C.Passing]
 passing (Signature formals _) = map (mode . kindOf) formals
@@ -365,7 +366,8 @@ mode LexicalView{} = C.ViewRef
 mode ProductLoan{} = C.ProductRef
 mode HereRecord{} = C.HereProduct
 mode HereReader = C.HereReader
-mode HereBody = C.Here
+mode (HereBody ReturnsVoid) = C.Here
+mode (HereBody ReturnsBool) = C.HereTest
 mode HandleLoan{} = C.Handle
 mode Writable{} = C.BuilderRef
 mode Readonly{} = C.ConstBuilderRef
@@ -467,7 +469,7 @@ suppliedCall :: Scope w -> Parameters w -> Name -> Written [Expr] -> C.Value
 suppliedCall scope locals name inputs body = do
   methods <- family scope locals name
   -- A trailing supplier occupies slot one. Its body runs only on invocation.
-  apply scope locals name inputs [Loan HereBody Lexical body] methods Nothing
+  apply scope locals name inputs [Loan (HereBody ReturnsVoid) Lexical body] methods Nothing
 
 family :: Scope w -> Parameters w -> Name -> Either String [Method w]
 family scope locals name = do
@@ -480,7 +482,12 @@ family scope locals name = do
 
 memberCall :: Scope w -> Parameters w -> Name -> Name -> Written [Expr]
            -> Either String (C.Invocation, Result (Head w))
-memberCall scope locals subject name@(Written _ key) inputs = do
+memberCall scope locals subject name inputs = do
+  (receiver, methods) <- receiverFamily scope locals subject name
+  apply scope locals name inputs [receiver] methods Nothing
+
+receiverFamily :: Scope w -> Parameters w -> Name -> Name -> Either String (Loan w, [Method w])
+receiverFamily scope locals subject (Written _ key) = do
   receiverLoan@(Loan ty _ _) <- loan scope locals (Local subject)
   target <- case ty of
     Writable h -> Right h
@@ -490,8 +497,37 @@ memberCall scope locals subject name@(Written _ key) inputs = do
     ArrayLoan (ArrayType h _ _) -> Right h
     Fresh (ArrayType h _ _) -> Right h
     _ -> at subject "unsupported receiver"
-  let methods = familyMethods scope target (Just key)
-  apply scope locals name inputs [receiverLoan] methods Nothing
+  pure (receiverLoan, familyMethods scope target (Just key))
+
+-- The trailing callable occupies the first explicit position. Match its
+-- arity and the ordinary inputs before checking any supplied body.
+bindMember :: Scope w -> Parameters w -> Name -> Name -> Name -> Written [Expr] -> [Statement]
+           -> (HereResult -> [Statement] -> Either String C.Value)
+           -> Either String (Parameters w, C.Statement)
+bindMember scope locals dest subject name inputs@(Written _ args) trailing check = do
+  (receiver, methods) <- receiverFamily scope locals subject name
+  let prepare (InlineFull (Written _ body)) = pure (Left body)
+      prepare arg = Right <$> argument scope locals arg
+  written <- traverse prepare args
+  let slots = Right (Typed receiver) : Left trailing : written
+      fit formals = do
+        guard (length formals == length slots)
+        matched <- sequence (zipWith pair formals slots)
+        let concrete = [(formal,value) | (formal,Right value) <- zip formals matched]
+        guard (applicable (map snd concrete) (map fst concrete))
+        pure matched
+      pair (Supplier _ r) (Left body) = Just (Left (r,body))
+      pair _ (Left _) = Nothing
+      pair formal (Right arg) = either (const Nothing) (Just . Right) (contextual (kindOf formal) arg)
+      supply (Left (r,body)) = Loan (HereBody r) Lexical <$> check r body
+      supply (Right value) = pure value
+  selected <- selectWith (methodHeader scope) inputs methods fit
+  (m,sig,pairs) <- maybe (at inputs "unsupported supplied member call") pure selected
+  actual <- traverse supply pairs
+  (inv,result) <- resolveCall scope name inputs Nothing actual (m,sig)
+  case result of
+    Copied ty -> bindScalar locals dest (scalar ty (C.Called inv))
+    _ -> at dest "expected a copied member result"
 
 apply :: Scope w -> Parameters w -> Name -> Written [Expr] -> [Loan w] -> [Method w] -> Maybe (Owner (Head w), Name)
       -> Either String (C.Invocation, Result (Head w))
@@ -727,9 +763,15 @@ resolveCall _ name _ _ _ (_, Signature _ Nothing) = at name "unsupported selecte
 select :: (Method w -> Either String (Signature (Head w))) -> Written a
        -> [Method w] -> [Argument w]
        -> Either String (Maybe (Method w, Signature (Head w), [Loan w]))
-select headerOf inputs methods actual = do
+select headerOf inputs methods actual =
+  selectWith headerOf inputs methods (\formals -> matchInputs formals actual)
+
+selectWith :: (Method w -> Either String (Signature (Head w))) -> Written a
+           -> [Method w] -> ([Formal (Head w)] -> Maybe b)
+           -> Either String (Maybe (Method w, Signature (Head w), b))
+selectWith headerOf inputs methods match = do
   candidates <- traverse prepare methods
-  let fit (method, sig@(Signature formals _)) = (method, sig,) <$> matchInputs formals actual
+  let fit (method, sig@(Signature formals _)) = (method, sig,) <$> match formals
       fits = mapMaybe fit candidates
       best (_, sig, _) = not (any (\(_, other, _) -> stronger other sig) fits)
   case filter best fits of
@@ -836,6 +878,8 @@ loan _ _ (Numeral n _) = at n "unsupported invocation input"
 loan scope locals (Field source name@(Written site label)) = do
   receiver@(Loan kind owner value) <- loan scope locals source
   case kind of
+    _ | label == "size", Just (ArrayType _ axis _) <- arrayShape kind ->
+          pure (scalar (axisKind axis) (C.Count value))
     WordProduct _ fields
       | Just (i,target) <- Map.lookup label (numbered fields) ->
           pure (scalar (storedScalar target C.WordCell) (C.SlotAt value i))
@@ -870,6 +914,7 @@ loan scope locals (Field source name@(Written site label)) = do
               pure (Loan (ArrayLoan array) owner (C.AsArray C.Octets readValue))
             FixedRef targetMode h -> pure (Loan (ProductLoan h targetMode BorrowOnly) owner readValue)
     _ -> at name "unsupported field access"
+loan _ _ (InlineFull body) = at body "unsupported inline body"
 loan _ _ (Absent name) = at name "expected a nullable field"
 loan _ _ (Fieldless ty) = at ty "expected a sum result"
 loan _ _ (Make ty _ _) = at ty "expected a nested record"
@@ -952,11 +997,13 @@ axisKind key = IndexValue key
 arrayLoan :: Scope w -> Parameters w -> Name -> Either String (ArrayType (Head w), C.Value)
 arrayLoan scope locals name = do
   Loan ty _ value <- loan scope locals (Local name)
-  case ty of
-    Fresh a -> Right (a, value)
-    ArrayLoan a -> Right (a, value)
-    ArrayTarget a -> Right (a, value)
-    _ -> at name "expected an array"
+  maybe (at name "expected an array") (pure . (,value)) (arrayShape ty)
+
+arrayShape :: Kind h -> Maybe (ArrayType h)
+arrayShape (Fresh a) = Just a
+arrayShape (ArrayLoan a) = Just a
+arrayShape (ArrayTarget a) = Just a
+arrayShape _ = Nothing
 
 -- The same nominal description governs value parameters, returns and
 -- construction. Each position still carries its own numeric brand.
@@ -1096,16 +1143,13 @@ operand scope locals expr = case expr of
     unless (a == b && copyable a) (Left "unsupported conditional result")
     pure (scalar a (C.Choose guardValue lhs rhs))
   Field (Local name@(Written _ key)) (Written _ "size") -> case Map.lookup key locals of
-    Just (Loan ty _ _) | isArray ty -> do
-      (ArrayType _ axis _, value) <- arrayLoan scope locals name
-      pure (scalar (axisKind axis) (C.Count value))
     Nothing -> do
       target <- lookupName scope name
       unless (target == Builtin Arguments) (at name "expected launch arguments")
       pure (scalar WordValue C.Argc)
     _ -> loan scope locals expr
   Field (Local name@(Written _ key)) (Written site member)
-    | Just (Loan ty _ _) <- Map.lookup key locals, isArray ty -> do
+    | Just (Loan ty _ _) <- Map.lookup key locals, isJust (arrayShape ty) -> do
         (inv, result') <- memberCall scope locals name (Written site ("@" <> member)) (Written site [])
         case result' of
           Copied kind -> pure (scalar kind (C.Called inv))
@@ -1115,6 +1159,9 @@ operand scope locals expr = case expr of
     Loan domain _ i <- contextual (axisKind axis) =<< argument scope locals idx
     unless (domain == axisKind axis) (at indices "wrong index type")
     pure (scalar (elementType array) (C.ElementAt value i))
+  Call (Written _ key) (Written _ [])
+    | Just (Loan (HereBody ReturnsBool) _ predicate) <- Map.lookup key locals ->
+        pure (scalar Boolean (C.ReadHere predicate))
   Call (Written _ key) inputs@(Written _ [arg])
     | Just (Loan RunePredicate _ predicate) <- Map.lookup key locals -> do
         Loan kind _ x <- readValue arg
@@ -1154,10 +1201,6 @@ operand scope locals expr = case expr of
   _ -> loan scope locals expr
   where
     readValue = operand scope locals
-    isArray ArrayLoan{} = True
-    isArray Fresh{} = True
-    isArray ArrayTarget{} = True
-    isArray _ = False
     convert ty (Loan source _ value) = do
       dest <- scalarType scope ty
       let wordSized WordValue = True
@@ -1324,8 +1367,10 @@ copiedFields scope locals ty fields entries = do
   traverse save entries
 
 bindValue :: Scope w -> Parameters w -> Name -> Expr -> Either String (Parameters w, C.Statement)
-bindValue scope locals name@(Written _ key) expr = do
-  Loan kind _ value <- operand scope locals expr
+bindValue scope locals name expr = bindScalar locals name =<< operand scope locals expr
+
+bindScalar :: Parameters w -> Name -> Loan w -> Either String (Parameters w, C.Statement)
+bindScalar locals name@(Written _ key) (Loan kind _ value) = do
   let admissible WordProduct{} = True
       admissible other = copyable other
   unless (Map.notMember key locals && admissible kind) (at name "unsupported local value")

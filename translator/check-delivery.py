@@ -361,10 +361,56 @@ with tempfile.TemporaryDirectory() as work:
     } else { assert spells(source, token, "b") }
     advance(source, run, token)
 """ + code[code.index("\n}", body):]
+    # Keep transfer_policy and its forwarding overload. Bound the list
+    # walk to two elements, asking the same predicate at both boundaries.
+    methods = root / "compiler/grammar/reader/Reader.cod"
+    close = methods.read_text(encoding="utf-8")
+    body = close.index("    self.commas(element,", close.index("].through_close("))
+    methods.write_text(close[:body] + """    assert first == (RequireFirst:FirstItem)
+    assert !outside()
+    element()
+    assert self.at(",")
+    self.advance()
+    element()
+    assert outside()
+    return make ByteSpan { first <- self.token.first; past <- self.token.first }
+""" + close[close.index("\n}", body):], encoding="utf-8")
+    body = code.index("    val field", code.index("proc transfer_field("))
+    code = code[:body] + """    val field <- r.name()
+    return make TransferField in N { kind <- FieldName:TransferFieldKind; spelling <- field; next = null }
+""" + code[code.index("\n}", body):]
     # Probe positive and negative tokens with their own session and scratch.
     code = code.replace('using "./Spelling.cod" {', 'using "./Spelling.cod" { text_bytes,')
     code = code.replace('using "./Lexer.cod" {', 'using "./SourcePosition.cod" source_lines\nusing "./Lexer.cod" {')
     code += """
+proc probe_transfer(unit:Unit in N, pending:Pending in N, text:const String in T)
+    -> void ∀[owner N, const owner T] {
+    own region scratch:ParseRun <- fresh_run(32)
+    const ref source = text_bytes(text) where [here -> W]
+    const ref token = new_lexeme() where [here -> L]
+    view row := reader(source, scratch.session, scratch.issue, token)
+    assert row.source.size == 34:ByteOffset
+    transfer_policy(row, unit, pending)
+    assert row.at("using")
+    assert token.first == 25:ByteOffset
+    case pending.last_policy of {
+        null -> { assert false }
+        ref policy:TransferPolicy in N -> {
+            assert policy.closing.first == 25:ByteOffset
+            assert policy.closing.past == 25:ByteOffset
+            case policy.fields of {
+                null -> { assert false }
+                ref field:TransferField in N -> {
+                    assert field.spelling.first == 12:ByteOffset
+                    case field.next of {
+                        null -> { assert false }
+                        ref second:TransferField in N -> { assert second.spelling.first == 19:ByteOffset }
+                    }
+                }
+            }
+        }
+    }
+}
 proc probe_rule(unit:Unit in N, text:const String in T, good:bool) -> void ∀[owner N, const owner T] {
     own region scratch:ParseRun <- fresh_run(32)
     const ref source = text_bytes(text) where [here -> W]
@@ -429,7 +475,7 @@ proc probe_doclet(session:ParseSession in P, unit:Unit in N, text:const String i
 }
 """
     # The syntax note must precede committed, before discovery.
-    body = code.index('    if (!published && r.at("transfer"))', code.index("proc declaration("))
+    body = code.index('    if (default_list)', code.index("proc declaration("))
     code = code[:body] + r"""    assert !initial
     case doclet of { null -> {}; _ -> { assert false } }
     assert first == 2:ByteOffset
@@ -437,6 +483,7 @@ proc probe_doclet(session:ParseSession in P, unit:Unit in N, text:const String i
     assert export_first == first
     assert export_past == r.token.past
     assert !published && !forward && !owned && !cap_rule
+    probe_transfer(unit, pending, "transfer T {using, field using \"x\"")
     probe_rule(unit, "export::functor F()", true)
     probe_rule(unit, "  界:functor F()", false)
     own region scratch:ParseRun <- fresh_run(32)
