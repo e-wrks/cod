@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, resolve_free, resolve_region, resolve_builder, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
 using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, Operation, CallClause }
@@ -118,6 +118,20 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     case value.literal of { null -> { return true }; _ -> { return stop(names, value.first, value.past) } }
 }
 
+func builder(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    item:const Statement in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
+    if (value.kind != (Positional:ExpressionKind)) return false
+    case item.target of { null -> {}; _ -> { return false } }
+    case value.type_arguments of { null -> {}; _ -> { return false } }
+    case value.arguments of { null -> {}; _ -> { return false } }
+    case value.manager of { null -> {}; _ -> { return false } }
+    case value.placement of { null -> {}; _ -> { return false } }
+    case value.label of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> { return resolve_builder(names, scope, source, item, site) }
+    }
+}
+
 func statements(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr outer:const Local in N, body_scope:bool, ptr first:const Statement in N) -> bool ∀[owner N, const owner W] {
     ptr locals:const Local in N = outer
@@ -130,6 +144,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 case item.kind of {
                     Return -> { if (!body_scope) return stop(names, item.first, item.past) }
                     OwnedRegion -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    FixedReference -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Branch -> {}
                     ExpressionStatement -> {}
                     Behavior -> {}
@@ -138,7 +153,11 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 case item.value of {
                     null -> { return stop(names, item.first, item.past) }
                     ref value:const Expression in N -> {
-                        if (!operand(names, scope, source, locals, value)) return false
+                        if (item.kind == (FixedReference:StatementKind)) {
+                            if (!builder(names, scope, source, item, value)) return stop(names, value.first, value.past)
+                        } else {
+                            if (!operand(names, scope, source, locals, value)) return false
+                        }
                     }
                 }
                 case item.group of {
@@ -153,7 +172,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         if (!statements(names, scope, source, locals, body_scope, other.body)) return false
                     }
                 }
-                # A local region enters scope only after its initializer.
+                # Each local enters scope only after its initializer.
                 if (item.kind == (OwnedRegion:StatementKind)) {
                     case item.target of {
                         null -> { return stop(names, item.first, item.past) }
@@ -161,6 +180,8 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                             if (!resolve_region(names, scope, source, item, ty)) return stop(names, ty.type_name.first, ty.past)
                         }
                     }
+                }
+                if (item.kind == (OwnedRegion:StatementKind) || item.kind == (FixedReference:StatementKind)) {
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }
                         ref site:const ByteSpan in N -> {

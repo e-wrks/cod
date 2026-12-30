@@ -5,7 +5,7 @@ using "pcl" ByteSpan
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument }
-using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, PointerField, same_key }
+using "./../Formation.cod" { Facility, FreeRole, FreeUse, MethodBody, RegionLocal, BuilderLocal, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ProductType, UInt64Type, Int32Type, BoolType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -70,7 +70,13 @@ export data EarlyReturn {
 # Keep the scalar on normal return, release the owner even on failure,
 # then deliver the saved status only if cleanup completed normally.
 export data RegionReturn { const ref release:const Acquisition, const ref status:Application }
+# The fixed binding borrows a writable target in this invocation's
+# lexical owner. No permission to allocate in the document is needed.
+export data Workspace {
+    const ref local:const BuilderLocal, const ref owner:const Application,
+}
 export data StatusBody {
+    ptr workspace:const Workspace,
     ptr early:const EarlyReturn, ptr completion:RegionReturn,
     outcome:CallCheck, ptr gap:const ByteSpan,
 }

@@ -79,8 +79,8 @@ def check(seed, cmd, work):
         return f"compiler/Command.cod:{row}:{column}: error: {reason}\n".encode()
 
     # Both early reports return through the caller's owner. Two false
-    # guards reach the private messages binding.
-    next_check = unsupported(body, b"make StringBuilder()")
+    # guards and the local builder reach the protected read.
+    next_check = unsupported(body, b"try {")
     expect(next_check, ".", entry)
 
     # Both commands give a writable Document to the private compile
@@ -116,6 +116,11 @@ def check(seed, cmd, work):
     discovery.write_bytes(provider_text.replace(declaration_head, declaration_head[:-4] + b"Int32"))
     expect(unsupported(body, b"command_entry(entry)", "expected a bool result"), edited, entry)
     discovery.write_bytes(provider_text)
+    # The name alone cannot grant an empty workspace constructor.
+    other = body.replace(b'using "string/Builder.cod" StringBuilder', b'data StringBuilder { storage:UInt64 }')
+    command.write_bytes(other)
+    expect(unsupported(other, b"make StringBuilder()"), edited, entry)
+    command.write_bytes(body)
     expect(next_check, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")

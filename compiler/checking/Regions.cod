@@ -6,11 +6,11 @@ using "bytes" ByteLength
 using "./../Spelling.cod" named
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, Block, Operation }
-using "./../Formation.cod" { MethodBody, FreeUse, RegionLocal, Facility }
+using "./../Formation.cod" { MethodBody, FreeUse, BuilderLocal, RegionLocal, Facility }
 using "./../Entry.cod" EntryNames
 using "./../formation" MethodType { BoolType }
 using "./Locals.cod" { Environment, acquire }
-using "./Calls.cod" { Application, CallForm, Acquisition, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
+using "./Calls.cod" { Application, CallForm, Acquisition, Workspace, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
 using "./Entries.cod" { Checking, EntryChecks, invocation, take, magnitude }
 
 func condition(check:Checking in N, value:const Expression in N) -> ptr const Condition in N ∀[owner N] {
@@ -224,6 +224,20 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
         null -> { return false }
         ref item:const Statement in N -> {
             pending(result, item)
+            if (item.kind == (FixedReference:StatementKind)) {
+                case names.builder of {
+                    null -> { return true }
+                    ref local:const BuilderLocal in N -> {
+                        if (local.declaration.first != item.first) return true
+                        result.workspace = make Workspace in N { local = local; owner = caller }
+                        case item.next of {
+                            null -> {}
+                            ref next:const Statement in N -> { pending(result, next) }
+                        }
+                        return true
+                    }
+                }
+            }
             case names.regions of {
                 null -> { return true }
                 ref local:const RegionLocal in N -> {
