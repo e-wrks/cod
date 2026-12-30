@@ -1109,7 +1109,10 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             if (constructor_call) { assert close == 41 } else { assert close == 125 }
         }
     }
-    if (exception_form || kind == (Construction:ExpressionKind) || kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
+    val init_values <- kind == (PositionalInit:ExpressionKind)
+    val writes <- kind == (FieldWrites:ExpressionKind)
+    if (exception_form || init_values || writes || kind == (Construction:ExpressionKind) ||
+        kind == (BareMake:ExpressionKind) || kind == (Positional:ExpressionKind) || acquire) {
         val positional <- kind == (Positional:ExpressionKind) || acquire || constructor_call
         if (!exception_form) { out.append("make ") }
         if (acquire) { out.append("own handle ") }
@@ -1185,7 +1188,14 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
             case fields of {
                 null -> { more <- false };
                 ref item:const Argument in N -> {
-                    if (!positional) {
+                    if (init_values) {
+                        case item.label of { null -> {}; _ -> { assert false } }
+                        case item.marker of { null -> {}; _ -> { assert false } }
+                    }
+                    if (!positional && !init_values) {
+                        if (kind == (Construction:ExpressionKind)) {
+                            case item.next of { null -> {}; _ -> { assert false } }
+                        }
                         case item.label of {
                             null -> { case item.marker of { null -> {}; _ -> { assert false } } };
                             ref name:const ByteSpan in N -> { append_written(out, text, name.first, name.past) }
@@ -1196,7 +1206,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                         }
                     }
                     if (item.value.kind == (MissingArgument:ExpressionKind)) {
-                        assert (constructor_call || kind == (Positional:ExpressionKind)) && item.value.first == item.value.past
+                        assert (init_values || constructor_call || kind == (Positional:ExpressionKind)) && item.value.first == item.value.past
                         assert byte_at(text, item.value.first) == 44
                         out.append("?")
                     } else { show(out, text, item.value) }
@@ -1204,7 +1214,7 @@ export func show(out:StringBuilder in D, text:const String in T, value:const Exp
                     fields = item.next
                     case fields of {
                         null -> {};
-                        _ -> { if (positional) { out.append(",") } else { out.append(";") } }
+                        _ -> { if (positional || init_values) { out.append(",") } else { out.append(";") } }
                     }
                 }
             }

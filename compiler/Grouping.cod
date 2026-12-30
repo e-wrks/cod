@@ -54,7 +54,7 @@ export enum Edge:UInt8 {
     Free, Parenthesized, DeliveredGroup, CallItem, SuppliedItem, BracketItem, BeforeArrow, BeforeBrace, BracedItem, CodeItem, ModuleItem,
     Destination, Source, TailSource, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
     GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound,
-    ConstructorArgument, SingleExpression, CaseSubject, BeforeFields, BeforeLoop, DeferredCall, CaseItem, CallerReturn,
+    ConstructorArgument, SingleExpression, FirstWrite, CaseSubject, BeforeFields, BeforeLoop, DeferredCall, CaseItem, CallerReturn,
 }
 
 # A lower rank may end this range before the contextual word.
@@ -66,12 +66,30 @@ export data Chain {
     ptr first:Step, ptr last:Step, ptr stop:Step, ptr following:Step, ptr top:Step, ptr previous:Chain,
 }
 
-func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
+func new_step(kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
     -> ref Step in N ∀[owner N] {
-    const ref step = make Step in N {
+    return make Step in N {
         kind <- kind; first <- first; past <- past; next = null
         operand = null; suffix = null; negation = null; row <- 0; left = null; below = null; stride = null
     }
+}
+
+# An outer comma establishes an expression list. Put the
+# leading transfer back before the source steps while ranks are unknown.
+export func prepend_write(chain:Chain in N, field:ByteSpan, marker:ByteSpan) -> void ∀[owner N] {
+    const ref step = new_step(Binary:ExpressionKind, marker.first, marker.past) where [N -> N]
+    step.operand = chain.value
+    step.next = chain.first
+    case chain.last of { null -> { chain.last = step }; _ -> {} }
+    chain.first = step
+    chain.value = leaf(Name:ExpressionKind, field.first, field.past) where [N -> N]
+    chain.result.first <- field.first
+    chain.edge <- SingleExpression:Edge
+}
+
+func append(chain:Chain in N, kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
+    -> ref Step in N ∀[owner N] {
+    const ref step = new_step(kind, first, past) where [N -> N]
     case chain.last of {
         null -> { chain.first = step };
         ref last:Step in N -> { last.next = step }
