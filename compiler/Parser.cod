@@ -703,6 +703,19 @@ proc positional_clause(edge:Edge, host:Edge, written:bool, source:const SourceBy
     return clause_follower(edge, written, source, next)
 }
 
+# Given the opening bracket, test the same list at a real call and
+# while looking past a subsequent call on a possible negated group.
+proc clause_list(edge:Edge, host:Edge, written:bool, source:const SourceBytes in I, open:const Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    const ref next = new_lexeme() where [here -> L]
+    const ref word = new_lexeme() where [here -> L]
+    if (name_run(ClauseNames:NameRun, source, open.past, word, next)) {
+        if (spells(source, next, "->")) return true
+        if (spells(source, next, "]") && positional_clause(edge, host, written, source, next)) return true
+    }
+    return false
+}
+
 # The bracket contents may instead start an indexed destination.
 # Leave them to the statement reader once, at this exact byte.
 proc claim_clause(edge:Edge, host:Edge, draft:Draft in N, source:const SourceBytes in I, token:const Lexeme in L)
@@ -712,11 +725,7 @@ proc claim_clause(edge:Edge, host:Edge, draft:Draft in N, source:const SourceByt
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
     if (!spells(source, next, "[")) return false
-    const ref word = new_lexeme() where [here -> L]
-    if (name_run(ClauseNames:NameRun, source, next.past, word, next)) {
-        if (spells(source, next, "->")) return true
-        if (spells(source, next, "]") && positional_clause(edge, host, written, source, next)) return true
-    }
+    if (clause_list(edge, host, written, source, next)) return true
     # A declined forall can still begin a complete indexed call.
     if (written) { draft.indexed_where <- token.first }
     return false
@@ -1060,7 +1069,7 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
         }
         const ref parentheses = make ByteSpan in N { first <- first; past <- close.past }
         args.label = parentheses
-        append_call(chain, first, past, args, trailing, delivered_group(chain.edge, host), source)
+        append_call(chain, first, past, args, trailing, delivered_group(chain.edge, host))
         return
     }
     val kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
@@ -1123,7 +1132,7 @@ proc initializer_source(first_write:bool, field:ByteSpan, marker:ByteSpan, bindi
     }
     const ref chain = begin_chain(draft, first, edge, initial)
     case initial of {
-        null -> { operand(start, chain, edge, 0:PendingCases, draft, r.source, r.run, r.issue, r.token) };
+        null -> { operand(start, Free:Edge, chain, edge, 0:PendingCases, draft, r.source, r.run, r.issue, r.token) };
         ref atom:const Expression in N -> { chain.result.past <- atom.past }
     }
     suffixes(chain, edge, 0:PendingCases, draft, r.source, r.run, r.issue, r.token)
@@ -1680,28 +1689,83 @@ func operand_site(edge:Edge) -> PrefixSite {
     return if (supplied_item(edge)) { SuppliedName:PrefixSite } else { Operand:PrefixSite }
 }
 
+# This later pair calls a value in either reading. Its clause or
+# supplier can still precede a transfer, swap or function close.
+proc past_call(site:Edge, host:Edge, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (!past_nested(source, next)) return false
+    val written <- spells(source, next, "where")
+    if (written || quantifier(source, next)) {
+        const ref open = new_lexeme() where [here -> L]
+        scan(source, next.past, source.size, open)
+        val edge <- if (site == (DeferredCall:Edge)) { host } else { site }
+        if (!spells(source, open, "[") || !clause_list(edge, host, written, source, open)) return true
+        scan(source, next.past, source.size, next)
+        if (!past_nested(source, next)) return false
+    }
+    if (literal_head(source, next, false)) {
+        if (!past_nested(source, next)) return false
+        scan(source, next.past, source.size, next)
+    }
+    if (spells(source, next, "{") && !starts_receipt(source, next)) return past_nested(source, next)
+    return true
+}
+
+# The first pair can group. Decide its role before reading its contents:
+# a call delivers its input, a group does not. Walk only the postfixes
+# that might supply a required call or discard at the statement root.
+proc needs_call(site:Edge, host:Edge, source:const SourceBytes in I, next:Lexeme in L)
+    -> bool ∀[const owner I, const owner L] {
+    if (site != (DeferredCall:Edge) && site != (Destination:Edge) &&
+        site != (GroupDestination:Edge) && !admits_tail(site)) return false
+    val root <- Call:ExpressionKind
+    while (spells(source, next, "(") || spells(source, next, "[") ||
+        spells(source, next, ".") || spells(source, next, ":")) {
+        if (spells(source, next, "(")) {
+            if (literal_head(source, next, false)) return true
+            if (!past_call(site, host, source, next)) return false
+            root <- Call:ExpressionKind
+        } else {
+            if (spells(source, next, "[")) {
+                if (!past_nested(source, next)) return false
+                root <- Brackets:ExpressionKind
+            } else {
+                root <- if (spells(source, next, ":")) { Annotation:ExpressionKind } else { Field:ExpressionKind }
+                scan(source, next.past, source.size, next)
+                if (root == (Annotation:ExpressionKind) && spells(source, next, "void")) { root <- Discard:ExpressionKind }
+                scan(source, next.past, source.size, next)
+            }
+        }
+    }
+    if (transfer_marker(source, next) || continues(source, next, site)) return false
+    if (admits_tail(site) && final_item(source, next)) return false
+    return root == (Call:ExpressionKind) || (root == (Discard:ExpressionKind) && site != (DeferredCall:Edge))
+}
+
 # A prefix needs an operand. Empty, forwarded and comma-separated
 # arguments can follow the name not instead. A header on the original
 # pair supplies a literal, while a later header needs the call.
-func not_call(edge:Edge, host:Edge, source:const SourceBytes in I, word:const Lexeme in L)
+proc not_call(edge:Edge, host:Edge, site:Edge, source:const SourceBytes in I, word:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
     const ref next = new_lexeme() where [here -> L]
     scan(source, word.past, source.size, next)
     if (!spells(source, next, "(") || round_operand(source, next) ||
         projection_group(edge, host, source, next)) return false
     if (!past_group(source, next)) return true
-    if (!delimited_value(edge)) return false
+    if (!delimited_value(edge)) return needs_call(site, host, source, next)
     if (spells(source, next, "{")) return edge != (BeforeLoop:Edge) && edge != (BeforeFields:Edge)
     return spells(source, next, "where") || literal_head(source, next, false)
 }
 
 # A destination or a qualified name may start the next statement.
-proc operand(start:ExpressionKind, chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
+proc operand(start:ExpressionKind, site:Edge, chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val kind <- start
+    val position <- site
     while (kind != (Ungrouped:ExpressionKind) &&
-        (kind != (Not:ExpressionKind) || !not_call(chain.edge, host, source, token))) {
+        (kind != (Not:ExpressionKind) || !not_call(chain.edge, host, position, source, token))) {
+        position <- Free:Edge
         append_operator(chain, kind, token.first, token.past, null in N)
         advance(source, run, token)
         kind <- prefix(source, token, operand_site(chain.edge))
@@ -1967,9 +2031,9 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         ptr negation:const ByteSpan in N = null
         # A qualified name such as not::@reject still starts the operand.
         if (identity && spells(source, token, "not") && prefix(source, token, Operand:PrefixSite) == (Not:ExpressionKind)) {
-            if (not_call(chain.edge, host, source, token)) {
+            if (not_call(chain.edge, host, Free:Edge, source, token)) {
                 append_operator(chain, Binary:ExpressionKind, first, past, null in N)
-                operand(Ungrouped:ExpressionKind, chain, host, pending, draft, source, run, issue, token)
+                operand(Ungrouped:ExpressionKind, Free:Edge, chain, host, pending, draft, source, run, issue, token)
                 return
             }
             negation = make ByteSpan in N { first <- token.first; past <- token.past }
@@ -1987,7 +2051,7 @@ proc continuation(chain:Chain in N, range:bool, host:Edge, pending:PendingCases,
         val spelling <- operator_span(source, run, issue, token)
         append_operator(chain, Binary:ExpressionKind, spelling.first, spelling.past, null in N)
     }
-    operand(prefix(source, token, operand_site(chain.edge)), chain, host, pending, draft, source, run, issue, token)
+    operand(prefix(source, token, operand_site(chain.edge)), Free:Edge, chain, host, pending, draft, source, run, issue, token)
 }
 
 func transfer_source(edge:Edge) -> bool {
@@ -2081,7 +2145,7 @@ proc step_operand(chain:Chain in N, host:Edge, pending:PendingCases, draft:Draft
         postfix(chain, host, draft, source, run, issue, token)
         return
     }
-    operand(prefix(source, token, operand_site(chain.edge)), chain, host, pending, draft, source, run, issue, token)
+    operand(prefix(source, token, operand_site(chain.edge)), Free:Edge, chain, host, pending, draft, source, run, issue, token)
 }
 
 # With a written stop a following name can start a statement.
@@ -2136,17 +2200,6 @@ proc initial_atom(start:ExpressionKind, edge:Edge, host:Edge, pending:PendingCas
     return primary(edge, host, pending, draft, source, run, issue, token)
 }
 
-# A leading not may have to supply the root call. Read its list once
-# and let the complete chain distinguish a call from a normal value.
-func statement_call(site:Edge, source:const SourceBytes in I, token:const Lexeme in L)
-    -> bool ∀[const owner I, const owner L] {
-    if (site != (DeferredCall:Edge) && site != (Destination:Edge) &&
-        site != (GroupDestination:Edge) && !admits_tail(site)) return false
-    const ref next = new_lexeme() where [here -> L]
-    scan(source, token.past, source.size, next)
-    return spells(source, next, "(") && !round_operand(source, next)
-}
-
 # Only the statement's own chain can reconsider a provisional split.
 # A nested call argument can finish a different chain in the meantime.
 proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
@@ -2160,7 +2213,6 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     # A Behavior statement has already recognized behave and its symbol.
     val position <- if (edge == (DeliveredGroup:Edge)) { GroupStart:PrefixSite } else { operand_site(edge) }
     val start <- if (edge == (Invocation:Edge)) { BehaveCall:ExpressionKind } else { prefix(source, token, position) }
-    if (start == (Not:ExpressionKind) && statement_call(site, source, token)) { start <- Ungrouped:ExpressionKind }
     ptr initial:const Expression in N = initial_atom(start, edge, host, pending, draft, source, run, issue, token)
     case initial of {
         null -> {};
@@ -2169,7 +2221,7 @@ proc expression(draft:Draft in N, source:const SourceBytes in I, run:ParseSessio
     const ref chain = begin_chain(draft, first, edge, initial)
     case initial of {
         null -> {
-            operand(start, chain, host, pending, draft, source, run, issue, token)
+            operand(start, site, chain, host, pending, draft, source, run, issue, token)
             if (edge == (Invocation:Edge)) { require("(", source, run, issue, token) }
         };
         _ -> {}

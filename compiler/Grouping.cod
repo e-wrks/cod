@@ -266,18 +266,10 @@ func open_marker(step:const Step in N) -> bool ∀[const owner N] {
     return case step.suffix of { null -> true; _ -> false }
 }
 
-export func append_call(chain:Chain in N, first:ByteOffset, past:ByteOffset, args:const Arguments in N,
-    trailing:bool, delivered:bool, source:const SourceBytes in I) -> void ∀[owner N, const owner I] {
-    val negated <- false
+export func append_call(chain:Chain in N, first:ByteOffset, past:ByteOffset, args:const Arguments in N, trailing:bool, delivered:bool)
+    -> void ∀[owner N] {
     case chain.last of {
-        null -> {
-            case chain.value of {
-                null -> {}
-                ref word:const Expression in N -> {
-                    negated <- word.kind == (Name:ExpressionKind) && named(source, word.first, word.past, "not")
-                }
-            }
-        }
+        null -> {};
         ref step:Step in N -> {
             if (open_marker(step)) {
                 step.suffix = args
@@ -296,12 +288,6 @@ export func append_call(chain:Chain in N, first:ByteOffset, past:ByteOffset, arg
     val candidate <- candidate_call(chain)
     const ref call = append(chain, Call:ExpressionKind, first, past)
     call.suffix = args
-    if (negated && !trailing) {
-        case group_input(args) of {
-            null -> {}
-            ref inner:const Expression in N -> { call.operand = grouped(first, past, inner) }
-        }
-    }
     if (!candidate) { return }
     if (trailing) { chain.stop = null; return }
     # Keep the call intact until a later by can no longer require it.
@@ -1239,58 +1225,12 @@ func complete(here transfers(first:ByteOffset, past:ByteOffset) -> bool,
     return true
 }
 
-# Only a chain of postfixes can make the leading call supply a required
-# call or discard. A transfer destination, swap operand or free tail
-# keeps the prefix with all its postfixes inside the negation.
-func requires_call(chain:const Chain in N, call:const Step in N) -> bool ∀[const owner N] {
-    if (chain.edge != (Standalone:Edge) && chain.edge != (DeferredCall:Edge)) return false
-    ptr cursor:const Step in N = call
-    while (true) {
-        case cursor of {
-            null -> { return false }
-            ref step:const Step in N -> {
-                if (step.kind == (Binary:ExpressionKind)) return false
-                case step.next of {
-                    null -> {
-                        return step.kind == (Call:ExpressionKind) ||
-                            (chain.edge == (Standalone:Edge) && step.kind == (Discard:ExpressionKind))
-                    }
-                    _ -> { cursor = step.next }
-                }
-            }
-        }
-    }
-    return false
-}
-
-func leading_call(chain:Chain in N) -> void ∀[owner N] {
-    case chain.first of {
-        null -> {}
-        ref call:Step in N -> {
-            if (call.kind != (Call:ExpressionKind)) { return }
-            case call.operand of { null -> { return }; _ -> {} }
-            if (requires_call(chain, call)) { return }
-            case chain.value of {
-                null -> { assert false }
-                ref word:const Expression in N -> {
-                    call.kind <- Not:ExpressionKind
-                    call.first <- word.first
-                    call.past <- word.past
-                    call.suffix = null
-                    chain.value = null
-                }
-            }
-        }
-    }
-}
-
 export func group_chain(here selected(ref spelling:const ByteSpan in N) -> bool,
     here transfers(first:ByteOffset, past:ByteOffset) -> bool,
     here blocked(first:ByteOffset, past:ByteOffset) -> bool,
     chain:Chain in N, table:const InfixTable in G, ranks:const Ranks in R,
     source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner G, const owner R, const owner I, owner P] {
-    leading_call(chain)
     ptr cursor:Step in N = chain.first
     val past <- chain.result.past
     ptr sibling:Statement in N = null
