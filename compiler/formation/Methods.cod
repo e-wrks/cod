@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
-using "./../Syntax.cod" { Routine, Parameter, HereInput, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
+using "./../Syntax.cod" { Routine, Parameter, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # Required roots stay in declaration order even when initialized in
 # another order. Their names select the targets of the loans.
@@ -39,6 +39,9 @@ export data MethodType =
         const ref role:const ByteSpan, const ref label:const SourceBytes }
   | ArrayPointer { const ref shape:const ArrayShape,
         const ref role:const ByteSpan, const ref label:const SourceBytes }
+  # Required readonly result under an explicit type and const owner.
+  | ParameterLoan { const ref parameter:const ByteSpan, const ref role:const ByteSpan,
+        const ref type_label:const SourceBytes, const ref owner_label:const SourceBytes }
   | RequiredProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
@@ -162,6 +165,12 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
                 role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
+        ParameterLoan { const ref ty_site = parameter, const ref site = role, const ref ty_name = type_label, const ref label = owner_label } -> {
+            return make ParameterLoan in W {
+                parameter = copy_role(ty_site) where [W -> W]; role = copy_role(site) where [W -> W]
+                type_label = copy_bytes(ty_name) where [W -> S]; owner_label = copy_bytes(label) where [W -> S]
+            }
+        }
         RequiredProduct { const ref key = product, const ref site = role, val readonly <-, } -> {
             return make RequiredProduct in W {
                 product = copy_identity(key) where [W -> W]; readonly <- readonly
@@ -273,7 +282,7 @@ func copy_methods(ptr original:const FreeMethods in N) -> ptr FreeMethods in W �
     }
 }
 
-func owner_binder(routine:const Routine in N, source:const SourceBytes in I, written:ByteSpan)
+func named_binder(routine:const Routine in N, source:const SourceBytes in I, written:ByteSpan)
     -> ptr const Binder in N ∀[const owner N, const owner I] {
     ptr found:const Binder in N = null
     ptr cursor:const Binder in N = routine.binders
@@ -327,8 +336,28 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
                     case formal of { null -> { return false }; _ -> {} }
                 }
             }
-            case callback.reference of { null -> {}; _ -> { return false } }
             case callback.failure of { null -> {}; _ -> { return false } }
+            case callback.reference of {
+                null -> {}
+                ref loan:const HereReference in N -> {
+                    case formal of { null -> {}; _ -> { return false } }
+                    if (!named(source, loan.mode.first, loan.mode.past, "ref")) return false
+                    case loan.readonly of { null -> { return false }; _ -> {} }
+                    # A niladic supplier can give back the procedure's own
+                    # result only under the same pair of declared binders.
+                    case header.result of {
+                        ParameterLoan { const ref ty_site = parameter, const ref site = role } -> {
+                            if (!same_word(source, ty_site.first, ty_site.past, callback.result.first, callback.result.past)) return false
+                            if (!same_word(source, site.first, site.past, loan.owner_name.first, loan.owner_name.past)) return false
+                            input(header, label, make HereType in W { signature = make BodySignature in W {
+                                first = null; result = header.result
+                            } }, false, false, null in W)
+                            return true
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
             const ref output = resolve(callback.result)
             case output of { VoidType -> {}; _ -> { return false } }
             input(header, label, make HereType in W { signature = make BodySignature in W { first = formal; result = output } }, false, false, null in W)
@@ -359,7 +388,7 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
             case ty.owner_name of {
                 null -> { return null in W }
                 ref written:const ByteSpan in N -> {
-                    case owner_binder(routine, source, written) of {
+                    case named_binder(routine, source, written) of {
                         null -> { return null in W }
                         ref role:const Binder in N -> {
                             return make FormalInput in W {
@@ -405,7 +434,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
             return true
         }
         ref written:const ByteSpan in N -> {
-            case owner_binder(routine, source, written) of {
+            case named_binder(routine, source, written) of {
                 null -> { return false }
                 ref role:const Binder in N -> {
                     val allocates <- role.kind == (Owner:BinderKind)
@@ -434,6 +463,9 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
 # owner supplied by a call clause can be independent of every input.
 func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[const owner W] {
     case header.result of {
+        ParameterLoan { const ref ty_site = parameter, const ref site = role } -> {
+            return ty_site.first == binder.first || site.first == binder.first
+        }
         ArrayReference { const ref name = role } -> { if (name.first == binder.first) return true }
         ArrayPointer { const ref name = role } -> { if (name.first == binder.first) return true }
         _ -> {}
@@ -479,9 +511,23 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
     case ty.owner_name of {
         null -> { return null in W }
         ref name:const ByteSpan in N -> {
-            case owner_binder(routine, source, name) of {
+            case named_binder(routine, source, name) of {
                 null -> { return null in W }
                 ref binder:const Binder in N -> {
+                    case named_binder(routine, source, ty.type_name) of {
+                        null -> {}
+                        ref generic:const Binder in N -> {
+                            if (generic.kind != (TypeParameter:BinderKind) || binder.kind != (ConstOwner:BinderKind)) return null in W
+                            case generic.bound of { null -> {}; _ -> { return null in W } }
+                            case generic.fallback of { null -> {}; _ -> { return null in W } }
+                            if (!readonly || !named(source, mode.first, mode.past, "ref")) return null in W
+                            return make ParameterLoan in W {
+                                parameter = copy_role(generic.name) where [W -> W]; role = copy_role(binder.name) where [W -> W]
+                                type_label = copy_span(source, generic.name.first, generic.name.past) where [W -> S]
+                                owner_label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
+                            }
+                        }
+                    }
                     case target of {
                         ProductType { const ref key = product } -> {
                             if (named(source, mode.first, mode.past, "ref")) {

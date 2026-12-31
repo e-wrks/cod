@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Bind the progress result
+
+At [28df7a06](https://github.com/e-wrks/cod/tree/28df7a06111e2de4f92bb70caa5ed149973b2e0c)
+the checker follows [read_module](Revision.cod) through `new_world(32)`
+and the call to [with_progress](grammar/Progress.cod). The new world
+owns the operator table. The returned diagnostic bundle stays in the
+parser owner. Confusing those owners would leave the bundle pointing
+into a world that ends when `read_module` returns.
+
+[Method formation](formation/Methods.cod) retains the type and owner
+binders for the required readonly result. The niladic body must return
+that same reference. [Substitution](checking/Substitution.cod) matches
+both labels against the selected declaration. It takes the product key
+from the caller’s world and borrows the actual owner without granting
+allocation to the callee. The supplied full scope belongs to this
+`read_module` invocation and has its own return. The request callback
+still belongs to `analyze`. See CoD v0.12.1
+[Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+A private 120-source observer of the checked `cfe` entry found the
+operators root, 32-bit width, supplying call and parser owner. Reversing
+either the labelled arguments or the binder declaration, renaming both
+binders or aliasing the result type or procedure preserved the selection.
+Changing the width to 64 changed the observed width.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read all 129 files
+through EOF, including 24 pcl sources, 1,761,805 bytes for `cfe` and
+1,761,787 for `cod`. Both stopped at preparation with status 1.
+The checked call still needs the scoped diagnostic state and the
+invocation of the supplied reader. Neither entry built a successor.
+
 ### Receive the module diagnostics
 
 At [12b6de68](https://github.com/e-wrks/cod/tree/12b6de68724be13aca9999d64b8e43058d8e386e)

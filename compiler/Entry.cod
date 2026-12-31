@@ -7,7 +7,7 @@ using "./Formation.cod" { Bindings, EntryNames, SuppliedGroup, arm_binding, Pres
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackHead, CallbackParameter, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
+using "./Syntax.cod" { RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, BlockForm, CaseItems, CaseArm, CallbackHead, CallbackParameter, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
@@ -74,10 +74,7 @@ func bind(names:EntryNames in N, scope:const Bindings in W, source:const SourceB
     }
 }
 
-# Keep the supplied body in its lexical scope. Its uses belong to an
-# invocation of that body, not to evaluation of the other arguments.
-# Keep the supplier's lexical bindings. Resolving uses inside this
-# group must not consume a free name from the enclosing call sequence.
+# A body gets the supplier's lexical bindings and its own sequence of uses.
 func callback(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr outer:const Local in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case value.literal of {
@@ -199,6 +196,19 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     case value.clause of {
         null -> {}
         ref clause:const CallClause in N -> {
+            case value.literal of {
+                null -> {}
+                ref supplied:const CallbackLiteral in N -> {
+                    if (value.kind == (Call:ExpressionKind) && supplied.body.form == (FullScope:BlockForm)) {
+                        case supplied.head of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
+                        if (!type_arguments(names, scope, source, clause)) return stop(names, clause.first, clause.past)
+                        const ref body = empty_names() where [N -> N]
+                        names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
+                        statements(body, scope, source, locals, true, supplied.body.body):void
+                        return true
+                    }
+                }
+            }
             if (!owner_clause(clause)) return stop(names, clause.first, clause.past)
         }
     }
@@ -210,6 +220,33 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
             return statements(names, scope, source, locals, false, supplied.body.body)
         }
     }
+}
+
+# Keep the product identity available at each named clause argument.
+# The selected header decides which label takes a type and which an owner.
+func type_arguments(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    clause:const CallClause in N) -> bool ∀[owner N, const owner W] {
+    ptr cursor:const Argument in N = clause.items
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref item:const Argument in N -> {
+                case item.mode of { null -> {}; _ -> { return false } }
+                case item.marker of { null -> { return false }; _ -> {} }
+                case item.label of { null -> { return false }; _ -> {} }
+                if (item.value.kind != (Name:ExpressionKind)) return false
+                val site <- make ByteSpan { first <- item.value.first; past <- item.value.past }
+                case product_key(scope, source, site) of {
+                    null -> {}
+                    ref key:const DefinitionKey in N -> {
+                        names.records = make RecordLocal in N { expression = item.value; product = key; next = names.records }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
 }
 
 # Resolve the label against the selected declaration, and its value
