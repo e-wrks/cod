@@ -15,7 +15,7 @@ when an author uses them **inside** the parser or its libraries?
 
 ### Supply the reader from collect
 
-At [1da21b21](https://github.com/e-wrks/cod/tree/1da21b21baacc707c0f66a0411da79ad20117a09),
+At [19e77b6a](https://github.com/e-wrks/cod/tree/19e77b6a9ec46462ccdfae1f07e4af8df750ee81),
 [collect](Parser.cod) prepares its own storage before entering
 `during`. The checked `Unit` input grants allocation for the twelve
 links of `Pending` in N. The session in P can have a different link
@@ -46,10 +46,19 @@ each successful growth and poisoned the old storage.
   The caller's result remained 777. Failure at each of the three
   allocations also preserved that slot and skipped the callback.
   Failed token growth left the original header to release.
+- A helper clearing `unit.last` before or after `Pending` must
+  use the document's width. At `1da21b21` it used the session's
+  width. A 64-bit session could write past a 32-bit document.
+  With the forwarded product role selected in the caller, the
+  helper cleared only bytes [56,60) or [112,120) relative to the
+  unit. Clearing `last_fixity` after growth also passed. A single
+  helper needing both product widths stayed pending. The captured
+  reader still admits only session products and the lexical token
+  alongside its array input.
 
 Both [seed-built commands](../translator/README.md#store-target-access-in-a-method-result)
 at packaged `-O2` read 137 sources including 24 pcl through EOF,
-2,002,792 bytes for `cfe` and 2,002,774 for `cod`. Both returned 1
+2,008,687 bytes for `cfe` and 2,008,669 for `cod`. Both returned 1
 before publication. The actual `declarations` call, `note_syntax`
 and the walk over pending entries still prevent a complete `collect`.
 
