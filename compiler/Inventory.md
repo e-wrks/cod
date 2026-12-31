@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Execute the selected line producer
+
+At [925bc586](https://github.com/e-wrks/cod/tree/925bc58636ce9eb116affb8c79eece3422fdc8f3)
+a private 119-source client followed the checked `cfe` project to
+[source_lines](SourcePosition.cod). It used [array_producer](Values.cod)
+to prepare the invocation with its own result destination. The
+[emitted code](ValueEmission.cod) runs both loops, including the
+selected `index_lines` call, and returns the count offset on success.
+
+The [allocation](InputEmission.cod) checks the element count before
+multiplying by eight. The existing reservation accounts for padding,
+the count and payload. Stores use the whole element for the fill.
+The nested procedure receives controllers and offsets. It reads the
+source through its current base even when line allocation moved that
+same owner. A write selects its array and index once, checks the index
+against the element count before evaluating the right side, and reloads
+the base at the store. This path covers a direct writable parameter
+and an eight-byte word or brand. See CoD v0.12.1
+[Bounds and indexed destinations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#bounds-and-indexed-destinations)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+A separate driver called the emitted LLVM at `-O0` and `-O2`, both
+widths, with the same and distinct owners. The allocator moved on
+every successful growth. Forced failure left the old base and extent
+in place. Empty input gave one zero. For 界, NUL, CR and LF followed
+by 65,533 more LFs, all 65,535 starts matched including 6, 261 at
+index 256 and 65,539 at EOF. Selecting CR in both loops gave 0 and 5.
+Omitting the later store exposed fill 4,294,967,301. Starting at
+index 1 failed on the one-element table. Separate reservation checks
+with 17 bytes in use reached requests for 2³² and 2⁶³−8 bytes under
+the two limits. One more element and an extent that would wrap
+stopped before allocation.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each matched 127
+sources through EOF including 24 pcl files. Their self reads covered
+1,721,702 bytes for `cfe` and 1,721,684 for `cod`. Both returned 1
+at preparation. The isolated driver supplied the caller. Executing
+`analyze` with its live parse run and producing a successor remain open.
+
 ### Check both line index loops
 
 At [199ad55f](https://github.com/e-wrks/cod/tree/199ad55f78cd920f286872c9280791cad5fd50aa)
@@ -46,8 +86,8 @@ A separate saved comparison ran the counter. A temporary
 requiring two before continuing. [compile](Command.cod) returned 37
 after the path guard. For zero through three directory segments
 before `__main__.cod`, the saved command gave 1, 1, 37, 1. Changing
-only the increment to two gave 1, 37, 1, 1. Indexed storage and the
-actual line producer still await preparation and execution.
+only the increment to two gave 1, 37, 1, 1. That guard did not exercise
+indexed storage or the actual line producer.
 
 The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
 and packaged Clang++ at `-O2` built both complete commands. Their own

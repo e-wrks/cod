@@ -40,11 +40,30 @@ func reserve(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("  ret i64 %at\nfail:\n  ret i64 0\n}\n")
 }
 
+# The count stays in elements. Check the product before computing
+# its byte extent. The shared reserve also checks header and padding.
+func words(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal i64 @words(ptr %owner, i64 %limit, i64 %count, i64 %fill) {\n")
+    out.append("  %maximum = udiv i64 %limit, 8\n  %fits = icmp ule i64 %count, %maximum\n")
+    out.append("  br i1 %fits, label %grow, label %fail\ngrow:\n  %size = mul i64 %count, 8\n")
+    out.append("  %at = call i64 @reserve(ptr %owner, i64 %limit, i64 8, i64 8, i64 %size)\n")
+    out.append("  %failed = icmp eq i64 %at, 0\n  br i1 %failed, label %fail, label %init\n")
+    out.append("init:\n  %base = load ptr, ptr %owner\n")
+    out.append("  %header = getelementptr i8, ptr %base, i64 %at\n  store i64 %count, ptr %header\n")
+    out.append("  %data = getelementptr i64, ptr %header, i64 1\n  br label %test\n")
+    out.append("test:\n  %i = phi i64 [ 0, %init ], [ %next, %store ]\n")
+    out.append("  %done = icmp eq i64 %i, %count\n  br i1 %done, label %end, label %store\n")
+    out.append("store:\n  %cell = getelementptr i64, ptr %data, i64 %i\n")
+    out.append("  store i64 %fill, ptr %cell\n  %next = add i64 %i, 1\n  br label %test\n")
+    out.append("end:\n  ret i64 %at\nfail:\n  ret i64 0\n}\n")
+}
+
 # The path is an immutable snapshot, disjoint from the output owner.
 # The call returns a departure code. Only normal completion writes the
 # selected offset to the result slot, including zero on absence.
 export func input_operation(out:StringBuilder in O) -> void ∀[owner O] {
     reserve(out)
+    words(out)
     out.append("declare i32 @cod_input_acquire(ptr)\n")
     out.append("declare i32 @cod_input_open(ptr, ptr, i64, i64, i64, ptr)\n")
     out.append("declare i32 @cod_input_size(ptr, ptr)\n")
