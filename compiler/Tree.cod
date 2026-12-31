@@ -72,6 +72,7 @@ export func prepare_tree(acquired:const Acquisition in N)
     case acquired.initializer.construction of {
         null -> { return null in G }
         ref build:const RegionBuild in N -> {
+            case acquired.field.next of { null -> {}; _ -> { return null in G } }
             if (build.start.field is not acquired.field) return null in G
             val size <- 4:ByteLength
             case build.start.format of {

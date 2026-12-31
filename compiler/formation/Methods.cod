@@ -9,11 +9,11 @@ using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
 using "./../Syntax.cod" { Routine, Parameter, HereInput, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
-# One required reference in a plain region. Its name selects the
-# field, and the target key establishes the type of the loan.
+# Required roots stay in declaration order even when initialized in
+# another order. Their names select the targets of the loans.
 data RegionField {
     const ref schema:const DefinitionKey, const ref name:const SourceBytes,
-    const ref target:const DefinitionKey, readonly:bool,
+    const ref target:const DefinitionKey, readonly:bool, ptr next:const RegionField,
 }
 
 # The definition travels through aliases, including namespace exports.
@@ -84,11 +84,16 @@ func copy_identity(key:const DefinitionKey in N) -> ref const DefinitionKey in W
 }
 
 func copy_field(field:const RegionField in N) -> ref const RegionField in W ∀[const owner N, owner W] {
-    return make RegionField in W {
+    const ref first = make RegionField in W {
         schema = copy_identity(field.schema) where [W -> W]
         name = copy_bytes(field.name) where [W -> S]
-        target = copy_identity(field.target) where [W -> W]; readonly <- field.readonly
+        target = copy_identity(field.target) where [W -> W]; readonly <- field.readonly; next = null
     }
+    case field.next of {
+        null -> {}
+        ref following:const RegionField in N -> { first.next = copy_field(following) where [W -> W] }
+    }
+    return first
 }
 
 func copy_role(site:ByteSpan) -> ref const ByteSpan in W ∀[owner W] {

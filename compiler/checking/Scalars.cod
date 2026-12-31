@@ -442,6 +442,10 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
     case product_member(ctx.source, product, label) of {
         null -> { return null in N }
         ref field:const ProductField in N -> {
+            # A stored product value does not read a link.
+            if (field.declaration.mode == (Plain:FieldMode)) {
+                case field.target of { ProductType -> { return null in N }; _ -> {} }
+            }
             val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
             const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
             read.projection = make Projection in N {

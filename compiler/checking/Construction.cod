@@ -7,6 +7,8 @@ using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member, FieldMode }
 using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, ProductField, RootProduct, RegionSource, same_key, DefinitionKey }
 using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type, ProductType } }
+using "./Definitions.cod" selected_product
+using "./../Revision.cod" ReachedText
 using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, Initializers, FieldWrite }
 
 func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
@@ -221,9 +223,10 @@ func build_root(source:const SourceBytes in N, start:const RegionStart in N,
     }
 }
 
-func construction(source:const SourceBytes in N, call:const Application in N, body:const MethodBody in N,
+func construction(entry:const ReachedText in N, source:const SourceBytes in N, call:const Application in N, body:const MethodBody in N,
     names:const EntryNames in N, field:const RegionField in N, written:const RegionSource in N)
     -> ptr const RegionBuild in N ∀[owner N] {
+    case field.next of { null -> {}; _ -> { return null in N } }
     if (!plain(written.expression)) return null in N
     case written.expression.placement of { null -> {}; _ -> { return null in N } }
     case written.expression.label of {
@@ -232,11 +235,22 @@ func construction(source:const SourceBytes in N, call:const Application in N, bo
     }
     case start_region(source, call, body, names, written.option, field) of {
         null -> { return null in N }
-        ref start:const RegionStart in N -> { return build_root(source, start, written.root, written.product) }
+        ref start:const RegionStart in N -> {
+            case written.expression.arguments of {
+                null -> { return null in N }
+                ref root:const Argument in N -> {
+                    case root.next of { null -> {}; _ -> { return null in N } }
+                    case selected_product(entry, names, root.value) of {
+                        null -> { return null in N }
+                        ref product:const RootProduct in N -> { return build_root(source, start, root, product) }
+                    }
+                }
+            }
+        }
     }
 }
 
-export func check_construction(source:const SourceBytes in N, call:Application in N,
+export func check_construction(entry:const ReachedText in N, source:const SourceBytes in N, call:Application in N,
     body:const MethodBody in N, field:const RegionField in N) -> bool ∀[owner N] {
     case body.names of {
         null -> { return false }
@@ -245,7 +259,7 @@ export func check_construction(source:const SourceBytes in N, call:Application i
             case names.constructed of {
                 null -> { return false }
                 ref written:const RegionSource in N -> {
-                    call.construction = construction(source, call, body, names, field, written)
+                    call.construction = construction(entry, source, call, body, names, field, written)
                     return case call.construction of { null -> false; _ -> true }
                 }
             }
