@@ -11,7 +11,7 @@ using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodType { SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
+using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, FormalInput, MethodType { SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
@@ -92,7 +92,12 @@ func slots(fn:Function in G, facts:const Computation in N, edge:ByteLength) -> b
                             }
                         }
                     }
-                    ProductType -> { case item.input of { null -> { pair <- true }; _ -> {} } }
+                    ProductType -> {
+                        case item.input of {
+                            null -> { pair <- true }
+                            _ -> { if (edge == 0:ByteLength) return false }
+                        }
+                    }
                     ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return false }
                     _ -> {}
                 }
@@ -215,6 +220,7 @@ func operands(result:Term in G, graph:Functions in G, entry:const ReachedText in
                                 null -> { case result.called of { null -> {}; _ -> { return null in G } } }
                                 ref dest:const Slot in G -> {
                                     if (!dest.parameter || input.counted != dest.counted) return null in G
+                                    if (!input.counted && input.managed != dest.managed) return null in G
                                     if (dest.managed && dest.counted) {
                                         # Pass the same live controller and the selected
                                         # offset, without resolving a payload address.
@@ -314,6 +320,10 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 null -> {}
                 ref slot:const ValueSlot in N -> {
                     result.binder <- slot.binder.first
+                    case slot.target of {
+                        ProductType -> { case slot.input of { null -> { return null in G }; _ -> {} } }
+                        _ -> {}
+                    }
                     result.managed <- managed(slot.target, edge)
                 }
             }
@@ -356,7 +366,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 null -> {}
                 ref call:const Application in N -> {
                     if (value.operation_kind == (Invoke:ValueAction)) {
-                        result.called = function(graph, entry, call)
+                        result.called = scalar_call(graph, entry, call, edge)
                         case result.called of { null -> { return null in G }; _ -> {} }
                     }
                     return operands(result, graph, entry, source, facts, edge, call)
@@ -821,11 +831,36 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
 
 export func function(graph:Functions in G, entry:const ReachedText in N, call:const Application in N)
     -> ptr const Function in G ∀[owner G, const owner N] {
+    return scalar_call(graph, entry, call, 0:ByteLength)
+}
+
+# A synchronous scalar helper can consume a borrowed byte span.
+# A product parameter needs the original controller and offset,
+# including when the body never reads the product.
+func scalar_call(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    edge:ByteLength) -> ptr const Function in G ∀[owner G, const owner N] {
+    val width <- 0:ByteLength
+    ptr cursor:const CallInput in N = call.inputs.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref input:const CallInput in N -> {
+                case input.formal of {
+                    null -> {}
+                    ref formal:const FormalInput in N -> {
+                        case formal.target of { ProductType -> { width <- edge }; _ -> {} }
+                    }
+                }
+                cursor = input.next
+            }
+        }
+    }
     case call.method of {
         null -> { return null in G }
         ref method:const FreeMethod in N -> {
             return selected_function(graph, entry, call.computation, call.body,
-                method.package, method.filename, method.name, 0:ByteLength, null in N, ScalarResult:ResultForm)
+                method.package, method.filename, method.name, width, null in N, ScalarResult:ResultForm)
         }
     }
 }
