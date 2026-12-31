@@ -7,12 +7,12 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
 using "./../Formation.cod" { SumCase, SumSchema, ViewRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { RuneType, HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { RunePredicate, RuneType, HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, RunePlace }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, RunePlace, SelectedFunction }
 export data ViewLoan {
     const ref read:const ViewRead, const ref installed:const ViewInstallation,
     const ref selected:const ViewSelection, readonly:bool, allocation:bool,
@@ -24,7 +24,13 @@ export data CapturedSlots {
     ptr loan:const RequiredLoan, ptr records:const RecordBuild,
 }
 
+# A function value is selected in the supplying world. Invocation uses
+# the closed selection even when another input has the same signature.
+export data FunctionValue {
+    const ref use:const FreeUse, const ref method:const FreeMethod,
+}
 export data CallInput {
+    ptr function:const FunctionValue,
     ptr component:const ViewLoan,
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     flag:bool, ptr slot:const ValueSlot, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
@@ -85,6 +91,7 @@ export data Substitution {
     const ref owner_input:const CallInput, const ref result:const MethodType,
 }
 export data Application {
+    ptr function_slot:const ValueSlot,
     ptr substitution:const Substitution,
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
@@ -94,7 +101,7 @@ export data Application {
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
-        substitution = null; expression = value; callee = use; form <- FreeInvocation:CallForm
+        function_slot = null; substitution = null; expression = value; callee = use; form <- FreeInvocation:CallForm
         method = null; body = null; handler = null; destination = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
@@ -371,7 +378,7 @@ export data StatusBody {
 export func prepared_input(value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     return make CallInput in N {
-        component = null; expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
+        function = null; component = null; expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
         matched = null; buffer = null; bytes = null; borrow = null; supplier = null; relay = null; captured = null; group = null; presence = null; returned = null; formal = null; next = null
     }
 }
@@ -898,6 +905,9 @@ func callback_signature(input:const CallInput in N) -> ptr const BodySignature i
 
 func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:const FormalInput in N, arg:const CallInput in N)
     -> bool ∀[const owner N] {
+    if (arg.form == (SelectedFunction:InputForm)) {
+        return case slot.target of { RunePredicate -> true; _ -> false }
+    }
     if (arg.form == (LocalValue:InputForm)) {
         case arg.slot of {
             null -> { return false }
@@ -1032,7 +1042,11 @@ func receive(inputs:CallInputs in N, header:const MethodHeader in N) -> void ∀
     }
 }
 
-export func free_call(call:Application in N, methods:const FreeMethods in N) -> CallCheck ∀[owner N] {
+# The result of a function value cannot break an input tie. Share
+# the same complete family search as a direct call.
+func choose_method(here matches_input(ref header:const MethodHeader in N) -> bool,
+    here accept(ref method:const FreeMethod in N, ref header:const MethodHeader in N) -> bool,
+    methods:const FreeMethods in N) -> CallCheck ∀[const owner N] {
     ptr cursor:const FreeMethod in N = methods.first
     ptr winner:const FreeMethod in N = null
     val multiple <- false
@@ -1044,7 +1058,7 @@ export func free_call(call:Application in N, methods:const FreeMethods in N) -> 
                 case method.header of {
                     null -> { return UnsupportedHeader:CallCheck }
                     ref header:const MethodHeader in N -> {
-                        if (applicable(header, call.inputs)) {
+                        if (matches_input(header)) {
                             case winner of { null -> { winner = method }; _ -> { multiple <- true } }
                         }
                     }
@@ -1059,10 +1073,63 @@ export func free_call(call:Application in N, methods:const FreeMethods in N) -> 
         ref chosen:const FreeMethod in N -> {
             case chosen.header of {
                 null -> { return UnsupportedHeader:CallCheck }
-                ref header:const MethodHeader in N -> { receive(call.inputs, header) }
+                ref header:const MethodHeader in N -> {
+                    if (!accept(chosen, header)) return UnsupportedHeader:CallCheck
+                    return Accepted:CallCheck
+                }
             }
-            call.method = chosen
-            return Accepted:CallCheck
+        }
+    }
+}
+
+export func free_call(call:Application in N, methods:const FreeMethods in N) -> CallCheck ∀[owner N] {
+    return choose_method((header) => {{ return applicable(header, call.inputs) }}, (chosen, header) => {{
+        receive(call.inputs, header)
+        call.method = chosen
+        return true
+    }}, methods)
+}
+
+func unary_rune(header:const MethodHeader in N) -> bool ∀[const owner N] {
+    case header.first of {
+        null -> { return false }
+        ref formal:const FormalInput in N -> {
+            case formal.next of { null -> {}; _ -> { return false } }
+            return case formal.target of { RuneType -> true; _ -> false }
+        }
+    }
+}
+
+export func supply_function(inputs:CallInputs in N, expr:const Expression in N, use:const FreeUse in N)
+    -> bool ∀[owner N] {
+    if (use.role != (FreeFamily:FreeRole)) return false
+    case use.methods of {
+        null -> { return false }
+        ref methods:const FreeMethods in N -> {
+            val status <- choose_method((header) => {{ return unary_rune(header) }}, (chosen, header) => {{
+                if (header.procedure) return false
+                case header.departure of { null -> {}; _ -> { return false } }
+                case header.result of { BoolType -> {}; _ -> { return false } }
+                const ref actual = supply(inputs, expr, SelectedFunction:InputForm)
+                actual.function = make FunctionValue in N { use = use; method = chosen }
+                return true
+            }}, methods)
+            return status == (Accepted:CallCheck)
+        }
+    }
+}
+
+# A closed call only checks the operands of the selected method.
+export func bind_function(call:Application in N, slot:const ValueSlot in N,
+    value:const FunctionValue in N) -> bool ∀[owner N] {
+    case value.method.header of {
+        null -> { return false }
+        ref header:const MethodHeader in N -> {
+            if (!applicable(header, call.inputs)) return false
+            receive(call.inputs, header)
+            call.function_slot = slot
+            call.method = value.method
+            return true
         }
     }
 }

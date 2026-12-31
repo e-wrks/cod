@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, FunctionType, Parameter, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # Required roots stay in declaration order even when initialized in
 # another order. Their names select the targets of the loans.
@@ -32,7 +32,7 @@ data ViewRole { const ref binder:const ByteSpan, ptr next:const ViewRole }
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt8Type {} | UInt32Type {} | RuneType {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
+    UInt8Type {} | UInt32Type {} | RuneType {} | RunePredicate {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
   | SumType { const ref domain:const DefinitionKey }
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
@@ -144,6 +144,7 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         UInt8Type -> { return make UInt8Type in W {} }
         UInt32Type -> { return make UInt32Type in W {} }
         RuneType -> { return make RuneType in W {} }
+        RunePredicate -> { return make RunePredicate in W {} }
         SumType { const ref key = domain } -> { return make SumType in W { domain = copy_identity(key) where [W -> W] } }
         UInt64Type -> { return make UInt64Type in W {} }
         EnumType { const ref key = domain } -> { return make EnumType in W { domain = copy_identity(key) where [W -> W] } }
@@ -428,8 +429,27 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     -> bool ∀[owner W, const owner N, const owner I] {
     case ty.brackets of { null -> {}; _ -> { return false } }
     case ty.quantity of { null -> {}; _ -> { return false } }
-    case ty.function of { null -> {}; _ -> { return false } }
     if (ty.operator_name || ty.symbolic_owner) return false
+    case ty.function of {
+        null -> {}
+        ref fn:const FunctionType in N -> {
+            case mode of { null -> {}; _ -> { return false } }
+            case ty.owner_name of { null -> {}; _ -> { return false } }
+            case ty.readonly of { null -> {}; _ -> { return false } }
+            case routine.native of { null -> {}; _ -> { return false } }
+            case fn.exits of { null -> {}; _ -> { return false } }
+            case fn.result of { null -> {}; _ -> { return false } }
+            case fn.input of {
+                null -> { return false }
+                ref name:const ByteSpan in N -> {
+                    case resolve(name) of { RuneType -> {}; _ -> { return false } }
+                }
+            }
+            case resolve(fn.output) of { BoolType -> {}; _ -> { return false } }
+            input(header, label, make RunePredicate in W {}, false, false, null in W)
+            return true
+        }
+    }
     const ref target = resolve(ty.type_name)
     val handle <- false
     case mode of {

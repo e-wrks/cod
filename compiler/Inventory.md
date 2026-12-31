@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the selected Rune predicates
+
+At [3510dc5f](https://github.com/e-wrks/cod/tree/3510dc5f3ab7031f86e704d12ab0561a983c4e02)
+the [scanner](Lexer.cod) passes `following` twice to
+[`rune_end`](../bundled/pcl/RuneInput.cod) after the first letter.
+After `@` it passes `initial` and `following`. Each argument keeps the
+function chosen in the supplying world. The call through `head` or
+`tail` uses that formal's slot and the selected declaration. Even
+identical selections have separate argument sites. These are ordinary
+function values with a closed `func(Rune) -> bool` signature.
+See CoD v0.12.1 [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#callable-selection-and-storage)
+and [Rune predicates and lexemes](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#rune-predicates-and-lexemes).
+
+The [family search](checking/Calls.cod) compares inputs before
+checking the result. The [scalar checker](checking/Scalars.cod)
+checks the two predicate calls in the selected `Decoded` arm.
+For `digit`, the nonliteral operand supplies the `UInt64` context
+in `48 <= n && n <= 57`. A leading numeral consumes no names.
+The operands retain written order. This path leaves a competing
+declaration pending and gives no brand to a bare numeral.
+See [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals).
+
+A private 124-source observer followed the actual entry to `scan`.
+Its match reached the end with 19 field projections. The separate
+`quoted` and `numeral` bodies also had no pending statement. The
+observer checked the two formal calls in each of the three scanner
+and three numeral uses of `rune_end`. It returned 82 with an alias,
+a renamed formal or a `UInt64` sibling in either declaration order.
+Changing only the head or tail at `@` gave 188 or 187. Exchanging
+the invocation sites gave 187 even with the same function supplied
+twice. The fraction and exponent branches passed different `first`
+slots at argument four. The exponent branch used its slot seven
+times including the sign update. Reading `mark` instead of `first`
+on that update reduced the count to six (226).
+
+Separately, a saved [bounded command guard](../design/Building.md#run-the-protected-project-read)
+used the original `digit` body with its declaration exported in a
+private copy. It returned 37 for 0 and 9 and rejected slash, colon
+and U+10030 with 1. Comparing a `UInt64` length at 47, 48, 57 and
+58 gave 1, 37, 37 and 1. This exercises the comparisons directly.
+[Preparation](Values.cod) still withholds function-valued slots.
+Execution of the scanner requires the selected UTF-8 decoder,
+aggregate returns and matches.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 133
+sources including 24 pcl files through EOF, 1,909,987 bytes for
+`cfe` and 1,909,969 for `cod`. Both returned 1 at preparation
+without publishing a successor.
+
 ### Evaluate the character table
 
 At [6e4fa31b](https://github.com/e-wrks/cod/tree/6e4fa31b7ca1fd81308db2a7538b9eda932d857c)

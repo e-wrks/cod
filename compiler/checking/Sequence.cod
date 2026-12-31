@@ -311,8 +311,12 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                                 ref call:const Application in N -> { return bind_call(ctx, env, item, call) }
                             }
                         }
-                        # Keep declarations out of the shared environment of both arms.
+                        # Scalar uses are already bound to exact declaration
+                        # sites. Sibling arms can have slots with the same
+                        # spelling without sharing a binding. Keep handle
+                        # acquisition and other changes to the environment out.
                         case item.kind of {
+                            ValueBinding -> { case env.handle of { null -> {}; _ -> { return false } } }
                             ReferenceAssignment -> {}
                             ExpressionStatement -> {}
                             Match -> {}
