@@ -11,7 +11,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Construction.cod" named_field
 using "./Definitions.cod" Active
-using "./Calls.cod" { ViewLoan, InputForm, prepared_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
+using "./Calls.cod" { ViewLoan, InputForm, prepared_input, result_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
 using "./Locals.cod" { Environment, actual }
 
 # Pair the view's declaration binders with the selected result arguments.
@@ -41,14 +41,62 @@ func field_role(source:const SourceBytes in N, decl:const TypeDeclaration in N, 
     return null in N
 }
 
-func compatible(field:const ProductField in N, role:const ViewRole in N, slot:const FormalInput in N)
-    -> bool ∀[const owner N] {
+func bound_to(slot:const FormalInput in N, role:const ViewRole in N) -> bool ∀[const owner N] {
     case slot.binder of {
         null -> { return false }
         ref site:const ByteSpan in N -> {
-            if (site.first != role.binder.first || site.past != role.binder.past) return false
+            return site.first == role.binder.first && site.past == role.binder.past
         }
     }
+}
+
+# A returned view keeps the owner's identity at each position. Compare the
+# outer binder with the selected actual there, never a callee-local span.
+func forwarded_roles(call:const Application in N, offered:const ViewRole in N,
+    expected:const ViewRole in N) -> bool ∀[const owner N] {
+    case result_input(call, offered.binder) of {
+        null -> { return false }
+        ref input:const CallInput in N -> {
+            case input.forwarded of {
+                null -> { return false }
+                ref actual:const CallInput in N -> {
+                    case actual.formal of {
+                        null -> { return false }
+                        ref slot:const FormalInput in N -> { if (!bound_to(slot, expected)) return false }
+                    }
+                }
+            }
+        }
+    }
+    case offered.next of {
+        null -> { return case expected.next of { null -> true; _ -> false } }
+        ref following:const ViewRole in N -> {
+            case expected.next of {
+                null -> { return false }
+                ref right:const ViewRole in N -> { return forwarded_roles(call, following, right) }
+            }
+        }
+    }
+}
+
+export func forwarded_view(call:const Application in N, offered:const MethodType in N, expected:const MethodType in N)
+    -> bool ∀[const owner N] {
+    case offered of {
+        ViewResult { const ref left = schema, const ref roles = first } -> {
+            case expected of {
+                ViewResult { const ref right = schema, const ref required = first } -> {
+                    return same_key(left, right) && forwarded_roles(call, roles, required)
+                }
+                _ -> { return false }
+            }
+        }
+        _ -> { return false }
+    }
+}
+
+func compatible(field:const ProductField in N, role:const ViewRole in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (!bound_to(slot, role)) return false
     case field.declaration.readonly of { null -> { if (slot.readonly) return false }; _ -> {} }
     case field.target of {
         ArrayType { const ref vector = shape } -> {
