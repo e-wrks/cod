@@ -39,6 +39,21 @@ threshold or a benchmark prerequisite. If an actual build becomes
 impractical, identify the caller, cost and simplest remedy. Leave
 speculative optimization for later.
 
+**Minimize surprise.** Prefer translations that let a maintainer predict
+the generated code and see which operations depend on one another.
+When a familiar translation would be wrong, explain the observable
+difference close to the implementation.
+
+For example, a reader may wonder why a helper that never reads an effect
+takes a [context reference](https://github.com/e-wrks/cod/blob/f451ff30243830962184830c3d581010bd55bc80/translator/src/CoD/Cpp.hs#L244-L246).
+The generated program shares one launch context across separately
+compiled units. A nested installation must restore the caller’s binding
+even on an early exit. Compare designs by how clearly they express that
+requirement and what a maintainer must change to add a helper. Guesses
+about register pressure or thread-local access costs cannot settle it.
+This principle applies as the translator evolves and requires no advance
+rewrite or new benchmark.
+
 Use a copy when the caller needs a value, a direct descriptor when
 it needs a loan, or a separate pass when that makes decisions easier
 to share. Follow the [translator guidance](HaskellSeed.md#share-operations-across-callers)

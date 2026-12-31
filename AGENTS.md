@@ -10,6 +10,8 @@ Use [the compiler as a large CoD project](design/Bootstrap.md#maintaining-the-co
 
 [Minimize time to independent self-hosting](design/Bootstrap.md#keep-both-bootstrap-stages-practical). Accept large slowdowns in both the Haskell seed translator and the first compiler it builds when they save implementation effort and the build remains practical and correct. Neither has a speed threshold or benchmark gate. Optimize only for an observed obstacle to the build. Preserve the successor's performance goals.
 
+[Minimize surprise](design/Bootstrap.md#keep-both-bootstrap-stages-practical) in the seed translator and its generated C++. Among faithful, practical choices, prefer the one a maintainer can predict from the CoD operation and ordinary Haskell or C++ idioms. Explain surprising dependencies where they arise. Give this priority over speculative machine performance in implementation and review.
+
 Use simple copies, direct representations and additional passes over established facts when useful. [Share the decisions real callers need](design/HaskellSeed.md#share-operations-across-callers). Avoid separate syntax, selection and emission paths for every combination of argument, result and placement. No general rewrite is a prerequisite.
 
 For the [CoD IR Core pilot](design/CorePilot.md#keep-construction-boring), keep the booter DCG construction program boring. Agents must write every node allocation, operand and edge explicitly in `.cod`, including repetitive wiring, forward references, sharing and cycles. Never generate this program or use helpers, a DSL, combinators or implicit wiring to construct it. Keep ergonomic helpers in the production compiler. Write reusable Core operations and emission in idiomatic CoD.
