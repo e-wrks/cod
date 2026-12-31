@@ -1,7 +1,7 @@
 using "./Clock.cod" Clock
 using "./Logging.cod" Logging
 
-export val symbol @requestId:UInt64;
+export val @requestId:UInt64;
 
 export cap Service extends Clock, Logging {
     using @requestId,

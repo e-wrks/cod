@@ -1,5 +1,5 @@
 export cap Stops { export here @reject() -> ⊥, }
 export cap Early { using @reject, using @quitApp }
 
-export here symbol @quitApp() -> ⊥;
+export here @quitApp() -> ⊥;
 export symbol @reject:here (site:UInt64) -> ⊥;

@@ -2,4 +2,4 @@
 default { var @sout, proc @flush }
 
 export from "string" var @sout
-export proc symbol @flush() -> void;
+export proc @flush() -> void;

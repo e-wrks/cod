@@ -17,6 +17,7 @@ using "./../Syntax.cod" {
     Request, publication_only, DefaultGroup, DefaultEntry, ExportName,
 }
 using "./reader" Reader
+using "./heads" symbol_after
 using "./heads/bindings" separate_braces
 using "./heads/publication" {
     SelectionBoundary, following_item, interrupted_alias, omitted, rule_or_qualified_call, selector_kind,
@@ -370,7 +371,9 @@ proc read_request(here committed(ref request:Request in N) -> void, here factory
 
 proc export_name(view r:Reader[I,P,L], first:ByteOffset)
     -> ref ExportName in N ∀[owner N, const owner I, owner P, const owner L] {
-    val kind <- take_selector_kind(r.source, r.run, r.token)
+    val kind <- SymbolFrom:SelectionKind
+    if (symbol_after(r.source, r.token, "symbol")) { r.advance() }
+    else { kind <- take_selector_kind(r.source, r.run, r.token) }
     val label <- selected_name(kind, r.source, r.run, r.issue, r.token)
     ptr selected:SelectedMember in N = null
     if (kind == (Ordinary:SelectionKind) && r.at("{") && !separate_braces(r.source, r.token)) {

@@ -1,4 +1,4 @@
-proc symbol @quote() -> UInt64;
+proc @quote() -> UInt64;
 
 proc read_quote() -> UInt64 {
     val direct <- @quote()

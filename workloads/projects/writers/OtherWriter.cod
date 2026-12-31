@@ -1,2 +1,2 @@
 using "string/Builder.cod" Utf8StreamOut
-export ref symbol @sout:Utf8StreamOut in O ∀[owner O];
+export ref @sout:Utf8StreamOut in O ∀[owner O];

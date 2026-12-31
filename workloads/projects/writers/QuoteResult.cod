@@ -1,4 +1,4 @@
 export cap Pricing { using @quote }
 
-export proc symbol @quote(n:UInt64) -> ;
+export proc @quote(n:UInt64) -> ;
 func later() -> UInt64 { val broken <- ; return 42 }

@@ -1,1 +1,1 @@
-export here symbol @reject() -> ⊥;
+export here @reject() -> ⊥;

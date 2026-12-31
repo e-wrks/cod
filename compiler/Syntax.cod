@@ -377,6 +377,7 @@ export data MethodGroup {
 export enum SymbolKind:UInt8 { ProcedureFamily, HereExit }
 # The first written item decides the list style on a type-oriented
 # here symbol. Each item retains its own spelling during recovery.
+# Without a colon the leading keyword itself states the kind.
 export data SymbolHead { ptr default_export:const ByteSpan, kind:SymbolKind, positional:bool, keyword:ByteSpan, kind_keyword:ByteSpan, ptr colon:const ByteSpan }
 
 export data Routine {
@@ -525,16 +526,15 @@ export data Cap {
     ptr parent:const SuperCap, ptr members:CapMember, ptr last:CapMember, ptr next:Cap,
 }
 
-export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, ByFunction, ByOwnedHandle }
+export enum SymbolForm:UInt8 { ByType, ByValue, ByReference, ByPointer, ByView, ByFunction, ByOwnedHandle, ByRegion }
 export data HandleResource { colon:ByteSpan, own:ByteSpan, keyword:ByteSpan }
-# For a leading func, mode and target.type_name both locate the word
-# before symbol. The function input list follows the symbol name.
-# ByOwnedHandle has no leading mode. Its resource records the colon
+# keyword covers the leading kind or the word symbol. For func the
+# input list follows the symbol name. ByOwnedHandle records the colon
 # and both words of own handle. target names the handle type alone.
 export data VariableSymbol {
     first:ByteOffset, past:ByteOffset, published:bool, form:SymbolForm,
     ptr doclet:const ByteSpan, ptr default_export:const ByteSpan,
-    ptr mode:const ByteSpan, keyword:ByteSpan, name:ByteSpan, ptr resource:const HandleResource,
+    keyword:ByteSpan, name:ByteSpan, ptr resource:const HandleResource,
     const ref target:const TypeUse, ptr owners:Binder, ptr next:VariableSymbol,
 }
 

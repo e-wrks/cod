@@ -1,4 +1,4 @@
 using "string" RuneIter
-export view symbol @cursor:const RuneIter[O] ∀[owner # 界
+export view @cursor:const RuneIter[O] ∀[owner # 界
     , , const owner O,];
 proc later() -> T { val x <- ; return 42 }

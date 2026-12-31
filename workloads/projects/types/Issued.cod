@@ -5,7 +5,7 @@ using "cod/lang" UUID
 using "compiler/Identities.cod" { TypeId, SymbolId }
 using "cod/operators" (==)
 
-export val symbol @request_id:UUID;
+export val @request_id:UUID;
 
 func first_word(id:TypeId) -> UInt64 { return id.high }
 

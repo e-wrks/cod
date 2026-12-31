@@ -852,10 +852,8 @@ func signature(out:StringBuilder in D, text:const String in S, routine:const Rou
             }
             case head.colon of {
                 null -> {
-                    assert routine.first <= head.kind_keyword.first && head.kind_keyword.past < head.keyword.first
-                    assert head.keyword.past <= routine.name.first
-                    append_written(out, text, head.kind_keyword.first, head.kind_keyword.past)
-                    out.append(" ")
+                    assert routine.first <= head.keyword.first && head.keyword.past <= routine.name.first
+                    assert head.kind_keyword.first == head.keyword.first && head.kind_keyword.past == head.keyword.past
                     append_written(out, text, head.keyword.first, head.keyword.past)
                     out.append(" ")
                     append_written(out, text, routine.name.first, routine.name.past)
@@ -2617,25 +2615,18 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                 if (resource) { assert symbol.first == symbol.keyword.first }
             }
             val leading <- symbol.form == (ByFunction:SymbolForm)
-            case symbol.mode of {
-                null -> { assert resource || symbol.form == (ByType:SymbolForm) };
-                ref mode:const ByteSpan in N -> {
-                    assert symbol.first <= mode.first && mode.past < symbol.keyword.first
-                    if (!symbol.published) { assert mode.first == symbol.first }
-                    assert !resource && symbol.form != (ByType:SymbolForm)
-                    if (leading) {
-                        assert mode.first == symbol.target.type_name.first && mode.past == symbol.target.type_name.past
-                    }
-                    if (symbol.form == (ByValue:SymbolForm)) {
-                        assert mode.past == mode.first + 3:ByteLength && byte_at(text, mode.first) == 118
-                    }
-                    if (symbol.form == (ByView:SymbolForm)) {
-                        assert mode.past == mode.first + 4:ByteLength && byte_at(text, mode.first) == 118
-                    }
-                    if (symbol.form == (ByReference:SymbolForm)) { assert byte_at(text, mode.first) == 114 }
-                    if (symbol.form == (ByPointer:SymbolForm)) { assert byte_at(text, mode.first) == 112 }
-                }
+            val mode <- symbol.keyword
+            if (leading) {
+                assert mode.first == symbol.target.type_name.first && mode.past == symbol.target.type_name.past
             }
+            if (symbol.form == (ByValue:SymbolForm)) {
+                assert mode.past == mode.first + 3:ByteLength && byte_at(text, mode.first) == 118
+            }
+            if (symbol.form == (ByView:SymbolForm)) {
+                assert mode.past == mode.first + 4:ByteLength && byte_at(text, mode.first) == 118
+            }
+            if (symbol.form == (ByReference:SymbolForm)) { assert byte_at(text, mode.first) == 114 }
+            if (symbol.form == (ByPointer:SymbolForm)) { assert byte_at(text, mode.first) == 112 }
             val start <- symbol.first
             case symbol.default_export of {
                 null -> {};
@@ -2644,7 +2635,6 @@ func inspect_routines(out:StringBuilder in D, rev:const Revision in N,
                     append_written(out, text, mark.first, mark.past)
                     out.append(" ")
                     start <- symbol.keyword.first
-                    case symbol.mode of { null -> {}; ref word:const ByteSpan in N -> { start <- word.first } }
                     assert mark.past < start
                 }
             }

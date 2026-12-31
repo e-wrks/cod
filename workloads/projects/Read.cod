@@ -1246,7 +1246,7 @@ export proc exit_symbols() -> void {
     try { observe("writers", "Exits.cod", "bundled", true, "", tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
-        "export cap Stops\nexport here @reject()->⊥\nexport cap Early\nusing @reject\nusing @quitApp\nexport here symbol @quitApp -> ⊥\n;\nexport symbol @reject:here site:UInt64 -> ⊥\n;\n")
+        "export cap Stops\nexport here @reject()->⊥\nexport cap Early\nusing @reject\nusing @quitApp\nexport here @quitApp -> ⊥\n;\nexport symbol @reject:here site:UInt64 -> ⊥\n;\n")
 }
 
 export proc reuse_policy() -> void {
@@ -1273,7 +1273,7 @@ export proc reuse_policy() -> void {
     }
     check_declarations(original.root, "abstract Reuse\nabstract Iterable type T\ndata UUID high:UInt64 low:UInt64\n")
     compiler_routines(original.root, 2, 0, 1,
-        "export proc symbol @reuse pool:Reuse in O item:T in O -> void T owner O\n;\nexport UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
+        "export proc @reuse pool:Reuse in O item:T in O -> void T owner O\n;\nexport UUID(high:UInt64, low:UInt64) high:UInt64 low:UInt64\nof{(hi:UInt64, lo:UInt64) hi:UInt64 lo:UInt64\n=>{\nhigh<-hi\nlow<-lo\n}\n}\n")
     compiler_routines(other.root, 1, 0, 1,
         "symbol @reuse:proc pool:Reuse in O item:T in O -> void T owner O\n;\n")
 }
@@ -2327,7 +2327,7 @@ proc symbol_gaps() -> void {
     try { observe("clients", "SymbolGaps.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
-        "\nexport view symbol @cursor:const RuneIter[O] owner ? ? const owner O;\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
+        "\nexport view @cursor:const RuneIter[O] owner ? ? const owner O;\nlater -> T\n{\nval x ?\nreturn 42\n}\n")
 }
 
 proc binder_gaps() -> void {
@@ -2380,7 +2380,7 @@ proc progress() -> void {
     try { observe("writers", "ReplayLevel.cod", "bundled", true, "", levels.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(levels.root, 5, 0, 5,
-        "\nval symbol @level:UInt64;\nsymbol @read:proc -> UInt64\n;\ncurrent -> UInt64\n{\nreturn @level\n}\nproc @read -> UInt64\n{\nreturn current()\n}\nat_start -> bool\n{\nreturn case(@level){10->true;_->false}\n}\nnext_level -> void\n{\ncase @read()\n(10:UInt64) |at_start() ->\n{\n@level<-20\n}\n_ ->\n{\n}\n}\n")
+        "\nval @level:UInt64;\nsymbol @read:proc -> UInt64\n;\ncurrent -> UInt64\n{\nreturn @level\n}\nproc @read -> UInt64\n{\nreturn current()\n}\nat_start -> bool\n{\nreturn case(@level){10->true;_->false}\n}\nnext_level -> void\n{\ncase @read()\n(10:UInt64) |at_start() ->\n{\n@level<-20\n}\n_ ->\n{\n}\n}\n")
     replay()
     replay_bits()
 }
@@ -2390,7 +2390,7 @@ proc suppliers() -> void {
     try { read("types", "Suppliers.cod", tree.root) } catch (failure:const IOException) { assert false }
     executable_prefix(tree.root,
         "discard visit(items) where [Item] (item)=> group { observe(item) }:void\ncall open(res_var)() where [Item] group { log() }\ncall prepare(items) where [Item] full {{}}\ncall prepare(items) where [Item]\n{{}} := receive()\ncall open(res_var)() where [Item]\ntable[i].p<-next\ncall prepare(items) where [Item]\ntable[i]<-value\ncall finish(items) where [Item]\n", 0, true)
-    results(tree.root, "proc symbol @visit items:Item -> void Item\nproc;\nfetch -> T\n{{\n'unless \"quiet\" {'\nbehave @visit(items) where [Item]\n'}'\nreturn build() where [T] ()=> full {{ return item }}\n}}\n")
+    results(tree.root, "proc @visit items:Item -> void Item\nproc;\nfetch -> T\n{{\n'unless \"quiet\" {'\nbehave @visit(items) where [Item]\n'}'\nreturn build() where [T] ()=> full {{ return item }}\n}}\n")
 }
 
 proc misplaced_clause() -> void {
@@ -2557,9 +2557,9 @@ proc score_result(folder:const String in S, owning:bool) -> void ∀[const owner
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
     if (owning) {
-        messages.append("ScoreResult.cod:1:27: error\n  export func symbol @score(,) -> exception : # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
+        messages.append("ScoreResult.cod:1:20: error\n  export func @score(,) -> exception : # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
     } else {
-        messages.append("ScoreResult.cod:1:27: error\n  export func symbol @score(,) -> # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
+        messages.append("ScoreResult.cod:1:20: error\n  export func @score(,) -> # 界\n  unexpected \",\"\n  expected label \"function input type\"\n")
     }
     messages.append("ScoreResult.cod:2:5: error\n      ;\n  unexpected \";\"\n  expected label \"function result\"\n")
     messages.append("ScoreResult.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
@@ -2568,10 +2568,10 @@ proc score_result(folder:const String in S, owning:bool) -> void ∀[const owner
     catch (failure:const IOException) { assert false }
     if (owning) {
         compiler_routines(tree.root, 1, 0, 1,
-            "\nexport func symbol @score(?)->exception : ?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+            "\nexport func @score(?)->exception : ?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
     } else {
         compiler_routines(tree.root, 1, 0, 1,
-            "\nexport func symbol @score(?)->?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+            "\nexport func @score(?)->?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
     }
 }
 
@@ -2789,13 +2789,13 @@ proc quote_result() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
     messages.append("QuoteResult.cod:1:28: error\n  export cap Pricing { using @quote }\n  unexpected \"@quote\"\n  expected label \"free symbol with a supported contract\"\n")
-    messages.append("QuoteResult.cod:3:40: error\n  export proc symbol @quote(n:UInt64) -> ;\n  unexpected \";\"\n  expected label \"result type\"\n")
+    messages.append("QuoteResult.cod:3:33: error\n  export proc @quote(n:UInt64) -> ;\n  unexpected \";\"\n  expected label \"result type\"\n")
     messages.append("QuoteResult.cod:4:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("writers", "QuoteResult.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 2, 0, 2,
-        "export cap Pricing\nusing @quote\nexport proc symbol @quote n:UInt64 -> ?\n;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+        "export cap Pricing\nusing @quote\nexport proc @quote n:UInt64 -> ?\n;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
 proc exit_result() -> void {
@@ -3227,15 +3227,15 @@ proc adjust_owner() -> void {
 proc cell_owners() -> void {
     own region tree:SyntaxTree <- new_tree(32)
     const ref messages = make StringBuilder()
-    messages.append("CellOwners.cod:1:35: error\n  export ref symbol @cell:UInt64 in ∀[owner ];\n  unexpected \"∀\"\n  expected label \"identifier\"\n")
-    messages.append("CellOwners.cod:1:45: error\n  export ref symbol @cell:UInt64 in ∀[owner ];\n  unexpected \"]\"\n  expected label \"identifier\"\n")
+    messages.append("CellOwners.cod:1:28: error\n  export ref @cell:UInt64 in ∀[owner ];\n  unexpected \"∀\"\n  expected label \"identifier\"\n")
+    messages.append("CellOwners.cod:1:38: error\n  export ref @cell:UInt64 in ∀[owner ];\n  unexpected \"]\"\n  expected label \"identifier\"\n")
     messages.append("CellOwners.cod:2:20: error\n  cap Bounds { using @cell }\n  unexpected \"@cell\"\n  expected label \"free symbol with a supported contract\"\n")
     messages.append("CellOwners.cod:3:40: error\n  func later() -> UInt64 { val broken <- ; return 42 }\n  unexpected \";\"\n  expected label \"initializer\"\n")
     const ref expected = make String(messages)
     try { observe("writers", "CellOwners.cod", "bundled", false, expected, tree.root) }
     catch (failure:const IOException) { assert false }
     compiler_routines(tree.root, 1, 0, 1,
-        "cap Bounds\nusing @cell\n\nexport ref symbol @cell:UInt64 in ? owner ?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
+        "cap Bounds\nusing @cell\n\nexport ref @cell:UInt64 in ? owner ?;\nlater -> UInt64\n{\nval broken ?\nreturn 42\n}\n")
 }
 
 proc cap_owners() -> void {

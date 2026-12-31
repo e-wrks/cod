@@ -1,1 +1,1 @@
-export func symbol @score() -> UInt64;
+export func @score() -> UInt64;

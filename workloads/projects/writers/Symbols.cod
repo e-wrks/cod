@@ -1,5 +1,5 @@
 export from "string" var @sout as @output
 export from "cod/lang" proc @reuse as @offer
 
-proc symbol @output(n:UInt64) -> void;
+proc @output(n:UInt64) -> void;
 symbol @offer:UInt64;

@@ -4,7 +4,7 @@ default {}
 using "cod/operators" (==)
 using "pcl" Parsing
 
-val symbol @level:UInt64;
+val @level:UInt64;
 
 data Note { changed:bool, last:UInt64 }
 func Note(changed:bool, last:UInt64) of {

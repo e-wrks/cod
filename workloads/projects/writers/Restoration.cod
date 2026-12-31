@@ -19,7 +19,7 @@ cap ProgressScope extends Parent {
     val @outside:Progress,
 }
 
-val symbol @checkpoint:Progress;
+val @checkpoint:Progress;
 
 proc attempt(here read() -> void) -> bool {
     effect Parent::@reject = () => { return false }
