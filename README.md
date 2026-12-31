@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Prepare and run the [entry name check](compiler/Discovery.cod) before the command reads a project. Carry failures through the [existing cleanup path](design/Building.md#return-through-tree-release).
-- **Delivered** `prod-compiler` — [Production checking](compiler/Inventory.md#check-the-path-arithmetic) selected the byte additions, their assertions and the intrinsic arithmetic inside the selected definitions. Executing those operations remains open.
-- **Delivered** `prod-compiler` — The [loop and spelling comparison](compiler/Inventory.md#locate-the-byte-operators) found the same addition method in `bytes/Storage.cod`, including through a renamed re-export.
+- **In progress** `prod-compiler` — Check the selected [read_project](compiler/Project.cod) through its first `load` call, including the live diagnostic builder and the two newly allocated records.
+- **Delivered** `prod-compiler` — Both [saved entries](design/Building.md#run-the-entry-name-check) ran the real name check before a temporary return. A bad path produced the expected line, or status 74 if delivery failed.
+- **Delivered** `prod-compiler` — [Production checking](compiler/Inventory.md#check-the-path-arithmetic) selected the byte additions, their assertions and the intrinsic arithmetic inside the selected definitions.
 
 ### Proof
 
@@ -25,12 +25,12 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [8214efaf](compiler/Inventory.md#check-the-path-arithmetic) each read 111 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [45064e68](design/Building.md#run-the-entry-name-check) each read 114 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
-| [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root checks](design/Building.md#return-through-tree-release) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
-| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the protected diagnostic write. | Build the successor with production alone and run it on an independent input. |
+| [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root and entry checks](design/Building.md#run-the-entry-name-check) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
+| [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Production can build both entries through the [entry name check](design/Building.md#run-the-entry-name-check) with a bounded continuation. | Build the successor with production alone and run it on an independent input. |
 
 ### CoD IR Core pilot
 
