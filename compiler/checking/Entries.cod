@@ -14,7 +14,7 @@ using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, ResultOwner, permits_owner, selected_result, CallInputs, MemberCall, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
+using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -239,7 +239,11 @@ func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expressio
                             const ref input = supply(inputs, value, SuppliedBody:InputForm)
                             input.supplier = env.caller
                             input.group = group
-                            input.captured = env.link
+                            const ref slots = make CapturedSlots in N {
+                                link = env.link; acquired = env.acquired; loan = env.loan; records = env.records
+                            }
+                            case slots.acquired of { null -> { slots.acquired = env.enclosing }; _ -> {} }
+                            input.captured = slots
                             return true
                         }
                         cursor = group.next
@@ -261,7 +265,10 @@ func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, va
                     null -> {}
                     ref base:const Expression in N -> {
                         if (base.kind == (SymbolRead:ExpressionKind)) {
-                            return view_input(env, check.source, inputs, value, base) || stop(check, value)
+                            case view_input(env, check.source, value, base) of {
+                                null -> { return stop(check, value) }
+                                ref arg:CallInput in N -> { append_input(inputs, arg); return true }
+                            }
                         }
                     }
                 }

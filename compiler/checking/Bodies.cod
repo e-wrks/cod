@@ -18,7 +18,7 @@ using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHea
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -214,7 +214,7 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
                     null -> {}
                     ref body:const MethodBody in N -> {
                         if (!entered(parent, body)) {
-                            const ref path = make Active in N { installed = null; body = body; parent = parent }
+                            const ref path = make Active in N { caller = call; installed = null; body = body; parent = parent }
                             follow_actions(entry, call, path)
                         }
                     }
@@ -225,25 +225,43 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
     }
 }
 
-func check_group(entry:const ReachedText in N, call:Application in N, path:const Active in N,
-    caller:const Application in N, group:const SuppliedGroup in N, lexical:const Active in N) -> void ∀[owner N] {
-    case caller.body of { null -> { return }; ref body:const MethodBody in N -> { if (body is not lexical.body) { return } } }
-    case selected_file(entry, caller) of {
+# Follow the original supplier through any number of relays. A different
+# activation of the same routine cannot supply these captured slots.
+func supplier_scope(path:const Active in N, caller:const Application in N)
+    -> ptr const Active in N ∀[const owner N] {
+    ptr cursor:const Active in N = path.parent
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref frame:const Active in N -> {
+                case frame.caller of {
+                    null -> {}
+                    ref actual:const Application in N -> { if (actual is caller) return frame }
+                }
+                cursor = frame.parent
+            }
+        }
+    }
+    return null in N
+}
+
+func check_group(entry:const ReachedText in N, path:const Active in N, site:BodyInvocation in N,
+    caller:const Application in N, group:const SuppliedGroup in N) -> void ∀[owner N] {
+    case supplier_scope(path, caller) of {
         null -> {}
-        ref file:const ReachedText in N -> {
-            case selected_result(call) of {
+        ref lexical:const Active in N -> {
+            case selected_file(entry, caller) of {
                 null -> {}
-                ref result:const MethodType in N -> {
+                ref file:const ReachedText in N -> {
                     const ref nested = new_checks() where [N -> N]
-                    const ref live = make Active in N { body = path.body; parent = path.parent; installed = call.actions }
-                    case group_actions(entry, file.revision.source, lexical, live, caller, group, result, nested) of {
+                    case group_actions(entry, file.revision.source, lexical, path, caller, group, site, nested) of {
                         null -> {}
-                        ref checked:const Actions in N -> {
+                        ref checked:Actions in N -> {
                             link_calls(entry, nested)
                             link_members(entry, nested)
                             if (nested.outcome == (Accepted:CallCheck)) {
-                                call.supplied = checked
-                                check_actions(entry, nested.calls, live)
+                                site.scope = checked
+                                check_actions(entry, nested.calls, path)
                             }
                         }
                     }
@@ -253,21 +271,28 @@ func check_group(entry:const ReachedText in N, call:Application in N, path:const
     }
 }
 
-# The current provider directly invokes its caller's full scope.
-# Nested calls see the provider on the active path throughout.
-func follow_group(entry:const ReachedText in N, call:Application in N, path:const Active in N,
-    input:const CallInput in N) -> void ∀[owner N] {
-    case path.parent of {
-        null -> {}
-        ref lexical:const Active in N -> {
-            case input.supplier of {
-                null -> {}
-                ref caller:const Application in N -> {
-                    case input.group of {
-                        null -> {}
-                        ref group:const SuppliedGroup in N -> { check_group(entry, call, path, caller, group, lexical) }
+# Each invocation has a separate full scope. Its dynamic provider stays
+# active even when the lexical supplier is several calls further out.
+func follow_groups(entry:const ReachedText in N, path:const Active in N, actions:Actions in N)
+    -> void ∀[owner N] {
+    const ref live = make Active in N {
+        caller = path.caller; body = path.body; parent = path.parent; installed = actions
+    }
+    ptr cursor:BodyInvocation in N = actions.invocations
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref site:BodyInvocation in N -> {
+                case site.input.supplier of {
+                    null -> {}
+                    ref caller:const Application in N -> {
+                        case site.input.group of {
+                            null -> {}
+                            ref group:const SuppliedGroup in N -> { check_group(entry, live, site, caller, group) }
+                        }
                     }
                 }
+                cursor = site.next
             }
         }
     }
@@ -284,7 +309,7 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                     const ref nested = new_checks() where [N -> N]
                     case actions(entry, file.revision.source, path, call, names, nested) of {
                         null -> {}
-                        ref checked:const Actions in N -> {
+                        ref checked:Actions in N -> {
                             link_calls(entry, nested)
                             link_members(entry, nested)
                             if (nested.outcome == (Accepted:CallCheck)) {
@@ -293,10 +318,7 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                                 call.actions = checked
                                 check_actions(entry, nested.calls, path)
                                 if (!checked_installation(checked)) { call.actions = null in N; return }
-                                case checked.invoked of {
-                                    null -> {}
-                                    ref input:const CallInput in N -> { follow_group(entry, call, path, input) }
-                                }
+                                follow_groups(entry, path, checked)
                             }
                         }
                     }
@@ -369,7 +391,7 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     case result.protected of {
         null -> {}
         ref branch:ProtectedTest in N -> {
-            const ref parent = make Active in N { installed = null; body = body; parent = path }
+            const ref parent = make Active in N { caller = null; installed = null; body = body; parent = path }
             demand(entry, branch.taken.status, parent)
             demand(entry, branch.status, parent)
         }
@@ -377,7 +399,7 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     case result.early of {
         null -> {}
         ref first:EarlyReturn in N -> {
-            const ref parent = make Active in N { installed = null; body = body; parent = path }
+            const ref parent = make Active in N { caller = null; installed = null; body = body; parent = path }
             ptr next:EarlyReturn in N = first
             val more <- true
             while (more) {
@@ -424,7 +446,7 @@ func demand(entry:const ReachedText in N, first:Application in N, ptr initial:co
                         cursor = follow(entry, call, body, path)
                         case cursor of {
                             null -> { return }
-                            _ -> { path = make Active in N { installed = null; body = body; parent = path } }
+                            _ -> { path = make Active in N { caller = null; installed = null; body = body; parent = path } }
                         }
                     }
                 }

@@ -12,9 +12,9 @@ using "./Definitions.cod" Active
 using "./Views.cod" { view_return, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
-using "./Installations.cod" { initialize_value, installed_body }
+using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { ValueAction, fact, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { CapturedSlots, BodyInvocation, ExitHandler, ValueAction, fact, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, checked_operand, cell_literal }
@@ -603,13 +603,30 @@ func before_branch(ctx:const Context in N, check:const Checking in N, item:const
     }
 }
 
+func finished(ctx:const Context in N, check:const Checking in N, env:const Environment in N,
+    names:const EntryNames in N, ptr returned:const Statement in N) -> bool ∀[const owner N] {
+    case returned of {
+        null -> { case ctx.result of { VoidType -> {}; _ -> { return false } } }
+        _ -> {}
+    }
+    case names.gap of { null -> {}; _ -> { return false } }
+    case check.current of { null -> {}; _ -> { return false } }
+    case env.current of { null -> {}; _ -> { return false } }
+    return true
+}
+
 func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Application in N, names:const EntryNames in N,
-    nested:EntryChecks in N, block:const Block in N, ptr enclosing:const Actions in N) -> ptr const Actions in N ∀[owner N] {
+    nested:EntryChecks in N, block:const Block in N, ptr enclosing:const CapturedSlots in N) -> ptr Actions in N ∀[owner N] {
     const ref env = environment(caller, ctx.path.body.routine, names)
     env.dynamic = dynamic
     case enclosing of {
         null -> {}
-        ref outer:const Actions in N -> { env.enclosing = outer.acquired }
+        ref outer:const CapturedSlots in N -> {
+            env.link = outer.link
+            env.enclosing = outer.acquired
+            env.loan = outer.loan
+            env.records = outer.records
+        }
     }
     const ref check = make Checking in N {
         source = ctx.source; result = nested; env = env; handler = null; installed = null; current = names.first
@@ -623,7 +640,9 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
     ptr delayed:const DelayedTransfer in N = null
     ptr result_fields:const Initializers in N = null
     ptr initialization:const Initializers in N = null
-    ptr invoked:const CallInput in N = null
+    ptr handler:const ExitHandler in N = null
+    ptr first_call:BodyInvocation in N = null
+    ptr last_call:BodyInvocation in N = null
     ptr returned:const Statement in N = null
     val more <- true
     case cursor of {
@@ -632,29 +651,15 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
             if (first.kind == (DirectInstallation:StatementKind)) {
                 initialization = initialize_value(ctx, check, env, names, first)
                 case initialization of { null -> { return null in N }; _ -> {} }
-                case first.next of {
-                    null -> { return null in N }
-                    ref tail:const Statement in N -> {
-                        if (tail.kind == (Return:StatementKind)) { invoked = installed_body(env, tail) }
-                        case invoked of {
-                            null -> { cursor = tail; more <- false }
-                            _ -> { returned = tail; cursor = null }
-                        }
-                    }
-                }
+                cursor = first.next
+                more <- false
             }
         }
     }
     while (more) {
         case cursor of {
             null -> {
-                case returned of {
-                    null -> { case ctx.result of { VoidType -> {}; _ -> { return null in N } } }
-                    _ -> {}
-                }
-                case names.gap of { null -> {}; _ -> { return null in N } }
-                case check.current of { null -> {}; _ -> { return null in N } }
-                case env.current of { null -> {}; _ -> { return null in N } }
+                if (!finished(ctx, check, env, names, returned)) return null in N
                 more <- false
             }
             ref item:const Statement in N -> {
@@ -714,22 +719,17 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                             }
                                         }
                                         Installation -> {
-                                            installed = installation_site(ctx.source, env, names, borrowed, item, expr)
-                                            case installed of { null -> { return null in N }; _ -> {} }
-                                            more <- case item.next of {
-                                                null -> true
-                                                ref next:const Statement in N -> next.kind == (ExpressionStatement:StatementKind)
+                                            if (!assignment(ctx.source, item)) return null in N
+                                            if (expr.kind == (Callback:ExpressionKind)) {
+                                                handler = exit_handler(ctx, check, env, item, expr)
+                                                case handler of { null -> { return null in N }; _ -> {} }
+                                            } else {
+                                                installed = installation_site(ctx.source, env, names, borrowed, item, expr)
+                                                case installed of { null -> { return null in N }; _ -> {} }
                                             }
+                                            more <- false
                                         }
-                                        _ -> {
-                                            case installed of {
-                                                null -> { if (!step(ctx, check, env, names, item, expr, true)) return null in N }
-                                                _ -> {
-                                                    invoked = installed_body(env, item)
-                                                    case invoked of { null -> { return null in N }; _ -> {} }
-                                                }
-                                            }
-                                        }
+                                        _ -> { if (!step(ctx, check, env, names, item, expr, true)) return null in N }
                                     }
                                 }
                             }
@@ -781,8 +781,51 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
             }
         }
     }
+    # Check the continuation once the installation is known. Stop before
+    # ordinary effects until they too can use this dynamic environment.
+    val active <- case initialization of { null -> false; _ -> true }
+    case installed of { null -> {}; _ -> { active <- true } }
+    case handler of { null -> {}; _ -> { active <- true } }
+    while (active) {
+        case cursor of {
+            null -> {
+                if (!finished(ctx, check, env, names, returned)) return null in N
+                active <- false
+            }
+            ref item:const Statement in N -> {
+                case invocation_site(env, item) of {
+                    null -> {
+                        active <- false
+                        if (item.kind == (Return:StatementKind)) {
+                            case item.value of {
+                                null -> {}
+                                ref expr:const Expression in N -> {
+                                    if (expr.kind == (BooleanLiteral:ExpressionKind)) {
+                                        case item.next of { null -> {}; _ -> { return null in N } }
+                                        if (!scalar_statement(ctx, check, env, item, expr)) return null in N
+                                        active <- true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ref site:BodyInvocation in N -> {
+                        case last_call of {
+                            null -> { first_call = site }
+                            ref prior:BodyInvocation in N -> { prior.next = site }
+                        }
+                        last_call = site
+                    }
+                }
+                if (active) {
+                    if (item.kind == (Return:StatementKind)) { returned = item }
+                    cursor = item.next
+                }
+            }
+        }
+    }
     return make Actions in N {
-        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
+        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invocations = first_call; handler = handler;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor
@@ -791,7 +834,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
 
 export func actions(entry:const ReachedText in N, source:const SourceBytes in N, path:const Active in N,
     caller:const Application in N, names:const EntryNames in N, nested:EntryChecks in N)
-    -> ptr const Actions in N ∀[owner N] {
+    -> ptr Actions in N ∀[owner N] {
     case selected_result(caller) of {
         null -> { return null in N }
         ref result:const MethodType in N -> {
@@ -811,16 +854,16 @@ export func actions(entry:const ReachedText in N, source:const SourceBytes in N,
 # The group owns its locals and return. Reads of the captured formals
 # and acquired roots still go through the particular supplier.
 export func group_actions(entry:const ReachedText in N, source:const SourceBytes in N, lexical:const Active in N,
-    dynamic:const Active in N, caller:const Application in N, group:const SuppliedGroup in N, result:const MethodType in N, nested:EntryChecks in N)
-    -> ptr const Actions in N ∀[owner N] {
-    case caller.actions of {
+    dynamic:const Active in N, caller:const Application in N, group:const SuppliedGroup in N, site:const BodyInvocation in N, nested:EntryChecks in N)
+    -> ptr Actions in N ∀[owner N] {
+    case site.input.captured of {
         null -> { return null in N }
-        ref enclosing:const Actions in N -> {
+        ref enclosing:const CapturedSlots in N -> {
             case group.expression.literal of {
                 null -> { return null in N }
                 ref literal:const CallbackLiteral in N -> {
                     if (literal.body.form != (FullScope:BlockForm)) return null in N
-                    case value_context(entry, caller.inputs, lexical, group.names, source, result) of {
+                    case value_context(entry, caller.inputs, lexical, group.names, source, site.result) of {
                         null -> { return null in N }
                         ref ctx:Context in N -> {
                             return sequence(ctx, dynamic, caller, group.names, nested, literal.body, enclosing)

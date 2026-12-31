@@ -53,6 +53,7 @@ export func selected_file(entry:const ReachedText in N, call:const Application i
 # through a region adds one continuation. A repeat on this path stays
 # pending at its definition, while a separate caller gets its own loans.
 export data Active {
+    ptr caller:const Application,
     const ref body:const MethodBody, ptr parent:const Active,
     # Only the invocations below a completed installation see its slots.
     ptr installed:const Actions,
