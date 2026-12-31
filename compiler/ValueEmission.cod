@@ -6,11 +6,11 @@ default {}
 using "cod/operators" { (==), (+) }
 using "bytes" { ByteOffset, ByteLength }
 using "./ProductStorage.cod" FieldLocation
-using "pcl" SourceBytes
+using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered, header }
 using "./ResultSlots.cod" ComponentIndex
-using "./Values.cod" { Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" decoder
 using "./Launch.cod" ArgumentLoad
@@ -114,7 +114,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (item.operation_kind != (RelayGroup:ValueAction) &&
+                if (item.operation_kind != (RelayGroup:ValueAction) && item.operation_kind != (RelayView:ValueAction) &&
                     item.operation_kind != (SupplyGroup:ValueAction)) { evaluate(out, item) }
                 cursor = item.next
             }
@@ -163,6 +163,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 case item.operation_kind of {
                     SupplyGroup -> { out.append("ptr %environment") }
                     RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
+                    RelayView -> { numbered(out, "ptr %view", item.binder) }
                     BuildSupply -> { tag(out, "ptr %supply_record", item.id) }
                     ReadCapture -> {
                         tag(out, "ptr %controller", item.id)
@@ -490,7 +491,7 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
     if (kind == (CopyText:ValueAction)) { copy_text(out, expr) return }
     if (kind == (BuildSupply:ValueAction)) { environment(out, expr) return }
     if (kind == (ReadCapture:ValueAction)) {
-        load_loan(out, id, expr.component, false)
+        load_loan(out, id, expr.component) { out.append("%environment") }
         tag(out, "\n  %controller", id)
         tag(out, " = extractvalue { ptr, i64 } %loan", id)
         tag(out, ", 0\n  %v", id)
@@ -918,10 +919,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
 
 # Unpack the component descriptors, never an address into the movable
 # backing. Each field access still resolves the controller at that use.
-func load_loan(out:StringBuilder in O, id:ValueId, index:ComponentIndex, installed:bool) -> void ∀[owner O] {
+func load_loan(here base() -> void, out:StringBuilder in O, id:ValueId, index:ComponentIndex) -> void ∀[owner O] {
     tag(out, "  %component", id)
     out.append(" = getelementptr { ptr, i64 }, ptr ")
-    if (installed) { out.append("%installed") } else { out.append("%environment") }
+    base()
     out.append(", i64 ")
     decimal(out, index:UInt64)
     tag(out, "\n  %loan", id)
@@ -935,7 +936,12 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void �
             null -> { return }
             ref item:const LoanSlot in G -> {
                 val id <- item.id
-                load_loan(out, id, item.index, true)
+                load_loan(out, id, item.index) {
+                    case item.receiver of {
+                        null -> { out.append("%installed") }
+                        ref name:const ByteSpan in G -> { numbered(out, "%view", name.first) }
+                    }
+                }
                 numbered(out, "\n  %data", item.binder)
                 tag(out, " = extractvalue { ptr, i64 } %loan", id)
                 tag(out, ", 0\n  %offset", id)
@@ -977,17 +983,20 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                 if (header) {
                     if (!item.parameter) return;
                     if (comma) { out.append(", ") }
-                    if (item.group) { numbered(out, "ptr %supply", name) }
-                    else {
-                        if (item.counted || item.managed) {
-                            numbered(out, "ptr %data", name)
-                            out.append(", ")
+                    case item.passing of {
+                        GroupSlot -> { numbered(out, "ptr %supply", name) }
+                        ViewSlot -> { numbered(out, "ptr %view", name) }
+                        OrdinarySlot -> {
+                            if (item.counted || item.managed) {
+                                numbered(out, "ptr %data", name)
+                                out.append(", ")
+                            }
+                            numbered(out, "i64 %arg", name)
                         }
-                        numbered(out, "i64 %arg", name)
                     }
                     comma <- true
                 }
-                if (!header && !item.group) {
+                if (!header && item.passing == (OrdinarySlot:Passing)) {
                     numbered(out, "  %slot", name)
                     if (item.pair) { out.append(" = alloca %Plain\n") }
                     else { out.append(" = alloca i64\n") }

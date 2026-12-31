@@ -12,21 +12,22 @@ using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { DefinitionKey, ArrayShape, octets, FreeMethod, MemberMethod, FormalInput, MethodType { HereType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
+using "./formation" { DefinitionKey, ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { HereType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, projected_position }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
 using "./Entry.cod" grouped_write
 using "./checking/Views.cod" view_schema
-using "./checking/Calls.cod" { OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
 # A binder offset identifies a slot only inside this function.
 # Number the invocations separately even when their spans coincide.
 export type ValueId =: UInt64
+export enum Passing:UInt8 { OrdinarySlot, GroupSlot, ViewSlot }
 export data Slot {
-    binder:ByteOffset, group:bool, pair:bool, parameter:bool, managed:bool, counted:bool, ptr next:const Slot,
+    binder:ByteOffset, passing:Passing, pair:bool, parameter:bool, managed:bool, counted:bool, ptr next:const Slot,
 }
 export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, ImmediateResult, LexicalResult, GroupResult }
 
@@ -48,6 +49,7 @@ export data ChoiceArm {
 }
 # Lexical components are loans in private slots, never graph edges.
 export data LoanSlot {
+    ptr receiver:const ByteSpan,
     id:ValueId, index:ComponentIndex, binder:ByteOffset, ptr next:LoanSlot,
 }
 export data Step {
@@ -83,23 +85,37 @@ func managed(target:const MethodType in N, edge:ByteLength) -> bool ∀[const ow
     return case target of { ProductType -> true; ArrayType -> true; _ -> false }
 }
 
-# Close only over the installed record supplied on this call path.
-# The target can also be an ordinary argument or occur in another field.
-func capture(graph:Functions in G, fn:Function in G, binder:ByteOffset,
-    loan:const ViewLoan in N, provider:const Actions in N) -> bool ∀[owner G, const owner N] {
+# Keep the record that supplied each fixed loan. Its target can
+# also be an ordinary argument or occur in another field.
+func capture(graph:Functions in G, fn:Function in G, facts:const Computation in N, binder:ByteOffset,
+    loan:const ViewLoan in N, ptr provider:const Actions in N) -> bool ∀[owner G, const owner N] {
+    ptr receiver:const ByteSpan in G = null
     case loan.access of {
-        InstalledView { const ref site = provider } -> { if (site is not provider) return false }
-        _ -> { return false }
+        InstalledView { const ref site = provider } -> {
+            case provider of {
+                null -> { return false }
+                ref scope:const Actions in N -> { if (site is not scope) return false }
+            }
+            fn.installed <- true
+        }
+        FormalView { const ref arg = input } -> {
+            case formal(facts, arg) of {
+                null -> { return false }
+                ref slot:const ValueSlot in N -> {
+                    case slot.target of { ViewResult -> {}; _ -> { return false } }
+                    receiver = make ByteSpan in G { first <- slot.binder.first; past <- slot.binder.past }
+                }
+            }
+        }
     }
-    fn.installed <- true
     fn.captures = make LoanSlot in G {
-        id <- fresh(graph); binder <- binder
+        receiver = receiver; id <- fresh(graph); binder <- binder
         index <- component_index(loan.record.schema, loan.selected.field); next = fn.captures
     }
     return true
 }
 
-# Every component in this function must agree on the installed record.
+# All dynamic reads in this subset must agree on one installation.
 # A nested call may use that same record or need none at all.
 func available(facts:const Computation in N) -> ptr const Actions in N ∀[const owner N] {
     ptr cursor:const ValueSlot in N = facts.slots
@@ -139,16 +155,25 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 # A direct span still describes bytes. A managed array
                 # instead supplies its controller and count offset.
                 val closed <- false
-                val group <- false
+                val passing <- OrdinarySlot:Passing
                 val pair <- false
                 case item.target of {
-                    ViewResult -> { return false }
+                    ViewResult -> {
+                        if (fn.result == (GroupResult:ResultForm)) return false
+                        case item.input of {
+                            null -> { return false }
+                            ref arg:const CallInput in N -> {
+                                if (arg.form != (LexicalView:InputForm)) return false
+                                passing <- ViewSlot:Passing
+                            }
+                        }
+                    }
                     HereType -> {
                         case item.input of {
                             null -> { return false }
                             ref actual:const CallInput in N -> {
                                 if (!supplied(actual)) return false
-                                group <- true
+                                passing <- GroupSlot:Passing
                             }
                         }
                     }
@@ -172,13 +197,9 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 case item.component of {
                     null -> {}
                     ref loan:const ViewLoan in N -> {
-                        case item.target of { ProductType -> {}; _ -> { return false } }
-                        case provider of {
-                            null -> { return false }
-                            ref scope:const Actions in N -> {
-                                if (!capture(graph, fn, item.binder.first, loan, scope)) return false
-                            }
-                        }
+                        if (edge == 0:ByteLength) return false
+                        case item.target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
+                        if (!capture(graph, fn, facts, item.binder.first, loan, provider)) return false
                         closed <- true
                     }
                 }
@@ -187,7 +208,7 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 # Locals still need private storage in each invocation.
                 if (!closed && !(formal && fn.result == (GroupResult:ResultForm))) {
                     fn.slots = make Slot in G {
-                        group <- group; pair <- pair; binder <- item.binder.first; parameter <- formal; counted <- counted(item.target)
+                        passing <- passing; pair <- pair; binder <- item.binder.first; parameter <- formal; counted <- counted(item.target)
                         managed <- formal && managed(item.target, edge); next = fn.slots
                     }
                 }
@@ -288,8 +309,9 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
 func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G] {
     if (!dest.parameter) return false
     if (input.operation_kind == (RelayGroup:ValueAction) || input.operation_kind == (SupplyGroup:ValueAction) ||
-        input.operation_kind == (BuildSupply:ValueAction)) return dest.group
-    if (dest.group) return false
+        input.operation_kind == (BuildSupply:ValueAction)) return dest.passing == (GroupSlot:Passing)
+    if (input.operation_kind == (RelayView:ValueAction)) return dest.passing == (ViewSlot:Passing)
+    if (dest.passing != (OrdinarySlot:Passing)) return false
     if (input.operation_kind == (ReadCapture:ValueAction)) return dest.managed
     if (input.operation_kind == (ReadRecord:ValueAction)) return dest.managed && dest.counted
     if (input.counted != dest.counted) return false
@@ -397,6 +419,19 @@ func component(graph:Functions in G, entry:const ReachedText in N, value:const C
     }
 }
 
+func text_term(graph:Functions in G, source:const SourceBytes in N, expr:const Expression in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    const ref out = make StringBuilder()
+    if (!literal(out, source, expr)) return null in G
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [G -> W]
+    const ref result = operation(graph, TextLiteral:ValueAction)
+    result.counted <- true
+    result.magnitude <- bytes.size:UInt64
+    graph.literals = make LiteralData in G { id <- result.id; bytes = bytes; next = graph.literals }
+    return result
+}
+
 func term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, expr:const Expression in N)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -419,11 +454,20 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             }
             if (value.operation_kind == (ReadPart:ValueAction)) return component(graph, entry, value)
             if (value.operation_kind == (PendingCall:ValueAction)) {
+                case value.member of {
+                    null -> {}
+                    ref selected:const MemberCall in N -> {
+                        const ref invoke = operation(graph, Invoke:ValueAction)
+                        invoke.called = prepare_member(graph, entry, selected, edge, ScalarResult:ResultForm)
+                        return operands(invoke, graph, entry, source, facts, edge, selected.inputs, false)
+                    }
+                }
                 case value.call of {
                     null -> { return null in G }
                     ref call:const Application in N -> {
                         const ref invoke = operation(graph, Invoke:ValueAction)
                         case value.target of {
+                            VoidType -> { invoke.called = prepare_update(graph, entry, call, edge, available(facts)) }
                             ProductType -> { invoke.called = plain_result(graph, entry, call, edge) }
                             _ -> { invoke.called = active_result(graph, entry, call, edge, available(facts)) }
                         }
@@ -433,6 +477,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 }
             }
             case value.target of { RunePredicate -> { return null in G }; _ -> {} }
+            if (value.operation_kind == (TextLiteral:ValueAction)) return text_term(graph, source, expr)
             const ref result = operation(graph, value.operation_kind)
             result.magnitude <- value.magnitude
             result.counted <- counted(value.target)
@@ -445,6 +490,12 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         _ -> {}
                     }
                     case slot.input of { null -> {}; _ -> { result.managed <- managed(slot.target, edge) } }
+                    # Binding a component already selected its slot. The
+                    # record name under the field has no separate value.
+                    case slot.component of {
+                        null -> {}
+                        _ -> { if (value.operation_kind == (ReadSlot:ValueAction)) return result }
+                    }
                 }
             }
             case value.projection of {
@@ -453,14 +504,6 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                     if (!field_read(result, graph, entry, source, facts, edge, expr, field)) return null in G
                     return result
                 }
-            }
-            if (value.operation_kind == (TextLiteral:ValueAction)) {
-                const ref out = make StringBuilder()
-                if (!literal(out, source, expr)) return null in G
-                const ref text = make String(out)
-                const ref bytes = text_bytes(text) where [G -> W]
-                result.magnitude <- bytes.size:UInt64
-                graph.literals = make LiteralData in G { id <- result.id; bytes = bytes; next = graph.literals }
             }
             # An enum annotation supplies its resolved code directly.
             if (value.operation_kind == (Number:ValueAction)) return result
@@ -799,7 +842,7 @@ func return_loans(step:Step in G, graph:Functions in G, facts:const Computation 
                     ref slot:const ValueSlot in N -> {
                         case slot.target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
                         const ref write = make LoanSlot in G {
-                            id <- fresh(graph); binder <- slot.binder.first
+                            receiver = null; id <- fresh(graph); binder <- slot.binder.first
                             index <- component_index(result.schema, selected.field); next = null
                         }
                         case last of {
@@ -1557,7 +1600,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { group <- false; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
@@ -1882,13 +1925,53 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             }
         }
     }
+    if (arg.form == (LexicalView:InputForm)) {
+        case arg.forwarded of {
+            null -> { return null in G }
+            ref input:const CallInput in N -> {
+                case formal(facts, input) of {
+                    null -> { return null in G }
+                    ref slot:const ValueSlot in N -> {
+                        case slot.target of { ViewResult -> {}; _ -> { return null in G } }
+                        const ref pass = operation(graph, RelayView:ValueAction)
+                        pass.binder <- slot.binder.first
+                        return pass
+                    }
+                }
+            }
+        }
+    }
     # An expression has its own checked operands. A direct loan
     # in a procedure call instead records the selected input or local.
     case fact(facts, arg.expression) of {
         null -> {}
         _ -> { return term(graph, entry, source, facts, edge, arg.expression) }
     }
+    if (arg.form == (ImageText:InputForm) && arg.expression.kind == (Text:ExpressionKind)) {
+        return text_term(graph, source, arg.expression)
+    }
     return loan_input(graph, facts, arg)
+}
+
+export func prepare_member(graph:Functions in G, entry:const ReachedText in N, call:const MemberCall in N,
+    edge:ByteLength, result:ResultForm) -> ptr const Function in G ∀[owner G, const owner N] {
+    case call.method of {
+        null -> { return null in G }
+        ref method:const MemberMethod in N -> {
+            case method.header of {
+                null -> { return null in G }
+                ref header:const MethodHeader in N -> {
+                    case header.result of {
+                        BoolType -> { if (result != (ScalarResult:ResultForm)) return null in G }
+                        VoidType -> { if (result != (VoidResult:ResultForm)) return null in G }
+                        _ -> { return null in G }
+                    }
+                }
+            }
+            return selected_function(graph, entry, call.computation, call.body,
+                method.package, method.filename, method.name, edge, edge, null in N, result, null in N)
+        }
+    }
 }
 
 func member_statement(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
@@ -1899,15 +1982,9 @@ func member_statement(graph:Functions in G, entry:const ReachedText in N, source
             null -> { return null in G }
             ref call:const MemberCall in N -> {
                 if (call.expression is expr) {
-                    case call.method of {
-                        null -> { return null in G }
-                        ref method:const MemberMethod in N -> {
-                            const ref invoke = operation(graph, Invoke:ValueAction)
-                            invoke.called = selected_function(graph, entry, call.computation, call.body,
-                                method.package, method.filename, method.name, edge, edge, null in N, VoidResult:ResultForm, null in N)
-                            return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
-                        }
-                    }
+                    const ref invoke = operation(graph, Invoke:ValueAction)
+                    invoke.called = prepare_member(graph, entry, call, edge, VoidResult:ResultForm)
+                    return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
                 }
                 members = call.next
             }

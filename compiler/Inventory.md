@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Test the same reader after advancing
+
+At [eca5babd](https://github.com/e-wrks/cod/tree/eca5babd6584e061b7166b30df56ef638a5f3255)
+production emits the two [selected methods](#check-the-reader-methods-at-a-semicolon)
+on the delivered [Reader](grammar/reader/Reader.cod). A second test must
+see any token change made by the first advance. [Preparation](Values.cod)
+passes the record before the explicit arguments and uses the selected
+component's declaration position for both delivery and access.
+[Emission](ValueEmission.cod) reads the controller and offset from
+that slot and resolves the current base for each access. Saving the
+token contents at delivery would repeat the old test. See CoD v0.12.1
+[Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#lexical-records)
+and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#member-selection-and-receiver-access).
+
+A private 128-unit observer took the selected reader, test and advance
+from the unedited `cfe` input. The emitted LLVM ran at packaged `-O0`
+and `-O2` with both session widths. Seven texts including a damaged
+comment exercised repeated calls with moved storage. Reversing the
+labelled returns alone and then also exchanging the source and token
+declarations preserved the observations.
+
+A separate copy shortened [`declarations`](Parser.cod) to two guarded
+advances after its initial local. Two semicolon tests reached the word
+at bytes [3,7) in `;; word` and [2,6) in `; word`. Changing just the second
+test to a comma advanced twice on `;,word`, stopped on the second
+semicolon at [1,2) in `;;word` and advanced only once on `,word`.
+The complete loop, its request handling and the final input check
+remain outside this execution.
+
+The [bounded collect](#supply-the-reader-from-collect) and its three
+document write variants still passed. Both commands built at `-O2`
+with [the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl to EOF, 2,034,962 bytes for `cfe`
+and 2,034,944 for `cod`. Both stopped at preparation with status 1
+and no successor.
+
 ### Check the reader methods at a semicolon
 
 At [625e2ea0](https://github.com/e-wrks/cod/tree/625e2ea08a383e5c4a7c29342e3b61ea0b292b7d),
