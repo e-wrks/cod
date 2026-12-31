@@ -18,6 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
+using "./checking/Locals.cod" loan_anchor
 using "./checking/Calls.cod" { FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -337,7 +338,7 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
             case owner_parameter(facts, input) of {
                 null -> {
                     case field.base of { null -> {}; _ -> { return false } }
-                    case lexical_read(graph, facts, input) of {
+                    case received_input(graph, facts, input) of {
                         null -> { return false }
                         ref read:Term in G -> {
                             result.binder <- read.binder
@@ -571,7 +572,13 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return null in G }
                 _ -> {}
             }
-            case value.loan of { null -> {}; _ -> { return null in G } }
+            case value.loan of {
+                null -> {}
+                ref loan:const RequiredLoan in N -> {
+                    if (value.operation_kind != (ReadRecord:ValueAction) || edge == 0:ByteLength) return null in G
+                    return received_record(graph, facts, loan)
+                }
+            }
             case value.record of {
                 null -> {}
                 ref build:const RecordBuild in N -> {
@@ -943,7 +950,7 @@ func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in
 
 func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength,
-    left:const Expression in N, right:const Expression in N)
+    storage_edge:ByteLength, left:const Expression in N, right:const Expression in N)
     -> bool ∀[owner G, const owner N] {
     case fact(facts, left) of {
         null -> { return false }
@@ -989,6 +996,17 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                         null -> {}
                         ref rhs:const CheckedValue in N -> {
                             if (rhs.operation_kind == (NewRecord:ValueAction)) {
+                                case rhs.record of {
+                                    null -> {}
+                                    ref build:const RecordBuild in N -> {
+                                        if (storage_edge != edge) return false
+                                        step.value = placed_record(graph, entry, source, facts, edge, storage_edge, build)
+                                        case step.value of {
+                                            null -> { return false }
+                                            ref value:Term in G -> { value.managed <- true return true }
+                                        }
+                                    }
+                                }
                                 case rhs.bits of {
                                     null -> { return false }
                                     ref fields:const Initializers in N -> {
@@ -1229,7 +1247,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             case item.value of {
                 null -> { return false }
                 ref right:const Expression in N -> {
-                    return transfer(step, graph, entry, source, facts, edge, write.destination, right)
+                    return transfer(step, graph, entry, source, facts, edge, fn.storage_edge, write.destination, right)
                 }
             }
         }
@@ -1242,7 +1260,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                     null -> {}
                     ref write:const Operation in N -> {
                         step.kind <- ValueTransfer:StatementKind
-                        return transfer(step, graph, entry, source, facts, edge, write.left, write.right)
+                        return transfer(step, graph, entry, source, facts, edge, fn.storage_edge, write.left, write.right)
                     }
                 }
             }
@@ -1339,6 +1357,20 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                 }
             }
             if (item.kind == (PointerBinding:StatementKind)) {
+                case item.value of {
+                    null -> { return false }
+                    ref expr:const Expression in N -> {
+                        case fact(facts, expr) of {
+                            null -> {}
+                            ref value:const CheckedValue in N -> {
+                                if (value.operation_kind == (NullLink:ValueAction)) {
+                                    step.value = operation(graph, Number:ValueAction)
+                                    return true
+                                }
+                            }
+                        }
+                    }
+                }
                 step.value = lookup_call(graph, entry, source, actions, item, edge)
                 return case step.value of { null -> false; _ -> true }
             }
@@ -2177,31 +2209,46 @@ func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLe
 func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, loan:const RequiredLoan in N, owner_input:const CallInput in N,
     edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
-    if (loan.source.inputs.first is not owner_input || owner_input.form != (LinkInput:InputForm)) return null in G
-    case loan.source.actions of {
-        null -> { return null in G }
-        ref actions:const Actions in N -> {
-            case actions.records of {
-                null -> { return null in G }
-                ref build:const RecordBuild in N -> { if (build.anchor is not owner_input) return null in G }
-            }
-        }
-    }
     const ref invoke = operation(graph, Invoke:ValueAction)
-    invoke.called = routine_body(graph, entry, loan.source, edge, ScalarResult:ResultForm, null in N)
+    case loan.source.destination of {
+        null -> { invoke.called = routine_body(graph, entry, loan.source, edge, ScalarResult:ResultForm, null in N) }
+        _ -> { invoke.called = routine_body(graph, entry, loan.source, edge, PlacedResult:ResultForm, null in N) }
+    }
     case operands(invoke, graph, entry, source, facts, edge, loan.source.inputs, false) of {
         null -> { return null in G }
         _ -> {}
     }
-    case invoke.first of {
-        null -> { return null in G }
-        ref input:const Term in G -> {
-            if (!input.managed || input.operation_kind != (ReadField:ValueAction)) return null in G
-            invoke.binder <- input.binder
-            invoke.managed <- true
-            return invoke
+    case loan_anchor(loan) of {
+        null -> {
+            # The selected link supplies its controller even at offset zero.
+            if (loan.source.inputs.first is not owner_input || owner_input.form != (LinkInput:InputForm)) return null in G
+            case loan.source.actions of {
+                null -> { return null in G }
+                ref actions:const Actions in N -> {
+                    case actions.records of {
+                        null -> { return null in G }
+                        ref build:const RecordBuild in N -> { if (build.anchor is not owner_input) return null in G }
+                    }
+                }
+            }
+            case invoke.first of {
+                null -> { return null in G }
+                ref input:const Term in G -> {
+                    if (!input.managed || input.operation_kind != (ReadField:ValueAction)) return null in G
+                    invoke.binder <- input.binder
+                }
+            }
+        }
+        ref input:const CallInput in N -> {
+            case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+            case formal(facts, input) of {
+                null -> { return null in G }
+                ref slot:const ValueSlot in N -> { invoke.binder <- slot.binder.first }
+            }
         }
     }
+    invoke.managed <- true
+    return invoke
 }
 
 func construction(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
@@ -2217,6 +2264,9 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                     case loan.owner_input of {
                         null -> {}
                         ref owner_input:const CallInput in N -> {
+                            if (storage_edge != edge) {
+                                case loan_anchor(loan) of { null -> {}; _ -> { return null in G } }
+                            }
                             return anchored_call(graph, entry, source, actions.facts, loan, owner_input, storage_edge)
                         }
                     }
@@ -2309,6 +2359,33 @@ func placed_record(graph:Functions in G, entry:const ReachedText in N, source:co
     }
 }
 
+# A fixed loan can outlive movement of its backing. Its local
+# binding stores the controller and returned offset separately.
+func received_record(graph:Functions in G, facts:const Computation in N, loan:const RequiredLoan in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+    case loan_anchor(loan) of {
+        null -> { return null in G }
+        ref input:const CallInput in N -> {
+            case formal(facts, input) of {
+                null -> { return null in G }
+                _ -> { return fixed_read(graph, loan.declaration) }
+            }
+        }
+    }
+}
+
+func received_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case arg.loan of {
+        null -> { return null in G }
+        ref loan:const RequiredLoan in N -> {
+            if (local_loan(facts, loan)) return lexical_read(graph, facts, arg)
+            return received_record(graph, facts, loan)
+        }
+    }
+}
+
 func lexical_read(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     case arg.loan of {
@@ -2375,6 +2452,7 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
                     case slot.target of {
                         ProductType -> { read.managed <- true }
                         ArrayType -> { read.managed <- true }
+                        EnumType -> {}
                         StringType -> {}
                         _ -> { return null in G }
                     }
@@ -2467,7 +2545,31 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
 func actual_term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
-    case arg.link_owner of { null -> {}; _ -> { return null in G } }
+    case arg.link_owner of {
+        null -> {}
+        ref input:const CallInput in N -> {
+            if (captured || edge == 0:ByteLength) return null in G
+            case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+            case formal(facts, input) of {
+                null -> { return null in G }
+                ref slot:const ValueSlot in N -> {
+                    # Keep the argument's controller independent of the
+                    # local whose current offset is copied into the call.
+                    const ref pass = operation(graph, Grouping:ValueAction)
+                    pass.managed <- true
+                    pass.binder <- slot.binder.first
+                    case arg.computed of {
+                        null -> { if (arg.expression.kind != (PlacedNull:ExpressionKind)) return null in G }
+                        ref read:const CheckedValue in N -> {
+                            pass.first = term(graph, entry, source, facts, edge, read.expression)
+                            case pass.first of { null -> { return null in G }; _ -> {} }
+                        }
+                    }
+                    return pass
+                }
+            }
+        }
+    }
     if (captured && arg.form != (SuppliedBody:InputForm)) {
         if (arg.form == (LexicalView:InputForm)) {
             case arg.view_argument of {

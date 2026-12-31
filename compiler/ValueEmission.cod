@@ -133,7 +133,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     case expr.called of {
         null -> {}
         ref producer:const Function in G -> {
-            if (producer.result == (PlacedResult:ResultForm)) {
+            if (producer.result == (PlacedResult:ResultForm) && !expr.managed) {
                 acquire_scratch(out, expr.id)
             }
         }
@@ -151,7 +151,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 else { tag(out, " = call %Scalar @fn", fn.id) }
                 out.append("(")
                 val comma <- false
-                if (fn.result == (PlacedResult:ResultForm)) { out.append("ptr %scratch") comma <- true }
+                if (fn.result == (PlacedResult:ResultForm)) {
+                    if (expr.managed) { numbered(out, "ptr %data", expr.binder) }
+                    else { out.append("ptr %scratch") }
+                    comma <- true
+                }
                 if (fn.result == (LexicalResult:ResultForm)) { out.append("ptr %destination") comma <- true }
                 if (fn.result == (GroupResult:ResultForm)) {
                     numbered(out, "ptr %supply", expr.binder)
@@ -906,7 +910,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             tag(out, "\ntest", step.id)
                             out.append(":\n")
                         }
-                        if (step.kind == (ReferenceAssignment:StatementKind) && value.operation_kind == (NewRecord:ValueAction)) {
+                        if (step.kind == (ReferenceAssignment:StatementKind) && value.operation_kind == (NewRecord:ValueAction) && !value.managed) {
                             acquire_scratch(out, value.id)
                         }
                         if (step.kind == (Return:StatementKind) && value.operation_kind == (NewRecord:ValueAction)) {

@@ -8,9 +8,9 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Membe
 using "./../Formation.cod" { ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, bound_value, fixed_input }
+using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input }
 using "./Entries.cod" Checking
-using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product }
+using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" selected_link
@@ -89,7 +89,11 @@ func placement(ctx:const Context in N, env:const Environment in N, expr:const Ex
 
 func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     write:FieldWrite in N) -> bool ∀[owner N] {
-    write.value = checked_operand(ctx, check, env, write.input.value)
+    if (write.input.value.kind == (Integer:ExpressionKind)) {
+        write.value = cell_literal(ctx, write.input.value, write.field.target)
+    } else {
+        write.value = checked_operand(ctx, check, env, write.input.value)
+    }
     case write.value of {
         null -> { return false }
         ref value:const CheckedValue in N -> { return same_scalar(value.target, write.field.target) }
@@ -187,7 +191,7 @@ func local_link(ctx:Context in N, check:Checking in N, env:Environment in N,
     }
 }
 
-func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+export func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     ptr owner_input:const CallInput in N, product:const RootProduct in N, expr:const Expression in N)
     -> ptr const Initializers in N ∀[owner N] {
     case field_writes(ctx.source, product, expr) of {
@@ -220,13 +224,13 @@ func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, na
     return null in N
 }
 
-export func construct_local(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
-    item:const Statement in N, product:const RootProduct in N, expr:const Expression in N) -> bool ∀[owner N] {
+func local_record(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, product:const RootProduct in N, expr:const Expression in N) -> ptr const RecordBuild in N ∀[owner N] {
     case placement(ctx, env, expr) of {
-        null -> { return false }
+        null -> { return null in N }
         ref owner_input:const CallInput in N -> {
             case initialized(ctx, check, env, names, owner_input, product, expr) of {
-                null -> { return false }
+                null -> { return null in N }
                 ref fields:const Initializers in N -> {
                     const ref build = make RecordBuild in N {
                         declaration = item; fields = fields; activation = env.caller
@@ -235,10 +239,20 @@ export func construct_local(ctx:Context in N, check:Checking in N, env:Environme
                     const ref ty = make ProductType in N { product = product.key }
                     const ref creation = record(ctx, expr, NewRecord:ValueAction, ty)
                     creation.record = build
-                    env.records = build
-                    return true
+                    return build
                 }
             }
+        }
+    }
+}
+
+export func construct_local(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, product:const RootProduct in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case local_record(ctx, check, env, names, item, product, expr) of {
+        null -> { return false }
+        ref build:const RecordBuild in N -> {
+            env.records = build
+            return true
         }
     }
 }
@@ -261,6 +275,18 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
     if (left.kind != (Name:ExpressionKind)) return false
     case checked_operand(ctx, check, env, left) of { null -> { return false }; _ -> {} }
     if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+        if (dest.lexical is not ctx.facts) {
+            case selected_product(ctx.entry, env.names, expr) of {
+                null -> { return false }
+                ref product:const RootProduct in N -> {
+                    if (!same_key(product.key, dest.slot.target)) return false
+                    case local_record(ctx, check, env, env.names, dest.slot.declaration, product, expr) of {
+                        null -> { return false }
+                        ref build:const RecordBuild in N -> { return build.anchor is dest.owner_input }
+                    }
+                }
+            }
+        }
         case expr.placement of {
             null -> { return false }
             ref role:const ByteSpan in N -> { if (!named(ctx.source, role.first, role.past, "here")) return false }
@@ -337,10 +363,7 @@ func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField 
     case input.loan of {
         null -> { return null in N }
         ref source:const RequiredLoan in N -> {
-            case source.owner_input of {
-                null -> { return null in N }
-                ref grant:const CallInput in N -> { if (grant.forwarded is not owner_input) return null in N }
-            }
+            if (loan_anchor(source) is not owner_input) return null in N
             case selected_result(source.source) of {
                 null -> { return null in N }
                 ref result:const MethodType in N -> {
@@ -373,6 +396,15 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
                 ref root:const CallInput in N -> {
                     # A formal is already the local owner witness, even
                     # when its caller supplied a constructed record.
+                    case root.formal of {
+                        null -> {
+                            case root.loan of {
+                                null -> {}
+                                ref loan:const RequiredLoan in N -> { target = loan_anchor(loan) }
+                            }
+                        }
+                        _ -> {}
+                    }
                     case root.record of {
                         null -> {}
                         ref build:const RecordBuild in N -> {

@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statem
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     ptr invocation:const BodyInvocation, ptr borrowed:const ViewReceipt,
@@ -138,6 +138,19 @@ export func record_at(env:const Environment in N, site:ByteSpan)
         }
     }
     return null in N
+}
+
+# An explicit result placement already names an input here. For
+# an input-derived result, cross the producer's argument once.
+export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in N ∀[const owner N] {
+    case loan.source.destination of {
+        null -> {}
+        ref dest:const ResultOwner in N -> { return dest.allocator }
+    }
+    case loan.owner_input of {
+        null -> { return null in N }
+        ref input:const CallInput in N -> { return input.forwarded }
+    }
 }
 
 export func fixed_input(env:const Environment in N, value:const Expression in N, site:ByteSpan)

@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Preserve the negation span
+
+At [2f3a51ef](https://github.com/e-wrks/cod/tree/2f3a51ef86105aeb822d0afb0ce8f157f0ef7e7a)
+the checker followed both [continuation](Parser.cod#L1540) calls
+to [append_operator](Grouping.cod#L99) on intact compiler sources.
+The first passes the current nullable local. The other passes
+`null in N` explicitly. Both carry the document controller.
+[append](Grouping.cod#L87) receives a step placed by `new_step`
+under its explicit grant. Its caller gets that same offset through
+the role of the chain argument. A fixed binding still permits writes
+to the step. See [CoD v0.12.2, Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#binding-access-and-placement)
+and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#standard-operator-vocabulary).
+
+Private 128-unit clients separated checking from two executions.
+The selected `append_operator` ran directly in 768 comparisons at
+packaged `-O0` and `-O2`. A second client ended the word branch
+immediately after that call and omitted the other branch and the
+remaining operand work. In `not in x`, the operator selects `in`
+and its negation selects the earlier `not`. In `is not x` the
+operator stays on `is` and the negation selects the later word.
+In `is x` the negation link is absent.
+
+The word comparison covered 15,744 cases including four variations
+that passed explicit absence, changed either saved span or rebound
+the local twice. It used both document widths with the source in
+that document or separate. Each successful growth moved the backing.
+Refusing the step after allocating the span retained the span,
+the updated cursor and all prior chain links. Successful insertion
+updated the previous last step or the empty chain’s first link,
+the last link and the result end. These runs used one edge width
+at a time for the participating product layouts.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,145,757 bytes for `cfe` and 2,145,739 for `cod`.
+The intact continuation still withheld emission. Both commands
+stopped at preparation with status 1 before a successor.
+
 ### Choose the final expression role
 
 At [0fc74380](https://github.com/e-wrks/cod/tree/0fc74380c88d4b6e0775238c2a126a7175429cc5)
