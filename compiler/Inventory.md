@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Restore cuts with a bare deferred write
+
+At [34eb7058](https://github.com/e-wrks/cod/tree/34eb7058b765ebc4175847cb135a6c3a3bae6e6d)
+[`during`](../bundled/pcl/Parsing.cod#L46) saves `run.cuts` on entry
+and registers `defer { run.cuts <- previous }`. CoD v0.12.2 gives
+[normal tails a void context](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+The transfer still writes the field. Only its result is discarded.
+An explicit return keeps its own destination. See
+[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+[Entry](Entry.cod#L585) retains the destination, marker and right operand
+from the bare transfer or the earlier explicit discard. Both use the
+[same registration](#register-the-cut-restoration). The [cleanup](ValueEmission.cod#L1079)
+reads the live slot and resolves the session against its current backing.
+A delayed group with attached handlers stays pending. Ignoring a
+`finally` that writes 12 would leave the restored count in place.
+
+A private 128-unit observer prepared the selected `collect` with the
+supplied parser reduced to a local return, rejection or a failing
+assertion. It omitted the later syntax note and returned an absent
+chain after `during`. The callback path set cuts to 781 in `succeed`.
+Writing 31 to `previous` after registration made scratch release see
+31 on all three departures. A failed scratch growth before entry left
+4,294,967,301 intact. The bare write, its explicit discard and the
+bare write in a delayed full scope agreed at packaged `-O0` and `-O2`,
+crossing 32 and 64 bit document and session edges. Adding `finally`
+to any form with a write of 12 or 31 withheld emission in all six cases.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+generated identical C++ trees for each command before and after removing
+the three deferred discards. A separate seed-built client observed
+`during` restore 7 after a cut to 8 and [`with_recovery`](../bundled/pcl/Choice.cod#L412)
+restore 7 after the parser saw zero and wrote 19. The conditional in
+[`returning_child`](../bundled/pcl/Parsing.cod#L127) is outside the
+one-transfer production path. A direct seed demand on that helper
+still stops at an unsupported deferred operand with either spelling.
+Both `-O2` commands read 137 sources including 24 pcl to EOF,
+2,071,375 bytes for `cfe` and 2,071,357 for `cod`. Both stopped at
+program preparation with status 1. No successor was produced.
+
 ### Look ahead without consuming the current name
 
 At [0f776aed](https://github.com/e-wrks/cod/tree/0f776aedef508ce321de2998a057a78a377c7eb4)
