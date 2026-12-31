@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the path and file bytes in their own owners
+
+At [1ed836b7](https://github.com/e-wrks/cod/tree/1ed836b7292b6b02ea19b98daa01fb66b2da8152)
+[load](Project.cod) passes the [filename snapshot](#follow-the-filename)
+to [read_bytes](Files.cod). Its call to `host_path` allocates a required
+`PathBytes` array in the current activation. Its call to
+[read_if_present](../bundled/os/file/Input.cod) forwards the document
+owner for a nullable result. Returning that pointer preserves absence
+and the selected owner. An I/O departure bypasses receipt.
+
+The [selected array contracts](formation/Methods.cod) keep the axis as
+a scalar type. The path loop uses a plain `UInt64` index. Both
+`SourceBytes` and `FileBytes` denote `Bytes` indexed by `ByteOffset`.
+[Checking the receipt](checking/Sequence.cod) compares the array,
+axis and owner before following the local to the return. See CoD v0.12.1
+[Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+A private 104-unit observer followed these calls from the actual
+`cfe` entry (91). Aliases for the path type and both primitives, or a
+renamed owner in either helper, kept that result. Replacing either
+index with `0:UInt64` withheld the [copy evidence](ByteCopy.cod) (112).
+The checked prefix ends before the match on the returned bytes.
+
+A separate 86-unit seed client ran `read_bytes` at both document widths.
+After another 524,288 bytes of growth it read `α界`, a present empty
+array and absence for a missing file (91). Using the first file as a
+directory raised a caught I/O failure (92). Checking the provider body
+and executing this read in a saved compiler remain open.
+
+Using the [verified seed](../design/Building.md#run-the-output-guard)
+and packaged `-O2` build, both commands read the full 116-file
+inventories, including 24 pcl files. Per-file byte totals and EOF
+matched, with 1,533,675 bytes for `cfe` and 1,533,657 for `cod`.
+Both self-inputs stopped at preparation with status 1 and no successor.
+
 ### Follow the filename
 
 At [2738f3b5](https://github.com/e-wrks/cod/tree/2738f3b5b40a1caf8a51b9977790ffb6c22b8434)

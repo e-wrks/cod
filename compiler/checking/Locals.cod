@@ -11,13 +11,13 @@ using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspac
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
+    ptr received:const ArrayLoan, ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
 export func environment(caller:const Application in N, routine:const Routine in N, ptr first:const LocalUse in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
-        caller = caller; routine = routine; current = first; slots = null; records = null; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
+        caller = caller; routine = routine; current = first; received = null; slots = null; records = null; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
 
@@ -207,6 +207,28 @@ export func matches_owner(source:const SourceBytes in N, arg:const CallInput in 
             }
         }
     }
+}
+
+# This placement comes from a granted role on the live root input.
+# A writable target alone does not confer allocation in its owner.
+export func anchor(source:const SourceBytes in N, caller:const Application in N, role:ByteSpan)
+    -> ptr const CallInput in N ∀[const owner N] {
+    ptr cursor:const CallInput in N = caller.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref input:const CallInput in N -> {
+                if (input.form == (RootLoan:InputForm) && matches_owner(source, input, role)) {
+                    case input.formal of {
+                        null -> {}
+                        ref slot:const FormalInput in N -> { if (slot.requires_allocation) return input }
+                    }
+                }
+                cursor = input.next
+            }
+        }
+    }
+    return null in N
 }
 
 export func field_receiver(env:Environment in N, source:const SourceBytes in N,

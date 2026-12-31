@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, byte_slot, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
 using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
@@ -167,7 +167,7 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     case value.clause of {
         null -> {}
         ref clause:const CallClause in N -> {
-            if (!lexical_argument(source, clause)) return stop(names, clause.first, clause.past)
+            if (!owner_clause(clause)) return stop(names, clause.first, clause.past)
         }
     }
     case value.literal of {
@@ -180,9 +180,9 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     }
 }
 
-# The argument denotes the current full lexical owner. Resolve its
-# label against the selected declaration, not as a free value name.
-export func lexical_argument(source:const SourceBytes in N, clause:const CallClause in N) -> bool ∀[const owner N] {
+# Resolve the label against the selected declaration, and its value
+# against the caller's owner roles. Neither is an ordinary free use.
+func owner_clause(clause:const CallClause in N) -> bool ∀[const owner N] {
     case clause.items of {
         null -> { return false }
         ref item:const Argument in N -> {
@@ -190,7 +190,7 @@ export func lexical_argument(source:const SourceBytes in N, clause:const CallCla
             case item.mode of { null -> {}; _ -> { return false } }
             case item.marker of { null -> { return false }; _ -> {} }
             case item.label of { null -> { return false }; _ -> {} }
-            return item.value.kind == (Name:ExpressionKind) && named(source, item.value.first, item.value.past, "here")
+            return item.value.kind == (Name:ExpressionKind)
         }
     }
 }
@@ -424,6 +424,15 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     }
                     ValueBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     FixedReference -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    PointerBinding -> {
+                        if (!body_scope) return stop(names, item.first, item.past)
+                        case item.target of {
+                            null -> { return stop(names, item.first, item.past) }
+                            ref ty:const TypeUse in N -> {
+                                if (!byte_slot(names, scope, source, item, ty)) return stop(names, item.first, item.past)
+                            }
+                        }
+                    }
                     Branch -> {}
                     ExpressionStatement -> {}
                     Behavior -> {}
@@ -471,6 +480,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     }
                 }
                 if (item.kind == (OwnedRegion:StatementKind) || item.kind == (FixedReference:StatementKind) ||
+                    item.kind == (PointerBinding:StatementKind) ||
                     item.kind == (ValueBinding:StatementKind)) {
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }

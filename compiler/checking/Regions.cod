@@ -654,7 +654,7 @@ export func builder_local(env:Environment in N, names:const EntryNames in N,
     }
 }
 
-func array_loan(check:Checking in N, item:const Statement in N, value:const Expression in N)
+export func array_loan(check:Checking in N, item:const Statement in N, value:const Expression in N)
     -> ptr const ArrayLoan in N ∀[owner N] {
     if (!invocation(check, value, null in N)) return null in N
     case check.last_call of {

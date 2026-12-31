@@ -6,7 +6,7 @@ using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Parameter, Routine, Transfer }
-using "./../Formation.cod" { MethodBody, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility, same_key }
+using "./../Formation.cod" { MethodBody, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ByteArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, selected_file, Active, entered }
@@ -333,13 +333,8 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
                             case operand(ctx, index.value) of {
                                 null -> { return null in N }
                                 ref value:const CheckedValue in N -> {
-                                    case value.target of {
-                                        UInt64Brand { const ref key = brand } -> {
-                                            if (!same_key(position, key)) return null in N
-                                            return record(ctx, expr, LoadByte:ValueAction, make UInt8Type in N {})
-                                        }
-                                        _ -> { return null in N }
-                                    }
+                                    if (!same_scalar(position, value.target)) return null in N
+                                    return record(ctx, expr, LoadByte:ValueAction, make UInt8Type in N {})
                                 }
                             }
                         }
