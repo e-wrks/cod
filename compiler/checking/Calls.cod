@@ -100,7 +100,9 @@ export data PredicateBody { const ref bytes:const ArrayLoan, const ref result:co
 # A required product returned under an input role can be lent without a new placement.
 export data RequiredLoan {
     ptr prior:const RequiredLoan,
-    const ref declaration:const Statement, const ref source:const Application, const ref owner_input:const CallInput,
+    const ref declaration:const Statement, const ref source:const Application,
+    # Absent only for a result in the activation selected by source.placement.
+    ptr owner_input:const CallInput,
 }
 export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
 # Statement and expression links in the selected body determine order.
@@ -131,6 +133,7 @@ export data Projection {
     const ref field:const ProductField, readonly:bool,
 }
 export data Actions {
+    ptr result_fields:const Initializers,
     ptr initialization:const Initializers, ptr invoked:const CallInput,
     ptr acquired:const Acquisition,
     ptr records:const RecordBuild,
@@ -320,6 +323,15 @@ export func array_loan_input(arg:const CallInput in N) -> ptr const ArrayLoan in
 # A builder and its immutable copy can share an owner without sharing
 # a type or access. Compare the activation supplying the lexical owner.
 func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[const owner N] {
+    case arg.loan of {
+        null -> {}
+        ref loan:const RequiredLoan in N -> {
+            case loan.source.placement of {
+                null -> { return null in N }
+                ref placement:const OwnerArgument in N -> { return placement.activation }
+            }
+        }
+    }
     case arg.record of {
         null -> {}
         ref record:const RecordBuild in N -> {
@@ -538,9 +550,14 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         null -> {}
         ref loan:const RequiredLoan in N -> {
             if (slot.requires_allocation) {
-                case loan.owner_input.formal of {
-                    null -> { return false }
-                    ref role:const FormalInput in N -> { if (!role.requires_allocation) return false }
+                case loan.owner_input of {
+                    null -> { case loan.source.placement of { null -> { return false }; _ -> {} } }
+                    ref input:const CallInput in N -> {
+                        case input.formal of {
+                            null -> { return false }
+                            ref role:const FormalInput in N -> { if (!role.requires_allocation) return false }
+                        }
+                    }
                 }
             }
             case selected_result(loan.source) of {

@@ -193,22 +193,27 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
             }
         }
     }
+    case value.literal of {
+        null -> {}
+        ref supplied:const CallbackLiteral in N -> {
+            if (value.kind == (Call:ExpressionKind) && supplied.body.form == (FullScope:BlockForm)) {
+                case supplied.head of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
+                case value.clause of {
+                    null -> {}
+                    ref clause:const CallClause in N -> {
+                        if (!type_arguments(names, scope, source, clause)) return stop(names, clause.first, clause.past)
+                    }
+                }
+                const ref body = empty_names() where [N -> N]
+                names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
+                statements(body, scope, source, locals, true, supplied.body.body):void
+                return true
+            }
+        }
+    }
     case value.clause of {
         null -> {}
         ref clause:const CallClause in N -> {
-            case value.literal of {
-                null -> {}
-                ref supplied:const CallbackLiteral in N -> {
-                    if (value.kind == (Call:ExpressionKind) && supplied.body.form == (FullScope:BlockForm)) {
-                        case supplied.head of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
-                        if (!type_arguments(names, scope, source, clause)) return stop(names, clause.first, clause.past)
-                        const ref body = empty_names() where [N -> N]
-                        names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
-                        statements(body, scope, source, locals, true, supplied.body.body):void
-                        return true
-                    }
-                }
-            }
             if (!owner_clause(clause)) return stop(names, clause.first, clause.past)
         }
     }
@@ -586,7 +591,9 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         case item.next of { null -> { return true }; _ -> { return stop(names, item.first, item.past) } }
                     }
                     ref value:const Expression in N -> {
-                        if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
+                        if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind) ||
+                            (item.kind == (Return:StatementKind) &&
+                                (value.kind == (Construction:ExpressionKind) || value.kind == (FieldWrites:ExpressionKind)))) {
                             if (!construction(names, scope, source, locals, item, value)) return stop(names, value.first, value.past)
                         } else {
                             # A bare null takes its target and owner from the slot.
