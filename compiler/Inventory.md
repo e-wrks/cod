@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the rune read subject
+
+At [06d64a3c](https://github.com/e-wrks/cod/tree/06d64a3c7309e7dda0020dc2daf0fefc3c667a2d)
+[scan](Lexer.cod) reaches `case read_rune(source, at, limit)`.
+[Call checking](checking/Scalars.cod) retains one call at the
+subject with the matched source array, the local cursor and the
+third parameter of `scan`. The selected [header](formation/Methods.cod)
+borrows the array readonly and returns a value of the nominal sum.
+
+[Formation](Formation.cod) visits the defining unit's type declarations
+once for products, lexical records and sums. The [revision](Revision.cod)
+keeps the complete declaration order of [RuneRead](../bundled/pcl/RuneDecode.cod).
+`AtEnd` and `InvalidUtf8` are empty. `Decoded` carries `value:Rune`
+then `past:ByteOffset`. The current sum descriptions cover
+non-generic declarations with empty or named inline Rune and
+`UInt64` brand fields. A missing field description withholds the
+whole sum. Selection of visible case names and binding each arm
+remain open, as do checking the decoder body and execution.
+See CoD v0.12.1 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control)
+and [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#a-type-in-the-receiving-module-world).
+
+A private 122-source comparison kept the defining key through
+a renamed call and a renamed type beside a local homonym.
+Changing either bound changed its slot. Reordering the empty
+alternatives or the two fields changed their observed order.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131
+sources including 24 pcl files through EOF, 1,870,964 bytes for
+`cfe` and 1,870,946 for `cod`. Both returned 1 at preparation
+without a successor.
+
+The separate syntax-only `read_revision` now passes empty type
+lists to the common retention operation. The earlier call lacked
+an argument. The historical [syntax client](../workloads/syntax/__main__.cod)
+still stops in the seed at `behave @print`. A private 83-source
+client using `PathBytes` for the unsupported anonymous input array
+in the caller, `read_revision` and `copy_source` retained a revision
+with no sums and no findings for one LF (exit 73).
+
 ### Check the scanner span
 
 At [8b1a674f](https://github.com/e-wrks/cod/tree/8b1a674f6783ebec8cbb432522971da5cd29a773)
