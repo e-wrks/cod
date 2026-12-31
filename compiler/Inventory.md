@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the supplied reader
+
+At [04957243](https://github.com/e-wrks/cod/tree/04957243e458ae4f4c8dfb9f4a94d24e9ccee111)
+the [checker](checking/Bodies.cod) follows `read()` to the full body
+supplied by [read_module](Revision.cod). That body has its own locals,
+return and cleanup. It sees the enclosing module world and arguments.
+The first argument of `parse_source` forwards the callback supplied by
+`analyze`. The receiver and supplier can name the request owner differently.
+[Call selection](checking/Calls.cod) compares the formal target and
+permissions and follows the actual loans for the two owner roles.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+The [fixed references](checking/Sequence.cod) retain separate result
+loans. The explicit result placement for `new_unit` uses the document
+owner N, also used for `bodies`. The explicit `ref` input to
+`diagnostic_scratch` borrows `issue` in P. Its result is a distinct
+writable loan in P. The pending requests use D. The `Bindings` result
+borrows W through `world.operators`. See [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+A private 121-source observer checked all thirteen input positions on
+the production `cfe` entry. Renaming locals or owner binders and adding
+a sibling taking a niladic callback preserved the selection. Swapping
+the two diagnostic arguments displaced the scratch loan at position
+eight despite their shared type and owner. The next statement,
+`val usable`, remains pending. This checks the call and its receipt.
+The constructors, parser and callback still need execution.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 130 sources
+including 24 pcl files through EOF. Totals were 1,789,546 bytes for
+`cfe` and 1,789,528 for `cod`. Both intact entries returned 1 at
+preparation without producing a successor.
+
 ### Check the diagnostic progress installation
 
 At [11834bc3](https://github.com/e-wrks/cod/tree/11834bc31c21fa05e887ddf215a96718578dd202)
