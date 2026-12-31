@@ -81,8 +81,11 @@ func environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner
                 } else {
                     evaluate(out, item)
                     tag(out, "  %owner_pair", item.id)
-                    if (item.managed) { numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder) }
-                    else { out.append(" = insertvalue { ptr, i64 } poison, ptr null") }
+                    if (item.counted) { tag(out, " = insertvalue { ptr, i64 } poison, ptr %p", item.id) }
+                    else {
+                        if (item.managed) { numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder) }
+                        else { out.append(" = insertvalue { ptr, i64 } poison, ptr null") }
+                    }
                     tag(out, ", 0\n  %loan", item.id)
                     tag(out, " = insertvalue { ptr, i64 } %owner_pair", item.id)
                     tag(out, ", i64 %v", item.id)
@@ -610,14 +613,6 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         out.append("\n")
         return
     }
-    if (kind == (ReadPart:ValueAction)) {
-        tag(out, "  %pair", id)
-        numbered(out, " = load %Plain, ptr %slot", expr.binder)
-        tag(out, "\n  %v", id)
-        tag(out, " = extractvalue %Plain %pair", id)
-        if (expr.second) { out.append(", 3\n") } else { out.append(", 2\n") }
-        return
-    }
     if (kind == (ReadSlot:ValueAction)) {
         if (expr.counted && expr.managed) {
             base(out, id, expr.binder)
@@ -651,6 +646,12 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         }
         ref left:const Term in G -> {
             evaluate(out, left)
+            if (kind == (ReadPart:ValueAction)) {
+                tag(out, "  %v", id)
+                tag(out, " = extractvalue %Plain %answer", left.id)
+                if (expr.second) { out.append(", 3\n") } else { out.append(", 2\n") }
+                return
+            }
             case expr.field of {
                 null -> {}
                 ref cell:const FieldLocation in G -> { field_read(out, expr, left.id, cell) return }

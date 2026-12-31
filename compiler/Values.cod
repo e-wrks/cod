@@ -597,32 +597,44 @@ func ordered_operands(result:Term in G, graph:Functions in G, entry:const Reache
     return null in G
 }
 
-func component(graph:Functions in G, entry:const ReachedText in N, value:const CheckedValue in N)
+func part_position(entry:const ReachedText in N, target:const MethodType in N, field:const ProductField in N)
+    -> Part ∀[const owner N] {
+    case target of {
+        ProductType { const ref key = product } -> {
+            case declared_product(entry, key) of {
+                null -> { return OutsidePair:Part }
+                ref product:const RootProduct in N -> { return position(product.first, field) }
+            }
+        }
+        _ -> { return OutsidePair:Part }
+    }
+}
+
+func component(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, value:const CheckedValue in N)
     -> ptr Term in G ∀[owner G, const owner N] {
-    case value.slot of {
+    case value.expression.child of {
         null -> { return null in G }
-        ref slot:const ValueSlot in N -> {
-            if (!copied_product(slot)) return null in G
-            case slot.target of {
-                ProductType { const ref key = product } -> {
-                    case declared_product(entry, key) of {
+        ref base:const Expression in N -> {
+            case fact(facts, base) of {
+                null -> { return null in G }
+                ref answer:const CheckedValue in N -> {
+                    case value.part of {
                         null -> { return null in G }
-                        ref product:const RootProduct in N -> {
-                            case value.part of {
+                        ref field:const ProductField in N -> {
+                            val part <- part_position(entry, answer.target, field)
+                            if (part == (OutsidePair:Part)) return null in G
+                            const ref read = operation(graph, ReadPart:ValueAction)
+                            read.second <- part == (SecondWord:Part)
+                            read.first = term(graph, entry, source, facts, edge, base)
+                            case read.first of {
                                 null -> { return null in G }
-                                ref field:const ProductField in N -> {
-                                    val part <- position(product.first, field)
-                                    if (part == (OutsidePair:Part)) return null in G
-                                    const ref read = operation(graph, ReadPart:ValueAction)
-                                    read.binder <- slot.binder.first
-                                    read.second <- part == (SecondWord:Part)
-                                    return read
-                                }
+                                ref pair:const Term in G -> { if (!immediate(pair)) return null in G }
                             }
+                            return read
                         }
                     }
                 }
-                _ -> { return null in G }
             }
         }
     }
@@ -694,7 +706,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                     return fixed_read(graph, build.declaration)
                 }
             }
-            if (value.operation_kind == (ReadPart:ValueAction)) return component(graph, entry, value)
+            if (value.operation_kind == (ReadPart:ValueAction)) return component(graph, entry, source, facts, edge, value)
             if (value.operation_kind == (PendingCall:ValueAction)) {
                 case value.invocation of {
                     null -> {}
@@ -738,7 +750,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                 }
                                 invoke.called = nullable_result(graph, entry, call, edge, facts.installation)
                             }
-                            ProductType -> { invoke.called = plain_result(graph, entry, call, edge) }
+                            ProductType -> { invoke.called = routine_body(graph, entry, call, edge, ImmediateResult:ResultForm, facts.installation) }
                             _ -> { invoke.called = active_result(graph, entry, call, edge, facts.installation) }
                         }
                         case invoke.called of { null -> { return null in G }; _ -> {} }
@@ -1677,7 +1689,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
 }
 
 func full_group(graph:Functions in G, entry:const ReachedText in N, site:const BodyInvocation in N,
-    scope:const Actions in N, group:const SuppliedGroup in N, method:const FreeMethod in N, edge:ByteLength,
+    scope:const Actions in N, group:const SuppliedGroup in N, package:Package, filename:const SourceBytes in N, edge:ByteLength,
     ptr provider:const Actions in N)
     -> ptr Function in G ∀[owner G, const owner N] {
     case site.result of {
@@ -1694,7 +1706,7 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
     case scope.continuation of { null -> {}; _ -> { return null in G } }
     case group.names.views of { null -> {}; _ -> { return null in G } }
     case scope.delayed of { null -> {}; _ -> { return null in G } }
-    case reached_file(entry, method.package, method.filename) of {
+    case reached_file(entry, package, filename) of {
         null -> { return null in G }
         ref file:const ReachedText in N -> {
             case group.expression.literal of {
@@ -1723,7 +1735,7 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
                     }
                     val span <- make ByteSpan { first <- group.expression.first; past <- group.expression.past }
                     return body(graph, entry, file.revision.source, scope.facts, edge, edge, scope,
-                        method.package, method.filename, span, literal.body, GroupResult:ResultForm, provider, null in G)
+                        package, filename, span, literal.body, GroupResult:ResultForm, provider, null in G)
                 }
             }
         }
@@ -1735,12 +1747,20 @@ func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:
     case site.input.supplier of {
         null -> { return null in G }
         ref caller:const Application in N -> {
-            case caller.method of {
+            case site.input.group of {
                 null -> { return null in G }
-                ref method:const FreeMethod in N -> {
-                    case site.input.group of {
+                ref group:const SuppliedGroup in N -> {
+                    case caller.member of {
+                        null -> {}
+                        ref method:const MemberMethod in N -> {
+                            return full_group(graph, entry, site, scope, group, method.package, method.filename, edge, provider)
+                        }
+                    }
+                    case caller.method of {
                         null -> { return null in G }
-                        ref group:const SuppliedGroup in N -> { return full_group(graph, entry, site, scope, group, method, edge, provider) }
+                        ref method:const FreeMethod in N -> {
+                            return full_group(graph, entry, site, scope, group, method.package, method.filename, edge, provider)
+                        }
                     }
                 }
             }
@@ -2886,6 +2906,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                             case slot.target of {
                                 ViewResult -> { read.operation_kind <- RelayView:ValueAction }
                                 RuneType -> { if (slot.writable) return null in G }
+                                StringType -> { read.counted <- true }
                                 _ -> { read.managed <- true }
                             }
                             result.magnitude <- position:UInt64
@@ -2902,12 +2923,16 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
     case supply.captured of {
         null -> { return null in G }
         ref saved:const CapturedSlots in N -> {
-            case saved.records of {
-                null -> {}
-                ref record:const RecordBuild in N -> {
-                    case record.previous of { null -> {}; _ -> { return null in G } }
-                    val position <- supply_position(supply, null in N, null in N, record)
-                    if (!save_fixed(graph, result, record.declaration, position)) return null in G
+            ptr records:const RecordBuild in N = saved.records
+            more <- true
+            while (more) {
+                case records of {
+                    null -> { more <- false }
+                    ref record:const RecordBuild in N -> {
+                        val position <- supply_position(supply, null in N, null in N, record)
+                        if (!save_fixed(graph, result, record.declaration, position)) return null in G
+                        records = record.previous
+                    }
                 }
             }
             case saved.loan of {

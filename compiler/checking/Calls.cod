@@ -1311,8 +1311,11 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
                                     case offered.first of {
                                         null -> {
                                             case body.first of { null -> {}; _ -> { return false } }
-                                            case offered.result of { VoidType -> {}; _ -> { return false } }
-                                            return case body.result of { VoidType -> true; _ -> false }
+                                            return case offered.result of {
+                                                VoidType -> case body.result of { VoidType -> true; _ -> false }
+                                                BoolType -> case body.result of { BoolType -> true; _ -> false }
+                                                _ -> false
+                                            }
                                         }
                                         ref param:const FormalInput in N -> {
                                             case body.first of {

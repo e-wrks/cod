@@ -5,7 +5,7 @@ using "cod/operators" { (==), (+) }
 using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, ViewResult, HereType } }
+using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, StringType, ViewResult, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { MethodBody, EntryNames, LocalUse, ExitInstallation }
 using "./checking/Calls.cod" { ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
@@ -77,6 +77,16 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
     return null in N
 }
 
+# A readonly text parameter alone cannot justify retaining its byte
+# address. Follow relays to the literal in the immutable image.
+func image_text(input:const CallInput in N) -> bool ∀[const owner N] {
+    if (input.form != (ImageText:InputForm)) return false
+    return case input.forwarded of {
+        null -> input.expression.kind == (Text:ExpressionKind)
+        ref prior:const CallInput in N -> image_text(prior)
+    }
+}
+
 # The full body keeps the supplier's input positions, followed by the
 # fixed loans visible when it was written. Each relay passes that same
 # record. Zero is a miss here, before selecting a component.
@@ -105,6 +115,7 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
                                         ProductType -> position
                                         ArrayType -> position
                                         RuneType -> position
+                                        StringType -> if (image_text(item)) { position } else { 0:ComponentIndex }
                                         ViewResult -> position
                                         _ -> 0:ComponentIndex
                                     }
@@ -122,11 +133,16 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
     case supply.captured of {
         null -> { return 0:ComponentIndex }
         ref saved:const CapturedSlots in N -> {
-            case saved.records of {
-                null -> {}
-                ref item:const RecordBuild in N -> {
-                    position <- position + 1:ComponentIndex
-                    if (item is record && item.declaration.kind == (FixedReference:StatementKind)) return position
+            ptr records:const RecordBuild in N = saved.records
+            val more_records <- true
+            while (more_records) {
+                case records of {
+                    null -> { more_records <- false }
+                    ref item:const RecordBuild in N -> {
+                        position <- position + 1:ComponentIndex
+                        if (item is record && item.declaration.kind == (FixedReference:StatementKind)) return position
+                        records = item.previous
+                    }
                 }
             }
             locals = saved.loan
