@@ -10,7 +10,7 @@ using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayT
 using "./Calls.cod" { Application, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, anchor, bound_value }
 using "./Entries.cod" Checking
-using "./Scalars.cod" { Context, checked_operand, record }
+using "./Scalars.cod" { Context, checked_operand, record, word_product }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 
@@ -74,6 +74,15 @@ func placement(ctx:const Context in N, env:const Environment in N, expr:const Ex
     }
 }
 
+func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
+    write:FieldWrite in N) -> bool ∀[owner N] {
+    write.value = checked_operand(ctx, check, env, write.input.value)
+    case write.value of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> { return same_scalar(value.target, write.field.target) }
+    }
+}
+
 func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     owner_input:const CallInput in N, write:FieldWrite in N) -> bool ∀[owner N] {
     const ref expr = write.input.value
@@ -110,14 +119,13 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     case write.value of {
         null -> { return false }
         ref value:const CheckedValue in N -> {
-            if (write.field.declaration.mode == (Plain:FieldMode)) return same_scalar(value.target, write.field.target)
             return prior_link(write.field, value, owner_input)
         }
     }
 }
 
 func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
-    owner_input:const CallInput in N, product:const RootProduct in N, expr:const Expression in N)
+    ptr owner_input:const CallInput in N, product:const RootProduct in N, expr:const Expression in N)
     -> ptr const Initializers in N ∀[owner N] {
     case field_writes(ctx.source, product, expr) of {
         null -> { return null in N }
@@ -127,7 +135,16 @@ func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, na
                 case cursor of {
                     null -> { return fields }
                     ref write:FieldWrite in N -> {
-                        if (!initialize(ctx, check, env, names, owner_input, write)) return null in N
+                        if (write.field.declaration.mode == (Plain:FieldMode)) {
+                            if (!inline_value(ctx, check, env, write)) return null in N
+                        } else {
+                            case owner_input of {
+                                null -> { return null in N }
+                                ref owner_slot:const CallInput in N -> {
+                                    if (!initialize(ctx, check, env, names, owner_slot, write)) return null in N
+                                }
+                            }
+                        }
                         cursor = write.next
                     }
                 }
@@ -188,6 +205,31 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
                     if (!bound_value(env, source.declaration, expr)) return false
                     const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.field.target)
                     read.record = source
+                    return true
+                }
+            }
+        }
+    }
+}
+
+# A bits result takes its values from the selected fields in written
+# order. There is no owner input or managed allocation for this make.
+export func bits_return(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    if (!word_product(ctx.entry, ctx.result)) return false
+    case expr.placement of { null -> {}; _ -> { return false } }
+    case selected_product(ctx.entry, env.names, expr) of {
+        null -> { return false }
+        ref product:const RootProduct in N -> {
+            case ctx.result of {
+                ProductType { const ref key = product } -> { if (!same_key(product.key, key)) return false }
+                _ -> { return false }
+            }
+            case initialized(ctx, check, env, env.names, null in N, product, expr) of {
+                null -> { return false }
+                ref fields:const Initializers in N -> {
+                    const ref result = record(ctx, expr, BuildBits:ValueAction, ctx.result)
+                    result.bits = fields
                     return true
                 }
             }

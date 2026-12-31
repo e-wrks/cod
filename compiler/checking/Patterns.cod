@@ -8,7 +8,7 @@ using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Expr
 using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, CaseCandidate, same_key }
 using "./Definitions.cod" declared_sum
 using "./../formation" MethodType { SumType }
-using "./Calls.cod" { ValueAction, SumBuild, FieldWrite, same_scalar, PendingMatch, ArmPattern, ReceivedField, CheckedValue }
+using "./Calls.cod" { Computation, ValueAction, SumBuild, FieldWrite, same_scalar, SumMatch, ArmPattern, ReceivedField, CheckedValue }
 using "./Construction.cod" { named_field, plain, marked, written, all_written }
 using "./Entries.cod" Checking
 using "./Locals.cod" Environment
@@ -114,7 +114,7 @@ func pattern_at(source:const SourceBytes in N, names:const EntryNames in N, sche
 }
 
 func patterns(source:const SourceBytes in N, names:const EntryNames in N, schema:const SumSchema in N,
-    decision:PendingMatch in N, arms:const CaseItems in N) -> bool ∀[owner N] {
+    decision:SumMatch in N, arms:const CaseItems in N) -> bool ∀[owner N] {
     ptr cursor:const CaseArm in N = arms.first
     ptr last:ArmPattern in N = null
     while (true) {
@@ -145,11 +145,11 @@ export func match_subject(ctx:Context in N, check:Checking in N, env:Environment
     case item.value of {
         null -> { return false }
         ref expr:const Expression in N -> {
-            if (expr.kind != (Call:ExpressionKind)) return true
             case checked_operand(ctx, check, env, expr) of {
                 null -> { return false }
                 ref value:const CheckedValue in N -> {
-                    const ref decision = make PendingMatch in N { statement = item; subject = value; first = null }
+                    const ref decision = make SumMatch in N { previous = ctx.facts.decisions; statement = item; subject = value; first = null }
+                    ctx.facts.decisions = decision
                     env.decision = decision
                     case value.alternatives of {
                         null -> { return true }

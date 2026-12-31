@@ -8,10 +8,10 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statem
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { PendingMatch, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { SumMatch, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
-    ptr decision:const PendingMatch, ptr dynamic:const Active,
+    ptr decision:const SumMatch, ptr dynamic:const Active,
     ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     # A supplied body uses its own name stream in the supplier's activation.
     const ref caller:const Application, const ref routine:const Routine, const ref names:const EntryNames,
@@ -115,14 +115,16 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
     case bound_slot(env.slots, site) of {
         null -> {}
         ref item:const ValueSlot in N -> {
-            case item.input of {
-                null -> {
-                    const ref arg = supply(actuals, value, LocalValue:InputForm)
-                    arg.slot = item
-                    return true
-                }
-                # Preserve the actual loan when forwarding a formal.
-                _ -> {}
+            # A computed scalar formal already holds its argument value.
+            # Forward loans separately, retaining their original owner.
+            val saved <- case item.input of {
+                null -> true
+                ref input:const CallInput in N -> input.form == (Computed:InputForm)
+            }
+            if (saved) {
+                const ref arg = supply(actuals, value, LocalValue:InputForm)
+                arg.slot = item
+                return true
             }
         }
     }

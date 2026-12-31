@@ -157,12 +157,41 @@ func binary(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:co
         read_byte(out, id, left, right.id)
         return
     }
-    val compare <- kind != (Add:ValueAction) && kind != (Subtract:ValueAction)
+    if (kind == (Add:ValueAction) || kind == (Subtract:ValueAction) || kind == (Multiply:ValueAction)) {
+        tag(out, "  %pair", id)
+        out.append(" = call { i64, i1 } @llvm.")
+        case kind of {
+            Add -> { out.append("uadd") }
+            Subtract -> { out.append("usub") }
+            _ -> { out.append("umul") }
+        }
+        tag(out, ".with.overflow.i64(i64 %v", left)
+        tag(out, ", i64 %v", right.id)
+        tag(out, ")\n  %overflow", id)
+        tag(out, " = extractvalue { i64, i1 } %pair", id)
+        tag(out, ", 1\n  %ok", id)
+        tag(out, " = xor i1 true, %overflow", id)
+        out.append("\n")
+        succeed(out, id)
+        tag(out, "  %v", id)
+        tag(out, " = extractvalue { i64, i1 } %pair", id)
+        out.append(", 0\n")
+        return
+    }
+    val divides <- kind == (Divide:ValueAction) || kind == (Remainder:ValueAction)
+    if (divides) {
+        tag(out, "  %ok", id)
+        tag(out, " = icmp ne i64 %v", right.id)
+        out.append(", 0\n")
+        succeed(out, id)
+    }
+    val compare <- !divides
     if (compare) { tag(out, "  %test", id) }
     else { tag(out, "  %v", id) }
     case kind of {
-        Add -> { out.append(" = add") }
-        Subtract -> { out.append(" = sub") }
+        Divide -> { out.append(" = udiv") }
+        Remainder -> { out.append(" = urem") }
+        AtLeast -> { out.append(" = icmp uge") }
         Less -> { out.append(" = icmp ult") }
         Greater -> { out.append(" = icmp ugt") }
         AtMost -> { out.append(" = icmp ule") }
@@ -663,6 +692,9 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
     ptr cursor:const Function in G = graph.first
     case cursor of { null -> { return }; _ -> {} }
     out.append("%Scalar = type { i1, i64 }\n")
+    out.append("declare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\n")
+    out.append("declare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\n")
+    out.append("declare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\n")
     out.append("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n")
     literals(out, graph)
     while (true) {
