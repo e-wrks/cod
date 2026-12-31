@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Read the installed parsing session
+
+At [d0d50784](https://github.com/e-wrks/cod/tree/d0d5078456390bd9280669f2929bd43a071d85cf),
+[child](../bundled/pcl/Parsing.cod) needs the current session
+offset before and after delivery. The second read can give a different
+answer even though the same record remains installed. The same applies
+to the failure test on the current outcome.
+
+[Checking](checking/Scalars.cod) gives each projected component
+an implicit slot at its expression in the executing routine. The
+[loan](checking/Views.cod) identifies the selected installation,
+the delivered record and the exact component. A formal borrowing
+the same target remains an ordinary parameter.
+[Preparation](Values.cod) requires the supplying scope's installation
+and receipt to agree with the loan. [Emission](ValueEmission.cod)
+takes the installed record explicitly and reads the controller and
+offset at the component's declaration index. Ordinary field access
+then uses the current backing. See CoD v0.12.1
+[Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record).
+
+A private 126-source observer selected `borrow_input`, `offset`
+and `failed` on the actual `cfe` path. Preparation with the
+child's own scope in place of the installer declined the offset
+read. A harness ran the emitted functions with both edge widths
+at packaged `-O0` and `-O2`.
+
+- Two contexts borrowed sessions at offsets 64 and 208 in one P.
+  Passing the first, second and first again gave 8, 3 and 8.
+  After moving P and editing both sessions the reads gave
+  4,294,967,301 and 2. Only the two failure outcomes tested true.
+- Reversing the run and issue declarations or the written labels
+  independently preserved the answers. A conditional reading
+  outcome before choosing between two offset reads also passed.
+  The harness supplied each record explicitly. This leaves the
+  surrounding installation, callback and restoration to execute.
+
+Both commands built at `-O2` with the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++. Each read 135 sources including 24 pcl
+through EOF, 1,956,681 bytes for `cfe` and 1,956,663 for `cod`.
+Both returned 1 before publishing a successor.
+
 ### Deliver the borrowed reader fields
 
 At [9a541a8e](https://github.com/e-wrks/cod/tree/9a541a8eba10ebee4e8229cb317a63f63e06917b),
