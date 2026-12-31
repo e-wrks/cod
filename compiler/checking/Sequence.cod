@@ -19,7 +19,7 @@ using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, assign_local, local_bits, bits_return }
 using "./Calls.cod" { ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, matches_owner, actual, bound_slot, fixed_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, matches_owner, actual, bound_slot, fixed_at, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { record, Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -60,7 +60,9 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
 func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
     facility:Facility, expression:const Expression in N) -> bool ∀[owner N] {
     return positional_inputs((value) => {{
-        if (scalar_input(ctx, env, value)) {
+        # Ordinary nested results participate by their selected type.
+        # The process exit facility retains its own status input.
+        if ((facility == (Ordinary:Facility) && value.kind == (Call:ExpressionKind)) || scalar_input(ctx, env, value)) {
             case checked_operand(ctx, check, env, value) of {
                 null -> { return false }
                 ref read:const CheckedValue in N -> {
@@ -384,7 +386,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                             }
                             case ctx.result of {
                                 RequiredProduct { const ref key = product, const ref role = role } -> {
-                                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, item, expr, key, role)
+                                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, expr, key, role)
                                     return forwarded_return(ctx, check, env, expr)
                                 }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
@@ -631,17 +633,18 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
     }
 }
 
-# Only the immediate return of the bound target is covered here.
-# A rebind would require following the new target instead.
-func return_record(ctx:Context in N, env:Environment in N, item:const Statement in N, expr:const Expression in N,
+# Later calls can change the target's fields or introduce another
+# record. The return still selects its own binding by declaration.
+func return_record(ctx:Context in N, env:Environment in N, expr:const Expression in N,
     key:const DefinitionKey in N, role:const ByteSpan in N) -> bool ∀[owner N] {
-    case env.records of {
+    ptr selected_build:const RecordBuild in N = null
+    case env.current of {
+        null -> { return false }
+        ref use:const LocalUse in N -> { selected_build = record_at(env, use.binder) }
+    }
+    case selected_build of {
         null -> { return false }
         ref build:const RecordBuild in N -> {
-            case build.declaration.next of {
-                null -> { return false }
-                ref next:const Statement in N -> { if (next is not item) return false }
-            }
             if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
             case build.anchor of {
                 null -> { return false }
@@ -692,14 +695,15 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     }
     if (!outer && item.kind == (FixedReference:StatementKind) &&
         expr.kind != (FieldWrites:ExpressionKind) && expr.kind != (Construction:ExpressionKind)) {
-        # Only a placed loan can join the enclosing list here. Later
-        # reads still need the binder selected inside this arm.
+        # A result loan retains its allocator, including when the
+        # selected owner comes from the actual argument.
         if (!fixed(ctx, check, env, names, item)) return false
         case env.loan of {
             null -> { return false }
             ref loan:const RequiredLoan in N -> {
                 if (loan.declaration is not item) return false
-                return case loan.source.placement of { null -> false; _ -> true }
+                case loan.source.placement of { null -> {}; _ -> { return true } }
+                return case loan.owner_input of { null -> false; _ -> true }
             }
         }
     }
@@ -713,18 +717,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         case selected_product(ctx.entry, names, expr) of {
             null -> {}
             ref product:const RootProduct in N -> {
-                if (!construct_local(ctx, check, env, names, item, product, expr)) return false
-                # In a conditional arm only the adjacent return of
-                # this binding is ready. Preserve the next demand.
-                if (!outer) {
-                    case item.next of {
-                        null -> {}
-                        ref next:const Statement in N -> {
-                            if (next.kind != (Return:StatementKind)) { env.pending = next }
-                        }
-                    }
-                }
-                return true
+                return construct_local(ctx, check, env, names, item, product, expr)
             }
         }
     }
@@ -834,7 +827,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             case ctx.result of {
                 ProductType -> { return bits_return(ctx, check, env, expr) }
                 RequiredProduct { const ref key = product, const ref role = role } -> {
-                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, item, expr, key, role)
+                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, expr, key, role)
                     case expr.literal of { null -> { return forwarded_return(ctx, check, env, expr) }; _ -> {} }
                     return return_group(ctx, check, env, expr)
                 }

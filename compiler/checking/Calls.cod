@@ -75,7 +75,7 @@ export data SumBuild {
 export data CheckedValue {
     ptr bits:const Initializers, ptr variant:const SumBuild,
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
-    ptr presence:const PresenceBinding, ptr record:const RecordBuild, ptr member:const MemberCall, ptr projection:const Projection, ptr part:const ProductField, ptr alternatives:const SumSchema, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
+    ptr presence:const PresenceBinding, ptr record:const RecordBuild, ptr loan:const RequiredLoan, ptr member:const MemberCall, ptr projection:const Projection, ptr part:const ProductField, ptr alternatives:const SumSchema, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
 export data Computation {
     # A supplied body reads fixed loans from its lexical environment.

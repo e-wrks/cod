@@ -18,7 +18,7 @@ using "./Entries.cod" { Checking, EntryChecks, body_check, remember_call, magnit
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -121,7 +121,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
+        bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; loan = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -1027,6 +1027,13 @@ func product_read(ctx:Context in N, expr:const Expression in N, base:const Expre
 
 func fixed_member(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     fixed:const CallInput in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case fixed.record of {
+        null -> {}
+        ref build:const RecordBuild in N -> {
+            const ref target = make ProductType in N { product = build.fields.product.key }
+            return projected(ctx, expr, label, target, fixed, false, null in N, null in N)
+        }
+    }
     case fixed.loan of {
         null -> { return null in N }
         ref loan:const RequiredLoan in N -> {
