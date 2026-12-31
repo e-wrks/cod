@@ -8,7 +8,7 @@ using "./Spelling.cod" named
 using "./Syntax.cod" { Statement, StatementKind, Block, NativeHead, Routine }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package, MethodBody }
 using "./checking" { CallInputs, CallInput, Application, CallCheck, StatusBody,
-    TextCopy, TextReturn, ArrayLoan, OwnerArgument, Delivery, ProviderCheck, ProviderReturn,
+    ArrayLoan, OwnerArgument, Delivery, ProviderCheck, ProviderReturn,
     InstalledHandle, HereInvocation }
 
 func native(call:const Application in N, name:const String in T, constructor:bool)
@@ -53,7 +53,7 @@ func supported(provider:const ProviderCheck in N, delivery:const Delivery in N)
     }
 }
 
-func takes_snapshot(call:const Application in N, text:const TextCopy in N, copy:const Application in N)
+func forwards_text(call:const Application in N, copy:const Application in N)
     -> bool ∀[const owner N] {
     case copy.byte_copy of { null -> { return false }; _ -> {} }
     case copy.placement of {
@@ -64,10 +64,6 @@ func takes_snapshot(call:const Application in N, text:const TextCopy in N, copy:
         null -> { return false }
         ref argument:const CallInput in N -> {
             case argument.next of { null -> {}; _ -> { return false } }
-            case argument.text of {
-                null -> { return false }
-                ref actual:const TextCopy in N -> { if (actual is not text) return false }
-            }
             case copy.inputs.first of {
                 null -> { return false }
                 ref input:const CallInput in N -> {
@@ -117,8 +113,8 @@ func complete(report:const Application in N, bytes:const ArrayLoan in N) -> bool
     }
 }
 
-export func standard_error(result:const TextReturn in N) -> ptr const Delivery in N ∀[const owner N] {
-    case result.status.status_body of {
+export func standard_error(call:const Application in N) -> ptr const Delivery in N ∀[const owner N] {
+    case call.status_body of {
         null -> { return null in N }
         ref status:const StatusBody in N -> {
             if (status.outcome != (Accepted:CallCheck)) return null in N
@@ -128,8 +124,8 @@ export func standard_error(result:const TextReturn in N) -> ptr const Delivery i
                     case status.bytes of {
                         null -> { return null in N }
                         ref bytes:const ArrayLoan in N -> {
-                            if (!complete(result.status, bytes) || !sends(delivery, bytes)) return null in N
-                            if (!takes_snapshot(result.status, result.text, bytes.source)) return null in N
+                            if (!complete(call, bytes) || !sends(delivery, bytes)) return null in N
+                            if (!forwards_text(call, bytes.source)) return null in N
                         }
                     }
                     case status.provider of {

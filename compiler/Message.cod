@@ -14,7 +14,7 @@ using "./checking" { Application, CallInputs, CallInput, InputForm, MemberCall, 
 
 # The checker admits nonzero literal bytes and the LF escape. Keep
 # triple-quoted literals out until their delimiters are handled.
-func literal(out:StringBuilder in O, source:const SourceBytes in N, value:const Expression in N)
+export func literal(out:StringBuilder in O, source:const SourceBytes in N, value:const Expression in N)
     -> bool ∀[owner O, const owner N] {
     if (value.kind != (Text:ExpressionKind)) return false
     val past <- value.past - 1:ByteLength

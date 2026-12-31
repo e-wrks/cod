@@ -89,7 +89,7 @@ export data Condition =
     }
 # A false test reaches the next guard. A true test returns immediately.
 export data EarlyReturn {
-    const ref condition:const Condition, const ref status:const Application, ptr next:EarlyReturn,
+    const ref condition:const Condition, const ref status:Application, ptr next:EarlyReturn,
 }
 # Keep the scalar on normal return, release the owner even on failure,
 # then deliver the saved status only if cleanup completed normally.
@@ -181,7 +181,7 @@ export data StatusBody {
     ptr presence:const PresenceTest,
     ptr protected:const ProtectedTest,
     ptr workspace:const Workspace, ptr bytes:const ArrayLoan,
-    ptr early:const EarlyReturn, ptr completion:RegionReturn,
+    ptr early:EarlyReturn, ptr completion:RegionReturn,
     outcome:CallCheck, ptr gap:const ByteSpan,
 }
 

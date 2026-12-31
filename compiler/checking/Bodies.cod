@@ -14,7 +14,7 @@ using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, Me
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, returns_status }
+using "./Calls.cod" { Application, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -206,6 +206,25 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
         null -> { return null in N }
         ref names:const EntryNames in N -> { check_status(entry, call, body, names, result) }
     }
+    # Each sibling inherits the enclosing path. Checking one arm must
+    # not make a second use of the same selected report look recursive.
+    case result.early of {
+        null -> {}
+        ref first:EarlyReturn in N -> {
+            const ref parent = make Active in N { body = body; parent = path }
+            ptr next:EarlyReturn in N = first
+            val more <- true
+            while (more) {
+                case next of {
+                    null -> { more <- false }
+                    ref edge:EarlyReturn in N -> {
+                        demand(entry, edge.status, parent)
+                        next = edge.next
+                    }
+                }
+            }
+        }
+    }
     case result.delivery of {
         null -> {}
         ref delivery:const Delivery in N -> {
@@ -226,8 +245,8 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     }
 }
 
-func demand(entry:const ReachedText in N, first:Application in N) -> void ∀[owner N] {
-    ptr path:const Active in N = null
+func demand(entry:const ReachedText in N, first:Application in N, ptr initial:const Active in N) -> void ∀[owner N] {
+    ptr path:const Active in N = initial
     ptr cursor:Application in N = first
     while (true) {
         case cursor of {
@@ -254,7 +273,7 @@ func check_selected(entry:const ReachedText in N, ptr first:Application in N) ->
         case cursor of {
             null -> { return }
             ref call:Application in N -> {
-                if (returns_status(call)) { demand(entry, call) }
+                if (returns_status(call)) { demand(entry, call, null in N) }
                 cursor = call.next
             }
         }

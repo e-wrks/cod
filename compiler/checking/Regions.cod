@@ -105,7 +105,7 @@ func guard(check:Checking in N, item:const Statement in N,
             }
             case check.last_call of {
                 null -> { return null in N }
-                ref status:const Application in N -> {
+                ref status:Application in N -> {
                     return make EarlyReturn in N { condition = test; status = status; next = null }
                 }
             }
