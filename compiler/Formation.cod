@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, StandardGreater, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8, TextDecode }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, StandardGreater, StandardAtLeast, StandardProduct, StandardQuotient, StandardRemainder, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8, TextDecode }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr receiver_methods:ReceiverMethods, ptr vector:const ArrayShape,
@@ -1596,7 +1596,9 @@ func share_operations(dest:Bindings in W, head:Binding in W) -> void ∀[const o
 func arithmetic(item:const Binding in W) -> bool ∀[const owner W] {
     return item.facility == (StandardAddition:Facility) || item.facility == (StandardSubtraction:Facility) ||
         item.facility == (StandardAtMost:Facility) || item.facility == (StandardLess:Facility) ||
-        item.facility == (StandardGreater:Facility)
+        item.facility == (StandardGreater:Facility) || item.facility == (StandardAtLeast:Facility) ||
+        item.facility == (StandardProduct:Facility) || item.facility == (StandardQuotient:Facility) ||
+        item.facility == (StandardRemainder:Facility)
 }
 
 func contribute(methods:FreeMethods in W, item:const Binding in D) -> void ∀[owner W, const owner D] {
@@ -3227,6 +3229,10 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         if (named(source, first, past, "<=")) { item.facility <- StandardAtMost:Facility }
         if (named(source, first, past, "<")) { item.facility <- StandardLess:Facility }
         if (named(source, first, past, ">")) { item.facility <- StandardGreater:Facility }
+        if (named(source, first, past, ">=")) { item.facility <- StandardAtLeast:Facility }
+        if (named(source, first, past, "*")) { item.facility <- StandardProduct:Facility }
+        if (named(source, first, past, "/")) { item.facility <- StandardQuotient:Facility }
+        if (named(source, first, past, "%")) { item.facility <- StandardRemainder:Facility }
     }
     scope.first = item
 }

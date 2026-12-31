@@ -133,6 +133,7 @@ func convertible(ctx:Context in N, child:const Expression in N, target:const Met
         ref inner:const CheckedValue in N -> {
             case inner.target of {
                 RuneType -> { return case target of { UInt32Type -> true; _ -> false } }
+                UInt8Type -> { return case target of { UInt64Type -> true; _ -> false } }
                 UInt32Type -> { return case target of { UInt64Type -> true; _ -> false } }
                 _ -> {}
             }
@@ -253,6 +254,10 @@ func binary(ctx:Context in N, expr:const Expression in N, op:const Operation in 
     case use.facility of {
         StandardAddition -> { return record(ctx, expr, Add:ValueAction, left.target) }
         StandardSubtraction -> { return record(ctx, expr, Subtract:ValueAction, left.target) }
+        StandardProduct -> { return record(ctx, expr, Multiply:ValueAction, left.target) }
+        StandardQuotient -> { return record(ctx, expr, Divide:ValueAction, left.target) }
+        StandardRemainder -> { return record(ctx, expr, Remainder:ValueAction, left.target) }
+        StandardAtLeast -> { return record(ctx, expr, AtLeast:ValueAction, make BoolType in N {}) }
         StandardAtMost -> { return record(ctx, expr, AtMost:ValueAction, make BoolType in N {}) }
         StandardLess -> { return record(ctx, expr, Less:ValueAction, make BoolType in N {}) }
         StandardGreater -> { return record(ctx, expr, Greater:ValueAction, make BoolType in N {}) }
