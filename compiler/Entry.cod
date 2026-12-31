@@ -107,6 +107,10 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
         Callback -> { return callback(names, scope, source, locals, value) }
         Integer -> { return true }
         BooleanLiteral -> { return true }
+        CaseValue -> {
+            if (case_value(names, scope, source, locals, value)) return true
+            case names.gap of { null -> { return stop(names, value.first, value.past) }; _ -> { return false } }
+        }
         Conditional -> {
             case value.child of {
                 null -> { return stop(names, value.first, value.past) }
@@ -411,7 +415,7 @@ func protected_block(names:EntryNames in N, scope:const Bindings in W, source:co
 }
 
 func presence(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    absent:const Block in N, arm:const CaseArm in N, name:ByteSpan, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
+    absent:const CaseArm in N, arm:const CaseArm in N, name:ByteSpan, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
     if (ty.operator_name || ty.symbolic_owner) return false
     val readonly <- case ty.readonly of { null -> false; _ -> true }
     case ty.function of { null -> {}; _ -> { return false } }
@@ -437,12 +441,71 @@ func presence(names:EntryNames in N, scope:const Bindings in W, source:const Sou
 
 # After the null-first match has been resolved, its second arm
 # may bind the target or just test presence.
+export func binding_for(names:const EntryNames in N, absent:const CaseArm in N)
+    -> ptr const PresenceBinding in N ∀[const owner N] {
+    ptr cursor:const PresenceBinding in N = names.presence
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref binding:const PresenceBinding in N -> {
+                if (binding.absent is absent) return binding
+                cursor = binding.next
+            }
+        }
+    }
+    return null in N
+}
+
 export func first_arm(item:const Statement in N) -> ptr const CaseArm in N ∀[const owner N] {
     case item.arms of { null -> { return null in N }; ref arms:const CaseItems in N -> { return arms.first } }
 }
 
 # The null arm precedes one typed reference arm. Leave the reference
 # out of the subject and out of the null arm's lexical environment.
+# A value arm introduces its receiver only after the subject and
+# the absent alternative have been read in the enclosing scope.
+func case_value(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
+    case value.child of {
+        null -> { return false }
+        ref subject:const Expression in N -> {
+            if (subject.kind != (Call:ExpressionKind) || !operand(names, scope, source, locals, subject)) return false
+        }
+    }
+    case value.arms of {
+        null -> { return false }
+        ref arms:const CaseItems in N -> {
+            case arms.first of {
+                null -> { return false }
+                ref absent:const CaseArm in N -> {
+                    if (!named(source, absent.head.first, absent.head.past, "null")) return false
+                    case absent.guard of { null -> {}; _ -> { return false } }
+                    case absent.receipt of { null -> {}; _ -> { return false } }
+                    case absent.value of {
+                        null -> { return false }
+                        ref answer:const Expression in N -> {
+                            if (!operand(names, scope, source, locals, answer)) return false
+                        }
+                    }
+                    if (!typed_arm(names, scope, source, absent, absent.next)) return false
+                }
+            }
+        }
+    }
+    case names.last_presence of {
+        null -> { return false }
+        ref binding:const PresenceBinding in N -> {
+            case binding.arm.value of {
+                null -> { return false }
+                ref answer:const Expression in N -> {
+                    const ref local = make Local in N { receiver <- false; name <- binding.name; previous = locals }
+                    return operand(names, scope, source, local, answer)
+                }
+            }
+        }
+    }
+}
+
 func nullable_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, absent:const CaseArm in N) -> bool ∀[owner N, const owner W] {
     case absent.guard of { null -> {}; _ -> { return false } }
@@ -451,13 +514,13 @@ func nullable_arms(names:EntryNames in N, scope:const Bindings in W, source:cons
         null -> { return false }
         ref block:const Block in N -> {
             if (!statements(names, scope, source, locals, true, block.body)) return false
-            return typed_arm(names, scope, source, block, absent.next)
+            return typed_arm(names, scope, source, absent, absent.next)
         }
     }
 }
 
 func typed_arm(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    absent:const Block in N, ptr next:const CaseArm in N) -> bool ∀[owner N, const owner W] {
+    absent:const CaseArm in N, ptr next:const CaseArm in N) -> bool ∀[owner N, const owner W] {
     case next of {
         null -> { return false }
         ref arm:const CaseArm in N -> {

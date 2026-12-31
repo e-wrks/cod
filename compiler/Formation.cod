@@ -310,7 +310,7 @@ export data CatchBinding {
 # The presence arm's annotation resolves here. Only checking the
 # subject can establish the corresponding owner and field.
 export data PresenceBinding {
-    const ref absent:const Block, const ref arm:const CaseArm, name:ByteSpan,
+    const ref absent:const CaseArm, const ref arm:const CaseArm, name:ByteSpan,
     const ref target:const DefinitionKey, ptr axis:const MethodType, owner_name:ByteSpan, readonly:bool, ptr next:PresenceBinding,
 }
 # An array allocation resolves where the body was read. Its caller
@@ -597,7 +597,7 @@ func plain_product(item:const Binding in W) -> bool ∀[const owner W] {
 # A reference arm may receive a product or a complete byte array.
 # The index type comes from the definition visible here.
 export func arm_binding(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan,
-    absent:const Block in N, arm:const CaseArm in N, name:ByteSpan, role:ByteSpan, readonly:bool)
+    absent:const CaseArm in N, arm:const CaseArm in N, name:ByteSpan, role:ByteSpan, readonly:bool)
     -> ptr PresenceBinding in N ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of {
         null -> { return null in N }

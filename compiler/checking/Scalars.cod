@@ -5,20 +5,20 @@ using "cod/operators" { (==), (>) }
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches }
-using "./../Entry.cod" grouped_write
+using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs }
-using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
+using "./../Formation.cod" { same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, bound_slot, fixed_input, relay }
+using "./Locals.cod" { Environment, matches_owner, bound_slot, fixed_input, relay }
 using "./Entries.cod" { Checking, EntryChecks, body_check, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -489,7 +489,7 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case header.departure of { null -> {}; _ -> { return null in N } }
-    case header.result of { VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case header.result of { NullableProduct -> {}; VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
@@ -680,6 +680,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
                             }
                         }
                         ProductType -> { return sequence_result(ctx, call, header) }
+                        NullableProduct -> { return sequence_result(ctx, call, header) }
                         SumType -> { return sequence_result(ctx, call, header) }
                         _ -> {}
                     }
@@ -769,6 +770,95 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
     }
 }
 
+# A result role belongs to the selected routine. Its actual argument
+# identifies the corresponding owner in the scope of the arm.
+func nullable_owner(value:const CheckedValue in N, binding:const PresenceBinding in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case binding.axis of { null -> {}; _ -> { return null in N } }
+    case value.call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case value.target of {
+                NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                    if (!same_key(key, binding.target) || (readonly && !binding.readonly)) return null in N
+                    case result_input(call, role) of {
+                        null -> { return null in N }
+                        ref arg:const CallInput in N -> { return arg.forwarded }
+                    }
+                }
+                _ -> { return null in N }
+            }
+        }
+    }
+}
+
+func value_binding(ctx:const Context in N, expr:const Expression in N)
+    -> ptr const PresenceBinding in N ∀[const owner N] {
+    case ctx.path.body.names of {
+        null -> { return null in N }
+        ref names:const EntryNames in N -> {
+            case expr.arms of {
+                null -> { return null in N }
+                ref arms:const CaseItems in N -> {
+                    case arms.first of {
+                        null -> { return null in N }
+                        ref absent:const CaseArm in N -> { return binding_for(names, absent) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func case_answer(ctx:Context in N, expr:const Expression in N, subject:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case value_binding(ctx, expr) of {
+        null -> { return null in N }
+        ref binding:const PresenceBinding in N -> {
+            case operand(ctx, subject) of {
+                null -> { return null in N }
+                ref value:const CheckedValue in N -> {
+                    case nullable_owner(value, binding) of {
+                        null -> { return null in N }
+                        ref origin:const CallInput in N -> {
+                            if (!matches_owner(ctx.source, origin, binding.owner_name)) return null in N
+                            return arm_results(ctx, expr, binding, value, origin)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Establish the absent answer before the present slot exists. Each
+# use already names its own binder in the selected body.
+func arm_results(ctx:Context in N, expr:const Expression in N, binding:const PresenceBinding in N,
+    value:const CheckedValue in N, origin:const CallInput in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case arm_value(ctx, binding.absent) of {
+        null -> { return null in N }
+        ref absent:const CheckedValue in N -> {
+            matched_slot(ctx.facts, binding, value, origin)
+            case arm_value(ctx, binding.arm) of {
+                null -> { return null in N }
+                ref present:const CheckedValue in N -> {
+                    if (!same_scalar(absent.target, present.target)) return null in N
+                    const ref result = record(ctx, expr, CaseAnswer:ValueAction, absent.target)
+                    result.presence = binding
+                    return result
+                }
+            }
+        }
+    }
+}
+
+func arm_value(ctx:Context in N, arm:const CaseArm in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case arm.value of {
+        null -> { return null in N }
+        ref value:const Expression in N -> { return operand(ctx, value) }
+    }
+}
+
 func conditional(ctx:Context in N, expr:const Expression in N, test:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case operand(ctx, test) of {
@@ -808,18 +898,18 @@ func product_type(entry:const ReachedText in N, ty:const MethodType in N)
 # intervening link. A readonly root or link limits later access.
 func projected(ctx:Context in N, expr:const Expression in N, label:ByteSpan, ty:const MethodType in N,
     ptr origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
-    ptr receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
+    ptr receiver:const ProductMatch in N, ptr matched:const FieldMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
     case product_type(ctx.entry, ty) of {
         null -> { return null in N }
         ref product:const RootProduct in N -> {
-            return member_value(ctx, expr, label, product, origin, readonly, base, receiver)
+            return member_value(ctx, expr, label, product, origin, readonly, base, receiver, matched)
         }
     }
 }
 
 func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, product:const RootProduct in N,
     ptr origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
-    ptr receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
+    ptr receiver:const ProductMatch in N, ptr matched:const FieldMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
     case product_member(ctx.source, product, label) of {
         null -> { return null in N }
         ref field:const ProductField in N -> {
@@ -828,7 +918,7 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
             val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
             const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
             read.projection = make Projection in N {
-                product = product; owner_input = origin; base = base; receiver = receiver; field = field; readonly <- limited;
+                product = product; owner_input = origin; base = base; receiver = receiver; matched = matched; field = field; readonly <- limited;
                 rebindable <- !readonly && !field.declaration.fixed && field.declaration.mode == (Nullable:FieldMode)
             }
             return read
@@ -1025,7 +1115,7 @@ func product_read(ctx:Context in N, expr:const Expression in N, base:const Expre
             }
             while (true) {
                 case cursor of {
-                    null -> { return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N) }
+                    null -> { return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, null in N) }
                     ref method:const MemberMethod in N -> {
                         if (method.accessor && matches(method.spelling, ctx.source, label.first, label.past)) return null in N
                         cursor = method.next
@@ -1043,7 +1133,7 @@ func fixed_member(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
         null -> {}
         ref build:const RecordBuild in N -> {
             const ref target = make ProductType in N { product = build.fields.product.key }
-            return projected(ctx, expr, label, target, fixed, false, null in N, null in N)
+            return projected(ctx, expr, label, target, fixed, false, null in N, null in N, null in N)
         }
     }
     case fixed.loan of {
@@ -1055,7 +1145,7 @@ func fixed_member(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
                     case result of {
                         RequiredProduct { const ref key = product, val readonly <-, } -> {
                             const ref target = make ProductType in N { product = key }
-                            return projected(ctx, expr, label, target, fixed, readonly, null in N, null in N)
+                            return projected(ctx, expr, label, target, fixed, readonly, null in N, null in N, null in N)
                         }
                         _ -> { return null in N }
                     }
@@ -1081,7 +1171,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                                 case base_slot.input of {
                                     null -> { return null in N }
                                     ref origin:const CallInput in N -> {
-                                        return projected(ctx, expr, label, value.target, origin, loan.readonly, null in N, null in N)
+                                        return projected(ctx, expr, label, value.target, origin, loan.readonly, null in N, null in N, null in N)
                                     }
                                 }
                             }
@@ -1092,7 +1182,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                     null -> { return null in N }
                     ref prior:const Projection in N -> {
                         if (prior.field.declaration.mode != (Required:FieldMode) && prior.field.declaration.mode != (Plain:FieldMode)) return null in N
-                        return projected(ctx, expr, label, value.target, prior.owner_input, prior.readonly, prior, null in N)
+                        return projected(ctx, expr, label, value.target, prior.owner_input, prior.readonly, prior, null in N, null in N)
                     }
                 }
             }
@@ -1109,7 +1199,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                     if (use.binder.first == receiver.binding.name.first && use.binder.past == receiver.binding.name.past) {
                         ctx.local = use.next
                         return member_value(ctx, expr, label, receiver.product, receiver.subject.owner_input,
-                            receiver.binding.readonly, null in N, receiver)
+                            receiver.binding.readonly, null in N, receiver, null in N)
                     }
                 }
             }
@@ -1143,6 +1233,13 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
             }
             case slot.input of {
                 null -> {
+                    case slot.matched_field of {
+                        null -> {}
+                        ref match:const FieldMatch in N -> {
+                            return projected(ctx, expr, label, slot.target, match.owner_input,
+                                match.binding.readonly, null in N, null in N, match)
+                        }
+                    }
                     case slot.initializer of { null -> { return null in N }; _ -> {} }
                     return part(ctx, expr, label, slot)
                 }
@@ -1222,6 +1319,7 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
                         ref inner:const CheckedValue in N -> { return record(ctx, expr, Grouping:ValueAction, inner.target) }
                     }
                 }
+                CaseValue -> { return case_answer(ctx, expr, child) }
                 Conditional -> { return conditional(ctx, expr, child) }
                 Annotation -> { return annotation(ctx, expr, child) }
                 Brackets -> { return indexed(ctx, expr, child, false) }

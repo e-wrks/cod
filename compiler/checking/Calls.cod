@@ -57,7 +57,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
-    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor,
+    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer,
 }
 export data FieldMatch {
     const ref subject:const CheckedValue, const ref binding:const PresenceBinding,
@@ -175,7 +175,7 @@ export data ProductMatch {
 # projections retain the preceding selection, never a payload address.
 export data Projection {
     const ref product:const RootProduct,
-    ptr owner_input:const CallInput, ptr receiver:const ProductMatch, ptr base:const Projection,
+    ptr owner_input:const CallInput, ptr receiver:const ProductMatch, ptr matched:const FieldMatch, ptr base:const Projection,
     const ref field:const ProductField, readonly:bool, rebindable:bool,
 }
 # The witnesses fix the owners of the borrowed view in result order.
