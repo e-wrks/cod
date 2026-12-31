@@ -112,6 +112,8 @@ func callback(names:EntryNames in N, scope:const Bindings in W, source:const Sou
 func operand(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N, ptr locals:const Local in N,
     value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case value.kind of {
+        Construction -> { return product_value(names, scope, source, locals, value) }
+        FieldWrites -> { return product_value(names, scope, source, locals, value) }
         Callback -> { return callback(names, scope, source, locals, value) }
         Integer -> { return true }
         BooleanLiteral -> { return true }
@@ -341,12 +343,8 @@ func product_value(names:EntryNames in N, scope:const Bindings in W, source:cons
         case cursor of {
             null -> { return true }
             ref arg:const Argument in N -> {
-                if (arg.value.kind == (FieldWrites:ExpressionKind) || arg.value.kind == (Construction:ExpressionKind)) {
-                    if (!product_value(names, scope, source, locals, arg.value)) return false
-                } else {
-                    if (arg.value.kind != (NullLiteral:ExpressionKind) &&
-                        !operand(names, scope, source, locals, arg.value)) return false
-                }
+                if (arg.value.kind != (NullLiteral:ExpressionKind) &&
+                    !operand(names, scope, source, locals, arg.value)) return false
                 cursor = arg.next
             }
         }

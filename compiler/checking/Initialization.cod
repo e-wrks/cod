@@ -7,13 +7,13 @@ using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
 using "./../Formation.cod" { ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
-using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, formal, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, field_owner, bound_value, fixed_input, record_at }
+using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Locals.cod" { Environment, anchor, loan_anchor, field_owner, bound_value, fixed_input, record_at }
 using "./Entries.cod" Checking
-using "./Scalars.cod" { Context, checked_operand, placed_value, record, save_value, word_product, cell_literal }
+using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
-using "./Links.cod" selected_link
+using "./Links.cod" { selected_link, shares_owner, placed_link }
 
 func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
@@ -27,26 +27,6 @@ func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, own
             return case output of {
                 ArrayReference { const ref array = shape } -> octets(array) && same_array(array, expected)
                 _ -> false
-            }
-        }
-    }
-}
-
-# Different formals can witness the same owner in this activation.
-# The link still receives the offset from the selected operand.
-func shares_owner(ctx:const Context in N, ptr input:const CallInput in N,
-    dest:const CallInput in N) -> bool ∀[const owner N] {
-    case input of {
-        null -> { return false }
-        ref arg:const CallInput in N -> {
-            if (arg is dest) return true
-            # An explicit placement can refer to an outer grant. Its
-            # binder belongs to another declaration and source.
-            case formal(ctx.facts, arg) of { null -> { return false }; _ -> {} }
-            case formal(ctx.facts, dest) of { null -> { return false }; _ -> {} }
-            return case owner_role(dest) of {
-                null -> false
-                ref role:const ByteSpan in N -> matches_owner(ctx.source, arg, role)
             }
         }
     }
@@ -88,7 +68,7 @@ func prior_link(env:const Environment in N, field:const ProductField in N, value
     }
 }
 
-func placement(ctx:const Context in N, env:const Environment in N, expr:const Expression in N)
+export func placement(ctx:const Context in N, env:const Environment in N, expr:const Expression in N)
     -> ptr const CallInput in N ∀[const owner N] {
     case expr.placement of {
         null -> { return null in N }
@@ -212,22 +192,11 @@ func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
     field:const ProductField in N, owner_input:const CallInput in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (expr.kind == (Call:ExpressionKind)) {
-        case placed_value(ctx, check, env, expr) of {
+        case placed_link(ctx, check, env, owner_input, expr) of {
             null -> { return null in N }
             ref placed:const CheckedValue in N -> {
                 if (!admits_loan(field, placed.target)) return null in N
-                case placed.call of {
-                    null -> { return null in N }
-                    ref call:const Application in N -> {
-                        case call.destination of {
-                            null -> { return null in N }
-                            ref grant:const ResultOwner in N -> {
-                                if (!shares_owner(ctx, grant.allocator, owner_input)) return null in N
-                                return placed
-                            }
-                        }
-                    }
-                }
+                return placed
             }
         }
     }

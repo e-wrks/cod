@@ -40,6 +40,8 @@ export data CallInput {
     # Links retain their owner even at offset zero. A nested required
     # result can also take its owner from a selected argument.
     ptr link_owner:const CallInput, ptr function:const FunctionValue,
+    # A direct make has its own stores and no intervening local binding.
+    ptr created:const Initializers,
     ptr view_argument:const ViewReceipt, ptr component:const ViewLoan,
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     flag:bool, ptr slot:const ValueSlot, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
@@ -458,7 +460,7 @@ export data StatusBody {
 export func prepared_input(value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     return make CallInput in N {
-        link_owner = null; view_argument = null;
+        link_owner = null; view_argument = null; created = null;
         function = null; component = null; expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
         matched = null; buffer = null; bytes = null; borrow = null; supplier = null; relay = null; captured = null; group = null; presence = null; returned = null; formal = null; next = null
     }
@@ -909,6 +911,10 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         }
     }
     if (arg.form == (RecordLoan:InputForm)) {
+        case arg.created of {
+            null -> {}
+            ref fields:const Initializers in N -> { return same_key(fields.product.key, target) }
+        }
         case arg.record of {
             null -> { return false }
             ref record:const RecordBuild in N -> { return same_key(record.fields.product.key, target) }
