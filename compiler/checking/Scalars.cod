@@ -242,6 +242,7 @@ func binary(ctx:Context in N, expr:const Expression in N, op:const Operation in 
         StandardSubtraction -> { return record(ctx, expr, Subtract:ValueAction, left.target) }
         StandardAtMost -> { return record(ctx, expr, AtMost:ValueAction, make BoolType in N {}) }
         StandardLess -> { return record(ctx, expr, Less:ValueAction, make BoolType in N {}) }
+        StandardGreater -> { return record(ctx, expr, Greater:ValueAction, make BoolType in N {}) }
         _ -> { return null in N }
     }
 }

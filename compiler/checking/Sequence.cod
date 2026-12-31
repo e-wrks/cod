@@ -14,7 +14,7 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { CapturedSlots, BodyInvocation, ExitHandler, ValueAction, fact, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { CapturedSlots, BodyInvocation, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, computed, checked_operand, cell_literal }
@@ -637,26 +637,6 @@ func view_receipt(check:Checking in N, item:const Statement in N, expr:const Exp
     }
 }
 
-# Retain the checked operands of a local before entering a branch
-# whose condition may invoke further procedures.
-func before_branch(ctx:const Context in N, check:const Checking in N, item:const Statement in N)
-    -> bool ∀[const owner N] {
-    if (item.kind != (ValueBinding:StatementKind)) return false
-    case item.next of {
-        null -> { return false }
-        ref next:const Statement in N -> { if (next.kind != (Branch:StatementKind)) return false }
-    }
-    case check.last_call of {
-        null -> { return false }
-        ref call:const Application in N -> {
-            case fact(ctx.facts, call.expression) of {
-                null -> { return false }
-                ref value:const CheckedValue in N -> { return value.operation_kind == (PendingCall:ValueAction) }
-            }
-        }
-    }
-}
-
 func finished(ctx:const Context in N, check:const Checking in N, env:const Environment in N,
     names:const EntryNames in N, ptr returned:const Statement in N) -> bool ∀[const owner N] {
     case returned of {
@@ -827,7 +807,6 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             case link.prior of { null -> {}; _ -> { more <- false } }
                         }
                     }
-                    if (before_branch(ctx, check, item)) { more <- false }
                     # Only the absent arm of the product match continues.
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }
                     cursor = item.next

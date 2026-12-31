@@ -164,6 +164,7 @@ func binary(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:co
         Add -> { out.append(" = add") }
         Subtract -> { out.append(" = sub") }
         Less -> { out.append(" = icmp ult") }
+        Greater -> { out.append(" = icmp ugt") }
         AtMost -> { out.append(" = icmp ule") }
         Equal -> { out.append(" = icmp eq") }
         Unequal -> { out.append(" = icmp ne") }
