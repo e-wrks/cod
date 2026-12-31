@@ -717,7 +717,10 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         case call.reentry of {
                             null -> {}
                             ref target:const Actions in N -> {
-                                invoke.called = self_target(graph, target, facts, ScalarResult:ResultForm)
+                                case value.target of {
+                                    RequiredProduct -> { invoke.called = product_target(graph, call, target, edge) }
+                                    _ -> { invoke.called = self_target(graph, target, facts, ScalarResult:ResultForm) }
+                                }
                                 return operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
                             }
                         }
@@ -733,7 +736,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                         }
                                     }
                                 }
-                                invoke.called = walk(graph, entry, call, edge)
+                                invoke.called = nullable_result(graph, entry, call, edge, facts.installation)
                             }
                             ProductType -> { invoke.called = plain_result(graph, entry, call, edge) }
                             _ -> { invoke.called = active_result(graph, entry, call, edge, facts.installation) }
@@ -1269,6 +1272,37 @@ func matched_binding(facts:const Computation in N, value:const CheckedValue in N
         }
     }
     return null in N
+}
+
+# Checking matched this call to an ordinary ancestor in the same
+# interpretation. Locate its private function on this preparation
+# path, before the result or any descendant can be reused elsewhere.
+func product_target(graph:const Functions in G, call:const Application in N,
+    target:const Actions in N, edge:ByteLength) -> ptr const Function in G ∀[const owner G, const owner N] {
+    case call.method of {
+        null -> { return null in G }
+        ref method:const FreeMethod in N -> {
+            ptr cursor:const Function in G = graph.current
+            while (true) {
+                case cursor of {
+                    null -> { return null in G }
+                    ref fn:const Function in G -> {
+                        if (fn.storage_edge != edge) return null in G
+                        case fn.result_binder of { null -> {}; _ -> { return null in G } }
+                        if (fn.site.first == method.name.first && fn.site.past == method.name.past &&
+                            fn.package == method.package && same(fn.file, method.filename)) {
+                            if (fn.result != (ScalarResult:ResultForm)) return null in G
+                            case target.facts.installation of { null -> {}; _ -> { if (!fn.installed) return null in G } }
+                            case target.outward of { null -> {}; _ -> { if (!fn.transfer) return null in G } }
+                            return fn
+                        }
+                        cursor = fn.next
+                    }
+                }
+            }
+        }
+    }
+    return null in G
 }
 
 func self_target(graph:const Functions in G, actions:const Actions in N,
@@ -1997,19 +2031,21 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             fn.installed <- true
         }
     }
-    # A direct self call can use the current formals even inside a
-    # condition. Nested preparations restore the caller before testing
-    # failure. Only a completed function enters the reusable list.
-    ptr previous:const Function in G = graph.current
+    # Before publication next links the active preparations. Discard
+    # descendants which may refer back to an unfinished function.
+    ptr completed:const Function in G = graph.first
+    fn.next = graph.current
     graph.current = null
     if (edge == storage_edge) { graph.current = fn }
     case layout of { null -> {}; _ -> { graph.current = fn } }
     fn.body = steps(graph, entry, source, facts, edge, routine, fn, block)
-    graph.current = previous
-    if (graph.failed) return null in G
+    graph.current = fn.next
+    if (graph.failed) { graph.first = completed; return null in G }
     case routine of {
         null -> {}
-        ref actions:const Actions in N -> { if (!activation(fn, actions)) return null in G }
+        ref actions:const Actions in N -> {
+            if (!activation(fn, actions)) { graph.first = completed; return null in G }
+        }
     }
     fn.next = graph.first
     graph.first = fn
@@ -2063,9 +2099,15 @@ func scalar_call(graph:Functions in G, entry:const ReachedText in N, call:const 
     }
 }
 
+export func walk(graph:Functions in G, entry:const ReachedText in N, call:const Application in N, edge:ByteLength)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    return nullable_result(graph, entry, call, edge, null in N)
+}
+
 # The nullable result carries an offset in its checked owner. Prepare
 # the full activation so a nested rejection can bypass this result.
-export func walk(graph:Functions in G, entry:const ReachedText in N, call:const Application in N, edge:ByteLength)
+func nullable_result(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    edge:ByteLength, ptr provider:const Actions in N)
     -> ptr const Function in G ∀[owner G, const owner N] {
     if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
     case selected_result(call) of {
@@ -2093,7 +2135,7 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
                     }
                 }
             }
-            return routine_body(graph, entry, call, edge, ScalarResult:ResultForm, null in N)
+            return routine_body(graph, entry, call, edge, ScalarResult:ResultForm, provider)
         }
     }
 }
@@ -2527,7 +2569,12 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
     anchor:const CallInput in N, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
     const ref invoke = operation(graph, Invoke:ValueAction)
     case call.destination of {
-        null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, facts.installation) }
+        null -> {
+            case call.reentry of {
+                null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, facts.installation) }
+                ref target:const Actions in N -> { invoke.called = product_target(graph, call, target, edge) }
+            }
+        }
         _ -> { invoke.called = routine_body(graph, entry, call, edge, PlacedResult:ResultForm, facts.installation) }
     }
     ptr witness:const CallInput in N = null
@@ -3159,7 +3206,7 @@ func lookup_call(graph:Functions in G, entry:const ReachedText in N, source:cons
                         null -> { return null in G }
                         ref call:const Application in N -> {
                             const ref invoke = operation(graph, Invoke:ValueAction)
-                            invoke.called = walk(graph, entry, call, edge)
+                            invoke.called = nullable_result(graph, entry, call, edge, actions.facts.installation)
                             return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
                         }
                     }

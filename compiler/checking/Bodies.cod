@@ -14,7 +14,7 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { RequiredProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
@@ -134,7 +134,7 @@ func check_predicate(entry:const ReachedText in N, call:Application in N, body:c
                                     link_calls(entry, nested)
                                     if (nested.outcome == (Accepted:CallCheck)) {
                                         call.prefix = prefix
-                                        check_actions(entry, nested.calls, null in N)
+                                        check_actions(entry, nested.calls, null in N, null in N)
                                     }
                                 }
                             }
@@ -188,7 +188,7 @@ func check_member_body(entry:const ReachedText in N, ptr path:const Active in N,
         ref application:Application in N -> {
             application.body = body
             const ref frame = make Active in N { caller = application; installed = null; body = body; parent = path }
-            follow_actions(entry, application, frame)
+            follow_actions(entry, application, frame, null in N)
             return
         }
     }
@@ -271,6 +271,8 @@ func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput 
 }
 
 func ordinary_header(call:const Application in N) -> ptr const MethodHeader in N ∀[const owner N] {
+    case call.placement of { null -> {}; _ -> { return null in N } }
+    case call.destination of { null -> {}; _ -> { return null in N } }
     case call.function_slot of { null -> {}; _ -> { return null in N } }
     case call.substitution of { null -> {}; _ -> { return null in N } }
     case call.method of {
@@ -279,7 +281,30 @@ func ordinary_header(call:const Application in N) -> ptr const MethodHeader in N
     }
 }
 
-func reentry(parent:const Application in N, call:const Application in N)
+# Only the checking walk needs writable access to the affected scopes.
+# A supplied group has a separate scope even though it has no ordinary
+# callee. Keep it between its invoker and the calls in its body.
+data Trail {
+    const ref scope:Actions, ptr call:const Application, ptr outer:Trail,
+    ptr target:Trail, ptr waiting:Trail, ptr next:Trail,
+}
+
+func enter_scope(scope:Actions in N, ptr call:const Application in N, ptr outer:Trail in N)
+    -> ref Trail in N ∀[owner N] {
+    return make Trail in N { scope = scope; call = call; outer = outer; target = null; waiting = null; next = null }
+}
+
+func same_product_result(result:const MethodType in N, key:const DefinitionKey in N,
+    site:const ByteSpan in N, access:bool) -> bool ∀[const owner N] {
+    case result of {
+        RequiredProduct { const ref other = product, const ref binder = role, val readonly <-, } -> {
+            return same_key(key, other) && access == readonly && binder.first == site.first && binder.past == site.past
+        }
+        _ -> { return false }
+    }
+}
+
+func reentry(parent:const Application in N, call:const Application in N, direct:bool)
     -> ptr const Actions in N ∀[const owner N] {
     case ordinary_header(parent) of {
         null -> { return null in N }
@@ -291,8 +316,17 @@ func reentry(parent:const Application in N, call:const Application in N)
                     if (left.procedure != right.procedure) return null in N
                     case right.departure of { null -> {}; _ -> { return null in N } }
                     case left.result of {
-                        BoolType -> { case right.result of { BoolType -> {}; _ -> { return null in N } } }
-                        VoidType -> { case right.result of { VoidType -> {}; _ -> { return null in N } } }
+                        BoolType -> {
+                            if (!direct) return null in N
+                            case right.result of { BoolType -> {}; _ -> { return null in N } }
+                        }
+                        RequiredProduct { const ref product = product, const ref role = role, val readonly <-, } -> {
+                            if (!same_product_result(right.result, product, role, readonly)) return null in N
+                        }
+                        VoidType -> {
+                            if (!direct) return null in N
+                            case right.result of { VoidType -> {}; _ -> { return null in N } }
+                        }
                         _ -> { return null in N }
                     }
                     if (!same_inputs(left.first, right.first)) return null in N
@@ -303,8 +337,80 @@ func reentry(parent:const Application in N, call:const Application in N)
     }
 }
 
+# Defer the two implicit inputs until the ancestor has checked the
+# remaining calls. Admit one target per segment with no new installer.
+func retain_path(frame:Trail in N, target:Trail in N) -> bool ∀[owner N] {
+    case frame.target of {
+        null -> {}
+        ref prior:Trail in N -> { return prior is target }
+    }
+    case frame.scope.installed of { null -> {}; _ -> { return false } }
+    case frame.scope.handler of { null -> {}; _ -> { return false } }
+    if (frame is not target) {
+        case frame.outer of {
+            null -> { return false }
+            ref parent:Trail in N -> { if (!retain_path(parent, target)) return false }
+        }
+        frame.next = target.waiting
+        target.waiting = frame
+    }
+    frame.target = target
+    return true
+}
+
+func recursive_target(ptr trail:Trail in N, call:const Application in N, body:const MethodBody in N)
+    -> ptr const Actions in N ∀[owner N] {
+    case trail of {
+        null -> { return null in N }
+        ref start:Trail in N -> {
+            ptr cursor:Trail in N = start
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref frame:Trail in N -> {
+                        case frame.call of {
+                            null -> {}
+                            ref prior:const Application in N -> {
+                                if (prior.body is body) {
+                                    case reentry(prior, call, frame is start) of {
+                                        null -> { return null in N }
+                                        ref target:const Actions in N -> {
+                                            if (!retain_path(start, frame)) return null in N
+                                            return target
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        cursor = frame.outer
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func complete_path(root:Trail in N) -> bool ∀[owner N] {
+    ptr cursor:Trail in N = root.waiting
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref frame:Trail in N -> {
+                if (!needs_view(frame.scope, root.scope.facts.installation)) return false
+                case root.scope.outward of {
+                    null -> {}
+                    ref target:const ExitHandler in N -> { if (!destination(frame.scope, target)) return false }
+                }
+                cursor = frame.next
+            }
+        }
+    }
+    return true
+}
+
 func check_actions(entry:const ReachedText in N, ptr first:Application in N,
-    ptr parent:const Active in N) -> void ∀[owner N] {
+    ptr parent:const Active in N, ptr trail:Trail in N) -> void ∀[owner N] {
     ptr cursor:Application in N = first
     while (true) {
         case cursor of {
@@ -315,19 +421,9 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
                     ref body:const MethodBody in N -> {
                         if (!entered(parent, body)) {
                             const ref path = make Active in N { caller = call; installed = null; body = body; parent = parent }
-                            follow_actions(entry, call, path)
+                            follow_actions(entry, call, path, trail)
                         } else {
-                            case parent of {
-                                null -> {}
-                                ref frame:const Active in N -> {
-                                    if (frame.body is body) {
-                                        case frame.caller of {
-                                            null -> {}
-                                            ref caller:const Application in N -> { call.reentry = reentry(caller, call) }
-                                        }
-                                    }
-                                }
-                            }
+                            call.reentry = recursive_target(trail, call, body)
                         }
                     }
                 }
@@ -455,7 +551,7 @@ func called_effects(scope:Actions in N, call:const Application in N) -> bool ∀
 }
 
 func check_group(entry:const ReachedText in N, path:const Active in N, site:BodyInvocation in N,
-    caller:const Application in N, group:const SuppliedGroup in N) -> void ∀[owner N] {
+    caller:const Application in N, group:const SuppliedGroup in N, trail:Trail in N) -> void ∀[owner N] {
     case supplier_scope(path, caller) of {
         null -> {}
         ref lexical:const Active in N -> {
@@ -470,7 +566,7 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
                             link_members(entry, nested, path)
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 site.scope = checked
-                                check_actions(entry, nested.calls, path)
+                                check_actions(entry, nested.calls, path, enter_scope(checked, null in N, trail))
                                 if (!effects(checked)) { site.scope = null in N }
                             }
                         }
@@ -496,7 +592,7 @@ func invocation_effects(scope:Actions in N, group:const Actions in N) -> bool �
     }
 }
 
-func follow_groups(entry:const ReachedText in N, path:const Active in N, actions:Actions in N)
+func follow_groups(entry:const ReachedText in N, path:const Active in N, actions:Actions in N, trail:Trail in N)
     -> void ∀[owner N] {
     const ref live = make Active in N {
         caller = path.caller; body = path.body; parent = path.parent; installed = actions
@@ -512,7 +608,7 @@ func follow_groups(entry:const ReachedText in N, path:const Active in N, actions
                         case site.input.group of {
                             null -> {}
                             ref group:const SuppliedGroup in N -> {
-                                check_group(entry, live, site, caller, group)
+                                check_group(entry, live, site, caller, group, trail)
                                 case site.scope of {
                                     null -> {}
                                     ref checked:const Actions in N -> {
@@ -529,7 +625,7 @@ func follow_groups(entry:const ReachedText in N, path:const Active in N, actions
     }
 }
 
-func follow_actions(entry:const ReachedText in N, call:Application in N, path:const Active in N)
+func follow_actions(entry:const ReachedText in N, call:Application in N, path:const Active in N, ptr outer:Trail in N)
     -> void ∀[owner N] {
     case path.body.names of {
         null -> {}
@@ -546,10 +642,12 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                                 # A nested supplier needs this activation. Check any
                                 # selected view return before entering the installed body.
                                 call.actions = checked
-                                check_actions(entry, nested.calls, path)
+                                const ref trail = enter_scope(checked, call, outer)
+                                check_actions(entry, nested.calls, path, trail)
                                 link_members(entry, nested, path)
                                 if (nested.outcome != (Accepted:CallCheck) || !effects(checked) || !checked_installation(checked)) { call.actions = null in N; return }
-                                follow_groups(entry, path, checked)
+                                follow_groups(entry, path, checked, trail)
+                                if (!complete_path(trail)) { call.actions = null in N }
                             }
                         }
                     }
