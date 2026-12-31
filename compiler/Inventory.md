@@ -13,6 +13,37 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select the borrowed components
+
+At [c0e153f2](https://github.com/e-wrks/cod/tree/c0e153f23358869e936272637dabf34e912a33ca)
+[borrow_input](../bundled/pcl/Parsing.cod) returns the four references
+of `Context` by label. [Formation](Formation.cod) resolves their types
+and access in the declaring world and [the revision](Revision.cod)
+retains them in declaration order. [Checking](checking/Views.cod)
+follows the selected result key to those declarations and records
+the operands in written order. Each component retains the input selected
+by its operand as well as the corresponding result owner. Source and
+lines are readonly. The fixed references to the session and diagnostic
+permit writes through them. See CoD v0.12.1
+[Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#lexical-record-results).
+
+A private 122-source observer over the checked `cfe` input distinguished
+all four combinations of exchanging the first two component declarations
+and the first two written operands. Adding a fifth formal of the same
+array type in S left those selections intact. Both source formals
+received the same array. Changing just `source -> source` to
+`second -> source` selected input five instead of one in all four
+orders. Renaming the view and exchanging its owner parameters with
+the corresponding applications preserved the component selections.
+These observations cover direct references to formals. Installation,
+delivery through cleanup and execution of the parser body remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Their self-reads
+matched 131 sources including 24 pcl files through EOF, 1,821,227
+bytes for `cfe` and 1,821,209 for `cod`. Each returned 1 at preparation
+without producing a successor.
+
 ### Receive the parser input view
 
 At [f0926ec3](https://github.com/e-wrks/cod/tree/f0926ec3442c2592735ce3823f81147bd9d37dac)

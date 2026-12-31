@@ -593,33 +593,108 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
     }
 }
 
-func product_field(product:RootProduct in N, scope:const Bindings in W, source:const SourceBytes in N,
-    member:const Member in N) -> bool ∀[owner N, const owner W] {
-    case member.raw of { null -> {}; _ -> { return false } }
-    case member.owner_name of { null -> {}; _ -> { return false } }
-    case member.quantity of { null -> {}; _ -> { return false } }
-    case member.brackets of { null -> {}; _ -> { return false } }
-    case member.function of { null -> {}; _ -> { return false } }
+func resolved_field(scope:const Bindings in W, source:const SourceBytes in N, member:const Member in N)
+    -> ptr ProductField in N ∀[owner N, const owner W] {
+    case member.raw of { null -> {}; _ -> { return null in N } }
+    case member.quantity of { null -> {}; _ -> { return null in N } }
+    case member.brackets of { null -> {}; _ -> { return null in N } }
+    case member.function of { null -> {}; _ -> { return null in N } }
     case member.field_type of {
-        null -> { return false }
+        null -> { return null in N }
         ref name:const ByteSpan in N -> {
             case field_type(scope, source, name, member.mode) of {
-                null -> { return false }
+                null -> { return null in N }
                 ref ty:const MethodType in N -> {
-                    const ref field = make ProductField in N {
+                    return make ProductField in N {
                         declaration = member; name = copy_span(source, member.name.first, member.name.past) where [N -> S]
                         target = ty; next = null
                     }
-                    case product.last of {
-                        null -> { product.first = field }
-                        ref last:ProductField in N -> { last.next = field }
-                    }
-                    product.last = field
-                    return true
                 }
             }
         }
     }
+}
+
+func product_field(product:RootProduct in N, scope:const Bindings in W, source:const SourceBytes in N,
+    member:const Member in N) -> bool ∀[owner N, const owner W] {
+    case member.owner_name of { null -> {}; _ -> { return false } }
+    case resolved_field(scope, source, member) of {
+        null -> { return false }
+        ref field:ProductField in N -> {
+            case product.last of {
+                null -> { product.first = field }
+                ref last:ProductField in N -> { last.next = field }
+            }
+            product.last = field
+            return true
+        }
+    }
+}
+
+# A lexical record shares field resolution with products but has no
+# regional layout. Preserve the binders separately from its field order.
+export data ViewSchema {
+    const ref key:const DefinitionKey, const ref declaration:const TypeDeclaration,
+    ptr first:ProductField, ptr last:ProductField, ptr next:const ViewSchema,
+}
+
+func view_fields(scope:const Bindings in W, source:const SourceBytes in N, decl:const TypeDeclaration in N,
+    ptr previous:const ViewSchema in N) -> ptr const ViewSchema in N ∀[owner N, const owner W] {
+    case lookup(scope, source, decl.name.first, decl.name.past) of {
+        null -> { return null in N }
+        ref item:const Binding in W -> {
+            if (item.nominal_form != (ViewFamily:NominalForm)) return null in N
+            case item.type_slots of { null -> {}; _ -> { return null in N } }
+            const ref view_type = make ViewSchema in N {
+                key = retained_key(item) where [N -> D]; declaration = decl
+                first = null; last = null; next = previous
+            }
+            ptr cursor:const Member in N = decl.members
+            while (true) {
+                case cursor of {
+                    null -> { return view_type }
+                    ref member:const Member in N -> {
+                        if (member.mode != (Required:FieldMode) || !member.fixed) return null in N
+                        case member.owner_name of { null -> { return null in N }; _ -> {} }
+                        case member.type_arguments of { null -> {}; _ -> { return null in N } }
+                        case resolved_field(scope, source, member) of {
+                            null -> { return null in N }
+                            ref field:ProductField in N -> {
+                                case view_type.last of {
+                                    null -> { view_type.first = field }
+                                    ref last:ProductField in N -> { last.next = field }
+                                }
+                                view_type.last = field
+                            }
+                        }
+                        cursor = member.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func resolved_views(scope:const Bindings in W, source:const SourceBytes in N, unit:const Unit in N)
+    -> ptr const ViewSchema in N ∀[owner N, const owner W] {
+    ptr views:const ViewSchema in N = null
+    ptr cursor:const TypeDeclaration in N = unit.types
+    while (true) {
+        case cursor of {
+            null -> { return views }
+            ref decl:const TypeDeclaration in N -> {
+                if (decl.form == (LexicalRecord:TypeForm)) {
+                    case view_fields(scope, source, decl, views) of {
+                        null -> {}
+                        ref record:const ViewSchema in N -> { views = record }
+                    }
+                }
+                cursor = decl.next
+            }
+        }
+    }
+    return views
 }
 
 # Keep field identities in the declaring revision. Importing the product

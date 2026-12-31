@@ -173,11 +173,12 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
         Not -> {}
         Group -> {}
         Call -> {}
+        NamedReturn -> {}
         BehaveCall -> {}
         _ -> { return stop(names, value.first, value.past) }
     }
     case value.child of {
-        null -> { return stop(names, value.first, value.past) }
+        null -> { if (value.kind != (NamedReturn:ExpressionKind)) return stop(names, value.first, value.past) }
         ref child:const Expression in N -> {
             if (!operand(names, scope, source, locals, child)) return false
         }

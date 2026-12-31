@@ -1,0 +1,191 @@
+"""Select the reference components of a lexical record return."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { ByteSpan, SourceBytes }
+using "./../Syntax.cod" { Binder, TypeDeclaration, Argument, Expression, ExpressionKind, Member }
+using "./../Spelling.cod" same_word
+using "./../Formation.cod" { ViewSchema, ProductField, LocalUse, same_key }
+using "./../formation" { DefinitionKey, Package, FormalInput, ViewRole, MethodType { ViewResult, ProductType, ArrayType } }
+using "./../Revision.cod" { Revision, ReachedText }
+using "./../Project.cod" reached_file
+using "./Construction.cod" named_field
+using "./Calls.cod" { ViewReturn, ViewSelection, CallInput, same_array }
+using "./Locals.cod" { Environment, actual }
+
+# Pair the view's declaration binders with the selected result arguments.
+# Only the former and the field's owner name belong to this source.
+func field_role(source:const SourceBytes in N, decl:const TypeDeclaration in N, first:const ViewRole in N,
+    name:const ByteSpan in N) -> ptr const ViewRole in N ∀[const owner N] {
+    ptr params:const Binder in N = decl.binders
+    ptr roles:const ViewRole in N = first
+    ptr found:const ViewRole in N = null
+    while (true) {
+        case params of {
+            null -> {
+                case roles of { null -> { return found }; _ -> { return null in N } }
+            }
+            ref param:const Binder in N -> {
+                case roles of {
+                    null -> { return null in N }
+                    ref role:const ViewRole in N -> {
+                        if (same_word(source, name.first, name.past, param.name.first, param.name.past)) { found = role }
+                        roles = role.next
+                    }
+                }
+                params = param.next
+            }
+        }
+    }
+    return null in N
+}
+
+func compatible(field:const ProductField in N, role:const ViewRole in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    case slot.binder of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> {
+            if (site.first != role.binder.first || site.past != role.binder.past) return false
+        }
+    }
+    case field.declaration.readonly of { null -> { if (slot.readonly) return false }; _ -> {} }
+    case field.target of {
+        ArrayType { const ref vector = shape } -> {
+            return case slot.target of {
+                ArrayType { const ref received = shape } -> same_array(vector, received)
+                _ -> false
+            }
+        }
+        ProductType { const ref key = product } -> {
+            return case slot.target of {
+                ProductType { const ref other = product } -> same_key(key, other)
+                _ -> false
+            }
+        }
+        _ -> { return false }
+    }
+}
+
+func selected_input(env:Environment in N, expr:const Expression in N) -> ptr const CallInput in N ∀[owner N] {
+    if (expr.kind != (Name:ExpressionKind)) return null in N
+    case env.current of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            if (use.site.first != expr.first || use.site.past != expr.past) return null in N
+            env.current = use.next
+            return actual(env, use.binder)
+        }
+    }
+}
+
+func contains(result:const ViewReturn in N, field:const ProductField in N) -> bool ∀[const owner N] {
+    ptr cursor:const ViewSelection in N = result.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref item:const ViewSelection in N -> {
+                if (item.field is field) return true
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+func select_component(result:ViewReturn in N, source:const SourceBytes in N, roles:const ViewRole in N,
+    field:const ProductField in N, arg:const Argument in N, target:const CallInput in N) -> bool ∀[owner N] {
+    if (contains(result, field)) return false
+    case field.declaration.owner_name of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            case field_role(source, result.schema.declaration, roles, name) of {
+                null -> { return false }
+                ref role:const ViewRole in N -> {
+                    case target.formal of {
+                        null -> { return false }
+                        ref slot:const FormalInput in N -> { if (!compatible(field, role, slot)) return false }
+                    }
+                    const ref item = make ViewSelection in N {
+                        field = field; argument = arg; role = role; target = target; next = null
+                    }
+                    case result.last of {
+                        null -> { result.first = item }
+                        ref last:ViewSelection in N -> { last.next = item }
+                    }
+                    result.last = item
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func components(result:ViewReturn in N, declaring:const SourceBytes in N, roles:const ViewRole in N,
+    source:const SourceBytes in N, env:Environment in N, expr:const Expression in N) -> bool ∀[owner N] {
+    ptr cursor:const Argument in N = expr.arguments
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref arg:const Argument in N -> {
+                case arg.label of {
+                    null -> { return false }
+                    ref label:const ByteSpan in N -> {
+                        case named_field(source, result.schema.first, label) of {
+                            null -> { return false }
+                            ref field:const ProductField in N -> {
+                                case selected_input(env, arg.value) of {
+                                    null -> { return false }
+                                    ref target:const CallInput in N -> {
+                                        if (!select_component(result, declaring, roles, field, arg, target)) return false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    ptr fields:const ProductField in N = result.schema.first
+    while (true) {
+        case fields of {
+            null -> { return true }
+            ref field:const ProductField in N -> {
+                if (!contains(result, field)) return false
+                fields = field.next
+            }
+        }
+    }
+    return false
+}
+
+export func view_return(entry:const ReachedText in N, source:const SourceBytes in N, env:Environment in N,
+    ty:const MethodType in N, expr:const Expression in N) -> ptr const ViewReturn in N ∀[owner N] {
+    case ty of {
+        ViewResult { const ref key = schema, const ref roles = first } -> {
+            case reached_file(entry, key.package, key.filename) of {
+                null -> { return null in N }
+                ref file:const ReachedText in N -> {
+                    ptr cursor:const ViewSchema in N = file.revision.views
+                    while (true) {
+                        case cursor of {
+                            null -> { return null in N }
+                            ref schema:const ViewSchema in N -> {
+                                if (same_key(schema.key, key)) {
+                                    const ref result = make ViewReturn in N { schema = schema; first = null; last = null }
+                                    if (!components(result, file.revision.source, roles, source, env, expr)) return null in N
+                                    return result
+                                }
+                                cursor = schema.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ -> {}
+    }
+    return null in N
+}

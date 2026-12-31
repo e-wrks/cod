@@ -9,11 +9,12 @@ using "./../Formation.cod" { DelayedTransfer, SuppliedGroup, RegionLocal, EntryN
 using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
+using "./Views.cod" view_return
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, returning_body }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, checked_operand, cell_literal }
@@ -594,6 +595,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         last_test = null; last_read = null; last_call = null
     }
     ptr cursor:const Statement in N = block.body
+    ptr components:const ViewReturn in N = null
     ptr borrowed:const ViewReceipt in N = null
     ptr delayed:const DelayedTransfer in N = null
     ptr result_fields:const Initializers in N = null
@@ -655,10 +657,16 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                         }
                         ref expr:const Expression in N -> {
                             if (item.kind == (Return:StatementKind) &&
-                                (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind))) {
+                                (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
+                                 expr.kind == (NamedReturn:ExpressionKind))) {
                                 case item.next of { null -> {}; _ -> { return null in N } }
-                                result_fields = direct_result(ctx, caller, names, expr)
-                                case result_fields of { null -> { return null in N }; _ -> {} }
+                                if (expr.kind == (NamedReturn:ExpressionKind)) {
+                                    components = view_return(ctx.entry, ctx.source, env, ctx.result, expr)
+                                    case components of { null -> { return null in N }; _ -> {} }
+                                } else {
+                                    result_fields = direct_result(ctx, caller, names, expr)
+                                    case result_fields of { null -> { return null in N }; _ -> {} }
+                                }
                             } else {
                                 val group <- case expr.literal of {
                                     null -> false
@@ -727,7 +735,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
-        borrowed = borrowed; delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
+        components = components; borrowed = borrowed; delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor
