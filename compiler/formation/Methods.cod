@@ -522,7 +522,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     case ty.owner_name of {
         null -> {
             case ty.readonly of { null -> {}; _ -> { return false } }
-            case target of { RuneType -> {}; UInt8Type -> {}; UInt64Type -> {}; UInt64Brand -> {}; EnumType -> {}; BoolType -> {}; _ -> { return false } }
+            case target of { ProductType -> {}; RuneType -> {}; UInt8Type -> {}; UInt64Type -> {}; UInt64Brand -> {}; EnumType -> {}; BoolType -> {}; _ -> { return false } }
             input(header, label, target, false, false, null in W)
             return true
         }
