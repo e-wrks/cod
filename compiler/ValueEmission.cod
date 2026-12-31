@@ -8,7 +8,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "./ProductStorage.cod" FieldLocation
 using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
-using "./TreeEmission.cod" { decimal, numbered }
+using "./TreeEmission.cod" { decimal, numbered, header }
 using "./ResultSlots.cod" ComponentIndex
 using "./Values.cod" { Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
@@ -62,6 +62,47 @@ func resume(out:StringBuilder in O, id:ValueId, handler:const Handler in G) -> v
     out.append(":\n")
 }
 
+# The environment stores origins. Dereference a controller only when
+# the selected component is used, including after growth in the body.
+func environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+    tag(out, "  %supply_record", expr.id)
+    out.append(" = alloca { ptr, i64 }, i64 ")
+    decimal(out, expr.magnitude)
+    out.append("\n")
+    ptr cursor:const Term in G = expr.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const Term in G -> {
+                evaluate(out, item)
+                tag(out, "  %owner_pair", item.id)
+                numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder)
+                tag(out, ", 0\n  %loan", item.id)
+                tag(out, " = insertvalue { ptr, i64 } %owner_pair", item.id)
+                tag(out, ", i64 %v", item.id)
+                tag(out, ", 1\n  %component", item.id)
+                tag(out, " = getelementptr { ptr, i64 }, ptr %supply_record", expr.id)
+                out.append(", i64 ")
+                decimal(out, item.component:UInt64)
+                tag(out, "\n  store { ptr, i64 } %loan", item.id)
+                tag(out, ", ptr %component", item.id)
+                out.append("\n")
+                cursor = item.next
+            }
+        }
+    }
+}
+
+# Open the default lexical backing at the first placement. The owner
+# and current base remain live through the final supplied invocation.
+func open_scratch(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("  %start = call ptr @malloc(i64 8)\n  %missing = icmp eq ptr %start, null\n")
+    out.append("  br i1 %missing, label %failure, label %start_scratch\nstart_scratch:\n")
+    header(out, 4:ByteLength, 1:ByteLength, "%start")
+    out.append("  store ptr %start, ptr %scratch\n  %extent = getelementptr %Owner, ptr %scratch, i32 0, i32 1\n")
+    out.append("  store i64 8, ptr %extent\n")
+}
+
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val plain <- case expr.called of {
         null -> false
@@ -79,6 +120,12 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
             }
         }
     }
+    case expr.called of {
+        null -> {}
+        ref producer:const Function in G -> {
+            if (producer.result == (PlacedResult:ResultForm)) { open_scratch(out) }
+        }
+    }
     val id <- expr.id
     tag(out, "  %answer", id)
     if (expr.operation_kind == (DecodeRune:ValueAction)) {
@@ -92,6 +139,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 else { tag(out, " = call %Scalar @fn", fn.id) }
                 out.append("(")
                 val comma <- false
+                if (fn.result == (PlacedResult:ResultForm)) { out.append("ptr %scratch") comma <- true }
                 if (fn.result == (LexicalResult:ResultForm)) { out.append("ptr %destination") comma <- true }
                 if (fn.result == (GroupResult:ResultForm)) {
                     numbered(out, "ptr %supply", expr.binder)
@@ -112,20 +160,21 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (item.operation_kind == (RelayGroup:ValueAction) || item.operation_kind == (SupplyGroup:ValueAction)) {
-                    if (item.operation_kind == (SupplyGroup:ValueAction)) { out.append("ptr %environment") }
-                    else { numbered(out, "ptr %supply", item.binder) }
-                } else {
-                    if (item.operation_kind == (ReadCapture:ValueAction)) {
+                case item.operation_kind of {
+                    SupplyGroup -> { out.append("ptr %environment") }
+                    RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
+                    BuildSupply -> { tag(out, "ptr %supply_record", item.id) }
+                    ReadCapture -> {
                         tag(out, "ptr %controller", item.id)
-                        out.append(", ")
-                    } else {
+                        tag(out, ", i64 %v", item.id)
+                    }
+                    _ -> {
                         if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
                         else {
                             if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
                         }
+                        tag(out, "i64 %v", item.id)
                     }
-                    tag(out, "i64 %v", item.id)
                 }
                 case item.next of { null -> {}; _ -> { out.append(", ") } }
                 cursor = item.next
@@ -439,6 +488,7 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
     if (kind == (NewWords:ValueAction)) { new_words(out, expr) return }
     if (kind == (NewRecord:ValueAction)) { construct(out, expr) return }
     if (kind == (CopyText:ValueAction)) { copy_text(out, expr) return }
+    if (kind == (BuildSupply:ValueAction)) { environment(out, expr) return }
     if (kind == (ReadCapture:ValueAction)) {
         load_loan(out, id, expr.component, false)
         tag(out, "\n  %controller", id)
@@ -551,7 +601,7 @@ func loop(out:StringBuilder in O, step:const Step in G, first:ValueId) -> void �
             tag(out, ", label %after", id)
             tag(out, "\nbody", id)
             out.append(":\n")
-            if (!steps(out, step.group)) {
+            if (!steps(out, step.group, false)) {
                 tag(out, "  %v", id)
                 tag(out, " = add i64 1, %index", id)
                 out.append("\n")
@@ -567,7 +617,7 @@ func loop(out:StringBuilder in O, step:const Step in G, first:ValueId) -> void �
 
 func arm(out:StringBuilder in O, id:ValueId, ptr body:const Step in G, repeat:bool) -> void ∀[owner O, const owner G] {
     out.append(":\n")
-    if (!steps(out, body)) {
+    if (!steps(out, body, false)) {
         if (repeat) { tag(out, "  br label %test", id) }
         else { tag(out, "  br label %after", id) }
         out.append("\n")
@@ -590,7 +640,7 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> 
     if (step.kind == (Match:StatementKind)) {
         out.append(":\n")
         store(out, condition, step.binder)
-        if (!steps(out, step.group)) {
+        if (!steps(out, step.group, false)) {
             tag(out, "  br label %after", id)
             out.append("\n")
         }
@@ -719,7 +769,7 @@ func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:con
                     out.append(":\n")
                 }
                 receive(out, answer, arm.first)
-                if (!steps(out, arm.body)) { tag(out, "  br label %after", id) out.append("\n") }
+                if (!steps(out, arm.body, false)) { tag(out, "  br label %after", id) out.append("\n") }
                 if (arm.fallback) { more <- false }
                 else { tag(out, "next", arm.id) out.append(":\n") }
                 cursor = arm.next
@@ -758,7 +808,7 @@ func deliver_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void �
     }
 }
 
-func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner O, const owner G] {
+func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool ∀[owner O, const owner G] {
     ptr cursor:const Step in G = first
     while (true) {
         case cursor of {
@@ -806,9 +856,11 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                         case step.kind of {
                             Loop -> { branch(out, step, value.id) }
                             Return -> {
-                                tag(out, "  %result", step.id)
+                                if (hold) { out.append("  %held") }
+                                else { tag(out, "  %result", step.id) }
                                 tag(out, " = insertvalue %Scalar { i1 true, i64 0 }, i64 %v", value.id)
-                                tag(out, ", 1\n  ret %Scalar %result", step.id)
+                                if (hold) { out.append(", 1\n  br label %normal") }
+                                else { tag(out, ", 1\n  ret %Scalar %result", step.id) }
                                 out.append("\n")
                                 return true
                             }
@@ -828,7 +880,8 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                                 if (value.operation_kind == (NewWords:ValueAction)) {
                                     out.append(" = getelementptr i8, ptr %destination")
                                 } else {
-                                    numbered(out, " = getelementptr i8, ptr %data", value.binder)
+                                    if (value.operation_kind == (Invoke:ValueAction)) { out.append(" = getelementptr i8, ptr %scratch") }
+                                    else { numbered(out, " = getelementptr i8, ptr %data", value.binder) }
                                 }
                                 numbered(out, ", i64 0\n  %ref", step.binder)
                                 tag(out, " = add i64 0, %v", value.id)
@@ -977,17 +1030,25 @@ func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[ow
 func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
     if (!finished) { out.append("  br label %normal\n") }
     out.append("normal:\n  br label %drain\noutward:\n  br label %drain\nfailure:\n  br label %drain\n")
-    out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ { i1 true, i64 0 }, %normal ], [ { i1 true, i64 ")
+    out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ ")
+    if (fn.scratch) { out.append("%held") }
+    else { out.append("{ i1 true, i64 0 }") }
+    out.append(", %normal ], [ { i1 true, i64 ")
     case fn.handler of { null -> { out.append("0") }; ref handler:const Handler in G -> { decimal(out, handler.id:UInt64) } }
     out.append(" }, %outward ]\n")
     case fn.cleanup of {
         null -> {}
         ref write:const Step in G -> {
             out.append("  %armed = load i1, ptr %registered\n  br i1 %armed, label %restore, label %leave\nrestore:\n")
-            val returned <- steps(out, write)
+            val returned <- steps(out, write, false)
             assert !returned
             out.append("  br label %leave\nleave:\n")
         }
+    }
+    if (fn.scratch) {
+        out.append("  %live = load ptr, ptr %scratch\n  %acquired = icmp ne ptr %live, null\n")
+        out.append("  br i1 %acquired, label %release, label %done\nrelease:\n")
+        out.append("  call void @free(ptr %live)\n  br label %done\ndone:\n")
     }
     out.append("  ret %Scalar %pending\n}\n")
 }
@@ -1016,8 +1077,9 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 parameters(out, fn, false)
                 val cleanup <- case fn.cleanup of { null -> false; _ -> true }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
-                val finished <- steps(out, fn.body)
-                if (cleanup || fn.result == (GroupResult:ResultForm)) { drain(out, finished, fn) }
+                if (fn.scratch) { out.append("  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
+                val finished <- steps(out, fn.body, fn.scratch)
+                if (fn.scratch || cleanup || fn.result == (GroupResult:ResultForm)) { drain(out, finished, fn) }
                 else {
                     if (!finished) {
                         assert fn.result == (VoidResult:ResultForm)

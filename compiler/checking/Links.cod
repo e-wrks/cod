@@ -115,25 +115,41 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
     }
 }
 
-# The selected result role and the slot must trace to the same input.
+# A placed absence uses the selected result role even when there
+# is no local cursor to provide evidence of that role.
+export func return_absence(ctx:Context in N, env:Environment in N, expr:const Expression in N)
+    -> bool ∀[owner N] {
+    if (expr.kind != (PlacedNull:ExpressionKind)) return false
+    case ctx.result of {
+        NullableProduct { const ref role = role } -> {
+            case result_input(env.caller, role) of {
+                null -> { return false }
+                ref arg:const CallInput in N -> {
+                    case expr.placement of {
+                        null -> { return false }
+                        ref site:const ByteSpan in N -> {
+                            if (!matches_owner(ctx.source, arg, site)) return false
+                            record(ctx, expr, NullLink:ValueAction, ctx.result):void
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        _ -> { return false }
+    }
+}
+
+# A present result and the slot must trace to the same input.
 export func return_link(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N)
     -> bool ∀[owner N] {
+    if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
     case ctx.result of {
         NullableProduct {const ref key = product, const ref role = role, val readonly <-,} -> {
             if (!same_key(key, link.slot.target)) return false
             case result_input(env.caller, role) of {
                 null -> { return false }
                 ref arg:const CallInput in N -> { if (arg is not link.owner_input) return false }
-            }
-            if (expr.kind == (PlacedNull:ExpressionKind)) {
-                case expr.placement of {
-                    null -> { return false }
-                    ref site:const ByteSpan in N -> {
-                        if (!matches_owner(ctx.source, link.owner_input, site)) return false
-                        record(ctx, expr, NullLink:ValueAction, ctx.result):void
-                        return true
-                    }
-                }
             }
             if (expr.kind != (Name:ExpressionKind)) return false
             case ctx.receiver of {

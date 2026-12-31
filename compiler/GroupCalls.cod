@@ -2,11 +2,13 @@
 default {}
 
 using "cod/operators" { (==), (+) }
+using "bytes" ByteLength
+using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { ProductType, ArrayType } }
-using "./Syntax.cod" { Statement, StatementKind }
+using "./formation" { FormalInput, MethodType { ProductType, ArrayType, HereType } }
+using "./Syntax.cod" { Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" ExitInstallation
-using "./checking/Calls.cod" { Actions, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
+using "./checking/Calls.cod" { Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
 # available only after the installation in the selected block.
@@ -73,7 +75,7 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
 # The full body keeps the supplier's input positions, followed by the
 # fixed loans visible when it was written. Each relay passes that same
 # record. Zero is a miss here, before selecting a component.
-export func supply_position(supply:const CallInput in N, arg:const CallInput in N)
+export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N, ptr fixed:const RequiredLoan in N)
     -> ComponentIndex ∀[const owner N] {
     ptr cursor:const CallInput in N = null
     case supply.supplier of {
@@ -87,7 +89,7 @@ export func supply_position(supply:const CallInput in N, arg:const CallInput in 
             null -> { more <- false }
             ref item:const CallInput in N -> {
                 position <- position + 1:ComponentIndex
-                case arg.forwarded of {
+                case input of {
                     null -> {}
                     ref target:const CallInput in N -> {
                         if (target is item) {
@@ -108,7 +110,7 @@ export func supply_position(supply:const CallInput in N, arg:const CallInput in 
             }
         }
     }
-    case arg.forwarded of { null -> {}; _ -> { return 0:ComponentIndex } }
+    case input of { null -> {}; _ -> { return 0:ComponentIndex } }
     ptr locals:const RequiredLoan in N = null
     case supply.captured of {
         null -> { return 0:ComponentIndex }
@@ -119,7 +121,7 @@ export func supply_position(supply:const CallInput in N, arg:const CallInput in 
             null -> { return 0:ComponentIndex }
             ref loan:const RequiredLoan in N -> {
                 position <- position + 1:ComponentIndex
-                case arg.loan of {
+                case fixed of {
                     null -> {}
                     ref selected:const RequiredLoan in N -> {
                         if (loan is selected && loan.declaration.kind == (FixedReference:StatementKind)) return position
@@ -161,4 +163,125 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
             }
         }
     }
+}
+
+# The supplier has two product roles. Compare their binders in
+# that one declaration, before switching to the callee's formals.
+enum Layout:UInt8 { Unknown, Independent, Document, Session }
+
+func product_role(ptr input:const CallInput in N) -> ptr const ByteSpan in N ∀[const owner N] {
+    case input of {
+        null -> { return null in N }
+        ref arg:const CallInput in N -> {
+            case arg.formal of {
+                null -> { return null in N }
+                ref slot:const FormalInput in N -> {
+                    case slot.target of { ProductType -> { return slot.binder }; _ -> { return null in N } }
+                }
+            }
+        }
+    }
+}
+
+func same_role(left:const ByteSpan in N, right:const ByteSpan in N) -> bool ∀[const owner N] {
+    return left.first == right.first && left.past == right.past
+}
+
+# Only one more product role has a known layout at this entry.
+export func supplier_roles(call:const Application in N, grant:const CallInput in N) -> bool ∀[const owner N] {
+    ptr session:const ByteSpan in N = null
+    ptr cursor:const CallInput in N = call.inputs.first
+    case product_role(grant) of {
+        null -> { return false }
+        ref document:const ByteSpan in N -> {
+            while (true) {
+                case cursor of {
+                    null -> { return case session of { null -> false; _ -> true } }
+                    ref input:const CallInput in N -> {
+                        case product_role(input) of {
+                            null -> {}
+                            ref role:const ByteSpan in N -> {
+                                if (!same_role(document, role)) {
+                                    case session of {
+                                        null -> { session = role }
+                                        ref previous:const ByteSpan in N -> { if (!same_role(previous, role)) return false }
+                                    }
+                                }
+                            }
+                        }
+                        cursor = input.next
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
+func layout(records:const RecordBuild in N, ptr input:const CallInput in N) -> Layout ∀[const owner N] {
+    case product_role(records.anchor) of {
+        null -> { return Unknown:Layout }
+        ref anchor:const ByteSpan in N -> {
+            case product_role(input) of {
+                null -> { return Unknown:Layout }
+                ref role:const ByteSpan in N -> {
+                    if (same_role(anchor, role)) return Document:Layout
+                    return Session:Layout
+                }
+            }
+        }
+    }
+}
+
+# Only session products enter the nested reader until its captured
+# document arguments can carry a separate layout.
+export func captured_layout(supply:const CallInput in N, ptr input:const CallInput in N) -> bool ∀[const owner N] {
+    case product_role(input) of { null -> { return true }; _ -> {} }
+    case supply.captured of {
+        null -> { return false }
+        ref visible:const CapturedSlots in N -> {
+            case visible.records of {
+                null -> { return true }
+                ref records:const RecordBuild in N -> { return layout(records, input) == (Session:Layout) }
+            }
+        }
+    }
+}
+
+func input_layout(records:const RecordBuild in N, input:const CallInput in N) -> Layout ∀[const owner N] {
+    case input.formal of {
+        null -> { return Unknown:Layout }
+        ref slot:const FormalInput in N -> {
+            case slot.target of {
+                HereType -> { return Session:Layout }
+                ArrayType -> { if (input.expression.kind == (Name:ExpressionKind)) return Independent:Layout }
+                ProductType -> { return layout(records, input.forwarded) }
+                _ -> {}
+            }
+        }
+    }
+    return Unknown:Layout
+}
+
+# A callee currently has a single product layout. Counted array
+# loans do not select it. Decline a call that would use both.
+export func call_width(records:const RecordBuild in N, inputs:const CallInputs in N,
+    storage:ByteLength, session:ByteLength) -> ByteLength ∀[const owner N] {
+    ptr cursor:const CallInput in N = inputs.first
+    val selected <- Independent:Layout
+    while (true) {
+        case cursor of {
+            null -> { return if (selected == (Document:Layout)) { storage } else { session } }
+            ref input:const CallInput in N -> {
+                val actual <- input_layout(records, input)
+                if (actual == (Unknown:Layout)) return 0:ByteLength
+                if (actual != (Independent:Layout)) {
+                    if (selected != (Independent:Layout) && selected != actual) return 0:ByteLength
+                    selected <- actual
+                }
+                cursor = input.next
+            }
+        }
+    }
+    return 0:ByteLength
 }

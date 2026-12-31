@@ -22,7 +22,7 @@ using "./Locals.cod" { Environment, actual, environment, materialize, bound_valu
 using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, bind_call, computed, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_link, receive_product, rebind, bind_target }
+using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_target }
 
 # Decide before consuming the local. A field of a parameter can supply
 # an evaluated scalar. A local array or acquisition uses its loan instead.
@@ -613,7 +613,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 _ -> { return scalar_statement(ctx, check, env, item, expr) }
             }
             case env.link of {
-                null -> {}
+                null -> { if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr) }
                 ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
             }
             case env.buffer of {
@@ -835,8 +835,12 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 if (group && item.kind == (ExpressionStatement:StatementKind)) {
                                     if (!supplied_call(check, expr)) return null in N
                                     case void_call(check) of { null -> { return null in N }; _ -> {} }
-                                    # The continuation can observe effects of the supplied body.
-                                    more <- false
+                                    # A final placed absence uses no state changed by the call.
+                                    more <- case item.next of {
+                                        null -> false
+                                        ref next:const Statement in N -> next.kind == (Return:StatementKind) &&
+                                            case next.value of { null -> false; ref rhs:const Expression in N -> rhs.kind == (PlacedNull:ExpressionKind) }
+                                    }
                                 } else {
                                     case item.kind of {
                                         Behavior -> {

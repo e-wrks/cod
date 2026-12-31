@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Supply the reader from collect
+
+At [19e77b6a](https://github.com/e-wrks/cod/tree/19e77b6a9ec46462ccdfae1f07e4af8df750ee81),
+[collect](Parser.cod) prepares its own storage before entering
+`during`. The checked `Unit` input grants allocation for the twelve
+links of `Pending` in N. The session in P can have a different link
+width. The [token](TokenReader.cod) belongs to the lexical activation
+of `collect`, even while another full body is running.
+
+[Preparation](Values.cod) uses the same [slot positions](GroupCalls.cod)
+to supply and borrow the fixed targets. Each loan keeps its controller
+and offset. In particular, reserving `Pending` can move the very source
+the callback will read. [Emission](ValueEmission.cod) holds the result
+through cleanup, releasing the current lexical backing after the
+registered cut restoration and before returning to the caller.
+See CoD v0.12.1 [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+A private 128-unit observer used the [same bounded callbacks](#restore-the-cut-count-after-the-supplied-body)
+and replaced the walk after `during` with `return null in N`.
+The emitted call ran at packaged `-O0` and `-O2` with independent
+32/64-bit N and P and default lexical width. The source and lines
+were either in N or in separate storage. A private allocator moved
+each successful growth and poisoned the old storage.
+
+- The twelve nulls occupied 48 or 96 bytes according to N. From
+  either 0 or 8 in `" #abc\n  foo"` the token was a word at [8,11).
+  A damaged byte inside a comment was malformed at [2,4).
+  Successful return delivered absence after releasing the token.
+- A cursor beyond the end failed after updating the token bounds.
+  The caller's result remained 777. Failure at each of the three
+  allocations also preserved that slot and skipped the callback.
+  Failed token growth left the original header to release.
+- A helper clearing `unit.last` before or after `Pending` must
+  use the document's width. At `1da21b21` it used the session's
+  width. A 64-bit session could write past a 32-bit document.
+  With the forwarded product role selected in the caller, the
+  helper cleared only bytes [56,60) or [112,120) relative to the
+  unit. Clearing `last_fixity` after growth also passed. A single
+  helper needing both product widths stayed pending. The captured
+  reader still admits only session products and the lexical token
+  alongside its array input.
+
+Both [seed-built commands](../translator/README.md#store-target-access-in-a-method-result)
+at packaged `-O2` read 137 sources including 24 pcl through EOF,
+2,008,687 bytes for `cfe` and 2,008,669 for `cod`. Both returned 1
+before publication. The actual `declarations` call, `note_syntax`
+and the walk over pending entries still prevent a complete `collect`.
+
 ### Restore the cut count after the supplied body
 
 At [2ef708eb](https://github.com/e-wrks/cod/tree/2ef708eb02e7a9a5dcdbff6a589869297b74a32b),
