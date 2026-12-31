@@ -5,7 +5,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
-using "./../Syntax.cod" { Expression, ExpressionKind, Operation, Argument, Statement }
+using "./../Syntax.cod" { CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
 using "./../Formation.cod" { ViewRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
 using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
@@ -915,9 +915,20 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (arg.form != (SuppliedBody:InputForm)) return false
             case arg.relay of {
                 null -> {
-                    # The explicit literal takes one input, the trailing body none.
+                    # Both a trailing group and an explicit () => can be niladic.
+                    # The admitted literal and signature each have at most one input.
                     val unary <- case body.first of { null -> false; _ -> true }
-                    return unary == (arg.expression.kind == (Callback:ExpressionKind))
+                    case arg.expression.literal of {
+                        null -> { return false }
+                        ref literal:const CallbackLiteral in N -> {
+                            case literal.head of {
+                                null -> { return !unary }
+                                ref head:const CallbackHead in N -> {
+                                    return unary == (case head.first of { null -> false; _ -> true })
+                                }
+                            }
+                        }
+                    }
                 }
                 ref caller:const Application in N -> {
                     case arg.forwarded of {
