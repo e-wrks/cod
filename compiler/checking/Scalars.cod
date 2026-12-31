@@ -29,15 +29,16 @@ export data Context {
 
 export func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
     ptr input:const CallInput in N, writable:bool) -> void ∀[owner N] {
-    bind_slot(facts, binder, target, input, writable, null in N)
+    bind_slot(facts, binder, target, input, writable, null in N, null in N)
 }
 
 # A copied product and a present target can have the same nominal
 # type. Only the former takes its bits from a value initializer.
 func bind_slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
-    ptr input:const CallInput in N, writable:bool, ptr initializer:const CheckedValue in N) -> void ∀[owner N] {
+    ptr input:const CallInput in N, writable:bool, ptr initializer:const CheckedValue in N,
+    ptr component:const ViewLoan in N) -> void ∀[owner N] {
     facts.slots = make ValueSlot in N {
-        initializer = initializer; binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
+        component = component; initializer = initializer; binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
     }
 }
 
@@ -811,6 +812,10 @@ func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan
             case origin.component of {
                 null -> { return null in N }
                 ref loan:const ViewLoan in N -> {
+                    # The slot belongs to this use in the executing routine.
+                    # A formal can borrow the same target without reading the installation.
+                    bind_slot(ctx.facts, make ByteSpan { first <- base.first; past <- base.past },
+                        loan.selected.field.target, origin, false, null in N, loan)
                     return projected(ctx, expr, label, loan.selected.field.target, origin, loan.readonly, null in N, null in N)
                 }
             }
@@ -1181,7 +1186,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                                 BoolType -> {}
                                 _ -> { if (!word(value.target)) return false }
                             }
-                            bind_slot(ctx.facts, site, value.target, null in N, true, value)
+                            bind_slot(ctx.facts, site, value.target, null in N, true, value, null in N)
                             return true
                         }
                     }

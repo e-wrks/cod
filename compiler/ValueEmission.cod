@@ -10,7 +10,7 @@ using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered }
 using "./ResultSlots.cod" ComponentIndex
-using "./Values.cod" { LoanWrite, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" decoder
 using "./Launch.cod" ArgumentLoad
@@ -681,12 +681,12 @@ func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:con
 
 # A named component returns the live controller and selected offset.
 # Only the receiving activation has access to the result storage.
-func deliver_loans(out:StringBuilder in O, first:const LoanWrite in G) -> void ∀[owner O, const owner G] {
-    ptr cursor:const LoanWrite in G = first
+func deliver_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void ∀[owner O, const owner G] {
+    ptr cursor:const LoanSlot in G = first
     while (true) {
         case cursor of {
             null -> { out.append("  ret %Scalar { i1 true, i64 0 }\n") return }
-            ref write:const LoanWrite in G -> {
+            ref write:const LoanSlot in G -> {
                 val id <- write.id
                 tag(out, "  %offset", id)
                 numbered(out, " = load i64, ptr %slot", write.binder)
@@ -715,7 +715,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
             ref step:const Step in G -> {
                 case step.loans of {
                     null -> {}
-                    ref first_loan:const LoanWrite in G -> { deliver_loans(out, first_loan) return true }
+                    ref first_loan:const LoanSlot in G -> { deliver_loans(out, first_loan) return true }
                 }
                 case step.answer of {
                     null -> {}
@@ -798,10 +798,48 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
     return false
 }
 
+# Unpack the component descriptors, never an address into the movable
+# backing. Each field access still resolves the controller at that use.
+func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void ∀[owner O, const owner G] {
+    ptr cursor:const LoanSlot in G = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const LoanSlot in G -> {
+                val id <- item.id
+                tag(out, "  %component", id)
+                out.append(" = getelementptr { ptr, i64 }, ptr %installed, i64 ")
+                decimal(out, item.index:UInt64)
+                tag(out, "\n  %loan", id)
+                tag(out, " = load { ptr, i64 }, ptr %component", id)
+                numbered(out, "\n  %data", item.binder)
+                tag(out, " = extractvalue { ptr, i64 } %loan", id)
+                tag(out, ", 0\n  %offset", id)
+                tag(out, " = extractvalue { ptr, i64 } %loan", id)
+                numbered(out, ", 1\n  %slot", item.binder)
+                tag(out, " = alloca i64\n  store i64 %offset", id)
+                numbered(out, ", ptr %slot", item.binder)
+                out.append("\n")
+                cursor = item.next
+            }
+        }
+    }
+}
+
 func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> void ∀[owner O, const owner G] {
     ptr cursor:const Slot in G = fn.slots
     val comma <- header && (fn.result == (PlacedResult:ResultForm) || fn.result == (LexicalResult:ResultForm))
     if (comma) { out.append("ptr %destination") }
+    case fn.captures of {
+        null -> {}
+        ref first:const LoanSlot in G -> {
+            if (header) {
+                if (comma) { out.append(", ") }
+                out.append("ptr %installed")
+                comma <- true
+            } else { capture_loans(out, first) }
+        }
+    }
     while (true) {
         case cursor of {
             null -> { return }
