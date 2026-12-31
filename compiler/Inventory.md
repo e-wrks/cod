@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Group the first initializer
+
+At [35945894](https://github.com/e-wrks/cod/tree/3594589414fdfe17f628786ec262c189b243ac38),
+[initializer_source](Parser.cod#L820) can return the atom in
+`make Link { field <- x }` immediately. A comma after x keeps the
+expression open. [prepend_write](Grouping.cod#L76) makes the field
+name the first operand and the arrow the first Binary step.
+With `field <- x + y,` this step holds x and points to the old step
+holding y. With `field <- -x,` it has no operand and points to Negative
+holding x. Either way the tail stays on the original step.
+
+[Sequence](checking/Sequence.cod) checks the ordinary arguments of
+initial_atom before [Links](checking/Links.cod) receives its nullable
+result. A required answer from primary must agree with the target,
+access and owner role. Each match reads the slot anew and binds atom
+only in its own arm. The wildcard test on chain.last reads the current
+field without a binding. [Values](Values.cod) keeps the activation for
+the nullable call so rejection in primary bypasses delivery. The base
+of chain.result.past supplies the controller and the result offset.
+Returning chain.result uses the same owner check as a link write.
+See CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control),
+[scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+and [relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+The private 128-unit observer extended [the initializer comparison](#append-the-first-initializer-and-later-writes).
+After taking make it entered construction directly. It kept primary
+from the terminal classification onward with the original token bounds,
+and used operand, suffixes and continuation. Assertions bounded postfix
+and the other payload route. The comma list still stopped at AllowEmpty.
+Failures after linking the new head but before allocating the field-name
+leaf kept the old value, result start and edge. Exchanging field and
+marker moved both ranges. Removing the comma condition returned the
+atom early. A closing parenthesis or bracket where primary expected an
+expression reached the installed rejection after diagnostic preparation.
+
+Packaged `-O0` and `-O2` each passed 26,256 checks across both equal
+layouts, shared and separate source storage, moves, reservation failures,
+token position and cut restoration. With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `bf14e52e` and cod `26df0627` read all 137
+sources including 24 pcl to EOF, 2,211,405 and 2,211,387 bytes.
+Both stopped at preparation with status 1.
+
 ### Append the first initializer and later writes
 
 At [b39a7b99](https://github.com/e-wrks/cod/tree/b39a7b990098e6750bc5219bdeaf0688898ef624),
