@@ -75,7 +75,7 @@ export data PredicateBody { const ref bytes:const ArrayLoan, const ref result:co
 export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
 # Statement and expression links in the selected body determine order.
 # A present continuation is the first statement still to check.
-# A zero fill creates a writable target in the selected result owner.
+# A checked fill creates a writable target in the selected result owner.
 export data ArrayAllocation {
     const ref site:const ArraySlot, const ref extent:const CheckedValue, const ref fill:const CheckedValue, const ref destination:const ResultOwner,
 }

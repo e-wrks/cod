@@ -5,7 +5,7 @@ using "cod/operators" { (==), (>=), (+), (/), (%) }
 using "std:text-storage" utf8_slice
 using "string/Builder.cod" StringBuilder
 using "bytes" { ByteOffset, ByteLength }
-using "./Tree.cod" { TreeLayout, ZeroStore }
+using "./Tree.cod" { TreeLayout, InitialStore }
 using "./Launch.cod" { ArgumentLoad, ArgumentSource }
 
 export func decimal(out:StringBuilder in O, value:UInt64) -> void ∀[owner O] {
@@ -28,20 +28,28 @@ export func acquire(out:StringBuilder in O, tree:const TreeLayout in G) -> void 
     decimal(out, tree.extent:UInt64)
     out.append(")\n  %missing = icmp eq ptr %tree, null\n  br i1 %missing, label %oom, label %init\n")
     out.append("oom:\n  ret %Result { i32 2, i32 0 }\ninit:\n")
-    out.append("  store [8 x i8] [i8 67, i8 111, i8 68, i8 1, ")
-    if (tree.edge == 4:ByteLength) { out.append("i8 32, i8 4") }
-    else { out.append("i8 64, i8 8") }
-    out.append(", i8 0, i8 0], ptr %tree\n")
+    header(out, tree.edge, tree.alignment, "%tree")
     initialize(out, tree, "%tree")
+}
+
+export func header(out:StringBuilder in O, edge:ByteLength, alignment:ByteLength, base:const String in T)
+    -> void ∀[owner O, const owner T] {
+    out.append("  store [8 x i8] [i8 67, i8 111, i8 68, i8 1, ")
+    if (edge == 4:ByteLength) { out.append("i8 32, i8 ") }
+    else { out.append("i8 64, i8 ") }
+    decimal(out, alignment:UInt64)
+    out.append(", i8 0, i8 0], ptr ")
+    out.append(base)
+    out.append("\n")
 }
 
 export func initialize(out:StringBuilder in O, tree:const TreeLayout in G, base:const String in T)
     -> void ∀[owner O, const owner G, const owner T] {
-    ptr cursor:const ZeroStore in G = tree.first
+    ptr cursor:const InitialStore in G = tree.first
     while (true) {
         case cursor of {
             null -> { return }
-            ref field:const ZeroStore in G -> {
+            ref field:const InitialStore in G -> {
                 out.append("  ")
                 out.append(base)
                 numbered(out, ".field", field.at)
@@ -49,8 +57,13 @@ export func initialize(out:StringBuilder in O, tree:const TreeLayout in G, base:
                 out.append(base)
                 out.append(", i64 ")
                 decimal(out, field.at:UInt64)
-                if (tree.edge == 4:ByteLength) { out.append("\n  store i32 0, ptr ") }
-                else { out.append("\n  store i64 0, ptr ") }
+                if (field.width == 1:ByteLength) { out.append("\n  store i8 ") }
+                else {
+                    if (field.width == 4:ByteLength) { out.append("\n  store i32 ") }
+                    else { out.append("\n  store i64 ") }
+                }
+                decimal(out, field.value)
+                out.append(", ptr ")
                 out.append(base)
                 numbered(out, ".field", field.at)
                 out.append("\n")

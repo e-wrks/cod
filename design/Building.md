@@ -360,12 +360,23 @@ returned 1 at preparation with no successor.
 
 ## Run the protected project read
 
+At [a21b5c0e](../compiler/Inventory.md#run-line-indexing-under-the-acquired-parser)
+the [launch comparison](../workloads/launch/commands.py) keeps the
+entire `load` procedure and the first two steps in `analyze`. In a
+private copy it replaces the remainder starting at the `read_module`
+call with `return true`. It still returns `clean` directly after
+`load` in `read_project` and 37 in place of the final match in
+`compile`. Run the comparison with the verified seed as above.
+A present file now exercises parse-run acquisition, line indexing
+and cleanup before returning 37. Parsing those bytes in a successor
+remains open.
+
 At [ec4611ee](https://github.com/e-wrks/cod/tree/ec4611ee97323dd53c64ea7b528222533e3e4f6c)
-the [launch comparison](../workloads/launch/commands.py) keeps
+the [launch comparison at that pin](https://github.com/e-wrks/cod/blob/ec4611ee97323dd53c64ea7b528222533e3e4f6c/workloads/launch/commands.py) kept
 [both calls to note_source](../compiler/Inventory.md#notify-the-selected-source-after-a-file-read).
-Run it with the verified seed as above. Its private input replaces
-the call to `analyze` with `return true` and retains the two outer
-bounds below. The missing arm runs unchanged. The comparison observes
+Its private input replaced
+the call to `analyze` with `return true` and retained the two outer
+bounds below. The missing arm ran unchanged. The comparison observed
 file presence and I/O failure before parsing the file contents.
 
 At [6e4ac592](https://github.com/e-wrks/cod/tree/6e4ac592977f1bd08d73d4f091734dfd6e60a661)

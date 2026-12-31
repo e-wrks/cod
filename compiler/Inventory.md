@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Run line indexing under the acquired parser
+
+At [a21b5c0e](https://github.com/e-wrks/cod/tree/a21b5c0eea89a5980231c4a42c98910418fcc5ab)
+the [saved project comparison](../design/Building.md#run-the-protected-project-read)
+keeps [load](Project.cod) intact. Its present branch enters `analyze`,
+acquires [the parse run](../bundled/pcl/Run.cod) and produces the line
+table in the document. The two owners are independent.
+[Placement](RegionStorage.cod) follows root and field declarations,
+including inline products. Their [alignment](ProductStorage.cod)
+comes from the strongest member. A stored link takes one edge.
+[The emitter](TreeEmission.cod) writes the header and checked
+initializers in their evaluation order, including the actual
+`EmptySuccess` code 2. The existing document layout still requires a
+single root of nullable links. See CoD v0.12.1
+[Required base alignment](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#required-base-alignment)
+and [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#region-construction-options).
+
+In private comparisons a true tail reached 37. A false tail gave 1
+with the empty report. A separate relink of the verified bitcode used
+moving, initially poisoned allocations. The 32- and 64-bit parse runs
+used 144 and 160 bytes, both aligned to eight. Their outcome bytes at
+104 and 112 held 2. The final document retained the 65,535 starts
+through EOF from the preceding line test. Failed acquisition released
+the source list and document. Failed line growth released the parse
+run first, then those two owners, before termination. Neither failure
+became an ordinary false result.
+
+Another private input set `registered` to 4,294,967,301 and
+`issue.offset` to 29. With session first, the emitted stores went to
+40 and 112 or 120 for the respective widths. Declaring issue first
+moved them to 72 or 80 and 8. Reversing just the written initializers
+reversed the stores at those same positions. All eight saved cases
+returned 37.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both complete commands. Self reads
+matched all 128 files each through EOF, including 24 pcl sources and
+1,738,774 bytes for `cfe` and 1,738,756 for `cod`. Both returned 1 at
+preparation. The intact `analyze` still needs `read_module` with both
+root loans. No successor was produced.
+
 ### Execute the selected line producer
 
 At [925bc586](https://github.com/e-wrks/cod/tree/925bc58636ce9eb116affb8c79eece3422fdc8f3)
@@ -50,8 +91,7 @@ The [verified seed](../translator/README.md#store-target-access-in-a-method-resu
 and packaged Clang++ at `-O2` built both commands. Each matched 127
 sources through EOF including 24 pcl files. Their self reads covered
 1,721,702 bytes for `cfe` and 1,721,684 for `cod`. Both returned 1
-at preparation. The isolated driver supplied the caller. Executing
-`analyze` with its live parse run and producing a successor remain open.
+at preparation. The isolated driver supplied the caller at that pin.
 
 ### Check both line index loops
 
