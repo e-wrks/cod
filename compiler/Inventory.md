@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Pass the active session into item and child
+
+At [cb6bdcd0](https://github.com/e-wrks/cod/tree/cb6bdcd04b4086d11b78287418d43d48a8d4d13c),
+[item](../bundled/pcl/Parsing.cod) selects the run from its active
+input. [succeed](../bundled/pcl/Checkpoint.cod) receives the chosen
+controller and offset in an ordinary formal. Reading the installation
+again inside a helper could substitute a different session after a
+nested installation.
+
+[Arguments](checking/Sequence.cod) and [projections](checking/Scalars.cod)
+share the component slot. [Preparation](Values.cod) requires the
+installing scope to agree at each direct use. It can pass that record
+to another call that needs it. A caller with no direct use still
+cannot relay a required installation. The callback supplier remains
+separate. Passing a bound group does not execute it.
+[Emission](ValueEmission.cod) keeps the call on its own control path.
+See CoD v0.12.1 [Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#bottom-returning-here-symbols).
+
+A private 126-source observer built with intact pcl selected
+`borrow_input` and `item` in variations of the compiler input.
+The harness supplied the installed record explicitly. At packaged
+`-O0` and `-O2`, both edge widths, it alternated two sessions
+in one backing and moved it before every call.
+
+- Ending `item` before `child` cleared retry and recovery and set
+  EmptySuccess. The continuation and other bytes stayed unchanged.
+  A separate run with the writes forwarded to another helper
+  through the session formal kept the ordinary argument throughout.
+- Keeping `item` and `child` intact and reducing `delivered` to
+  true or false, with or without first moving from 4,294,967,301
+  to 4,294,967,307, gave the four corresponding parse outcomes.
+  An assertion inserted in `failed` stopped the true path.
+  False with progress skipped both calls. False without progress
+  reached the later assertion.
+
+The original `delivered` still stops preparation at the handler
+and supplied invocation. These comparisons do not execute the
+rejection transfer. With the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` each intact command read 135 sources
+including 24 pcl through EOF, 1,959,575 bytes for `cfe` and
+1,959,557 for `cod`. Both returned 1 without a successor.
+
 ### Read the installed parsing session
 
 At [d0d50784](https://github.com/e-wrks/cod/tree/d0d5078456390bd9280669f2929bd43a071d85cf),
