@@ -4,7 +4,7 @@ default {}
 using "cod/operators" (==)
 using "pcl" SourceBytes
 using "./../../Spelling.cod" named
-using "./../../Syntax.cod" { positional_input, Parameter, TypeUse, SymbolHead, SymbolKind, Routine }
+using "./../../Syntax.cod" { positional_input, Parameter, TypeUse, SymbolKind, Routine }
 
 # Test shape separately from presence. A gap already has its own
 # finding, but must not hide another input with a written mode.
@@ -55,13 +55,13 @@ func complete_inputs(first:const Parameter in N, positional:bool) -> bool ∀[co
     return true
 }
 
-func plain_signature(routine:const Routine in N, head:const SymbolHead in N, source:const SourceBytes in I)
+func plain_signature(routine:const Routine in N, kind:SymbolKind, positional:bool, source:const SourceBytes in I)
     -> bool ∀[const owner N, const owner I] {
     case routine.binders of { null -> {}; _ -> { return false } }
     case routine.failure of { null -> {}; _ -> { return false } }
     case routine.exits of { null -> {}; _ -> { return false } }
     case routine.incoming of { null -> {}; _ -> { return false } }
-    if (head.kind == (HereExit:SymbolKind)) {
+    if (kind == (HereExit:SymbolKind)) {
         if (routine.inputs.first == routine.inputs.past ||
             !named(source, routine.result.first, routine.result.past, "⊥")) return false
     } else {
@@ -78,6 +78,6 @@ func plain_signature(routine:const Routine in N, head:const SymbolHead in N, sou
     # A recovered input gap is still a parameter position.
     case routine.parameters of {
         null -> { return true };
-        ref first:const Parameter in N -> { return complete_inputs(first, head.positional) }
+        ref first:const Parameter in N -> { return complete_inputs(first, positional) }
     }
 }

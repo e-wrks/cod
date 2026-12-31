@@ -7,7 +7,7 @@ using "./../../../Lexer.cod" { Lexeme, TokenKind, scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, identifier, past_pair }
 using "./../../../Families.cod" { NameSite, operator_call }
 using "./../../../Syntax.cod" { StatementKind, SelectionKind, Request, publication_only }
-using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbolic_suffix, symbol_after, callable_symbol, SymbolStart, symbol_start, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
+using "./../__modu__.cod" { followed_by_name, named_head, place_mode, parameter_mark, symbolic_head, symbolic_suffix, symbol_after, callable_symbol, symbol_definition, NameForm, name_form, owned_rule, behavior_head, NameRun, name_run }
 using "./../callables" { const_method, accessor_head, symbol_method_head, bracket_family, receiver_arguments, named_continuation, declaration_after_as }
 using "./../bindings" { prefix, begins_binding, installation_or_transfer, view_head, transfer_marker, single_receipt, temporary_list }
 using "cod/operators" (==)
@@ -96,6 +96,7 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
     # A semicolon after the path forces omission before the prefix.
     if (site != (AfterPath:SelectionBoundary)) {
         if (declaration_head(source, next, "unit") || view_head(source, next, true) || owned_rule(name_form(source, next))) return true
+        if (symbol_definition(source, next)) return true
         # For region, handle and cap, standalone already checks the full opening.
         if (spells(source, next, "region") || spells(source, next, "handle") || spells(source, next, "cap")) {
             return !standalone(source, next)
@@ -106,8 +107,6 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
             scan(source, next.past, source.size, next)
             return identifier(source, next) || (product && symbolic_head(source, next, false))
         }
-        val start <- symbol_start(source, next)
-        if (start == (VariableStart:SymbolStart) || start == (ProcedureType:SymbolStart)) return true
         val procedure <- spells(source, next, "proc")
         if (procedure && (callable_symbol(source, next) || symbol_method_head(source, next))) return true
         if (procedure || spells(source, next, "func")) {

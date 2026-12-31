@@ -6,8 +6,9 @@ The [v0.13.0 intake](../../compiler/Inventory.md#read-free-symbols-by-kind-or-ty
 uses direct kind-led declarations. [Pricing](writers/Pricing.cod)
 and [Replay](writers/Replay.cod) publish procedure families for their
 clients. The [command comparison](../launch/commands.py) requests only
-the typed symbol and installs a handler locally. The reader still
-needs to enforce that difference during selection.
+the typed symbol and supplies a local handler. The [formation
+comparison](../../compiler/Inventory.md#select-a-family-at-the-requested-spelling)
+covers family selection and extension separately.
 
 The [v0.12.1 reader](../../compiler/Inventory.md#reserved-words-and-body-openings)
 checks 41 reserved words and byte-adjacent double openings. For older
@@ -3675,8 +3676,11 @@ written result.
 with `using` and imports it through Pricing under the same spelling.
 Both routes reach `Pricing.cod @quote`. The import permits a lexical
 method at `@estimate`. Moving the import to another spelling leaves
-this method without permission. See CoD v0.8.8 [Declaring a symbol by kind or by type](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
-and [Selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.md#selecting-cap-members).
+this method without permission. Making the provider publish only
+`export symbol @quote:proc(n:UInt64) -> UInt64` also withholds
+the family. A named import of the included member then gets just
+the contract. See CoD v0.13.1 [publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Modules.md#publishing-a-symbol-and-its-family)
+and [selecting cap members](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Modules.md#selecting-cap-members).
 
 ## Distinguish a withheld free symbol from a cap member
 
