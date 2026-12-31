@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the rune decoder
+
+At [fc79e2ce](https://github.com/e-wrks/cod/tree/fc79e2ce1f37d33f47e8b0742ef7563b93a10b42)
+the [scanner and its trivia loop](Lexer.cod) each reach the body
+of [read_rune](../bundled/pcl/RuneDecode.cod). The bounds assertion
+precedes the equal-bound return of `AtEnd`. The selected
+`try_decode_utf8` takes a writable Rune slot, the two endpoints
+in order and the borrowed octets. Its `UInt64` width converts to
+`ByteLength`. Zero width selects `InvalidUtf8`. U+0000 has width
+one and selects `Decoded` with the updated Rune and `first + width`.
+
+[Return checking](checking/Patterns.cod) uses the same visible
+alternatives as pattern checking, this time in the producer’s
+scope and the declared result domain. It pairs each payload write
+with its field in written order. [Rune checking](checking/Runes.cod)
+shares the lexer's scalar escape reader. The positive end of a
+complete escape can accompany a scalar value of zero. See CoD
+v0.12.1 [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#numeric-inference-and-text-literals)
+and [Rune scalar values](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#rune-scalar-values).
+
+A private 124-source observer followed both applications through
+a renamed primitive. Changing just the destination to another
+local, swapping endpoints or exchanging payload writes changed
+the corresponding facts. Direct `界`, `\0` and `\u{00010FFFF}`
+gave 30028, 0 and 1114111. A second scalar withheld the body.
+Preparation still stops before the decode and sum operations.
+The caller's arm bodies remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 133
+sources including 24 pcl files through EOF, 1,892,539 bytes for
+`cfe` and 1,892,521 for `cod`. Both returned 1 at preparation
+without publishing a successor.
+
 ### Select the scanner patterns
 
 At [654b70a0](https://github.com/e-wrks/cod/tree/654b70a0bca06906b7b1426ae1c5c951ae43f00a)
