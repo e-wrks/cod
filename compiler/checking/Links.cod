@@ -6,7 +6,7 @@ using "pcl" ByteSpan
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Transfer, Member, FieldMode }
 using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
-using "./../formation" MethodType { NullableProduct, ProductType }
+using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, invocation }
 using "./Locals.cod" { Environment, borrow_owner, bound_slot, matches_owner, bound_by, bound_value }
@@ -221,31 +221,49 @@ export func return_absence(ctx:Context in N, env:Environment in N, expr:const Ex
 export func return_link(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N)
     -> bool ∀[owner N] {
     if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
-    case ctx.result of {
-        NullableProduct {const ref key = product, const ref role = role, val readonly <-,} -> {
-            if (!same_key(key, link.slot.target)) return false
-            case result_input(env.caller, role) of {
-                null -> { return false }
-                ref arg:const CallInput in N -> { if (arg is not link.owner_input) return false }
-            }
-            if (expr.kind != (Name:ExpressionKind)) return false
-            case ctx.receiver of {
-                null -> { return false }
-                ref present:const ProductMatch in N -> {
-                    if (present.subject is not link || (present.binding.readonly && !readonly)) return false
-                    case env.current of {
+    return case ctx.result of {
+        NullableProduct { const ref key = product, const ref role = role, val readonly <-, } ->
+            present_result(ctx, env, expr, link, key, role, readonly)
+        RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } ->
+            present_result(ctx, env, expr, link, key, role, readonly)
+        _ -> false
+    }
+}
+
+func present_result(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N,
+    key:const DefinitionKey in N, role:const ByteSpan in N, readonly:bool) -> bool ∀[owner N] {
+    if (!same_key(key, link.slot.target)) return false
+    case result_input(env.caller, role) of {
+        null -> { return false }
+        ref arg:const CallInput in N -> {
+            # For a call receipt, step back from the actual selected
+            # by the producer's result role to the enclosing input.
+            case link.call of {
+                null -> { if (arg is not link.owner_input) return false }
+                _ -> {
+                    case link.owner_input of {
                         null -> { return false }
-                        ref use:const LocalUse in N -> {
-                            if (use.site.first != expr.first || use.site.past != expr.past ||
-                                use.binder.first != present.binding.name.first || use.binder.past != present.binding.name.past) return false
-                            env.current = use.next
-                            return case read_link(ctx, expr, use.binder) of { null -> false; _ -> true }
-                        }
+                        ref selected:const CallInput in N -> { if (selected.forwarded is not arg) return false }
                     }
                 }
             }
         }
-        _ -> { return false }
+    }
+    if (expr.kind != (Name:ExpressionKind)) return false
+    case ctx.receiver of {
+        null -> { return false }
+        ref present:const ProductMatch in N -> {
+            if (present.subject is not link || (present.binding.readonly && !readonly)) return false
+            case env.current of {
+                null -> { return false }
+                ref use:const LocalUse in N -> {
+                    if (use.site.first != expr.first || use.site.past != expr.past ||
+                        use.binder.first != present.binding.name.first || use.binder.past != present.binding.name.past) return false
+                    env.current = use.next
+                    return case read_link(ctx, expr, use.binder) of { null -> false; _ -> true }
+                }
+            }
+        }
     }
 }
 

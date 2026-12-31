@@ -17,9 +17,9 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, assign_local, local_bits, bits_return }
-using "./Calls.cod" { ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, matches_owner, actual, bound_slot, fixed_at, record_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { record, Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -60,6 +60,21 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
 func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
     facility:Facility, expression:const Expression in N) -> bool ∀[owner N] {
     return positional_inputs((value) => {{
+        if (value.kind == (PlacedNull:ExpressionKind)) {
+            case value.placement of {
+                null -> { return false }
+                ref role:const ByteSpan in N -> {
+                    case borrow_owner(ctx.source, env.caller, role) of {
+                        null -> { return false }
+                        ref witness:const CallInput in N -> {
+                            const ref arg = supply(inputs, value, LinkInput:InputForm)
+                            arg.absent_owner = witness
+                            return true
+                        }
+                    }
+                }
+            }
+        }
         # Ordinary nested results participate by their selected type.
         # The process exit facility retains its own status input.
         if ((facility == (Ordinary:Facility) && value.kind == (Call:ExpressionKind)) || scalar_input(ctx, env, value)) {
@@ -750,6 +765,18 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     case selected_link(ctx.facts, env) of {
                         null -> {}
                         ref link:const ProductReceipt in N -> {
+                            # A conditional return of a present target can
+                            # also fall through to the next use of the slot.
+                            if (outer && case ctx.result of { RequiredProduct -> true; _ -> false }) {
+                                case item.next of {
+                                    null -> {}
+                                    ref next:const Statement in N -> {
+                                        if (!match_product(ctx, check, env, names, link, expr, binding, false)) return false
+                                        case env.pending of { null -> { env.pending = next }; _ -> {} }
+                                        return true
+                                    }
+                                }
+                            }
                             return match_product(ctx, check, env, names, link, expr, binding, outer)
                         }
                     }
@@ -985,6 +1012,8 @@ func incomplete_match(names:const EntryNames in N, item:const Statement in N) ->
 func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Application in N, names:const EntryNames in N,
     nested:EntryChecks in N, block:const Block in N, ptr invocation:const BodyInvocation in N) -> ptr Actions in N ∀[owner N] {
     const ref env = environment(caller, ctx.path.body.routine, names)
+    # A leading forwarding call can already read its scalar formals.
+    env.slots = ctx.facts.slots
     env.dynamic = dynamic
     env.invocation = invocation
     ptr enclosing:const CapturedSlots in N = null
