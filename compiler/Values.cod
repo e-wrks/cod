@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { initial_handler, invoked_site, supply_position, shares_supply }
+using "./GroupCalls.cod" { supplier_roles, call_width, captured_layout, initial_handler, invoked_site, supply_position, shares_supply }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
@@ -848,7 +848,7 @@ func receive_view(graph:Functions in G, entry:const ReachedText in N, source:con
 }
 
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
-    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, item:const Statement in N)
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
     if (item.kind == (Installation:StatementKind) || item.kind == (Deferred:StatementKind)) {
         if (result != (VoidResult:ResultForm)) return false
@@ -949,7 +949,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             if (item.kind == (ExpressionStatement:StatementKind)) {
                 case item.value of {
                     null -> { return false }
-                    ref expr:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, expr, edge, false) }
+                    ref expr:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, expr, edge, storage_edge, false) }
                 }
                 return case step.value of { null -> false; _ -> true }
             }
@@ -966,7 +966,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                     case item.value of {
                         null -> { return false }
                         ref expr:const Expression in N -> {
-                            step.value = statement_call(graph, entry, source, actions, expr, edge, true)
+                            step.value = statement_call(graph, entry, source, actions, expr, edge, edge, true)
                             return case step.value of { null -> false; _ -> true }
                         }
                     }
@@ -1172,7 +1172,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                 case invoked_site(routine, item) of {
                     null -> {
                         val use_edge <- if (item.kind == (FixedReference:StatementKind)) { storage_edge } else { edge }
-                        if (!operand(step, graph, entry, source, facts, use_edge, routine, result, item)) {
+                        if (!operand(step, graph, entry, source, facts, use_edge, storage_edge, routine, result, item)) {
                             graph.failed <- true
                             return null in G
                         }
@@ -1425,6 +1425,7 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
 export func supplier(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
     grant:const CallInput in N, storage_edge:ByteLength, session_edge:ByteLength)
     -> ptr const Function in G ∀[owner G, const owner N] {
+    if (!supplier_roles(call, grant)) return null in G
     if (storage_edge != 4:ByteLength && storage_edge != 8:ByteLength) return null in G
     if (session_edge != 4:ByteLength && session_edge != 8:ByteLength) return null in G
     case selected_result(call) of {
@@ -1838,6 +1839,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
         case facts.supply of {
             null -> { return null in G }
             ref supply:const CallInput in N -> {
+                if (!captured_layout(supply, arg.forwarded)) return null in G
                 val position <- supply_position(supply, arg.forwarded, arg.loan)
                 if (position == 0:ComponentIndex) return null in G
                 const ref read = operation(graph, ReadCapture:ValueAction)
@@ -1906,19 +1908,31 @@ func member_statement(graph:Functions in G, entry:const ReachedText in N, source
 }
 
 func statement_call(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N, actions:const Actions in N,
-    expr:const Expression in N, edge:ByteLength, forwarding:bool) -> ptr Term in G ∀[owner G, const owner N] {
+    expr:const Expression in N, edge:ByteLength, storage_edge:ByteLength, forwarding:bool) -> ptr Term in G ∀[owner G, const owner N] {
     ptr cursor:const Application in N = actions.calls
     while (true) {
         case cursor of {
             null -> {
-                if (forwarding) return null in G
+                if (forwarding || edge != storage_edge) return null in G
                 return member_statement(graph, entry, source, actions, expr, edge)
             }
             ref call:const Application in N -> {
                 if (call.expression is expr) {
                     const ref invoke = operation(graph, Invoke:ValueAction)
                     if (forwarding) { invoke.called = lexical_result(graph, entry, call, edge) }
-                    else { invoke.called = prepare_update(graph, entry, call, edge, available(actions.facts)) }
+                    else {
+                        val width <- edge
+                        if (edge != storage_edge) {
+                            case actions.records of {
+                                null -> { return null in G }
+                                ref records:const RecordBuild in N -> {
+                                    width <- call_width(records, call.inputs, storage_edge, edge)
+                                    if (width == 0:ByteLength) return null in G
+                                }
+                            }
+                        }
+                        invoke.called = prepare_update(graph, entry, call, width, available(actions.facts))
+                    }
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
                 }
                 cursor = call.next
