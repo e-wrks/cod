@@ -19,8 +19,8 @@ using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { initialized, construct_local, assign_record, assign_local, local_bits, bits_return }
 using "./Calls.cod" { Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { record, Context, slot, word_product, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Locals.cod" { Environment, local_input, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
+using "./Scalars.cod" { record, Context, slot, pass_component, word_product, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
@@ -186,9 +186,19 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
 
 func member(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
-    return member_invocation((inputs) => {{
+    return member_invocation((inputs, receiver) => {{
+        case receiver.kind of {
+            Name -> { if (!local_input(env, check.source, inputs, receiver)) return false }
+            Field -> {
+                case checked_operand(ctx, check, env, receiver) of {
+                    null -> { return false }
+                    ref value:const CheckedValue in N -> { if (!pass_component(inputs, value)) return false }
+                }
+            }
+            _ -> { return false }
+        }
         return ordinary_inputs(ctx, check, env, inputs, Ordinary:Facility, expr)
-    }}, check, names, env, expr, use)
+    }}, check, names, expr, use)
 }
 
 func test(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
@@ -326,6 +336,7 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
         null -> {}
         ref copy:const Statement in N -> {
             if (copy is item) {
+                if (!outer) return false
                 env.text = materialize(env, item)
                 return case env.text of { null -> false; _ -> true }
             }
