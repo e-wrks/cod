@@ -6,7 +6,7 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
+using "./../Formation.cod" { Facility, ByteCopy, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -32,13 +32,13 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
-    ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr next:Application,
+    ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
 }
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
         expression = value; callee = use; form <- FreeInvocation:CallForm
-        method = null; body = null; handler = null; placement = null; status_body = null; construction = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+        method = null; body = null; handler = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
 
@@ -50,7 +50,7 @@ export data OwnerArgument {
 export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
 export data MemberCall {
     const ref expression:const Expression, const ref inputs:CallInputs,
-    ptr method:const MemberMethod, ptr body:const MethodBody, ptr next:MemberCall,
+    ptr method:const MemberMethod, ptr body:const MethodBody, ptr primitive:const FreeUse, ptr next:MemberCall,
 }
 export enum CallCheck:UInt8 { Accepted, NoApplicableMember, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition, HandleMismatch, UnhandledDeparture }
 

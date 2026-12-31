@@ -1,0 +1,137 @@
+"""Establish the storage effects of selected text operations."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./../Formation.cod" { MethodBody, EntryNames, LocalUse, FreeUse, Facility }
+using "./Calls.cod" { CallInputs, CallInput }
+using "./../formation" { FormalInput, MethodType { StringType } }
+using "./../Syntax.cod" { Routine, TypeUse, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument }
+
+func at_site(value:const Expression in N, site:ByteSpan) -> bool ∀[const owner N] {
+    return value.kind == (Name:ExpressionKind) && value.first == site.first && value.past == site.past
+}
+
+func bound(arg:const Argument in N, use:const LocalUse in N, binder:ByteSpan) -> bool ∀[const owner N] {
+    case arg.quantity of { null -> {}; _ -> { return false } }
+    case arg.mode of { null -> {}; _ -> { return false } }
+    case arg.marker of { null -> {}; _ -> { return false } }
+    case arg.ellipsis of { null -> {}; _ -> { return false } }
+    return at_site(arg.value, use.site) && use.binder.first == binder.first && use.binder.past == binder.past
+}
+
+func operands(call:const Expression in N, local:const LocalUse in N,
+    receiver:ByteSpan, piece:ByteSpan) -> bool ∀[const owner N] {
+    case call.arguments of {
+        null -> { return false }
+        ref dest:const Argument in N -> {
+            if (!bound(dest, local, receiver)) return false
+            case dest.next of {
+                null -> { return false }
+                ref input:const Argument in N -> {
+                    case input.next of { null -> {}; _ -> { return false } }
+                    case local.next of {
+                        null -> { return false }
+                        ref use:const LocalUse in N -> { return bound(input, use, piece) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func append_call(names:const EntryNames in N, call:const Expression in N,
+    receiver:ByteSpan, piece:ByteSpan) -> ptr const FreeUse in N ∀[const owner N] {
+    if (call.kind != (Call:ExpressionKind)) return null in N
+    case call.clause of { null -> {}; _ -> { return null in N } }
+    case call.literal of { null -> {}; _ -> { return null in N } }
+    case names.locals of {
+        null -> { return null in N }
+        ref local:const LocalUse in N -> {
+            if (!operands(call, local, receiver, piece)) return null in N
+        }
+    }
+    case names.first of {
+        null -> { return null in N }
+        ref use:const FreeUse in N -> {
+            if (use.facility != (AppendUtf8:Facility)) return null in N
+            case use.methods of { null -> {}; _ -> { return null in N } }
+            case call.child of {
+                null -> { return null in N }
+                ref head:const Expression in N -> {
+                    if (!at_site(head, use.site)) return null in N
+                    return use
+                }
+            }
+        }
+    }
+}
+
+func append_body(body:const MethodBody in N, names:const EntryNames in N, block:const Block in N)
+    -> ptr const FreeUse in N ∀[const owner N] {
+    case names.gap of { null -> {}; _ -> { return null in N } }
+    case block.body of {
+        null -> { return null in N }
+        ref stmt:const Statement in N -> {
+            if (stmt.kind != (ExpressionStatement:StatementKind)) return null in N
+            case stmt.next of { null -> {}; _ -> { return null in N } }
+            case stmt.value of {
+                null -> { return null in N }
+                ref call:const Expression in N -> {
+                    case body.routine.receiver of {
+                        null -> { return null in N }
+                        ref receiver:const TypeUse in N -> {
+                            case body.routine.parameters of {
+                                null -> { return null in N }
+                                ref piece:const Parameter in N -> {
+                                    return append_call(names, call, receiver.type_name, piece.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Member selection has paired each input with its formal. The builder
+# overload has the same primitive spelling but a different source loan.
+func text_append(dest:const CallInput in N) -> bool ∀[const owner N] {
+    case dest.workspace of { null -> { return false }; _ -> {} }
+    case dest.formal of {
+        null -> { return false }
+        ref receiver:const FormalInput in N -> {
+            if (receiver.readonly || !receiver.requires_allocation) return false
+        }
+    }
+    case dest.next of {
+        null -> { return false }
+        ref piece:const CallInput in N -> {
+            case piece.next of { null -> {}; _ -> { return false } }
+            case piece.formal of {
+                null -> { return false }
+                ref input:const FormalInput in N -> {
+                    case input.target of { StringType -> { return true }; _ -> { return false } }
+                }
+            }
+        }
+    }
+}
+
+export func append_effect(body:const MethodBody in N, inputs:const CallInputs in N)
+    -> ptr const FreeUse in N ∀[const owner N] {
+    case inputs.first of {
+        null -> { return null in N }
+        ref dest:const CallInput in N -> { if (!text_append(dest)) return null in N }
+    }
+    case body.names of {
+        null -> { return null in N }
+        ref names:const EntryNames in N -> {
+            case body.routine.block of {
+                null -> { return null in N }
+                ref block:const Block in N -> { return append_body(body, names, block) }
+            }
+        }
+    }
+}

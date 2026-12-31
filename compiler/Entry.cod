@@ -7,6 +7,7 @@ using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, product_key, De
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
 using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
 # Keep sites in source order. Evaluation order belongs to preparation.
@@ -514,6 +515,10 @@ func body_names(names:EntryNames in N, scope:const Bindings in W, source:const S
             case block.body of {
                 null -> { return }
                 ref item:const Statement in N -> {
+                    if (item.kind == (FixedReference:StatementKind)) {
+                        names.byte_copy = resolve_copy(scope, source, routine, item)
+                        case names.byte_copy of { null -> {}; _ -> { return } }
+                    }
                     if (region_result(names, scope, source, unit, locals, item)) { return }
                 }
             }
