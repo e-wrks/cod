@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the document owner through nested calls
+
+At [acb12e6c](https://github.com/e-wrks/cod/tree/acb12e6c44c367e2935b98f5ffbca9ed62a727c2)
+[operand](Parser.cod#L1391) can append prefix operators and then
+place a missing start at the first byte of `..` or `..=`. The earlier
+chain argument keeps its controller and offset while the nested
+[leaf](Grouping.cod#L36) grows the document. The dots remain for
+grouping. [initial_atom](Parser.cod#L1659) returns the placed offset
+directly. Returning absence succeeds with zero. Failure to reserve
+delivers neither answer. See CoD v0.12.2 [Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Iteration.md#range-and-slice-values)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#owner-qualified-construction).
+
+[missing_node](Parser.cod#L244) has no ordinary input in its result
+owner. It passes that destination to `leaf` and returns the received
+target. The [list arm](Parser.cod#L1417) stores the same offset as
+the operand and as the pending child of the chain result. After a
+prefix, the operand belongs to the last step. Without a step it
+belongs to the chain itself.
+
+There is a separate use of the controller when passing a nested
+result onward. At [1649409a](https://github.com/e-wrks/cod/tree/1649409a924bb80796b92a9e4fd37dfa1d0e6a5d)
+adding `require_gap(leaf(kind, at, at) where [N -> N])` before
+the fixed loan in `missing_node` produced an undefined `%data0`
+at the call to the helper. The helper checked that the two bounds
+were equal. [Emission](ValueEmission.cod#L118) now selects the same
+controller for the producer, an immediate argument and a local loan.
+If the second reservation fails, the first node remains in the
+document and the outer links are unchanged.
+
+Two private 128-unit observers emitted the selected procedures.
+One ended `operand` after the open range arm, then retained the
+list arm too while omitting the earlier diagnostic arm and final
+`primary`. The other replaced the final `primary` in `initial_atom`
+with absence. Both intact paths remained pending. The comparisons
+changed the saved past to the end of the token, renamed the placing
+role, forwarded the open range through `missing_node` and added the
+nested check above. Packaged LLVM 23.1.7 at `-O0` and `-O2` ran
+26,064 comparisons across both document widths, shared and separate
+source storage, forced moves and each reached reservation failure.
+That includes 9,600 executions of the two-reservation case.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read all 137 sources including
+24 pcl through EOF, 2,161,214 bytes for `cfe` and 2,161,196 for
+`cod`. Both stopped at preparation with status 1 before a successor.
+Crossing session and document widths in the diagnostic arm and
+reaching `primary` remain open.
+
 ### Deliver rejection to the invoking parser
 
 At [d1b03eea](https://github.com/e-wrks/cod/tree/d1b03eead8b07cfa663ff56ea65526d49edacfbd)
