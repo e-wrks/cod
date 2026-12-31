@@ -9,10 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `seed-translator` — Use [thread-local bindings](design/Bootstrap.md#keep-both-bootstrap-stages-practical) across separately compiled units. Check nested restoration and the two real command launches.
 - **In progress** `prod-compiler` — Separate [symbol and family publication](compiler/Inventory.md#read-free-symbols-by-kind-or-type) during formation. Resume [the make dispatch](compiler/Parser.cod#L1344) with document and session layouts kept distinct.
+- **Delivered** `seed-translator` — [One context per thread](translator/README.md#share-launch-state-on-each-thread) keeps active bindings visible across units. Nested rejection and unrelated unwinding restored the outer handler.
 - **Delivered** `prod-compiler` — Both readers [accept direct symbol declarations](compiler/Inventory.md#read-free-symbols-by-kind-or-type) and a separate symbol-only export before the following procedure.
-- **Delivered** `prod-compiler` — The [bounded family reader](compiler/Inventory.md#keep-the-selected-family-spelling) saved the inner spelling through the closing delimiter and withheld it when the delimiter was missing.
 
 ### Proof
 

@@ -48,6 +48,46 @@ obstacle early and continue work on the actual caller.
 
 <a id="correct-the-shared-tables-before-extending-translation"></a>
 
+## Share launch state on each thread
+
+At [47ac0816](https://github.com/e-wrks/cod/tree/47ac08160db6b7216613e09fac3f07470011b27e)
+the [emitter](src/CoD/Cpp.hs) declares `extern thread_local constinit Context ctx`
+in `launch.hpp` and defines it once in `launch.cpp`. The zero-initialized
+slots belong to one thread across all its generated units. Main sets
+the argument count and vector before running any initializer. The
+generated calls, including Rune predicates, have no context argument.
+The bootstrap starts one launch. It provides no protocol for inheriting
+the launch arguments on another thread or running a nested main.
+
+[Each activation](runtime/delivery.hpp) still owns the installations,
+cleanup and return targets. A nested call sees the enclosing installation
+until a new one succeeds. On exit, delayed work still sees the installed
+bindings, then the preceding bindings become visible again. See CoD
+v0.13.1 [Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A private C++ driver linked the generated launch definition and
+[pcl](../bundled/pcl/Parsing.cod) in separate units. Two threads met
+inside the generated `delivered` on each of 30 iterations and met
+again in its nested invocation. Each observed its own argument count
+and handler. Inner rejection returned false. An unrelated exception
+propagated. In both cases the outer handler became current again.
+The outer calls alternated rejection and normal completion, leaving
+no handler installed. Both trees returned 73 at packaged `-O0` and
+`-O2`. This exercises the generated storage and restoration.
+
+Two clean archives using [the pinned tools](#prepare-ghc) produced
+identical seed binaries and [command trees](#build-both-production-readers).
+Both commands again read the [137 inputs](../compiler/Inventory.md#read-free-symbols-by-kind-or-type)
+through EOF, stopped at preparation and left no successor. SHA-256
+results follow.
+
+| Product | Both builds |
+| --- | --- |
+| cod-seed-translator | `567c1addf1e2b4de38d4a87555f0dc00c771b0337f352b001398eab467d92626` |
+| cfe | `0d46a4af3a68b8b49b44783c3bc483a33e314a6195eb1fd8b5790f6e5c5cba40` |
+| cod | `fdfbf6ba64b13ac9a330115851eef89474f99316a7c8909d63185a3671d15b2c` |
+
 ## Read the output stream symbol
 
 [CoD v0.13.0](https://github.com/e-wrks/cod-lang/blob/v0.13.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
@@ -406,8 +446,8 @@ With the same setup and executable, run the [semantic comparisons](check-meaning
 Each selected source, including a pure forwarder, has a `unit.cpp` under
 `project/<logical path>/` or `bundled/<logical path>/`. The common
 `launch.hpp` declares the links. `launch.cpp` defines the C views once
-and passes the active context through the dependency initializers and
-calls. [The build helper](units.py) compiles the active sources to separate
+and [initializes the thread-local context](#share-launch-state-on-each-thread)
+before calling dependency initializers. [The build helper](units.py) compiles the active sources to separate
 objects and supplies the empty units to the same driver at link time.
 For [RequireOperand.cod](../workloads/projects/types/RequireOperand.cod)
 one Clang++ invocation can compile and link all the separate sources.
@@ -1785,8 +1825,8 @@ and [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.
 The translator selects a unique method for the Rune input in the
 receiving world, then requires a nonthrowing func with a Boolean result.
 It follows the selected body even when the only use is a function value.
-This covers direct noncapturing predicates. The C++ pointer receives
-the current context at invocation. A renamed predicate alongside a
+This covers direct noncapturing predicates. The C++ predicate takes only the Rune.
+Any active binding is read on the invoking thread. A renamed predicate alongside a
 UInt64 overload worked in either order. Exchanging the two predicates
 changed the exclusive end of `x9y` from 3 to 1. Substituting a proc,
 a throwing func or a UInt64 result refused translation before output.

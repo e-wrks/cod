@@ -45,13 +45,14 @@ and how far the exception applies. Review existing deviations on the
 same terms. Prefer predictable behavior over speculative machine speed.
 
 For active effect bindings the seed translator should use thread-local
-storage (TLS) by default. The [existing emitter](https://github.com/e-wrks/cod/blob/f451ff30243830962184830c3d581010bd55bc80/translator/src/CoD/Cpp.hs#L244-L246)
-passes a context reference through generated calls. Its origin in the
-former program object explains the choice but does not justify retaining
-this deviation. In the absence of a concrete reason, align with TLS.
+storage (TLS) by default. The [earlier emitter](https://github.com/e-wrks/cod/blob/f451ff30243830962184830c3d581010bd55bc80/translator/src/CoD/Cpp.hs#L244-L246)
+passed a context reference through generated calls. The
+[shared launch context](../translator/README.md#share-launch-state-on-each-thread)
+now uses one thread-local definition for the bindings and the remaining
+launch state. This keeps initialization in one place and removes the
+implicit input from ordinary procedures and function values.
 Keep the active bindings shared across compilation units on the same
-thread and restore shadowed bindings on every exit. Unrelated launch
-state such as command-line arguments is a separate decision.
+thread and restore shadowed bindings on every exit.
 
 Use a copy when the caller needs a value, a direct descriptor when
 it needs a loan, or a separate pass when that makes decisions easier
