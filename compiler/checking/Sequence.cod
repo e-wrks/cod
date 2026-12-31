@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
+using "./../Formation.cod" { RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" MethodType { ArrayPointer, VoidType }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
@@ -16,7 +16,7 @@ using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_sta
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand }
 using "./NativeCalls.cod" { acquire, native }
-using "./Regions.cod" { builder_local, array_loan }
+using "./Regions.cod" { builder_local, array_loan, enter }
 using "./Links.cod" { return_link, receive_product, rebind, bind_target }
 
 func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
@@ -278,6 +278,17 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             if (!scalar_statement(ctx, check, env, item, expr)) return false
             return arm(ctx, check, env, names, item.group, false)
         }
+        OwnedRegion -> {
+            if (!outer) return false
+            case env.acquired of { null -> {}; _ -> { return false } }
+            case names.regions of {
+                null -> { return false }
+                ref local:const RegionLocal in N -> {
+                    if (local.declaration is not item) return false
+                    return enter(check, env, local)
+                }
+            }
+        }
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
             case names.presence of {
@@ -404,6 +415,9 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                             if (!step(ctx, check, env, names, item, expr, true)) return null in N
                         }
                     }
+                    # The following array producer needs its own placement
+                    # and element checks. Keep the next statement pending.
+                    if (item.kind == (OwnedRegion:StatementKind)) { more <- false }
                     # Only the absent arm of the product match continues.
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }
                     cursor = item.next
@@ -412,7 +426,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
-        records = env.records;
+        acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
     }

@@ -13,6 +13,38 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the acquired parse run
+
+At [34aa54b6](https://github.com/e-wrks/cod/tree/34aa54b686c9219773c547373b95a23c77b975fc)
+[analyze](Project.cod) now has a checked acquisition tied to its actual
+[fresh_run](../bundled/pcl/Run.cod) call. [The region check](checking/RegionResults.cod)
+records the supplied width once. Both root writes share that start.
+Each selects its own declared field by label and retains its position
+in the evaluation order. The [record check](checking/Construction.cod)
+applies recursively to inline products. The scalar facts for the
+literals and conversions live with this construction. See CoD v0.12.1
+[Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#region-construction-options)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields).
+
+A private 119-source observer read the actual acquisition in the
+`cfe` input through the selected call and both checked roots.
+The four declaration and initializer orders gave 82–85, the renamed
+session 82, `ConsumedSuccess` in place of `EmptySuccess` 86 and
+width 32 instead of 64 gave 114. In a separate copy the observer
+found cuts 27, registered 4,294,967,301, hints and error codes 11
+and 13, recovery 17 and the issue offset 29. These gave 106 and
+109 after reversing both orders. The check followed conversion
+children to the actual numeric inputs.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Their self reads
+matched 127 sources each through EOF including 24 pcl files,
+1,702,683 bytes for `cfe` and 1,702,665 for `cod`. Both returned 1 at
+preparation. [The checked sequence](checking/Sequence.cod) keeps
+`source_lines` pending. The document loan and tree emitter still
+require a single root. Executing the new acquisition, lending the
+two targets together and producing a successor remain open.
+
 ### Resolve the roots of a parse run
 
 At [5611d6b3](https://github.com/e-wrks/cod/tree/5611d6b33adba647e1b8af0075e37f3b075c3710),
@@ -44,8 +76,7 @@ and packaged Clang++ at `-O2` built both commands. The self-input traces
 matched 126 sources each through EOF including 24 pcl, 1,695,582 bytes
 for `cfe` and 1,695,564 for `cod`. Both returned 1 at preparation.
 The [document construction](checking/Construction.cod) still requires
-one root with null links. Checking and executing the parse run's
-initializers remain open.
+one root with null links. The [later acquisition check](#check-the-acquired-parse-run) follows these initializers.
 
 ### Notify the selected source after a file read
 

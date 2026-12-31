@@ -147,7 +147,7 @@ func status_return(check:Checking in N, ptr tail:const Statement in N) -> bool â
     }
 }
 
-func enter(check:Checking in N, env:Environment in N, local:const RegionLocal in N)
+export func enter(check:Checking in N, env:Environment in N, local:const RegionLocal in N)
     -> bool âˆ€[owner N] {
     case local.declaration.value of {
         null -> { return false }
@@ -535,7 +535,10 @@ func member(source:const SourceBytes in N, receiver:const CallInput in N, site:B
         ref acquisition:const Acquisition in N -> {
             case acquisition.initializer.construction of {
                 null -> { return null in N }
-                ref build:const RegionBuild in N -> { return product_member(source, build.fields.product, site) }
+                ref build:const RegionBuild in N -> {
+                    case build.next of { null -> {}; _ -> { return null in N } }
+                    return product_member(source, build.fields.product, site)
+                }
             }
         }
     }

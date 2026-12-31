@@ -317,6 +317,7 @@ func root(source:const SourceBytes in N, acquisition:const Acquisition in N, act
     case value.label of {
         null -> { return false }
         ref field:const ByteSpan in N -> {
+            case acquisition.field.next of { null -> {}; _ -> { return false } }
             if (!matches(acquisition.field.name, source, field.first, field.past)) return false
         }
     }
