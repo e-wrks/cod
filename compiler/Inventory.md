@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Store the manager spans inline
+
+At [76a54c7f](https://github.com/e-wrks/cod/tree/76a54c7fee1f1e428d223bc1ec541358913778d0),
+[construction](Parser.cod#L997) reads `make Link in D by manager.field next`.
+ManagerField saves the dot and field name. ManagerClause saves by and
+manager and links to that field. The reader leaves next available.
+An extra dot after field reaches the installed rejection with the
+expectation “manager name or field” before the clause is allocated.
+
+[Initialization](checking/Initialization.cod) checks each inline
+ByteSpan against the selected field. [ProductStorage](ProductStorage.cod)
+adds the component position to the enclosing field position.
+[Values](Values.cod) visits the writes in source order. The first
+store supplies the size and alignment for reservation, so even a
+nested first write needs the enclosing layout. The field occupies
+32 bytes and the clause 40 at both link widths. A failed clause
+reservation leaves the earlier field in the document. See CoD
+v0.13.1 [bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads)
+and [relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+The private 128-unit observer restored the manager branch in
+[the handle comparison](#keep-the-handle-extent-and-placement).
+The same dispatch, bracket, positional and initializer limits apply.
+At packaged `-O0` and `-O2`, 4,272 checks per level covered original
+and reordered writes and declarations, both equal widths, separate
+or shared input storage, moves, reserve failures, rejection and
+cut restoration before token release. A failed diagnostic allocation
+propagated failure before the handler could answer. Executing a parsed
+manager remains open.
+
+Using the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `c8e25108` and cod `d30904d1` reached EOF on
+137 sources including 24 pcl, 2,208,486 and 2,208,468 bytes.
+Both stopped at preparation with status 1.
+
 ### Keep the handle extent and placement
 
 At [be917a67](https://github.com/e-wrks/cod/tree/be917a67e79255210e8392dbe66f25dba2cd7f7c),
