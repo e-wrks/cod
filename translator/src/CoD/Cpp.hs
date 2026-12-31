@@ -145,18 +145,20 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ++ ["  BoolReturn " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ExitSlot i <- slots]
         ++ ["  const Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ViewSlot i <- slots]
         ++ ["  Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, BitsSlot i <- slots]
-        ++ ["};", "using RunePredicate = bool (*)(Context&, std::uint32_t);"]
+        ++ ["};", "extern thread_local constinit Context ctx;", "using RunePredicate = bool (*)(std::uint32_t);"]
         ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
-        ++ ["void " ++ initName src ++ "(Context&);" | src <- initialized]
+        ++ ["void " ++ initName src ++ "();" | src <- initialized]
     initialized = [src | Unit src _ _ _ (_:_) <- units]
     include = "#include \"launch.hpp\""
     start =
       [ include
       , "#include \"native_views.inc\""
+      , "thread_local constinit Context ctx{};"
       , "int main(int argc, char** argv) {"
       , "  try {"
-      , "    [[maybe_unused]] Context ctx{static_cast<std::uint64_t>(argc), argv};"
-      ] ++ ["    " ++ initName src ++ "(ctx);" | src <- initialized]
+      , "    ctx.argc = static_cast<std::uint64_t>(argc);"
+      , "    ctx.argv = argv;"
+      ] ++ ["    " ++ initName src ++ "();" | src <- initialized]
         ++ ["  } catch (...) { std::abort(); }", "}"]
     emitUnit (Unit source _ _ bodies statements') =
       (directory source </> "unit.cpp", unlines contents)
@@ -242,7 +244,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     passing (ArrayLoan shape) = "const " ++ array shape
     passing (ArrayTarget shape) = array shape
     prototype name proc = returnType ++ " " ++ name ++ "("
-      ++ intercalate ", " ("[[maybe_unused]] Context& ctx" : args) ++ ")"
+      ++ intercalate ", " args ++ ")"
       where
         (returnType, args) = case proc of
           External _ (Open _) -> ("Resource", [])
@@ -306,13 +308,13 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         ++ [indent ++ "acquired->install(" ++ show slotNo ++ ", " ++ value target ++ ");"
            | (slotNo, target) <- roots]
         ++ [indent ++ "return acquired;"]
-      OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "(ctx));"]
+      OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "());"]
       HoldView n call -> [indent ++ "[[maybe_unused]] const Location* const " ++ local n ++
                           " = activation.hold(" ++ value (Called call) ++ ");"]
       Behave n -> [indent ++ "behave(ctx." ++ slot n ++ ");"]
       InstallExit n answer -> [indent ++ "activation.supply(ctx." ++ slot n ++ ", " ++ value (Truth answer) ++ ");"]
       BorrowView n src -> [indent ++ "activation.borrow(ctx." ++ slot n ++ ", " ++ value src ++ ");"]
-      Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "(ctx));"]
+      Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "());"]
       Initialize n inv -> application indent inv (\rhs ->
         ["activation.publish(ctx." ++ slot n ++ ", " ++ rhs ++ ");"])
       Deliver invocation -> [indent ++ value invocation ++ ";"]
@@ -430,7 +432,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
           in (passing mode ++ " " ++ name ++ " = " ++ value arg ++ ";", name)
     application indent (Invoke m _ args) finish =
       let (bindings, names) = arguments "a" args
-          rhs = method m ++ "(" ++ intercalate ", " ("ctx" : names) ++ ")"
+          rhs = method m ++ "(" ++ intercalate ", " names ++ ")"
           call = bindings ++ finish rhs
           -- The receiver's own IO failures remain ordinary. A supplied
           -- group can cross other originating calls on its way out.
@@ -532,7 +534,7 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       "; return text_slice(text, first, past); }())"
     value (ByteAt src i) = "static_cast<std::uint8_t>(" ++ value src ++ ".at(" ++ value i ++ "))"
     value (PredicateOf link) = "&" ++ method link
-    value (TestRune predicate input) = value predicate ++ "(ctx, " ++ value input ++ ")"
+    value (TestRune predicate input) = value predicate ++ "(" ++ value input ++ ")"
     value (AppendSpan dest src first past) =
       let (bindings, names) = arguments "span" [(ArrayLoan Octets,src), (Unsigned,first), (Unsigned,past)]
       in "([&]() { Builder& out = " ++ value dest ++ "; " ++ unwords bindings
