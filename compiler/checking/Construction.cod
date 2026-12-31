@@ -4,8 +4,8 @@ default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member }
-using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, PointerField, RootProduct, RegionSource, same_key, DefinitionKey }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member, FieldMode }
+using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, ProductField, RootProduct, RegionSource, same_key, DefinitionKey }
 using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type } }
 using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, Initializers, NullWrite }
 
@@ -76,14 +76,14 @@ func start_region(source:const SourceBytes in N, call:const Application in N, bo
 
 # Resolve each destination by its declared name. Preserve source order
 # independently of declaration order. A duplicate cannot fill a gap.
-export func pointer_member(source:const SourceBytes in N, product:const RootProduct in N, label:ByteSpan)
-    -> ptr const PointerField in N ∀[const owner N] {
-    ptr match:const PointerField in N = null
-    ptr cursor:const PointerField in N = product.first
+export func product_member(source:const SourceBytes in N, product:const RootProduct in N, label:ByteSpan)
+    -> ptr const ProductField in N ∀[const owner N] {
+    ptr match:const ProductField in N = null
+    ptr cursor:const ProductField in N = product.first
     while (true) {
         case cursor of {
             null -> { return match }
-            ref field:const PointerField in N -> {
+            ref field:const ProductField in N -> {
                 if (matches(field.name, source, label.first, label.past)) {
                     case match of { null -> { match = field }; _ -> { return null in N } }
                 }
@@ -94,7 +94,7 @@ export func pointer_member(source:const SourceBytes in N, product:const RootProd
     return null in N
 }
 
-func initialized(build:const Initializers in N, field:const PointerField in N) -> bool ∀[const owner N] {
+func initialized(build:const Initializers in N, field:const ProductField in N) -> bool ∀[const owner N] {
     ptr cursor:const NullWrite in N = build.first
     while (true) {
         case cursor of {
@@ -114,10 +114,10 @@ func initialize(source:const SourceBytes in N, build:Initializers in N,
     case arg.label of {
         null -> { return false }
         ref label:const ByteSpan in N -> {
-            case pointer_member(source, build.product, label) of {
+            case product_member(source, build.product, label) of {
                 null -> { return false }
-                ref field:const PointerField in N -> {
-                    if (initialized(build, field)) return false
+                ref field:const ProductField in N -> {
+                    if (field.declaration.mode != (Nullable:FieldMode) || initialized(build, field)) return false
                     const ref write = make NullWrite in N { field = field; input = arg; next = null }
                     case build.last of {
                         null -> { build.first = write }
@@ -144,11 +144,11 @@ func writes(source:const SourceBytes in N, build:Initializers in N, value:const 
             }
         }
     }
-    ptr fields:const PointerField in N = build.product.first
+    ptr fields:const ProductField in N = build.product.first
     while (true) {
         case fields of {
             null -> { return true }
-            ref field:const PointerField in N -> {
+            ref field:const ProductField in N -> {
                 if (!initialized(build, field)) return false
                 fields = field.next
             }

@@ -6,7 +6,7 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, ProductSlot, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
+using "./../Formation.cod" { Facility, ProductSlot, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -30,7 +30,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     Number, Choice, Truth, Complement, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
-    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt,
+    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadField,
 }
 export data ValueSlot {
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
@@ -38,7 +38,7 @@ export data ValueSlot {
 }
 export data CheckedValue {
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
-    magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
+    ptr projection:const Projection, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
 export data Computation { ptr slots:const ValueSlot, ptr values:const CheckedValue }
 
@@ -89,7 +89,12 @@ export data ArrayMatch {
 export data ProductReceipt {
     const ref slot:const ProductSlot, const ref call:const Application, const ref owner_input:const CallInput,
 }
+export data ProductMatch {
+    const ref subject:const ProductReceipt, const ref binding:const PresenceBinding, const ref product:const RootProduct,
+}
+export data Projection { const ref receiver:const ProductMatch, const ref field:const ProductField }
 export data Actions {
+    ptr present:const ProductMatch,
     ptr link:const ProductReceipt,
     ptr matched:const ArrayMatch,
     ptr handle:const LocalHandle, ptr buffer:const ByteAllocation,
@@ -111,7 +116,7 @@ export data RegionStart {
     const ref field:const RegionField,
 }
 export data NullWrite {
-    const ref field:const PointerField,
+    const ref field:const ProductField,
     const ref input:const Argument, ptr next:NullWrite,
 }
 export data Initializers {
@@ -182,7 +187,7 @@ export data ProtectedTest {
 # cannot determine which arm will receive control.
 export data PresenceTest {
     const ref subject:const Expression, const ref receiver:const CallInput,
-    const ref field:const PointerField, const ref absent:const Application,
+    const ref field:const ProductField, const ref absent:const Application,
     const ref binding:const PresenceBinding,
 }
 # One successful delivery supplies the local, its comparison and the
@@ -483,7 +488,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
     if (arg.form == (PresentLoan:InputForm)) {
         case arg.presence of {
             null -> { return false }
-            ref present:const PresenceTest in N -> { return slot.readonly && same_key(present.field.target, target) && grants(present.receiver, slot) }
+            ref present:const PresenceTest in N -> { return slot.readonly && links_to(present.field, target) && grants(present.receiver, slot) }
         }
     }
     if (arg.form == (BuilderLoan:InputForm)) {

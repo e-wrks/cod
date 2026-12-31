@@ -3,7 +3,8 @@ default {}
 
 using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
 using "cod/operators" { (==), (>) }
-using "./Formation.cod" { PointerField, RootProduct }
+using "./Syntax.cod" { Member, FieldMode }
+using "./Formation.cod" { ProductField, RootProduct }
 using "./formation" RegionField
 using "./checking" { Application, Initializers, RegionBuild, RegionStart, Acquisition, NullWrite, GraphFormat }
 
@@ -17,7 +18,7 @@ export data TreeLayout {
 func layout(product:const RootProduct in N, edge:ByteLength, start:ByteOffset)
     -> ptr TreeLayout in G ∀[const owner N, owner G] {
     val past <- start
-    ptr cursor:const PointerField in N = product.first
+    ptr cursor:const ProductField in N = product.first
     while (true) {
         case cursor of {
             null -> {
@@ -27,7 +28,8 @@ func layout(product:const RootProduct in N, edge:ByteLength, start:ByteOffset)
                     first = null; last = null
                 }
             }
-            ref field:const PointerField in N -> {
+            ref field:const ProductField in N -> {
+                if (field.declaration.mode != (Nullable:FieldMode)) return null in G
                 past <- past + edge
                 if (edge == 4:ByteLength && past:UInt64 > 4294967296:UInt64) return null in G
                 cursor = field.next
@@ -39,14 +41,14 @@ func layout(product:const RootProduct in N, edge:ByteLength, start:ByteOffset)
 
 # The declaration determines the offset. Initializer order determines
 # the order in which those slots receive zero.
-func initialize(tree:TreeLayout in G, product:const RootProduct in N, dest:const PointerField in N)
+func initialize(tree:TreeLayout in G, product:const RootProduct in N, dest:const ProductField in N)
     -> bool ∀[owner G, const owner N] {
-    ptr cursor:const PointerField in N = product.first
+    ptr cursor:const ProductField in N = product.first
     val at <- tree.root
     while (true) {
         case cursor of {
             null -> { return false }
-            ref field:const PointerField in N -> {
+            ref field:const ProductField in N -> {
                 if (field is dest) {
                     const ref write = make ZeroStore in G { at <- at; next = null }
                     case tree.last of {

@@ -282,15 +282,14 @@ export data BuilderLocal {
 export data RegionLocal {
     const ref declaration:const Statement, const ref schema:const DefinitionKey, ptr next:const RegionLocal,
 }
-# A plain product constructed in the returning routine's own file.
-# Retain each declared slot even when the initializer omits it.
-export data PointerField {
+# Resolve every declared field in the defining scope, in layout order.
+export data ProductField {
     const ref declaration:const Member, const ref name:const SourceBytes,
-    const ref target:const DefinitionKey, ptr next:PointerField,
+    const ref target:const MethodType, ptr next:ProductField,
 }
 export data RootProduct {
     ptr next:const RootProduct,
-    const ref key:const DefinitionKey, ptr first:PointerField, ptr last:PointerField,
+    const ref key:const DefinitionKey, ptr first:ProductField, ptr last:ProductField,
 }
 export data RegionSource {
     const ref expression:const Expression, const ref option:const Argument,
@@ -305,7 +304,7 @@ export data CatchBinding {
 # subject can establish the corresponding owner and field.
 export data PresenceBinding {
     const ref absent:const Block, const ref arm:const CaseArm, name:ByteSpan,
-    const ref target:const DefinitionKey, ptr axis:const MethodType, owner_name:ByteSpan, ptr next:PresenceBinding,
+    const ref target:const DefinitionKey, ptr axis:const MethodType, owner_name:ByteSpan, readonly:bool, ptr next:PresenceBinding,
 }
 # An array allocation resolves where the body was read. Its caller
 # must still match the selected result head and destination role.
@@ -392,7 +391,7 @@ func plain_product(item:const Binding in W) -> bool ∀[const owner W] {
 # A reference arm may receive a product or a complete byte array.
 # The index type comes from the definition visible here.
 export func arm_binding(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan,
-    absent:const Block in N, arm:const CaseArm in N, name:ByteSpan, role:ByteSpan)
+    absent:const Block in N, arm:const CaseArm in N, name:ByteSpan, role:ByteSpan, readonly:bool)
     -> ptr PresenceBinding in N ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of {
         null -> { return null in N }
@@ -404,7 +403,7 @@ export func arm_binding(scope:const Bindings in W, source:const SourceBytes in N
             }
             return make PresenceBinding in N {
                 absent = absent; arm = arm; name <- name; target = retained_key(head) where [N -> D]
-                axis = axis; owner_name <- role; next = null
+                axis = axis; owner_name <- role; readonly <- readonly; next = null
             }
         }
     }
@@ -421,9 +420,34 @@ export func product_key(scope:const Bindings in W, source:const SourceBytes in N
     }
 }
 
-func pointer_field(product:RootProduct in N, scope:const Bindings in W, source:const SourceBytes in N,
+export func links_to(field:const ProductField in N, key:const DefinitionKey in N) -> bool ∀[const owner N] {
+    return case field.target of {
+        ProductType { const ref actual = product } -> same_key(actual, key)
+        _ -> false
+    }
+}
+
+func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:ByteSpan, mode:FieldMode)
+    -> ptr const MethodType in N ∀[owner N, const owner W] {
+    case lookup(scope, source, name.first, name.past) of {
+        null -> { return null in N }
+        ref head:const Binding in W -> {
+            if (mode == (Nullable:FieldMode) || mode == (Required:FieldMode)) {
+                if (!plain_product(head)) return null in N
+                return make ProductType in N { product = retained_key(head) where [N -> D] }
+            }
+            if (mode != (Plain:FieldMode)) return null in N
+            if (head.enumeration) return make EnumType in N { domain = retained_key(head) where [N -> D] }
+            if (head.kind != (Nominal:Head) || head.nominal_form != (UnsignedForm:NominalForm)) return null in N
+            case head.argument of { null -> {}; _ -> { return null in N } }
+            case head.declaring of { null -> {}; _ -> { return null in N } }
+            return make UInt64Brand in N { brand = retained_key(head) where [N -> D] }
+        }
+    }
+}
+
+func product_field(product:RootProduct in N, scope:const Bindings in W, source:const SourceBytes in N,
     member:const Member in N) -> bool ∀[owner N, const owner W] {
-    if (member.mode != (Nullable:FieldMode)) return false
     case member.raw of { null -> {}; _ -> { return false } }
     case member.owner_name of { null -> {}; _ -> { return false } }
     case member.quantity of { null -> {}; _ -> { return false } }
@@ -432,16 +456,16 @@ func pointer_field(product:RootProduct in N, scope:const Bindings in W, source:c
     case member.field_type of {
         null -> { return false }
         ref name:const ByteSpan in N -> {
-            case product_key(scope, source, name) of {
+            case field_type(scope, source, name, member.mode) of {
                 null -> { return false }
-                ref key:const DefinitionKey in N -> {
-                    const ref field = make PointerField in N {
+                ref ty:const MethodType in N -> {
+                    const ref field = make ProductField in N {
                         declaration = member; name = copy_span(source, member.name.first, member.name.past) where [N -> S]
-                        target = key; next = null
+                        target = ty; next = null
                     }
                     case product.last of {
                         null -> { product.first = field }
-                        ref last:PointerField in N -> { last.next = field }
+                        ref last:ProductField in N -> { last.next = field }
                     }
                     product.last = field
                     return true
@@ -506,7 +530,7 @@ func root_fields(scope:const Bindings in W, source:const SourceBytes in N, decl:
                 case members of {
                     null -> { return product }
                     ref member:const Member in N -> {
-                        if (!pointer_field(product, scope, source, member)) return null in N
+                        if (!product_field(product, scope, source, member)) return null in N
                         members = member.next
                     }
                 }

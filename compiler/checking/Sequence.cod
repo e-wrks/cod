@@ -5,11 +5,12 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { EntryNames, ProductSlot, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
+using "./../Formation.cod" { EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" MethodType { ArrayPointer, NullableProduct, VoidType }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
-using "./Calls.cod" { Actions, ProductReceipt, ArrayMatch, CallInput, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
+using "./Records.cod" declared_product
+using "./Calls.cod" { Actions, ProductMatch, ProductReceipt, ArrayMatch, CallInput, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, matches_owner, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, extent }
@@ -150,7 +151,11 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
             null -> { return !terminal }
             ref item:const Statement in N -> {
                 case item.value of {
-                    null -> { return false }
+                    null -> {
+                        if (item.kind != (Return:StatementKind)) return false
+                        case item.next of { null -> {}; _ -> { return false } }
+                        return case ctx.result of { VoidType -> true; _ -> false }
+                    }
                     ref expr:const Expression in N -> {
                         if (item.kind == (Return:StatementKind)) {
                             case item.next of { null -> {}; _ -> { return false } }
@@ -162,7 +167,7 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                                 ref call:const Application in N -> { return bind_call(ctx, env, item, call) }
                             }
                         }
-                        if (item.kind == (ValueTransfer:StatementKind)) {
+                        if (item.kind == (ValueTransfer:StatementKind) || item.kind == (Assertion:StatementKind)) {
                             if (!scalar_statement(ctx, check, env, item, expr)) return false
                         } else {
                             if (item.kind != (ExpressionStatement:StatementKind) || !effect(check, names, env, expr)) return false
@@ -181,7 +186,7 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
 func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
     names:const EntryNames in N, subject:const ArrayLoan in N, expr:const Expression in N,
     binding:const PresenceBinding in N) -> bool ∀[owner N] {
-    if (!bound_value(env, subject.declaration, expr)) return false
+    if (!binding.readonly || !bound_value(env, subject.declaration, expr)) return false
     case binding.next of { null -> {}; _ -> { return false } }
     case names.pointer of {
         null -> { return false }
@@ -203,6 +208,28 @@ func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
         }
     }
     return arm(ctx, check, env, names, binding.arm.body, true)
+}
+
+# Only the typed arm has a loan. Its early return leaves the
+# continuation reachable from the absent arm.
+func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
+    names:const EntryNames in N, subject:const ProductReceipt in N, expr:const Expression in N,
+    binding:const PresenceBinding in N) -> bool ∀[owner N] {
+    if (!bound_value(env, subject.slot.declaration, expr)) return false
+    if (!same_key(subject.slot.target, binding.target) || (subject.slot.readonly && !binding.readonly)) return false
+    if (!same_word(ctx.source, subject.slot.owner_name.first, subject.slot.owner_name.past,
+        binding.owner_name.first, binding.owner_name.past)) return false
+    if (!arm(ctx, check, env, names, binding.absent, false)) return false
+    case declared_product(ctx.entry, binding.target) of {
+        null -> { return false }
+        ref product:const RootProduct in N -> {
+            env.present = make ProductMatch in N { subject = subject; binding = binding; product = product }
+            ctx.receiver = env.present
+            val accepted <- arm(ctx, check, env, names, binding.arm.body, true)
+            ctx.receiver = null
+            return accepted
+        }
+    }
 }
 
 func own_resource(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
@@ -230,13 +257,19 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     case item.kind of {
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
-            case item.next of { null -> {}; _ -> { return false } }
-            case env.received of {
+            case names.presence of {
                 null -> { return false }
-                ref subject:const ArrayLoan in N -> {
-                    case names.presence of {
+                ref binding:const PresenceBinding in N -> {
+                    case env.link of {
+                        null -> {}
+                        ref link:const ProductReceipt in N -> {
+                            return match_product(ctx, check, env, names, link, expr, binding)
+                        }
+                    }
+                    case item.next of { null -> {}; _ -> { return false } }
+                    case env.received of {
                         null -> { return false }
-                        ref binding:const PresenceBinding in N -> {
+                        ref subject:const ArrayLoan in N -> {
                             return match_bytes(ctx, check, env, names, subject, expr, binding)
                         }
                     }
@@ -364,8 +397,8 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
             }
             ref item:const Statement in N -> {
                 val matches <- item.kind == (Match:StatementKind)
-                val pending <- matches && case env.received of { null -> true; _ -> false }
-                if (pending) {
+                val open_match <- matches && case env.received of { null -> true; _ -> false }
+                if (open_match && (case env.link of { null -> true; _ -> false })) {
                     more <- false
                 } else {
                     case item.value of {
@@ -374,14 +407,19 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                             if (!step(ctx, check, env, names, item, expr)) return null in N
                         }
                     }
-                    if (matches || item.kind == (Return:StatementKind)) { returned = item }
+                    if (open_match) {
+                        # The absent arm still reaches the remaining statements.
+                        more <- false
+                    } else {
+                        if (matches || item.kind == (Return:StatementKind)) { returned = item }
+                    }
                     cursor = item.next
                 }
             }
         }
     }
     return make Actions in N {
-        link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
+        present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
     }
 }

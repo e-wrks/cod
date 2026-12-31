@@ -13,7 +13,7 @@ using "./Calls.cod" { Application, CallInput, RecordBuild, Initializers, CallPre
 using "./Locals.cod" { Environment, environment, anchor, bound_value }
 using "./Entries.cod" { Checking, EntryChecks, invocation }
 
-func declared_product(entry:const ReachedText in N, key:const DefinitionKey in N)
+export func declared_product(entry:const ReachedText in N, key:const DefinitionKey in N)
     -> ptr const RootProduct in N ∀[const owner N] {
     case reached_file(entry, key.package, key.filename) of {
         null -> { return null in N }

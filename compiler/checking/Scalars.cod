@@ -5,19 +5,20 @@ using "cod/operators" { (==), (>) }
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
-using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Parameter, Routine, Transfer }
-using "./../Formation.cod" { MethodBody, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, Parameter, Routine, Transfer }
+using "./../Formation.cod" { MethodBody, ProductField, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ByteArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, selected_file, Active, entered }
 using "./Locals.cod" { Environment, bound_slot }
 using "./Entries.cod" { Checking, magnitude, command_text, annotation_at }
-using "./Calls.cod" { Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Construction.cod" product_member
+using "./Calls.cod" { ProductMatch, Projection, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
     const ref result:const MethodType, const ref facts:Computation, ptr annotations:const ScalarAnnotation,
-    ptr local:const LocalUse, ptr free:const FreeUse,
+    ptr receiver:const ProductMatch, ptr local:const LocalUse, ptr free:const FreeUse,
 }
 
 func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
@@ -79,7 +80,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; slot = null; call = null; next = ctx.facts.values
+        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; projection = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -373,6 +374,35 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
     }
 }
 
+# The binder and the product come from the same checked arm.
+# The written member is resolved against that product in declaration order.
+func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
+    receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
+    if (base.kind != (Name:ExpressionKind)) return null in N
+    case ctx.local of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            if (base.first != use.site.first || base.past != use.site.past ||
+                use.binder.first != receiver.binding.name.first || use.binder.past != receiver.binding.name.past) return null in N
+            ctx.local = use.next
+        }
+    }
+    case expr.label of {
+        null -> { return null in N }
+        ref label:const ByteSpan in N -> {
+            case product_member(ctx.source, receiver.product, label) of {
+                null -> { return null in N }
+                ref field:const ProductField in N -> {
+                    case field.target of { EnumType -> {}; UInt64Brand -> {}; _ -> { return null in N } }
+                    const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
+                    read.projection = make Projection in N { receiver = receiver; field = field }
+                    return read
+                }
+            }
+        }
+    }
+}
+
 func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedValue in N ∀[owner N] {
     case expr.kind of {
         Name -> {
@@ -422,6 +452,12 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
                 }
             }
             case expr.kind of {
+                Field -> {
+                    case ctx.receiver of {
+                        null -> { return null in N }
+                        ref receiver:const ProductMatch in N -> { return project(ctx, expr, child, receiver) }
+                    }
+                }
                 Group -> {
                     case operand(ctx, child) of {
                         null -> { return null in N }
@@ -470,7 +506,14 @@ func transfer(ctx:Context in N, dest:const Expression in N, rhs:const Expression
         null -> { return false }
         ref left:const CheckedValue in N -> {
             case left.slot of {
-                null -> { return false }
+                null -> {
+                    case left.projection of {
+                        null -> { return false }
+                        ref dest_field:const Projection in N -> {
+                            if (dest_field.receiver.binding.readonly || dest_field.field.declaration.fixed) return false
+                        }
+                    }
+                }
                 ref place:const ValueSlot in N -> { if (!place.writable) return false }
             }
             case operand(ctx, rhs) of {
@@ -554,7 +597,7 @@ export func value_context(entry:const ReachedText in N, call:const Application i
     if (!parameters(facts, path.body.routine, call.inputs)) return null in N
     return make Context in N {
         entry = entry; source = source; path = path; result = result; facts = facts
-        annotations = names.annotations; local = names.locals; free = names.first
+        receiver = null; annotations = names.annotations; local = names.locals; free = names.first
     }
 }
 
