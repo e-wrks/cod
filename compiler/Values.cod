@@ -162,7 +162,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            if (value.operation_kind == (PendingCall:ValueAction)) return null in G
+            if (value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ElementPlace:ValueAction)) return null in G
             case value.target of {
                 ArrayType { const ref vector = shape } -> { if (!octets(vector)) return null in G }
                 _ -> {}
@@ -301,6 +301,22 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     }
 }
 
+func increment(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, item:const Statement in N)
+    -> bool ∀[owner G, const owner N] {
+    case item.value of {
+        null -> { return false }
+        ref rhs:const Expression in N -> {
+            const ref read = slot_read(graph, step.binder)
+            read.next = term(graph, entry, source, facts, edge, rhs)
+            const ref sum = operation(graph, Add:ValueAction)
+            sum.first = read
+            step.value = sum
+            return case read.next of { null -> false; _ -> true }
+        }
+    }
+}
+
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
@@ -325,7 +341,12 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                                 }
                             }
                         }
-                        ref slot:const ValueSlot in N -> { step.binder <- slot.binder.first }
+                        ref slot:const ValueSlot in N -> {
+                            step.binder <- slot.binder.first
+                            if (dest.operation_kind == (AddToSlot:ValueAction)) {
+                                return increment(step, graph, entry, source, facts, edge, item)
+                            }
+                        }
                     }
                 }
             }

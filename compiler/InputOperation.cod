@@ -6,10 +6,10 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Spelling.cod" named
 using "./Syntax.cod" { Routine, Statement, StatementKind, Block, Expression, ExpressionKind }
-using "./Formation.cod" { MethodBody, FreeUse, DefinitionKey, Package, ByteSlot }
+using "./Formation.cod" { MethodBody, FreeUse, DefinitionKey, Package, ArraySlot }
 using "./formation" { FormalInput, MethodType { UInt64Type } }
 using "./checking/Calls.cod" { Application, Actions, CallInputs, CallInput, ArrayLoan, LocalHandle,
-    ByteAllocation, HandleBorrow, array_loan_input, departure, ValueSlot, ValueAction, CheckedValue, Computation, selected_result }
+    ArrayAllocation, HandleBorrow, array_loan_input, departure, ValueSlot, ValueAction, CheckedValue, Computation, selected_result }
 using "./NativeTarget.cod" { native_target, copied_text }
 using "./Values.cod" fact
 
@@ -141,7 +141,7 @@ func open_file(open:const Application in N, file:const LocalHandle in N, path:co
     }
 }
 
-func fills(read:const Application in N, file:const LocalHandle in N, buffer:const ByteAllocation in N)
+func fills(read:const Application in N, file:const LocalHandle in N, buffer:const ArrayAllocation in N)
     -> bool ∀[const owner N] {
     if (!io(read, "input_read_exact", file)) return false
     case second(read) of {
@@ -152,14 +152,14 @@ func fills(read:const Application in N, file:const LocalHandle in N, buffer:cons
                 null -> { return false }
                 ref slot:const FormalInput in N -> { if (slot.readonly) return false }
             }
-            return case input.buffer of { null -> false; ref actual:const ByteAllocation in N -> actual is buffer }
+            return case input.buffer of { null -> false; ref actual:const ArrayAllocation in N -> actual is buffer }
         }
     }
 }
 
 # These are adjacent top-level statements. A conditional finish has
 # the same static calls but does not implement this operation.
-func transfer(buffer:const ByteAllocation in N, file:const LocalHandle in N, size:const Application in N,
+func transfer(buffer:const ArrayAllocation in N, file:const LocalHandle in N, size:const Application in N,
     returned:const Statement in N) -> bool ∀[const owner N] {
     case size.next of {
         null -> { return false }
@@ -201,7 +201,8 @@ func measured(steps:const Actions in N, file:const LocalHandle in N, size:const 
     }
     case steps.buffer of {
         null -> { return false }
-        ref buffer:const ByteAllocation in N -> {
+        ref buffer:const ArrayAllocation in N -> {
+            if (buffer.fill.operation_kind != (Number:ValueAction) || buffer.fill.magnitude != 0) return false
             if (!follows(buffer.site.declaration, item)) return false
             if (!unary(steps.facts, buffer.extent, Conversion:ValueAction, item)) return false
             case steps.returned of {

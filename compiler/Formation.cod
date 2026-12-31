@@ -317,9 +317,8 @@ export data ScalarAnnotation {
     const ref expression:const Expression, const ref target:const MethodType,
     code:UInt64, ptr next:const ScalarAnnotation,
 }
-export data ByteSlot {
-    const ref declaration:const Statement, const ref vector:const DefinitionKey,
-    const ref axis:const MethodType, const ref owner_name:const ByteSpan,
+export data ArraySlot {
+    const ref declaration:const Statement, const ref shape:const ArrayShape, const ref owner_name:const ByteSpan,
 }
 export data ProductSlot {
     const ref declaration:const Statement, const ref target:const DefinitionKey,
@@ -330,7 +329,7 @@ export data RecordLocal {
 }
 export data EntryNames {
     ptr handle:const DefinitionKey,
-    ptr allocated:const ByteSlot, ptr pointer:const ByteSlot, ptr link:const ProductSlot, ptr records:const RecordLocal, ptr parameters:const ReceiverParameter,
+    ptr allocated:const ArraySlot, ptr pointer:const ArraySlot, ptr link:const ProductSlot, ptr records:const RecordLocal, ptr parameters:const ReceiverParameter,
     ptr annotations:const ScalarAnnotation,
     ptr byte_copy:const ByteCopy,
     ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
@@ -655,25 +654,23 @@ export func pointer_slot(names:EntryNames in N, scope:const Bindings in W,
                 }
             }
             if (!readonly) return false
-            names.pointer = byte_target(scope, source, item, ty.type_name, role)
-            return case names.pointer of { null -> false; _ -> true }
+            names.pointer = array_target(scope, source, item, ty.type_name, role)
+            return case names.pointer of { null -> false; ref slot:const ArraySlot in N -> octets(slot.shape) }
         }
     }
 }
 
-export func byte_target(scope:const Bindings in W, source:const SourceBytes in N,
+export func array_target(scope:const Bindings in W, source:const SourceBytes in N,
     item:const Statement in N, word:ByteSpan, role:const ByteSpan in N)
-    -> ptr const ByteSlot in N ∀[owner N, const owner W] {
+    -> ptr const ArraySlot in N ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of {
         null -> { return null in N }
         ref head:const Binding in W -> {
             case head.vector of {
                 null -> { return null in N }
                 ref vector:const ArrayShape in W -> {
-                    if (!octets(vector)) return null in N
-                    return make ByteSlot in N {
-                        declaration = item; vector = retained_key(head) where [N -> D]
-                        axis = copy_type(vector.axis) where [N -> W]; owner_name = role
+                    return make ArraySlot in N {
+                        declaration = item; shape = copy_array(vector) where [N -> W]; owner_name = role
                     }
                 }
             }

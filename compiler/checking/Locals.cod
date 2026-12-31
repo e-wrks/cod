@@ -5,12 +5,12 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
-using "./../Formation.cod" { RegionLocal, ByteSlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
+using "./../Formation.cod" { RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, ArrayLoan, ArrayMatch, ByteAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
-    ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ByteAllocation,
+    ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     const ref caller:const Application, const ref routine:const Routine,
     ptr present:const ProductMatch, ptr link:const ProductReceipt, ptr received:const ArrayLoan, ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
@@ -125,7 +125,7 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
     }
     case env.buffer of {
         null -> {}
-        ref buffer:const ByteAllocation in N -> {
+        ref buffer:const ArrayAllocation in N -> {
             if (bound_by(buffer.site.declaration, site)) {
                 const ref input = supply(actuals, value, ArrayStorage:InputForm)
                 input.buffer = buffer
