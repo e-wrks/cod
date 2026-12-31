@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow [the expression overloads](compiler/Parser.cod#L1622) from the deferred call. Keep its own edge, the enclosing position and the owner of the absent statement distinct.
+- **In progress** `prod-compiler` — Follow [begin_chain](compiler/Parser.cod#L1628) through both document allocations. Keep the earlier expression, the new result and the previous chain distinct across growth.
+- **Delivered** `prod-compiler` — [The expression relay](compiler/Inventory.md#follow-the-first-atom-of-a-deferred-call) preserves the enclosing position and the owner of the absent statement. The first match can return the received atom when the expression ends.
 - **Delivered** `prod-compiler` — [Deferred statement checking](compiler/Inventory.md#keep-the-statement-through-handler-and-call-alternatives) follows the handler arguments and the field writes back to the statement selected at each return.
-- **Delivered** `prod-compiler` — [Conditional statement construction](compiler/Inventory.md#keep-the-document-layout-through-a-conditional) uses the saved keyword span and the document’s link width even when the session uses a different width.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [f435ef1e](compiler/Inventory.md#keep-the-statement-through-handler-and-call-alternatives) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [62d88e37](compiler/Inventory.md#follow-the-first-atom-of-a-deferred-call) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

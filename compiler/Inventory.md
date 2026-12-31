@@ -13,6 +13,38 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the first atom of a deferred call
+
+At [62d88e37](https://github.com/e-wrks/cod/tree/62d88e37a1397a009b465eb7b0722ca879136d86)
+the production checker followed [the deferred call](Parser.cod#L3084)
+through [the seven-input expression](Parser.cod#L1622). Its first
+statement can forward the scalar parameters immediately. The
+[eight-input overload](Parser.cod#L1671) receives `DeferredCall` and
+the enclosing position separately. Its last argument takes the
+nullable statement type from the selected formal. The written
+`null in N` retains the draft’s owner. The session keeps its own grant.
+
+The first match takes a readonly target from `initial_atom`. The
+mandatory result can come from that target only in the present
+arm, at the return guarded by `!continues`. The selected input to
+`initial_atom` traces back to the draft. Absence and a continuing
+expression both reach the pending `begin_chain`. This checks the
+calls and the conditional return. Preparation of this expression
+and execution of its callees remain open.
+
+A 128-unit observer on the intact input distinguished exchanging
+the two positions, repeating the first and removing the negation.
+Renaming the owner and the matched binding preserved the result.
+A competing overload placing the statement in the session left
+the original selection intact in both declaration orders.
+See [CoD v0.12.2, Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#reference-identity)
+and [Overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#overload-resolution).
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,122,264 bytes for `cfe` and 2,122,246 for `cod`.
+Both stopped at preparation with status 1 before a successor.
+
 ### Keep the statement through handler and call alternatives
 
 At [f435ef1e](https://github.com/e-wrks/cod/tree/f435ef1e132b13016d4f7fe096090107e9545abb)
