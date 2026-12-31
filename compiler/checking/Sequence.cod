@@ -3,9 +3,9 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseItems, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
+using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
 using "./../Spelling.cod" { named, same_word }
-using "./../Entry.cod" grouped_write
+using "./../Entry.cod" { first_arm, grouped_write }
 using "./../Formation.cod" { ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" { ViewRole, ArrayShape, octets, MethodType { UInt64Brand, UInt64Type, BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
@@ -16,14 +16,14 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { construct_local, assign_record, bits_return }
+using "./Initialization.cod" { construct_local, assign_record, assign_local, bits_return }
 using "./Calls.cod" { MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, bound_slot, fixed_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_field, bind_target }
+using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_field, bind_target, selected_link, read_slot }
 
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
@@ -364,7 +364,9 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                             case item.next of { null -> {}; _ -> { return false } }
                             case env.link of {
                                 null -> {}
-                                ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
+                                ref link:const ProductReceipt in N -> {
+                                    if (link.lexical is not ctx.facts) return return_link(ctx, env, expr, link)
+                                }
                             }
                             case ctx.result of {
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
@@ -442,14 +444,9 @@ func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
 # Use the arm selected by this statement, independent of spelling.
 func binding_at(names:const EntryNames in N, item:const Statement in N)
     -> ptr const PresenceBinding in N ∀[const owner N] {
-    case item.arms of {
+    case first_arm(item) of {
         null -> { return null in N }
-        ref arms:const CaseItems in N -> {
-            case arms.first of {
-                null -> { return null in N }
-                ref absent:const CaseArm in N -> { return binding_for(names, absent.next) }
-            }
-        }
+        ref absent:const CaseArm in N -> { return binding_for(names, absent.next) }
     }
 }
 
@@ -466,6 +463,33 @@ func binding_for(names:const EntryNames in N, ptr selected:const CaseArm in N)
         }
     }
     return null in N
+}
+
+# A wildcard tests a local pointer without introducing a loan.
+func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case selected_link(ctx.facts, env) of {
+        null -> { return false }
+        ref link:const ProductReceipt in N -> {
+            if (link.lexical is not ctx.facts) return false
+            if (!bound_value(env, link.slot.declaration, expr)) return false
+            case read_slot(ctx, link, expr) of { null -> { return false }; _ -> {} }
+        }
+    }
+    case first_arm(item) of {
+        null -> { return false }
+        ref absent:const CaseArm in N -> {
+            if (!named(ctx.source, absent.head.first, absent.head.past, "null")) return false
+            case absent.next of {
+                null -> { return false }
+                ref other:const CaseArm in N -> {
+                    if (!named(ctx.source, other.head.first, other.head.past, "_")) return false
+                    return arm(ctx, check, env, names, absent.body, false) &&
+                        arm(ctx, check, env, names, other.body, false)
+                }
+            }
+        }
+    }
 }
 
 # Only the typed arm has a loan. At the outer match it returns
@@ -487,6 +511,7 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
             ctx.receiver = env.present
             val accepted <- arm(ctx, check, env, names, binding.arm.body, terminal)
             ctx.receiver = null
+            if (subject.lexical is ctx.facts) { env.present = null }
             return accepted
         }
     }
@@ -639,7 +664,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         Match -> {
             if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item)
             case binding_at(names, item) of {
-                null -> { return false }
+                null -> { return test_link(ctx, check, env, names, item, expr) }
                 ref binding:const PresenceBinding in N -> {
                     if (expr.kind == (Field:ExpressionKind)) {
                         val terminal <- outer && returns_from_match(ctx, item, expr)
@@ -647,7 +672,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                             arm(ctx, check, env, names, binding.absent, terminal) &&
                             arm(ctx, check, env, names, binding.arm.body, terminal)
                     }
-                    case env.link of {
+                    case selected_link(ctx.facts, env) of {
                         null -> {}
                         ref link:const ProductReceipt in N -> {
                             return match_product(ctx, check, env, names, link, expr, binding, outer)
@@ -682,7 +707,21 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         ReferenceAssignment -> {
             if (expr.kind == (NullLiteral:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
-            if (!outer) return rebind(ctx, check, env, item, expr)
+            if (!outer) {
+                case item.transfer of {
+                    null -> { return false }
+                    ref write:const Transfer in N -> {
+                        if (write.destination.kind == (Field:ExpressionKind)) return assign_record(ctx, check, env, write.destination, expr)
+                        case selected_link(ctx.facts, env) of {
+                            null -> { return false }
+                            ref dest:const ProductReceipt in N -> {
+                                if (dest.lexical is ctx.facts) return assign_local(ctx, check, env, dest, write.destination, expr)
+                                return rebind(ctx, check, env, item, expr)
+                            }
+                        }
+                    }
+                }
+            }
             case item.transfer of {
                 null -> { return false }
                 ref write:const Transfer in N -> { return assign_record(ctx, check, env, write.destination, expr) }
@@ -732,7 +771,9 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
             case env.link of {
                 null -> { if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr) }
-                ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
+                ref link:const ProductReceipt in N -> {
+                    if (link.lexical is not ctx.facts) return return_link(ctx, env, expr, link)
+                }
             }
             case env.buffer of {
                 null -> {}
@@ -1052,7 +1093,12 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                     case env.link of {
                         null -> {}
                         ref link:const ProductReceipt in N -> {
-                            case link.prior of { null -> {}; _ -> { more <- false } }
+                            case link.prior of {
+                                null -> {}
+                                ref prior:const ProductReceipt in N -> {
+                                    if (link.lexical is not ctx.facts || prior.lexical is not ctx.facts) { more <- false }
+                                }
+                            }
                         }
                     }
                     # Only the absent arm of the product match continues.

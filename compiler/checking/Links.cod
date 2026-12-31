@@ -3,12 +3,13 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" ByteSpan
+using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Transfer, Member, FieldMode }
 using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" MethodType { NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, invocation }
-using "./Locals.cod" { Environment, borrow_owner, bound_slot, matches_owner, bound_value }
+using "./Locals.cod" { Environment, borrow_owner, bound_slot, matches_owner, bound_by, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, matched_slot, checked_operand, slot as local_slot, record }
 
@@ -25,7 +26,10 @@ func nullable_field(ctx:Context in N, check:Checking in N, env:Environment in N,
                 ref link:const Projection in N -> {
                     if (link.field.declaration.mode != (Nullable:FieldMode) || !links_to(link.field, target)) return null in N
                     if (link.readonly && !readonly) return null in N
-                    if (!matches_owner(ctx.source, link.owner_input, role)) return null in N
+                    case link.owner_input of {
+                        null -> { return null in N }
+                        ref input:const CallInput in N -> { if (!matches_owner(ctx.source, input, role)) return null in N }
+                    }
                     return value
                 }
             }
@@ -49,7 +53,12 @@ export func bind_field(ctx:Context in N, check:Checking in N, env:Environment in
         ref value:const CheckedValue in N -> {
             case value.projection of {
                 null -> { return false }
-                ref field:const Projection in N -> { matched_slot(ctx.facts, binding, value, field.owner_input) }
+                ref field:const Projection in N -> {
+                    case field.owner_input of {
+                        null -> { return false }
+                        ref input:const CallInput in N -> { matched_slot(ctx.facts, binding, value, input) }
+                    }
+                }
             }
             env.slots = ctx.facts.slots
             return true
@@ -71,20 +80,54 @@ func read_link(ctx:Context in N, expr:const Expression in N, binder:ByteSpan)
     }
 }
 
-export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, binding:const PresenceBinding in N,
-    expr:const Expression in N) -> bool ∀[owner N] {
-    case subject.slot.declaration.binding of {
-        null -> { return false }
-        ref name:const ByteSpan in N -> {
-            const ref pointer = make NullableProduct in N {
-                product = subject.slot.target; role = subject.slot.owner_name; readonly <- subject.slot.readonly
-            }
-            local_slot(ctx.facts, name, pointer, null in N, true)
-            case read_link(ctx, expr, name) of {
-                null -> { return false }
-                ref read:CheckedValue in N -> { read.presence = binding }
+export func selected_link(facts:const Computation in N, env:const Environment in N) -> ptr const ProductReceipt in N ∀[const owner N] {
+    case env.current of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            ptr cursor:const ProductReceipt in N = env.link
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref link:const ProductReceipt in N -> {
+                        if (bound_by(link.slot.declaration, use.binder)) {
+                            case link.owner_input of {
+                                null -> { if (link.lexical is not facts) return null in N }
+                                _ -> {}
+                            }
+                            return link
+                        }
+                        cursor = link.prior
+                    }
+                }
             }
         }
+    }
+    return null in N
+}
+
+func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) -> void ∀[owner N] {
+    const ref pointer = make NullableProduct in N {
+        product = slot.target; role = slot.owner_name; readonly <- slot.readonly
+    }
+    local_slot(ctx.facts, name, pointer, null in N, true)
+}
+
+export func read_slot(ctx:Context in N, subject:const ProductReceipt in N, expr:const Expression in N)
+    -> ptr CheckedValue in N ∀[owner N] {
+    case subject.slot.declaration.binding of {
+        null -> { return null in N }
+        ref name:const ByteSpan in N -> {
+            if (subject.lexical is not ctx.facts) { declare_slot(ctx, subject.slot, name) }
+            return read_link(ctx, expr, name)
+        }
+    }
+}
+
+export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, binding:const PresenceBinding in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    case read_slot(ctx, subject, expr) of {
+        null -> { return false }
+        ref read:CheckedValue in N -> { read.presence = binding }
     }
     const ref product = make ProductType in N { product = binding.target }
     local_slot(ctx.facts, binding.name, product, null in N, false)
@@ -96,10 +139,17 @@ export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, bin
 export func receive_product(ctx:Context in N, env:Environment in N, check:Checking in N, slot:const ProductSlot in N, expr:const Expression in N)
     -> ptr const ProductReceipt in N ∀[owner N] {
     if (expr.kind == (NullLiteral:ExpressionKind)) {
+        if (named(ctx.source, slot.owner_name.first, slot.owner_name.past, "here")) {
+            case slot.declaration.binding of {
+                null -> { return null in N }
+                ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name) }
+            }
+            return make ProductReceipt in N { lexical = ctx.facts; slot = slot; call = null; owner_input = null; prior = env.link }
+        }
         case borrow_owner(ctx.source, env.caller, slot.owner_name) of {
             null -> { return null in N }
             ref input:const CallInput in N -> {
-                return make ProductReceipt in N { slot = slot; call = null; owner_input = input; prior = env.link }
+                return make ProductReceipt in N { lexical = null; slot = slot; call = null; owner_input = input; prior = env.link }
             }
         }
     }
@@ -107,7 +157,7 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
         case field_link(ctx, check, env, slot, expr) of {
             null -> { return null in N }
             ref link:const Projection in N -> {
-                return make ProductReceipt in N { slot = slot; call = null; owner_input = link.owner_input; prior = env.link }
+                return make ProductReceipt in N { lexical = null; slot = slot; call = null; owner_input = link.owner_input; prior = env.link }
             }
         }
     }
@@ -130,7 +180,7 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
                                             if (!matches_owner(check.source, prior, slot.owner_name)) return null in N
                                         }
                                     }
-                                    return make ProductReceipt in N { slot = slot; call = call; owner_input = input; prior = env.link }
+                                    return make ProductReceipt in N { lexical = null; slot = slot; call = call; owner_input = input; prior = env.link }
                                 }
                             }
                         }

@@ -105,6 +105,14 @@ func open_scratch(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("  store i64 8, ptr %extent\n  br label %ready\nready:\n  ret i1 true\nfailure:\n  ret i1 false\n}\n")
 }
 
+func acquire_scratch(out:StringBuilder in O, id:ValueId) -> void ∀[owner O] {
+    tag(out, "  %opened", id)
+    tag(out, " = call i1 @ensure_scratch(ptr %scratch)\n  br i1 %opened", id)
+    tag(out, ", label %place", id)
+    tag(out, ", label %failure\nplace", id)
+    out.append(":\n")
+}
+
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val plain <- case expr.called of {
         null -> false
@@ -126,11 +134,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         null -> {}
         ref producer:const Function in G -> {
             if (producer.result == (PlacedResult:ResultForm)) {
-                tag(out, "  %opened", expr.id)
-                tag(out, " = call i1 @ensure_scratch(ptr %scratch)\n  br i1 %opened", expr.id)
-                tag(out, ", label %place", expr.id)
-                tag(out, ", label %failure\nplace", expr.id)
-                out.append(":\n")
+                acquire_scratch(out, expr.id)
             }
         }
     }
@@ -873,6 +877,9 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             tag(out, "\ntest", step.id)
                             out.append(":\n")
                         }
+                        if (step.kind == (ReferenceAssignment:StatementKind) && value.operation_kind == (NewRecord:ValueAction)) {
+                            acquire_scratch(out, value.id)
+                        }
                         if (step.kind == (Return:StatementKind) && value.operation_kind == (NewRecord:ValueAction)) {
                             numbered(out, "  %data", value.binder)
                             out.append(" = getelementptr i8, ptr %destination, i64 0\n")
@@ -907,7 +914,13 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                     ref cases:const ChoiceArm in G -> { dispatch(out, step.id, value.id, cases, hold) }
                                 }
                             }
-                            PointerBinding -> { store(out, value.id, step.binder) }
+                            PointerBinding -> {
+                                if (value.operation_kind == (NullLink:ValueAction)) {
+                                    numbered(out, "  %data", step.binder)
+                                    out.append(" = getelementptr i8, ptr %scratch, i64 0\n")
+                                }
+                                store(out, value.id, step.binder)
+                            }
                             ViewBinding -> {
                                 numbered(out, "  %view", step.binder)
                                 out.append(" = getelementptr i8, ptr %destination, i64 0\n")

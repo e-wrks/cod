@@ -161,9 +161,11 @@ export data ArrayMatch {
 }
 # An ordinary nullable receipt records the actual input that lent
 # the result owner. Absence does not change it.
+# The owner comes from an incoming loan or the full scope that
+# declared this lexical pointer. Absence retains that choice.
 export data ProductReceipt {
-    ptr prior:const ProductReceipt,
-    const ref slot:const ProductSlot, ptr call:const Application, const ref owner_input:const CallInput,
+    ptr prior:const ProductReceipt, ptr lexical:const Computation,
+    const ref slot:const ProductSlot, ptr call:const Application, ptr owner_input:const CallInput,
 }
 export data ProductMatch {
     const ref subject:const ProductReceipt, const ref binding:const PresenceBinding, const ref product:const RootProduct,
@@ -172,7 +174,7 @@ export data ProductMatch {
 # projections retain the preceding selection, never a payload address.
 export data Projection {
     const ref product:const RootProduct,
-    const ref owner_input:const CallInput, ptr receiver:const ProductMatch, ptr base:const Projection,
+    ptr owner_input:const CallInput, ptr receiver:const ProductMatch, ptr base:const Projection,
     const ref field:const ProductField, readonly:bool, rebindable:bool,
 }
 # The witnesses fix the owners of the borrowed view in result order.

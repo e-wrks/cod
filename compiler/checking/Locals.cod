@@ -57,7 +57,7 @@ export func occurrence(value:const Expression in N, local:const LocalUse in N, r
     }
 }
 
-func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
+export func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
     case item.binding of {
         null -> { return false }
         ref name:const ByteSpan in N -> { return name.first == site.first && name.past == site.past }
