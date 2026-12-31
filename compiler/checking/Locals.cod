@@ -125,13 +125,40 @@ export func fixed_at(env:const Environment in N, site:ByteSpan)
     return null in N
 }
 
+export func record_at(env:const Environment in N, site:ByteSpan)
+    -> ptr const RecordBuild in N ∀[const owner N] {
+    ptr cursor:const RecordBuild in N = env.records
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref build:const RecordBuild in N -> {
+                if (bound_by(build.declaration, site)) return build
+                cursor = build.previous
+            }
+        }
+    }
+    return null in N
+}
+
 export func fixed_input(env:const Environment in N, value:const Expression in N, site:ByteSpan)
     -> ptr CallInput in N ∀[owner N] {
     case fixed_at(env, site) of {
-        null -> { return null in N }
+        null -> {}
         ref loan:const RequiredLoan in N -> {
             const ref input = prepared_input(value, RequiredLoanInput:InputForm)
             input.loan = loan
+            return input
+        }
+    }
+    case record_at(env, site) of {
+        null -> { return null in N }
+        ref build:const RecordBuild in N -> {
+            const ref input = prepared_input(value, RecordLoan:InputForm)
+            input.record = build
+            case build.anchor of {
+                null -> {}
+                ref owner_input:const CallInput in N -> { input.acquisition = owner_input.acquisition }
+            }
             return input
         }
     }
@@ -161,25 +188,6 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
     case fixed_input(env, value, site) of {
         null -> {}
         ref fixed:CallInput in N -> { append_input(actuals, fixed) return true }
-    }
-    ptr records:const RecordBuild in N = env.records
-    val more <- true
-    while (more) {
-        case records of {
-            null -> { more <- false }
-            ref record:const RecordBuild in N -> {
-                if (bound_by(record.declaration, site)) {
-                    const ref input = supply(actuals, value, RecordLoan:InputForm)
-                    input.record = record
-                    case record.anchor of {
-                        null -> {}
-                        ref owner_input:const CallInput in N -> { input.acquisition = owner_input.acquisition }
-                    }
-                    return true
-                }
-                records = record.previous
-            }
-        }
     }
     case env.matched of {
         null -> {}

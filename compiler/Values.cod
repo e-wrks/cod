@@ -546,6 +546,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return null in G }
                 _ -> {}
             }
+            case value.loan of { null -> {}; _ -> { return null in G } }
             case value.record of {
                 null -> {}
                 ref build:const RecordBuild in N -> {

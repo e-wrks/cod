@@ -5,10 +5,10 @@ using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
-using "./../Formation.cod" { ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, links_to, same_key }
-using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, ProductType } }
-using "./Calls.cod" { Computation, Application, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, bound_value }
+using "./../Formation.cod" { ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
+using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
+using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, bound_value, fixed_input }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product }
 using "./Records.cod" selected_product
@@ -296,28 +296,79 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
     }
 }
 
+# The destination may itself be a record allocated through a
+# parameter. Compare the grants here, keeping both targets distinct.
+func write_link(ctx:Context in N, env:Environment in N, dest:const ProductField in N, owner_input:const CallInput in N,
+    expr:const Expression in N, input:const CallInput in N) -> bool ∀[owner N] {
+    case input.record of {
+        null -> {}
+        ref source:const RecordBuild in N -> {
+            if (source.anchor is not owner_input || !links_to(dest, source.fields.product.key)) return false
+            if (!bound_value(env, source.declaration, expr)) return false
+            const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
+            read.record = source
+            return true
+        }
+    }
+    case input.loan of {
+        null -> { return false }
+        ref source:const RequiredLoan in N -> {
+            case source.owner_input of {
+                null -> { return false }
+                ref grant:const CallInput in N -> { if (grant.forwarded is not owner_input) return false }
+            }
+            case selected_result(source.source) of {
+                null -> { return false }
+                ref result:const MethodType in N -> {
+                    case result of {
+                        RequiredProduct { const ref key = product, val readonly <-, } -> {
+                            if (!links_to(dest, key)) return false
+                            if (readonly) { case dest.declaration.readonly of { null -> { return false }; _ -> {} } }
+                            if (!bound_value(env, source.declaration, expr)) return false
+                            const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
+                            read.loan = source
+                            return true
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export func assign_record(ctx:Context in N, check:Checking in N, env:Environment in N, left:const Expression in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     case destination(ctx, check, env, left) of {
         null -> { return false }
         ref dest:const Projection in N -> {
             if (!dest.rebindable) return false
+            ptr target:const CallInput in N = dest.owner_input
             case dest.owner_input of {
                 null -> { return case local_link(ctx, check, env, dest.field, expr) of { null -> false; _ -> true } }
-                _ -> {}
-            }
-            case env.records of {
-                null -> { return false }
-                ref source:const RecordBuild in N -> {
-                    if (!links_to(dest.field, source.fields.product.key)) return false
-                    case source.anchor of {
-                        null -> { return false }
-                        ref origin:const CallInput in N -> { if (origin is not dest.owner_input) return false }
+                ref root:const CallInput in N -> {
+                    # A formal is already the local owner witness, even
+                    # when its caller supplied a constructed record.
+                    case root.record of {
+                        null -> {}
+                        ref build:const RecordBuild in N -> {
+                            if (build.activation is env.caller) { target = build.anchor }
+                        }
                     }
-                    if (!bound_value(env, source.declaration, expr)) return false
-                    const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.field.target)
-                    read.record = source
-                    return true
+                }
+            }
+            case target of {
+                null -> { return false }
+                ref grant:const CallInput in N -> {
+                    case env.current of {
+                        null -> { return false }
+                        ref use:const LocalUse in N -> {
+                            case fixed_input(env, expr, use.binder) of {
+                                null -> { return false }
+                                ref input:const CallInput in N -> { return write_link(ctx, env, dest.field, grant, expr, input) }
+                            }
+                        }
+                    }
                 }
             }
         }
