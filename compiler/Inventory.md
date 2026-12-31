@@ -13,6 +13,34 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Receive the parser input view
+
+At [f0926ec3](https://github.com/e-wrks/cod/tree/f0926ec3442c2592735ce3823f81147bd9d37dac)
+the checker follows [during](../bundled/pcl/Parsing.cod) through
+`view current := borrow_input(source, lines, run, issue)`.
+The [copied header](formation/Methods.cod) keeps the defining key of
+`Context` and the routine's owner binders in result order.
+[Checking](checking/Sequence.cod) connects each role to a selected input.
+Source witnesses S, shared with lines. The run witnesses P, shared with
+issue. Each input retains its access. Receiving the view adds no
+allocation grant. The new name becomes available after successful
+delivery under CoD v0.12.1 [Reception under a view binder](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#reception-under-a-view-binder).
+
+A private 121-source observer followed all four inputs to their
+respective slots in `during` and the result to `pcl/Parsing.cod`.
+Renaming the receipt or the producer's owner binders preserved the
+mapping. Reversing the view parameters and corresponding applications
+put the run before the source in the result without changing call order.
+This checks an unannotated receipt of a view with owner parameters.
+Checking the producer's named return, installing `Parsing::@active`
+and executing the supplied body remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Traced self-reads
+matched all 130 sources including 24 pcl files through EOF, 1,808,386
+bytes for `cfe` and 1,808,368 for `cod`. Both intact commands returned
+1 at preparation without producing a successor.
+
 ### Register the cut restoration
 
 At [f7fabe4f](https://github.com/e-wrks/cod/tree/f7fabe4f86e3d7d496edb1f0f11cfb1d5d5dc3fd)
