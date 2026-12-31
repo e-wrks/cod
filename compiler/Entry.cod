@@ -3,11 +3,11 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
+using "./Formation.cod" { Bindings, EntryNames, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
+using "./Syntax.cod" { RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackHead, CallbackParameter, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
@@ -74,9 +74,39 @@ func bind(names:EntryNames in N, scope:const Bindings in W, source:const SourceB
     }
 }
 
+# Keep the supplied body in its lexical scope. Its uses belong to an
+# invocation of that body, not to evaluation of the other arguments.
+# Keep the supplier's lexical bindings. Resolving uses inside this
+# group must not consume a free name from the enclosing call sequence.
+func callback(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr outer:const Local in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
+    case value.literal of {
+        null -> { return stop(names, value.first, value.past) }
+        ref supplied:const CallbackLiteral in N -> {
+            case supplied.head of {
+                null -> { return stop(names, value.first, value.past) }
+                ref head:const CallbackHead in N -> {
+                    case head.first of {
+                        null -> { return stop(names, value.first, value.past) }
+                        ref param:const CallbackParameter in N -> {
+                            case param.next of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
+                            const ref local = make Local in N { receiver <- false; name <- param.name; previous = outer }
+                            const ref body = empty_names() where [N -> N]
+                            names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
+                            statements(body, scope, source, local, false, supplied.body.body):void
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func operand(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N, ptr locals:const Local in N,
     value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case value.kind of {
+        Callback -> { return callback(names, scope, source, locals, value) }
         Integer -> { return true }
         BooleanLiteral -> { return true }
         Conditional -> {

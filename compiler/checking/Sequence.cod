@@ -6,17 +6,17 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
 using "./../Formation.cod" { RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayPointer, VoidType } }
+using "./../formation" { ArrayShape, octets, MethodType { RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { Actions, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { Actions, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
-using "./Regions.cod" { builder_local, array_loan, enter }
+using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_link, receive_product, rebind, bind_target }
 
 func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
@@ -75,12 +75,37 @@ func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in 
         }
     }
     if (builder_local(env, names, item)) return true
-    case env.bytes of { null -> {}; _ -> { return false } }
     case item.value of {
         null -> { return false }
-        ref value:const Expression in N -> {
-            env.bytes = array_loan(check, item, value)
-            return case env.bytes of { null -> false; _ -> true }
+        ref value:const Expression in N -> { if (!invocation(check, value, null in N)) return false }
+    }
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return false }
+                ref result:const MethodType in N -> {
+                    case result of {
+                        RequiredProduct { const ref name = role, val readonly <-, } -> {
+                            if (!readonly) return false
+                            case env.loan of { null -> {}; _ -> { return false } }
+                            case result_input(call, name) of {
+                                null -> { return false }
+                                ref input:const CallInput in N -> {
+                                    env.loan = make RequiredLoan in N { declaration = item; source = call; owner_input = input }
+                                    return true
+                                }
+                            }
+                        }
+                        ArrayReference -> {
+                            case env.bytes of { null -> {}; _ -> { return false } }
+                            env.bytes = array_receipt(item, call)
+                            return case env.bytes of { null -> false; _ -> true }
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
         }
     }
 }
@@ -434,8 +459,8 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                             if (!step(ctx, check, env, names, item, expr, true)) return null in N
                         }
                     }
-                    # The following read_module needs both loans from
-                    # the acquisition. Keep its statement pending.
+                    # Preserve the checked prefix through receipt. The following
+                    # statements still need to consume the returned product.
                     case env.acquired of {
                         null -> {}
                         _ -> {
@@ -444,7 +469,10 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                                 _ -> {
                                     case item.next of {
                                         null -> {}
-                                        ref next:const Statement in N -> { more <- next.kind == (Return:StatementKind) }
+                                        ref next:const Statement in N -> {
+                                            more <- next.kind == (Return:StatementKind) || next.kind == (FixedReference:StatementKind)
+                                            case env.loan of { null -> {}; _ -> { more <- false } }
+                                        }
                                     }
                                 }
                             }
@@ -460,7 +488,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
     return make Actions in N {
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
-        matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
+        matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor
     }
 }
 

@@ -28,7 +28,7 @@ export func octets(shape:const ArrayShape in N) -> bool ∀[const owner N] {
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt8Type {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereVoid {} | StringType {} | CStringType {}
+    UInt8Type {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
   | RegionType { const ref member:const RegionField }
@@ -39,6 +39,7 @@ export data MethodType =
         const ref role:const ByteSpan, const ref label:const SourceBytes }
   | ArrayPointer { const ref shape:const ArrayShape,
         const ref role:const ByteSpan, const ref label:const SourceBytes }
+  | RequiredProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
   | UnsupportedType {}
@@ -49,6 +50,7 @@ data FormalInput {
     const ref label:const SourceBytes, const ref target:const MethodType, readonly:bool, requires_allocation:bool,
     ptr binder:const ByteSpan, ptr next:FormalInput,
 }
+data BodySignature { ptr first:const FormalInput, const ref result:const MethodType }
 data MethodHeader {
     procedure:bool, const ref result:const MethodType, ptr departure:const DefinitionKey,
     ptr first:FormalInput, ptr last:FormalInput,
@@ -129,7 +131,11 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         Int32Type -> { return make Int32Type in W {} }
         BoolType -> { return make BoolType in W {} }
         VoidType -> { return make VoidType in W {} }
-        HereVoid -> { return make HereVoid in W {} }
+        HereType { const ref body = signature } -> {
+            return make HereType in W { signature = make BodySignature in W {
+                first = copy_parameter(body.first) where [W -> W]; result = copy_type(body.result) where [W -> W]
+            } }
+        }
         StringType -> { return make StringType in W {} }
         CStringType -> { return make CStringType in W {} }
         RegionType { const ref field = member } -> {
@@ -156,6 +162,12 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
                 role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
+        RequiredProduct { const ref key = product, const ref site = role, val readonly <-, } -> {
+            return make RequiredProduct in W {
+                product = copy_identity(key) where [W -> W]; readonly <- readonly
+                role = make ByteSpan in W { first <- site.first; past <- site.past }
+            }
+        }
         NullableProduct { const ref key = product, const ref site = role, val readonly <-, } -> {
             return make NullableProduct in W {
                 product = copy_identity(key) where [W -> W]; readonly <- readonly
@@ -171,6 +183,19 @@ func copy_binder(ptr binder:const ByteSpan in N) -> ptr const ByteSpan in W ∀[
     case binder of {
         null -> { return null in W }
         ref site:const ByteSpan in N -> { return make ByteSpan in W { first <- site.first; past <- site.past } }
+    }
+}
+
+func copy_parameter(ptr original:const FormalInput in N) -> ptr const FormalInput in W ∀[const owner N, owner W] {
+    case original of {
+        null -> { return null in W }
+        ref slot:const FormalInput in N -> {
+            return make FormalInput in W {
+                label = copy_bytes(slot.label) where [W -> S]; target = copy_type(slot.target) where [W -> W]
+                readonly <- slot.readonly; requires_allocation <- slot.requires_allocation
+                binder = copy_binder(slot.binder) where [W -> W]; next = null
+            }
+        }
     }
 }
 
@@ -294,13 +319,59 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
     case param.callback of {
         null -> { return false }
         ref callback:const HereInput in N -> {
-            case callback.inputs of { null -> {}; _ -> { return false } }
+            ptr formal:const FormalInput in W = null
+            case callback.inputs of {
+                null -> {}
+                ref arg:const Parameter in N -> {
+                    formal = callback_input(resolve, routine, source, arg) where [W -> W]
+                    case formal of { null -> { return false }; _ -> {} }
+                }
+            }
             case callback.reference of { null -> {}; _ -> { return false } }
             case callback.failure of { null -> {}; _ -> { return false } }
             const ref output = resolve(callback.result)
             case output of { VoidType -> {}; _ -> { return false } }
-            input(header, label, make HereVoid in W {}, false, false, null in W)
+            input(header, label, make HereType in W { signature = make BodySignature in W { first = formal; result = output } }, false, false, null in W)
             return true
+        }
+    }
+}
+
+# One ordinary ref supplied to a lexical body. The binder belongs to
+# the enclosing declaration, even across a copied method header.
+func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:const Routine in N,
+    source:const SourceBytes in I, arg:const Parameter in N) -> ptr const FormalInput in W
+    ∀[owner W, const owner N, const owner I] {
+    case arg.next of { null -> {}; _ -> { return null in W } }
+    case arg.mode of {
+        null -> { return null in W }
+        ref mode:const ByteSpan in N -> { if (!named(source, mode.first, mode.past, "ref")) return null in W }
+    }
+    case arg.target of {
+        null -> { return null in W }
+        ref ty:const TypeUse in N -> {
+            case ty.brackets of { null -> {}; _ -> { return null in W } }
+            case ty.quantity of { null -> {}; _ -> { return null in W } }
+            case ty.function of { null -> {}; _ -> { return null in W } }
+            if (ty.operator_name || ty.symbolic_owner) return null in W
+            const ref target = resolve(ty.type_name)
+            case target of { ProductType -> {}; _ -> { return null in W } }
+            case ty.owner_name of {
+                null -> { return null in W }
+                ref written:const ByteSpan in N -> {
+                    case owner_binder(routine, source, written) of {
+                        null -> { return null in W }
+                        ref role:const Binder in N -> {
+                            return make FormalInput in W {
+                                label = copy_span(source, arg.name.first, arg.name.past) where [W -> S]
+                                target = target; readonly <- case ty.readonly of { null -> false; _ -> true }
+                                requires_allocation <- role.kind == (Owner:BinderKind)
+                                binder = copy_role(role.name) where [W -> W]; next = null
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -380,6 +451,7 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
                             # A returned target can qualify this owner even
                             # when every input target in it is readonly.
                             case header.result of {
+                                RequiredProduct { const ref name = role } -> { if (name.first == binder.first) return true }
                                 NullableProduct { const ref name = role } -> { if (name.first == binder.first) return true }
                                 _ -> {}
                             }
@@ -412,6 +484,9 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                 ref binder:const Binder in N -> {
                     case target of {
                         ProductType { const ref key = product } -> {
+                            if (named(source, mode.first, mode.past, "ref")) {
+                                return make RequiredProduct in W { product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly }
+                            }
                             if (!named(source, mode.first, mode.past, "ptr")) return null in W
                             return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly }
                         }

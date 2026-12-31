@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../formation" { ReceiverMethods, FormalInput, MethodType { EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { SuppliedGroup, EntryNames, MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, anchor, local_input }
@@ -187,18 +187,19 @@ export func annotation_at(ptr first:const ScalarAnnotation in N, value:const Exp
     return null in N
 }
 
-func annotation(env:const Environment in N, value:const Expression in N)
-    -> ptr const ScalarAnnotation in N ∀[const owner N] {
+func caller_names(env:const Environment in N) -> ptr const EntryNames in N ∀[const owner N] {
     case env.caller.body of {
         null -> { return null in N }
-        ref body:const MethodBody in N -> {
-            case body.names of {
-                null -> { return null in N }
-                ref names:const EntryNames in N -> { return annotation_at(names.annotations, value) }
-            }
-        }
+        ref body:const MethodBody in N -> { return body.names }
     }
-    return null in N
+}
+
+func annotation(env:const Environment in N, value:const Expression in N)
+    -> ptr const ScalarAnnotation in N ∀[const owner N] {
+    case caller_names(env) of {
+        null -> { return null in N }
+        ref names:const EntryNames in N -> { return annotation_at(names.annotations, value) }
+    }
 }
 
 func annotated_input(check:Checking in N, inputs:CallInputs in N, value:const Expression in N)
@@ -233,6 +234,34 @@ func annotated_input(check:Checking in N, inputs:CallInputs in N, value:const Ex
     }
 }
 
+func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expression in N) -> bool ∀[owner N] {
+    case check.env of {
+        null -> { return false }
+        ref env:const Environment in N -> {
+            ptr cursor:const SuppliedGroup in N = null
+            case caller_names(env) of {
+                null -> { return false }
+                ref names:const EntryNames in N -> { cursor = names.groups }
+            }
+            while (true) {
+                case cursor of {
+                    null -> { return false }
+                    ref group:const SuppliedGroup in N -> {
+                        if (group.expression is value) {
+                            const ref input = supply(inputs, value, SuppliedBody:InputForm)
+                            input.supplier = env.caller
+                            input.group = group
+                            return true
+                        }
+                        cursor = group.next
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
 func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, value:const Expression in N,
     ptr guard:const CountTest in N) -> bool ∀[owner N] {
     if (value.kind == (Name:ExpressionKind) || value.kind == (Field:ExpressionKind)) {
@@ -242,6 +271,7 @@ func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, va
         }
     }
     case value.kind of {
+        Callback -> { return supplied(check, inputs, value) || stop(check, value) }
         Annotation -> { return annotated_input(check, inputs, value) || stop(check, value) }
         BooleanLiteral -> {
             const ref input = supply(inputs, value, BooleanInput:InputForm)

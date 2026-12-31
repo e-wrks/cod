@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Receive the module diagnostics
+
+At [12b6de68](https://github.com/e-wrks/cod/tree/12b6de68724be13aca9999d64b8e43058d8e386e)
+the production checker follows [analyze](Project.cod) through the call to
+[read_module](Revision.cod). The first input supplies the one-parameter
+group that calls `request`. [Entry](Entry.cod) resolves its names separately
+with the surrounding locals in scope. [Checking](checking/Entries.cod)
+retains the supplying invocation. The [selected signature](formation/Methods.cod)
+gives the group a readonly `FileRequest` in the document owner and a void
+result. Selecting by arity is independent of the body’s results. See
+CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+The source and line table share the document owner through the checked
+allocation. [Each root loan](checking/Locals.cod) selects a field of the
+same parse run. Reusing the first field would pass the session twice.
+[The fixed binding](checking/Sequence.cod) gets a required readonly
+`DiagnosticBundle` in the parser owner. Its owner comes from the matching
+formal role, independently of the document and of any allocation grant.
+See [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement).
+
+A private 119-source observer followed the checked `cfe` entry through
+`load` to this receipt. It found the selected group, both targets and
+the bundle owner with the parser roots declared in either order, with
+renamed binders and with a niladic sibling in either order. Adding a
+second Diagnostic root and passing it in place of `run.issue` changed
+the selected field even though the owner and product type stayed the same.
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` rebuilt both commands. Each read all 128
+files through EOF including 24 pcl sources, 1,749,782 bytes for `cfe`
+and 1,749,764 for `cod`. Both returned 1 at preparation. Executing
+`read_module`, forwarding the group and propagating an I/O departure
+back to its supplier remain open. Neither command built a successor.
+
 ### Run line indexing under the acquired parser
 
 At [a21b5c0e](https://github.com/e-wrks/cod/tree/a21b5c0eea89a5980231c4a42c98910418fcc5ab)
