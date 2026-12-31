@@ -2,7 +2,7 @@ using "cod/operators" { (+), (-), (/), (%), (==), (<), (>=) }
 using "std:text-storage" { utf8_size, utf8_byte, utf8_slice }
 using "./Builder.cod" { Utf8StreamOut, StringBuilder }
 
-export ref symbol @sout:Utf8StreamOut in O ∀[owner O];
+export ref @sout:Utf8StreamOut in O ∀[owner O];
 
 export proc emit(piece:const String in S) -> void
     ∀[const owner S] {

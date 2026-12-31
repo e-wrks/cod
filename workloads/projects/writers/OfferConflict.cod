@@ -1,4 +1,4 @@
 export from "./Symbols.cod" { # 界
     ..
 }
-export proc symbol @offer(n:UInt64) -> void;
+export proc @offer(n:UInt64) -> void;

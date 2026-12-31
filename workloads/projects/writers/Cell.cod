@@ -1,1 +1,1 @@
-export ref symbol @cell:UInt64 in @arena;
+export ref @cell:UInt64 in @arena;

@@ -4,7 +4,7 @@ default {}
 using "cod/operators" (==)
 
 data Pair { low:UInt64, high:UInt64 }
-val symbol @pair:Pair;
+val @pair:Pair;
 cap Exit { here @stop() -> ⊥ }
 
 func write(ref low:UInt64 in O, ref high:UInt64 in O) -> void ∀[const owner O] {

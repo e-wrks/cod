@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 
-ref symbol @cell:UInt64 in O ∀[owner O];
+ref @cell:UInt64 in O ∀[owner O];
 
 export proc check_free_reference() -> void {
     val first <- 10:UInt64

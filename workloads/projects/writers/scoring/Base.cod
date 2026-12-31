@@ -1,1 +1,1 @@
-export proc symbol @score(x:UInt64) -> UInt64;
+export proc @score(x:UInt64) -> UInt64;

@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Read free symbols by kind or type
+
+At [eab4ad1c](https://github.com/e-wrks/cod/tree/eab4ad1c6daa646d97817044ae90b22dc8c16192),
+the two readers take the kind directly before the name in
+`ref @sout` and `proc @reuse`. [Source](https://github.com/e-wrks/cod-lang/blob/v0.13.0/spec/Source.md#reading-a-symbol-declaration)
+and [Calls](https://github.com/e-wrks/cod-lang/blob/v0.13.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+also retain `symbol @name:T`. [Heads](grammar/heads/Heads.cod)
+distinguishes a region symbol from a region type and a callable
+signature from a bare publication. [Declarations](Parser.cod)
+keep the signature when no body follows. A following body takes the
+method path. [Selections](grammar/Selections.cod) keeps standalone
+`export symbol @quote` distinct from `export proc @quote`.
+
+The [command comparison](../workloads/launch/commands.py) uses two
+providers for a client that selects `symbol from "./Fees.cod" @quote`
+and supplies its own handler. One publishes the type-led contract
+directly. The other declares a procedure signature and publishes
+only the symbol on the next line. Both reach preparation with a
+following procedure and no semicolons. A separate damaged declaration
+after each of eight direct kinds, including `here` and `region`,
+still reported its missing initializer. The [project examples](../workloads/projects/README.md)
+keep Pricing and Replay families public.
+
+[Publication](https://github.com/e-wrks/cod-lang/blob/v0.13.0/spec/Modules.md#publishing-a-symbol-and-its-family)
+needs a separate formation change. Replacing the client's request
+with `using "./Fees.cod" proc @quote` still reaches preparation
+even when only the symbol was published. A fresh procedure with
+a body still asks for a prior contract. Grouped declarations,
+default exports of here and region symbols, family permissions
+across aliases, defaults and caps, and execution of that handler
+remain open. This comparison establishes intake.
+
+The [two new seed builds](../translator/README.md#read-the-output-stream-symbol)
+produced identical command trees and binaries. Each command read
+137 sources including 24 pcl files through EOF. The cfe total was
+2,194,065 bytes and the cod total 2,194,047. Both stopped at
+preparation with status 1 and no successor. The bounded declaration
+loop, activated loan layouts and [saved command checks](../workloads/launch/commands.py)
+still passed, including protected read failures and earlier exit 37.
+
 ### Keep the selected family spelling
 
 At [fe90ce66](https://github.com/e-wrks/cod/tree/fe90ce667d5dcecc1ec3bc8c647d11ae518fa968),

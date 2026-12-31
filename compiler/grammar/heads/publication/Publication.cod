@@ -106,7 +106,7 @@ func default_prefix(site:SelectionBoundary, source:const SourceBytes in I, token
             scan(source, next.past, source.size, next)
             return identifier(source, next) || (product && symbolic_head(source, next, false))
         }
-        val start <- symbol_start(source, next, true)
+        val start <- symbol_start(source, next)
         if (start == (VariableStart:SymbolStart) || start == (ProcedureType:SymbolStart)) return true
         val procedure <- spells(source, next, "proc")
         if (procedure && (callable_symbol(source, next) || symbol_method_head(source, next))) return true
@@ -267,7 +267,7 @@ func following_item(source:const SourceBytes in I, token:const Lexeme in L, site
     if (owned_rule(name_form(source, next))) return false
     if (spells(source, token, "export") && next.kind == (Word:TokenKind) && !identifier(source, next)) return true
     if (spells(source, token, "symbol")) return spells(source, next, "from")
-    if (spells(source, token, "ref")) return spells(source, next, "symbol")
+    if (spells(source, token, "ref")) return false
     if (spells(source, next, "\"C\"")) return spells(source, token, "func") || spells(source, token, "proc")
     # In an outer list a contextual name can introduce an alias or
     # its own member selection, including data as X and default { X }.

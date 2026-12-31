@@ -3,9 +3,9 @@ default {}
 
 using "cod/operators" (==)
 
-val symbol @level:UInt64;
+val @level:UInt64;
 symbol @read:proc() -> UInt64;
-export symbol @initial_level:proc() -> UInt64;
+export proc @initial_level() -> UInt64;
 
 proc current() -> UInt64 { return @level }
 proc @read() -> UInt64 { return current() }

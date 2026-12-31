@@ -610,7 +610,7 @@ using "./Private.cod" bad as again
 END
 # Ask which level the caller installed, beside the original read.
 {
-    sed -n '/^val symbol @level:/p; /^symbol @read:/p; /^proc current()/p; /^proc @read()/p' workloads/projects/writers/Replay.cod
+    sed -n '/^val @level:/p; /^symbol @read:/p; /^proc current()/p; /^proc @read()/p' workloads/projects/writers/Replay.cod
     cat <<'END'
 proc at_start() -> bool {
     return case @level of { 10 -> true; _ -> false }

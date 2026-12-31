@@ -277,57 +277,25 @@ func callable_symbol(source:const SourceBytes in I, token:const Lexeme in L)
     if (!spells(source, token, "proc") && !spells(source, token, "here") && !spells(source, token, "func")) return false
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!spells(source, next, "symbol")) return false
-    scan(source, next.past, source.size, next)
     if (next.kind != (SymbolName:TokenKind)) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "(")
 }
 
-# Leave the owner clause to the declaration reader.
-func borrowed_clause(source:const SourceBytes in I, next:Lexeme in L, record:bool)
-    -> bool ∀[const owner I, const owner L] {
-    scan(source, next.past, source.size, next)
-    if (spells(source, next, "const")) { scan(source, next.past, source.size, next) }
-    if (!identifier(source, next)) return false
-    scan(source, next.past, source.size, next)
-    if (record) {
-        if (!spells(source, next, "[")) return false
-        const ref word = new_lexeme() where [here -> L]
-        if (!name_run(ClauseNames:NameRun, source, next.past, word, next) || !spells(source, next, "]")) return false
-    } else {
-        if (!spells(source, next, "in")) return false
-        scan(source, next.past, source.size, next)
-        if (next.kind == (SymbolName:TokenKind)) return true
-        # A binder clause can already distinguish a pointer when
-        # its owner name is missing. Leave the gap to named_type.
-        if (owner_clause_start(source, next)) return true
-        if (!identifier(source, next)) return false
-    }
-    scan(source, next.past, source.size, next)
-    return owner_clause_start(source, next)
-}
-
 # A selector named symbol can precede @x() or @x <- value.
 # The colon establishes a declaration. Check for a callable opening.
-func symbol_start(source:const SourceBytes in I, token:const Lexeme in L, published:bool)
+func symbol_start(source:const SourceBytes in I, token:const Lexeme in L)
     -> SymbolStart ∀[const owner I, const owner L] {
     if (spells(source, token, "func") && callable_symbol(source, token)) return VariableStart:SymbolStart
     if (spells(source, token, "here") && callable_symbol(source, token)) return LeadingHere:SymbolStart
     val bare <- spells(source, token, "symbol")
-    val record <- spells(source, token, "view")
-    val borrowed <- record || spells(source, token, "ptr")
-    if (!bare && !borrowed && !spells(source, token, "val") && !spells(source, token, "ref")) return NoSymbol:SymbolStart
+    if (!bare && !spells(source, token, "view") && !spells(source, token, "ptr") &&
+        !spells(source, token, "val") && !spells(source, token, "ref") && !spells(source, token, "region")) return NoSymbol:SymbolStart
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!bare) {
-        if (!spells(source, next, "symbol")) return NoSymbol:SymbolStart
-        scan(source, next.past, source.size, next)
-    }
     if (next.kind != (SymbolName:TokenKind)) return NoSymbol:SymbolStart
     scan(source, next.past, source.size, next)
     if (!spells(source, next, ":")) return NoSymbol:SymbolStart
-    if (borrowed && published && !borrowed_clause(source, next, record)) return NoSymbol:SymbolStart
     if (bare) {
         scan(source, next.past, source.size, next)
         val procedure <- spells(source, next, "proc")
@@ -343,5 +311,5 @@ func symbol_start(source:const SourceBytes in I, token:const Lexeme in L, publis
 
 func symbol_definition(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return symbol_start(source, token, false) != (NoSymbol:SymbolStart)
+    return symbol_start(source, token) != (NoSymbol:SymbolStart)
 }

@@ -17,7 +17,7 @@ using "./TokenReader.cod" {
 }
 using "./Families.cod" { NameSite, family_name, operator_span, operator_call, call_spelling }
 using "./grammar" { with_progress, note_syntax, Reader, reader, current_reader, saved, type_name, leading_doclet, reject_span, default_mark, cap_declaration, read_request, mark_unresolved, defaults, export_name }
-using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, target_follows, symbol_after, SymbolStart, symbol_start, symbol_definition, ActionHead, action_head, NameForm, name_form, owned_rule }
+using "./grammar/heads" { followed_by_name, named_head, quantifier, member_delimiter, NameRun, name_run, symbolic_head, target_follows, SymbolStart, symbol_start, ActionHead, action_head, NameForm, name_form, owned_rule }
 using "./grammar/heads/callables" { const_method, short_receiver, symbol_method_head }
 using "./grammar/heads/bindings" { statement_head, HeadSite, alias_target, binding_or_transfer, begins_binding, named_placement, exception_pair, name_suffix, prefix, fresh_head, transfer_marker, value_binding, temporary_list }
 using "./grammar/heads/publication" { declaration_head, type_start, starts_statement, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
@@ -4298,7 +4298,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         const ref head = owned_head(cap_rule, first, default_past, r.source, r.run, r.issue, r.token) where [N -> N]
         rule = head
     }
-    val start <- symbol_start(r.source, r.token, published)
+    val start <- symbol_start(r.source, r.token)
     val symbolic <- start != (NoSymbol:SymbolStart)
     val typed <- start == (ProcedureType:SymbolStart) || start == (HereType:SymbolStart)
     val exit_symbol <- start == (LeadingHere:SymbolStart) || start == (HereType:SymbolStart)
@@ -4309,10 +4309,10 @@ proc declaration(here committed(ref request:Request in N) -> void,
         qualifier = mode
         r.advance()
     }
-    # The arrow distinguishes a method prefix from standalone export proc @name.
+    # The arrow distinguishes a signature from standalone export proc @name.
     val symbol_method <- !owned && !dotted && symbol_method_head(r.source, r.token)
     val mark <- published && !forward && !owned && !symbolic && !dotted && !symbol_method && standalone(r.source, r.token)
-    val declares_type <- type_start(r.source, r.token)
+    val declares_type <- !symbolic && type_start(r.source, r.token)
     val declares_knowhow <- r.at("knowhow")
     val declares_cap <- declaration_head(r.source, r.token, "cap")
     val measure <- !owned && !mark && r.at("unit")
@@ -4438,20 +4438,16 @@ proc declaration(here committed(ref request:Request in N) -> void,
     }
     const ref draft = new_draft(pending.latest, pending.misplaced)
     if (start == (VariableStart:SymbolStart)) {
-        val leading <- make ByteSpan { first <- r.token.first; past <- r.token.past }
         val form <- ByType:SymbolForm
-        ptr mode:const ByteSpan in N = null
         if (!r.at("symbol")) {
             form <- ByValue:SymbolForm
             if (r.at("ref")) { form <- ByReference:SymbolForm }
             if (r.at("ptr")) { form <- ByPointer:SymbolForm }
             if (r.at("view")) { form <- ByView:SymbolForm }
             if (r.at("func")) { form <- ByFunction:SymbolForm }
-            const ref written = make ByteSpan in N { first <- leading.first; past <- leading.past }
-            mode = written
-            r.advance()
+            if (r.at("region")) { form <- ByRegion:SymbolForm }
         }
-        val keyword <- r.name()
+        val leading <- r.take()
         val symbol <- r.symbol_name()
         ptr resource:const HandleResource in N = null
         if (form != (ByFunction:SymbolForm)) {
@@ -4467,12 +4463,11 @@ proc declaration(here committed(ref request:Request in N) -> void,
         if (quantifier(r.source, r.token) && symbol_owners(form, target)) {
             binder_clause(r, SymbolOwners:BinderSite, draft)
         }
-        require(";", r.source, r.run, r.issue, r.token)
         ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
         const ref declared = make VariableSymbol in N {
-            first <- first; past <- r.token.past; published <- published; form <- form
-            doclet = doclet; default_export = prefix; mode = mode
-            keyword <- make ByteSpan { first <- keyword.first; past <- keyword.past }
+            first <- first; past <- if (r.at(";")) { r.token.past } else { r.token.first }
+            published <- published; form <- form; doclet = doclet; default_export = prefix
+            keyword <- leading
             name <- make ByteSpan { first <- symbol.first; past <- symbol.past }
             resource = resource; target = target; owners = draft.binders; next = null
         }
@@ -4490,16 +4485,8 @@ proc declaration(here committed(ref request:Request in N) -> void,
     }
     val leading <- r.take()
     val kind <- if (exit_symbol) { HereExit:SymbolKind } else { ProcedureFamily:SymbolKind }
-    val family <- exit_symbol || typed || (procedure && !dotted && symbol_after(r.source, r.token, "symbol"))
+    val family <- exit_symbol || typed
     ptr symbol_mark:SymbolHead in N = null
-    if (family && !typed) {
-        val keyword <- r.take()
-        ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
-        const ref head = make SymbolHead in N {
-            default_export = prefix; kind <- kind; positional <- false; keyword <- keyword; kind_keyword <- leading; colon = null
-        }
-        symbol_mark = head
-    }
     val native <- !dotted && r.at("\"C\"")
     val linkage_start <- r.token.first
     val linkage_end <- r.token.past
@@ -4636,7 +4623,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         }
         marker <- r.take()
         if (marker_kind == (Yields:ResultMarker)) { require("{", r.source, r.run, r.issue, r.token) }
-        if (family && r.at(";")) {
+        if ((family || symbol_method) && r.at(";")) {
             # The symbol declaration still owns the terminator.
             if (exit_symbol) {
                 r.issue.expected_failure(r.source, r.token.first, r.token.byte_length, Token:Expectation, "⊥")
@@ -4677,7 +4664,20 @@ proc declaration(here committed(ref request:Request in N) -> void,
             binder_clause(r, clause, draft)
         }
     }
-    if (native || family) { require(";", r.source, r.run, r.issue, r.token) }
+    # A direct procedure signature without a body declares the
+    # contract. A body instead contributes a lexical method.
+    if (symbol_method && !r.at("{")) {
+        symbol_method <- false
+        family <- true
+    }
+    if (family && !typed) {
+        ptr prefix:const ByteSpan in N = default_mark(first, default_past) where [N -> N]
+        const ref head = make SymbolHead in N {
+            default_export = prefix; kind <- kind; positional <- false; keyword <- leading; kind_keyword <- leading; colon = null
+        }
+        symbol_mark = head
+    }
+    if (native) { require(";", r.source, r.run, r.issue, r.token) }
     ptr methods:const MethodGroup in N = null
     ptr body:const Block in N = null
     val past <- r.token.past
@@ -4686,8 +4686,8 @@ proc declaration(here committed(ref request:Request in N) -> void,
         methods = written
         past <- written.closing.past
     } else {
-        # A requirement, native declaration or callable symbol ends at its semicolon.
-        if (r.at(";")) {
+        if (family || r.at(";")) {
+            if (!r.at(";")) { past <- r.token.first }
             case receiver_type of {
                 null -> { if (!native && !family) { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "routine body") } };
                 _ -> {}

@@ -5,7 +5,7 @@ prepare(items) where [Item] {{}} := receive()
 open(res_var)() where [Item] table[i].p <- next
 prepare(items) where [Item]; table[i] <- value
 
-proc symbol @visit(items:Item) -> void ∀[Item];
+proc @visit(items:Item) -> void ∀[Item];
 
 proc fetch() -> T {{
     'unless (opt "quiet") {' behave @visit(items) where [Item] '}'

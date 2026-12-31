@@ -10,7 +10,7 @@ view Input[owner S, owner P] {
     const ref result:ByteSpan in P,
     val reads:UInt64,
 }
-view symbol @ctx:Input[S,P] forall[const owner S, owner P];
+view @ctx:Input[S,P] forall[const owner S, owner P];
 
 export cap Counting extends Ordinary { using @ctx, using @reject }
 
