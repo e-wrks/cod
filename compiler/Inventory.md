@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Pass the installed input to list helpers
+
+At [f8664c9d](https://github.com/e-wrks/cod/tree/f8664c9d49190584cc50f626617e702e3e840771),
+[past_if](../bundled/pcl/Parsing.cod#L338) reads a Rune at the
+current cursor and returns the next byte offset only on a match.
+The helper leaves the cursor alone. Both the source and its size
+come from the active Context. [Scalars](checking/Scalars.cod) checks
+size on the existing receiver read and keeps the array's index type.
+[Sequence](checking/Sequence.cod) uses checked operands for Rune and
+UInt8 arguments, including the expected byte of finish_error.
+
+A caller can need the record even when it reads no fields itself.
+[Effects](checking/Effects.cod) resolves the cap and member on the
+invocation path. After linking the calls, [Bodies](checking/Bodies.cod#L370)
+collects the installing scope required by direct reads, free calls
+and methods. A supplied body contributes its demand after its own
+check. The demand stops at the installer. In this path delivered
+handles rejection and passes the outer Context through to the group
+whose lexical supplier is collect. [Values](Values.cod) checks the
+provider at preparation even on a relay with no direct loans.
+Two different required providers in one activation remain pending.
+See CoD v0.13.1 [effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks),
+[bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#bottom-returning-here-symbols)
+and [bounded input](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#bounded-input).
+
+The private 128-unit observer exposed the two helpers in its input
+and called each from a shortened declarations under the forwarded
+reader. It returned absence after during. An explicit move_cursor
+made the result observable. The markers `}`, `界` and `🚀` moved by
+one, three and four bytes respectively. Mismatch, end, malformed
+and truncated input kept the offset. The token still held the span
+from look. Another ordinary procedure relayed the brace check.
+
+[list_failure](../bundled/pcl/Parsing.cod#L349) copied "expected 界"
+into the session owner. Failure at either reserve left the original
+diagnostic and bypassed reject. Successful publication reached the
+handler and restored cuts before token release. Using the token's
+past instead of offset() and 247 instead of zero changed the saved
+position and expected byte. Each of packaged `-O0` and `-O2` passed
+4,032 comparisons across both matching layouts, shared or separate
+input storage, moving allocations and failures. The complete
+[comma list](Parser.cod#L157) still needs both callbacks and the
+Boolean close test.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `9db2cb9e` and cod `e3e1e0db` read 137
+sources each including 24 pcl to EOF, 2,216,875 and 2,216,857 bytes.
+Both stopped at preparation with status 1.
+
 ### Read later and missing initializer values
 
 At [29f04d62](https://github.com/e-wrks/cod/tree/29f04d62a0fdf559a30ff0efaa5739ee618f9c00),
