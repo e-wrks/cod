@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches }
-using "./../formation" MethodType { ArrayReference, VoidType }
+using "./../formation" MethodType { EnumType, ArrayReference, VoidType }
 using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
 using "./../Formation.cod" { MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" { EntryNames, lexical_argument }
@@ -200,19 +200,28 @@ func annotation(env:const Environment in N, value:const Expression in N)
     return null in N
 }
 
-func branded(check:Checking in N, inputs:CallInputs in N, value:const Expression in N)
+func annotated_input(check:Checking in N, inputs:CallInputs in N, value:const Expression in N)
     -> bool ∀[owner N] {
-    val number <- 0:UInt64
-    case value.child of {
-        null -> { return false }
-        ref operand:const Expression in N -> { if (!magnitude(operand, check.source, number)) return false }
-    }
     case check.env of {
         null -> { return false }
         ref env:const Environment in N -> {
             case annotation(env, value) of {
                 null -> { return false }
                 ref site:const ScalarAnnotation in N -> {
+                    case site.target of {
+                        EnumType -> {
+                            const ref member = supply(inputs, value, EnumLiteral:InputForm)
+                            member.annotation = site
+                            member.magnitude <- site.code
+                            return true
+                        }
+                        _ -> {}
+                    }
+                    val number <- 0:UInt64
+                    case value.child of {
+                        null -> { return false }
+                        ref operand:const Expression in N -> { if (!magnitude(operand, check.source, number)) return false }
+                    }
                     const ref input = supply(inputs, value, BrandedLiteral:InputForm)
                     input.annotation = site
                     input.magnitude <- number
@@ -232,7 +241,7 @@ func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, va
         }
     }
     case value.kind of {
-        Annotation -> { return branded(check, inputs, value) || stop(check, value) }
+        Annotation -> { return annotated_input(check, inputs, value) || stop(check, value) }
         BooleanLiteral -> {
             const ref input = supply(inputs, value, BooleanInput:InputForm)
             input.flag <- named(check.source, value.first, value.past, "true")
