@@ -5,16 +5,16 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { EntryNames, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" MethodType { ArrayPointer, VoidType }
+using "./../Formation.cod" { EntryNames, ProductSlot, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
+using "./../formation" MethodType { ArrayPointer, NullableProduct, VoidType }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
-using "./Calls.cod" { Actions, ArrayMatch, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
+using "./Calls.cod" { Actions, ProductReceipt, ArrayMatch, CallInput, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
-using "./Locals.cod" { Environment, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, environment, matches_owner, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, extent }
 using "./NativeCalls.cod" { acquire, native }
-using "./Regions.cod" { builder_local, array_loan }
+using "./Regions.cod" { builder_local, array_loan, result_input }
 
 func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
@@ -162,7 +162,11 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                                 ref call:const Application in N -> { return bind_call(ctx, env, item, call) }
                             }
                         }
-                        if (item.kind != (ExpressionStatement:StatementKind) || !effect(check, names, env, expr)) return false
+                        if (item.kind == (ValueTransfer:StatementKind)) {
+                            if (!scalar_statement(ctx, check, env, item, expr)) return false
+                        } else {
+                            if (item.kind != (ExpressionStatement:StatementKind) || !effect(check, names, env, expr)) return false
+                        }
                     }
                 }
                 cursor = item.next
@@ -266,6 +270,14 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             return fixed(check, env, names, item)
         }
         PointerBinding -> {
+            case names.link of {
+                null -> {}
+                ref slot:const ProductSlot in N -> {
+                    if (slot.declaration is not item) return false
+                    env.link = receive_product(check, slot, expr)
+                    return case env.link of { null -> false; _ -> true }
+                }
+            }
             case names.pointer of {
                 null -> { return false }
                 ref slot:const ByteSlot in N -> { return slot.declaration is item && receive(check, env, slot, expr) }
@@ -290,6 +302,41 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 arm(ctx, check, env, names, item.group, false) && arm(ctx, check, env, names, item.alternative, false)
         }
         _ -> { return false }
+    }
+}
+
+# Select by the ordinary inputs. Only then use the selected result
+# binder to find the corresponding loan in this activation.
+func receive_product(check:Checking in N, slot:const ProductSlot in N, expr:const Expression in N)
+    -> ptr const ProductReceipt in N ∀[owner N] {
+    if (expr.kind != (Call:ExpressionKind) || !invocation(check, expr, null in N)) return null in N
+    case check.last_call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref ty:const MethodType in N -> {
+                    case ty of {
+                        NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                            if (!same_key(key, slot.target) || (readonly && !slot.readonly)) return null in N
+                            case result_input(call, role) of {
+                                null -> { return null in N }
+                                ref input:const CallInput in N -> {
+                                    case input.forwarded of {
+                                        null -> { return null in N }
+                                        ref prior:const CallInput in N -> {
+                                            if (!matches_owner(check.source, prior, slot.owner_name)) return null in N
+                                        }
+                                    }
+                                    return make ProductReceipt in N { slot = slot; call = call; owner_input = input }
+                                }
+                            }
+                        }
+                        _ -> { return null in N }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -334,7 +381,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
-        facts = ctx.facts; calls = nested.calls; members = nested.first_member
+        link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
     }
 }
