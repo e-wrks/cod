@@ -304,6 +304,14 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
     return true
 }
 
+# Forward the offset at a managed parameter or store it in a link.
+# Resolving to a span here would put the array count in its place.
+func array_offset(input:Term in G) -> bool ∀[const owner G] {
+    if (!input.managed || input.operation_kind != (ReadSlot:ValueAction)) return false
+    input.counted <- false
+    return true
+}
+
 # A local array receipt already holds its controller and offset.
 # An incoming array can instead supply a span at a synchronous use.
 func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G] {
@@ -316,11 +324,7 @@ func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G
     if (input.operation_kind == (ReadRecord:ValueAction)) return dest.managed && dest.counted
     if (input.counted != dest.counted) return false
     if (!input.counted) return input.managed == dest.managed
-    if (dest.managed) {
-        if (!input.managed || input.operation_kind != (ReadSlot:ValueAction)) return false
-        input.counted <- false
-    }
-    return true
+    return !dest.managed || array_offset(input)
 }
 
 func operands(result:Term in G, graph:Functions in G, entry:const ReachedText in N,
@@ -1067,7 +1071,9 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     case item.value of {
         null -> {
             if (item.kind != (Return:StatementKind)) return false
-            case routine of { null -> { return false }; _ -> {} }
+            if (result != (VoidResult:ResultForm)) {
+                case routine of { null -> { return false }; _ -> {} }
+            }
             step.value = operation(graph, Number:ValueAction)
             return true
         }
@@ -1650,7 +1656,15 @@ func field_value(graph:Functions in G, entry:const ReachedText in N, source:cons
             if (write.input.value.kind != (NullLiteral:ExpressionKind)) return null in G
             return operation(graph, NullLink:ValueAction)
         }
-        ref value:const CheckedValue in N -> { return term(graph, entry, source, facts, edge, value.expression) }
+        ref value:const CheckedValue in N -> {
+            case term(graph, entry, source, facts, edge, value.expression) of {
+                null -> { return null in G }
+                ref input:Term in G -> {
+                    if (input.counted && !array_offset(input)) return null in G
+                    return input
+                }
+            }
+        }
     }
 }
 
@@ -2156,7 +2170,7 @@ func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const
                     case actions.returned of { null -> { return null in G }; _ -> {} }
                     case call.destination of {
                         null -> { return null in G }
-                        ref dest:const ResultOwner in N -> { if (buffer.destination is not dest) return null in G }
+                        ref dest:const ResultOwner in N -> { if (buffer.allocator is not dest.allocator) return null in G }
                     }
                 }
             }

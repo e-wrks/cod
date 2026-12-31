@@ -267,18 +267,15 @@ export func actual(env:const Environment in N, site:ByteSpan) -> ptr const CallI
 
 # The annotated owner name and the selected formal's binder are both
 # written in the checked routine. The argument retains the actual owner.
+export func owner_role(arg:const CallInput in N) -> ptr const ByteSpan in N ∀[const owner N] {
+    case arg.formal of { null -> { return null in N }; ref formal:const FormalInput in N -> { return formal.binder } }
+}
+
 export func matches_owner(source:const SourceBytes in N, arg:const CallInput in N, role:ByteSpan)
     -> bool ∀[const owner N] {
-    case arg.formal of {
-        null -> { return false }
-        ref formal:const FormalInput in N -> {
-            case formal.binder of {
-                null -> { return false }
-                ref binder:const ByteSpan in N -> {
-                    return same_word(source, role.first, role.past, binder.first, binder.past)
-                }
-            }
-        }
+    return case owner_role(arg) of {
+        null -> false
+        ref binder:const ByteSpan in N -> same_word(source, role.first, role.past, binder.first, binder.past)
     }
 }
 
@@ -308,7 +305,7 @@ export func anchor(source:const SourceBytes in N, caller:const Application in N,
             null -> { return null in N }
             ref input:const CallInput in N -> {
                 if ((input.form == (RootLoan:InputForm) || input.form == (RecordLoan:InputForm) ||
-                    input.form == (RequiredLoanInput:InputForm)) &&
+                    input.form == (RequiredLoanInput:InputForm) || input.form == (ViewReference:InputForm)) &&
                     matches_owner(source, input, role)) {
                     case input.formal of {
                         null -> {}

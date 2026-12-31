@@ -2,22 +2,20 @@
 default {}
 
 using "cod/operators" (==)
-using "pcl" ByteSpan
+using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" same_word
-using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode, Transfer }
+using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
 using "./../Formation.cod" { ProductField, RootProduct, EntryNames, links_to, same_key }
 using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, ProductType } }
-using "./Calls.cod" { Application, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, anchor, bound_value }
+using "./Calls.cod" { Application, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, bound_value }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, record, word_product }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 
-func bytes_field(field:const ProductField in N, path:const ArrayLoan in N, owner_input:const CallInput in N)
+func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
-    if (field.declaration.mode != (Required:FieldMode)) return false
-    case field.declaration.readonly of { null -> { return false }; _ -> {} }
     case path.source.destination of {
         null -> { return false }
         ref dest:const ResultOwner in N -> { if (dest.allocator is not owner_input) return false }
@@ -25,15 +23,33 @@ func bytes_field(field:const ProductField in N, path:const ArrayLoan in N, owner
     case selected_result(path.source) of {
         null -> { return false }
         ref output:const MethodType in N -> {
-            case output of {
-                ArrayReference { const ref array = shape } -> {
-                    return case field.target of {
-                        ArrayType { const ref vector = shape } ->
-                            octets(vector) && octets(array) && same_key(vector.head, array.head) && same_scalar(array.axis, vector.axis)
-                        _ -> false
+            return case output of {
+                ArrayReference { const ref array = shape } -> octets(array) && same_array(array, expected)
+                _ -> false
+            }
+        }
+    }
+}
+
+# A parameter contributes its offset. The declaration must tie it to
+# the product's role, even if the caller passed two identical owners.
+func array_parameter(source:const SourceBytes in N, value:const CheckedValue in N,
+    expected:const ArrayShape in N, owner_input:const CallInput in N) -> bool ∀[const owner N] {
+    case value.target of {
+        ArrayType { const ref vector = shape } -> { if (!same_array(expected, vector)) return false }
+        _ -> { return false }
+    }
+    case value.slot of {
+        null -> { return false }
+        ref slot:const ValueSlot in N -> {
+            case slot.input of {
+                null -> { return false }
+                ref arg:const CallInput in N -> {
+                    return case owner_role(owner_input) of {
+                        null -> false
+                        ref role:const ByteSpan in N -> matches_owner(source, arg, role)
                     }
                 }
-                _ -> { return false }
             }
         }
     }
@@ -103,11 +119,19 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
         }
     }
     case write.field.target of {
-        ArrayType -> {
+        ArrayType { const ref expected = shape } -> {
+            if (write.field.declaration.mode != (Required:FieldMode) || expr.kind != (Name:ExpressionKind)) return false
+            case write.field.declaration.readonly of { null -> { return false }; _ -> {} }
             case env.bytes of {
-                null -> { return false }
+                null -> {
+                    write.value = checked_operand(ctx, check, env, expr)
+                    return case write.value of {
+                        null -> false
+                        ref value:const CheckedValue in N -> array_parameter(ctx.source, value, expected, owner_input)
+                    }
+                }
                 ref path:const ArrayLoan in N -> {
-                    if (!bound_value(env, path.declaration, expr) || !bytes_field(write.field, path, owner_input)) return false
+                    if (!bound_value(env, path.declaration, expr) || !placed_bytes(path, expected, owner_input)) return false
                     write.bytes = path
                     return true
                 }
@@ -173,24 +197,19 @@ export func construct_local(ctx:Context in N, check:Checking in N, env:Environme
     }
 }
 
-func destination(ctx:Context in N, check:Checking in N, env:Environment in N, item:const Statement in N)
+func destination(ctx:Context in N, check:Checking in N, env:Environment in N, left:const Expression in N)
     -> ptr const Projection in N ∀[owner N] {
-    case item.transfer of {
+    case checked_operand(ctx, check, env, left) of {
         null -> { return null in N }
-        ref transfer:const Transfer in N -> {
-            case checked_operand(ctx, check, env, transfer.destination) of {
-                null -> { return null in N }
-                ref value:const CheckedValue in N -> { return value.projection }
-            }
-        }
+        ref value:const CheckedValue in N -> { return value.projection }
     }
 }
 
 # Both operands remain attached to their own expressions. The selected
 # construction determines the source, independently of the old field.
-export func assign_record(ctx:Context in N, check:Checking in N, env:Environment in N, item:const Statement in N,
+export func assign_record(ctx:Context in N, check:Checking in N, env:Environment in N, left:const Expression in N,
     expr:const Expression in N) -> bool ∀[owner N] {
-    case destination(ctx, check, env, item) of {
+    case destination(ctx, check, env, left) of {
         null -> { return false }
         ref dest:const Projection in N -> {
             if (!dest.rebindable) return false

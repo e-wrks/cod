@@ -3,8 +3,9 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Expression, ExpressionKind }
-using "./../Spelling.cod" same_word
+using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
+using "./../Spelling.cod" { named, same_word }
+using "./../Entry.cod" grouped_write
 using "./../Formation.cod" { ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
@@ -18,7 +19,7 @@ using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, bits_return }
 using "./Calls.cod" { MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, actual, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, actual, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, pass_component, computed, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -113,12 +114,25 @@ func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, 
     return case void_call(check) of { null -> false; _ -> true }
 }
 
+# A placed result brings its caller's grant. A local like the spelling
+# in record_expectation instead uses the grant on the diagnostic.
+func array_owner(ctx:const Context in N, caller:const Application in N, role:ByteSpan)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case caller.destination of {
+        null -> { return anchor(ctx.source, caller, role) }
+        ref dest:const ResultOwner in N -> {
+            if (!same_word(ctx.source, role.first, role.past, dest.binder.first, dest.binder.past)) return null in N
+            return dest.allocator
+        }
+    }
+}
+
 func allocate(ctx:Context in N, check:Checking in N, env:Environment in N, site:const ArraySlot in N,
     expr:const Expression in N) -> bool ∀[owner N] {
-    case env.caller.destination of {
+    case env.buffer of { null -> {}; _ -> { return false } }
+    case array_owner(ctx, env.caller, site.owner_name) of {
         null -> { return false }
-        ref dest:const ResultOwner in N -> {
-            if (!same_word(ctx.source, site.owner_name.first, site.owner_name.past, dest.binder.first, dest.binder.past)) return false
+        ref grant:const CallInput in N -> {
             case expr.arguments of {
                 null -> { return false }
                 ref count:const Argument in N -> {
@@ -132,7 +146,7 @@ func allocate(ctx:Context in N, check:Checking in N, env:Environment in N, site:
                                     case cell_literal(ctx, initial.value, site.shape.element) of {
                                         null -> { return false }
                                         ref fill:const CheckedValue in N -> {
-                                            env.buffer = make ArrayAllocation in N { site = site; extent = size; fill = fill; destination = dest }
+                                            env.buffer = make ArrayAllocation in N { site = site; extent = size; fill = fill; allocator = grant }
                                         }
                                     }
                                 }
@@ -526,6 +540,12 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         return scalar_statement(ctx, check, env, item, expr) && arm(ctx, check, env, names, item.group, false)
     }
     if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
+        case names.allocated of {
+            null -> {}
+            ref site:const ArraySlot in N -> {
+                if (site.declaration is item) return allocate(ctx, check, env, site, expr)
+            }
+        }
         case selected_product(ctx.entry, names, expr) of {
             null -> {}
             ref product:const RootProduct in N -> { return construct_local(ctx, check, env, names, item, product, expr) }
@@ -587,15 +607,12 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         ReferenceAssignment -> {
             if (expr.kind == (NullLiteral:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
             if (!outer) return rebind(ctx, check, env, item, expr)
-            return assign_record(ctx, check, env, item, expr)
+            case item.transfer of {
+                null -> { return false }
+                ref write:const Transfer in N -> { return assign_record(ctx, check, env, write.destination, expr) }
+            }
         }
         FixedReference -> {
-            case names.allocated of {
-                null -> {}
-                ref site:const ArraySlot in N -> {
-                    if (site.declaration is item) return allocate(ctx, check, env, site, expr)
-                }
-            }
             return fixed(check, env, names, item)
         }
         PointerBinding -> {
@@ -644,6 +661,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             case env.buffer of {
                 null -> {}
                 ref storage:const ArrayAllocation in N -> {
+                    case env.caller.destination of { null -> { return false }; _ -> {} }
                     if (!bound_value(env, storage.site.declaration, expr)) return false
                     case ctx.result of {
                         ArrayReference { const ref vector = shape } -> { return same_array(storage.site.shape, vector) }
@@ -657,7 +675,18 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
         }
         ExpressionStatement -> {
-            if (expr.kind == (Discard:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
+            if (expr.kind == (Discard:ExpressionKind)) {
+                case grouped_write(expr) of {
+                    null -> { return false }
+                    ref write:const Operation in N -> {
+                        if (outer && named(ctx.source, write.first, write.past, "=") &&
+                            write.right.kind != (NullLiteral:ExpressionKind)) {
+                            return assign_record(ctx, check, env, write.left, write.right)
+                        }
+                    }
+                }
+                return scalar_statement(ctx, check, env, item, expr)
+            }
             return effect(ctx, check, names, env, expr)
         }
         Branch -> {
