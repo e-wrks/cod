@@ -2427,6 +2427,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
 func actual_term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
+    case arg.absent_owner of { null -> {}; _ -> { return null in G } }
     if (captured && arg.form != (SuppliedBody:InputForm)) {
         if (arg.form == (LexicalView:InputForm)) {
             case arg.view_argument of {

@@ -176,7 +176,7 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
             # Forward loans separately, retaining their original owner.
             val saved <- case item.input of {
                 null -> true
-                ref input:const CallInput in N -> input.form == (Computed:InputForm)
+                ref input:const CallInput in N -> input.form == (Computed:InputForm) || input.form == (LocalValue:InputForm)
             }
             if (saved) {
                 const ref arg = supply(actuals, value, LocalValue:InputForm)
