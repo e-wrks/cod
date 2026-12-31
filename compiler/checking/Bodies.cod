@@ -8,7 +8,7 @@ using "./Definitions.cod" { declared_body, member_body, selected_file, Active, e
 using "./Sequence.cod" { actions, group_actions }
 using "./Views.cod" checked_installation
 using "./Records.cod" call_prefix
-using "./Scalars.cod" check_values
+using "./Scalars.cod" { check_values, member_computation }
 using "./Regions.cod" { status_body, predicate_body }
 using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
@@ -178,7 +178,7 @@ func check_predicates(entry:const ReachedText in N, ptr first:Application in N) 
     }
 }
 
-func link_members(entry:const ReachedText in N, checks:EntryChecks in N)
+func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr path:const Active in N)
     -> void ∀[owner N] {
     ptr cursor:MemberCall in N = checks.first_member
     while (true) {
@@ -187,15 +187,23 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N)
             ref call:MemberCall in N -> {
                 case call.method of {
                     null -> { assert false }
-                    ref method:const MemberMethod in N -> { call.body = member_body(entry, method) }
-                }
-                case call.body of {
-                    null -> {
-                        checks.gap = call.expression
-                        checks.outcome <- MissingDefinition:CallCheck
-                        return
+                    ref method:const MemberMethod in N -> {
+                        call.body = member_body(entry, method)
+                        case call.body of {
+                            null -> {
+                                checks.gap = call.expression
+                                checks.outcome <- MissingDefinition:CallCheck
+                                return
+                            }
+                            ref body:const MethodBody in N -> {
+                                call.primitive = append_effect(body, call.inputs)
+                                case call.primitive of {
+                                    null -> { member_computation(entry, path, call, method, body):void }
+                                    _ -> {}
+                                }
+                            }
+                        }
                     }
-                    ref body:const MethodBody in N -> { call.primitive = append_effect(body, call.inputs) }
                 }
                 cursor = call.next
             }
@@ -258,7 +266,7 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
                         null -> {}
                         ref checked:Actions in N -> {
                             link_calls(entry, nested)
-                            link_members(entry, nested)
+                            link_members(entry, nested, path)
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 site.scope = checked
                                 check_actions(entry, nested.calls, path)
@@ -311,7 +319,7 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                         null -> {}
                         ref checked:Actions in N -> {
                             link_calls(entry, nested)
-                            link_members(entry, nested)
+                            link_members(entry, nested, path)
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 # A nested supplier needs this activation. Check any
                                 # selected view return before entering the installed body.
@@ -346,7 +354,7 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
         null -> { assert false }
         ref file:const ReachedText in N -> {
             val complete <- status_body(file.revision.source, call, body, names, result, nested)
-            link_members(entry, nested)
+            link_members(entry, nested, null in N)
             result.first_member = nested.first_member
             if (nested.outcome == (Accepted:CallCheck)) {
                 link_calls(entry, nested)
