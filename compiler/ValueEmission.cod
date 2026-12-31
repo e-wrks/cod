@@ -96,11 +96,13 @@ func environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner
 # Open the default lexical backing at the first placement. The owner
 # follows each growth and remains live through any supplied invocation.
 func open_scratch(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal i1 @ensure_scratch(ptr %scratch) {\n  %prior = load ptr, ptr %scratch\n")
+    out.append("  %empty = icmp eq ptr %prior, null\n  br i1 %empty, label %allocate, label %ready\nallocate:\n")
     out.append("  %start = call ptr @malloc(i64 8)\n  %missing = icmp eq ptr %start, null\n")
     out.append("  br i1 %missing, label %failure, label %start_scratch\nstart_scratch:\n")
     header(out, 4:ByteLength, 1:ByteLength, "%start")
     out.append("  store ptr %start, ptr %scratch\n  %extent = getelementptr %Owner, ptr %scratch, i32 0, i32 1\n")
-    out.append("  store i64 8, ptr %extent\n")
+    out.append("  store i64 8, ptr %extent\n  br label %ready\nready:\n  ret i1 true\nfailure:\n  ret i1 false\n}\n")
 }
 
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
@@ -123,7 +125,13 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     case expr.called of {
         null -> {}
         ref producer:const Function in G -> {
-            if (producer.result == (PlacedResult:ResultForm)) { open_scratch(out) }
+            if (producer.result == (PlacedResult:ResultForm)) {
+                tag(out, "  %opened", expr.id)
+                tag(out, " = call i1 @ensure_scratch(ptr %scratch)\n  br i1 %opened", expr.id)
+                tag(out, ", label %place", expr.id)
+                tag(out, ", label %failure\nplace", expr.id)
+                out.append(":\n")
+            }
         }
     }
     val id <- expr.id
@@ -1104,10 +1112,12 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
     out.append("declare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\n")
     out.append("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n")
     literals(out, graph)
+    val emitted <- false
     while (true) {
         case cursor of {
             null -> { return }
             ref fn:const Function in G -> {
+                if (fn.scratch && !emitted) { open_scratch(out) emitted <- true }
                 val plain <- fn.result == (ImmediateResult:ResultForm)
                 if (plain) { tag(out, "define internal %Plain @fn", fn.id) }
                 else { tag(out, "define internal %Scalar @fn", fn.id) }

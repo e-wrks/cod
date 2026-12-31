@@ -327,7 +327,7 @@ func match_call(ctx:Context in N, check:Checking in N, env:Environment in N, ite
 }
 
 # An arm has its own statement sites. The selected predicate determines
-# which of its effects occur. Keep local declarations in the outer block.
+# which of its effects occur. Names bind each use to its declaration.
 func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     ptr group:const Block in N, terminal:bool) -> bool ∀[owner N] {
     case env.pending of { null -> {}; _ -> { return true } }
@@ -359,7 +359,10 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                                 _ -> {}
                             }
                             if (expr.kind == (PlacedNull:ExpressionKind)) return absent(ctx, env.caller, expr)
-                            if (expr.kind != (Call:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
+                            # An ordinary branch can return an expression
+                            # with evaluated arguments. A terminal presence
+                            # arm still forwards its matched loan.
+                            if (!terminal || expr.kind != (Call:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
                             if (!invocation(check, expr, null in N)) return false
                             case check.last_call of {
                                 null -> { return false }
@@ -372,7 +375,7 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                         # acquisition and other changes to the environment out.
                         case item.kind of {
                             ValueBinding -> { case env.handle of { null -> {}; _ -> { return false } } }
-                            FixedReference -> { env.pending = item; return true }
+                            FixedReference -> {}
                             ReferenceAssignment -> {}
                             ExpressionStatement -> {}
                             Match -> {}
@@ -580,6 +583,18 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     item:const Statement in N, expr:const Expression in N, outer:bool) -> bool ∀[owner N] {
     if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
         return scalar_statement(ctx, check, env, item, expr) && arm(ctx, check, env, names, item.group, false)
+    }
+    if (!outer && item.kind == (FixedReference:StatementKind)) {
+        # Only a placed loan can join the enclosing list here. Later
+        # reads still need the binder selected inside this arm.
+        if (!fixed(check, env, names, item)) return false
+        case env.loan of {
+            null -> { return false }
+            ref loan:const RequiredLoan in N -> {
+                if (loan.declaration is not item) return false
+                return case loan.source.placement of { null -> false; _ -> true }
+            }
+        }
     }
     if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
         case names.allocated of {

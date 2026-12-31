@@ -564,6 +564,19 @@ func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> boo
             null -> { return false }
             ref arg:const CallInput in N -> {
                 if (arg.form == (SelectedFunction:InputForm)) return true
+                # A predicate over an incoming product can itself place
+                # scratch and pass that loan into the next predicate.
+                case scope(ctx) of {
+                    null -> {}
+                    _ -> {
+                        case arg.formal of {
+                            null -> {}
+                            ref slot:const FormalInput in N -> {
+                                case slot.target of { ProductType -> { return true }; _ -> {} }
+                            }
+                        }
+                    }
+                }
                 # The arm has lent a fixed target. Check its uses in
                 # the receiving activation, including further relays.
                 if (arg.form == (PresentLoan:InputForm)) {

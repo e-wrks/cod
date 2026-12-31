@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep both lookahead tokens live
+
+At [4b96e589](https://github.com/e-wrks/cod/tree/4b96e589e92a9654d12ae9d7b27181b90fc9f853)
+[`declaration_head`](grammar/heads/publication/Publication.cod#L17)
+can place `next` and then `after` in the same invocation. The second
+placement can move the first token. With `unit export func f` the
+reached `func` is insufficient to decide the result. The rule still
+needs to read `export` from the first token.
+
+[Checking](checking/Sequence.cod) keeps the declaration of each
+reached loan. An arm's uses still resolve within that arm.
+[Preparation](Values.cod) selects the placement by declaration and
+checks its full activation. [Emission](ValueEmission.cod#L98)
+opens one backing at first use. Each reservation supplies its own
+offset. The caller saves the answer and releases the current backing
+before delivery. A failed second growth releases the first backing
+without returning an answer. See CoD v0.12.2
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#binding-access-and-placement)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+A private 44-unit seed client exposed both predicates and checked
+that the input token stayed unchanged. A 128-unit production observer
+kept the [statement test](grammar/heads/publication/Publication.cod#L472)
+through the name and routine checks, then compared two continuations.
+
+- Returning `declaration_head(source, token, "unit")` there gave false
+  for `unit export func f` and `unit T (`, true for `unit T func f`,
+  `unit T proc 界` and `unit T;`. The two local reservations grew the
+  lexical extent from 8 to 32 to 56 bytes.
+- Keeping both local placement sites of `starts_statement` gave false
+  for `unit T;` and `unit T`, true for `unit T func f`. This comparison
+  used true at the `following_item` decision and bypassed
+  `declaration_start` to test the next spelling against `(` directly.
+  The intact predicate still stops at `following_item`.
+
+Packaged LLVM at `-O0` and `-O2` with 4 and 8 byte input edges passed
+96 and 60 checks respectively per configuration, including each
+allocation failure, moving growth and the unchanged caller bytes.
+Preparing the first comparison for both widths emitted 80,407,106
+bytes of LLVM with repeated scans. Sharing those bodies must preserve
+each call's selected inputs, including the predicates of `rune_end`.
+
+Both `-O2` commands built with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl through EOF. The totals were
+2,073,563 bytes for `cfe` and 2,073,545 for `cod`. Both stopped at
+program preparation with status 1. No successor was produced.
+
 ### Restore cuts with a bare deferred write
 
 At [34eb7058](https://github.com/e-wrks/cod/tree/34eb7058b765ebc4175847cb135a6c3a3bae6e6d)
