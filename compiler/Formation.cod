@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, StandardGreater, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8 }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, StandardGreater, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8, TextDecode }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr receiver_methods:ReceiverMethods, ptr vector:const ArrayShape,
@@ -363,7 +363,7 @@ export data ExitInstallation {
     const ref symbol:const SourceBytes, declaration:ByteSpan,
 }
 export data CaseCandidate {
-    const ref arm:const CaseArm, const ref domain:const DefinitionKey,
+    site:ByteSpan, const ref domain:const DefinitionKey,
     ptr next:const CaseCandidate,
 }
 
@@ -936,21 +936,24 @@ func exposes(head:const Binding in W, source:const SourceBytes in N, site:ByteSp
 # A visible constructor spelling can belong to several sums.
 # The checked subject selects its own parent after this world retires.
 export func case_candidates(names:EntryNames in N, scope:const Bindings in W,
-    source:const SourceBytes in N, arm:const CaseArm in N) -> void ∀[owner N, const owner W] {
+    source:const SourceBytes in N, site:ByteSpan) -> bool ∀[owner N, const owner W] {
+    val found <- false
     ptr cursor:const Binding in W = scope.first
     while (true) {
         case cursor of {
-            null -> { return }
+            null -> { return found }
             ref head:const Binding in W -> {
-                if (head.nominal_form == (PlainSum:NominalForm) && exposes(head, source, arm.head)) {
+                if (head.nominal_form == (PlainSum:NominalForm) && exposes(head, source, site)) {
+                    found <- true
                     names.candidates = make CaseCandidate in N {
-                        arm = arm; domain = retained_key(head) where [N -> D]; next = names.candidates
+                        site <- site; domain = retained_key(head) where [N -> D]; next = names.candidates
                     }
                 }
                 cursor = head.next
             }
         }
     }
+    return false
 }
 
 export func enum_literal(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
@@ -989,8 +992,12 @@ export func annotate(names:EntryNames in N, scope:const Bindings in W, source:co
             if (named(source, site.first, site.past, "UInt64")) {
                 resolved = make UInt64Type in N {}
             } else {
-                if (!named(source, site.first, site.past, "UInt8")) return false
-                resolved = make UInt8Type in N {}
+                if (named(source, site.first, site.past, "Rune")) {
+                    resolved = make RuneType in N {}
+                } else {
+                    if (!named(source, site.first, site.past, "UInt8")) return false
+                    resolved = make UInt8Type in N {}
+                }
             }
         }
         ref head:const Binding in W -> {
@@ -3147,7 +3154,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
     resource_head(entries, resource, "utf8_rune_at", Family:Head)
     resource_head(entries, resource, "utf8_width_at", Family:Head)
     resource_head(entries, resource, "utf8_slice", Family:Head)
-    resource_head(entries, resource, "try_decode_utf8", Family:Head)
+    catalog_head(entries, resource, "try_decode_utf8", Family:Head, TextDecode:Facility)
     catalog_head(entries, resource, "Utf8BuilderStorage", Nominal:Head, BuilderStorage:Facility)
     catalog_head(entries, resource, "append_utf8", Family:Head, AppendUtf8:Facility)
     resource_head(entries, resource, "try_append_utf8_span", Family:Head)

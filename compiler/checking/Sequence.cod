@@ -6,14 +6,14 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
 using "./../Formation.cod" { Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
+using "./../formation" { ViewRole, ArrayShape, octets, MethodType { SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
-using "./Patterns.cod" match_subject
+using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record }
 using "./Calls.cod" { PendingMatch, CapturedSlots, BodyInvocation, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
@@ -252,6 +252,10 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                             case env.link of {
                                 null -> {}
                                 ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
+                            }
+                            case ctx.result of {
+                                SumType -> { return sum_return(ctx, check, env, expr) }
+                                _ -> {}
                             }
                             if (expr.kind == (PlacedNull:ExpressionKind)) return absent(ctx, env.caller, expr)
                             if (expr.kind != (Call:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
@@ -724,15 +728,20 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                         }
                         ref expr:const Expression in N -> {
                             if (item.kind == (Return:StatementKind) &&
-                                (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
+                                (expr.kind == (BareMake:ExpressionKind) || expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
                                  expr.kind == (NamedReturn:ExpressionKind))) {
                                 case item.next of { null -> {}; _ -> { return null in N } }
                                 if (expr.kind == (NamedReturn:ExpressionKind)) {
                                     components = view_return(ctx.entry, ctx.source, env, ctx.result, expr)
                                     case components of { null -> { return null in N }; _ -> {} }
                                 } else {
-                                    result_fields = direct_result(ctx, caller, names, expr)
-                                    case result_fields of { null -> { return null in N }; _ -> {} }
+                                    case ctx.result of {
+                                        SumType -> { if (!sum_return(ctx, check, env, expr)) return null in N }
+                                        _ -> {
+                                            result_fields = direct_result(ctx, caller, names, expr)
+                                            case result_fields of { null -> { return null in N }; _ -> {} }
+                                        }
+                                    }
                                 }
                             } else {
                                 val group <- case expr.literal of {

@@ -43,7 +43,11 @@ export func named_field(source:const SourceBytes in N, ptr first:const ProductFi
 }
 
 export func initialized(build:const Initializers in N, field:const ProductField in N) -> bool ∀[const owner N] {
-    ptr cursor:const FieldWrite in N = build.first
+    return written(build.first, field)
+}
+
+export func written(ptr first:const FieldWrite in N, field:const ProductField in N) -> bool ∀[const owner N] {
+    ptr cursor:const FieldWrite in N = first
     while (true) {
         case cursor of {
             null -> { return false }
@@ -111,12 +115,16 @@ func writes(source:const SourceBytes in N, build:Initializers in N, value:const 
 }
 
 export func complete(build:const Initializers in N) -> bool ∀[const owner N] {
-    ptr fields:const ProductField in N = build.product.first
+    return all_written(build.product.first, build.first)
+}
+
+export func all_written(ptr first:const ProductField in N, ptr writes:const FieldWrite in N) -> bool ∀[const owner N] {
+    ptr fields:const ProductField in N = first
     while (true) {
         case fields of {
             null -> { return true }
             ref field:const ProductField in N -> {
-                if (!initialized(build, field)) return false
+                if (!written(writes, field)) return false
                 fields = field.next
             }
         }

@@ -305,8 +305,9 @@ func product_value(names:EntryNames in N, scope:const Bindings in W, source:cons
     case value.label of {
         null -> { return false }
         ref site:const ByteSpan in N -> {
+            val found <- case_candidates(names, scope, source, site)
             case product_key(scope, source, site) of {
-                null -> { return false }
+                null -> { if (!found) return false }
                 ref key:const DefinitionKey in N -> {
                     names.records = make RecordLocal in N { expression = value; product = key; next = names.records }
                 }
@@ -334,6 +335,12 @@ func product_value(names:EntryNames in N, scope:const Bindings in W, source:cons
 func construction(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case item.target of { null -> {}; _ -> { return false } }
+    if (value.kind == (BareMake:ExpressionKind)) {
+        case value.label of {
+            null -> { return false }
+            ref name:const ByteSpan in N -> { return case_candidates(names, scope, source, name) }
+        }
+    }
     if (value.kind == (Call:ExpressionKind)) { return operand(names, scope, source, locals, value) }
     if (value.kind == (FieldWrites:ExpressionKind) || value.kind == (Construction:ExpressionKind)) {
         return product_value(names, scope, source, locals, value)
@@ -490,7 +497,7 @@ func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:con
                                 null -> { return stop(names, item.first, item.past) }
                                 ref arm:const CaseArm in N -> {
                                     if (!named(source, arm.head.first, arm.head.past, "_")) {
-                                        case_candidates(names, scope, source, arm)
+                                        case_candidates(names, scope, source, arm.head):void
                                     }
                                     cursor = arm.next
                                 }
@@ -685,7 +692,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     ref value:const Expression in N -> {
                         if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind) ||
                             (item.kind == (Return:StatementKind) &&
-                                (value.kind == (Construction:ExpressionKind) || value.kind == (FieldWrites:ExpressionKind)))) {
+                                (value.kind == (BareMake:ExpressionKind) || value.kind == (Construction:ExpressionKind) || value.kind == (FieldWrites:ExpressionKind)))) {
                             if (!construction(names, scope, source, locals, item, value)) return stop(names, value.first, value.past)
                         } else {
                             # A bare null takes its target and owner from the slot.

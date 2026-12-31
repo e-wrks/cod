@@ -1,0 +1,93 @@
+"""Check a single scalar literal and the operands of the bounded UTF-8 primitive."""
+default {}
+
+using "cod/operators" { (==), (<) }
+using "./../Lexer.cod" scalar_end
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "pcl" { SourceBytes, read_rune, RuneRead { Decoded } }
+using "./../Syntax.cod" { Expression, ExpressionKind }
+using "./../formation" { ArrayShape, MethodType { ArrayType }, octets }
+using "./Calls.cod" { CallInputs, CallInput, Computation, fact, CheckedValue, same_scalar }
+
+export func scalar_literal(source:const SourceBytes in N, expr:const Expression in N, ref scalar:UInt64 in V)
+    -> bool ∀[const owner N, owner V] {
+    if (expr.kind != (Text:ExpressionKind)) return false
+    val first <- expr.first + 1:ByteLength
+    val end <- expr.past - 1:ByteLength
+    if (!(first < end) || source[expr.first] != 34 || source[end] != 34) return false
+    if (source[first] != 92) {
+        case read_rune(source, first, end) of {
+            Decoded { val value <-, val past <-, } -> {
+                if (past != end) return false
+                scalar <- (value:UInt32):UInt64
+                return true
+            }
+            _ -> { return false }
+        }
+    }
+    val mark <- first + 1:ByteLength
+    if (mark == end) return false
+    val code <- source[mark]
+    if (code == 117) {
+        val n <- 0:UInt64
+        if (scalar_end(source, mark, end, n) != end) return false
+        scalar <- n
+        return true
+    }
+    if (mark + 1:ByteLength != end) return false
+    if (code == 34 || code == 92) { scalar <- code:UInt64; return true }
+    if (code == 110) { scalar <- 10:UInt64; return true }
+    if (code == 114) { scalar <- 13:UInt64; return true }
+    if (code == 116) { scalar <- 9:UInt64; return true }
+    if (code == 48) { scalar <- 0:UInt64; return true }
+    return false
+}
+
+# The two endpoints have the index type of the borrowed input.
+func range_inputs(facts:const Computation in N, start:const CallInput in N, limit:const CallInput in N,
+    source:const CallInput in N) -> bool ∀[const owner N] {
+    case source.next of { null -> {}; _ -> { return false } }
+    case fact(facts, source.expression) of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> {
+            case value.target of {
+                ArrayType { const ref vector = shape } -> {
+                    if (!octets(vector)) return false
+                    case start.computed of {
+                        null -> { return false }
+                        ref left:const CheckedValue in N -> { if (!same_scalar(left.target, vector.axis)) return false }
+                    }
+                    case limit.computed of {
+                        null -> { return false }
+                        ref right:const CheckedValue in N -> { return same_scalar(right.target, vector.axis) }
+                    }
+                }
+                _ -> { return false }
+            }
+        }
+    }
+}
+
+# The first operand denotes the live writable slot, including when
+# success writes U+0000. The UInt64 result is a separate byte count.
+export func decode_inputs(facts:const Computation in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
+    case inputs.first of {
+        null -> { return false }
+        ref dest:const CallInput in N -> {
+            case dest.next of {
+                null -> { return false }
+                ref start:const CallInput in N -> {
+                    case start.next of {
+                        null -> { return false }
+                        ref limit:const CallInput in N -> {
+                            case limit.next of {
+                                null -> { return false }
+                                ref source:const CallInput in N -> { return range_inputs(facts, start, limit, source) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

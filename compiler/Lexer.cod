@@ -209,8 +209,8 @@ func hex_value(byte:UInt8) -> UInt64 {
 }
 
 # At the u of a scalar escape, return past its closing brace or zero.
-func scalar_end(source:const SourceBytes in I, at:ByteOffset, limit:ByteOffset)
-    -> ByteOffset ∀[const owner I] {
+export func scalar_end(source:const SourceBytes in I, at:ByteOffset, limit:ByteOffset, ref scalar:UInt64 in V)
+    -> ByteOffset ∀[const owner I, owner V] {
     if (byte_distance(at, limit) < 4:ByteLength || source[at + 1:ByteLength] != 123) return 0:ByteOffset
     val next <- at + 2:ByteLength
     val value <- 0:UInt64
@@ -223,6 +223,7 @@ func scalar_end(source:const SourceBytes in I, at:ByteOffset, limit:ByteOffset)
         next <- next + 1:ByteLength
     }
     if (next == at + 2:ByteLength || next == limit || (55296 <= value && value <= 57343)) return 0:ByteOffset
+    scalar <- value
     return next + 1:ByteLength
 }
 
@@ -234,6 +235,7 @@ export func invalid_escape(source:const SourceBytes in I, token:const Lexeme in 
     val width <- if (token.kind == (TripleQuoted:TokenKind)) { 3:ByteLength } else { 1:ByteLength }
     val next <- token.first + width
     val limit <- token.past - width
+    val scalar <- 0:UInt64
     val slash <- next
     val byte <- 0:UInt8
     while (next < limit) {
@@ -243,7 +245,7 @@ export func invalid_escape(source:const SourceBytes in I, token:const Lexeme in 
             if (next == limit) return slash
             byte <- source[next]
             if (byte == 117) {
-                next <- scalar_end(source, next, limit)
+                next <- scalar_end(source, next, limit, scalar)
                 if (next == 0:ByteOffset) return slash
             } else {
                 if (byte != 34 && byte != 92 && byte != 110 && byte != 114 && byte != 116 && byte != 48) return slash
