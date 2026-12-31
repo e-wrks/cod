@@ -21,8 +21,13 @@ export func marked(source:const SourceBytes in N, arg:const Argument in N, spell
 # independently of declaration order. A duplicate cannot fill a gap.
 export func product_member(source:const SourceBytes in N, product:const RootProduct in N, label:ByteSpan)
     -> ptr const ProductField in N ∀[const owner N] {
+    return named_field(source, product.first, label)
+}
+
+export func named_field(source:const SourceBytes in N, ptr first:const ProductField in N, label:ByteSpan)
+    -> ptr const ProductField in N ∀[const owner N] {
     ptr match:const ProductField in N = null
-    ptr cursor:const ProductField in N = product.first
+    ptr cursor:const ProductField in N = first
     while (true) {
         case cursor of {
             null -> { return match }

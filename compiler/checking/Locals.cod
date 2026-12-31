@@ -229,7 +229,7 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
     }
 }
 
-func actual(env:const Environment in N, site:ByteSpan) -> ptr const CallInput in N ∀[const owner N] {
+export func actual(env:const Environment in N, site:ByteSpan) -> ptr const CallInput in N ∀[const owner N] {
     ptr params:const Parameter in N = env.routine.parameters
     ptr inputs:const CallInput in N = env.caller.inputs.first
     while (true) {
