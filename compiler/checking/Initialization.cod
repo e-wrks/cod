@@ -10,7 +10,7 @@ using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayT
 using "./Calls.cod" { Computation, Application, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, bound_value }
 using "./Entries.cod" Checking
-using "./Scalars.cod" { Context, checked_operand, record, word_product }
+using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" selected_link
@@ -322,24 +322,70 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
 
 # A bits result takes its values from the selected fields in written
 # order. There is no owner input or managed allocation for this make.
-export func bits_return(ctx:Context in N, check:Checking in N, env:Environment in N,
-    expr:const Expression in N) -> bool ∀[owner N] {
-    if (!word_product(ctx.entry, ctx.result)) return false
-    case expr.placement of { null -> {}; _ -> { return false } }
+func plain_value(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case expr.placement of { null -> {}; _ -> { return null in N } }
     case selected_product(ctx.entry, env.names, expr) of {
-        null -> { return false }
+        null -> { return null in N }
         ref product:const RootProduct in N -> {
-            case ctx.result of {
-                ProductType { const ref key = product } -> { if (!same_key(product.key, key)) return false }
-                _ -> { return false }
-            }
+            const ref target = make ProductType in N { product = product.key }
+            if (!word_product(ctx.entry, target)) return null in N
             case initialized(ctx, check, env, env.names, null in N, product, expr) of {
-                null -> { return false }
+                null -> { return null in N }
                 ref fields:const Initializers in N -> {
-                    const ref result = record(ctx, expr, BuildBits:ValueAction, ctx.result)
+                    const ref result = record(ctx, expr, BuildBits:ValueAction, target)
                     result.bits = fields
+                    return result
+                }
+            }
+        }
+    }
+}
+
+export func local_bits(ctx:Context in N, check:Checking in N, env:Environment in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case item.target of { null -> {}; _ -> { return false } }
+    case item.binding of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> {
+            case plain_value(ctx, check, env, expr) of {
+                null -> { return false }
+                ref initial:const CheckedValue in N -> {
+                    save_value(ctx, site, initial)
+                    env.slots = ctx.facts.slots
                     return true
                 }
+            }
+        }
+    }
+}
+
+export func bits_return(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    ptr result:const CheckedValue in N = null
+    if (expr.kind == (Name:ExpressionKind)) {
+        result = checked_operand(ctx, check, env, expr)
+        case result of {
+            null -> { return false }
+            ref value:const CheckedValue in N -> {
+                case value.slot of {
+                    null -> { return false }
+                    ref saved:const ValueSlot in N -> { case saved.initializer of { null -> { return false }; _ -> {} } }
+                }
+            }
+        }
+    } else { result = plain_value(ctx, check, env, expr) }
+    case result of {
+        null -> { return false }
+        ref read:const CheckedValue in N -> {
+            case ctx.result of {
+                ProductType { const ref expected = product } -> {
+                    return case read.target of {
+                        ProductType { const ref actual = product } -> same_key(expected, actual)
+                        _ -> false
+                    }
+                }
+                _ -> { return false }
             }
         }
     }

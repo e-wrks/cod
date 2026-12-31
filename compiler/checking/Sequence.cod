@@ -16,7 +16,7 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { construct_local, assign_record, assign_local, bits_return }
+using "./Initialization.cod" { construct_local, assign_record, assign_local, local_bits, bits_return }
 using "./Calls.cod" { ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, matches_owner, actual, bound_slot, fixed_at, anchor, environment, materialize, bound_value }
@@ -750,6 +750,9 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
         }
         ValueBinding -> {
+            if (expr.kind == (FieldWrites:ExpressionKind) || expr.kind == (Construction:ExpressionKind)) {
+                return local_bits(ctx, check, env, item, expr)
+            }
             case env.handle of {
                 null -> {}
                 _ -> {
@@ -808,6 +811,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         Return -> {
             case item.next of { null -> {}; _ -> { return false } }
             case ctx.result of {
+                ProductType -> { return bits_return(ctx, check, env, expr) }
                 RequiredProduct { const ref key = product, const ref role = role } -> {
                     if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, item, expr, key, role)
                     case expr.literal of { null -> { return forwarded_return(ctx, check, env, expr) }; _ -> {} }

@@ -46,7 +46,7 @@ export data Function {
 # components. Keep the terms in evaluation order, recording the
 # declaration position separately for the return.
 export data Component { second:bool, const ref value:const Term, ptr next:Component }
-export data PlainResult { variant:AlternativeIndex, ptr first:Component }
+export data PlainResult { ptr saved:const Term, variant:AlternativeIndex, ptr first:Component }
 export data ReceiptSlot { id:ValueId, second:bool, binder:ByteOffset, ptr next:ReceiptSlot }
 export data ChoiceArm {
     id:ValueId, fallback:bool, variant:AlternativeIndex, ptr first:ReceiptSlot, ptr body:Step, ptr next:ChoiceArm,
@@ -720,7 +720,16 @@ func answer(graph:Functions in G, entry:const ReachedText in N, source:const Sou
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            const ref result = make PlainResult in G { variant <- 0:AlternativeIndex; first = null }
+            const ref result = make PlainResult in G { saved = null; variant <- 0:AlternativeIndex; first = null }
+            case value.slot of {
+                null -> {}
+                ref slot:const ValueSlot in N -> {
+                    case slot.initializer of { null -> { return null in G }; _ -> {} }
+                    case slot.target of { ProductType -> {}; _ -> { return null in G } }
+                    result.saved = slot_read(graph, slot.binder.first)
+                    return result
+                }
+            }
             case value.bits of {
                 null -> {}
                 ref fields:const Initializers in N -> {
@@ -1116,15 +1125,6 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     if (item.kind == (Return:StatementKind) && result == (GroupResult:ResultForm)) {
         return case item.value of { null -> true; _ -> false }
     }
-    if (item.kind == (Return:StatementKind) && result == (ImmediateResult:ResultForm)) {
-        case item.value of {
-            null -> { return false }
-            ref expr:const Expression in N -> {
-                step.answer = answer(graph, entry, source, facts, edge, expr)
-                return case step.answer of { null -> false; _ -> true }
-            }
-        }
-    }
     case item.binding of {
         null -> {}
         ref name:const ByteSpan in N -> { step.binder <- name.first }
@@ -1260,6 +1260,18 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             return true
         }
         ref expr:const Expression in N -> {
+            # Build the same immediate value for a local initializer or a return.
+            val immediate <- item.kind == (Return:StatementKind) && result == (ImmediateResult:ResultForm)
+            if (item.kind == (ValueBinding:StatementKind)) {
+                case fact(facts, expr) of {
+                    null -> {}
+                    ref value:const CheckedValue in N -> { immediate <- value.operation_kind == (BuildBits:ValueAction) }
+                }
+            }
+            if (immediate) {
+                step.answer = answer(graph, entry, source, facts, edge, expr)
+                return case step.answer of { null -> false; _ -> true }
+            }
             if (item.kind == (Match:StatementKind)) {
                 case fact(facts, expr) of {
                     null -> { return false }
