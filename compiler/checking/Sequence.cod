@@ -1,18 +1,19 @@
-"""Follow scalar decisions and ordinary builder calls in the selected body."""
+"""Check a selected routine in order, keeping the operations before an unsupported match."""
 default {}
 
 using "cod/operators" (==)
-using "pcl" SourceBytes
+using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, Block, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { EntryNames, MethodBody, ByteSlot, same_key }
+using "./../Formation.cod" { EntryNames, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" MethodType { ArrayPointer, VoidType }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
-using "./Calls.cod" { Actions, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
+using "./Calls.cod" { Actions, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, value_context, scalar_statement }
+using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, extent }
+using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_loan }
 
 func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
@@ -25,6 +26,29 @@ func effect(check:Checking in N, names:const EntryNames in N, env:Environment in
     }
     if (!invocation(check, expr, null in N)) return false
     return case void_call(check) of { null -> false; _ -> true }
+}
+
+func allocate(ctx:Context in N, check:Checking in N, env:Environment in N, site:const ByteSlot in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    case env.caller.destination of {
+        null -> { return false }
+        ref dest:const ResultOwner in N -> {
+            if (!same_word(ctx.source, site.owner_name.first, site.owner_name.past, dest.binder.first, dest.binder.past)) return false
+            case expr.arguments of {
+                null -> { return false }
+                ref count:const Argument in N -> {
+                    case extent(ctx, check, env, count.value) of {
+                        null -> { return false }
+                        ref size:const CheckedValue in N -> {
+                            if (!same_scalar(site.axis, size.target)) return false
+                            env.buffer = make ByteAllocation in N { site = site; extent = size; destination = dest }
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
@@ -95,9 +119,26 @@ func deliver(ctx:Context in N, env:Environment in N, slot:const ByteSlot in N,
     }
 }
 
+# A normal return of absence still names the result owner.
+func absent(ctx:Context in N, caller:const Application in N, expr:const Expression in N) -> bool ∀[const owner N] {
+    if (expr.kind != (PlacedNull:ExpressionKind)) return false
+    case ctx.result of { ArrayPointer -> {}; _ -> { return false } }
+    case caller.destination of {
+        null -> { return false }
+        ref dest:const ResultOwner in N -> {
+            case expr.placement of {
+                null -> { return false }
+                ref site:const ByteSpan in N -> {
+                    return same_word(ctx.source, site.first, site.past, dest.binder.first, dest.binder.past)
+                }
+            }
+        }
+    }
+}
+
 # An arm has its own statement sites. The selected predicate determines
 # which of its effects occur. Keep local declarations in the outer block.
-func arm(check:Checking in N, env:Environment in N, names:const EntryNames in N,
+func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     ptr group:const Block in N) -> bool ∀[owner N] {
     ptr cursor:const Statement in N = null
     case group of {
@@ -108,10 +149,15 @@ func arm(check:Checking in N, env:Environment in N, names:const EntryNames in N,
         case cursor of {
             null -> { return true }
             ref item:const Statement in N -> {
-                if (item.kind != (ExpressionStatement:StatementKind)) return false
                 case item.value of {
                     null -> { return false }
-                    ref expr:const Expression in N -> { if (!effect(check, names, env, expr)) return false }
+                    ref expr:const Expression in N -> {
+                        if (item.kind == (Return:StatementKind)) {
+                            case item.next of { null -> {}; _ -> { return false } }
+                            return absent(ctx, env.caller, expr)
+                        }
+                        if (item.kind != (ExpressionStatement:StatementKind) || !effect(check, names, env, expr)) return false
+                    }
                 }
                 cursor = item.next
             }
@@ -120,11 +166,56 @@ func arm(check:Checking in N, env:Environment in N, names:const EntryNames in N,
     return false
 }
 
+func own_resource(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case names.handle of {
+        null -> { return false }
+        ref target:const DefinitionKey in N -> {
+            case check.current of {
+                null -> { return false }
+                ref creation:const FreeUse in N -> {
+                    const ref call = application(expr, creation)
+                    check.result.outcome <- acquire(ctx.entry, env.caller, call, target)
+                    if (check.result.outcome != (Accepted:CallCheck)) return false
+                    check.current = creation.next
+                    env.handle = make LocalHandle in N { declaration = item; acquisition = call }
+                    return true
+                }
+            }
+        }
+    }
+}
+
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     case item.kind of {
-        ValueBinding -> { return scalar_statement(ctx, check, env, item, expr) }
-        FixedReference -> { return fixed(check, env, names, item) }
+        OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
+        ValueBinding -> {
+            case env.handle of {
+                null -> {}
+                _ -> {
+                    if (expr.kind == (Call:ExpressionKind)) {
+                        if (!invocation(check, expr, null in N)) return false
+                        case check.last_call of {
+                            null -> { return false }
+                            ref call:Application in N -> {
+                                return native(ctx.entry, call, false) && bind_call(ctx, env, item, call)
+                            }
+                        }
+                    }
+                }
+            }
+            return scalar_statement(ctx, check, env, item, expr)
+        }
+        FixedReference -> {
+            case names.allocated of {
+                null -> {}
+                ref site:const ByteSlot in N -> {
+                    if (site.declaration is item) return allocate(ctx, check, env, site, expr)
+                }
+            }
+            return fixed(check, env, names, item)
+        }
         PointerBinding -> {
             case names.pointer of {
                 null -> { return false }
@@ -133,6 +224,12 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         Return -> {
             case item.next of { null -> {}; _ -> { return false } }
+            case env.buffer of {
+                null -> {}
+                ref storage:const ByteAllocation in N -> {
+                    return matches_slot(storage.site, ctx.result) && bound_value(env, storage.site.declaration, expr)
+                }
+            }
             case names.pointer of {
                 null -> { return false }
                 ref slot:const ByteSlot in N -> { return deliver(ctx, env, slot, expr) }
@@ -141,7 +238,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         ExpressionStatement -> { return effect(check, names, env, expr) }
         Branch -> {
             return scalar_statement(ctx, check, env, item, expr) &&
-                arm(check, env, names, item.group) && arm(check, env, names, item.alternative)
+                arm(ctx, check, env, names, item.group) && arm(ctx, check, env, names, item.alternative)
         }
         _ -> { return false }
     }
@@ -187,7 +284,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
     }
     return make Actions in N {
         facts = ctx.facts; calls = nested.calls; members = nested.first_member
-        workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
+        handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
     }
 }
 

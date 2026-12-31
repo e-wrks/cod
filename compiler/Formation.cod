@@ -327,7 +327,8 @@ export data RecordLocal {
     const ref declaration:const Statement, const ref product:const DefinitionKey, ptr next:const RecordLocal,
 }
 export data EntryNames {
-    ptr pointer:const ByteSlot, ptr records:const RecordLocal, ptr parameters:const BuilderParameter,
+    ptr handle:const DefinitionKey,
+    ptr allocated:const ByteSlot, ptr pointer:const ByteSlot, ptr records:const RecordLocal, ptr parameters:const BuilderParameter,
     ptr annotations:const ScalarAnnotation,
     ptr byte_copy:const ByteCopy,
     ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
@@ -341,7 +342,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { pointer = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { handle = null; allocated = null; pointer = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -363,6 +364,17 @@ func retained_key(item:const Binding in W) -> ref const DefinitionKey in D ∀[c
     return make DefinitionKey in D {
         package <- item.package; filename = copy_bytes(item.filename) where [D -> S]
         original = copy_bytes(item.original) where [D -> S]
+    }
+}
+
+export func handle_key(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan)
+    -> ptr const DefinitionKey in N ∀[owner N, const owner W] {
+    case lookup(scope, source, word.first, word.past) of {
+        null -> { return null in N }
+        ref item:const Binding in W -> {
+            if (item.nominal_form != (HandleForm:NominalForm)) return null in N
+            return retained_key(item) where [N -> D]
+        }
     }
 }
 
@@ -561,21 +573,27 @@ export func byte_slot(names:EntryNames in N, scope:const Bindings in W,
     case ty.readonly of { null -> { return false }; _ -> {} }
     case ty.brackets of { null -> {}; _ -> { return false } }
     case ty.quantity of { null -> {}; _ -> { return false } }
-    case lookup(scope, source, ty.type_name.first, ty.type_name.past) of {
+    case ty.owner_name of {
         null -> { return false }
+        ref role:const ByteSpan in N -> {
+            names.pointer = byte_target(scope, source, item, ty.type_name, role)
+            return case names.pointer of { null -> false; _ -> true }
+        }
+    }
+}
+
+export func byte_target(scope:const Bindings in W, source:const SourceBytes in N,
+    item:const Statement in N, word:ByteSpan, role:const ByteSpan in N)
+    -> ptr const ByteSlot in N ∀[owner N, const owner W] {
+    case lookup(scope, source, word.first, word.past) of {
+        null -> { return null in N }
         ref head:const Binding in W -> {
             case head.byte_axis of {
-                null -> { return false }
+                null -> { return null in N }
                 ref index:const MethodType in W -> {
-                    case ty.owner_name of {
-                        null -> { return false }
-                        ref role:const ByteSpan in N -> {
-                            names.pointer = make ByteSlot in N {
-                                declaration = item; vector = retained_key(head) where [N -> D]
-                                axis = copy_type(index) where [N -> W]; owner_name = role
-                            }
-                            return true
-                        }
+                    return make ByteSlot in N {
+                        declaration = item; vector = retained_key(head) where [N -> D]
+                        axis = copy_type(index) where [N -> W]; owner_name = role
                     }
                 }
             }

@@ -1,20 +1,20 @@
-"""Check the final native procedure call under an active resource binding."""
+"""Check selected native acquisitions and procedure calls."""
 default {}
 
 using "cod/operators" (==)
-using "pcl" SourceBytes
-using "./../Syntax.cod" { Statement, StatementKind, Expression, Routine, NativeHead }
-using "./../Formation.cod" { FreeUse, MethodBody }
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Syntax.cod" { Statement, StatementKind, Expression, ExpressionKind, Routine, NativeHead }
+using "./../Formation.cod" { FreeUse, FreeRole, DefinitionKey, MethodBody }
 using "./../formation" FreeMethod
 using "./../Revision.cod" ReachedText
-using "./Calls.cod" { InstalledHandle, ProviderCheck, Application, CallCheck }
+using "./Calls.cod" { InstalledHandle, ProviderCheck, Application, CallCheck, select_call, covered, provides_handle }
 using "./Definitions.cod" declared_body
 using "./Entries.cod" { Checking, new_checks, invocation, void_call }
 using "./Locals.cod" Environment
 
 # Bind the implementation only after ordinary selection and the
 # enclosing routine's own checked departure test.
-func native(entry:const ReachedText in N, call:Application in N) -> bool ∀[owner N] {
+export func native(entry:const ReachedText in N, call:Application in N, constructor:bool) -> bool ∀[owner N] {
     case call.method of {
         null -> { return false }
         ref method:const FreeMethod in N -> { call.body = declared_body(entry, method) }
@@ -24,10 +24,32 @@ func native(entry:const ReachedText in N, call:Application in N) -> bool ∀[own
         ref body:const MethodBody in N -> {
             case body.routine.native of {
                 null -> { return false }
-                ref head:const NativeHead in N -> { return !head.constructor }
+                ref head:const NativeHead in N -> { return head.constructor == constructor }
             }
         }
     }
+}
+
+# A local owner and an installed symbol acquire by the same operation.
+export func acquire(entry:const ReachedText in N, caller:const Application in N,
+    call:Application in N, target:const DefinitionKey in N) -> CallCheck ∀[owner N] {
+    const ref value = call.expression
+    if (value.kind != (HandleAcquisition:ExpressionKind) || call.callee.role != (HandleCreation:FreeRole)) {
+        return OutsideSubset:CallCheck
+    }
+    case value.label of {
+        null -> { return OutsideSubset:CallCheck }
+        ref name:const ByteSpan in N -> {
+            if (name.first != call.callee.site.first || name.past != call.callee.site.past) return OutsideSubset:CallCheck
+        }
+    }
+    case value.arguments of { null -> {}; _ -> { return OutsideSubset:CallCheck } }
+    val selected <- select_call(call)
+    if (selected != (Accepted:CallCheck)) return selected
+    if (!covered(caller, call)) return UnhandledDeparture:CallCheck
+    if (!provides_handle(call, target)) return HandleMismatch:CallCheck
+    if (!native(entry, call, true)) return MissingDefinition:CallCheck
+    return Accepted:CallCheck
 }
 
 export func terminal(entry:const ReachedText in N, result:ProviderCheck in N, source:const SourceBytes in N,
@@ -59,7 +81,7 @@ export func terminal(entry:const ReachedText in N, result:ProviderCheck in N, so
                 null -> { return null in N }
                 ref start:const Application in N -> { if (start is not call) return null in N }
             }
-            if (!native(entry, call)) return null in N
+            if (!native(entry, call, false)) return null in N
             return call
         }
     }

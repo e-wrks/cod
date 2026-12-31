@@ -12,7 +12,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, selected_file, Active, entered }
 using "./Locals.cod" { Environment, bound_slot }
 using "./Entries.cod" { Checking, magnitude, command_text, annotation_at }
-using "./Calls.cod" { Application, application, CallInput, CallInputs, InputForm, supply, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
@@ -410,6 +410,17 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
     case expr.child of {
         null -> { return null in N }
         ref child:const Expression in N -> {
+            if (expr.kind == (Bang:ExpressionKind) || expr.kind == (Not:ExpressionKind)) {
+                case operand(ctx, child) of {
+                    null -> { return null in N }
+                    ref inner:const CheckedValue in N -> {
+                        case inner.target of {
+                            BoolType -> { return record(ctx, expr, Complement:ValueAction, inner.target) }
+                            _ -> { return null in N }
+                        }
+                    }
+                }
+            }
             case expr.kind of {
                 Group -> {
                     case operand(ctx, child) of {
@@ -547,7 +558,38 @@ export func value_context(entry:const ReachedText in N, call:const Application i
     }
 }
 
-# Scalar expressions and calls consume one stream of resolved uses.
+# Check the size in the same stream of local and free uses as each statement.
+export func extent(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N) -> ptr const CheckedValue in N ∀[owner N] {
+    ctx.local = env.current
+    ctx.free = check.current
+    ptr size:const CheckedValue in N = operand(ctx, expr)
+    env.current = ctx.local
+    check.current = ctx.free
+    return size
+}
+
+# Record the scalar delivered on the normal edge of a selected native call.
+export func bind_call(ctx:Context in N, env:Environment in N, item:const Statement in N,
+    call:const Application in N) -> bool ∀[owner N] {
+    case selected_result(call) of {
+        null -> { return false }
+        ref result:const MethodType in N -> {
+            case result of { BoolType -> {}; UInt64Type -> {}; _ -> { return false } }
+            case item.binding of {
+                null -> { return false }
+                ref site:const ByteSpan in N -> {
+                    const ref value = record(ctx, call.expression, Invoke:ValueAction, result)
+                    value.call = call
+                    slot(ctx.facts, site, result, null in N, true)
+                    env.slots = ctx.facts.slots
+                    return true
+                }
+            }
+        }
+    }
+}
+
 export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environment in N,
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     ctx.local = env.current

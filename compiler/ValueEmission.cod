@@ -188,7 +188,11 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
                         out.append(", i64 0\n")
                     }
                     tag(out, "  %v", id)
-                    tag(out, " = add i64 0, %v", left.id)
+                    if (kind == (Complement:ValueAction)) {
+                        tag(out, " = xor i64 1, %v", left.id)
+                    } else {
+                        tag(out, " = add i64 0, %v", left.id)
+                    }
                     out.append("\n")
                 }
                 ref right:const Term in G -> { binary(out, expr, left.id, right) }
