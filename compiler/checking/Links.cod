@@ -1,0 +1,128 @@
+"""Receive and rebind nullable product loans. Absence keeps the selected owner."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Transfer, Member, FieldMode }
+using "./../Formation.cod" { links_to, same_key, ProductSlot, ProductField, PresenceBinding, LocalUse }
+using "./../formation" MethodType { NullableProduct }
+using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Application, CallInput, CheckedValue, selected_result }
+using "./Entries.cod" { Checking, invocation }
+using "./Locals.cod" { Environment, matches_owner, bound_value }
+using "./Regions.cod" result_input
+using "./Scalars.cod" { Context, checked_operand }
+
+func field_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    slot:const ProductSlot in N, expr:const Expression in N) -> ptr const Projection in N ∀[owner N] {
+    case checked_operand(ctx, check, env, expr) of {
+        null -> { return null in N }
+        ref value:const CheckedValue in N -> {
+            case value.projection of {
+                null -> { return null in N }
+                ref link:const Projection in N -> {
+                    if (link.field.declaration.mode != (Nullable:FieldMode) || !links_to(link.field, slot.target)) return null in N
+                    if (link.readonly && !slot.readonly) return null in N
+                    if (!matches_owner(ctx.source, link.owner_input, slot.owner_name)) return null in N
+                    return link
+                }
+            }
+        }
+    }
+}
+
+# Select by the ordinary inputs. Only then use the selected result
+# binder to find the corresponding loan in this activation.
+export func receive_product(ctx:Context in N, env:Environment in N, check:Checking in N, slot:const ProductSlot in N, expr:const Expression in N)
+    -> ptr const ProductReceipt in N ∀[owner N] {
+    if (expr.kind == (Field:ExpressionKind)) {
+        case field_link(ctx, check, env, slot, expr) of {
+            null -> { return null in N }
+            ref link:const Projection in N -> {
+                return make ProductReceipt in N { slot = slot; call = null; owner_input = link.owner_input }
+            }
+        }
+    }
+    if (expr.kind != (Call:ExpressionKind) || !invocation(check, expr, null in N)) return null in N
+    case check.last_call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref ty:const MethodType in N -> {
+                    case ty of {
+                        NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                            if (!same_key(key, slot.target) || (readonly && !slot.readonly)) return null in N
+                            case result_input(call, role) of {
+                                null -> { return null in N }
+                                ref input:const CallInput in N -> {
+                                    case input.forwarded of {
+                                        null -> { return null in N }
+                                        ref prior:const CallInput in N -> {
+                                            if (!matches_owner(check.source, prior, slot.owner_name)) return null in N
+                                        }
+                                    }
+                                    return make ProductReceipt in N { slot = slot; call = call; owner_input = input }
+                                }
+                            }
+                        }
+                        _ -> { return null in N }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# The selected result role and the slot must trace to the same input.
+export func return_link(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N)
+    -> bool ∀[owner N] {
+    case ctx.result of {
+        NullableProduct {const ref key = product, const ref role = role, val readonly <-,} -> {
+            if (!same_key(key, link.slot.target)) return false
+            case result_input(env.caller, role) of {
+                null -> { return false }
+                ref arg:const CallInput in N -> { if (arg is not link.owner_input) return false }
+            }
+            if (expr.kind == (PlacedNull:ExpressionKind)) {
+                case expr.placement of {
+                    null -> { return false }
+                    ref site:const ByteSpan in N -> { return matches_owner(ctx.source, link.owner_input, site) }
+                }
+            }
+            if (expr.kind != (Name:ExpressionKind)) return false
+            case ctx.receiver of {
+                null -> { return false }
+                ref present:const ProductMatch in N -> {
+                    if (present.subject is not link || (present.binding.readonly && !readonly)) return false
+                    case env.current of {
+                        null -> { return false }
+                        ref use:const LocalUse in N -> {
+                            if (use.site.first != expr.first || use.site.past != expr.past ||
+                                use.binder.first != present.binding.name.first || use.binder.past != present.binding.name.past) return false
+                            env.current = use.next
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        _ -> { return false }
+    }
+}
+
+export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case env.link of {
+        null -> { return false }
+        ref link:const ProductReceipt in N -> {
+            case item.transfer of {
+                null -> { return false }
+                ref write:const Transfer in N -> { if (!bound_value(env, link.slot.declaration, write.destination)) return false }
+            }
+            case field_link(ctx, check, env, link.slot, expr) of {
+                null -> { return false }
+                ref source:const Projection in N -> { return source.owner_input is link.owner_input }
+            }
+        }
+    }
+}

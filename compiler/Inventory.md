@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the publication cursor
+
+At [b36c9d99](https://github.com/e-wrks/cod/tree/b36c9d999856ddd531d52991f50f993e4e79d07f),
+[find](Discovery.cod) initializes the cursor from `sources.first`.
+The checker retains the loop test and both match arms. Only a matching
+package calls `same` on the stored path and the query. A hit returns the
+current publication. Otherwise the cursor receives `item.next`. An absent
+cursor ends the walk with null in the same owner. See CoD v0.12.1
+[Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#reference-assignment-and-swap)
+and [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control).
+
+[Links](checking/Links.cod) checks the role and access at each transfer.
+The two projections through `origin` inherit its readonly access.
+A private 109-unit observer on the cfe input followed both calls from
+`note_source` to the loop, the conditional comparison and the cursor
+links (96), also with renamed locals or owner. Substituting `||` changed
+the guard observation (161), resetting to `sources.first` lost the next
+edge (163), and `same(path, path)` lost the projected argument (156).
+The selected call retains `PendingCall` until the checker follows the actual byte
+comparison and its length accessor. Preparation stops before executing it.
+
+The same change admitted a scalar `while` that the emitter did not
+handle. Inserting `val again <- entry` and
+`while (again) { again <- false }` after the segment declaration in
+`logical_file` aborted the compiler at `b36c9d99`. At
+[9dae4aad](https://github.com/e-wrks/cod/tree/9dae4aadb165e8f32995315ea71e261fb710a5cb)
+[the emitter](ValueEmission.cod) puts the test before the first trip and
+repeats it on fallthrough. In the bounded compile with a final 37, both
+that program and a three-trip countdown saved and returned 37. A return
+of false in the loop reached the invalid-entry diagnostic (1). The
+[launch comparison](../workloads/launch/commands.py) distinguishes zero,
+three and excess trips. This covers scalar control through an ordinary
+body. Explicit loop transfers and new cleanup scopes remain separate.
+See CoD v0.12.1 [Conditional loops](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Iteration.md#conditional-loops).
+
+With the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2`, both corrected self-input traces matched
+the 123 source files, including 24 pcl, with one EOF per file and
+1,635,815 bytes for `cfe`, 1,635,797 for `cod`. Both returned 1 at
+preparation without a successor.
+
 ### Check the matched publication update
 
 At [287ea429](https://github.com/e-wrks/cod/tree/287ea4297dda7525e0b8ea68caccb913bb1fb8c8),

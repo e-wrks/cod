@@ -421,6 +421,16 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 }
                 case item.kind of {
                     Iteration -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    Loop -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    ReferenceAssignment -> {
+                        if (!body_scope) return stop(names, item.first, item.past)
+                        case item.transfer of {
+                            null -> { return stop(names, item.first, item.past) }
+                            ref transfer:const Transfer in N -> {
+                                if (!operand(names, scope, source, locals, transfer.destination)) return false
+                            }
+                        }
+                    }
                     ValueTransfer -> {
                         if (!body_scope) return stop(names, item.first, item.past)
                         case item.transfer of {

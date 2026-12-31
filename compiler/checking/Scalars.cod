@@ -5,15 +5,16 @@ using "cod/operators" { (==), (>) }
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
-using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, Parameter, Routine, Transfer }
-using "./../Formation.cod" { MethodBody, ProductField, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ByteArrayType, StringType } }
+using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, Parameter, Routine, Transfer }
+using "./../Formation.cod" { MethodBody, ProductField, RootProduct, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ByteArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, selected_file, Active, entered }
 using "./Locals.cod" { Environment, bound_slot }
 using "./Entries.cod" { Checking, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
-using "./Calls.cod" { ProductMatch, Projection, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Records.cod" declared_product
+using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
@@ -237,7 +238,17 @@ func argument(inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀
     }
     case value.target of {
         StringType -> {}
-        ByteArrayType -> {}
+        ByteArrayType -> {
+            case value.projection of {
+                null -> {}
+                ref field:const Projection in N -> {
+                    if (field.field.declaration.mode != (Required:FieldMode)) return false
+                    const ref arg = supply(inputs, value.expression, ArrayInput:InputForm)
+                    arg.computed = value
+                    return true
+                }
+            }
+        }
         _ -> { computed(inputs, value) return true }
     }
     case value.slot of {
@@ -249,6 +260,7 @@ func argument(inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀
                     if (original.form != (ArrayInput:InputForm) && original.form != (ImageText:InputForm)) return false
                     const ref arg = supply(inputs, value.expression, original.form)
                     arg.bytes = original.bytes
+                    arg.computed = original.computed
                     arg.forwarded = original
                     return true
                 }
@@ -316,7 +328,23 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
         size.call = call
         return size
     }
-    return invoke(ctx, call)
+    case invoke(ctx, call) of {
+        null -> {}
+        ref selected:const CheckedValue in N -> { return selected }
+    }
+    # A matched arm can retain a linked Boolean demand as a gap.
+    # Never publish it as an executable operation.
+    case ctx.receiver of { null -> { return null in N }; _ -> {} }
+    case call.body of { null -> { return null in N }; _ -> {} }
+    case result_type(call) of {
+        null -> { return null in N }
+        ref target:const MethodType in N -> {
+            case target of { BoolType -> {}; _ -> { return null in N } }
+            const ref pending = record(ctx, expr, PendingCall:ValueAction, target)
+            pending.call = call
+            return pending
+        }
+    }
 }
 
 func indexed(ctx:Context in N, expr:const Expression in N, child:const Expression in N)
@@ -374,29 +402,85 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
     }
 }
 
-# The binder and the product come from the same checked arm.
-# The written member is resolved against that product in declaration order.
-func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
-    receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
+# Keep the declaring product, the actual owner input and each
+# intervening link. A readonly root or link limits later access.
+func projected(ctx:Context in N, expr:const Expression in N, label:ByteSpan, ty:const MethodType in N,
+    origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
+    ptr receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case ty of {
+        ProductType {const ref key = product} -> {
+            case declared_product(ctx.entry, key) of {
+                null -> { return null in N }
+                ref product:const RootProduct in N -> {
+                    return member_value(ctx, expr, label, product, origin, readonly, base, receiver)
+                }
+            }
+        }
+        _ -> { return null in N }
+    }
+}
+
+func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, product:const RootProduct in N,
+    origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
+    ptr receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case product_member(ctx.source, product, label) of {
+        null -> { return null in N }
+        ref field:const ProductField in N -> {
+            val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
+            const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
+            read.projection = make Projection in N {
+                owner_input = origin; base = base; receiver = receiver; field = field; readonly <- limited
+            }
+            return read
+        }
+    }
+}
+
+func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (base.kind == (Field:ExpressionKind)) {
+        case operand(ctx, base) of {
+            null -> { return null in N }
+            ref value:const CheckedValue in N -> {
+                case value.projection of {
+                    null -> { return null in N }
+                    ref prior:const Projection in N -> {
+                        if (prior.field.declaration.mode != (Required:FieldMode)) return null in N
+                        return projected(ctx, expr, label, value.target, prior.owner_input, prior.readonly, prior, null in N)
+                    }
+                }
+            }
+        }
+    }
     if (base.kind != (Name:ExpressionKind)) return null in N
     case ctx.local of {
         null -> { return null in N }
         ref use:const LocalUse in N -> {
-            if (base.first != use.site.first || base.past != use.site.past ||
-                use.binder.first != receiver.binding.name.first || use.binder.past != receiver.binding.name.past) return null in N
-            ctx.local = use.next
+            if (base.first != use.site.first || base.past != use.site.past) return null in N
+            case ctx.receiver of {
+                null -> {}
+                ref receiver:const ProductMatch in N -> {
+                    if (use.binder.first == receiver.binding.name.first && use.binder.past == receiver.binding.name.past) {
+                        ctx.local = use.next
+                        return member_value(ctx, expr, label, receiver.product, receiver.subject.owner_input,
+                            receiver.binding.readonly, null in N, receiver)
+                    }
+                }
+            }
         }
     }
-    case expr.label of {
+    case local(ctx, base) of {
         null -> { return null in N }
-        ref label:const ByteSpan in N -> {
-            case product_member(ctx.source, receiver.product, label) of {
+        ref slot:const ValueSlot in N -> {
+            case slot.input of {
                 null -> { return null in N }
-                ref field:const ProductField in N -> {
-                    case field.target of { EnumType -> {}; UInt64Brand -> {}; _ -> { return null in N } }
-                    const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
-                    read.projection = make Projection in N { receiver = receiver; field = field }
-                    return read
+                ref arg:const CallInput in N -> {
+                    case arg.formal of {
+                        null -> { return null in N }
+                        ref formal:const FormalInput in N -> {
+                            return projected(ctx, expr, label, slot.target, arg, formal.readonly, null in N, null in N)
+                        }
+                    }
                 }
             }
         }
@@ -453,9 +537,9 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
             }
             case expr.kind of {
                 Field -> {
-                    case ctx.receiver of {
+                    case expr.label of {
                         null -> { return null in N }
-                        ref receiver:const ProductMatch in N -> { return project(ctx, expr, child, receiver) }
+                        ref label:const ByteSpan in N -> { return project(ctx, expr, child, label) }
                     }
                 }
                 Group -> {
@@ -510,7 +594,7 @@ func transfer(ctx:Context in N, dest:const Expression in N, rhs:const Expression
                     case left.projection of {
                         null -> { return false }
                         ref dest_field:const Projection in N -> {
-                            if (dest_field.receiver.binding.readonly || dest_field.field.declaration.fixed) return false
+                            if (dest_field.readonly || dest_field.field.declaration.fixed) return false
                         }
                     }
                 }
@@ -544,6 +628,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
             case item.kind of {
                 Assertion -> { return case value.target of { BoolType -> true; _ -> false } }
                 Branch -> { return case value.target of { BoolType -> true; _ -> false } }
+                Loop -> { return case value.target of { BoolType -> true; _ -> false } }
                 Return -> { return same_scalar(ctx.result, value.target) }
                 ValueBinding -> {
                     case item.binding of {
@@ -551,6 +636,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                         ref site:const ByteSpan in N -> {
                             case value.target of {
                                 EnumType -> {}
+                                BoolType -> {}
                                 _ -> { if (!word(value.target)) return false }
                             }
                             slot(ctx.facts, site, value.target, null in N, true)
@@ -601,15 +687,15 @@ export func value_context(entry:const ReachedText in N, call:const Application i
     }
 }
 
-# Check the size in the same stream of local and free uses as each statement.
-export func extent(ctx:Context in N, check:Checking in N, env:Environment in N,
+# Consume the same streams of local and free uses as a statement.
+export func checked_operand(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N) -> ptr const CheckedValue in N ∀[owner N] {
     ctx.local = env.current
     ctx.free = check.current
-    ptr size:const CheckedValue in N = operand(ctx, expr)
+    ptr value:const CheckedValue in N = operand(ctx, expr)
     env.current = ctx.local
     check.current = ctx.free
-    return size
+    return value
 }
 
 # Record a scalar delivered on the normal edge of an ordinary invocation.

@@ -433,6 +433,14 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
         null -> { return null in N }
         ref head:const Binding in W -> {
             if (mode == (Nullable:FieldMode) || mode == (Required:FieldMode)) {
+                case head.byte_axis of {
+                    null -> {}
+                    ref axis:const MethodType in W -> {
+                        return make ByteArrayType in N {
+                            head = retained_key(head) where [N -> D]; axis = copy_type(axis) where [N -> W]
+                        }
+                    }
+                }
                 if (!plain_product(head)) return null in N
                 return make ProductType in N { product = retained_key(head) where [N -> D] }
             }

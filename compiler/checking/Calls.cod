@@ -30,7 +30,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     Number, Choice, Truth, Complement, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
-    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadField,
+    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadField, PendingCall,
 }
 export data ValueSlot {
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
@@ -87,12 +87,17 @@ export data ArrayMatch {
 # An ordinary nullable receipt records the actual input that lent
 # the result owner. Absence does not change it.
 export data ProductReceipt {
-    const ref slot:const ProductSlot, const ref call:const Application, const ref owner_input:const CallInput,
+    const ref slot:const ProductSlot, ptr call:const Application, const ref owner_input:const CallInput,
 }
 export data ProductMatch {
     const ref subject:const ProductReceipt, const ref binding:const PresenceBinding, const ref product:const RootProduct,
 }
-export data Projection { const ref receiver:const ProductMatch, const ref field:const ProductField }
+# First projection from a formal or a present binding. Further
+# projections retain the preceding selection, never a payload address.
+export data Projection {
+    const ref owner_input:const CallInput, ptr receiver:const ProductMatch, ptr base:const Projection,
+    const ref field:const ProductField, readonly:bool,
+}
 export data Actions {
     ptr present:const ProductMatch,
     ptr link:const ProductReceipt,
@@ -344,6 +349,17 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
+    case arg.computed of {
+        null -> {}
+        ref value:const CheckedValue in N -> {
+            case value.projection of {
+                null -> {}
+                ref field:const Projection in N -> {
+                    if (arg.form == (ArrayInput:InputForm)) return field.owner_input
+                }
+            }
+        }
+    }
     case array_loan_input(arg) of {
         null -> {}
         ref loan:const ArrayLoan in N -> {
@@ -537,6 +553,18 @@ func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
         }
     }
     if (!slot.readonly) return false
+    if (arg.form != (ArrayInput:InputForm)) return false
+    case arg.computed of {
+        null -> {}
+        ref value:const CheckedValue in N -> {
+            case value.target of {
+                ByteArrayType { const ref head = head, const ref axis = axis } -> {
+                    return same_key(head, target) && same_scalar(axis, index)
+                }
+                _ -> { return false }
+            }
+        }
+    }
     case array_loan_input(arg) of {
         null -> { return false }
         ref loan:const ArrayLoan in N -> {
