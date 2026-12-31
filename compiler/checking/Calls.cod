@@ -7,15 +7,15 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt64Brand, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, ArraySize }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, ArraySize, Computed }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
-    flag:bool, ptr annotation:const ScalarAnnotation,
+    flag:bool, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
     ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
@@ -26,6 +26,22 @@ export data CallInput {
 # call supplies the receiver first, before the written arguments.
 export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 
+# These decisions belong to one application. The tree still orders
+# the operations, including conditional evaluation of a right operand.
+export enum ValueAction:UInt8 {
+    Number, Truth, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
+    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt,
+}
+export data ValueSlot {
+    binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
+    writable:bool, ptr next:const ValueSlot,
+}
+export data CheckedValue {
+    const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
+    magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
+}
+export data Computation { ptr slots:const ValueSlot, ptr values:const CheckedValue }
+
 # Termination belongs only to the outer application, after normal
 # receipt of the status. A symbolic call still needs its installation.
 export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol, TextMeasure }
@@ -33,13 +49,13 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
-    ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
+    ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
 }
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
         expression = value; callee = use; form <- FreeInvocation:CallForm
-        method = null; body = null; handler = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+        method = null; body = null; handler = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
 
@@ -192,7 +208,7 @@ export data StatusBody {
 export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; flag <- false; annotation = null; read = null; nested = null; forwarded = null; acquisition = null; workspace = null; text = null
+        expression = value; form <- form; magnitude <- 0; flag <- false; computed = null; annotation = null; read = null; nested = null; forwarded = null; acquisition = null; workspace = null; text = null
         bytes = null; borrow = null; supplier = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
@@ -463,6 +479,50 @@ func handle_input(arg:const CallInput in N, target:const DefinitionKey in N) -> 
     }
 }
 
+export func same_scalar(left:const MethodType in N, right:const MethodType in N) -> bool ∀[const owner N] {
+    case left of {
+        UInt64Type -> { return case right of { UInt64Type -> true; _ -> false } }
+        UInt8Type -> { return case right of { UInt8Type -> true; _ -> false } }
+        BoolType -> { return case right of { BoolType -> true; _ -> false } }
+        UInt64Brand { const ref a = brand } -> {
+            return case right of { UInt64Brand { const ref b = brand } -> same_key(a, b); _ -> false }
+        }
+        _ -> { return false }
+    }
+}
+
+func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:const FormalInput in N, arg:const CallInput in N)
+    -> bool ∀[const owner N] {
+    if (arg.form == (Computed:InputForm)) {
+        case arg.computed of {
+            null -> { return false }
+            ref value:const CheckedValue in N -> { return same_scalar(slot.target, value.target) }
+        }
+    }
+    case slot.target of {
+        BoolType -> { if (arg.form != (BooleanInput:InputForm)) return false }
+        UInt64Brand { const ref key = brand } -> { if (!branded_input(arg, key)) return false }
+        UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
+        StringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg)) return false }
+        CStringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg) || !cstring(arg)) return false }
+        HereVoid -> { if (arg.form != (SuppliedBody:InputForm)) return false }
+        HandleType { const ref target = resource } -> {
+            if (slot.requires_allocation || !handle_input(arg, target)) return false
+            if (!loan_owner(header, inputs, slot, arg)) return false
+        }
+        ByteArrayType { const ref vector = head, const ref position = axis } -> {
+            if (!slot.readonly || slot.requires_allocation || !array_input(arg, vector, position)) return false
+            if (!loan_owner(header, inputs, slot, arg)) return false
+        }
+        ProductType { const ref target = product } -> {
+            if (!product_input(arg, target, slot)) return false
+            if (!loan_owner(header, inputs, slot, arg)) return false
+        }
+        _ -> { return false }
+    }
+    return true
+}
+
 func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
     ptr args:const CallInput in N = inputs.first
@@ -473,27 +533,7 @@ func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) ->
                 case args of {
                     null -> { return false }
                     ref arg:const CallInput in N -> {
-                        case slot.target of {
-                            BoolType -> { if (arg.form != (BooleanInput:InputForm)) return false }
-                            UInt64Brand { const ref key = brand } -> { if (!branded_input(arg, key)) return false }
-                            UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
-                            StringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg)) return false }
-                            CStringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg) || !cstring(arg)) return false }
-                            HereVoid -> { if (arg.form != (SuppliedBody:InputForm)) return false }
-                            HandleType { const ref target = resource } -> {
-                                if (slot.requires_allocation || !handle_input(arg, target)) return false
-                                if (!loan_owner(header, inputs, slot, arg)) return false
-                            }
-                            ByteArrayType { const ref vector = head, const ref position = axis } -> {
-                                if (!slot.readonly || slot.requires_allocation || !array_input(arg, vector, position)) return false
-                                if (!loan_owner(header, inputs, slot, arg)) return false
-                            }
-                            ProductType { const ref target = product } -> {
-                                if (!product_input(arg, target, slot)) return false
-                                if (!loan_owner(header, inputs, slot, arg)) return false
-                            }
-                            _ -> { return false }
-                        }
+                        if (!accepts(header, inputs, slot, arg)) return false
                         args = arg.next
                     }
                 }
@@ -524,7 +564,7 @@ func receive(inputs:CallInputs in N, header:const MethodHeader in N) -> void ∀
     }
 }
 
-func free_call(call:Application in N, methods:const FreeMethods in N) -> CallCheck ∀[owner N] {
+export func free_call(call:Application in N, methods:const FreeMethods in N) -> CallCheck ∀[owner N] {
     ptr cursor:const FreeMethod in N = methods.first
     ptr winner:const FreeMethod in N = null
     val multiple <- false

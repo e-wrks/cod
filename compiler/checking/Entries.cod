@@ -136,7 +136,7 @@ func indexed(check:Checking in N, value:const Expression in N, ptr guard:const C
 # The output-path error contains a written LF escape. Neither that
 # escape nor an ordinary nonzero byte can put NUL in the static text.
 # Keep other escapes outside this check until literal decoding.
-func command_text(source:const SourceBytes in N, value:const Expression in N) -> bool ∀[const owner N] {
+export func command_text(source:const SourceBytes in N, value:const Expression in N) -> bool ∀[const owner N] {
     val escaped <- false
     for (i in value.first .. value.past) {
         if (escaped) {
@@ -171,6 +171,21 @@ func borrow_handle(check:Checking in N, inputs:CallInputs in N, value:const Expr
     }
 }
 
+export func annotation_at(ptr first:const ScalarAnnotation in N, value:const Expression in N)
+    -> ptr const ScalarAnnotation in N ∀[const owner N] {
+    ptr cursor:const ScalarAnnotation in N = first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref site:const ScalarAnnotation in N -> {
+                if (site.expression is value) return site
+                cursor = site.next
+            }
+        }
+    }
+    return null in N
+}
+
 func annotation(env:const Environment in N, value:const Expression in N)
     -> ptr const ScalarAnnotation in N ∀[const owner N] {
     case env.caller.body of {
@@ -178,18 +193,7 @@ func annotation(env:const Environment in N, value:const Expression in N)
         ref body:const MethodBody in N -> {
             case body.names of {
                 null -> { return null in N }
-                ref names:const EntryNames in N -> {
-                    ptr cursor:const ScalarAnnotation in N = names.annotations
-                    while (true) {
-                        case cursor of {
-                            null -> { return null in N }
-                            ref site:const ScalarAnnotation in N -> {
-                                if (site.expression is value) return site
-                                cursor = site.next
-                            }
-                        }
-                    }
-                }
+                ref names:const EntryNames in N -> { return annotation_at(names.annotations, value) }
             }
         }
     }

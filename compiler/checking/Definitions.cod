@@ -7,6 +7,7 @@ using "./../Formation.cod" { MethodBody, Package }
 using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
+using "./Calls.cod" Application
 
 # An operator family can come from the catalogue while its overload
 # and every source position in that body belong to a different file.
@@ -37,4 +38,31 @@ func definition_body(entry:const ReachedText in N, package:Package, filename:con
         }
     }
     return null in N
+}
+
+export func selected_file(entry:const ReachedText in N, call:const Application in N)
+    -> ptr const ReachedText in N ∀[const owner N] {
+    case call.method of {
+        null -> { return null in N }
+        ref method:const FreeMethod in N -> { return reached_file(entry, method.package, method.filename) }
+    }
+}
+
+# The entry's call list supplies the initial work. A status returned
+# through a region adds one continuation. A repeat on this path stays
+# pending at its definition, while a separate caller gets its own loans.
+export data Active { const ref body:const MethodBody, ptr parent:const Active }
+
+export func entered(ptr first:const Active in N, body:const MethodBody in N) -> bool ∀[const owner N] {
+    ptr cursor:const Active in N = first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref item:const Active in N -> {
+                if (item.body is body) return true
+                cursor = item.parent
+            }
+        }
+    }
+    return false
 }

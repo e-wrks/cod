@@ -18,7 +18,7 @@ data RegionField {
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereVoid {} | StringType {} | CStringType {}
+    UInt8Type {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereVoid {} | StringType {} | CStringType {}
   | UInt64Brand { const ref brand:const DefinitionKey }
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
@@ -94,6 +94,7 @@ func copy_role(site:ByteSpan) -> ref const ByteSpan in W ∀[owner W] {
 
 func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
+        UInt8Type -> { return make UInt8Type in W {} }
         UInt64Type -> { return make UInt64Type in W {} }
         UInt64Brand { const ref key = brand } -> {
             return make UInt64Brand in W { brand = copy_identity(key) where [W -> W] }

@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the path arithmetic
+
+The two argument types decide what `+` means in [logical_file](Discovery.cod)
+and [named](Spelling.cod). The [selected definition](../bundled/bytes/Storage.cod)
+takes an offset and a length. It asserts that the count fits, then adds
+two converted words. In `byte_distance` the subtraction of two offsets
+produces an offset before conversion to `UInt64` and then `ByteLength`.
+See CoD v0.12.1 [Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-brands)
+and [Moving between endpoints](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Bytes.md#moving-between-endpoints).
+
+[Checking](checking/Scalars.cod) keeps a computation on each application
+whose body it can check completely. The grouped tree still determines
+order and short circuiting. Each checked expression identifies its type
+and operation, including its local slot or selected call where needed.
+[Selection](checking/Calls.cod) tests computed arguments by type, including
+the declaring key of a brand. A selected body outside this subset leaves
+the computation unavailable. Only an unsuccessful search with no
+applicable declaration can fall through to intrinsic arithmetic.
+
+At [8214efaf](https://github.com/e-wrks/cod/tree/8214efafae214d2bdca81ba17bbf803fd6856d35)
+a private 102-unit observer at `-O2` followed the returned application in
+the [checked predicate](#select-the-entry-predicate). It saw eight
+declared calls in `logical_file`, two more in `named`, both negated
+comparisons and the intermediate types above. A competing
+`(ByteLength, ByteOffset)` method in either order preserved status 85.
+Changing the final addition to subtraction gave 63. Removing its
+assertion gave 38. Replacing the distance assertion with `assert true`
+gave 36. A recursive mixed addition withheld the computation (39).
+These statuses inspect checked operations. No assertion or loop in
+the inspected body ran as part of that check.
+
+Both [seed-built readers](../design/Building.md#run-the-seed-built-readers)
+read 111 sources each including 24 pcl. Traced self-inputs matched the
+archive through EOF at 1,459,293 bytes for `cfe` and 1,459,275 for `cod`.
+They stopped at preparation with status 1 and no successor image.
+
 ### Locate the byte operators
 
 In [logical_file](Discovery.cod), advancing past a slash adds a
