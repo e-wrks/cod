@@ -1,0 +1,130 @@
+"""Materialize a closed sequence of selected writes at its String snapshot."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "cod/operators" { (==), (<) }
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
+using "pcl" SourceBytes
+using "./Syntax.cod" { Block, Statement, Routine, Expression, ExpressionKind }
+using "./Formation.cod" { FreeUse, DefinitionKey, MethodBody, BuilderLocal }
+using "./Revision.cod" { ReachedText, Revision }
+using "./Project.cod" reached_file
+using "./checking" { Application, CallInputs, CallInput, InputForm, MemberCall, Workspace, TextCopy, StatusBody, CallCheck }
+
+# The checker admits nonzero literal bytes and the LF escape. Keep
+# triple-quoted literals out until their delimiters are handled.
+func literal(out:StringBuilder in O, source:const SourceBytes in N, value:const Expression in N)
+    -> bool ∀[owner O, const owner N] {
+    if (value.kind != (Text:ExpressionKind)) return false
+    val past <- value.past - 1:ByteLength
+    val first <- value.first + 1:ByteLength
+    if (source[value.first] != 34 || source[past] != 34) return false
+    for (i in first .. past) {
+        if (source[i] == 34) return false
+        if (source[i] == 92) {
+            if (!try_append_utf8_span(out, source, first, i)) return false
+            val escape <- i + 1:ByteLength
+            if (escape == past || source[escape] != 110) return false
+            out.append("\n")
+            first <- escape + 1:ByteLength
+        }
+    }
+    return try_append_utf8_span(out, source, first, past)
+}
+
+func piece(out:StringBuilder in O, entry:const ReachedText in N, source:const SourceBytes in N,
+    actual:const CallInput in N, input:const CallInput in N) -> bool ∀[owner O, const owner N] {
+    if (input.form != (ImageText:InputForm)) return false
+    case input.forwarded of {
+        null -> { return literal(out, source, input.expression) }
+        ref original:const CallInput in N -> {
+            if (original is not actual) return false
+            return literal(out, entry.revision.source, original.expression)
+        }
+    }
+}
+
+func append(out:StringBuilder in O, entry:const ReachedText in N, source:const SourceBytes in N,
+    actual:const CallInput in N, workspace:const Workspace in N, call:const MemberCall in N)
+    -> bool ∀[owner O, const owner N] {
+    case call.primitive of { null -> { return false }; _ -> {} }
+    case call.inputs.first of {
+        null -> { return false }
+        ref dest:const CallInput in N -> {
+            case dest.workspace of {
+                null -> { return false }
+                ref local:const Workspace in N -> { if (local is not workspace) return false }
+            }
+            case dest.next of {
+                null -> { return false }
+                ref input:const CallInput in N -> { return piece(out, entry, source, actual, input) }
+            }
+        }
+    }
+}
+
+func collect(out:StringBuilder in O, entry:const ReachedText in N, source:const SourceBytes in N,
+    actual:const CallInput in N, text:const TextCopy in N, ptr first:const MemberCall in N)
+    -> bool ∀[owner O, const owner N] {
+    ptr cursor:const MemberCall in N = first
+    ptr statement:const Statement in N = text.source.local.declaration.next
+    while (true) {
+        case statement of {
+            null -> { return false }
+            ref item:const Statement in N -> {
+                case cursor of {
+                    null -> { return item is text.declaration }
+                    ref call:const MemberCall in N -> {
+                        case item.value of {
+                            null -> { return false }
+                            ref value:const Expression in N -> { if (value is not call.expression) return false }
+                        }
+                        if (!append(out, entry, source, actual, text.source, call)) return false
+                        cursor = call.next
+                    }
+                }
+                statement = item.next
+            }
+        }
+    }
+    return false
+}
+
+func starts(call:const Application in N, text:const TextCopy in N) -> bool ∀[const owner N] {
+    if (text.activation is not call || text.source.activation is not call) return false
+    case call.body of {
+        null -> { return false }
+        ref body:const MethodBody in N -> {
+            case body.routine.block of {
+                null -> { return false }
+                ref block:const Block in N -> {
+                    case block.body of {
+                        null -> { return false }
+                        ref first:const Statement in N -> { return first is text.source.local.declaration }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Only a direct literal caller closes the sequence. The returned text
+# still has to reach the selected report and its actual bytes producer.
+export func snapshot(out:StringBuilder in O, entry:const ReachedText in N, call:const Application in N,
+    status:const StatusBody in N, text:const TextCopy in N) -> bool ∀[owner O, const owner N] {
+    if (status.outcome != (Accepted:CallCheck) || !starts(call, text)) return false
+    case call.inputs.first of {
+        null -> { return false }
+        ref arg:const CallInput in N -> {
+            if (arg.form != (ImageText:InputForm)) return false
+            case arg.next of { null -> {}; _ -> { return false } }
+            case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+                null -> { return false }
+                ref file:const ReachedText in N -> {
+                    return collect(out, entry, file.revision.source, arg, text, status.first_member)
+                }
+            }
+        }
+    }
+}

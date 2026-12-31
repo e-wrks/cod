@@ -4,10 +4,13 @@ default {}
 using "cod/operators" (==)
 using "./Revision.cod" { ReachedText, Revision }
 using "./Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, Routine }
-using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn }
+using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn, TextReturn, Delivery }
 using "pcl" { ByteSpan, SourceBytes }
 using "./Formation.cod" { Package, MethodBody, FreeUse, DefinitionKey }
-using "./Spelling.cod" copy_bytes
+using "./Spelling.cod" { copy_bytes, text_bytes }
+using "./Message.cod" snapshot
+using "./StandardError.cod" standard_error
+using "string/Builder.cod" StringBuilder
 
 # The status literal has already fit the nonnegative Int32 range.
 export type StatusMagnitude =: UInt64
@@ -15,7 +18,10 @@ export type StatusMagnitude =: UInt64
 # The call belongs to the entry. A returned literal belongs to the file
 # defining the selected method, independently of its spelling at the call.
 export data ReturnSite { package:Package, const ref file:const SourceBytes, site:ByteSpan }
-export data ExitStep { site:ByteSpan, status:StatusMagnitude, ptr origin:const ReturnSite }
+export data ErrorRecord { const ref bytes:const SourceBytes, failed:StatusMagnitude }
+export data ExitStep {
+    site:ByteSpan, status:StatusMagnitude, ptr origin:const ReturnSite, ptr record:const ErrorRecord,
+}
 export data CountGuard {
     site:ByteSpan, expected:LaunchCount, const ref matched:const ExitStep,
 }
@@ -88,6 +94,45 @@ func literal_result(call:const Application in N) -> ptr const LiteralReturn in N
     }
 }
 
+# Materialize only the immutable data. Delivery remains on the selected
+# control path, including both returns from the protected call.
+func report_step(entry:const ReachedText in N, call:const Application in N, site:ByteSpan,
+    status:const StatusBody in N, result:const TextReturn in N) -> ptr const ExitStep in G ∀[const owner N, owner G] {
+    case standard_error(result) of {
+        null -> { return null in G }
+        ref delivery:const Delivery in N -> {
+            const ref out = make StringBuilder()
+            if (!snapshot(out, entry, call, status, result.text)) return null in G
+            const ref text = make String(out)
+            const ref bytes = text_bytes(text) where [G -> W]
+            val failed <- delivery.failed.value:UInt64
+            val normal <- delivery.normal.value:UInt64
+            const ref record = make ErrorRecord in G { bytes = bytes; failed <- failed:StatusMagnitude }
+            const ref source = make ReturnSite in G {
+                package <- result.status.callee.key.package
+                file = copy_bytes(result.status.callee.key.filename) where [G -> S]
+                site <- make ByteSpan { first <- delivery.normal.expression.first; past <- delivery.normal.expression.past }
+            }
+            return make ExitStep in G { site <- site; status <- normal:StatusMagnitude; origin = source; record = record }
+        }
+    }
+}
+
+func reported_exit(entry:const ReachedText in N, call:const Application in N, site:ByteSpan)
+    -> ptr const ExitStep in G ∀[const owner N, owner G] {
+    if (call.form != (FreeInvocation:CallForm)) return null in G
+    case call.placement of { null -> {}; _ -> { return null in G } }
+    case call.status_body of {
+        null -> { return null in G }
+        ref status:const StatusBody in N -> {
+            case status.reported of {
+                null -> { return null in G }
+                ref result:const TextReturn in N -> { return report_step(entry, call, site, status, result) where [G -> G] }
+            }
+        }
+    }
+}
+
 # Selection appends applications in evaluation order. Consume an inner
 # call only when it supplies this exact outer operation.
 func outer(first:const Application in N) -> ptr const Application in N ∀[const owner N] {
@@ -95,7 +140,7 @@ func outer(first:const Application in N) -> ptr const Application in N ∀[const
     return first.next
 }
 
-func terminal(stmt:const Statement in N, first:const Application in N, call:const Application in N)
+func terminal(entry:const ReachedText in N, stmt:const Statement in N, first:const Application in N, call:const Application in N)
     -> ptr const ExitStep in G ∀[const owner N, owner G] {
     if (!sole_expression(stmt, ExpressionStatement:StatementKind, call.expression)) return null in G
     if (call.form != (HostExit:CallForm)) return null in G
@@ -105,7 +150,7 @@ func terminal(stmt:const Statement in N, first:const Application in N, call:cons
         ref input:const CallInput in N -> {
             if (first is call) {
                 if (input.form != (StatusLiteral:InputForm)) return null in G
-                return make ExitStep in G { site <- site; status <- input.magnitude:StatusMagnitude; origin = null }
+                return make ExitStep in G { site <- site; status <- input.magnitude:StatusMagnitude; origin = null; record = null }
             }
             if (input.form != (NestedCall:InputForm)) return null in G
             case input.nested of {
@@ -116,7 +161,7 @@ func terminal(stmt:const Statement in N, first:const Application in N, call:cons
                 }
             }
             case literal_result(first) of {
-                null -> { return null in G }
+                null -> { return reported_exit(entry, first, site) where [G -> G] }
                 ref result:const LiteralReturn in N -> {
                     const ref file = copy_bytes(first.callee.key.filename) where [G -> S]
                     const ref source = make ReturnSite in G {
@@ -124,7 +169,7 @@ func terminal(stmt:const Statement in N, first:const Application in N, call:cons
                         site <- make ByteSpan { first <- result.expression.first; past <- result.expression.past }
                     }
                     val value <- result.value:UInt64
-                    return make ExitStep in G { site <- site; status <- value:StatusMagnitude; origin = source }
+                    return make ExitStep in G { site <- site; status <- value:StatusMagnitude; origin = source; record = null }
                 }
             }
         }
@@ -133,13 +178,13 @@ func terminal(stmt:const Statement in N, first:const Application in N, call:cons
 
 # The fallback is always the final statement. Reject a leftover operation
 # even if the entry's first statement selected a terminal call.
-func finish(stmt:const Statement in N, first:const Application in N, ptr guard:const CountGuard in G)
+func finish(entry:const ReachedText in N, stmt:const Statement in N, first:const Application in N, ptr guard:const CountGuard in G)
     -> ptr const ExitProgram in G ∀[const owner N, owner G] {
     case outer(first) of {
         null -> { return null in G }
         ref call:const Application in N -> {
             case call.next of { null -> {}; _ -> { return null in G } }
-            case terminal(stmt, first, call) where [G -> G] of {
+            case terminal(entry, stmt, first, call) where [G -> G] of {
                 null -> { return null in G }
                 ref last:const ExitStep in G -> {
                     return make ExitProgram in G { guard = guard; fallback = last }
@@ -166,20 +211,20 @@ func tested_body(stmt:const Statement in N, test:const CountTest in N)
     }
 }
 
-func following(stmt:const Statement in N, call:const Application in N, guard:const CountGuard in G)
+func following(entry:const ReachedText in N, stmt:const Statement in N, call:const Application in N, guard:const CountGuard in G)
     -> ptr const ExitProgram in G ∀[const owner N, owner G] {
     case stmt.next of {
         null -> { return null in G }
         ref last:const Statement in N -> {
             case call.next of {
                 null -> { return null in G }
-                ref after:const Application in N -> { return finish(last, after, guard) }
+                ref after:const Application in N -> { return finish(entry, last, after, guard) }
             }
         }
     }
 }
 
-func guarded(stmt:const Statement in N, first:const Application in N, test:const CountTest in N)
+func guarded(entry:const ReachedText in N, stmt:const Statement in N, first:const Application in N, test:const CountTest in N)
     -> ptr const ExitProgram in G ∀[const owner N, owner G] {
     case tested_body(stmt, test) of {
         null -> { return null in G }
@@ -187,7 +232,7 @@ func guarded(stmt:const Statement in N, first:const Application in N, test:const
             case outer(first) of {
                 null -> { return null in G }
                 ref call:const Application in N -> {
-                    ptr selected:const ExitStep in G = terminal(body, first, call) where [G -> G]
+                    ptr selected:const ExitStep in G = terminal(entry, body, first, call) where [G -> G]
                     case selected of {
                         null -> { return null in G }
                         ref matched:const ExitStep in G -> {
@@ -195,7 +240,7 @@ func guarded(stmt:const Statement in N, first:const Application in N, test:const
                                 site <- make ByteSpan { first <- test.expression.first; past <- test.expression.past }
                                 expected <- test.count; matched = matched
                             }
-                            return following(stmt, call, guard)
+                            return following(entry, stmt, call, guard)
                         }
                     }
                 }
@@ -220,10 +265,10 @@ export func prepare_exit(entry:const ReachedText in N, checks:const EntryChecks 
                     case checks.tests of {
                         null -> {
                             ptr absent:const CountGuard in G = null
-                            return finish(first, call, absent)
+                            return finish(entry, first, call, absent)
                         }
                         ref test:const CountTest in N -> {
-                            return guarded(first, call, test) where [G -> G]
+                            return guarded(entry, first, call, test) where [G -> G]
                         }
                     }
                 }
