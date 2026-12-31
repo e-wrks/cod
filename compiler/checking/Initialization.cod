@@ -176,7 +176,7 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
     case destination(ctx, check, env, item) of {
         null -> { return false }
         ref dest:const Projection in N -> {
-            if (dest.readonly || dest.field.declaration.fixed || dest.field.declaration.mode != (Nullable:FieldMode)) return false
+            if (!dest.rebindable) return false
             case env.records of {
                 null -> { return false }
                 ref source:const RecordBuild in N -> {

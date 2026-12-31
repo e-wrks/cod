@@ -5,6 +5,7 @@ using "cod/operators" { (==), (>) }
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
+using "./../Entry.cod" grouped_write
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
@@ -560,7 +561,8 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
             val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
             const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
             read.projection = make Projection in N {
-                product = product; owner_input = origin; base = base; receiver = receiver; field = field; readonly <- limited
+                product = product; owner_input = origin; base = base; receiver = receiver; field = field; readonly <- limited;
+                rebindable <- !readonly && !field.declaration.fixed && field.declaration.mode == (Nullable:FieldMode)
             }
             return read
         }
@@ -916,6 +918,26 @@ export func delayed_write(ctx:Context in N, check:Checking in N, env:Environment
     return true
 }
 
+# Replacing a nullable edge needs write access to the containing
+# place. It does not write through the old target.
+func clear_link(ctx:Context in N, dest:const Expression in N, rhs:const Expression in N) -> bool ∀[owner N] {
+    if (rhs.kind != (NullLiteral:ExpressionKind)) return false
+    case operand(ctx, dest) of {
+        null -> { return false }
+        ref left:const CheckedValue in N -> {
+            case left.projection of {
+                null -> { return false }
+                ref field:const Projection in N -> {
+                    if (!field.rebindable) return false
+                    const ref empty = record(ctx, rhs, ClearLink:ValueAction, left.target)
+                    empty.projection = field
+                    return true
+                }
+            }
+        }
+    }
+}
+
 func statement(ctx:Context in N, item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     case item.target of { null -> {}; _ -> { return false } }
     if (item.kind == (Iteration:StatementKind)) {
@@ -924,10 +946,20 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
             ref op:const Operation in N -> { return iteration(ctx, item, op) }
         }
     }
-    if (item.kind == (ValueTransfer:StatementKind)) {
+    if (item.kind == (ExpressionStatement:StatementKind) && expr.kind == (Discard:ExpressionKind)) {
+        case grouped_write(expr) of {
+            null -> { return false }
+            ref write:const Operation in N -> {
+                if (named(ctx.source, write.first, write.past, "=")) return clear_link(ctx, write.left, write.right)
+                return transfer(ctx, write.left, write.right)
+            }
+        }
+    }
+    if (item.kind == (ReferenceAssignment:StatementKind) || item.kind == (ValueTransfer:StatementKind)) {
         case item.transfer of {
             null -> { return false }
             ref write:const Transfer in N -> {
+                if (item.kind == (ReferenceAssignment:StatementKind)) return clear_link(ctx, write.destination, expr)
                 if (named(ctx.source, write.marker.first, write.marker.past, "<-:+")) return increment(ctx, write, expr)
                 return transfer(ctx, write.destination, expr)
             }

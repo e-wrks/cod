@@ -259,22 +259,17 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                                 ref call:const Application in N -> { return bind_call(ctx, env, item, call) }
                             }
                         }
+                        # Keep declarations out of the shared environment of both arms.
                         case item.kind of {
-                            ReferenceAssignment -> { if (!rebind(ctx, check, env, item, expr)) return false }
-                            ExpressionStatement -> { if (!effect(ctx, check, names, env, expr)) return false }
-                            Match -> {
-                                if (!step(ctx, check, env, names, item, expr, false)) return false
-                            }
-                            Branch -> {
-                                if (!scalar_statement(ctx, check, env, item, expr)) return false
-                                if (!arm(ctx, check, env, names, item.group, false)) return false
-                                if (!arm(ctx, check, env, names, item.alternative, false)) return false
-                            }
-                            _ -> {
-                                if (item.kind != (ValueTransfer:StatementKind) && item.kind != (Assertion:StatementKind)) return false
-                                if (!scalar_statement(ctx, check, env, item, expr)) return false
-                            }
+                            ReferenceAssignment -> {}
+                            ExpressionStatement -> {}
+                            Match -> {}
+                            Branch -> {}
+                            ValueTransfer -> {}
+                            Assertion -> {}
+                            _ -> { return false }
                         }
+                        if (!step(ctx, check, env, names, item, expr, false)) return false
                     }
                 }
                 cursor = item.next
@@ -491,7 +486,11 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
             return scalar_statement(ctx, check, env, item, expr)
         }
-        ReferenceAssignment -> { return assign_record(ctx, check, env, item, expr) }
+        ReferenceAssignment -> {
+            if (expr.kind == (NullLiteral:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
+            if (!outer) return rebind(ctx, check, env, item, expr)
+            return assign_record(ctx, check, env, item, expr)
+        }
         FixedReference -> {
             case names.allocated of {
                 null -> {}
@@ -559,7 +558,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 ref slot:const ArraySlot in N -> { return deliver(ctx, env, slot, expr) }
             }
         }
-        ExpressionStatement -> { return effect(ctx, check, names, env, expr) }
+        ExpressionStatement -> {
+            if (expr.kind == (Discard:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
+            return effect(ctx, check, names, env, expr)
+        }
         Branch -> {
             return scalar_statement(ctx, check, env, item, expr) &&
                 arm(ctx, check, env, names, item.group, false) && arm(ctx, check, env, names, item.alternative, false)
