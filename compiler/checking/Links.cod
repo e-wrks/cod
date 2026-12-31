@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Transfer, Membe
 using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, CallInput, CheckedValue, selected_result }
-using "./Entries.cod" { Checking, invocation }
+using "./Entries.cod" Checking
 using "./Locals.cod" { Environment, borrow_owner, bound_slot, matches_owner, bound_by, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, matched_slot, checked_operand, slot as local_slot, record }
@@ -171,10 +171,11 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
             }
         }
     }
-    if (expr.kind != (Call:ExpressionKind) || !invocation(check, expr, null in N)) return null in N
+    if (expr.kind != (Call:ExpressionKind)) return null in N
     case check.last_call of {
         null -> { return null in N }
         ref call:const Application in N -> {
+            if (!(call.expression is expr)) return null in N
             case selected_result(call) of {
                 null -> { return null in N }
                 ref ty:const MethodType in N -> {
