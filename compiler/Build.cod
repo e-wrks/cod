@@ -10,7 +10,8 @@ using "bytes" { ByteOffset, ByteLength }
 using "./Spelling.cod" text_bytes
 using "./Launch.cod" ArgumentLoad
 using "./Predicate.cod" Predicate
-using "./ReadEmission.cod" { read_input, input_support }
+using "./InputEmission.cod" input_operation
+using "./ReadEmission.cod" { read_input }
 using "./ProjectInput.cod" ProjectInput
 using "./Tree.cod" TreeLayout
 using "./ValueEmission.cod" { functions, rejected }
@@ -275,7 +276,7 @@ func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[ow
                             case region.inner.read of {
                                 null -> {}
                                 ref read:const ProtectedRead in G -> {
-                                    input_support(out)
+                                    input_operation(out)
                                     if (constant(out, read.rejected, "@absent")) { needed <- true }
                                     if (constant(out, read.caught, "@error")) { needed <- true }
                                 }

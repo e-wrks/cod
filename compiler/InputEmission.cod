@@ -58,12 +58,29 @@ func words(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("end:\n  ret i64 %at\nfail:\n  ret i64 0\n}\n")
 }
 
+# Both filename construction and a lexical builder append a counted
+# loan disjoint from the destination. Growth never invalidates it.
+func append_operation(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal i1 @append(ptr %builder, ptr %bytes, i64 %size) {\n")
+    out.append("  %end = getelementptr %Owner, ptr %builder, i32 0, i32 1\n")
+    out.append("  %used = load i64, ptr %end\n  %space = sub i64 9223372036854775806, %used\n")
+    out.append("  %fits = icmp ule i64 %size, %space\n  br i1 %fits, label %grow, label %failure\n")
+    out.append("grow:\n  %old = load ptr, ptr %builder\n  %past = add i64 %used, %size\n")
+    out.append("  %extent = add i64 %past, 1\n  %base = call ptr @realloc(ptr %old, i64 %extent)\n")
+    out.append("  %missing = icmp eq ptr %base, null\n  br i1 %missing, label %failure, label %write\n")
+    out.append("write:\n  store ptr %base, ptr %builder\n  store i64 %past, ptr %end\n")
+    out.append("  %dest = getelementptr i8, ptr %base, i64 %used\n")
+    out.append("  call void @llvm.memcpy.p0.p0.i64(ptr %dest, ptr %bytes, i64 %size, i1 false)\n")
+    out.append("  ret i1 true\nfailure:\n  ret i1 false\n}\n")
+}
+
 # The path is an immutable snapshot, disjoint from the output owner.
 # The call returns a departure code. Only normal completion writes the
 # selected offset to the result slot, including zero on absence.
 export func input_operation(out:StringBuilder in O) -> void ∀[owner O] {
     reserve(out)
     words(out)
+    append_operation(out)
     out.append("declare i32 @cod_input_acquire(ptr)\n")
     out.append("declare i32 @cod_input_open(ptr, ptr, i64, i64, i64, ptr)\n")
     out.append("declare i32 @cod_input_size(ptr, ptr)\n")

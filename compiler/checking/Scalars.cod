@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for }
-using "./Runes.cod" { scalar_literal, decode_inputs }
+using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
@@ -679,6 +679,12 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
         }
     }
     if (!operands(ctx, call.inputs, cursor)) return null in N
+    if (use.facility == (AppendSpan:Facility)) {
+        if (!append_inputs(ctx.facts, call.inputs)) return null in N
+        const ref read = record(ctx, expr, AppendRange:ValueAction, make BoolType in N {})
+        read.call = call
+        return read
+    }
     if (use.facility == (TextDecode:Facility)) {
         if (!decode_inputs(ctx.facts, call.inputs)) return null in N
         const ref read = record(ctx, expr, DecodeRune:ValueAction, make UInt64Type in N {})

@@ -320,7 +320,8 @@ func product_owner(call:const Application in N, role:const ByteSpan in N)
     }
 }
 
-func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
+func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, outer:bool) -> bool ∀[owner N] {
     case names.text of {
         null -> {}
         ref copy:const Statement in N -> {
@@ -330,7 +331,9 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
             }
         }
     }
-    if (builder_local(env, names, item)) return true
+    # The current activation has one empty workspace on entry.
+    # An initializer in a loop would need fresh contents on each visit.
+    if (builder_local(env, names, item)) return outer
     ptr producer:const Application in N = null
     case item.value of {
         null -> { return false }
@@ -918,7 +921,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         expr.kind != (FieldWrites:ExpressionKind) && expr.kind != (Construction:ExpressionKind)) {
         # A result loan retains its allocator, including when the
         # selected owner comes from the actual argument.
-        if (!fixed(ctx, check, env, names, item)) return false
+        if (!fixed(ctx, check, env, names, item, false)) return false
         case env.loan of {
             null -> { return false }
             ref loan:const RequiredLoan in N -> {
@@ -1035,7 +1038,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
         }
         FixedReference -> {
-            return fixed(ctx, check, env, names, item)
+            return fixed(ctx, check, env, names, item, outer)
         }
         PointerBinding -> {
             case product_slot(names, item) of {

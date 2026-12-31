@@ -10,9 +10,9 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered, header }
 using "./ResultSlots.cod" ComponentIndex
-using "./Values.cod" { immediate, Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { StorageUse, immediate, Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
-using "./RuneEmission.cod" decoder
+using "./RuneEmission.cod" { decoder, span_append }
 using "./Launch.cod" ArgumentLoad
 
 export func tag(out:StringBuilder in O, prefix:const String in T, id:ValueId)
@@ -147,42 +147,49 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         }
     }
     val id <- expr.id
-    tag(out, "  %answer", id)
-    if (expr.operation_kind == (DecodeRune:ValueAction)) {
-        numbered(out, " = call %Scalar @decode(ptr %slot", expr.binder)
-        out.append(", ")
-    } else {
-        case expr.called of {
-            null -> { assert false }
-            ref fn:const Function in G -> {
-                if (plain) { tag(out, " = call %Plain @fn", fn.id) }
-                else { tag(out, " = call %Scalar @fn", fn.id) }
-                out.append("(")
-                val comma <- false
-                if (fn.result == (PlacedResult:ResultForm)) {
-                    controller(out, expr)
-                    comma <- true
+    val append <- expr.operation_kind == (AppendString:ValueAction)
+    if (append) { tag(out, "  %ok", id) }
+    else { tag(out, "  %answer", id) }
+    case expr.operation_kind of {
+        AppendString -> { out.append(" = call i1 @append(ptr %scratch, ") }
+        AppendRange -> { out.append(" = call %Scalar @append_span(ptr %scratch, ") }
+        DecodeRune -> {
+            numbered(out, " = call %Scalar @decode(ptr %slot", expr.binder)
+            out.append(", ")
+        }
+        _ -> {
+            case expr.called of {
+                null -> { assert false }
+                ref fn:const Function in G -> {
+                    if (plain) { tag(out, " = call %Plain @fn", fn.id) }
+                    else { tag(out, " = call %Scalar @fn", fn.id) }
+                    out.append("(")
+                    val comma <- false
+                    if (fn.result == (PlacedResult:ResultForm)) {
+                        controller(out, expr)
+                        comma <- true
+                    }
+                    if (fn.result == (LexicalResult:ResultForm)) {
+                        if (expr.forward_destination) { out.append("ptr %destination") }
+                        else { numbered(out, "ptr %view", expr.binder) }
+                        comma <- true
+                    }
+                    if (fn.result == (GroupResult:ResultForm)) {
+                        numbered(out, "ptr %supply", expr.binder)
+                        comma <- true
+                    }
+                    if (fn.installed) {
+                        if (comma) { out.append(", ") }
+                        out.append("ptr %installed")
+                        comma <- true
+                    }
+                    if (fn.transfer && fn.result != (GroupResult:ResultForm)) {
+                        if (comma) { out.append(", ") }
+                        out.append("ptr %transfer")
+                        comma <- true
+                    }
+                    if (comma) { case expr.first of { null -> {}; _ -> { out.append(", ") } } }
                 }
-                if (fn.result == (LexicalResult:ResultForm)) {
-                    if (expr.forward_destination) { out.append("ptr %destination") }
-                    else { numbered(out, "ptr %view", expr.binder) }
-                    comma <- true
-                }
-                if (fn.result == (GroupResult:ResultForm)) {
-                    numbered(out, "ptr %supply", expr.binder)
-                    comma <- true
-                }
-                if (fn.installed) {
-                    if (comma) { out.append(", ") }
-                    out.append("ptr %installed")
-                    comma <- true
-                }
-                if (fn.transfer && fn.result != (GroupResult:ResultForm)) {
-                    if (comma) { out.append(", ") }
-                    out.append("ptr %transfer")
-                    comma <- true
-                }
-                if (comma) { case expr.first of { null -> {}; _ -> { out.append(", ") } } }
             }
         }
     }
@@ -215,6 +222,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 cursor = item.next
             }
         }
+    }
+    if (append) {
+        out.append(")\n")
+        succeed(out, id)
+        return
     }
     tag(out, ")\n  %ok", id)
     if (plain) { tag(out, " = extractvalue %Plain %answer", id) }
@@ -546,7 +558,9 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         out.append("\n")
         return
     }
-    if (kind == (Invoke:ValueAction) || kind == (DecodeRune:ValueAction)) {
+    if (kind == (BeginBuilder:ValueAction)) return;
+    if (kind == (Invoke:ValueAction) || kind == (DecodeRune:ValueAction) ||
+        kind == (AppendString:ValueAction) || kind == (AppendRange:ValueAction)) {
         invoke(out, expr)
         return
     }
@@ -998,12 +1012,14 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 }
                             }
                             FixedReference -> {
-                                numbered(out, "  %data", step.binder)
-                                out.append(" = getelementptr i8, ")
-                                controller(out, value)
-                                numbered(out, ", i64 0\n  %ref", step.binder)
-                                tag(out, " = add i64 0, %v", value.id)
-                                out.append("\n")
+                                if (value.operation_kind != (BeginBuilder:ValueAction)) {
+                                    numbered(out, "  %data", step.binder)
+                                    out.append(" = getelementptr i8, ")
+                                    controller(out, value)
+                                    numbered(out, ", i64 0\n  %ref", step.binder)
+                                    tag(out, " = add i64 0, %v", value.id)
+                                    out.append("\n")
+                                }
                             }
                             ReferenceAssignment -> {
                                 case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
@@ -1160,7 +1176,7 @@ func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[ow
 func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
     if (!finished) { out.append("  br label %normal\n") }
     out.append("normal:\n")
-    if (fn.scratch) { out.append("  %held = load %Scalar, ptr %answer\n") }
+    if (fn.storage != (NoStorage:StorageUse)) { out.append("  %held = load %Scalar, ptr %answer\n") }
     # Ordinary helpers leave their result undelivered on both paths.
     # Only a reached behavior marks the group's single checked target.
     out.append("  br label %drain\nfailure:\n")
@@ -1169,7 +1185,7 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
     } else { out.append("  br label %drain\n") }
     out.append("outward:\n  br label %drain\n")
     out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ ")
-    if (fn.scratch) { out.append("%held") }
+    if (fn.storage != (NoStorage:StorageUse)) { out.append("%held") }
     else { out.append("{ i1 true, i64 0 }") }
     out.append(", %normal ], [ { i1 true, i64 ")
     case fn.handler of { null -> { out.append("0") }; ref handler:const Handler in G -> { decimal(out, handler.id:UInt64) } }
@@ -1183,7 +1199,7 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
             out.append("  br label %leave\nleave:\n")
         }
     }
-    if (fn.scratch) {
+    if (fn.storage != (NoStorage:StorageUse)) {
         out.append("  %live = load ptr, ptr %scratch\n  %acquired = icmp ne ptr %live, null\n")
         out.append("  br i1 %acquired, label %release, label %done\nrelease:\n")
         out.append("  call void @free(ptr %live)\n  br label %done\ndone:\n")
@@ -1203,11 +1219,13 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
     out.append("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n")
     literals(out, graph)
     val emitted <- false
+    val span <- false
     while (true) {
         case cursor of {
             null -> { return }
             ref fn:const Function in G -> {
-                if (fn.scratch && !emitted) { open_scratch(out) emitted <- true }
+                if (fn.storage == (LexicalStorage:StorageUse) && !emitted) { open_scratch(out) emitted <- true }
+                if (fn.storage == (BuilderStorage:StorageUse) && !span) { span_append(out) span <- true }
                 val plain <- fn.result == (ImmediateResult:ResultForm)
                 if (plain) { tag(out, "define internal %Plain @fn", fn.id) }
                 else { tag(out, "define internal %Scalar @fn", fn.id) }
@@ -1220,9 +1238,9 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                     out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")
                 }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
-                if (fn.scratch) { out.append("  %answer = alloca %Scalar\n  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
-                val finished <- steps(out, fn.body, fn.scratch)
-                if (fn.scratch || cleanup || fn.result == (GroupResult:ResultForm)) { drain(out, finished, fn) }
+                if (fn.storage != (NoStorage:StorageUse)) { out.append("  %answer = alloca %Scalar\n  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
+                val finished <- steps(out, fn.body, fn.storage != (NoStorage:StorageUse))
+                if (fn.storage != (NoStorage:StorageUse) || cleanup || fn.result == (GroupResult:ResultForm)) { drain(out, finished, fn) }
                 else {
                     if (!finished) {
                         assert fn.result == (VoidResult:ResultForm)

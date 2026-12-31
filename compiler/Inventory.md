@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Append the unsigned numeral to the message
+
+At [79757a0b](https://github.com/e-wrks/cod/tree/79757a0b7cec48a2fc1b0f02351cc7bb3a879a90)
+[retired_number](Parser.cod#L1163) builds five pieces. For `42u8`
+they give `Numeric type suffixes are retired. Write 42:UInt8.`
+The second piece comes from the original numeral even after
+[saving the suffix](#save-the-suffix-after-the-reader-advances)
+has advanced the reader. The fourth comes from the selected guard.
+See CoD v0.12.2 [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/libraries/String.md#building-and-rendering)
+and [Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/libraries/String.md#immutable-text).
+
+The [range check](checking/Runes.cod#L71) uses the byte array’s axis
+for both endpoints. The [selected primitive](RuneEmission.cod#L51)
+resolves the current source backing after evaluating them. It
+validates every scalar up to the specified end before the first
+write. Bad bounds or encoding give false. A valid empty span
+succeeds without growth. A nonempty valid span uses the same
+[counted append](InputEmission.cod#L63) as a string or a filename
+piece. Failed growth leaves the earlier contents available for
+cleanup and takes the failure edge. The [activation](Values.cod#L1767)
+supports one builder initialized at the outer level, with no
+simultaneous regional scratch. It saves the answer before releasing
+the current buffer.
+
+The private 128-unit operand observer kept the previous terminal
+forms and six guards, ending the helper after the period with the
+same substitute leaf as before. Packaged LLVM 23.1.7 ran 12,352
+comparisons at each of `-O0` and `-O2`, then as many with the
+primitive selected under an alias. The allocator moved the buffer
+at each growth, inspected its bytes at release and failed each
+reservation in turn. Both document widths, shared and separate
+source storage, the original number and the advanced cursor
+were checked. Two further versions used an empty span and a
+reversed span with opposite assertions, 11,776 comparisons each
+per level. Both omitted only the numeral when reached normally.
+
+At each level 1,924 separate calls into the emitted span operation
+checked the answer, earlier bytes and allocation count. Inputs
+included NUL, UTF-8 cut through a scalar, malformed bytes after
+a valid prefix, empty input and bounds up to the UInt64 maximum.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24
+pcl files through EOF, 2,187,875 bytes for `cfe` and 2,187,857 for
+`cod`. Both stopped at preparation with status 1. The intact operand
+and the terminal comparison with the full helper still withheld
+emission. Copying the message, recording this diagnostic, returning
+the full expression and building a runnable successor remain open.
+
 ### Save the suffix after the reader advances
 
 At [302b1e6d](https://github.com/e-wrks/cod/tree/302b1e6daa14530f6c4acc01f31cc9d5b3242cbf)

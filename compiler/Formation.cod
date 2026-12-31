@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, StandardGreater, StandardAtLeast, StandardProduct, StandardQuotient, StandardRemainder, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8, TextDecode }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, StandardGreater, StandardAtLeast, StandardProduct, StandardQuotient, StandardRemainder, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8, TextDecode, AppendSpan }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr receiver_methods:ReceiverMethods, ptr vector:const ArrayShape,
@@ -3207,7 +3207,7 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
     catalog_head(entries, resource, "try_decode_utf8", Family:Head, TextDecode:Facility)
     catalog_head(entries, resource, "Utf8BuilderStorage", Nominal:Head, BuilderStorage:Facility)
     catalog_head(entries, resource, "append_utf8", Family:Head, AppendUtf8:Facility)
-    resource_head(entries, resource, "try_append_utf8_span", Family:Head)
+    catalog_head(entries, resource, "try_append_utf8_span", Family:Head, AppendSpan:Facility)
     select_catalog(entries, scope, source, request, run, issue)
 }
 
