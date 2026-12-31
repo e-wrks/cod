@@ -19,7 +19,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, declared_b
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" loan_anchor
-using "./checking/Calls.cod" { Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -30,7 +30,7 @@ export enum Passing:UInt8 { OrdinarySlot, GroupSlot, ViewSlot, WordSlot }
 export data Slot {
     binder:ByteOffset, passing:Passing, pair:bool, parameter:bool, managed:bool, counted:bool, ptr next:const Slot,
 }
-export enum StorageUse:UInt8 { NoStorage, LexicalStorage, BuilderStorage }
+export enum StorageUse:UInt8 { NoStorage, LexicalStorage, BuilderStorage, BuilderAndText }
 export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, ImmediateResult, LexicalResult, GroupResult, BottomResult }
 
 # The selected single-brace group's return belongs to one activation.
@@ -1377,6 +1377,17 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         }
                     }
                 }
+                case actions.text of {
+                    null -> {}
+                    ref copy:const TextCopy in N -> {
+                        if (item is copy.declaration) {
+                            const ref snapshot = operation(graph, SnapshotText:ValueAction)
+                            snapshot.binder <- step.binder
+                            step.value = snapshot
+                            return true
+                        }
+                    }
+                }
                 step.value = construction(graph, entry, source, actions, item, edge, fn.storage_edge)
                 case step.value of {
                     null -> { return false }
@@ -1798,6 +1809,13 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         ref local:const Workspace in N -> {
             if (fn.storage != (NoStorage:StorageUse)) return false
             fn.storage <- BuilderStorage:StorageUse
+            case actions.text of {
+                null -> {}
+                ref copy:const TextCopy in N -> {
+                    if (copy.source is not local) return false
+                    fn.storage <- BuilderAndText:StorageUse
+                }
+            }
         }
     }
     if (fn.storage != (NoStorage:StorageUse)) {
@@ -2850,6 +2868,31 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             }
             _ -> {}
         }
+    }
+    # A relay uses its own parameter. Only the receiving activation
+    # holds this immutable copy of the builder.
+    case arg.forwarded of {
+        null -> {
+            case arg.text of {
+                null -> {}
+                ref copy:const TextCopy in N -> {
+                    if (captured) return null in G
+                    case copy.activation.actions of {
+                        null -> { return null in G }
+                        ref scope:const Actions in N -> { if (scope.facts is not facts) return null in G }
+                    }
+                    case copy.declaration.binding of {
+                        null -> { return null in G }
+                        ref site:const ByteSpan in N -> {
+                            const ref read = slot_read(graph, site.first)
+                            read.counted <- true
+                            return read
+                        }
+                    }
+                }
+            }
+        }
+        _ -> {}
     }
     if (arg.form == (ImageText:InputForm) && arg.expression.kind == (Text:ExpressionKind)) {
         return text_term(graph, source, arg.expression)

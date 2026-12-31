@@ -279,8 +279,8 @@ export data FreeUse {
 # through publication. Even a method without a supported header owns
 # a position in this revision's list.
 export data LocalUse { site:ByteSpan, binder:ByteSpan, ptr next:LocalUse }
-data ViewMethods {
-    const ref schema:const DefinitionKey, const ref members:const ReceiverMethods, ptr next:const ViewMethods,
+data InferredMethods {
+    const ref schema:const DefinitionKey, const ref members:const ReceiverMethods, ptr next:const InferredMethods,
 }
 export data ReceiverParameter {
     const ref declaration:const Parameter, const ref members:const ReceiverMethods, ptr next:const ReceiverParameter,
@@ -371,7 +371,7 @@ export data CaseCandidate {
 }
 
 export data EntryNames {
-    ptr view_methods:const ViewMethods,
+    ptr receivers:const InferredMethods,
     ptr candidates:const CaseCandidate,
     ptr handler_site:const ExitInstallation,
     ptr installed:const ViewInstallation, ptr views:const EffectRead, ptr exits:const EffectRead,
@@ -392,7 +392,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { view_methods = null; candidates = null; handler_site = null; installed = null; views = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { receivers = null; candidates = null; handler_site = null; installed = null; views = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -1108,25 +1108,32 @@ export func array_copy(scope:const Bindings in W, source:const SourceBytes in N,
     }
 }
 
-# An inferred view has no written receiver type. Retain the effective
-# rows in this scope until the checked producer determines its key.
-export func view_members(names:EntryNames in N, scope:const Bindings in W)
+func retain_methods(names:EntryNames in N, head:const Binding in W, methods:const ReceiverMethods in W)
     -> void ∀[owner N, const owner W] {
-    case names.view_methods of { null -> {}; _ -> { return } }
+    case methods.first of { null -> { return }; _ -> {} }
+    const ref key = retained_key(head) where [N -> D]
+    case inferred_members(names, key) of { null -> {}; _ -> { return } }
+    names.receivers = make InferredMethods in N {
+        schema = key; members = copy_members(methods, false) where [N -> W]
+        next = names.receivers
+    }
+}
+
+# Inferred views and selected components have no written receiver type.
+# Keep this scope's effective methods once per defining key.
+export func retain_receivers(names:EntryNames in N, scope:const Bindings in W)
+    -> void ∀[owner N, const owner W] {
+    case names.receivers of { null -> {}; _ -> { return } }
     ptr cursor:const Binding in W = scope.first
     while (true) {
         case cursor of {
             null -> { return }
             ref head:const Binding in W -> {
-                if (head.kind == (Nominal:Head) && head.nominal_form == (ViewFamily:NominalForm)) {
+                if (head.kind == (Nominal:Head)) {
                     case head.receiver_methods of {
                         null -> {}
                         ref methods:const ReceiverMethods in W -> {
-                            names.view_methods = make ViewMethods in N {
-                                schema = retained_key(head) where [N -> D]
-                                members = copy_members(methods, false) where [N -> W]
-                                next = names.view_methods
-                            }
+                            retain_methods(names, head, methods)
                         }
                     }
                 }
@@ -1138,11 +1145,11 @@ export func view_members(names:EntryNames in N, scope:const Bindings in W)
 
 export func inferred_members(names:const EntryNames in N, key:const DefinitionKey in N)
     -> ptr const ReceiverMethods in N ∀[const owner N] {
-    ptr rows:const ViewMethods in N = names.view_methods
+    ptr rows:const InferredMethods in N = names.receivers
     while (true) {
         case rows of {
             null -> { return null in N }
-            ref row:const ViewMethods in N -> {
+            ref row:const InferredMethods in N -> {
                 if (same_key(key, row.schema)) return row.members
                 rows = row.next
             }

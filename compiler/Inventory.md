@@ -13,6 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Register the immutable message
+
+At [96cc63ae](https://github.com/e-wrks/cod/tree/96cc63ae23ba24ff7385ce15faa3d4b0a01cfc5d),
+[retired_number](Parser.cod#L1173) copies the
+[completed builder](#append-the-unsigned-numeral-to-the-message)
+before calling [custom_failure](../bundled/pcl/WorkingDiagnostics.cod#L291),
+[unexpected_at](../bundled/pcl/WorkingDiagnostics.cod#L267) and
+[register_diagnostic](../bundled/pcl/Session.cod#L59). For `42u8`
+starting at byte 3 the message recommends `42:UInt8` and the
+registered unexpected bytes cover [3,7).
+
+The [copy](ValueEmission.cod#L564) uses a separate empty destination
+and the existing counted append, including for zero bytes. This
+allows later writes without changing the borrowed immutable input.
+Both buffers stay live until the call drains. The current bound is
+one outer builder and one outer copy. The [member call](checking/Sequence.cod#L187)
+selects the receiver before explicit arguments. The component’s
+type determines the [effective methods](Formation.cod#L1124)
+visible here. The selected loan keeps its own access and allocation
+authority. Movement while recording a message can also move the
+session used by the next call.
+See CoD v0.12.2 [Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/libraries/String.md#immutable-text),
+[Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/libraries/String.md#building-and-rendering)
+and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#member-selection-and-receiver-access).
+
+The private 128-unit operand observer kept the terminal forms and
+substitute leaf. Packaged LLVM 23.1.7 ran the following comparisons
+at each of `-O0` and `-O2`, including movement, each allocation
+failure and release before delivery.
+
+| Last operation before the leaf | Comparisons per level |
+| --- | ---: |
+| Copy the message | 12,928 |
+| Record the custom message | 14,080 |
+| Set the unexpected span | 14,080 |
+| Register the diagnostic | 15,232 |
+| Register with a competing UInt64 overload of custom_failure in each declaration order | 30,464 |
+| Append 界 after copying, then register the original text | 15,808 |
+| Copy and register an empty message | 12,352 |
+
+Failure while creating a history entry left the snapshot allocated
+and the previous history and count unchanged. Failure on the later
+leaf kept the new history and count. Both the intact operand and
+the terminal comparison with the original result construction
+withheld preparation.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24
+pcl files through EOF, 2,192,399 bytes for `cfe` and 2,192,381 for
+`cod`. Both stopped at preparation with status 1. The complete
+expression return and independent successor remain open.
+
 ### Append the unsigned numeral to the message
 
 At [79757a0b](https://github.com/e-wrks/cod/tree/79757a0b7cec48a2fc1b0f02351cc7bb3a879a90)

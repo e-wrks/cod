@@ -5,16 +5,16 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word, text_escape }
-using "./../formation" { ReceiverMethods, MemberMethod, FormalInput, MethodType { ViewResult, RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
+using "./../formation" { ReceiverMethods, MemberMethod, FormalInput, MethodType { ProductType, ViewResult, RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, BlockForm, CallbackLiteral, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, inferred_members, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { ProductField, SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, inferred_members, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
+using "./Calls.cod" { ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -420,6 +420,15 @@ func receiver_members(source:const SourceBytes in N, names:const EntryNames in N
     loan:const CallInput in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
     case loan.forwarded of {
         null -> {
+            case loan.component of {
+                null -> {}
+                ref part:const ViewLoan in N -> {
+                    case part.selected.field.target of {
+                        ProductType { const ref key = product } -> { return inferred_members(names, key) }
+                        _ -> { return null in N }
+                    }
+                }
+            }
             case loan.view_argument of {
                 null -> {}
                 ref receipt:const ViewReceipt in N -> {
@@ -465,15 +474,18 @@ func receiver_members(source:const SourceBytes in N, names:const EntryNames in N
 
 export func member_statement(check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expression:const Expression in N) -> bool ∀[owner N] {
-    return member_invocation((inputs) => {{
+    return member_invocation((inputs, receiver) => {{
+        if (receiver.kind != (Name:ExpressionKind) || !local_input(env, check.source, inputs, receiver)) {
+            return stop(check, receiver)
+        }
         return positional_inputs((item) => {{
             return argument(check, inputs, Ordinary:Facility, item, null in N)
         }}, check, expression)
-    }}, check, names, env, expression, CallMember:MemberUse)
+    }}, check, names, expression, CallMember:MemberUse)
 }
 
-export func member_invocation(here prepare(ref inputs:CallInputs in N) -> bool,
-    check:Checking in N, names:const EntryNames in N, env:Environment in N,
+export func member_invocation(here prepare(ref inputs:CallInputs in N, ref receiver:const Expression in N) -> bool,
+    check:Checking in N, names:const EntryNames in N,
     expression:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     if (expression.kind != (Call:ExpressionKind)) return stop(check, expression)
     case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
@@ -485,29 +497,26 @@ export func member_invocation(here prepare(ref inputs:CallInputs in N) -> bool,
             case field.label of {
                 null -> { return stop(check, field) }
                 ref name:const ByteSpan in N -> {
-                    return receiver_call(prepare, check, names, env, expression, field, name, use)
+                    return receiver_call(prepare, check, names, expression, field, name, use)
                 }
             }
         }
     }
 }
 
-func receiver_call(here prepare(ref inputs:CallInputs in N) -> bool,
-    check:Checking in N, names:const EntryNames in N, env:Environment in N,
+func receiver_call(here prepare(ref inputs:CallInputs in N, ref receiver:const Expression in N) -> bool,
+    check:Checking in N, names:const EntryNames in N,
     expression:const Expression in N, field:const Expression in N, name:ByteSpan, use:MemberUse) -> bool ∀[owner N] {
     const ref inputs = make CallInputs in N { first = null; last = null }
     case field.child of {
         null -> { return stop(check, field) }
         ref receiver:const Expression in N -> {
-            if (receiver.kind != (Name:ExpressionKind) || !local_input(env, check.source, inputs, receiver)) {
-                return stop(check, receiver)
-            }
+            if (!prepare(inputs, receiver)) return false
         }
     }
     case inputs.first of {
         null -> { return stop(check, field) }
         ref loan:const CallInput in N -> {
-            if (!prepare(inputs)) return false
             const ref call = make MemberCall in N {
                 activation = null; expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
             }

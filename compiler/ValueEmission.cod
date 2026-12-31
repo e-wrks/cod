@@ -559,6 +559,20 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         return
     }
     if (kind == (BeginBuilder:ValueAction)) return;
+    # Publish a counted input only after copying the complete buffer.
+    # Later appends may move or change the original.
+    if (kind == (SnapshotText:ValueAction)) {
+        out.append("  %original = load ptr, ptr %scratch\n")
+        out.append("  %used = getelementptr %Owner, ptr %scratch, i32 0, i32 1\n  %extent = load i64, ptr %used\n")
+        tag(out, "  %ok", id)
+        out.append(" = call i1 @append(ptr %snapshot, ptr %original, i64 %extent)\n")
+        succeed(out, id)
+        numbered(out, "  %data", expr.binder)
+        out.append(" = load ptr, ptr %snapshot\n")
+        numbered(out, "  %slot", expr.binder)
+        out.append(" = getelementptr %Owner, ptr %snapshot, i32 0, i32 1\n")
+        return
+    }
     if (kind == (Invoke:ValueAction) || kind == (DecodeRune:ValueAction) ||
         kind == (AppendString:ValueAction) || kind == (AppendRange:ValueAction)) {
         invoke(out, expr)
@@ -1012,7 +1026,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 }
                             }
                             FixedReference -> {
-                                if (value.operation_kind != (BeginBuilder:ValueAction)) {
+                                if (value.operation_kind != (BeginBuilder:ValueAction) && value.operation_kind != (SnapshotText:ValueAction)) {
                                     numbered(out, "  %data", step.binder)
                                     out.append(" = getelementptr i8, ")
                                     controller(out, value)
@@ -1199,6 +1213,9 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
             out.append("  br label %leave\nleave:\n")
         }
     }
+    if (fn.storage == (BuilderAndText:StorageUse)) {
+        out.append("  %copy = load ptr, ptr %snapshot\n  call void @free(ptr %copy)\n")
+    }
     if (fn.storage != (NoStorage:StorageUse)) {
         out.append("  %live = load ptr, ptr %scratch\n  %acquired = icmp ne ptr %live, null\n")
         out.append("  br i1 %acquired, label %release, label %done\nrelease:\n")
@@ -1225,7 +1242,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
             null -> { return }
             ref fn:const Function in G -> {
                 if (fn.storage == (LexicalStorage:StorageUse) && !emitted) { open_scratch(out) emitted <- true }
-                if (fn.storage == (BuilderStorage:StorageUse) && !span) { span_append(out) span <- true }
+                if ((fn.storage == (BuilderStorage:StorageUse) || fn.storage == (BuilderAndText:StorageUse)) && !span) { span_append(out) span <- true }
                 val plain <- fn.result == (ImmediateResult:ResultForm)
                 if (plain) { tag(out, "define internal %Plain @fn", fn.id) }
                 else { tag(out, "define internal %Scalar @fn", fn.id) }
@@ -1239,6 +1256,9 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
                 if (fn.storage != (NoStorage:StorageUse)) { out.append("  %answer = alloca %Scalar\n  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
+                if (fn.storage == (BuilderAndText:StorageUse)) {
+                    out.append("  %snapshot = alloca %Owner\n  store %Owner zeroinitializer, ptr %snapshot\n")
+                }
                 val finished <- steps(out, fn.body, fn.storage != (NoStorage:StorageUse))
                 if (fn.storage != (NoStorage:StorageUse) || cleanup || fn.result == (GroupResult:ResultForm)) { drain(out, finished, fn) }
                 else {
