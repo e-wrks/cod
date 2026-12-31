@@ -10,9 +10,12 @@ using "bytes" { ByteOffset, ByteLength }
 using "./Spelling.cod" text_bytes
 using "./Launch.cod" ArgumentLoad
 using "./Predicate.cod" Predicate
+using "./ReadEmission.cod" { read_input, input_support }
+using "./ProjectInput.cod" ProjectInput
+using "./Tree.cod" TreeLayout
 using "./ValueEmission.cod" { functions, rejected }
 using "./TreeEmission.cod" { decimal, numbered, acquire, parameters }
-using "./Preparation.cod" { LaunchPrefix, RegionCall, EarlyGuard, GuardTest, GuardOperation { LengthIs, Rejects }, ExitProgram, CountGuard, ExitStep, ErrorRecord, StatusMagnitude }
+using "./Preparation.cod" { LaunchPrefix, ProtectedRead, RegionCall, EarlyGuard, GuardTest, GuardOperation { LengthIs, Rejects }, ExitProgram, CountGuard, ExitStep, ErrorRecord, StatusMagnitude }
 
 using "./checking" { LaunchCount, LaunchPosition }
 
@@ -200,9 +203,20 @@ func guards(out:StringBuilder in O, prefix:const LaunchPrefix in G, stem:const S
 func continuation(out:StringBuilder in O, region:const RegionCall in G, step:const ExitStep in G)
     -> void ∀[owner O, const owner G] {
     out.append("define internal %Result @inner(")
-    parameters(out, region.inner.loads, region.layout, true)
+    parameters(out, region.inner.loads, region.layout, true, false)
     out.append(") {\n")
     guards(out, region.inner, "@inner_message")
+    case region.inner.read of {
+        null -> {}
+        ref read:const ProtectedRead in G -> {
+            read_input(out, read.input)
+            out.append("rejected:\n")
+            answer(out, read.rejected, "@absent", "%reported")
+            out.append("io_error:\n")
+            answer(out, read.caught, "@error", "%caught")
+            out.append("continue:\n")
+        }
+    }
     answer(out, step, "@matched", "%result")
     out.append("}\n")
 }
@@ -217,9 +231,19 @@ func selected(out:StringBuilder in O, step:const ExitStep in G) -> void ∀[owne
                 null -> {}
                 ref region:const RegionCall in G -> {
                     acquire(out, region.layout)
+                    val moving <- case region.inner.read of { null -> false; _ -> true }
+                    if (moving) {
+                        out.append("  %owner = alloca %Owner\n  store ptr %tree, ptr %owner\n")
+                        out.append("  %extent = getelementptr %Owner, ptr %owner, i32 0, i32 1\n  store i64 ")
+                        decimal(out, region.layout.extent:UInt64)
+                        out.append(", ptr %extent\n")
+                    }
                     out.append("  %result = call %Result @inner(")
-                    parameters(out, region.inner.loads, region.layout, false)
-                    out.append(")\n  call void @free(ptr %tree)\n  ret %Result %result\n")
+                    parameters(out, region.inner.loads, region.layout, false, moving)
+                    out.append(")\n")
+                    if (moving) { out.append("  %current = load ptr, ptr %owner\n  call void @free(ptr %current)\n") }
+                    else { out.append("  call void @free(ptr %tree)\n") }
+                    out.append("  ret %Result %result\n")
                     return
                 }
             }
@@ -248,6 +272,14 @@ func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[ow
                         ref region:const RegionCall in G -> {
                             out.append("@empty = private constant [1 x i8] zeroinitializer\n")
                             if (records(out, region.inner, "@inner_message")) { needed <- true }
+                            case region.inner.read of {
+                                null -> {}
+                                ref read:const ProtectedRead in G -> {
+                                    input_support(out)
+                                    if (constant(out, read.rejected, "@absent")) { needed <- true }
+                                    if (constant(out, read.caught, "@error")) { needed <- true }
+                                }
+                            }
                             continuation(out, region, guard.matched)
                         }
                     }

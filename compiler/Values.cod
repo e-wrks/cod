@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
 using "./Spelling.cod" { text_bytes, copy_bytes }
-using "./Syntax.cod" { Routine, Block, Statement, StatementKind, Transfer, Expression, Argument, Operation }
+using "./Syntax.cod" { Routine, Block, Statement, StatementKind, Transfer, Expression, Argument, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { MethodBody, Package }
 using "./formation" { FreeMethod, MethodType { StringType, ByteArrayType } }
@@ -37,7 +37,7 @@ export data Term {
 export data LiteralData { id:ValueId, const ref bytes:const SourceBytes, ptr next:const LiteralData }
 export data Functions { ptr literals:const LiteralData, failed:bool, last:ValueId, ptr first:const Function }
 
-func fresh(graph:Functions in G) -> ValueId ∀[const owner G] {
+export func fresh(graph:Functions in G) -> ValueId ∀[const owner G] {
     graph.last <- graph.last + 1:ValueId
     return graph.last
 }
@@ -84,8 +84,6 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            # A conditional needs a selected arm, never the unary path below.
-            if (value.operation_kind == (Choice:ValueAction)) return null in G
             const ref result = make Term in G {
                 id <- fresh(graph); operation_kind <- value.operation_kind; magnitude <- value.magnitude
                 binder <- 0:ByteOffset; counted <- counted(value.target)
@@ -103,6 +101,8 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 result.magnitude <- bytes.size:UInt64
                 graph.literals = make LiteralData in G { id <- result.id; bytes = bytes; next = graph.literals }
             }
+            # An enum annotation supplies its resolved code directly.
+            if (value.operation_kind == (Number:ValueAction)) return result
             case value.call of {
                 null -> {}
                 ref call:const Application in N -> {
@@ -152,6 +152,21 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                     case result.first of {
                         null -> { return null in G }
                         ref base:Term in G -> {
+                            if (value.operation_kind == (Choice:ValueAction)) {
+                                case expr.alternatives of {
+                                    null -> { return null in G }
+                                    ref arms:const Alternatives in N -> {
+                                        base.next = term(graph, entry, source, facts, arms.yes)
+                                        case base.next of {
+                                            null -> { return null in G }
+                                            ref yes:Term in G -> {
+                                                yes.next = term(graph, entry, source, facts, arms.no)
+                                                case yes.next of { null -> { return null in G }; _ -> {} }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if (value.operation_kind == (LoadByte:ValueAction)) {
                                 case expr.arguments of {
                                     null -> { return null in G }
@@ -286,6 +301,81 @@ export func function(graph:Functions in G, entry:const ReachedText in N, call:co
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# A decision in a mixed body can depend on one scalar formal. Nested
+# invocations have already closed their own slots in function().
+func reads_only(value:const Term in G, binder:ByteOffset) -> bool ∀[const owner G] {
+    if (value.operation_kind == (ReadSlot:ValueAction) && value.binder != binder) return false
+    ptr cursor:const Term in G = value.first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref operand:const Term in G -> {
+                if (!reads_only(operand, binder)) return false
+                cursor = operand.next
+            }
+        }
+    }
+    return false
+}
+
+func formal(facts:const Computation in N, input:const CallInput in N) -> ptr const ValueSlot in N ∀[const owner N] {
+    ptr cursor:const ValueSlot in N = facts.slots
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref slot:const ValueSlot in N -> {
+                case slot.input of {
+                    null -> {}
+                    ref actual:const CallInput in N -> { if (actual is input) return slot }
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return null in N
+}
+
+export func decision(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    facts:const Computation in N, input:const CallInput in N, expr:const Expression in N)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    val binder <- 0:ByteOffset
+    case formal(facts, input) of {
+        null -> { return null in G }
+        ref slot:const ValueSlot in N -> {
+            if (counted(slot.target)) return null in G
+            binder <- slot.binder.first
+        }
+    }
+    case selected_file(entry, call) of {
+        null -> { return null in G }
+        ref file:const ReachedText in N -> {
+            case term(graph, entry, file.revision.source, facts, expr) of {
+                null -> { return null in G }
+                ref value:Term in G -> {
+                    if (value.counted || !reads_only(value, binder)) return null in G
+                    case call.method of {
+                        null -> { return null in G }
+                        ref method:const FreeMethod in N -> {
+                            const ref fn = make Function in G {
+                                id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
+                                site <- make ByteSpan { first <- expr.first; past <- expr.past }
+                                slots = make Slot in G { binder <- binder; parameter <- true; counted <- false; next = null }
+                                body = make Step in G {
+                                    kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
+                                    limit = null; group = null; alternative = null; next = null
+                                }
+                                next = graph.first
+                            }
+                            graph.first = fn
+                            return fn
                         }
                     }
                 }

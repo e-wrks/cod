@@ -1,0 +1,232 @@
+"""Prepare the protected project call through a returned file decision."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength }
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./Syntax.cod" { StatementKind, Block, Statement, CaseArm, Expression }
+using "./Revision.cod" ReachedText
+using "./Formation.cod" { PresenceBinding, BuilderLocal, CatchBinding }
+using "./checking" { Application, CallInput, CallInputs, InputForm, Workspace, CallPrefix, RecordBuild,
+    Actions, ArrayMatch, ArrayLoan, TextCopy, ProtectedTest, Condition { Negated, PredicateCall } }
+using "./checking/Calls.cod" { CheckedValue, Computation, ValueAction }
+using "./Values.cod" { Functions, fact }
+using "./Filename.cod" { Filename, filename }
+using "./InputOperation.cod" { file_input, begins, invokes, follows }
+using "./Tree.cod" { TreeLayout, storage }
+using "./Launch.cod" { ArgumentLoad, ArgumentSource, parameter }
+
+export data ProjectInput {
+    const ref sources:const TreeLayout, const ref reached:const TreeLayout, const ref document:const ArgumentLoad,
+    const ref name:const Filename, absent:bool, present:bool,
+}
+
+# A return literal is the whole arm. Keep its checked answer independent
+# of the polarity of the caller's test.
+func answer(facts:const Computation in N, block:const Block in N) -> ptr const CheckedValue in N ∀[const owner N] {
+    case block.body of {
+        null -> { return null in N }
+        ref item:const Statement in N -> {
+            if (item.kind != (Return:StatementKind)) return null in N
+            case item.next of { null -> {}; _ -> { return null in N } }
+            case item.value of {
+                null -> { return null in N }
+                ref expr:const Expression in N -> {
+                    case fact(facts, expr) of {
+                        null -> { return null in N }
+                        ref literal:const CheckedValue in N -> {
+                            if (literal.operation_kind != (Truth:ValueAction)) return null in N
+                            return literal
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func responses(facts:const Computation in N, binding:const PresenceBinding in N,
+    name:const Filename in G, sources:const TreeLayout in G, reached:const TreeLayout in G,
+    document:const ArgumentLoad in G) -> ptr const ProjectInput in G ∀[const owner N, owner G] {
+    case binding.arm.body of {
+        null -> { return null in G }
+        ref arm:const Block in N -> {
+            case answer(facts, arm) of {
+                null -> { return null in G }
+                ref yes:const CheckedValue in N -> {
+                    case answer(facts, binding.absent) of {
+                        null -> { return null in G }
+                        ref no:const CheckedValue in N -> {
+                            return make ProjectInput in G {
+                                sources = sources; reached = reached; document = document; name = name
+                                absent <- no.magnitude == 1; present <- yes.magnitude == 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# From the fresh builder through the immutable snapshot, array receipt
+# and final match, no other step may intervene.
+func read_sequence(steps:const Actions in N, selection:const ArrayMatch in N,
+    builder:const Workspace in N, join:const Application in N) -> bool ∀[const owner N] {
+    case steps.continuation of { null -> {}; _ -> { return false } }
+    const ref receipt = selection.subject
+    case steps.returned of {
+        null -> { return false }
+        ref match:const Statement in N -> { if (!follows(match, receipt.declaration)) return false }
+    }
+    case builder.local.declaration.next of {
+        null -> { return false }
+        ref invoke:const Statement in N -> {
+            if (!invokes(invoke, join) || invoke.kind != (ExpressionStatement:StatementKind)) return false
+            case file_input(receipt.source) of {
+                null -> { return false }
+                ref input:const CallInput in N -> {
+                    case input.text of {
+                        null -> { return false }
+                        ref snapshot:const TextCopy in N -> {
+                            return snapshot.source is builder && follows(snapshot.declaration, invoke) &&
+                                follows(receipt.declaration, snapshot.declaration)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func enum_input(load:const Application in N) -> ptr const CallInput in N ∀[const owner N] {
+    ptr cursor:const CallInput in N = load.inputs.first
+    ptr role:const CallInput in N = null
+    while (true) {
+        case cursor of {
+            null -> { return role }
+            ref item:const CallInput in N -> {
+                case item.form of {
+                    EnumLiteral -> {
+                        case role of { null -> {}; _ -> { return null in N } }
+                        role = item
+                    }
+                    LaunchText -> {}
+                    ImageText -> {}
+                    RecordLoan -> {}
+                    BuilderLoan -> {}
+                    RootLoan -> {}
+                    _ -> { return null in N }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+func joined(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, load:const Application in N, steps:const Actions in N,
+    selection:const ArrayMatch in N) -> ptr const Filename in G ∀[owner G, const owner N] {
+    case steps.calls of {
+        null -> { return null in G }
+        ref join:const Application in N -> {
+            case steps.workspace of {
+                null -> { return null in G }
+                ref builder:const Workspace in N -> {
+                    if (!read_sequence(steps, selection, builder, join)) return null in G
+                    case enum_input(load) of {
+                        null -> { return null in G }
+                        ref role:const CallInput in N -> { return filename(graph, entry, caller, loads, load, steps, role, builder, join) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# The array and the second build must use the same existing document,
+# even when a null receipt keeps either one from being inspected.
+func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, prefix:const CallPrefix in N,
+    first:const RecordBuild in N, doc:const CallInput in N, steps:const Actions in N)
+    -> ptr const ProjectInput in G ∀[owner G, const owner N] {
+    case steps.matched of {
+        null -> { return null in G }
+        ref selection:const ArrayMatch in N -> {
+            case selection.owner_input.forwarded of {
+                null -> { return null in G }
+                ref arg:const CallInput in N -> { if (arg is not doc) return null in G }
+            }
+            case parameter(caller, doc, loads) of {
+                null -> { return null in G }
+                ref document:const ArgumentLoad in G -> {
+                    if (document.source != (FromRoot:ArgumentSource)) return null in G
+                    case joined(graph, entry, caller, loads, prefix.call, steps, selection) of {
+                        null -> { return null in G }
+                        ref name:const Filename in G -> {
+                            case storage(first.fields, 8:ByteLength, 8:ByteOffset) where [G -> G] of {
+                                null -> { return null in G }
+                                ref sources:const TreeLayout in G -> {
+                                    val offset <- layout.extent:UInt64
+                                    case storage(prefix.records.fields, layout.edge, offset:ByteOffset) where [G -> G] of {
+                                        null -> { return null in G }
+                                        ref reached:const TreeLayout in G -> {
+                                            return responses(steps.facts, selection.binding, name, sources, reached, document)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func project(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, call:const Application in N,
+    prefix:const CallPrefix in N) -> ptr const ProjectInput in G ∀[owner G, const owner N] {
+    case prefix.returned of { null -> { return null in G }; _ -> {} }
+    case prefix.records.previous of {
+        null -> { return null in G }
+        ref first:const RecordBuild in N -> {
+            if (!begins(call, first.declaration) || !follows(prefix.records.declaration, first.declaration) ||
+                !follows(prefix.binding, prefix.records.declaration)) return null in G
+            case first.anchor of { null -> {}; _ -> { return null in G } }
+            case prefix.records.anchor of {
+                null -> { return null in G }
+                ref doc:const CallInput in N -> {
+                    case prefix.call.actions of {
+                        null -> { return null in G }
+                        ref steps:const Actions in N -> { return arrange(graph, entry, caller, loads, layout, prefix, first, doc, steps) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func project_input(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, branch:const ProtectedTest in N)
+    -> ptr const ProjectInput in G ∀[owner G, const owner N] {
+    case branch.condition of {
+        Negated { const ref inner = operand } -> {
+            case inner of {
+                PredicateCall { const ref call = call } -> {
+                    case call.handler of {
+                        null -> { return null in G }
+                        ref handler:const CatchBinding in N -> { if (handler is not branch.handler) return null in G }
+                    }
+                    case call.prefix of {
+                        null -> { return null in G }
+                        ref prefix:const CallPrefix in N -> { return project(graph, entry, caller, loads, layout, call, prefix) }
+                    }
+                }
+                _ -> { return null in G }
+            }
+        }
+        _ -> { return null in G }
+    }
+}

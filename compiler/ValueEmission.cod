@@ -12,7 +12,7 @@ using "./Values.cod" { Functions, Function, Slot, Step, Term, ValueId, ValueActi
 using "./Predicate.cod" Predicate
 using "./Launch.cod" ArgumentLoad
 
-func tag(out:StringBuilder in O, prefix:const String in T, id:ValueId)
+export func tag(out:StringBuilder in O, prefix:const String in T, id:ValueId)
     -> void ∀[owner O, const owner T] {
     out.append(prefix)
     decimal(out, id:UInt64)
@@ -82,10 +82,12 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     out.append(", 1\n")
 }
 
+# The right operand starts the selected arm. A choice also has an
+# alternate expression. Short circuits instead reuse the left value.
 func logical(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:const Term in G)
     -> void ∀[owner O, const owner G] {
     val id <- expr.id
-    val both <- expr.operation_kind == (Both:ValueAction)
+    val both <- expr.operation_kind != (Either:ValueAction)
     tag(out, "  %again", id)
     if (both) { tag(out, " = icmp ne i64 %v", left) }
     else { tag(out, " = icmp eq i64 %v", left) }
@@ -93,6 +95,17 @@ func logical(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:c
     tag(out, ", label %rhs", id)
     tag(out, ", label %skip", id)
     tag(out, "\nskip", id)
+    val other <- left
+    case right.next of {
+        null -> {}
+        ref alternative:const Term in G -> {
+            out.append(":\n")
+            evaluate(out, alternative)
+            other <- alternative.id
+            tag(out, "  br label %else_done", id)
+            tag(out, "\nelse_done", id)
+        }
+    }
     tag(out, ":\n  br label %join", id)
     tag(out, "\nrhs", id)
     out.append(":\n")
@@ -103,9 +116,21 @@ func logical(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:c
     tag(out, "\ndone", id)
     tag(out, ":\n  br label %join", id)
     tag(out, "\njoin", id)
-    tag(out, ":\n  %v", id)
-    tag(out, " = phi i64 [ %v", left)
-    tag(out, ", %skip", id)
+    out.append(":\n")
+    if (expr.counted) {
+        tag(out, "  %p", id)
+        tag(out, " = phi ptr [ %p", other)
+        tag(out, ", %else_done", id)
+        tag(out, " ], [ %p", right.id)
+        tag(out, ", %done", id)
+        out.append(" ]\n")
+    }
+    tag(out, "  %v", id)
+    tag(out, " = phi i64 [ %v", other)
+    case right.next of {
+        null -> { tag(out, ", %skip", id) }
+        _ -> { tag(out, ", %else_done", id) }
+    }
     tag(out, " ], [ %v", right.id)
     tag(out, ", %done", id)
     out.append(" ]\n")
@@ -115,7 +140,7 @@ func binary(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:co
     -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
-    if (kind == (Both:ValueAction) || kind == (Either:ValueAction)) {
+    if (kind == (Both:ValueAction) || kind == (Either:ValueAction) || kind == (Choice:ValueAction)) {
         logical(out, expr, left, right)
         return
     }

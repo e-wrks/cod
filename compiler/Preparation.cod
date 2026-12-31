@@ -15,6 +15,9 @@ using "./Tree.cod" { prepare_tree, TreeLayout }
 using "./Launch.cod" { arguments, measured, ArgumentLoad, relay }
 using "./Project.cod" reached_file
 using "bytes" ByteLength
+using "./ProjectInput.cod" { ProjectInput, project_input }
+using "./Formation.cod" BuilderLocal
+using "./checking" { Workspace, ProtectedTest }
 using "./StandardError.cod" standard_error
 using "string/Builder.cod" StringBuilder
 
@@ -31,7 +34,10 @@ export data ExitStep {
 }
 export data LaunchPrefix {
     const ref functions:Functions, const ref loads:const ArgumentLoad, ptr first:EarlyGuard, ptr last:EarlyGuard,
-    ptr region:const RegionCall,
+    ptr region:const RegionCall, ptr read:const ProtectedRead,
+}
+export data ProtectedRead {
+    const ref input:const ProjectInput, const ref rejected:const ExitStep, const ref caught:const ExitStep,
 }
 export data RegionCall {
     const ref layout:const TreeLayout, site:ByteSpan, const ref inner:const LaunchPrefix,
@@ -236,13 +242,86 @@ func remainder(entry:const ReachedText in N, call:const Application in N, status
     return null in N
 }
 
+# The bounded load leaves the command's messages untouched. A normal
+# false snapshots that builder, while the handler reports its own literal.
+func read_step(entry:const ReachedText in N, caller:const Application in N, item:const Statement in N,
+    branch:const ProtectedTest in N, region:const RegionCall in G, body:LaunchPrefix in G)
+    -> ptr const ProtectedRead in G ∀[const owner N, owner G] {
+    const ref copy = branch.taken.text
+    if (copy.source.local.declaration is not item || copy.source.activation is not caller) return null in G
+    case item.next of {
+        null -> { return null in G }
+        ref scope:const Statement in N -> { if (scope.kind != (Try:StatementKind)) return null in G }
+    }
+    const ref report = branch.taken.status
+    case report.inputs.first of {
+        null -> { return null in G }
+        ref arg:const CallInput in N -> {
+            case arg.text of {
+                null -> { return null in G }
+                ref actual:const TextCopy in N -> { if (actual is not copy) return null in G }
+            }
+        }
+    }
+    val site <- make ByteSpan { first <- report.expression.first; past <- report.expression.past }
+    const ref empty = make StringBuilder()
+    case delivery_step(report, site, empty) where [G -> G] of {
+        null -> { return null in G }
+        ref rejected:const ExitStep in G -> {
+            case direct_report(entry, caller, branch.status) where [G -> G] of {
+                null -> { return null in G }
+                ref caught:const ExitStep in G -> {
+                    case project_input(body.functions, entry, caller, body.loads, region.layout, branch) of {
+                        null -> { return null in G }
+                        ref input:const ProjectInput in G -> {
+                            return make ProtectedRead in G { input = input; rejected = rejected; caught = caught }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func protected_tail(entry:const ReachedText in N, call:const Application in N, branch:const ProtectedTest in N,
+    item:const Statement in N, ptr body:LaunchPrefix in G, ptr prefix:const LaunchPrefix in G) -> bool ∀[const owner N, owner G] {
+    case prefix of {
+        null -> { return false }
+        ref outer:const LaunchPrefix in G -> {
+            case outer.region of {
+                null -> { return false }
+                ref region:const RegionCall in G -> {
+                    case body of {
+                        null -> { return false }
+                        ref inner:LaunchPrefix in G -> {
+                            inner.read = read_step(entry, call, item, branch, region, inner)
+                            return case inner.read of { null -> false; _ -> true }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func literal_step(entry:const ReachedText in N, call:const Application in N, site:ByteSpan,
     status:const StatusBody in N, result:const LiteralReturn in N, ptr body:LaunchPrefix in G, ptr prefix:const LaunchPrefix in G)
     -> ptr const ExitStep in G ∀[const owner N, owner G] {
     case remainder(entry, call, status, body) of {
         null -> { return null in G }
         ref item:const Statement in N -> {
-            if (!sole_expression(item, Return:StatementKind, result.expression)) return null in G
+            case status.protected of {
+                null -> { if (!sole_expression(item, Return:StatementKind, result.expression)) return null in G }
+                ref branch:const ProtectedTest in N -> {
+                    case branch.following of {
+                        null -> { return null in G }
+                        ref last:const Statement in N -> {
+                            if (!sole_expression(last, Return:StatementKind, result.expression)) return null in G
+                        }
+                    }
+                    if (!protected_tail(entry, call, branch, item, body, prefix)) return null in G
+                }
+            }
         }
     }
     const ref file = copy_bytes(call.callee.key.filename) where [G -> S]
@@ -282,7 +361,7 @@ func region_step(entry:const ReachedText in N, call:const Application in N, site
             case relay(call, file.revision.source, finish.release, prefix.loads, finish.status.inputs) of {
                 null -> { return null in G }
                 ref loads:const ArgumentLoad in G -> {
-                    const ref inner = make LaunchPrefix in G { functions = prefix.functions; loads = loads; first = null; last = null; region = null }
+                    const ref inner = make LaunchPrefix in G { functions = prefix.functions; loads = loads; first = null; last = null; region = null; read = null }
                     case layout of {
                         null -> { return null in G }
                         ref tree:const TreeLayout in G -> {
@@ -323,7 +402,7 @@ func entered(entry:const ReachedText in N, call:const Application in N, site:Byt
                         null -> { return null in G }
                         ref loads:const ArgumentLoad in G -> {
                             const ref graph = make Functions in G { literals = null; failed <- false; first = null; last <- 0:ValueId }
-                            prefix = make LaunchPrefix in G { functions = graph; loads = loads; first = null; last = null; region = null }
+                            prefix = make LaunchPrefix in G { functions = graph; loads = loads; first = null; last = null; region = null; read = null }
                         }
                     }
                 }

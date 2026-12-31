@@ -14,9 +14,8 @@ export data TreeLayout {
 
 # Fields in this product are all same-owner links. The first eight
 # bytes contain the magic and format, independent of the edge width.
-func layout(product:const RootProduct in N, edge:ByteLength)
+func layout(product:const RootProduct in N, edge:ByteLength, start:ByteOffset)
     -> ptr TreeLayout in G ∀[const owner N, owner G] {
-    val start <- 8:ByteOffset
     val past <- start
     ptr cursor:const PointerField in N = product.first
     while (true) {
@@ -77,18 +76,25 @@ export func prepare_tree(acquired:const Acquisition in N)
                 Offset64 -> { size <- 8:ByteLength }
                 WidthFailure -> { return null in G }
             }
-            case layout(build.fields.product, size) where [G -> G] of {
-                null -> { return null in G }
-                ref tree:TreeLayout in G -> {
-                    ptr cursor:const NullWrite in N = build.fields.first
-                    while (true) {
-                        case cursor of {
-                            null -> { return tree }
-                            ref write:const NullWrite in N -> {
-                                if (!initialize(tree, build.fields.product, write.field)) return null in G
-                                cursor = write.next
-                            }
-                        }
+            return storage(build.fields, size, 8:ByteOffset) where [G -> G]
+        }
+    }
+}
+
+# Place subsequent all-link records at their own positive offsets.
+# The document already has a header when its next record is added.
+export func storage(fields:const Initializers in N, size:ByteLength, start:ByteOffset)
+    -> ptr const TreeLayout in G ∀[const owner N, owner G] {
+    case layout(fields.product, size, start) where [G -> G] of {
+        null -> { return null in G }
+        ref tree:TreeLayout in G -> {
+            ptr cursor:const NullWrite in N = fields.first
+            while (true) {
+                case cursor of {
+                    null -> { return tree }
+                    ref write:const NullWrite in N -> {
+                        if (!initialize(tree, fields.product, write.field)) return null in G
+                        cursor = write.next
                     }
                 }
             }

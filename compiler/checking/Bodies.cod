@@ -17,7 +17,7 @@ using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, Me
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
+using "./Calls.cod" { Application, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -310,6 +310,14 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     }
     # Each sibling inherits the enclosing path. Checking one arm must
     # not make a second use of the same selected report look recursive.
+    case result.protected of {
+        null -> {}
+        ref branch:ProtectedTest in N -> {
+            const ref parent = make Active in N { body = body; parent = path }
+            demand(entry, branch.taken.status, parent)
+            demand(entry, branch.status, parent)
+        }
+    }
     case result.early of {
         null -> {}
         ref first:EarlyReturn in N -> {
