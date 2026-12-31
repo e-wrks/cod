@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select a family at the requested spelling
+
+At [e54d8ecb](https://github.com/e-wrks/cod/tree/e54d8ecb302583c90ed7716fa5b37bdaed412601),
+a tariff can publish the typed symbol `@quote` alone. A client
+using `symbol from` can supply its own handler. A request for
+`proc @quote` requires the public lexical family. This matters
+even when that family is empty. Only an explicit named import
+can authorize its first method in the receiving interpretation.
+See CoD v0.13.1 [publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Modules.md#publishing-a-symbol-and-its-family)
+and [cap members](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Modules.md#selecting-cap-members).
+
+[Formation](Formation.cod) retains the contract and defining key
+when the family stays private. It records family access, publication
+and default selection separately at each spelling. A local procedure
+with a body can introduce the contract after selections are known.
+An existing binding requires extension permission there. A
+[cap member](grammar/Caps.cod) can use the type-led procedure form.
+An incoming requirement survives even when the cap publishes no
+family. Including a free symbol selected by `symbol from` cannot
+recover family access from the original contract or a second alias.
+The [default prefix](grammar/heads/publication/Publication.cod) now
+also recognizes both here forms and a direct region symbol.
+
+The [command checks](../workloads/launch/commands.py) use two caps
+containing the same symbol. Contract offers the symbol alone. Both
+also offers the family. An omitted selection of both defaults permits
+`export proc @quote` but refuses a contribution. Deduplicating by
+symbol before combining permissions previously lost that second
+grant. Each successful selection now joins its permissions on
+admission. Conflicting identities still give one finding per request.
+
+Each command passed 576 private comparisons across spellings, fresh
+methods, empty families, defaults, wildcards, caps and re-exports.
+Changing the order of both cap requests and default marks retained
+the family and the extension restriction. Price, Replay and Policy
+reached preparation as project entries. The [verified TLS seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `3d329ad1` and cod `d560fe10` at `-O2`. They read 137
+sources including 24 pcl through EOF, 2,200,202 and 2,200,184 bytes
+respectively. Both stopped at preparation with status 1.
+
+This establishes formation permissions. Checking and executing
+symbolic procedure methods, their installed handlers and startup
+defaults remain open. So do grouped free declarations and including
+a renamed short name inside a cap. The [façade example](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/ModuleWorlds.md#selecting-a-symbolic-procedure-family)
+can re-export `@price` but `using @price` in a cap still reports
+the original-spelling limit. That member needs its own spelling
+alongside the defining key.
+
 ### Read free symbols by kind or type
 
 At [eab4ad1c](https://github.com/e-wrks/cod/tree/eab4ad1c6daa646d97817044ae90b22dc8c16192),
@@ -37,7 +85,7 @@ still reported its missing initializer. The [project examples](../workloads/proj
 keep Pricing and Replay families public.
 
 [Publication](https://github.com/e-wrks/cod-lang/blob/v0.13.0/spec/Modules.md#publishing-a-symbol-and-its-family)
-needs a separate formation change. Replacing the client's request
+at this revision preceded the [formation change](#select-a-family-at-the-requested-spelling). Replacing the client's request
 with `using "./Fees.cod" proc @quote` still reaches preparation
 even when only the symbol was published. A fresh procedure with
 a body still asks for a prior contract. Grouped declarations,
