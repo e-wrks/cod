@@ -9,6 +9,8 @@ using "./Syntax.cod" { Member, FieldMode }
 using "./Formation.cod" { ProductField, RootProduct }
 using "./formation" MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, ProductType, ArrayType }
 
+using "./Revision.cod" ReachedText
+using "./checking/Definitions.cod" declared_product
 using "./checking/Calls.cod" { Initializers, FieldWrite }
 
 export data FieldLocation {
@@ -79,6 +81,41 @@ export func dimensions(fields:const Initializers in N, edge:ByteLength)
 
 export func position(product:const RootProduct in N, selected:const ProductField in N, edge:ByteLength,
     ptr fields:const Initializers in N) -> ptr const FieldLocation in G ∀[const owner N, owner G] {
+    return layout(product, selected, edge, fields, null in N) where [G -> G]
+}
+
+# Borrowers of a session have no initializer. Resolve the declaration
+# of each direct inline child in the same checked revision set.
+export func projected_position(entry:const ReachedText in N, product:const RootProduct in N,
+    selected:const ProductField in N, edge:ByteLength) -> ptr const FieldLocation in G ∀[const owner N, owner G] {
+    return layout(product, selected, edge, null in N, entry) where [G -> G]
+}
+
+func embedded(ptr entry:const ReachedText in N, field:const ProductField in N, edge:ByteLength)
+    -> ptr const FieldLocation in G ∀[const owner N, owner G] {
+    case entry of {
+        null -> { return null in G }
+        ref start:const ReachedText in N -> {
+            case field.target of {
+                ProductType { const ref key = product } -> {
+                    case declared_product(start, key) of {
+                        null -> { return null in G }
+                        ref child:const RootProduct in N -> {
+                            case child.first of {
+                                null -> { return null in G }
+                                ref first:const ProductField in N -> { return locate(child, first, edge) where [G -> G] }
+                            }
+                        }
+                    }
+                }
+                _ -> { return null in G }
+            }
+        }
+    }
+}
+
+func layout(product:const RootProduct in N, selected:const ProductField in N, edge:ByteLength,
+    ptr fields:const Initializers in N, ptr entry:const ReachedText in N) -> ptr const FieldLocation in G ∀[const owner N, owner G] {
     if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
     val at <- 0:ByteOffset
     val selected_at <- 0:ByteOffset
@@ -99,16 +136,16 @@ export func position(product:const RootProduct in N, selected:const ProductField
                 val boundary <- count
                 if (count == 0:ByteLength) {
                     if (field.declaration.mode != (Plain:FieldMode)) return null in G
+                    ptr inner:const FieldLocation in G = null
                     case nested(fields, field) of {
+                        null -> { inner = embedded(entry, field, edge) where [G -> G] }
+                        ref child:const Initializers in N -> { inner = dimensions(child, edge) where [G -> G] }
+                    }
+                    case inner of {
                         null -> { return null in G }
-                        ref child:const Initializers in N -> {
-                            case dimensions(child, edge) where [G -> G] of {
-                                null -> { return null in G }
-                                ref shape:const FieldLocation in G -> {
-                                    boundary <- shape.alignment
-                                    count <- shape.extent
-                                }
-                            }
+                        ref shape:const FieldLocation in G -> {
+                            boundary <- shape.alignment
+                            count <- shape.extent
                         }
                     }
                 }
