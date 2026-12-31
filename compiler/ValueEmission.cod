@@ -971,7 +971,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                         if (step.kind == (ReferenceAssignment:StatementKind) && value.operation_kind == (NewRecord:ValueAction) && !value.managed) {
                             acquire_scratch(out, value.id)
                         }
-                        if (step.kind == (Return:StatementKind) && value.operation_kind == (NewRecord:ValueAction)) {
+                        if (value.operation_kind == (NewRecord:ValueAction) && value.forward_destination) {
                             numbered(out, "  %data", value.binder)
                             out.append(" = getelementptr i8, ptr %destination, i64 0\n")
                         }

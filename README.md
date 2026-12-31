@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — [Return the complete expression](compiler/Parser.cod#L1177) with links to the saved suffix and the earlier numeral. Keep a recorded diagnostic if that last reservation fails.
+- **In progress** `prod-compiler` — [Read a family name](compiler/Families.cod#L113) and keep the inner spelling through the closing delimiter. Withhold the span on rejection.
+- **Delivered** `prod-compiler` — The [bounded operand](compiler/Inventory.md#return-the-retired-suffix-expression) linked the original numeral and suffix. A failed final allocation preserved the registered diagnostic and left the operand unattached.
 - **Delivered** `prod-compiler` — The [reader diagnostic](compiler/Inventory.md#register-the-immutable-message) retained its byte range and the copied message even after the builder changed in a bounded run.
-- **Delivered** `prod-compiler` — For `42u8` the [bounded diagnostic builder](compiler/Inventory.md#append-the-unsigned-numeral-to-the-message) produced `Numeric type suffixes are retired. Write 42:UInt8.` and released its storage on success and failure.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [96cc63ae](compiler/Inventory.md#register-the-immutable-message) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [47c671fb](compiler/Inventory.md#return-the-retired-suffix-expression) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

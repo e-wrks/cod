@@ -17,7 +17,7 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { initialized, construct_local, assign_record, assign_local, local_bits, bits_return }
-using "./Calls.cod" { Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, local_input, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { record, Context, slot, pass_component, word_product, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
@@ -1153,26 +1153,39 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
 # A direct make by init writes the result in the explicit owner
 # selected at the call. It introduces no intermediate binding.
 func direct_result(ctx:Context in N, check:Checking in N, env:Environment in N, caller:const Application in N, names:const EntryNames in N,
-    expr:const Expression in N) -> ptr const Initializers in N ∀[owner N] {
-    case caller.placement of {
-        null -> { case caller.destination of { null -> { return null in N }; _ -> {} } }
-        _ -> {}
-    }
+    expr:const Expression in N) -> ptr const ResultBuild in N ∀[owner N] {
     case ctx.result of {
         RequiredProduct { const ref key = product, const ref binder = role } -> {
             case expr.placement of {
                 null -> { return null in N }
                 ref role:const ByteSpan in N -> {
                     if (!same_word(ctx.source, role.first, role.past, binder.first, binder.past)) return null in N
-                    case caller.destination of {
-                        null -> { return product_fields(ctx, names, expr, key) }
-                        ref dest:const ResultOwner in N -> {
-                            case selected_product(ctx.entry, names, expr) of {
+                    case caller.placement of {
+                        null -> {}
+                        _ -> {
+                            case product_fields(ctx, names, expr, key) of {
                                 null -> { return null in N }
-                                ref product:const RootProduct in N -> {
-                                    if (!same_key(product.key, key)) return null in N
-                                    return initialized(ctx, check, env, names, dest.allocator, product, expr)
-                                }
+                                ref fields:const Initializers in N -> { return make ResultBuild in N { site <- role.first; fields = fields; anchor = null } }
+                            }
+                        }
+                    }
+                    ptr input:const CallInput in N = null
+                    ptr owner_input:const CallInput in N = null
+                    case caller.destination of {
+                        null -> {
+                            input = anchor(ctx.source, caller, role)
+                            case input of { null -> { return null in N }; _ -> {} }
+                            owner_input = input
+                        }
+                        ref dest:const ResultOwner in N -> { owner_input = dest.allocator }
+                    }
+                    case selected_product(ctx.entry, names, expr) of {
+                        null -> { return null in N }
+                        ref product:const RootProduct in N -> {
+                            if (!same_key(product.key, key)) return null in N
+                            case initialized(ctx, check, env, names, owner_input, product, expr) of {
+                                null -> { return null in N }
+                                ref fields:const Initializers in N -> { return make ResultBuild in N { site <- role.first; fields = fields; anchor = input } }
                             }
                         }
                     }
@@ -1282,7 +1295,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
     ptr borrowed:const ViewReceipt in N = null
     ptr installed:const ViewInstallation in N = null
     ptr delayed:const DelayedTransfer in N = null
-    ptr result_fields:const Initializers in N = null
+    ptr result_build:const ResultBuild in N = null
     ptr initialization:const Initializers in N = null
     ptr handler:const ExitHandler in N = null
     ptr first_call:BodyInvocation in N = null
@@ -1360,8 +1373,8 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         ProductType -> { if (!bits_return(ctx, check, env, expr)) return null in N }
                                         SumType -> { if (!sum_return(ctx, check, env, expr)) return null in N }
                                         _ -> {
-                                            result_fields = direct_result(ctx, check, env, caller, names, expr)
-                                            case result_fields of { null -> { return null in N }; _ -> {} }
+                                            result_build = direct_result(ctx, check, env, caller, names, expr)
+                                            case result_build of { null -> { return null in N }; _ -> {} }
                                         }
                                     }
                                 }
@@ -1514,7 +1527,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
         }
     }
     return make Actions in N {
-        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invocations = first_call; handler = handler; departure = env.outgoing; outward = null;
+        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_build = result_build; initialization = initialization; invocations = first_call; handler = handler; departure = env.outgoing; outward = null;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor

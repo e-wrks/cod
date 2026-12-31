@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Return the retired suffix expression
+
+At [47c671fb](https://github.com/e-wrks/cod/tree/47c671fb2128842946afd6299af52192f636571b)
+the complete [retired_number](Parser.cod#L1163) runs in the
+bounded terminal operand. For `42u8  界` starting at byte 3 the
+reader has advanced to [9,12) when the helper returns. The new
+expression covers [3,7). Its child is the numeral at [3,5) and
+its label is the saved suffix at [5,7).
+
+The [direct return](checking/Sequence.cod#L1155) keeps the checked
+writes and the input that supplies N. The loan of the numeral
+allows allocation in N while keeping the numeral read-only.
+[Preparation](Values.cod#L1442) uses the same [record construction](Values.cod#L2535)
+as a local binding. A caller supplying an explicit destination
+continues to pass that destination. See CoD v0.12.2
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#owner-qualified-construction)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#relocation-and-publication).
+
+A private 128-unit observer prepared the selected operand with
+the earlier compound forms of primary removed and its unrelated
+terminal rejection replaced by an assertion. The intact operand
+still withheld preparation. Packaged LLVM 23.1.7 executed the
+original helper, a renamed owner, reversed label and child writes
+and each link separately set to null. Each version passed 15,232
+comparisons at each of `-O0` and `-O2` across both link widths,
+including movement with source in the document or separate.
+When the last reserve failed, [registration](#register-the-immutable-message)
+had already published history and count. The earlier numeral and
+saved span remained allocated, the chain received no operand,
+and both temporary text buffers were released.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24
+pcl files through EOF, 2,193,706 bytes for `cfe` and 2,193,688 for
+`cod`. Both stopped at preparation with status 1. The other forms
+of primary and an independent successor remain open.
+
 ### Register the immutable message
 
 At [96cc63ae](https://github.com/e-wrks/cod/tree/96cc63ae23ba24ff7385ce15faa3d4b0a01cfc5d),
