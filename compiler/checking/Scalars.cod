@@ -1661,9 +1661,10 @@ export func bind_call(ctx:Context in N, env:Environment in N, item:const Stateme
     }
 }
 
-export func member_test(ctx:Context in N, call:const MemberCall in N) -> void ∀[owner N] {
+export func member_test(ctx:Context in N, call:const MemberCall in N) -> ref const CheckedValue in N ∀[owner N] {
     const ref value = record(ctx, call.expression, PendingCall:ValueAction, make BoolType in N {})
     value.member = call
+    return value
 }
 
 export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environment in N,
