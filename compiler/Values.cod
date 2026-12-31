@@ -1493,7 +1493,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         case fact(facts, expr) of {
                             null -> {}
                             ref value:const CheckedValue in N -> {
-                                if (expr.kind == (Field:ExpressionKind)) {
+                                if (expr.kind == (Field:ExpressionKind) || value.operation_kind == (ReadSlot:ValueAction)) {
                                     step.value = term(graph, entry, source, facts, edge, expr)
                                     return case step.value of { null -> false; _ -> true }
                                 }

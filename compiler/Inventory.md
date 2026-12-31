@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Read later and missing initializer values
+
+At [29f04d62](https://github.com/e-wrks/cod/tree/29f04d62a0fdf559a30ff0efaa5739ee618f9c00),
+[initializer_source](Parser.cod#L820) sends later writes and missing
+values through [payload](Parser.cod#L2048). In `make Link { a=; b=c }`
+the first value is a zero-width MissingInitializer at the semicolon.
+The enclosing loop still consumes that semicolon and attaches b.
+
+The optional Statement is absent here. Its owner still comes from
+the document grant. [Links](checking/Links.cod) checks the target,
+access and owner before copying the parameter into an independent
+local slot. Clearing the local leaves the parameter alone.
+[Sequence](checking/Sequence.cod) checks a returned name at its use
+and follows the chosen role through the expression call even when
+its first witness is a null link. [Values](Values.cod) reads the
+current offset at the argument. See CoD v0.13.1 [binding, access and
+placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+The private 128-unit observer restored the whole initializer_source
+in [the first-write comparison](#group-the-first-initializer).
+It stopped payload before the braced return path. The terminal
+primary, postfix and comma list limits remain. With and without a
+semicolon after a complete first write, the second value reached
+the same field. Omitting a value before a semicolon or closing brace
+registered "initializer". Changing the supplied statement kind to
+ReferenceAssignment selected MissingSource and "assignment source".
+A DirectItem variant cleared the already empty local. This caller
+does not exercise a nonempty provisional statement.
+
+The label, ExpectedItem, snapshot and history entry were allocated
+in the session. Only the completed registration advanced the count
+from 76 to 77 and linked the old history. Failing the next document
+reservation preserved that update without attaching an Argument.
+Packaged `-O0` and `-O2` each passed 3,968 comparisons and 10,576
+first-write replays with both matching layouts, shared or separate
+input storage, movement and each failed reservation. With the
+[verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `c80aa3dd` and cod `137c4dc0` read 137
+sources each including 24 pcl to EOF, 2,214,263 and 2,214,245 bytes.
+Both stopped at preparation with status 1.
+
 ### Group the first initializer
 
 At [35945894](https://github.com/e-wrks/cod/tree/3594589414fdfe17f628786ec262c189b243ac38),
