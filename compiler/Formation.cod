@@ -279,14 +279,14 @@ export data FreeUse {
 # through publication. Even a method without a supported header owns
 # a position in this revision's list.
 export data LocalUse { site:ByteSpan, binder:ByteSpan, ptr next:LocalUse }
-# The product is the type of the local. Its selected storage allows
-# empty workspace construction but supplies no conformance evidence.
 data ViewMethods {
     const ref schema:const DefinitionKey, const ref members:const ReceiverMethods, ptr next:const ViewMethods,
 }
 export data ReceiverParameter {
     const ref declaration:const Parameter, const ref members:const ReceiverMethods, ptr next:const ReceiverParameter,
 }
+# The product is the type of the local. Its selected storage allows
+# empty workspace construction but supplies no conformance evidence.
 export data BuilderLocal {
     const ref declaration:const Statement, const ref product:const DefinitionKey, const ref members:const ReceiverMethods,
 }

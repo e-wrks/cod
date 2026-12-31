@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Save the suffix after the reader advances
+
+At [302b1e6d](https://github.com/e-wrks/cod/tree/302b1e6daa14530f6c4acc01f31cc9d5b3242cbf)
+[retired_number](Parser.cod#L1163) passes the result of
+[Reader.take](grammar/reader/Reader.cod#L112) to
+[saved](grammar/reader/Reader.cod#L41). For `42u8  界` at byte zero
+the saved span is [2,4) even though the reader now sees [6,9).
+The unsigned numeral remains a separate expression at [0,2).
+The grouping rule still owns any sign.
+
+The [selected member](checking/Sequence.cod#L84) has its own
+activation. Using it as the previous free call would lose the
+enclosing demand for `saved`. Check the returned product key against
+the parameter without an owner binder. Its inline words cross the
+[successful call edge](Values.cod#L432) together. The document
+grant applies to the subsequent allocation of a stored copy.
+See CoD v0.12.2 [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#bits-payloads)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#argument-binding-and-defaults).
+
+The private 128-unit operand observer kept the [terminal forms and
+six guards](#select-the-methods-of-an-inferred-reader), then returned
+a `RetiredSuffix` leaf from the number’s start to the saved word’s
+end. Packaged LLVM 23.1.7 ran 9,472 comparisons at each of `-O0`
+and `-O2` with both widths separately, moving document storage
+and each allocation failed in turn. A failed span allocation
+preserved the unlinked number and the advanced cursor. Failure
+on the next reservation kept the span too.
+
+The same counts passed with the two field declarations reversed,
+the two writes reversed, and two successive `r.take()` arguments
+saving either the earlier or the later pair. A failing assertion
+after advancing but before returning the pair prevented entry to
+`saved` in the reached cases of 8,320 further comparisons per level.
+The intact input and the terminal forms with the full message
+builder still withheld preparation.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read all 137 sources including
+24 pcl files through EOF, 2,180,603 bytes for `cfe` and 2,180,585
+for `cod`. Both stopped at preparation with status 1. The message,
+diagnostic registration on this path and a runnable successor
+remain open.
+
 ### Select the methods of an inferred reader
 
 At [d4fe2c50](https://github.com/e-wrks/cod/tree/d4fe2c5065084af642695bfc99e35f0c450a2556)

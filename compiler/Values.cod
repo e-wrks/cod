@@ -206,7 +206,10 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                     ProductType -> {
                         case item.input of {
                             null -> { case item.initializer of { null -> {}; _ -> { pair <- true } } }
-                            _ -> { if (edge == 0:ByteLength) return false }
+                            ref arg:const CallInput in N -> {
+                                if (arg.form == (BitsInput:InputForm)) { pair <- true }
+                                else { if (edge == 0:ByteLength) return false }
+                            }
                         }
                     }
                     ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return false }
@@ -233,7 +236,7 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 if (!closed && !(formal && fn.result == (GroupResult:ResultForm))) {
                     fn.slots = make Slot in G {
                         passing <- passing; pair <- pair; binder <- item.binder.first; parameter <- formal; counted <- counted(item.target)
-                        managed <- formal && managed(item.target, edge); next = fn.slots
+                        managed <- formal && !pair && managed(item.target, edge); next = fn.slots
                     }
                 }
                 cursor = item.next
@@ -424,6 +427,15 @@ func managed_offset(input:Term in G) -> bool ∀[const owner G] {
 
 # A local array receipt already holds its controller and offset.
 # An incoming array can instead supply a span at a synchronous use.
+# The whole value crosses a successful call edge. Its tag alone
+# cannot represent either of the two components.
+export func immediate(input:const Term in G) -> bool ∀[const owner G] {
+    return case input.called of {
+        null -> false
+        ref target:const Function in G -> target.result == (ImmediateResult:ResultForm)
+    }
+}
+
 func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G] {
     if (!dest.parameter) return false
     if (input.operation_kind == (RelayGroup:ValueAction) || input.operation_kind == (SupplyGroup:ValueAction) ||
@@ -431,6 +443,8 @@ func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G
     if (input.operation_kind == (PassSlot:ValueAction)) return dest.passing == (WordSlot:Passing)
     if (input.operation_kind == (RelayView:ValueAction)) return dest.passing == (ViewSlot:Passing)
     if (dest.passing != (OrdinarySlot:Passing)) return false
+    if (immediate(input)) return dest.pair
+    if (dest.pair) return false
     if (input.operation_kind == (ReadCapture:ValueAction)) return dest.managed
     if (input.operation_kind == (ReadRecord:ValueAction)) return dest.managed
     if (input.counted != dest.counted) return false
@@ -508,7 +522,10 @@ func component(graph:Functions in G, entry:const ReachedText in N, value:const C
     case value.slot of {
         null -> { return null in G }
         ref slot:const ValueSlot in N -> {
-            case slot.initializer of { null -> { return null in G }; _ -> {} }
+            case slot.input of {
+                null -> { case slot.initializer of { null -> { return null in G }; _ -> {} } }
+                ref input:const CallInput in N -> { if (input.form != (BitsInput:InputForm)) return null in G }
+            }
             case slot.target of {
                 ProductType { const ref key = product } -> {
                     case declared_product(entry, key) of {
@@ -655,7 +672,13 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 ref slot:const ValueSlot in N -> {
                     result.binder <- slot.binder.first
                     case slot.target of {
-                        ProductType -> { case slot.initializer of { null -> {}; _ -> { return null in G } } }
+                        ProductType -> {
+                            case slot.initializer of { null -> {}; _ -> { return null in G } }
+                            case slot.input of {
+                                null -> {}
+                                ref input:const CallInput in N -> { if (input.form == (BitsInput:InputForm)) return null in G }
+                            }
+                        }
                         _ -> {}
                     }
                     case slot.matched_field of { null -> {}; _ -> { result.managed <- true } }

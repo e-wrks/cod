@@ -12,7 +12,7 @@ using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, WordPlace, SelectedFunction, LinkInput }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, WordPlace, SelectedFunction, LinkInput, BitsInput }
 export data ViewAccess =
     InstalledView { const ref provider:const Actions, const ref read:const EffectRead, const ref installed:const ViewInstallation }
   | FormalView { const ref input:const CallInput, const ref role:const ViewRole }
@@ -1296,6 +1296,21 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ProductType { const ref target = product } -> {
+            case slot.binder of {
+                null -> {
+                    if (arg.form != (BitsInput:InputForm)) return false
+                    case arg.computed of {
+                        null -> { return false }
+                        ref value:const CheckedValue in N -> {
+                            return case value.target of {
+                                ProductType { const ref key = product } -> same_key(key, target)
+                                _ -> false
+                            }
+                        }
+                    }
+                }
+                _ -> {}
+            }
             if (!product_input(arg, target, slot)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
@@ -1447,7 +1462,7 @@ export func bind_function(call:Application in N, slot:const ValueSlot in N,
     }
 }
 
-export enum MemberUse:UInt8 { ReadAccessor, TestMember, CallMember, BindMember }
+export enum MemberUse:UInt8 { ReadAccessor, TestMember, CallMember, BindMember, ValueMember }
 
 # Examine every declaration of the requested member in the effective
 # view. Check the result and departure only after input selection.
@@ -1489,6 +1504,9 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                     if (accessor) {
                         if (header.procedure) return OutsideSubset:CallCheck
                         case header.result of { UInt64Brand -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
+                    }
+                    if (use == (ValueMember:MemberUse)) {
+                        case header.result of { ProductType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                     }
                     if (use == (BindMember:MemberUse)) {
                         case header.result of { RequiredProduct -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }

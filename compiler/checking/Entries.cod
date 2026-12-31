@@ -521,12 +521,11 @@ func receiver_call(here prepare(ref inputs:CallInputs in N) -> bool,
                 check.result.gap = expression
                 return false
             }
-            if (use == (BindMember:MemberUse)) {
+            if (use == (BindMember:MemberUse) || use == (ValueMember:MemberUse)) {
                 case call.method of {
                     null -> { return false }
                     ref method:const MemberMethod in N -> {
                         call.activation = member_application(call, method)
-                        check.last_call = call.activation
                     }
                 }
             }

@@ -10,7 +10,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered, header }
 using "./ResultSlots.cod" ComponentIndex
-using "./Values.cod" { Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { immediate, Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" decoder
 using "./Launch.cod" ArgumentLoad
@@ -125,10 +125,7 @@ func controller(out:StringBuilder in O, value:const Term in G) -> void ∀[owner
 }
 
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
-    val plain <- case expr.called of {
-        null -> false
-        ref callee:const Function in G -> callee.result == (ImmediateResult:ResultForm)
-    }
+    val plain <- immediate(expr)
     ptr cursor:const Term in G = expr.first
     val more <- true
     while (more) {
@@ -210,7 +207,8 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                         else {
                             if (item.managed) { controller(out, item) out.append(", ") }
                         }
-                        tag(out, "i64 %v", item.id)
+                        if (immediate(item)) { tag(out, "%Plain %answer", item.id) }
+                        else { tag(out, "i64 %v", item.id) }
                     }
                 }
                 case item.next of { null -> {}; _ -> { out.append(", ") } }
@@ -1012,11 +1010,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             }
                             Assertion -> { branch(out, step, value.id, hold):void }
                             ValueBinding -> {
-                                val pair <- case value.called of {
-                                    null -> false
-                                    ref fn:const Function in G -> fn.result == (ImmediateResult:ResultForm)
-                                }
-                                if (pair) {
+                                if (immediate(value)) {
                                     tag(out, "  store %Plain %answer", value.id)
                                     numbered(out, ", ptr %slot", step.binder)
                                     out.append("\n")
@@ -1116,7 +1110,8 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                                 numbered(out, "ptr %data", name)
                                 out.append(", ")
                             }
-                            numbered(out, "i64 %arg", name)
+                            if (item.pair) { numbered(out, "%Plain %arg", name) }
+                            else { numbered(out, "i64 %arg", name) }
                         }
                     }
                     comma <- true
@@ -1126,7 +1121,8 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                     if (item.pair) { out.append(" = alloca %Plain\n") }
                     else { out.append(" = alloca i64\n") }
                     if (item.parameter) {
-                        numbered(out, "  store i64 %arg", name)
+                        if (item.pair) { numbered(out, "  store %Plain %arg", name) }
+                        else { numbered(out, "  store i64 %arg", name) }
                         numbered(out, ", ptr %slot", name)
                         out.append("\n")
                     }
