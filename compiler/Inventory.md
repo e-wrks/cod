@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the forwarded parser group
+
+At [65b992b2](https://github.com/e-wrks/cod/tree/65b992b2285bf659e7331d1aaea7f78036fa7baf)
+the checker reaches [delivered](../bundled/pcl/Parsing.cod) through
+`item` and `child`. The group that calls [reader](grammar/reader/Reader.cod)
+still belongs to [collect](Parser.cod). It sees the original token loan
+and pending record, including through the enclosing group passed to
+`during`. [Each invocation](checking/Bodies.cod) uses the bound formal
+and a fresh full scope under the current installations. The same
+operation serves `during` and `with_progress`. The installed view supplies
+one [lookup operation](checking/Views.cod) for actual arguments and
+field reads.
+
+The parser group returns void. Normal completion reaches `return true`.
+The [installed handler](checking/Installations.cod) has its own
+`return false` targeting this invocation of `delivered`. Only a transfer
+through that binding selects this answer. See CoD v0.12.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access),
+[Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#bottom-returning-here-symbols)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A private 122-source observer followed the two answers independently.
+Changing either Boolean changed only its checked value. Renaming the
+formal or putting a Boolean before it preserved the selected group.
+Two calls to the same formal kept separate scopes and the same token.
+Inserting `succeed` after the invocation left that statement pending.
+Checking reaches the `Reader` receipt. Its producer body, the following
+`declarations` call and execution of the callbacks and cleanup remain open.
+
+In the first draft, [45c8dbfd](https://github.com/e-wrks/cod/tree/45c8dbfd3a3824e2dff681d9942577707d9ec33f),
+a second seven-input `collect` taking `here committed() -> void`
+exposed a selection error. The explicit `() => {{}}` picked the
+one-parameter overload. [Selection](checking/Calls.cod) now compares
+the written parameter list with the formal signature. In either
+declaration order, both `() => {}` and `() => {{}}` selected the new
+overload and the original `(request) => { … }` selected the original.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131 files
+including 24 pcl through EOF, 1,854,649 bytes for `cfe` and 1,854,631
+for `cod`. Both returned 1 at preparation without producing a successor.
+
 ### Check the child acceptance test
 
 At [25649c11](https://github.com/e-wrks/cod/tree/25649c117ca6ea9429bb1e29e1b73979989b0e72)
