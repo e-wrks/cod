@@ -4,13 +4,13 @@ default {}
 using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Formation.cod" { MethodBody, EntryNames, RecordLocal, RootProduct, same_key }
-using "./../formation" { DefinitionKey, FormalInput, MethodType { BoolType } }
+using "./../formation" { DefinitionKey, MethodType { BoolType } }
 using "./../Syntax.cod" { Routine, Block, Statement, StatementKind, Expression }
 using "./../Project.cod" reached_file
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Construction.cod" initializers
-using "./Calls.cod" { Application, CallInputs, CallInput, InputForm, RecordBuild, Initializers, CallPrefix, selected_result }
-using "./Locals.cod" { Environment, environment, matches_owner }
+using "./Calls.cod" { Application, CallInput, RecordBuild, Initializers, CallPrefix, selected_result }
+using "./Locals.cod" { Environment, environment, anchor }
 using "./Entries.cod" { Checking, EntryChecks, invocation }
 
 func declared_product(entry:const ReachedText in N, key:const DefinitionKey in N)
@@ -27,28 +27,6 @@ func declared_product(entry:const ReachedText in N, key:const DefinitionKey in N
                         cursor = product.next
                     }
                 }
-            }
-        }
-    }
-    return null in N
-}
-
-# This placement comes from a granted role on the live root input.
-# A writable target alone does not confer allocation in its owner.
-func anchor(source:const SourceBytes in N, caller:const Application in N, role:ByteSpan)
-    -> ptr const CallInput in N ∀[const owner N] {
-    ptr cursor:const CallInput in N = caller.inputs.first
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref input:const CallInput in N -> {
-                if (input.form == (RootLoan:InputForm) && matches_owner(source, input, role)) {
-                    case input.formal of {
-                        null -> {}
-                        ref slot:const FormalInput in N -> { if (slot.requires_allocation) return input }
-                    }
-                }
-                cursor = input.next
             }
         }
     }

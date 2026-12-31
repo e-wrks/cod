@@ -3,16 +3,17 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" SourceBytes
-using "./../Syntax.cod" { Block, Statement, StatementKind, Routine, Expression, ExpressionKind }
-using "./../Formation.cod" { EntryNames, MethodBody }
-using "./../formation" MethodType { VoidType }
+using "./../Syntax.cod" { Argument, Block, Statement, StatementKind, Routine, Expression, ExpressionKind }
+using "./../Spelling.cod" same_word
+using "./../Formation.cod" { EntryNames, MethodBody, ByteSlot, same_key }
+using "./../formation" MethodType { ArrayPointer, VoidType }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
-using "./Calls.cod" { Actions, Application, selected_result }
+using "./Calls.cod" { Actions, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
-using "./Locals.cod" { Environment, environment, materialize }
+using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement }
-using "./Regions.cod" builder_local
+using "./Regions.cod" { builder_local, array_loan }
 
 func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
@@ -26,7 +27,7 @@ func effect(check:Checking in N, names:const EntryNames in N, env:Environment in
     return case void_call(check) of { null -> false; _ -> true }
 }
 
-func fixed(env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
+func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
     case names.text of {
         null -> {}
         ref copy:const Statement in N -> {
@@ -36,7 +37,62 @@ func fixed(env:Environment in N, names:const EntryNames in N, item:const Stateme
             }
         }
     }
-    return builder_local(env, names, item)
+    if (builder_local(env, names, item)) return true
+    case env.bytes of { null -> {}; _ -> { return false } }
+    case item.value of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            env.bytes = array_loan(check, item, value)
+            return case env.bytes of { null -> false; _ -> true }
+        }
+    }
+}
+
+func matches_slot(slot:const ByteSlot in N, result:const MethodType in N) -> bool ∀[const owner N] {
+    case result of {
+        ArrayPointer { const ref vector = head, const ref index = axis } -> {
+            return same_key(slot.vector, vector) && same_scalar(slot.axis, index)
+        }
+        _ -> { return false }
+    }
+}
+
+func receive(check:Checking in N, env:Environment in N, slot:const ByteSlot in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    if (!invocation(check, expr, null in N)) return false
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return false }
+                ref ty:const MethodType in N -> { if (!matches_slot(slot, ty)) return false }
+            }
+            case call.destination of {
+                null -> { return false }
+                ref owner_site:const ResultOwner in N -> {
+                    if (!same_word(check.source, slot.owner_name.first, slot.owner_name.past,
+                        owner_site.written.value.first, owner_site.written.value.past)) return false
+                    env.received = make ArrayLoan in N { declaration = slot.declaration; source = call }
+                    return true
+                }
+            }
+        }
+    }
+}
+
+# Returning the received pointer preserves absence and the allocation
+# owner. An IOException never delivers a pointer into the slot.
+func deliver(ctx:Context in N, env:Environment in N, slot:const ByteSlot in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    if (!matches_slot(slot, ctx.result) || !bound_value(env, slot.declaration, expr)) return false
+    case env.received of { null -> { return false }; _ -> {} }
+    case env.caller.destination of {
+        null -> { return false }
+        ref owner_site:const ResultOwner in N -> {
+            return same_word(ctx.source, owner_site.binder.first, owner_site.binder.past,
+                slot.owner_name.first, slot.owner_name.past)
+        }
+    }
 }
 
 # An arm has its own statement sites. The selected predicate determines
@@ -68,7 +124,20 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     case item.kind of {
         ValueBinding -> { return scalar_statement(ctx, check, env, item, expr) }
-        FixedReference -> { return fixed(env, names, item) }
+        FixedReference -> { return fixed(check, env, names, item) }
+        PointerBinding -> {
+            case names.pointer of {
+                null -> { return false }
+                ref slot:const ByteSlot in N -> { return slot.declaration is item && receive(check, env, slot, expr) }
+            }
+        }
+        Return -> {
+            case item.next of { null -> {}; _ -> { return false } }
+            case names.pointer of {
+                null -> { return false }
+                ref slot:const ByteSlot in N -> { return deliver(ctx, env, slot, expr) }
+            }
+        }
         ExpressionStatement -> { return effect(check, names, env, expr) }
         Branch -> {
             return scalar_statement(ctx, check, env, item, expr) &&
@@ -86,18 +155,22 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         last_test = null; last_read = null; last_call = null
     }
     ptr cursor:const Statement in N = block.body
+    ptr returned:const Statement in N = null
     val more <- true
     while (more) {
         case cursor of {
             null -> {
-                case ctx.result of { VoidType -> {}; _ -> { return null in N } }
+                case returned of {
+                    null -> { case ctx.result of { VoidType -> {}; _ -> { return null in N } } }
+                    _ -> {}
+                }
                 case names.gap of { null -> {}; _ -> { return null in N } }
                 case check.current of { null -> {}; _ -> { return null in N } }
                 case env.current of { null -> {}; _ -> { return null in N } }
                 more <- false
             }
             ref item:const Statement in N -> {
-                if (item.kind == (PointerBinding:StatementKind)) {
+                if (item.kind == (Match:StatementKind)) {
                     more <- false
                 } else {
                     case item.value of {
@@ -106,6 +179,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                             if (!step(ctx, check, env, names, item, expr)) return null in N
                         }
                     }
+                    if (item.kind == (Return:StatementKind)) { returned = item }
                     cursor = item.next
                 }
             }
@@ -113,7 +187,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
     }
     return make Actions in N {
         facts = ctx.facts; calls = nested.calls; members = nested.first_member
-        workspace = env.workspace; text = env.text; continuation = cursor
+        workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
     }
 }
 

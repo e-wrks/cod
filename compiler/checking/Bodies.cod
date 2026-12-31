@@ -17,13 +17,13 @@ using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, Me
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, Actions, CallPrefix, PredicateBody, selected_result, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
+using "./Calls.cod" { Application, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
 # operation only for a matching body, input, result and allocation role.
 func copy_result(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
-    header:const MethodHeader in N, head:const DefinitionKey in N, axis:const DefinitionKey in N, role:ByteSpan)
+    header:const MethodHeader in N, head:const DefinitionKey in N, axis:const MethodType in N, role:ByteSpan)
     -> void ∀[owner N] {
     case header.first of {
         null -> { return }
@@ -38,7 +38,7 @@ func copy_result(entry:const ReachedText in N, call:Application in N, body:const
             case names.byte_copy of {
                 null -> {}
                 ref copy:const ByteCopy in N -> {
-                    if (!same_key(head, copy.array) || !same_key(axis, copy.axis)) return;
+                    if (!same_key(head, copy.array) || !same_scalar(axis, copy.axis)) return;
                     case selected_file(entry, call) of {
                         null -> {}
                         ref file:const ReachedText in N -> {

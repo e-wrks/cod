@@ -49,17 +49,22 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
-    ptr actions:const Actions, ptr prefix:const CallPrefix, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
+    ptr destination:const ResultOwner, ptr actions:const Actions, ptr prefix:const CallPrefix, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
 }
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
         expression = value; callee = use; form <- FreeInvocation:CallForm
-        method = null; body = null; handler = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+        method = null; body = null; handler = null; destination = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
 
-# An explicit argument grants the call its caller's lexical owner.
+# The allocator is the same granted input through result-only relays.
+export data ResultOwner {
+    const ref written:const Argument, const ref binder:const ByteSpan, const ref allocator:const CallInput,
+    const ref caller:const Application,
+}
+# An explicit here argument grants the call its caller's lexical owner.
 # It does not establish how the callee obtains the returned target.
 export data OwnerArgument {
     const ref written:const Argument, const ref binder:const ByteSpan, const ref activation:const Application,
@@ -72,7 +77,8 @@ export data ArrayLoan { const ref declaration:const Statement, const ref source:
 # A present continuation is the first statement still to check.
 export data Actions {
     const ref facts:const Computation, ptr calls:const Application, ptr members:const MemberCall,
-    ptr workspace:const Workspace, ptr text:const TextCopy, ptr continuation:const Statement,
+    ptr workspace:const Workspace, ptr text:const TextCopy, ptr path:const ArrayLoan,
+    ptr received:const ArrayLoan, ptr returned:const Statement, ptr continuation:const Statement,
 }
 export data MemberCall {
     const ref expression:const Expression, const ref inputs:CallInputs,
@@ -273,11 +279,10 @@ func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[c
     }
 }
 
-# A label chooses the formal owner. Before binding it to here, require
-# each input already paired with that role to have this same activation.
-# A tree loan cannot supply the caller's lexical storage.
+# The explicit result owner must agree with inputs sharing that role.
+# A missing allocator here denotes the current lexical activation.
 func permits_input(item:const CallInput in N, binder:const ByteSpan in N,
-    activation:const Application in N) -> bool ∀[const owner N] {
+    activation:const Application in N, ptr allocator:const CallInput in N) -> bool ∀[const owner N] {
     case item.formal of {
         null -> { return false }
         ref slot:const FormalInput in N -> {
@@ -287,20 +292,24 @@ func permits_input(item:const CallInput in N, binder:const ByteSpan in N,
             }
         }
     }
+    case allocator of {
+        null -> {}
+        ref input:const CallInput in N -> { return corresponds(input, item) }
+    }
     case lexical_owner(item) of {
         null -> { return false }
         ref prior:const Application in N -> { return prior is activation }
     }
 }
 
-export func permits_here(inputs:const CallInputs in N, binder:const ByteSpan in N,
-    activation:const Application in N) -> bool ∀[const owner N] {
+export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in N,
+    activation:const Application in N, ptr allocator:const CallInput in N) -> bool ∀[const owner N] {
     ptr cursor:const CallInput in N = inputs.first
     while (true) {
         case cursor of {
             null -> { return true }
             ref item:const CallInput in N -> {
-                if (!permits_input(item, binder, activation)) return false
+                if (!permits_input(item, binder, activation, allocator)) return false
                 cursor = item.next
             }
         }
@@ -446,7 +455,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
 }
 
 func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
-    index:const DefinitionKey in N) -> bool ∀[const owner N] {
+    index:const MethodType in N) -> bool ∀[const owner N] {
     case array_loan_input(arg) of {
         null -> { return false }
         ref loan:const ArrayLoan in N -> {
@@ -455,7 +464,7 @@ func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
                 ref result:const MethodType in N -> {
                     case result of {
                         ArrayReference { const ref vector = head, const ref position = axis } -> {
-                            return same_key(vector, target) && same_key(position, index)
+                            return same_key(vector, target) && same_scalar(position, index)
                         }
                         _ -> { return false }
                     }
@@ -486,7 +495,12 @@ func branded_input(arg:const CallInput in N, expected:const DefinitionKey in N) 
                         null -> { return false }
                         ref result:const MethodType in N -> {
                             case result of {
-                                ArrayReference { const ref actual = axis } -> { return same_key(actual, expected) }
+                                ArrayReference { const ref actual = axis } -> {
+                                    return case actual of {
+                                        UInt64Brand { const ref key = brand } -> same_key(key, expected)
+                                        _ -> false
+                                    }
+                                }
                                 _ -> { return false }
                             }
                         }

@@ -41,9 +41,9 @@ func zero(source:const SourceBytes in N, ptr expr:const Expression in N) -> bool
 }
 
 # The size call takes text alone. The byte call additionally takes
-# the current index converted to the storage primitive's UInt64.
+# the current index, converting a branded position to UInt64.
 func primitive(scope:const Bindings in W, source:const SourceBytes in N,
-    ptr expr:const Expression in N, text:ByteSpan, ptr index:const ByteSpan in N)
+    ptr expr:const Expression in N, text:ByteSpan, ptr index:const ByteSpan in N, direct:bool)
     -> ptr const FreeUse in N ∀[const owner W, owner N] {
     case expr of {
         null -> { return null in N }
@@ -58,7 +58,7 @@ func primitive(scope:const Bindings in W, source:const SourceBytes in N,
                     case index of {
                         null -> { case arg.next of { null -> {}; _ -> { return null in N } } }
                         ref item:const ByteSpan in N -> {
-                            if (!position(scope, source, arg.next, item)) return null in N
+                            if (!position(scope, source, arg.next, item, direct)) return null in N
                         }
                     }
                 }
@@ -77,12 +77,14 @@ func primitive(scope:const Bindings in W, source:const SourceBytes in N,
 }
 
 func position(scope:const Bindings in W, source:const SourceBytes in N,
-    ptr arg:const Argument in N, index:ByteSpan) -> bool ∀[const owner W, const owner N] {
+    ptr arg:const Argument in N, index:ByteSpan, direct:bool) -> bool ∀[const owner W, const owner N] {
     case arg of {
         null -> { return false }
         ref item:const Argument in N -> {
-            if (!plain(item) || item.value.kind != (Annotation:ExpressionKind)) return false
+            if (!plain(item)) return false
             case item.next of { null -> {}; _ -> { return false } }
+            if (direct && local(source, item.value, index)) return true
+            if (item.value.kind != (Annotation:ExpressionKind)) return false
             case item.value.label of {
                 null -> { return false }
                 ref ty:const ByteSpan in N -> {
@@ -93,26 +95,26 @@ func position(scope:const Bindings in W, source:const SourceBytes in N,
     }
 }
 
-func bounds(source:const SourceBytes in N, array:ByteSpan, axis:ByteSpan, ptr expr:const Expression in N)
-    -> bool ∀[const owner N] {
+# The explicit zero establishes the axis of this exclusive traversal.
+func bounds(source:const SourceBytes in N, array:ByteSpan, ptr expr:const Expression in N)
+    -> ptr const ByteSpan in N ∀[const owner N] {
     case expr of {
-        null -> { return false }
+        null -> { return null in N }
         ref value:const Expression in N -> {
-            if (value.kind != (Binary:ExpressionKind)) return false
+            if (value.kind != (Binary:ExpressionKind)) return null in N
             case value.operation of {
-                null -> { return false }
+                null -> { return null in N }
                 ref op:const Operation in N -> {
-                    case op.stride of { null -> {}; _ -> { return false } }
-                    if (!named(source, op.first, op.past, "..")) return false
-                    if (op.left.kind != (Annotation:ExpressionKind) || !zero(source, op.left.child)) return false
-                    case op.left.label of {
-                        null -> { return false }
-                        ref ty:const ByteSpan in N -> { if (!same(source, ty, axis)) return false }
-                    }
-                    if (op.right.kind != (Field:ExpressionKind) || !local(source, op.right.child, array)) return false
+                    case op.stride of { null -> {}; _ -> { return null in N } }
+                    if (!named(source, op.first, op.past, "..")) return null in N
+                    if (op.left.kind != (Annotation:ExpressionKind) || !zero(source, op.left.child)) return null in N
+                    if (op.right.kind != (Field:ExpressionKind) || !local(source, op.right.child, array)) return null in N
                     case op.right.label of {
-                        null -> { return false }
-                        ref field:const ByteSpan in N -> { return named(source, field.first, field.past, "size") }
+                        null -> { return null in N }
+                        ref field:const ByteSpan in N -> {
+                            if (!named(source, field.first, field.past, "size")) return null in N
+                            return op.left.label
+                        }
                     }
                 }
             }
@@ -135,7 +137,7 @@ func destination(source:const SourceBytes in N, transfer:const Transfer in N, ar
 }
 
 func write_byte(scope:const Bindings in W, source:const SourceBytes in N, loop:const Statement in N,
-    text:ByteSpan, array:ByteSpan, index:const ByteSpan in N) -> ptr const FreeUse in N ∀[const owner W, owner N] {
+    text:ByteSpan, array:ByteSpan, index:const ByteSpan in N, direct:bool) -> ptr const FreeUse in N ∀[const owner W, owner N] {
     if (same(source, text, index) || same(source, array, index)) return null in N
     case loop.group of {
         null -> { return null in N }
@@ -151,7 +153,7 @@ func write_byte(scope:const Bindings in W, source:const SourceBytes in N, loop:c
                             if (!destination(source, transfer, array, index)) return null in N
                         }
                     }
-                    return primitive(scope, source, item.value, text, index)
+                    return primitive(scope, source, item.value, text, index, direct)
                 }
             }
         }
@@ -160,7 +162,7 @@ func write_byte(scope:const Bindings in W, source:const SourceBytes in N, loop:c
 
 func traversal(scope:const Bindings in W, source:const SourceBytes in N, loop:const Statement in N,
     text:ByteSpan, array:ByteSpan, axis:ByteSpan) -> ptr const FreeUse in N ∀[const owner W, owner N] {
-    if (same(source, text, array) || !bounds(source, array, axis, loop.value)) return null in N
+    if (same(source, text, array)) return null in N
     case loop.next of {
         null -> { return null in N }
         ref tail:const Statement in N -> {
@@ -171,7 +173,7 @@ func traversal(scope:const Bindings in W, source:const SourceBytes in N, loop:co
     case loop.binding of {
         null -> { return null in N }
         ref index:const ByteSpan in N -> {
-            case write_byte(scope, source, loop, text, array, index) of {
+            case write_byte(scope, source, loop, text, array, index, builtin_name(scope, source, axis, "UInt64")) of {
                 null -> { return null in N }
                 ref use:const FreeUse in N -> {
                     if (use.facility != (TextByte:Facility)) return null in N
@@ -186,15 +188,24 @@ func traversal(scope:const Bindings in W, source:const SourceBytes in N, loop:co
 func allocation(scope:const Bindings in W, source:const SourceBytes in N,
     text:ByteSpan, array:ByteSpan, head:ByteSpan, owner_name:ByteSpan,
     length:const Expression in N, loop:const Statement in N) -> ptr const ByteCopy in N ∀[const owner W, owner N] {
-    if (length.kind != (Annotation:ExpressionKind)) return null in N
-    case primitive(scope, source, length.child, text, null in N) of {
+    case bounds(source, array, loop.value) of {
         null -> { return null in N }
-        ref size_call:const FreeUse in N -> {
-            if (size_call.facility != (TextSize:Facility)) return null in N
-            case size_call.methods of { null -> {}; _ -> { return null in N } }
-            case length.label of {
+        ref axis:const ByteSpan in N -> {
+            ptr size:const Expression in N = length
+            if (length.kind == (Annotation:ExpressionKind)) {
+                case length.label of {
+                    null -> { return null in N }
+                    ref label:const ByteSpan in N -> { if (!same(source, label, axis)) return null in N }
+                }
+                size = length.child
+            } else {
+                if (!builtin_name(scope, source, axis, "UInt64")) return null in N
+            }
+            case primitive(scope, source, size, text, null in N, false) of {
                 null -> { return null in N }
-                ref axis:const ByteSpan in N -> {
+                ref size_call:const FreeUse in N -> {
+                    if (size_call.facility != (TextSize:Facility)) return null in N
+                    case size_call.methods of { null -> {}; _ -> { return null in N } }
                     case traversal(scope, source, loop, text, array, axis) of {
                         null -> { return null in N }
                         ref byte_call:const FreeUse in N -> {

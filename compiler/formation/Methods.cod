@@ -24,8 +24,10 @@ export data MethodType =
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
   | HandleType { const ref resource:const DefinitionKey }
-  | ByteArrayType { const ref head:const DefinitionKey, const ref axis:const DefinitionKey }
-  | ArrayReference { const ref head:const DefinitionKey, const ref axis:const DefinitionKey,
+  | ByteArrayType { const ref head:const DefinitionKey, const ref axis:const MethodType }
+  | ArrayReference { const ref head:const DefinitionKey, const ref axis:const MethodType,
+        const ref role:const ByteSpan, const ref label:const SourceBytes }
+  | ArrayPointer { const ref head:const DefinitionKey, const ref axis:const MethodType,
         const ref role:const ByteSpan, const ref label:const SourceBytes }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan }
   | CheckedType { const ref exception:const DefinitionKey }
@@ -93,7 +95,7 @@ func copy_role(site:ByteSpan) -> ref const ByteSpan in W ∀[owner W] {
     return make ByteSpan in W { first <- site.first; past <- site.past }
 }
 
-func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
+export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
         UInt8Type -> { return make UInt8Type in W {} }
         UInt64Type -> { return make UInt64Type in W {} }
@@ -116,12 +118,18 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
         HandleType { const ref key = resource } -> { return make HandleType in W { resource = copy_identity(key) where [W -> W] } }
         ByteArrayType { const ref vector = head, const ref index = axis } -> {
             return make ByteArrayType in W {
-                head = copy_identity(vector) where [W -> W]; axis = copy_identity(index) where [W -> W]
+                head = copy_identity(vector) where [W -> W]; axis = copy_type(index) where [W -> W]
             }
         }
         ArrayReference { const ref vector = head, const ref index = axis, const ref site = role, const ref name = label } -> {
             return make ArrayReference in W {
-                head = copy_identity(vector) where [W -> W]; axis = copy_identity(index) where [W -> W]
+                head = copy_identity(vector) where [W -> W]; axis = copy_type(index) where [W -> W]
+                role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
+            }
+        }
+        ArrayPointer { const ref vector = head, const ref index = axis, const ref site = role, const ref name = label } -> {
+            return make ArrayPointer in W {
+                head = copy_identity(vector) where [W -> W]; axis = copy_type(index) where [W -> W]
                 role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
@@ -333,6 +341,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
 func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[const owner W] {
     case header.result of {
         ArrayReference { const ref name = role } -> { if (name.first == binder.first) return true }
+        ArrayPointer { const ref name = role } -> { if (name.first == binder.first) return true }
         _ -> {}
     }
     ptr cursor:const FormalInput in W = header.first
@@ -362,8 +371,8 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
 }
 
 # The result refers to a binder in the declaration, independent of
-# the spelling at any receiving site. A required readonly byte array
-# has an explicit allocation owner. A nullable loan may borrow its owner.
+# the spelling at any receiving site. Both byte array results require
+# allocation authority. A nullable product may borrow its owner.
 func reference_result(mode:ByteSpan, routine:const Routine in N, source:const SourceBytes in I,
     ty:const TypeUse in N, target:const MethodType in W) -> ptr const MethodType in W
     ∀[const owner N, const owner I, owner W] {
@@ -384,7 +393,14 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                             return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W] }
                         }
                         ByteArrayType { const ref vector = head, const ref index = axis } -> {
-                            if (!named(source, mode.first, mode.past, "ref") || binder.kind != (Owner:BinderKind)) return null in W
+                            if (binder.kind != (Owner:BinderKind)) return null in W
+                            if (named(source, mode.first, mode.past, "ptr")) {
+                                return make ArrayPointer in W {
+                                    head = vector; axis = index; role = copy_role(binder.name) where [W -> W]
+                                    label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
+                                }
+                            }
+                            if (!named(source, mode.first, mode.past, "ref")) return null in W
                             return make ArrayReference in W {
                                 head = vector; axis = index; role = copy_role(binder.name) where [W -> W]
                                 label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
