@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow [the local Reader](compiler/Parser.cod#L940) through the bracket and parenthesis tests. Check the extent of a handle acquisition and the owner of a bare construction.
+- **In progress** `prod-compiler` — Preserve [manager names and fields](compiler/Parser.cod#L997) as inline spans. Check the extra selector rejection before publishing the clause.
+- **Delivered** `prod-compiler` — [The bounded construction reader](compiler/Inventory.md#keep-the-handle-extent-and-placement) saves the closing parenthesis of a handle acquisition and the owner name of a bare make while leaving the next token available.
 - **Delivered** `prod-compiler` — [The make head](compiler/Inventory.md#keep-the-document-target-through-make) survives document growth inside the parser callback. The comparison stops ordinary parsing at Arguments.
-- **Delivered** `prod-compiler` — [Family selection](compiler/Inventory.md#select-a-family-at-the-requested-spelling) keeps a symbol-only contract available for a handler. Contributing the first method to an imported family requires a named import.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [ec50c910](compiler/Inventory.md#keep-the-document-target-through-make) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [be917a67](compiler/Inventory.md#keep-the-handle-extent-and-placement) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

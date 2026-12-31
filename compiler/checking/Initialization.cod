@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Membe
 using "./../Formation.cod" { ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, formal, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input }
+using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input, record_at }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, cell_literal }
 using "./Records.cod" selected_product
@@ -70,13 +70,36 @@ func matching_formal(ctx:const Context in N, value:const CheckedValue in N,
     }
 }
 
-func prior_link(field:const ProductField in N, value:const CheckedValue in N, owner_input:const CallInput in N)
+# A field selection keeps its own base. The grant for a local
+# record is the anchor of the make in this activation.
+func field_owner(env:const Environment in N, ptr owner_input:const CallInput in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case owner_input of {
+        null -> { return null in N }
+        ref root:const CallInput in N -> {
+            case root.formal of { null -> {}; _ -> { return root } }
+            case root.record of {
+                null -> {}
+                ref build:const RecordBuild in N -> {
+                    if (build.activation is env.caller) return build.anchor
+                    return null in N
+                }
+            }
+            case root.loan of {
+                null -> { return root }
+                ref loan:const RequiredLoan in N -> { return loan_anchor(loan) }
+            }
+        }
+    }
+}
+
+func prior_link(env:const Environment in N, field:const ProductField in N, value:const CheckedValue in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
     if (field.declaration.mode != (Nullable:FieldMode)) return false
     case value.projection of {
         null -> { return false }
         ref source:const Projection in N -> {
-            if (source.owner_input is not owner_input || source.field.declaration.mode != (Nullable:FieldMode)) return false
+            if (field_owner(env, source.owner_input) is not owner_input || source.field.declaration.mode != (Nullable:FieldMode)) return false
             if (source.readonly) {
                 case field.declaration.readonly of { null -> { return false }; _ -> {} }
             }
@@ -184,6 +207,15 @@ func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
         null -> {}
         ref input:const CallInput in N -> { return fixed_link(ctx, env, field, owner_input, expr, input) }
     }
+    if (expr.kind == (Name:ExpressionKind)) {
+        case selected_link(ctx.facts, env) of {
+            null -> {}
+            ref link:const ProductReceipt in N -> {
+                if (!shares_owner(ctx, link.owner_input, owner_input)) return null in N
+                return slot_link(ctx, check, env, field, expr, link)
+            }
+        }
+    }
     case checked_operand(ctx, check, env, expr) of {
         null -> { return null in N }
         ref value:const CheckedValue in N -> {
@@ -206,10 +238,10 @@ func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
                                 }
                             }
                         }
-                        _ -> { if (!prior_link(field, value, owner_input)) return null in N }
+                        _ -> { if (!prior_link(env, field, value, owner_input)) return null in N }
                     }
                 }
-                _ -> { if (!prior_link(field, value, owner_input)) return null in N }
+                _ -> { if (!prior_link(env, field, value, owner_input)) return null in N }
             }
             return value
         }
@@ -221,18 +253,24 @@ func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
 func local_link(ctx:Context in N, check:Checking in N, env:Environment in N,
     field:const ProductField in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    if (field.declaration.mode != (Nullable:FieldMode) || expr.kind != (Name:ExpressionKind)) return null in N
+    if (expr.kind != (Name:ExpressionKind)) return null in N
     case selected_link(ctx.facts, env) of {
         null -> { return null in N }
         ref link:const ProductReceipt in N -> {
             if (link.lexical is not ctx.facts) return null in N
-            if (!links_to(field, link.slot.target)) return null in N
-            if (link.slot.readonly) {
-                case field.declaration.readonly of { null -> { return null in N }; _ -> {} }
-            }
-            return checked_operand(ctx, check, env, expr)
+            return slot_link(ctx, check, env, field, expr, link)
         }
     }
+}
+
+func slot_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    field:const ProductField in N, expr:const Expression in N, link:const ProductReceipt in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (field.declaration.mode != (Nullable:FieldMode) || !links_to(field, link.slot.target)) return null in N
+    if (link.slot.readonly) {
+        case field.declaration.readonly of { null -> { return null in N }; _ -> {} }
+    }
+    return checked_operand(ctx, check, env, expr)
 }
 
 export func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
@@ -309,15 +347,43 @@ func destination(ctx:Context in N, check:Checking in N, env:Environment in N, le
     }
 }
 
+# A stored link and a local pointer can both receive this offset.
+func read_record(ctx:Context in N, env:Environment in N, build:const RecordBuild in N,
+    expr:const Expression in N, target:const MethodType in N) -> ptr CheckedValue in N ∀[owner N] {
+    if (!bound_value(env, build.declaration, expr)) return null in N
+    const ref read = record(ctx, expr, ReadRecord:ValueAction, target)
+    read.record = build
+    return read
+}
+
 # Both operands remain attached to their own expressions. The selected
 # construction determines the source, independently of the old field.
-# A local pointer can receive a fresh allocation, the target saved
-# at a match, or a link from that target. Only the first can grow here.
+# A local pointer can receive a new allocation, an earlier make,
+# a matched target or a link from it. Only the first can grow here.
 export func assign_local(ctx:Context in N, check:Checking in N, env:Environment in N,
     dest:const ProductReceipt in N, left:const Expression in N, expr:const Expression in N)
     -> bool ∀[owner N] {
     if (left.kind != (Name:ExpressionKind)) return false
-    case checked_operand(ctx, check, env, left) of { null -> { return false }; _ -> {} }
+    case checked_operand(ctx, check, env, left) of {
+        null -> { return false }
+        ref place:const CheckedValue in N -> {
+            if (expr.kind == (Name:ExpressionKind) && dest.lexical is not ctx.facts) {
+                case env.current of {
+                    null -> { return false }
+                    ref use:const LocalUse in N -> {
+                        case record_at(env, use.binder) of {
+                            null -> { return false }
+                            ref build:const RecordBuild in N -> {
+                                if (build.activation is not env.caller || !same_key(build.fields.product.key, dest.slot.target)) return false
+                                if (build.anchor is not dest.owner_input) return false
+                                return case read_record(ctx, env, build, expr, place.target) of { null -> false; _ -> true }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
         if (dest.lexical is not ctx.facts) {
             case selected_product(ctx.entry, env.names, expr) of {
@@ -398,10 +464,7 @@ func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField 
         null -> {}
         ref source:const RecordBuild in N -> {
             if (source.anchor is not owner_input || !links_to(dest, source.fields.product.key)) return null in N
-            if (!bound_value(env, source.declaration, expr)) return null in N
-            const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
-            read.record = source
-            return read
+            return read_record(ctx, env, source, expr, dest.target)
         }
     }
     case input.loan of {
@@ -434,29 +497,11 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
         null -> { return false }
         ref dest:const Projection in N -> {
             if (!dest.rebindable) return false
-            ptr target:const CallInput in N = dest.owner_input
             case dest.owner_input of {
                 null -> { return case local_link(ctx, check, env, dest.field, expr) of { null -> false; _ -> true } }
-                ref root:const CallInput in N -> {
-                    # A formal is already the local owner witness, even
-                    # when its caller supplied a constructed record.
-                    case root.formal of {
-                        null -> {
-                            case root.loan of {
-                                null -> {}
-                                ref loan:const RequiredLoan in N -> { target = loan_anchor(loan) }
-                            }
-                        }
-                        _ -> {}
-                    }
-                    case root.record of {
-                        null -> {}
-                        ref build:const RecordBuild in N -> {
-                            if (build.activation is env.caller) { target = build.anchor }
-                        }
-                    }
-                }
+                _ -> {}
             }
+            ptr target:const CallInput in N = field_owner(env, dest.owner_input)
             case target of {
                 null -> { return false }
                 ref grant:const CallInput in N -> {

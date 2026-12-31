@@ -20,7 +20,7 @@ using "./Initialization.cod" { initialized, construct_local, assign_record, assi
 using "./Calls.cod" { Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, local_input, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { record, Context, slot, pass_component, word_product, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Scalars.cod" { record, Context, slot, pass_component, word_product, bind_component, value_context, delayed_write, scalar_statement, member_test, save_value, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
@@ -201,7 +201,7 @@ func member(ctx:Context in N, check:Checking in N, names:const EntryNames in N, 
     }}, check, names, expr, use)
 }
 
-func test(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
+func scalar_or_test(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     if (expr.kind == (Call:ExpressionKind)) {
         case expr.child of {
@@ -211,7 +211,17 @@ func test(ctx:Context in N, check:Checking in N, names:const EntryNames in N, en
                     if (!member(ctx, check, names, env, expr, TestMember:MemberUse)) return false
                     case check.result.last_member of {
                         null -> { return false }
-                        ref selected:const MemberCall in N -> { member_test(ctx, selected); return true }
+                        ref selected:const MemberCall in N -> {
+                            const ref value = member_test(ctx, selected)
+                            if (item.kind == (ValueBinding:StatementKind)) {
+                                case item.binding of {
+                                    null -> { return false }
+                                    ref name:const ByteSpan in N -> { save_value(ctx, name, value) }
+                                }
+                                env.slots = ctx.facts.slots
+                            }
+                            return true
+                        }
                     }
                 }
             }
@@ -1023,7 +1033,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     }
                 }
             }
-            return scalar_statement(ctx, check, env, item, expr)
+            return scalar_or_test(ctx, check, names, env, item, expr)
         }
         ReferenceAssignment -> {
             if (expr.kind == (NullLiteral:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
@@ -1035,7 +1045,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                         case selected_link(ctx.facts, env) of {
                             null -> { return false }
                             ref dest:const ProductReceipt in N -> {
-                                if (dest.lexical is ctx.facts || expr.kind == (FieldWrites:ExpressionKind) ||
+                                if (dest.lexical is ctx.facts || expr.kind == (Name:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
                                     expr.kind == (Construction:ExpressionKind)) return assign_local(ctx, check, env, dest, write.destination, expr)
                                 return rebind(ctx, check, env, item, expr)
                             }
@@ -1143,7 +1153,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
         }
         Branch -> {
-            return test(ctx, check, names, env, item, expr) &&
+            return scalar_or_test(ctx, check, names, env, item, expr) &&
                 arm(ctx, check, env, names, item.group, false) && arm(ctx, check, env, names, item.alternative, false)
         }
         _ -> { return false }
@@ -1395,14 +1405,18 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 } else {
                                     case item.kind of {
                                         ViewBinding -> {
-                                            borrowed = view_receipt(ctx, check, invocation, item, expr)
-                                            case borrowed of { null -> { return null in N }; _ -> {} }
-                                            env.borrowed = borrowed
-                                            more <- case names.installed of {
-                                                null -> false
-                                                ref site:const ViewInstallation in N -> case item.next of {
-                                                    null -> false
-                                                    ref next:const Statement in N -> next is site.statement
+                                            if (!step(ctx, check, env, names, item, expr, true)) return null in N
+                                            # Only a supplied group or an installation needs
+                                            # the receipt beyond the lexical environment.
+                                            case invocation of { null -> {}; _ -> { borrowed = env.borrowed } }
+                                            case names.installed of {
+                                                null -> {}
+                                                ref site:const ViewInstallation in N -> {
+                                                    borrowed = env.borrowed
+                                                    more <- case item.next of {
+                                                        null -> false
+                                                        ref next:const Statement in N -> next is site.statement
+                                                    }
                                                 }
                                             }
                                         }
@@ -1464,7 +1478,10 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             case link.prior of {
                                 null -> {}
                                 ref prior:const ProductReceipt in N -> {
-                                    if (link.lexical is not ctx.facts || prior.lexical is not ctx.facts) { more <- false }
+                                    if (link.lexical is not ctx.facts || prior.lexical is not ctx.facts) {
+                                        case enclosing of { null -> {}; _ -> { more <- false } }
+                                        case link.call of { null -> {}; _ -> { more <- false } }
+                                    }
                                 }
                             }
                         }

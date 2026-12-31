@@ -2582,6 +2582,22 @@ func received_record(graph:Functions in G, facts:const Computation in N, loan:co
 
 func received_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
+    case arg.record of {
+        null -> {}
+        ref build:const RecordBuild in N -> {
+            case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+            case build.declaration.value of {
+                null -> { return null in G }
+                ref expr:const Expression in N -> {
+                    case fact(facts, expr) of {
+                        null -> { return null in G }
+                        ref value:const CheckedValue in N -> { if (value.record is not build) return null in G }
+                    }
+                }
+            }
+            return fixed_read(graph, build.declaration)
+        }
+    }
     case arg.loan of {
         null -> { return null in G }
         ref loan:const RequiredLoan in N -> {
