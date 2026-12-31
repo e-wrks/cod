@@ -619,7 +619,10 @@ func ordered_operands(result:Term in G, graph:Functions in G, entry:const Reache
                                     if (!pass_layout(graph, result, arg) || !pass_input(input, dest)) return null in G
                                     if (arg is pending) {
                                         if (!input.managed) return null in G
-                                        if (input.operation_kind != (ReadSlot:ValueAction) &&
+                                        # A copied link also retains its controller
+                                        # when its target is absent.
+                                        if (input.operation_kind != (Grouping:ValueAction) &&
+                                            input.operation_kind != (ReadSlot:ValueAction) &&
                                             input.operation_kind != (ReadField:ValueAction) &&
                                             input.operation_kind != (ReadRecord:ValueAction)) return null in G
                                         result.binder <- input.binder
@@ -782,7 +785,8 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             null -> {}
                             ref target:const Actions in N -> {
                                 case value.target of {
-                                    RequiredProduct -> { invoke.called = product_target(graph, call, target, edge) }
+                                    RequiredProduct -> { invoke.called = product_target(graph, call, target, edge, ScalarResult:ResultForm) }
+                                    ProductType -> { invoke.called = product_target(graph, call, target, edge, ImmediateResult:ResultForm) }
                                     _ -> { invoke.called = self_target(graph, target, facts, ScalarResult:ResultForm) }
                                 }
                                 return operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
@@ -1342,7 +1346,8 @@ func matched_binding(facts:const Computation in N, value:const CheckedValue in N
 # interpretation. Locate its private function on this preparation
 # path, before the result or any descendant can be reused elsewhere.
 func product_target(graph:const Functions in G, call:const Application in N,
-    target:const Actions in N, edge:ByteLength) -> ptr const Function in G ∀[const owner G, const owner N] {
+    target:const Actions in N, edge:ByteLength, result:ResultForm)
+    -> ptr const Function in G ∀[const owner G, const owner N] {
     case call.method of {
         null -> { return null in G }
         ref method:const FreeMethod in N -> {
@@ -1355,7 +1360,7 @@ func product_target(graph:const Functions in G, call:const Application in N,
                         case fn.result_binder of { null -> {}; _ -> { return null in G } }
                         if (fn.site.first == method.name.first && fn.site.past == method.name.past &&
                             fn.package == method.package && same(fn.file, method.filename)) {
-                            if (fn.result != (ScalarResult:ResultForm)) return null in G
+                            if (fn.result != result) return null in G
                             case target.facts.installation of { null -> {}; _ -> { if (!fn.installed) return null in G } }
                             case target.outward of { null -> {}; _ -> { if (!fn.transfer) return null in G } }
                             return fn
@@ -2644,7 +2649,7 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
         null -> {
             case call.reentry of {
                 null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, facts.installation) }
-                ref target:const Actions in N -> { invoke.called = product_target(graph, call, target, edge) }
+                ref target:const Actions in N -> { invoke.called = product_target(graph, call, target, edge, ScalarResult:ResultForm) }
             }
         }
         _ -> { invoke.called = routine_body(graph, entry, call, edge, PlacedResult:ResultForm, facts.installation) }

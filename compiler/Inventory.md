@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Resume the outer type argument list
+
+At [47590d24](https://github.com/e-wrks/cod/tree/47590d24dafc87fcd694e32fd7e7b2b4a2531751),
+[the applied branch](grammar/types/Applications.cod#L101) of type_argument
+can call type_arguments again. In `make Link[U[V], W]`, the inner
+invocation produces the span of `[V]`. Its caller passes the original
+head U, that span and the first inner link to [type_operand](grammar/types/Applications.cod#L56).
+The new Expression retains the label U and the list containing V.
+W follows U in the outer list.
+
+The [recursive call check](checking/Bodies.cod#L330) compares the
+selected product and the [ordered Reader roles](checking/Bodies.cod#L231)
+within the same interpretation. The [active function](Values.cod#L1348)
+must deliver the immediate result. Each call retains its own arguments
+and supplied bodies. The [field read](checking/Scalars.cod#L485)
+starts at the local inner record. Its [owner](checking/Locals.cod#L177)
+is the input that authorized construction. That controller accompanies
+the copied offset through the call and anchors the result even when
+the link is absent. See CoD v0.13.1 [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction)
+and [bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads).
+
+The [bounded construction caller](#construct-an-argument-at-the-call)
+omitted only the quantity branch within type_argument. At each packaged
+level (`-O0`, `-O2`), 5,016 comparisons checked nested lists, modes,
+gaps, comments, UTF-8, following positional arguments, moves and
+allocation failures at both matching widths. Replacing inner.first
+with inner.last and exchanging head and extent each passed 5,016
+comparisons against their respective changed lists or spans. Another
+6,328 selected InParentheses. On `make Link[U[V)` both missing
+brackets produced diagnostics at the same parenthesis, which stayed
+current. The observer withheld output on restoring quantity and
+on intact collect. Passing a projected link from a formal directly
+as the result owner also remains open, as does forwarding a freshly
+constructed Argument through a free helper before append.
+
+Using the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `d29b77f9` and cod `925aae89` read all 137
+sources including 24 pcl through EOF, 2,259,128 and 2,259,110 bytes.
+Both stopped at preparation with status 1.
+
 ### Construct an argument at the call
 
 In [b1f41881](https://github.com/e-wrks/cod/tree/b1f418815295068721f0f82061bb5ae64d03460c),

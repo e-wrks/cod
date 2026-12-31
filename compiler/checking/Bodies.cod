@@ -14,7 +14,7 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { RequiredProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { ViewResult, RequiredProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
@@ -228,6 +228,18 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr pat
     }
 }
 
+func same_roles(left:const ViewRole in N, right:const ViewRole in N) -> bool ∀[const owner N] {
+    if (left.requires_allocation != right.requires_allocation ||
+        left.binder.first != right.binder.first || left.binder.past != right.binder.past) return false
+    return case left.next of {
+        null -> case right.next of { null -> true; _ -> false }
+        ref a:const ViewRole in N -> case right.next of {
+            null -> false
+            ref b:const ViewRole in N -> same_roles(a, b)
+        }
+    }
+}
+
 # The same selected declaration can have several independent roles.
 # Compare the formal sites in that declaration. Each invocation still
 # passes its own actuals, including both writable tokens in name_run.
@@ -236,7 +248,17 @@ func same_input(left:const FormalInput in N, right:const FormalInput in N)
     if (left.readonly != right.readonly || left.requires_allocation != right.requires_allocation) return false
     case left.binder of {
         null -> {
-            case right.binder of { null -> { return same_scalar(left.target, right.target) }; _ -> { return false } }
+            case right.binder of { null -> {}; _ -> { return false } }
+            case left.target of {
+                ViewResult { const ref a = schema, const ref first = first } -> {
+                    return case right.target of {
+                        ViewResult { const ref b = schema, const ref second = first } ->
+                            same_key(a, b) && same_roles(first, second)
+                        _ -> false
+                    }
+                }
+                _ -> { return same_scalar(left.target, right.target) }
+            }
         }
         ref a:const ByteSpan in N -> {
             case right.binder of {
@@ -320,6 +342,12 @@ func reentry(parent:const Application in N, call:const Application in N, direct:
                         BoolType -> {
                             if (!direct) return null in N
                             case right.result of { BoolType -> {}; _ -> { return null in N } }
+                        }
+                        ProductType { const ref a = product } -> {
+                            case right.result of {
+                                ProductType { const ref b = product } -> { if (!same_key(a, b)) return null in N }
+                                _ -> { return null in N }
+                            }
                         }
                         RequiredProduct { const ref product = product, const ref role = role, val readonly <-, } -> {
                             if (!same_product_result(right.result, product, role, readonly)) return null in N
