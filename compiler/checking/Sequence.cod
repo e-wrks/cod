@@ -1,7 +1,7 @@
 """Check a selected routine in order, keeping the operations before an unsupported match."""
 default {}
 
-using "cod/operators" (==)
+using "cod/operators" { (==), (<=), (<) }
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
 using "./../Spelling.cod" { named, same_word }
@@ -17,10 +17,10 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, assign_local, bits_return }
-using "./Calls.cod" { MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, bound_slot, fixed_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Scalars.cod" { record, Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_field, bind_target, selected_link, read_slot }
@@ -57,7 +57,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
     }
 }
 
-func effect_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
+func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
     facility:Facility, expression:const Expression in N) -> bool ∀[owner N] {
     return positional_inputs((value) => {{
         if (scalar_input(ctx, env, value)) {
@@ -88,7 +88,7 @@ func effect_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, 
 func member(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     return member_invocation((inputs) => {{
-        return effect_inputs(ctx, check, env, inputs, Ordinary:Facility, expr)
+        return ordinary_inputs(ctx, check, env, inputs, Ordinary:Facility, expr)
     }}, check, names, env, expr, use)
 }
 
@@ -111,6 +111,14 @@ func test(ctx:Context in N, check:Checking in N, names:const EntryNames in N, en
     return scalar_statement(ctx, check, env, item, expr)
 }
 
+func ordinary_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+    -> bool ∀[owner N] {
+    case expr.literal of { null -> {}; _ -> { return false } }
+    return check_invocation((call) => {{
+        return ordinary_inputs(ctx, check, env, call.inputs, call.callee.facility, call.expression)
+    }}, check, expr)
+}
+
 func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     case expr.child of {
@@ -121,11 +129,7 @@ func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, 
             }
         }
     }
-    case expr.literal of { null -> {}; _ -> { return false } }
-    val accepted <- check_invocation((call) => {{
-        return effect_inputs(ctx, check, env, call.inputs, call.callee.facility, call.expression)
-    }}, check, expr)
-    if (!accepted) return false
+    if (!ordinary_call(ctx, check, env, expr)) return false
     return case void_call(check) of { null -> false; _ -> true }
 }
 
@@ -183,7 +187,7 @@ func product_owner(call:const Application in N, role:const ByteSpan in N)
     }
 }
 
-func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
+func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
     case names.text of {
         null -> {}
         ref copy:const Statement in N -> {
@@ -196,7 +200,7 @@ func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in 
     if (builder_local(env, names, item)) return true
     case item.value of {
         null -> { return false }
-        ref value:const Expression in N -> { if (!invocation(check, value, null in N)) return false }
+        ref value:const Expression in N -> { if (!ordinary_call(ctx, check, env, value)) return false }
     }
     case check.last_call of {
         null -> { return false }
@@ -570,7 +574,7 @@ func return_group(ctx:const Context in N, check:Checking in N, env:const Environ
 
 # Only the immediate return of the bound target is covered here.
 # A rebind would require following the new target instead.
-func return_record(env:Environment in N, item:const Statement in N, expr:const Expression in N,
+func return_record(ctx:Context in N, env:Environment in N, item:const Statement in N, expr:const Expression in N,
     key:const DefinitionKey in N, role:const ByteSpan in N) -> bool ∀[owner N] {
     case env.records of {
         null -> { return false }
@@ -585,7 +589,12 @@ func return_record(env:Environment in N, item:const Statement in N, expr:const E
                 ref actual:const CallInput in N -> {
                     case product_owner(env.caller, role) of {
                         null -> { return false }
-                        ref selected:const CallInput in N -> { return actual is selected }
+                        ref selected:const CallInput in N -> {
+                            if (actual is not selected) return false
+                            const ref read = record(ctx, expr, ReadRecord:ValueAction, ctx.result)
+                            read.record = build
+                            return true
+                        }
                     }
                 }
             }
@@ -625,7 +634,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     if (!outer && item.kind == (FixedReference:StatementKind)) {
         # Only a placed loan can join the enclosing list here. Later
         # reads still need the binder selected inside this arm.
-        if (!fixed(check, env, names, item)) return false
+        if (!fixed(ctx, check, env, names, item)) return false
         case env.loan of {
             null -> { return false }
             ref loan:const RequiredLoan in N -> {
@@ -728,7 +737,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
         }
         FixedReference -> {
-            return fixed(check, env, names, item)
+            return fixed(ctx, check, env, names, item)
         }
         PointerBinding -> {
             case product_slot(names, item) of {
@@ -748,7 +757,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             case item.next of { null -> {}; _ -> { return false } }
             case ctx.result of {
                 RequiredProduct { const ref key = product, const ref role = role } -> {
-                    if (expr.kind == (Name:ExpressionKind)) return return_record(env, item, expr, key, role)
+                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, item, expr, key, role)
                     return return_group(ctx, check, env, expr)
                 }
                 ViewResult -> {
@@ -893,6 +902,15 @@ func finished(ctx:const Context in N, check:const Checking in N, env:const Envir
     return true
 }
 
+# Resolution can stop inside one of the arms. Retain the preceding
+# applications while leaving the whole match as the continuation.
+func incomplete_match(names:const EntryNames in N, item:const Statement in N) -> bool ∀[const owner N] {
+    return case names.gap of {
+        null -> false
+        ref site:const ByteSpan in N -> item.first <= site.first && site.first < item.past
+    }
+}
+
 func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Application in N, names:const EntryNames in N,
     nested:EntryChecks in N, block:const Block in N, ptr invocation:const BodyInvocation in N) -> ptr Actions in N ∀[owner N] {
     const ref env = environment(caller, ctx.path.body.routine, names)
@@ -954,7 +972,8 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                     case item.value of {
                         null -> { return null in N }
                         ref subject:const Expression in N -> {
-                            if (subject.kind == (Call:ExpressionKind) || subject.kind == (Field:ExpressionKind)) {
+                            if (!incomplete_match(names, item) &&
+                                (subject.kind == (Call:ExpressionKind) || subject.kind == (Field:ExpressionKind))) {
                                 if (!step(ctx, check, env, names, item, subject, true)) return null in N
                                 if (returns_from_match(ctx, item, subject)) { returned = item }
                                 case env.pending of {

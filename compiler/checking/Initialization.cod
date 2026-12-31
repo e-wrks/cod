@@ -6,7 +6,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
 using "./../Formation.cod" { ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, links_to, same_key }
-using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, ProductType } }
+using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, bound_value }
 using "./Entries.cod" Checking
@@ -34,12 +34,8 @@ func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, own
 
 # A parameter contributes its offset. The declaration must tie it to
 # the product's role, even if the caller passed two identical owners.
-func array_parameter(source:const SourceBytes in N, value:const CheckedValue in N,
-    expected:const ArrayShape in N, owner_input:const CallInput in N) -> bool ∀[const owner N] {
-    case value.target of {
-        ArrayType { const ref vector = shape } -> { if (!same_array(expected, vector)) return false }
-        _ -> { return false }
-    }
+func same_role(source:const SourceBytes in N, value:const CheckedValue in N,
+    owner_input:const CallInput in N) -> bool ∀[const owner N] {
     case value.slot of {
         null -> { return false }
         ref slot:const ValueSlot in N -> {
@@ -128,7 +124,10 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
                     write.value = checked_operand(ctx, check, env, expr)
                     return case write.value of {
                         null -> false
-                        ref value:const CheckedValue in N -> array_parameter(ctx.source, value, expected, owner_input)
+                        ref value:const CheckedValue in N -> case value.target of {
+                            ArrayType { const ref vector = shape } -> same_array(expected, vector) && same_role(ctx.source, value, owner_input)
+                            _ -> false
+                        }
                     }
                 }
                 ref path:const ArrayLoan in N -> {
@@ -144,7 +143,14 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     case write.value of {
         null -> { return false }
         ref value:const CheckedValue in N -> {
-            return prior_link(write.field, value, owner_input)
+            case value.target of {
+                NullableProduct { const ref target = product, val readonly <-, } -> {
+                    if (write.field.declaration.mode != (Nullable:FieldMode) || !links_to(write.field, target)) return false
+                    if (readonly) { case write.field.declaration.readonly of { null -> { return false }; _ -> {} } }
+                    return same_role(ctx.source, value, owner_input)
+                }
+                _ -> { return prior_link(write.field, value, owner_input) }
+            }
         }
     }
 }

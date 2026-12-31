@@ -931,7 +931,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 if (value.operation_kind == (NewWords:ValueAction)) {
                                     out.append(" = getelementptr i8, ptr %destination")
                                 } else {
-                                    if (value.operation_kind == (Invoke:ValueAction)) { out.append(" = getelementptr i8, ptr %scratch") }
+                                    if (value.operation_kind == (Invoke:ValueAction) && !value.managed) { out.append(" = getelementptr i8, ptr %scratch") }
                                     else { numbered(out, " = getelementptr i8, ptr %data", value.binder) }
                                 }
                                 numbered(out, ", i64 0\n  %ref", step.binder)

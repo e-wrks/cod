@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Carry nullable links into a new draft
+
+At [d2b32a59](https://github.com/e-wrks/cod/tree/d2b32a59aa45683588b872fe68671df943eda505)
+the production checker followed [module_statement](Parser.cod#L4803)
+through the draft receipt and the call of `read_statement`. A
+128-unit observer on the intact input identified the two projections,
+the selected input of each write, the returned binding passed as the
+second argument of `read_statement`, and the pending match on
+`unit.last_selection`. Competing headers with a required first
+target or a different second target left those selections unchanged
+in both orders.
+
+The first call can see two absent links. It still needs the grant
+from `pending` to reserve a draft in N. [Argument checking](checking/Calls.cod#L713)
+keeps the declaration and access of each field. The first link can
+supply a writable Chain and the second a readonly Misplacement.
+[The selected producer](Parser.cod#L4035) writes the second argument
+first. [Preparation](Values.cod#L2069) carries both offsets with
+their controller, including zero. The return reads the binding that
+the checker matched to the allocation. See [CoD v0.12.2, Binding,
+access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#binding-access-and-placement)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Regions.md#graph-edges-and-backing-movement).
+
+A second 128-unit observer stopped before emission on the intact
+caller. Removing the suffix of `module_statement` after the first
+binding let it emit both functions. The comparison called the
+enclosing procedure and also called the emitted producer directly
+to check the returned offset. All four presence combinations passed.
+On movement the ten-link record occupied 40 or 80 bytes, with
+`prior` in `misplaced`, `previous` in `latest` and eight zero links.
+On failure the old storage remained owned and no result was delivered.
+Reordering parameters with their arguments, changing only field
+order, changing only write order and renaming parameters and owner
+each preserved the result. Each version passed 96 observations at
+each of packaged `-O0` and `-O2`. A statement inserted before the
+return left preparation pending. The prepared path uses the first
+input as owner witness. The combined document and session layouts
+for the full statement call remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,101,164 bytes for `cfe` and 2,101,146 for `cod`.
+Both stopped at preparation with status 1 before a successor.
+
 ### Run the statement guard on quoted tokens
 
 At [024a4485](https://github.com/e-wrks/cod/tree/024a44859979bcf580ba55c411beef30d8bed198)
