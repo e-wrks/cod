@@ -467,6 +467,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     }
     const ref target = resolve(ty.type_name)
     val handle <- false
+    val nullable <- false
     case mode of {
         null -> {}
         ref written:const ByteSpan in N -> {
@@ -487,7 +488,8 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                     }
                 }
             }
-            if (named(source, written.first, written.past, "ref")) {
+            nullable <- named(source, written.first, written.past, "ptr")
+            if (nullable || named(source, written.first, written.past, "ref")) {
                 case ty.owner_name of { null -> { return false }; _ -> {} }
                 case target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
             } else {
@@ -536,6 +538,16 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                         _ -> { return false }
                     }
                     const ref binder = copy_role(role.name) where [W -> W]
+                    if (nullable) {
+                        case target of {
+                            ProductType { const ref key = product } -> {
+                                const ref link = make NullableProduct in W { product = key; role = binder; readonly <- readonly }
+                                input(header, label, link, readonly, allocates, binder)
+                                return true
+                            }
+                            _ -> { return false }
+                        }
+                    }
                     input(header, label, target, readonly, allocates, binder)
                     return true
                 }

@@ -86,7 +86,7 @@ func counted(target:const MethodType in N) -> bool ∀[const owner N] {
 # scalar consumer of bytes receives the current span at the call.
 func managed(target:const MethodType in N, edge:ByteLength) -> bool ∀[const owner N] {
     if (edge == 0:ByteLength) return false
-    return case target of { ProductType -> true; ArrayType -> true; _ -> false }
+    return case target of { ProductType -> true; NullableProduct -> true; ArrayType -> true; _ -> false }
 }
 
 # Keep the record that supplied each fixed loan. Its target can
@@ -186,6 +186,14 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                             null -> { return false }
                             ref actual:const CallInput in N -> {
                                 case actual.function of { null -> { return false }; _ -> { closed <- true } }
+                            }
+                        }
+                    }
+                    NullableProduct -> {
+                        case item.input of {
+                            null -> {}
+                            ref arg:const CallInput in N -> {
+                                if (edge == 0:ByteLength || arg.form != (LinkInput:InputForm)) return false
                             }
                         }
                     }
@@ -339,7 +347,7 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
 
 # Forward the offset at a managed parameter or store it in a link.
 # Resolving to a span here would put the array count in its place.
-func array_offset(input:Term in G) -> bool ∀[const owner G] {
+func managed_offset(input:Term in G) -> bool ∀[const owner G] {
     case input.operation_kind of {
         ReadField -> { input.managed <- true }
         ReadSlot -> { if (!input.managed) return false }
@@ -361,7 +369,7 @@ func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G
     if (input.operation_kind == (ReadRecord:ValueAction)) return dest.managed
     if (input.counted != dest.counted) return false
     if (!input.counted) return input.managed == dest.managed
-    return !dest.managed || array_offset(input)
+    return !dest.managed || managed_offset(input)
 }
 
 func operands(result:Term in G, graph:Functions in G, entry:const ReachedText in N,
@@ -1522,8 +1530,13 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         case actions.loan of {
             null -> {}
             ref loan:const RequiredLoan in N -> {
-                if (!local_loan(actions.facts, loan)) return false
-                fn.scratch <- true
+                case loan.owner_input of {
+                    null -> {
+                        if (!local_loan(actions.facts, loan)) return false
+                        fn.scratch <- true
+                    }
+                    _ -> { case loan.prior of { null -> {}; _ -> { return false } } }
+                }
             }
         }
     }
@@ -1969,7 +1982,7 @@ func field_value(graph:Functions in G, entry:const ReachedText in N, source:cons
             case term(graph, entry, source, facts, edge, value.expression) of {
                 null -> { return null in G }
                 ref input:Term in G -> {
-                    if (input.counted && !array_offset(input)) return null in G
+                    if (input.counted && !managed_offset(input)) return null in G
                     return input
                 }
             }
@@ -2050,6 +2063,39 @@ func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLe
     }
 }
 
+# An incoming nullable link always carries its controller, including
+# at offset zero. The callee returns the offset of the record it made
+# in that owner. Both field reads precede entry and possible growth.
+func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, loan:const RequiredLoan in N, owner_input:const CallInput in N,
+    edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
+    if (loan.source.inputs.first is not owner_input || owner_input.form != (LinkInput:InputForm)) return null in G
+    case loan.source.actions of {
+        null -> { return null in G }
+        ref actions:const Actions in N -> {
+            case actions.records of {
+                null -> { return null in G }
+                ref build:const RecordBuild in N -> { if (build.anchor is not owner_input) return null in G }
+            }
+        }
+    }
+    const ref invoke = operation(graph, Invoke:ValueAction)
+    invoke.called = routine_body(graph, entry, loan.source, edge, ScalarResult:ResultForm, null in N)
+    case operands(invoke, graph, entry, source, facts, edge, loan.source.inputs, false) of {
+        null -> { return null in G }
+        _ -> {}
+    }
+    case invoke.first of {
+        null -> { return null in G }
+        ref input:const Term in G -> {
+            if (!input.managed || input.operation_kind != (ReadField:ValueAction)) return null in G
+            invoke.binder <- input.binder
+            invoke.managed <- true
+            return invoke
+        }
+    }
+}
+
 func construction(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     actions:const Actions in N, item:const Statement in N, edge:ByteLength)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -2060,6 +2106,12 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
             null -> { more <- false }
             ref loan:const RequiredLoan in N -> {
                 if (loan.declaration is item) {
+                    case loan.owner_input of {
+                        null -> {}
+                        ref owner_input:const CallInput in N -> {
+                            return anchored_call(graph, entry, source, actions.facts, loan, owner_input, edge)
+                        }
+                    }
                     if (!local_loan(actions.facts, loan)) return null in G
                     case loan.source.inputs.first of { null -> {}; _ -> { return null in G } }
                     const ref invoke = operation(graph, Invoke:ValueAction)
@@ -2356,7 +2408,15 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
     # in a procedure call instead records the selected input or local.
     case fact(facts, arg.expression) of {
         null -> {}
-        _ -> { return term(graph, entry, source, facts, edge, arg.expression) }
+        _ -> {
+            case term(graph, entry, source, facts, edge, arg.expression) of {
+                null -> { return null in G }
+                ref input:Term in G -> {
+                    if (arg.form == (LinkInput:InputForm) && !managed_offset(input)) return null in G
+                    return input
+                }
+            }
+        }
     }
     if (arg.form == (BrandedLiteral:InputForm) || arg.form == (EnumLiteral:InputForm)) {
         case arg.forwarded of {

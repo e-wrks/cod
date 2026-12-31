@@ -406,7 +406,17 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
     }
     case value.target of {
         RunePredicate -> { return relay_slot(null in N, inputs, value) }
-        ProductType -> { return relay_slot(null in N, inputs, value) }
+        ProductType -> {
+            case value.projection of {
+                null -> { return relay_slot(null in N, inputs, value) }
+                ref source:const Projection in N -> {
+                    if (source.field.declaration.mode != (Nullable:FieldMode)) return false
+                    const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
+                    arg.computed = value
+                    return true
+                }
+            }
+        }
         HereType -> {
             case scope(ctx) of {
                 null -> { return false }

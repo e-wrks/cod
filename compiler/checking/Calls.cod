@@ -7,12 +7,12 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
 using "./../Formation.cod" { SumCase, SumSchema, EffectRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, SelectedFunction }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, SelectedFunction, LinkInput }
 export data ViewAccess =
     InstalledView { const ref provider:const Actions, const ref read:const EffectRead, const ref installed:const ViewInstallation }
   | FormalView { const ref input:const CallInput, const ref role:const ViewRole }
@@ -545,7 +545,7 @@ func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const own
             case value.projection of {
                 null -> {}
                 ref field:const Projection in N -> {
-                    if (arg.form == (ArrayInput:InputForm)) return field.owner_input
+                    if (arg.form == (ArrayInput:InputForm) || arg.form == (LinkInput:InputForm)) return field.owner_input
                 }
             }
         }
@@ -704,6 +704,29 @@ func grants(input:const CallInput in N, slot:const FormalInput in N) -> bool ∀
         null -> { return false }
         ref role:const FormalInput in N -> {
             return (!slot.requires_allocation || role.requires_allocation) && (slot.readonly || !role.readonly)
+        }
+    }
+}
+
+# A nullable field contributes its current offset. Its owner comes
+# from the receiver even if that offset turns out to be zero.
+func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (arg.form != (LinkInput:InputForm)) return false
+    case arg.computed of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> {
+            case value.projection of {
+                null -> { return false }
+                ref source:const Projection in N -> {
+                    if (source.readonly && !slot.readonly) return false
+                    if (!links_to(source.field, target)) return false
+                    return case source.owner_input of {
+                        null -> false
+                        ref origin:const CallInput in N -> grants(origin, slot)
+                    }
+                }
+            }
         }
     }
 }
@@ -1166,6 +1189,10 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
         }
         ArrayType { const ref vector = shape } -> {
             if (!array_input(arg, vector, slot)) return false
+            if (!loan_owner(header, inputs, slot, arg)) return false
+        }
+        NullableProduct { const ref target = product } -> {
+            if (!link_input(arg, target, slot)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ProductType { const ref target = product } -> {
