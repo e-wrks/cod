@@ -218,9 +218,9 @@ func allocation(scope:const Bindings in W, source:const SourceBytes in N,
     }
 }
 
-# Both checked copies and direct byte buffers use this initializer.
-export func zero_filled_size(source:const SourceBytes in N, value:const Expression in N)
-    -> ptr const Expression in N ∀[const owner N] {
+# Both checked copies and ordinary arrays have an extent and a fill.
+export func array_inputs(value:const Expression in N)
+    -> ptr const Argument in N ∀[const owner N] {
     case value.arguments of {
         null -> { return null in N }
         ref count:const Argument in N -> {
@@ -228,9 +228,23 @@ export func zero_filled_size(source:const SourceBytes in N, value:const Expressi
             case count.next of {
                 null -> { return null in N }
                 ref fill:const Argument in N -> {
-                    if (!plain(fill) || !zero(source, fill.value)) return null in N
+                    if (!plain(fill)) return null in N
                     case fill.next of { null -> {}; _ -> { return null in N } }
                 }
+            }
+            return count
+        }
+    }
+}
+
+func zero_filled_size(source:const SourceBytes in N, value:const Expression in N)
+    -> ptr const Expression in N ∀[const owner N] {
+    case array_inputs(value) of {
+        null -> { return null in N }
+        ref count:const Argument in N -> {
+            case count.next of {
+                null -> { return null in N }
+                ref fill:const Argument in N -> { if (!zero(source, fill.value)) return null in N }
             }
             return count.value
         }

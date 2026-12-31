@@ -6,7 +6,7 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, ProductSlot, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
+using "./../Formation.cod" { Facility, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
 using "./../formation" { ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -18,7 +18,7 @@ export data CallInput {
     flag:bool, ptr slot:const ValueSlot, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
-    ptr matched:const ArrayMatch, ptr buffer:const ByteAllocation, ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
+    ptr matched:const ArrayMatch, ptr buffer:const ArrayAllocation, ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -29,8 +29,8 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    Number, Choice, Truth, Complement, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
-    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, CopyText, NullLink, ReadField, PendingCall, ElementCount, Accessor,
+    Number, Choice, Truth, Complement, TextLiteral, ReadSlot, LoadByte, ElementPlace, Grouping, Conversion,
+    Add, AddToSlot, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, CopyText, NullLink, ReadField, PendingCall, ElementCount, Accessor,
 }
 export data ValueSlot {
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
@@ -76,8 +76,8 @@ export data ArrayLoan { const ref declaration:const Statement, const ref source:
 # Statement and expression links in the selected body determine order.
 # A present continuation is the first statement still to check.
 # A zero fill creates a writable target in the selected result owner.
-export data ByteAllocation {
-    const ref site:const ByteSlot, const ref extent:const CheckedValue, const ref destination:const ResultOwner,
+export data ArrayAllocation {
+    const ref site:const ArraySlot, const ref extent:const CheckedValue, const ref fill:const CheckedValue, const ref destination:const ResultOwner,
 }
 export data LocalHandle { const ref declaration:const Statement, const ref acquisition:const Application }
 # Only the reference arm can lend the target of this receipt.
@@ -105,7 +105,7 @@ export data Actions {
     ptr present:const ProductMatch,
     ptr link:const ProductReceipt,
     ptr matched:const ArrayMatch,
-    ptr handle:const LocalHandle, ptr buffer:const ByteAllocation,
+    ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     const ref facts:const Computation, ptr calls:const Application, ptr members:const MemberCall,
     ptr workspace:const Workspace, ptr text:const TextCopy, ptr path:const ArrayLoan,
     ptr received:const ArrayLoan, ptr returned:const Statement, ptr continuation:const Statement,
@@ -380,7 +380,7 @@ func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const own
     }
     case arg.buffer of {
         null -> {}
-        ref buffer:const ByteAllocation in N -> { return buffer.destination.allocator }
+        ref buffer:const ArrayAllocation in N -> { return buffer.destination.allocator }
     }
     case arg.record of {
         null -> { return null in N }
@@ -533,7 +533,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
     }
 }
 
-func same_array(a:const ArrayShape in N, b:const ArrayShape in N) -> bool ∀[const owner N] {
+export func same_array(a:const ArrayShape in N, b:const ArrayShape in N) -> bool ∀[const owner N] {
     return same_key(a.head, b.head) && same_scalar(a.axis, b.axis) && same_scalar(a.element, b.element)
 }
 
@@ -556,8 +556,8 @@ func array_input(arg:const CallInput in N, expected:const ArrayShape in N, slot:
     if (slot.requires_allocation) return false
     case arg.buffer of {
         null -> {}
-        ref allocated:const ByteAllocation in N -> {
-            return octets(expected) && same_key(allocated.site.vector, expected.head) && same_scalar(allocated.site.axis, expected.axis)
+        ref allocated:const ArrayAllocation in N -> {
+            return same_array(allocated.site.shape, expected)
         }
     }
     if (!slot.readonly) return false

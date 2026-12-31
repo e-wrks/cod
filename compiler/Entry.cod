@@ -1,10 +1,10 @@
 """Resolve uses in the command entry and free bodies while its receiving world is live."""
 default {}
 
-using "bytes" ByteOffset
+using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, pointer_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
-using "./ByteCopy.cod" zero_filled_size
+using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
+using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
 using "./Syntax.cod" { RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
@@ -197,23 +197,27 @@ func owner_clause(clause:const CallClause in N) -> bool ∀[const owner N] {
     }
 }
 
-# Resolve the source before the new text binding enters scope.
-# For a zero-filled byte array the extent is the only evaluated input
-# that can refer to a binding. Keep its actual scalar annotation.
-func byte_array(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+# Resolve both inputs before the new array binding enters scope.
+func array_local_inputs(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N, value:const Expression in N,
     role:const ByteSpan in N) -> bool ∀[owner N, const owner W] {
     case names.allocated of { null -> {}; _ -> { return false } }
     case value.label of {
         null -> { return false }
         ref site:const ByteSpan in N -> {
-            names.allocated = byte_target(scope, source, item, site, role)
+            names.allocated = array_target(scope, source, item, site, role)
             case names.allocated of { null -> { return false }; _ -> {} }
         }
     }
-    case zero_filled_size(source, value) of {
+    case array_inputs(value) of {
         null -> { return false }
-        ref count:const Expression in N -> { return operand(names, scope, source, locals, count) }
+        ref count:const Argument in N -> {
+            if (!operand(names, scope, source, locals, count.value)) return false
+            case count.next of {
+                null -> { return false }
+                ref fill:const Argument in N -> { return operand(names, scope, source, locals, fill.value) }
+            }
+        }
     }
 }
 
@@ -265,7 +269,7 @@ func construction(names:EntryNames in N, scope:const Bindings in W, source:const
     case value.literal of { null -> {}; _ -> { return false } }
     case value.placement of {
         null -> {}
-        ref role:const ByteSpan in N -> { return byte_array(names, scope, source, locals, item, value, role) }
+        ref role:const ByteSpan in N -> { return array_local_inputs(names, scope, source, locals, item, value, role) }
     }
     case value.label of {
         null -> { return false }
@@ -459,8 +463,13 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         case item.transfer of {
                             null -> { return stop(names, item.first, item.past) }
                             ref transfer:const Transfer in N -> {
-                                if (!named(source, transfer.marker.first, transfer.marker.past, "<-")) return stop(names, item.first, item.past)
                                 if (!operand(names, scope, source, locals, transfer.destination)) return false
+                                val marker <- transfer.marker
+                                if (named(source, marker.first, marker.past, "<-:+")) {
+                                    if (!bind(names, scope, source, Binary:ExpressionKind, marker.first + 3:ByteLength, marker.past)) return false
+                                } else {
+                                    if (!named(source, marker.first, marker.past, "<-")) return stop(names, item.first, item.past)
+                                }
                             }
                         }
                     }

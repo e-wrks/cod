@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check both line index loops
+
+At [199ad55f](https://github.com/e-wrks/cod/tree/199ad55f78cd920f286872c9280791cad5fd50aa)
+[the checked sequence](checking/Sequence.cod) follows [source_lines](SourcePosition.cod)
+through the count, allocation, call to `index_lines` and return of the
+same array. The second loop borrows that writable array without an
+allocation grant. It starts with `lines[0] <- 0:ByteOffset` even for
+empty input. The index takes its type from the `UInt64` axis. The
+element is a `ByteOffset`. The stored value after each LF comes
+from the selected addition of a byte offset and a byte length.
+The final assertion compares the cursor with the number of elements.
+See CoD v0.12.1 [Bounds and indexed destinations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#bounds-and-indexed-destinations).
+
+For `count <-:+ 1`, [resolve the operator](Entry.cod) in the current
+world. [The scalar check](checking/Scalars.cod) admits the intrinsic
+only when the selected family supplies addition and no declared
+method applies. Its right parameter supplies the numeral's type.
+[Preparation](Values.cod) reads that same writable slot, adds the
+operand and stores the sum. This case covers local `UInt64` counters
+and a numeral. See CoD v0.12.1 [Declared place aliases](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#declared-place-aliases).
+
+A private 119-source observer of the real `cfe` input returned 82
+for both loops, also with a renamed cursor. It distinguished a
+literal extent (221), fill 257 (225), initial index 1 (234), storing
+`i` alone (229), a missing store (227) and spelling the count update
+as ordinary addition and assignment (226). The [file operation](InputOperation.cod)
+still requires an octet buffer with a literal zero fill.
+
+A separate saved comparison ran the counter. A temporary
+[logical_file](Discovery.cod) counted slashes from start to past,
+requiring two before continuing. [compile](Command.cod) returned 37
+after the path guard. For zero through three directory segments
+before `__main__.cod`, the saved command gave 1, 1, 37, 1. Changing
+only the increment to two gave 1, 37, 1, 1. Indexed storage and the
+actual line producer still await preparation and execution.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both complete commands. Their own
+reads matched all 127 sources each through EOF including 24 pcl files,
+1,711,203 bytes for `cfe` and 1,711,185 for `cod`. Both returned 1 at
+preparation without producing a successor.
+
 ### Distinguish line starts from path bytes
 
 At [35d3efad](https://github.com/e-wrks/cod/tree/35d3efad4affc6a6c57366e228ded9112544cc2b)
@@ -30,8 +72,8 @@ A private 119-source observer followed both signatures, the forwarded
 source and the actual placement through the checked `cfe` entry. It
 returned 82 for the original, renamed helper and arrays, a local
 same-spelled octet array and reordered owner binders. The next statement
-is the call to `read_module`. The two loops that produce the index,
-execution of `analyze` and a runnable successor remain open.
+is the call to `read_module`. Checking the two loops,
+executing `analyze` and building a successor were still open at that pin.
 
 The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
 and packaged Clang++ at `-O2` built both commands. Each read exactly

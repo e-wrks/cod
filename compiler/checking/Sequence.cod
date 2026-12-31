@@ -5,16 +5,16 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, MethodType { ArrayPointer, VoidType } }
+using "./../Formation.cod" { RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
+using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { Actions, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
+using "./Calls.cod" { Actions, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand }
+using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_loan, enter }
 using "./Links.cod" { return_link, receive_product, rebind, bind_target }
@@ -31,7 +31,7 @@ func effect(check:Checking in N, names:const EntryNames in N, env:Environment in
     return case void_call(check) of { null -> false; _ -> true }
 }
 
-func allocate(ctx:Context in N, check:Checking in N, env:Environment in N, site:const ByteSlot in N,
+func allocate(ctx:Context in N, check:Checking in N, env:Environment in N, site:const ArraySlot in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     case env.caller.destination of {
         null -> { return false }
@@ -43,8 +43,18 @@ func allocate(ctx:Context in N, check:Checking in N, env:Environment in N, site:
                     case checked_operand(ctx, check, env, count.value) of {
                         null -> { return false }
                         ref size:const CheckedValue in N -> {
-                            if (!same_scalar(site.axis, size.target)) return false
-                            env.buffer = make ByteAllocation in N { site = site; extent = size; destination = dest }
+                            if (!same_scalar(site.shape.axis, size.target)) return false
+                            case count.next of {
+                                null -> { return false }
+                                ref initial:const Argument in N -> {
+                                    case cell_literal(ctx, initial.value, site.shape.element) of {
+                                        null -> { return false }
+                                        ref fill:const CheckedValue in N -> {
+                                            env.buffer = make ArrayAllocation in N { site = site; extent = size; fill = fill; destination = dest }
+                                        }
+                                    }
+                                }
+                            }
                             return true
                         }
                     }
@@ -75,16 +85,16 @@ func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in 
     }
 }
 
-func matches_slot(slot:const ByteSlot in N, result:const MethodType in N) -> bool ∀[const owner N] {
+func matches_slot(slot:const ArraySlot in N, result:const MethodType in N) -> bool ∀[const owner N] {
     case result of {
         ArrayPointer { const ref vector = shape } -> {
-            return octets(vector) && same_key(slot.vector, vector.head) && same_scalar(slot.axis, vector.axis)
+            return octets(vector) && same_array(slot.shape, vector)
         }
         _ -> { return false }
     }
 }
 
-func receive(check:Checking in N, env:Environment in N, slot:const ByteSlot in N,
+func receive(check:Checking in N, env:Environment in N, slot:const ArraySlot in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     if (!invocation(check, expr, null in N)) return false
     case check.last_call of {
@@ -109,7 +119,7 @@ func receive(check:Checking in N, env:Environment in N, slot:const ByteSlot in N
 
 # Returning the received pointer preserves absence and the allocation
 # owner. An IOException never delivers a pointer into the slot.
-func deliver(ctx:Context in N, env:Environment in N, slot:const ByteSlot in N,
+func deliver(ctx:Context in N, env:Environment in N, slot:const ArraySlot in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     if (!matches_slot(slot, ctx.result) || !bound_value(env, slot.declaration, expr)) return false
     case env.received of { null -> { return false }; _ -> {} }
@@ -207,11 +217,11 @@ func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
     case binding.next of { null -> {}; _ -> { return false } }
     case names.pointer of {
         null -> { return false }
-        ref slot:const ByteSlot in N -> {
-            if (slot.declaration is not subject.declaration || !same_key(slot.vector, binding.target)) return false
+        ref slot:const ArraySlot in N -> {
+            if (slot.declaration is not subject.declaration || !same_key(slot.shape.head, binding.target)) return false
             case binding.axis of {
                 null -> { return false }
-                ref axis:const MethodType in N -> { if (!same_scalar(slot.axis, axis)) return false }
+                ref axis:const MethodType in N -> { if (!same_scalar(slot.shape.axis, axis)) return false }
             }
             if (!same_word(ctx.source, slot.owner_name.first, slot.owner_name.past,
                 binding.owner_name.first, binding.owner_name.past)) return false
@@ -273,11 +283,12 @@ func own_resource(ctx:Context in N, check:Checking in N, env:Environment in N, n
 
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N, outer:bool) -> bool ∀[owner N] {
+    if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
+        return scalar_statement(ctx, check, env, item, expr) && arm(ctx, check, env, names, item.group, false)
+    }
     case item.kind of {
-        Loop -> {
-            if (!scalar_statement(ctx, check, env, item, expr)) return false
-            return arm(ctx, check, env, names, item.group, false)
-        }
+        Assertion -> { return scalar_statement(ctx, check, env, item, expr) }
+        ValueTransfer -> { return scalar_statement(ctx, check, env, item, expr) }
         OwnedRegion -> {
             if (!outer) return false
             case env.acquired of { null -> {}; _ -> { return false } }
@@ -335,7 +346,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
             case names.allocated of {
                 null -> {}
-                ref site:const ByteSlot in N -> {
+                ref site:const ArraySlot in N -> {
                     if (site.declaration is item) return allocate(ctx, check, env, site, expr)
                 }
             }
@@ -352,7 +363,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
             case names.pointer of {
                 null -> { return false }
-                ref slot:const ByteSlot in N -> { return slot.declaration is item && receive(check, env, slot, expr) }
+                ref slot:const ArraySlot in N -> { return slot.declaration is item && receive(check, env, slot, expr) }
             }
         }
         Return -> {
@@ -363,13 +374,17 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
             case env.buffer of {
                 null -> {}
-                ref storage:const ByteAllocation in N -> {
-                    return matches_slot(storage.site, ctx.result) && bound_value(env, storage.site.declaration, expr)
+                ref storage:const ArrayAllocation in N -> {
+                    if (!bound_value(env, storage.site.declaration, expr)) return false
+                    case ctx.result of {
+                        ArrayReference { const ref vector = shape } -> { return same_array(storage.site.shape, vector) }
+                        _ -> { return matches_slot(storage.site, ctx.result) }
+                    }
                 }
             }
             case names.pointer of {
                 null -> { return false }
-                ref slot:const ByteSlot in N -> { return deliver(ctx, env, slot, expr) }
+                ref slot:const ArraySlot in N -> { return deliver(ctx, env, slot, expr) }
             }
         }
         ExpressionStatement -> { return effect(check, names, env, expr) }
