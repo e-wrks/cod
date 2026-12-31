@@ -1018,6 +1018,7 @@ export func resolve_builder(names:EntryNames in N, scope:const Bindings in W, so
             case head.receiver_methods of {
                 null -> { return false }
                 ref builder:const ReceiverMethods in W -> {
+                    case builder.storage of { null -> { return false }; _ -> {} }
                     names.builder = make BuilderLocal in N {
                         declaration = item; product = retained_key(head) where [N -> D]
                         members = copy_members(builder, false) where [N -> W]
@@ -7682,7 +7683,7 @@ func array_shape(scope:Bindings in W, aliases:Synonyms in W, source:const Source
                             case value of { UInt8Type -> {}; UInt64Brand -> {}; _ -> { return } }
                             const ref key = identity(head)
                             head.vector = make ArrayShape in W { head = key; axis = index; element = value }
-                            head.receiver_methods = make ReceiverMethods in W { storage = key; first = null; last = null }
+                            head.receiver_methods = make ReceiverMethods in W { storage = null; first = null; last = null }
                         }
                     }
                 }
@@ -7691,33 +7692,33 @@ func array_shape(scope:Bindings in W, aliases:Synonyms in W, source:const Source
     }
 }
 
-# Only the selected catalog type supplies this representation. Keep
-# the product's nominal identity even if another product uses it too.
-func builder_storage(scope:Bindings in W, source:const SourceBytes in I, decl:const TypeDeclaration in N)
+# Every admitted product can receive methods. Only the selected catalogue
+# field grants the special builder representation.
+func product_methods(scope:Bindings in W, source:const SourceBytes in I, decl:const TypeDeclaration in N)
     -> void ∀[owner W, const owner I, const owner N] {
     case decl.binders of { null -> {}; _ -> { return } }
-    case decl.members of {
+    case local_entry(scope, source, decl.name.first, decl.name.past) of {
         null -> {}
-        ref field:const Member in N -> {
-            if (field.mode != (Plain:FieldMode) || field.fixed) { return }
-            case field.next of { null -> {}; _ -> { return } }
-            case field.readonly of { null -> {}; _ -> { return } }
-            case field.quantity of { null -> {}; _ -> { return } }
-            case field.brackets of { null -> {}; _ -> { return } }
-            case field.function of { null -> {}; _ -> { return } }
-            case field.field_type of {
+        ref product:Binding in W -> {
+            if (!plain_product(product)) { return }
+            const ref methods = make ReceiverMethods in W { storage = null; first = null; last = null }
+            product.receiver_methods = methods
+            case decl.members of {
                 null -> {}
-                ref site:const ByteSpan in N -> {
-                    case lookup(scope, source, site.first, site.past) of {
+                ref field:const Member in N -> {
+                    if (field.mode != (Plain:FieldMode) || field.fixed) { return }
+                    case field.next of { null -> {}; _ -> { return } }
+                    case field.readonly of { null -> {}; _ -> { return } }
+                    case field.quantity of { null -> {}; _ -> { return } }
+                    case field.brackets of { null -> {}; _ -> { return } }
+                    case field.function of { null -> {}; _ -> { return } }
+                    case field.field_type of {
                         null -> {}
-                        ref target:const Binding in W -> {
-                            if (target.facility != (BuilderStorage:Facility)) { return }
-                            case local_entry(scope, source, decl.name.first, decl.name.past) of {
+                        ref site:const ByteSpan in N -> {
+                            case lookup(scope, source, site.first, site.past) of {
                                 null -> {}
-                                ref product:Binding in W -> {
-                                    product.receiver_methods = make ReceiverMethods in W {
-                                        storage = identity(target); first = null; last = null
-                                    }
+                                ref target:const Binding in W -> {
+                                    if (target.facility == (BuilderStorage:Facility)) { methods.storage = identity(target) }
                                 }
                             }
                         }
@@ -8027,7 +8028,7 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
                 if (decl.form == (RegionSchema:TypeForm)) { region_field(scope, aliases, source, decl) }
                 if (decl.form == (Brand:TypeForm)) { unsigned_brand(scope, aliases, source, decl) }
                 if (decl.form == (NamedArray:TypeForm)) { array_shape(scope, aliases, source, decl) }
-                if (decl.form == (Product:TypeForm)) { builder_storage(scope, source, decl) }
+                if (decl.form == (Product:TypeForm)) { product_methods(scope, source, decl) }
                 if (decl.form == (Abstract:TypeForm) || decl.form == (Product:TypeForm)) {
                     abstract_parent(decl, aliases, scope, source, run, issue)
                 }

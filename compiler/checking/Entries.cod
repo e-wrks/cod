@@ -405,9 +405,14 @@ export func positional_inputs(here prepare(ref item:const Expression in N) -> bo
 # The resolved local supplies the receiver. Only the selected nominal
 # view can supply a member, including when two locals share a spelling.
 func receiver_members(source:const SourceBytes in N, names:const EntryNames in N,
-    loan:const CallInput in N, builder:const Workspace in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
+    loan:const CallInput in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
     case loan.forwarded of {
-        null -> { return builder.local.members }
+        null -> {
+            case loan.workspace of {
+                null -> { return null in N }
+                ref builder:const Workspace in N -> { return builder.local.members }
+            }
+        }
         ref prior:const CallInput in N -> {
             case prior.formal of {
                 null -> { return null in N }
@@ -432,6 +437,16 @@ func receiver_members(source:const SourceBytes in N, names:const EntryNames in N
 
 export func member_statement(check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expression:const Expression in N) -> bool ∀[owner N] {
+    return member_invocation((inputs) => {{
+        return positional_inputs((item) => {{
+            return argument(check, inputs, Ordinary:Facility, item, null in N)
+        }}, check, expression)
+    }}, check, names, env, expression)
+}
+
+export func member_invocation(here prepare(ref inputs:CallInputs in N) -> bool,
+    check:Checking in N, names:const EntryNames in N, env:Environment in N,
+    expression:const Expression in N) -> bool ∀[owner N] {
     if (expression.kind != (Call:ExpressionKind)) return stop(check, expression)
     case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
     case expression.literal of { null -> {}; _ -> { return stop(check, expression) } }
@@ -442,14 +457,15 @@ export func member_statement(check:Checking in N, names:const EntryNames in N, e
             case field.label of {
                 null -> { return stop(check, field) }
                 ref name:const ByteSpan in N -> {
-                    return receiver_call(check, names, env, expression, field, name)
+                    return receiver_call(prepare, check, names, env, expression, field, name)
                 }
             }
         }
     }
 }
 
-func receiver_call(check:Checking in N, names:const EntryNames in N, env:Environment in N,
+func receiver_call(here prepare(ref inputs:CallInputs in N) -> bool,
+    check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expression:const Expression in N, field:const Expression in N, name:ByteSpan) -> bool ∀[owner N] {
     const ref inputs = make CallInputs in N { first = null; last = null }
     case field.child of {
@@ -463,34 +479,26 @@ func receiver_call(check:Checking in N, names:const EntryNames in N, env:Environ
     case inputs.first of {
         null -> { return stop(check, field) }
         ref loan:const CallInput in N -> {
-            case loan.workspace of {
+            if (!prepare(inputs)) return false
+            const ref call = make MemberCall in N {
+                expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
+            }
+            case receiver_members(check.source, names, loan) of {
                 null -> { return stop(check, field) }
-                ref builder:const Workspace in N -> {
-                    val admitted <- positional_inputs((item) => {{
-                        return argument(check, inputs, Ordinary:Facility, item, null in N)
-                    }}, check, expression)
-                    if (!admitted) return false
-                    const ref call = make MemberCall in N {
-                        expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
-                    }
-                    case receiver_members(check.source, names, loan, builder) of {
-                        null -> { return stop(check, field) }
-                        ref methods:const ReceiverMethods in N -> {
-                            check.result.outcome <- select_member(call, methods, check.source, name, false)
-                        }
-                    }
-                    if (check.result.outcome != (Accepted:CallCheck)) {
-                        check.result.gap = expression
-                        return false
-                    }
-                    case check.result.last_member of {
-                        null -> { check.result.first_member = call }
-                        ref previous:MemberCall in N -> { previous.next = call }
-                    }
-                    check.result.last_member = call
-                    return true
+                ref methods:const ReceiverMethods in N -> {
+                    check.result.outcome <- select_member(call, methods, check.source, name, false)
                 }
             }
+            if (check.result.outcome != (Accepted:CallCheck)) {
+                check.result.gap = expression
+                return false
+            }
+            case check.result.last_member of {
+                null -> { check.result.first_member = call }
+                ref previous:MemberCall in N -> { previous.next = call }
+            }
+            check.result.last_member = call
+            return true
         }
     }
 }
