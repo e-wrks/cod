@@ -13,7 +13,7 @@ using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, Free
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, matches_owner, bound_slot, local_input, fixed_input, relay }
+using "./Locals.cod" { Environment, matches_owner, visible_slot, local_input, fixed_input, relay }
 using "./Entries.cod" { Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -105,7 +105,7 @@ func local(ctx:Context in N, expr:const Expression in N) -> ptr const ValueSlot 
         ref use:const LocalUse in N -> {
             if (use.site.first != expr.first || use.site.past != expr.past) return null in N
             ctx.local = use.next
-            return bound_slot(ctx.facts.slots, use.binder)
+            return visible_slot(ctx.facts, use.binder)
         }
     }
 }

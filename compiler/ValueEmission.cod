@@ -74,9 +74,11 @@ func environment(out:StringBuilder in O, expr:const Term in G) -> void âˆ€[owner
         case cursor of {
             null -> { return }
             ref item:const Term in G -> {
-                if (item.operation_kind == (RelayView:ValueAction)) {
+                if (item.operation_kind == (RelayView:ValueAction) || item.operation_kind == (PassSlot:ValueAction)) {
                     tag(out, "  %loan", item.id)
-                    numbered(out, " = insertvalue { ptr, i64 } zeroinitializer, ptr %view", item.binder)
+                    out.append(" = insertvalue { ptr, i64 } zeroinitializer, ")
+                    if (item.operation_kind == (PassSlot:ValueAction)) { numbered(out, "ptr %slot", item.binder) }
+                    else { numbered(out, "ptr %view", item.binder) }
                     tag(out, ", 0\n  %component", item.id)
                 } else {
                     evaluate(out, item)
@@ -1120,8 +1122,9 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void âˆ
                         }
                     } else { out.append("%environment") }
                 }
-                if (item.origin == (SuppliedView:LoanSource)) {
-                    numbered(out, "\n  %view", item.binder)
+                if (item.origin == (SuppliedView:LoanSource) || item.origin == (LiveSlot:LoanSource)) {
+                    if (item.origin == (LiveSlot:LoanSource)) { numbered(out, "\n  %slot", item.binder) }
+                    else { numbered(out, "\n  %view", item.binder) }
                     tag(out, " = extractvalue { ptr, i64 } %loan", id)
                     out.append(", 0")
                 } else {

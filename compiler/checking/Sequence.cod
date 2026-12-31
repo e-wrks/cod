@@ -1423,7 +1423,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             case item.next of {
                                 null -> {}
                                 ref next:const Statement in N -> {
-                                    more <- next.kind == (FixedReference:StatementKind) ||
+                                    more <- item.kind == (ValueBinding:StatementKind) || next.kind == (FixedReference:StatementKind) ||
                                         (item.kind == (ViewBinding:StatementKind) && next.kind == (ExpressionStatement:StatementKind))
                                 }
                             }
@@ -1457,8 +1457,10 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 null -> {}
                                 ref prior:const ProductReceipt in N -> {
                                     if (link.lexical is not ctx.facts || prior.lexical is not ctx.facts) {
-                                        case enclosing of { null -> {}; _ -> { more <- false } }
-                                        case link.call of { null -> {}; _ -> { more <- false } }
+                                        case enclosing of {
+                                            null -> { case link.call of { null -> {}; _ -> { more <- false } } }
+                                            ref saved:const CapturedSlots in N -> { if (saved.link is not link) { more <- false } }
+                                        }
                                     }
                                 }
                             }

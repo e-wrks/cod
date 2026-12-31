@@ -6,9 +6,9 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Parameter, Statement }
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
-using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
+using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     ptr outgoing:const ExitUse,
@@ -92,6 +92,37 @@ export func materialize(env:Environment in N, declaration:const Statement in N)
                     if (!bound_by(workspace.local.declaration, use.binder)) return null in N
                     env.current = use.next
                     return make TextCopy in N { declaration = declaration; source = workspace; activation = env.caller }
+                }
+            }
+        }
+    }
+}
+
+# A mutable local lives in the supplying activation. Its initializer
+# distinguishes it from a parameter or a projection of a managed target.
+export func live_flag(slot:const ValueSlot in N) -> bool ∀[const owner N] {
+    case slot.target of { BoolType -> {}; _ -> { return false } }
+    return case slot.initializer of { null -> false; _ -> slot.writable }
+}
+
+export func visible_slot(facts:const Computation in N, site:ByteSpan) -> ptr const ValueSlot in N ∀[const owner N] {
+    case bound_slot(facts.slots, site) of {
+        null -> {}
+        ref found:const ValueSlot in N -> { return found }
+    }
+    case facts.supply of {
+        null -> { return null in N }
+        ref supply:const CallInput in N -> {
+            case supply.captured of {
+                null -> { return null in N }
+                ref saved:const CapturedSlots in N -> {
+                    case bound_slot(saved.slots, site) of {
+                        null -> { return null in N }
+                        ref local:const ValueSlot in N -> {
+                            if (live_flag(local)) return local
+                            return null in N
+                        }
+                    }
                 }
             }
         }

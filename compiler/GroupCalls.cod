@@ -7,8 +7,9 @@ using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
 using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, StringType, ViewResult, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
-using "./Formation.cod" { MethodBody, EntryNames, LocalUse, ExitInstallation }
-using "./checking/Calls.cod" { ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
+using "./Formation.cod" { MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
+using "./checking/Locals.cod" live_flag
+using "./checking/Calls.cod" { ValueSlot, ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
 # available only after the installation in the selected block.
@@ -87,10 +88,18 @@ func image_text(input:const CallInput in N) -> bool ∀[const owner N] {
     }
 }
 
-# The full body keeps the supplier's input positions, followed by the
-# fixed loans visible when it was written. Each relay passes that same
-# record. Zero is a miss here, before selecting a component.
-export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N, ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N)
+export func uses_flag(supply:const CallInput in N, slot:const ValueSlot in N) -> bool ∀[const owner N] {
+    if (!live_flag(slot)) return false
+    return case supply.group of {
+        null -> false
+        ref group:const SuppliedGroup in N -> !unused(group.names, slot.binder)
+    }
+}
+
+# The full body keeps the supplier's input positions, then fixed loans
+# and the live flags it uses. Zero is a miss before component selection.
+export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N, ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N,
+    ptr flag:const ValueSlot in N)
     -> ComponentIndex ∀[const owner N] {
     ptr cursor:const CallInput in N = null
     case supply.supplier of {
@@ -129,6 +138,7 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
         }
     }
     case input of { null -> {}; _ -> { return 0:ComponentIndex } }
+    ptr flags:const ValueSlot in N = null
     ptr locals:const RequiredLoan in N = null
     case supply.captured of {
         null -> { return 0:ComponentIndex }
@@ -146,11 +156,13 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
                 }
             }
             locals = saved.loan
+            flags = saved.slots
         }
     }
-    while (true) {
+    more <- true
+    while (more) {
         case locals of {
-            null -> { return 0:ComponentIndex }
+            null -> { more <- false }
             ref loan:const RequiredLoan in N -> {
                 position <- position + 1:ComponentIndex
                 case fixed of {
@@ -163,7 +175,37 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
             }
         }
     }
+    while (true) {
+        case flags of {
+            null -> { return 0:ComponentIndex }
+            ref slot:const ValueSlot in N -> {
+                if (uses_flag(supply, slot)) {
+                    position <- position + 1:ComponentIndex
+                    if (slot is flag) return position
+                }
+                flags = slot.next
+            }
+        }
+    }
     return 0:ComponentIndex
+}
+
+func shared_flags(outer:const CallInput in N, inner:const CallInput in N, ptr slots:const ValueSlot in N)
+    -> bool ∀[const owner N] {
+    while (true) {
+        case slots of {
+            null -> { return true }
+            ref slot:const ValueSlot in N -> {
+                if (uses_flag(inner, slot)) {
+                    val position <- supply_position(outer, null in N, null in N, null in N, slot)
+                    if (position == 0:ComponentIndex ||
+                        position != supply_position(inner, null in N, null in N, null in N, slot)) return false
+                }
+                slots = slot.next
+            }
+        }
+    }
+    return false
 }
 
 # Two groups written in one activation can share its private input
@@ -186,6 +228,9 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
                 null -> { return false }
                 ref b:const CapturedSlots in N -> {
                     if (a.records is not b.records) return false
+                    # A nested group may use the same prefix without
+                    # needing the outer group's flag slots.
+                    if (!shared_flags(outer, inner, b.slots)) return false
                     case a.loan of {
                         null -> { return case b.loan of { null -> true; _ -> false } }
                         ref first:const RequiredLoan in N -> {
@@ -201,13 +246,13 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
 # A call after reception may use the lexical record. A captured
 # product can be used when its layout agrees. Until callback
 # destinations are represented, their formals must remain unused.
-func unused(names:const EntryNames in N, parameter:const Parameter in N) -> bool ∀[const owner N] {
+func unused(names:const EntryNames in N, binder:ByteSpan) -> bool ∀[const owner N] {
     ptr cursor:const LocalUse in N = names.locals
     while (true) {
         case cursor of {
             null -> { return true }
             ref use:const LocalUse in N -> {
-                if (use.binder.first == parameter.name.first) return false
+                if (use.binder.first == binder.first && use.binder.past == binder.past) return false
                 cursor = use.next
             }
         }
@@ -243,7 +288,7 @@ func received_inputs(body:const MethodBody in N, names:const EntryNames in N, in
                                     }
                                 }
                             }
-                            if (!unused(names, parameter)) {
+                            if (!unused(names, parameter.name)) {
                                 if (!uniform) return false
                                 case product_role(arg) of { null -> { return false }; _ -> {} }
                                 case arg.record of {
